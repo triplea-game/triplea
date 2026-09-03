@@ -163,6 +163,15 @@ public abstract class ClientSetting<T> implements GameSetting<T> {
       new BooleanClientSetting("SHOW_BETA_FEATURES");
   public static final ClientSetting<Boolean> useWebsocketTransport =
       new BooleanClientSetting("USE_WEBSOCKET_TRANSPORT");
+
+  /**
+   * When true, new save games are written in the experimental text (JSONL) format instead of Java
+   * serialization. Reading auto-detects the format regardless of this setting, so text and legacy
+   * saves always load.
+   */
+  public static final BooleanClientSetting writeTextSaveFormat =
+      new BooleanClientSetting("WRITE_TEXT_SAVE_FORMAT", false);
+
   public static final ClientSetting<Boolean> showSerializeFeatures =
       new BooleanClientSetting("SHOW_SERIALIZE_FEATURES");
   public static final BooleanClientSetting showChatTimeSettings =
