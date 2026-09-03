@@ -15,8 +15,8 @@ import org.triplea.io.IoUtils;
 
 /**
  * End-to-end plumbing test for the text save format. At this point no {@link
- * games.strategy.engine.data.serializer.TextSaver} is registered, so every section is a legacy blob;
- * this proves the sentinel/header/gameData/delegate framing, format auto-detection, and the
+ * games.strategy.engine.data.serializer.TextSaver} is registered, so every section is a legacy
+ * blob; this proves the sentinel/header/gameData/delegate framing, format auto-detection, and the
  * reflective delegate reconstruction all work before any native saver exists.
  */
 class TextGameDataRoundTripTest extends AbstractClientSettingTestCase {
