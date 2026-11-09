@@ -24,7 +24,6 @@ import javax.swing.UIManager;
 import org.triplea.game.chat.ChatModel;
 import org.triplea.game.startup.SetupModel;
 import org.triplea.swing.SectionHeader;
-import org.triplea.swing.SwingAction;
 import org.triplea.swing.SwingComponents;
 
 /**
@@ -36,6 +35,10 @@ public abstract class SetupPanel extends JPanel implements SetupModel {
   private static final int FILLER_COLUMN = 20;
   private static final String SET_ALL_DEFAULT_LABEL =
       I18nEngineFramework.get().getText("startup.SetupPanel.SET_ALL_DEFAULT_LABEL");
+
+  // read and written on the event dispatch thread only; outlives the panels so that rebuilding a
+  // player table, or opening another staging screen, keeps the columns the user opened
+  private static boolean incomeAdjustmentsShown;
 
   @Nullable private transient Consumer<SetupPanel> listener;
 
@@ -91,8 +94,10 @@ public abstract class SetupPanel extends JPanel implements SetupModel {
     final Map<String, String> reloadSelections = GamePlayer.currentPlayers(data);
     final List<GamePlayer> players = data.getPlayerList().getPlayers();
 
+    final JButton incomeAdjustmentsToggle = new JButton();
     panel.add(
-        SectionHeader.create(bundle.getText("startup.SetupPanel.players.Lbl")),
+        SectionHeader.create(
+            bundle.getText("startup.SetupPanel.players.Lbl"), incomeAdjustmentsToggle),
         new GridBagConstraints(
             0,
             0,
@@ -219,21 +224,6 @@ public abstract class SetupPanel extends JPanel implements SetupModel {
             new Insets(0, 7, 5, 5),
             0,
             0));
-    final JButton resourceModifiers = new JButton();
-    panel.add(
-        resourceModifiers,
-        new GridBagConstraints(
-            gridX,
-            gridY - 1,
-            3,
-            1,
-            0,
-            0,
-            GridBagConstraints.WEST,
-            GridBagConstraints.NONE,
-            new Insets(5, 5, 15, 0),
-            0,
-            0));
     final JLabel incomeLabel = columnHeading(bundle.getText("startup.SetupPanel.income.Lbl"));
     panel.add(
         incomeLabel,
@@ -249,7 +239,6 @@ public abstract class SetupPanel extends JPanel implements SetupModel {
             new Insets(0, 20, 5, 0),
             0,
             0));
-    incomeLabel.setVisible(false);
     gridX++;
     final JLabel puIncomeBonusLabel =
         columnHeading(bundle.getText("startup.SetupPanel.bonusIncome.Lbl"));
@@ -267,7 +256,6 @@ public abstract class SetupPanel extends JPanel implements SetupModel {
             new Insets(0, 20, 5, 0),
             0,
             0));
-    puIncomeBonusLabel.setVisible(false);
 
     // Add players in the order they were defined in the XML
     for (final GamePlayer player : players) {
@@ -285,19 +273,16 @@ public abstract class SetupPanel extends JPanel implements SetupModel {
       playerRows.add(selector);
       if (!player.isHidden()) {
         selector.layout(++gridY, panel);
-        selector.setResourceModifiersVisible(false);
       }
     }
 
-    resourceModifiers.setAction(
-        SwingAction.of(
-            I18nEngineFramework.get().getText("startup.SetupPanel.resourceModifiers.Lbl"),
-            e -> {
-              final boolean isVisible = incomeLabel.isVisible();
-              incomeLabel.setVisible(!isVisible);
-              puIncomeBonusLabel.setVisible(!isVisible);
-              playerRows.forEach(row -> row.setResourceModifiersVisible(!isVisible));
-            }));
+    final List<JLabel> incomeHeadings = List.of(incomeLabel, puIncomeBonusLabel);
+    showIncomeAdjustments(incomeAdjustmentsToggle, incomeHeadings, playerRows);
+    incomeAdjustmentsToggle.addActionListener(
+        e -> {
+          incomeAdjustmentsShown = !incomeAdjustmentsShown;
+          showIncomeAdjustments(incomeAdjustmentsToggle, incomeHeadings, playerRows);
+        });
 
     setAllTypes.addActionListener(
         e -> {
@@ -311,5 +296,59 @@ public abstract class SetupPanel extends JPanel implements SetupModel {
           }
         });
     SwingComponents.redraw(panel);
+  }
+
+  /**
+   * Shows or hides the income columns per {@link #incomeAdjustmentsShown}, and makes the toggle say
+   * which it is. While hidden, the toggle counts the players whose income differs from the default,
+   * so that a handicap is never in effect unseen.
+   */
+  private static void showIncomeAdjustments(
+      final JButton toggle, final List<JLabel> headings, final List<PlayerSelectorRow> playerRows) {
+    final I18nResourceBundle bundle = I18nEngineFramework.get();
+    headings.forEach(heading -> heading.setVisible(incomeAdjustmentsShown));
+    playerRows.forEach(row -> row.setResourceModifiersVisible(incomeAdjustmentsShown));
+
+    final String label = bundle.getText("startup.SetupPanel.resourceModifiers.Lbl");
+    final long differing =
+        playerRows.stream()
+            .filter(PlayerSelectorRow::isShown)
+            .filter(PlayerSelectorRow::hasIncomeAdjustment)
+            .count();
+    final String labelWithCount;
+    if (incomeAdjustmentsShown || differing == 0) {
+      labelWithCount = label;
+    } else if (differing == 1) {
+      labelWithCount =
+          label + " " + bundle.getText("startup.SetupPanel.resourceModifiers.oneDiffers");
+    } else {
+      labelWithCount =
+          label + " " + bundle.getText("startup.SetupPanel.resourceModifiers.differ", differing);
+    }
+    toggle.setText(disclosureMarker(toggle.getFont()) + " " + labelWithCount);
+
+    final String state =
+        bundle.getText(
+            incomeAdjustmentsShown
+                ? "startup.SetupPanel.resourceModifiers.expanded"
+                : "startup.SetupPanel.resourceModifiers.collapsed");
+    final String description =
+        bundle.getText(
+            incomeAdjustmentsShown
+                ? "startup.SetupPanel.resourceModifiers.hide.Tltp"
+                : "startup.SetupPanel.resourceModifiers.show.Tltp");
+    toggle.setToolTipText(description);
+    toggle.getAccessibleContext().setAccessibleName(labelWithCount + ", " + state);
+    toggle.getAccessibleContext().setAccessibleDescription(description);
+  }
+
+  /**
+   * A triangle pointing right when collapsed and down when expanded, or +/- if the font lacks them.
+   */
+  private static String disclosureMarker(final Font font) {
+    if (font.canDisplayUpTo("\u25B8\u25BE") == -1) {
+      return incomeAdjustmentsShown ? "\u25BE" : "\u25B8";
+    }
+    return incomeAdjustmentsShown ? "-" : "+";
   }
 }

@@ -7,6 +7,7 @@ import games.strategy.engine.framework.I18nEngineFramework;
 import games.strategy.engine.framework.startup.launcher.local.PlayerCountrySelection;
 import games.strategy.engine.framework.startup.mc.HeadedPlayerTypes;
 import games.strategy.triplea.Constants;
+import games.strategy.triplea.Properties;
 import java.awt.Container;
 import java.awt.GridBagConstraints;
 import java.awt.Insets;
@@ -24,6 +25,8 @@ import javax.swing.JLabel;
  * player can choose to play a country, set it to AI, etc.
  */
 public class PlayerSelectorRow implements PlayerCountrySelection {
+  private static final int DEFAULT_INCOME_PERCENTAGE = 100;
+  private static final int DEFAULT_PU_INCOME_BONUS = 0;
 
   private final JCheckBox enabledCheckBox;
   private final String playerName;
@@ -39,6 +42,7 @@ public class PlayerSelectorRow implements PlayerCountrySelection {
   private final Collection<String> playersThatMayBeDisabled;
   private final SetupPanel parent;
   private final PlayerTypes playerTypesProvider;
+  private final GameProperties gameProperties;
 
   PlayerSelectorRow(
       final List<PlayerSelectorRow> playerRows,
@@ -56,6 +60,7 @@ public class PlayerSelectorRow implements PlayerCountrySelection {
     this.player = player;
     name = new JLabel(playerName + ":");
     this.playerTypesProvider = playerTypes;
+    this.gameProperties = gameProperties;
 
     enabledCheckBox = new JCheckBox();
     enabledCheckBox.addActionListener( // disablePlayerActionListener
@@ -242,6 +247,17 @@ public class PlayerSelectorRow implements PlayerCountrySelection {
     incomePercentageLabel.setVisible(isVisible);
     puIncomeBonus.setVisible(isVisible);
     puIncomeBonusLabel.setVisible(isVisible);
+  }
+
+  /** Whether this row is laid out at all: hidden players get none. */
+  boolean isShown() {
+    return !player.isHidden();
+  }
+
+  /** Whether this player's income percentage or PU bonus differs from the default. */
+  boolean hasIncomeAdjustment() {
+    return Properties.getIncomePercentage(player, gameProperties) != DEFAULT_INCOME_PERCENTAGE
+        || Properties.getPuIncomeBonus(player, gameProperties) != DEFAULT_PU_INCOME_BONUS;
   }
 
   void setPlayerType(final String playerType) {
