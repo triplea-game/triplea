@@ -1,5 +1,6 @@
 package games.strategy.engine.framework.startup.ui.panels.main;
 
+import com.formdev.flatlaf.util.UIScale;
 import games.strategy.engine.chat.ChatPanel;
 import games.strategy.engine.framework.I18nEngineFramework;
 import games.strategy.engine.framework.startup.ui.FileBackedGamePropertiesCache.Scope;
@@ -35,6 +36,7 @@ import javax.swing.JPanel;
 import javax.swing.JPopupMenu;
 import javax.swing.JScrollPane;
 import javax.swing.JSplitPane;
+import javax.swing.SwingUtilities;
 import javax.swing.UIManager;
 import javax.swing.border.EmptyBorder;
 import javax.swing.plaf.basic.BasicSplitPaneUI;
@@ -56,8 +58,14 @@ public class MainPanel extends JPanel {
   private static final long serialVersionUID = -5548760379892913464L;
   private static final Dimension initialSize = new Dimension(900, 780);
   private static final float NAVIGATION_FONT_INCREASE = 4;
+
+  /** Unscaled, like the divider size. */
   private static final int PLAYERS_MIN_WIDTH = 360;
+
   private static final int DIVIDER_SIZE = 5;
+
+  /** Unless the user drags it wider, the game options take at most this share of the screen. */
+  private static final double GAME_OPTIONS_MAX_SHARE = 0.45;
 
   private final JButton playButton =
       new JButtonBuilder()
@@ -76,8 +84,11 @@ public class MainPanel extends JPanel {
   private final JPanel gameSetupPanelHolder = new JPanelBuilder().borderLayout().build();
   private final JPanel gameOptionsHolder = new JPanelBuilder().borderLayout().build();
   private final JSplitPane gameOptionsSplit = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT);
+  private final JScrollPane gameSetupPanelScroll = new JScrollPane(gameSetupPanelHolder);
   private final GameOptionsPanel gameOptionsPanel;
   private boolean isMenu;
+  private boolean fittingGameOptions;
+  private boolean draggingGameOptionsDivider;
   private final JPanel mainPanel;
   private final JSplitPane chatSplit;
   private final JPanel chatPanelHolder = new JPanelBuilder().height(62).borderLayout().build();
@@ -100,7 +111,6 @@ public class MainPanel extends JPanel {
     playButtonToolTip = playButton.getToolTipText();
     backButton.addActionListener(e -> backAction.get().ifPresent(Runnable::run));
 
-    final JScrollPane gameSetupPanelScroll = new JScrollPane(gameSetupPanelHolder);
     gameSetupPanelScroll.setBorder(BorderFactory.createEmptyBorder());
     chatSplit = new JSplitPane();
     chatSplit.setOrientation(JSplitPane.VERTICAL_SPLIT);
@@ -110,36 +120,37 @@ public class MainPanel extends JPanel {
 
     gameOptionsPanel = gameSelectorPanel.getGameOptionsPanel();
     gameOptionsHolder.add(gameOptionsPanel, BorderLayout.CENTER);
-    gameOptionsHolder.setMinimumSize(new Dimension(GameOptionsPanel.MIN_WIDTH, 0));
-    gameSetupPanelScroll.setMinimumSize(new Dimension(PLAYERS_MIN_WIDTH, 0));
     gameOptionsSplit.setLeftComponent(gameOptionsHolder);
     gameOptionsSplit.setRightComponent(gameSetupPanelScroll);
     gameOptionsSplit.setBorder(BorderFactory.createEmptyBorder());
     gameOptionsSplit.setResizeWeight(0);
     gameOptionsSplit.setContinuousLayout(true);
-    if (gameOptionsSplit.getUI() instanceof BasicSplitPaneUI splitPaneUi) {
-      // only a width the user picked is remembered, so an untouched panel keeps fitting each game
-      splitPaneUi
-          .getDivider()
-          .addMouseListener(
-              new MouseAdapter() {
-                private int pressedAt;
-
-                @Override
-                public void mousePressed(final MouseEvent e) {
-                  pressedAt = gameOptionsSplit.getDividerLocation();
-                }
-
-                @Override
-                public void mouseReleased(final MouseEvent e) {
-                  if (gameOptionsSplit.getDividerLocation() != pressedAt) {
-                    ClientSetting.gameOptionsPanelWidth.setValue(
-                        gameOptionsSplit.getDividerLocation());
-                  }
-                }
-              });
-    }
+    listenToGameOptionsDivider();
+    gameOptionsSplit.addPropertyChangeListener(
+        "UI",
+        e -> {
+          // a new UI brings a new divider, and with a UI scale change, new sizes
+          listenToGameOptionsDivider();
+          SwingUtilities.invokeLater(this::fitGameOptions);
+        });
+    gameOptionsSplit.addPropertyChangeListener(
+        JSplitPane.DIVIDER_LOCATION_PROPERTY,
+        e -> {
+          // F8 gives the split pane focus to move the divider with the keyboard
+          if (!fittingGameOptions && !draggingGameOptionsDivider && gameOptionsSplit.hasFocus()) {
+            saveGameOptionsWidth();
+          }
+        });
+    gameOptionsSplit.addComponentListener(
+        new ComponentAdapter() {
+          @Override
+          public void componentResized(final ComponentEvent e) {
+            fitGameOptions();
+          }
+        });
+    // set when a game loads or the UI scale changes
     gameOptionsPanel.addPropertyChangeListener("preferredSize", e -> fitGameOptions());
+    gameOptionsPanel.addPropertyChangeListener("minimumSize", e -> fitGameOptions());
     gameOptionsPanel.addComponentListener(
         new ComponentAdapter() {
           @Override
@@ -212,22 +223,92 @@ public class MainPanel extends JPanel {
   private void showGameOptions() {
     final boolean shown = !isMenu && gameOptionsPanel.isVisible();
     gameOptionsHolder.setVisible(shown);
-    gameOptionsSplit.setDividerSize(shown ? DIVIDER_SIZE : 0);
     if (shown) {
       // the split pane collapses a hidden side, so it has to be sized again
       fitGameOptions();
+    } else {
+      gameOptionsSplit.setDividerSize(0);
     }
   }
 
-  /** Sizes the game options to the width the user picked, or else to fit the selected game's. */
+  /**
+   * Remembers a width the user dragged the game options to, and resets it to fit their content on a
+   * double click.
+   */
+  private void listenToGameOptionsDivider() {
+    if (!(gameOptionsSplit.getUI() instanceof BasicSplitPaneUI splitPaneUi)) {
+      return;
+    }
+    splitPaneUi
+        .getDivider()
+        .addMouseListener(
+            new MouseAdapter() {
+              private int pressedAt;
+
+              @Override
+              public void mousePressed(final MouseEvent e) {
+                draggingGameOptionsDivider = true;
+                pressedAt = gameOptionsSplit.getDividerLocation();
+              }
+
+              @Override
+              public void mouseReleased(final MouseEvent e) {
+                draggingGameOptionsDivider = false;
+                if (gameOptionsSplit.getDividerLocation() != pressedAt) {
+                  saveGameOptionsWidth();
+                }
+              }
+
+              @Override
+              public void mouseClicked(final MouseEvent e) {
+                if (e.getClickCount() == 2) {
+                  ClientSetting.gameOptionsPanelWidth.resetValue();
+                  fitGameOptions();
+                }
+              }
+            });
+  }
+
+  private void saveGameOptionsWidth() {
+    ClientSetting.gameOptionsPanelWidth.setValue(
+        UIScale.unscale(gameOptionsSplit.getDividerLocation()));
+    // a width beyond the content's springs back to it
+    SwingUtilities.invokeLater(this::fitGameOptions);
+  }
+
+  /**
+   * Sizes the game options to fit their content, up to a share of the screen or the width the user
+   * dragged them to, always leaving the players and the options their minimum width.
+   */
   private void fitGameOptions() {
-    final int width =
+    if (!gameOptionsHolder.isVisible()) {
+      return;
+    }
+    final int dividerSize = UIScale.scale(DIVIDER_SIZE);
+    final int playersMinWidth = UIScale.scale(PLAYERS_MIN_WIDTH);
+    gameOptionsSplit.setDividerSize(dividerSize);
+    gameSetupPanelScroll.setMinimumSize(new Dimension(playersMinWidth, 0));
+    final int fit = gameOptionsHolder.getPreferredSize().width;
+    final int splitWidth = gameOptionsSplit.getWidth();
+    int width =
         ClientSetting.gameOptionsPanelWidth
             .getValue()
-            .orElseGet(() -> gameOptionsHolder.getPreferredSize().width);
-    final int available = gameOptionsSplit.getWidth() - DIVIDER_SIZE - PLAYERS_MIN_WIDTH;
-    gameOptionsSplit.setDividerLocation(
-        Math.max(available > 0 ? Math.min(width, available) : width, GameOptionsPanel.MIN_WIDTH));
+            .map(dragged -> Math.min(fit, UIScale.scale(dragged)))
+            .orElseGet(
+                () ->
+                    splitWidth > 0
+                        ? Math.min(fit, (int) (splitWidth * GAME_OPTIONS_MAX_SHARE))
+                        : fit);
+    if (splitWidth > 0) {
+      width = Math.min(width, splitWidth - dividerSize - playersMinWidth);
+    }
+    width = Math.max(width, gameOptionsHolder.getMinimumSize().width);
+    fittingGameOptions = true;
+    try {
+      gameOptionsSplit.setDividerLocation(width);
+    } finally {
+      fittingGameOptions = false;
+    }
   }
 
   private void addChat(final Component chatComponent) {

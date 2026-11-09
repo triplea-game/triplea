@@ -1,12 +1,18 @@
 package games.strategy.engine.data.properties;
 
+import java.awt.Dimension;
 import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
 import java.awt.Insets;
+import java.awt.Rectangle;
 import java.util.List;
+import javax.swing.JCheckBox;
 import javax.swing.JComponent;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
+import javax.swing.JViewport;
+import javax.swing.Scrollable;
+import javax.swing.SwingConstants;
 
 /**
  * A UI component that displays a collection of game properties and optionally allows them to be
@@ -15,7 +21,6 @@ import javax.swing.JPanel;
 public class PropertiesUi extends JPanel {
   private static final long serialVersionUID = 3870459799384582310L;
   private static final int ROWS_PER_COLUMN = 15;
-  private final boolean singleColumn;
   private int nextRow;
   private int labelColumn;
 
@@ -25,41 +30,62 @@ public class PropertiesUi extends JPanel {
 
   public PropertiesUi(
       final List<? extends IEditableProperty<?>> properties, final boolean editable) {
-    this(properties, editable, ROWS_PER_COLUMN);
+    setLayout(new GridBagLayout());
+    for (final IEditableProperty<?> property : properties) {
+      if (nextRow >= ROWS_PER_COLUMN) {
+        labelColumn += 2;
+        nextRow = 0;
+      }
+      addItem(
+          property.getName(),
+          component(property, editable),
+          property.getDescription(),
+          property.getRowsNeeded());
+    }
+    addVerticalFill();
   }
 
   private PropertiesUi(
       final List<? extends IEditableProperty<?>> properties,
       final boolean editable,
-      final int rowsPerColumn) {
-    singleColumn = rowsPerColumn == Integer.MAX_VALUE;
-    setLayout(new GridBagLayout());
+      final SingleColumnLayout layout) {
+    setLayout(layout);
     for (final IEditableProperty<?> property : properties) {
-      if (nextRow >= rowsPerColumn) {
-        labelColumn += 2;
-        nextRow = 0;
+      final JComponent item = component(property, editable);
+      final String tooltip = property.getDescription();
+      if (tooltip != null && !tooltip.isEmpty()) {
+        item.setToolTipText(tooltip);
       }
-      if (editable) {
-        addItem(
-            property.getName(),
-            PropertyEditorFactory.newEditorComponent(property),
-            property.getDescription(),
-            property.getRowsNeeded());
+      if (item instanceof JCheckBox checkBox) {
+        // the name is the checkbox's own text, so clicking it toggles the box
+        checkBox.setHorizontalAlignment(SwingConstants.LEADING);
+        add(checkBox);
+        layout.addRow(property.getName(), null, checkBox);
       } else {
-        addItem(
-            property.getName(),
-            PropertyEditorFactory.newViewComponent(property),
-            property.getDescription(),
-            property.getRowsNeeded());
+        final JLabel label = new JLabel();
+        label.setLabelFor(item);
+        label.setToolTipText(item.getToolTipText());
+        add(label);
+        add(item);
+        layout.addRow(property.getName(), label, item);
       }
     }
-    addVerticalFill();
   }
 
-  /** Lays out every property in one column, for a narrow, scrolling side panel. */
+  /**
+   * Lays out every property in one column for a side panel of any width: it takes the width of the
+   * scroll pane it sits in, and long names wrap onto more lines instead of scrolling sideways.
+   */
   public static PropertiesUi singleColumn(
       final GameProperties gameProperties, final boolean editable) {
-    return new PropertiesUi(gameProperties.getEditableProperties(), editable, Integer.MAX_VALUE);
+    return new SingleColumn(gameProperties.getEditableProperties(), editable);
+  }
+
+  private static JComponent component(final IEditableProperty<?> property, final boolean editable) {
+    return editable
+        ? PropertyEditorFactory.newEditorComponent(property)
+        : PropertyEditorFactory.newViewComponent(property);
+
   }
 
   /**
@@ -69,8 +95,7 @@ public class PropertiesUi extends JPanel {
   private void addVerticalFill() {
     final GridBagConstraints constraints = new GridBagConstraints();
     constraints.gridx = 0;
-    // below every row; with several columns, the first column's rows end at ROWS_PER_COLUMN
-    constraints.gridy = singleColumn ? nextRow : 99;
+    constraints.gridy = 99;
     constraints.insets = new Insets(10, 0, 0, 0);
     constraints.weighty = 1.0;
     constraints.fill = GridBagConstraints.VERTICAL;
@@ -86,14 +111,8 @@ public class PropertiesUi extends JPanel {
     labelConstraints.gridx = labelColumn;
     labelConstraints.gridy = nextRow;
     labelConstraints.gridheight = rowsNeeded;
-    if (singleColumn) {
-      // one left edge for the labels and one for the editors, so the list scans top to bottom
-      labelConstraints.insets = new Insets(6, 10, 0, 12);
-      labelConstraints.anchor = GridBagConstraints.BASELINE_LEADING;
-    } else {
-      labelConstraints.insets = new Insets(10, 10, 0, 0);
-      labelConstraints.anchor = GridBagConstraints.NORTHEAST;
-    }
+    labelConstraints.insets = new Insets(10, 10, 0, 0);
+    labelConstraints.anchor = GridBagConstraints.NORTHEAST;
     labelConstraints.fill = GridBagConstraints.NONE;
     add(label, labelConstraints);
     // Add the component with its constraints
@@ -101,10 +120,9 @@ public class PropertiesUi extends JPanel {
     itemConstraints.gridx = labelColumn + 1;
     itemConstraints.gridy = nextRow;
     itemConstraints.gridheight = rowsNeeded;
-    itemConstraints.insets = singleColumn ? new Insets(6, 0, 0, 10) : new Insets(10, 10, 0, 10);
+    itemConstraints.insets = new Insets(10, 10, 0, 10);
     itemConstraints.weightx = 1.0;
-    itemConstraints.anchor =
-        singleColumn ? GridBagConstraints.BASELINE_LEADING : GridBagConstraints.WEST;
+    itemConstraints.anchor = GridBagConstraints.WEST;
     itemConstraints.fill = GridBagConstraints.NONE;
     add(item, itemConstraints);
     label.setLabelFor(item);
@@ -113,5 +131,42 @@ public class PropertiesUi extends JPanel {
       item.setToolTipText(tooltip);
     }
     nextRow += rowsNeeded;
+  }
+
+  private static final class SingleColumn extends PropertiesUi implements Scrollable {
+    private static final long serialVersionUID = -2236405834611095310L;
+
+    SingleColumn(final List<? extends IEditableProperty<?>> properties, final boolean editable) {
+      super(properties, editable, new SingleColumnLayout());
+    }
+
+    @Override
+    public Dimension getPreferredScrollableViewportSize() {
+      return getPreferredSize();
+    }
+
+    @Override
+    public int getScrollableUnitIncrement(
+        final Rectangle visibleRect, final int orientation, final int direction) {
+      return getFontMetrics(getFont()).getHeight();
+    }
+
+    @Override
+    public int getScrollableBlockIncrement(
+        final Rectangle visibleRect, final int orientation, final int direction) {
+      return orientation == SwingConstants.VERTICAL ? visibleRect.height : visibleRect.width;
+    }
+
+    @Override
+    public boolean getScrollableTracksViewportWidth() {
+      return true;
+    }
+
+    @Override
+    public boolean getScrollableTracksViewportHeight() {
+      // fill a viewport taller than the list, as a plain panel would
+      return getParent() instanceof JViewport viewport
+          && viewport.getHeight() > getPreferredSize().height;
+    }
   }
 }

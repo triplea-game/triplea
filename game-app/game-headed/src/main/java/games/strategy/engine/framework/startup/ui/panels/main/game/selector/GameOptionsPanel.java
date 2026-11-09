@@ -1,9 +1,11 @@
 package games.strategy.engine.framework.startup.ui.panels.main.game.selector;
 
+import com.formdev.flatlaf.util.UIScale;
 import games.strategy.engine.data.GameData;
 import games.strategy.engine.data.properties.IEditableProperty;
 import games.strategy.engine.data.properties.PropertiesUi;
 import java.awt.BorderLayout;
+import java.awt.Component;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.util.HashMap;
@@ -17,8 +19,11 @@ import javax.swing.JComponent;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
+import javax.swing.ScrollPaneConstants;
+import javax.swing.SwingUtilities;
 import javax.swing.Timer;
 import javax.swing.UIManager;
+import javax.swing.border.Border;
 import org.triplea.swing.JButtonBuilder;
 import org.triplea.swing.SectionHeader;
 import org.triplea.swing.SwingAction;
@@ -26,13 +31,11 @@ import org.triplea.swing.SwingAction;
 /**
  * Side panel of the game staging screens listing the selected game's options. They are edited in
  * place while the game can be changed, and shown read-only otherwise. Its preferred width fits
- * every label and editor; the staging screen lets the user resize it.
+ * every label and editor unwrapped, and its minimum keeps the heading and every editor in view; the
+ * staging screen sizes it in between.
  */
 public final class GameOptionsPanel extends JPanel {
   private static final long serialVersionUID = 4185472381096462011L;
-
-  /** Narrower than this, the heading and most option names no longer fit. */
-  public static final int MIN_WIDTH = 200;
 
   private static final int CONFIRMATION_MILLIS = 2000;
 
@@ -41,6 +44,7 @@ public final class GameOptionsPanel extends JPanel {
   private final JScrollPane scroll = new JScrollPane();
   private final JPanel buttons = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
   private final JLabel readOnlyNote = new JLabel("Set by the host");
+  private final JPanel headingHolder = new JPanel(new BorderLayout());
   private final JButton reset =
       new JButtonBuilder().title("Reset").actionListener(this::resetOptions).build();
 
@@ -57,12 +61,11 @@ public final class GameOptionsPanel extends JPanel {
     readOnlyNote.setForeground(UIManager.getColor("Label.disabledForeground"));
 
     final JComponent heading = SectionHeader.create("Game Options", readOnlyNote, buttons);
-    final JPanel headingHolder = new JPanel(new BorderLayout());
-    headingHolder.setBorder(BorderFactory.createEmptyBorder(0, 10, 0, 6));
+    headingHolder.setBorder(headingPadding());
     headingHolder.add(heading);
 
     scroll.setBorder(BorderFactory.createEmptyBorder());
-    scroll.getVerticalScrollBar().setUnitIncrement(16);
+    scroll.setHorizontalScrollBarPolicy(ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
 
     setLayout(new BorderLayout());
     setBorder(SectionHeader.ruleRight());
@@ -128,16 +131,7 @@ public final class GameOptionsPanel extends JPanel {
             ? null
             : PropertiesUi.singleColumn(shownData.getProperties(), shownEditable);
     scroll.setViewportView(view);
-    if (view != null) {
-      // the list is usually taller than the screen, so leave room for the vertical scroll bar
-      final int contentWidth =
-          view.getPreferredSize().width
-              + scroll.getVerticalScrollBar().getPreferredSize().width
-              + getInsets().left
-              + getInsets().right;
-      final int headingWidth = getComponent(0).getPreferredSize().width;
-      setPreferredSize(new Dimension(Math.max(contentWidth, headingWidth), 0));
-    }
+    fitToContent();
     revalidate();
     repaint();
   }
@@ -149,6 +143,38 @@ public final class GameOptionsPanel extends JPanel {
           ? Optional.of(new HashMap<>(originalValues))
           : Optional.empty();
     }
+  }
+
+  @Override
+  public void updateUI() {
+    super.updateUI();
+    // the JPanel constructor calls this before the fields are set
+    if (scroll != null) {
+      // a UI scale change resizes the fonts and editors once their own UIs are updated
+      SwingUtilities.invokeLater(this::fitToContent);
+    }
+  }
+
+  private static Border headingPadding() {
+    return BorderFactory.createEmptyBorder(0, UIScale.scale(10), 0, UIScale.scale(6));
+  }
+
+  /** Sets the preferred and minimum widths from the heading and the options list. */
+  private void fitToContent() {
+    headingHolder.setBorder(headingPadding());
+    final Component view = scroll.getViewport().getView();
+    if (view == null) {
+      return;
+    }
+    // the list is usually taller than the screen, so leave room for the vertical scroll bar
+    final int chrome =
+        scroll.getVerticalScrollBar().getPreferredSize().width
+            + getInsets().left
+            + getInsets().right;
+    final int headingWidth = headingHolder.getPreferredSize().width;
+    setMinimumSize(new Dimension(Math.max(view.getMinimumSize().width + chrome, headingWidth), 0));
+    setPreferredSize(
+        new Dimension(Math.max(view.getPreferredSize().width + chrome, headingWidth), 0));
   }
 
   private void resetOptions() {

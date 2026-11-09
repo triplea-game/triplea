@@ -94,7 +94,10 @@ public abstract class ClientSetting<T> implements GameSetting<T> {
   public static final ClientSetting<Integer> launchWindowHeight =
       new IntegerClientSetting("LAUNCH_WINDOW_HEIGHT");
 
-  /** Width the user dragged the game options side panel of the staging screens to. */
+  /**
+   * Width, at 100% UI scale, the user dragged the game options side panel of the staging screens
+   * to. The panel never opens wider than its content.
+   */
   public static final ClientSetting<Integer> gameOptionsPanelWidth =
       new IntegerClientSetting("GAME_OPTIONS_PANEL_WIDTH");
 
