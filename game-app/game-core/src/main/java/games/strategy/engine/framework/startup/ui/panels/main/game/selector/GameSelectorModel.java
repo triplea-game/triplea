@@ -45,6 +45,10 @@ public class GameSelectorModel extends Observable implements GameSelector {
   @Getter private String gameName = "-";
   @Getter private String gameRound = "-";
   @Nullable private String fileName;
+
+  /** The game XML {@link #gameData} was parsed from; null for a save or data from a host. */
+  @Nullable private Path gameXmlFile;
+
   @Getter private boolean canSelect = true;
   @Getter private boolean hostIsHeadlessBot = false;
   // just for host bots, so we can get the actions for loading/saving games on the bots from this
@@ -64,9 +68,21 @@ public class GameSelectorModel extends Observable implements GameSelector {
     if (gameData != null && gameData.getGameName() == null) {
       gameData = null;
     }
-    setGameData(gameData);
+    setGameData(gameData, gameData == null ? null : xmlFile);
     this.setDefaultGame(xmlFile, gameData);
     return gameData != null;
+  }
+
+  /**
+   * Whether the selected game is a new, unsaved game parsed from the given game XML. Choosing that
+   * XML again would only throw away the setup.
+   */
+  public synchronized boolean isNewGameOf(final Path xmlFile) {
+    return gameXmlFile != null && normalize(gameXmlFile).equals(normalize(xmlFile));
+  }
+
+  private static Path normalize(final Path file) {
+    return file.toAbsolutePath().normalize();
   }
 
   public boolean loadSave(Path saveFile) {
@@ -151,6 +167,7 @@ public class GameSelectorModel extends Observable implements GameSelector {
   public void clearDataButKeepGameInfo(final String gameName, final String gameRound) {
     synchronized (this) {
       gameData = null;
+      gameXmlFile = null;
       this.gameName = gameName;
       this.gameRound = gameRound;
     }
@@ -162,6 +179,10 @@ public class GameSelectorModel extends Observable implements GameSelector {
   }
 
   public void setGameData(final GameData data) {
+    setGameData(data, null);
+  }
+
+  private void setGameData(@Nullable final GameData data, @Nullable final Path xmlFile) {
     synchronized (this) {
       if (data == null) {
         gameName = gameRound = "-";
@@ -170,6 +191,7 @@ public class GameSelectorModel extends Observable implements GameSelector {
         gameRound = "" + data.getSequence().getRound();
       }
       gameData = data;
+      gameXmlFile = xmlFile;
     }
     notifyObs();
   }

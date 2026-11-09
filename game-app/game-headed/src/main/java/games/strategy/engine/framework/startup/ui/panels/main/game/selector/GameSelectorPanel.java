@@ -19,9 +19,14 @@ import games.strategy.engine.framework.ui.background.BackgroundTaskRunner;
 import games.strategy.engine.framework.ui.background.TaskRunner;
 import games.strategy.triplea.UrlConstants;
 import java.awt.BorderLayout;
+import java.awt.Cursor;
 import java.awt.FlowLayout;
 import java.awt.Font;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
+import java.awt.font.TextAttribute;
 import java.nio.file.Path;
+import java.util.Map;
 import java.util.Observable;
 import java.util.Observer;
 import javax.annotation.Nullable;
@@ -57,6 +62,11 @@ public final class GameSelectorPanel extends JPanel implements Observer {
   private final JLabel saveGameText = new JLabel();
   private final JLabel roundText = new JLabel();
   private final MapThumbnail mapThumbnail;
+
+  /** Thumbnail and title: a mouse shortcut for Select Game, so it takes no keyboard focus. */
+  private final JPanel changeGameTarget = new JPanel(new BorderLayout());
+
+  private boolean changeGameTargetEnabled;
 
   private final JButton loadNewGame =
       new JButtonBuilder()
@@ -106,27 +116,22 @@ public final class GameSelectorPanel extends JPanel implements Observer {
             nameText.getFontMetrics(nameText.getFont()).getHeight()
                 + TITLE_GAP
                 + roundText.getFontMetrics(roundText.getFont()).getHeight());
+    changeGameTarget.add(mapThumbnail.getComponent(), BorderLayout.WEST);
+    changeGameTarget.add(titleBlock, BorderLayout.CENTER);
+    changeGameTarget.setFocusable(false);
+    changeGameTarget.getAccessibleContext().setAccessibleName("Change game");
+    changeGameTarget.addMouseListener(newChangeGameMouseListener());
     final JPanel header = new JPanel(new BorderLayout());
     header.setBorder(BorderFactory.createEmptyBorder(8, 10, 10, 10));
-    header.add(mapThumbnail.getComponent(), BorderLayout.WEST);
-    header.add(titleBlock, BorderLayout.CENTER);
+    // WEST keeps the click target to the width of its content
+    header.add(changeGameTarget, BorderLayout.WEST);
 
     setLayout(new BorderLayout());
     setBorder(SectionHeader.ruleBelow());
     add(toolbar, BorderLayout.NORTH);
     add(header, BorderLayout.CENTER);
 
-    loadNewGame.addActionListener(
-        e -> {
-          if (canSelectLocalGameData()) {
-            selectGameFile();
-          } else if (canChangeHostBotGameData()) {
-            final ClientModel clientModelForHostBots = model.getClientModelForHostBots();
-            if (clientModelForHostBots != null) {
-              setHostBotMap(clientModelForHostBots);
-            }
-          }
-        });
+    loadNewGame.addActionListener(e -> changeGame());
 
     loadSavedGame.addActionListener(
         e -> {
@@ -173,6 +178,46 @@ public final class GameSelectorPanel extends JPanel implements Observer {
         });
   }
 
+  private MouseAdapter newChangeGameMouseListener() {
+    return new MouseAdapter() {
+      @Override
+      public void mouseClicked(final MouseEvent e) {
+        if (changeGameTargetEnabled && SwingUtilities.isLeftMouseButton(e)) {
+          changeGame();
+        }
+      }
+
+      @Override
+      public void mouseEntered(final MouseEvent e) {
+        setTitleUnderlined(changeGameTargetEnabled);
+      }
+
+      @Override
+      public void mouseExited(final MouseEvent e) {
+        setTitleUnderlined(false);
+      }
+    };
+  }
+
+  private void setTitleUnderlined(final boolean underlined) {
+    nameText.setFont(
+        nameText
+            .getFont()
+            .deriveFont(
+                Map.of(TextAttribute.UNDERLINE, underlined ? TextAttribute.UNDERLINE_ON : -1)));
+  }
+
+  private void changeGame() {
+    if (canSelectLocalGameData()) {
+      selectGameFile();
+    } else if (canChangeHostBotGameData()) {
+      final ClientModel clientModelForHostBots = model.getClientModelForHostBots();
+      if (clientModelForHostBots != null) {
+        setHostBotMap(clientModelForHostBots);
+      }
+    }
+  }
+
   public GameOptionsPanel getGameOptionsPanel() {
     return gameOptionsPanel;
   }
@@ -194,12 +239,23 @@ public final class GameSelectorPanel extends JPanel implements Observer {
           }
 
           final boolean canChangeHostBotGameData = canChangeHostBotGameData();
+          final boolean canChangeGame = canSelectLocalGameData() || canChangeHostBotGameData;
           // network clients can't change the game, so they don't get the controls for it
-          toolbar.setVisible(canSelectLocalGameData() || canChangeHostBotGameData);
+          toolbar.setVisible(canChangeGame);
           hostBotGameOptions.setVisible(canChangeHostBotGameData);
+          setChangeGameTargetEnabled(canChangeGame);
         });
     gameOptionsPanel.update();
     loadLastUsedOptions();
+  }
+
+  private void setChangeGameTargetEnabled(final boolean enabled) {
+    changeGameTargetEnabled = enabled;
+    changeGameTarget.setCursor(enabled ? Cursor.getPredefinedCursor(Cursor.HAND_CURSOR) : null);
+    changeGameTarget.setToolTipText(enabled ? "Change game…" : null);
+    if (!enabled) {
+      setTitleUnderlined(false);
+    }
   }
 
   /** Gives a newly loaded game the options it was last played with. */
@@ -301,6 +357,10 @@ public final class GameSelectorPanel extends JPanel implements Observer {
   }
 
   public void gameSelected(final Path gameFile) {
+    // with a save loaded, the same map still loads: starting it afresh is a real change
+    if (model.isNewGameOf(gameFile)) {
+      return;
+    }
     BackgroundTaskRunner.runInBackground("Loading map...", () -> model.loadMap(gameFile));
   }
 }
