@@ -338,7 +338,7 @@ The `startup/` package manages everything from game selection through network se
 - **`PlayerTypes`** — Enum of player types (Human, various AIs).
 - **`InGameLobbyWatcher`** / **`InGameLobbyWatcherWrapper`** — Posts game status to the lobby while a game is running.
 - **`panels/main/game/selector/`** — Game file selection: `GameSelectorModel` (the `GameFileSelector` and `GameSelectorPanel` UI live in `game-headed`).
-- **`FileBackedGamePropertiesCache`** / **`IGamePropertiesCache`** — Persists game property selections.
+- **`FileBackedGamePropertiesCache`** — Remembers the game options a new game was last played with.
 
 #### Startup Utilities
 

@@ -13,7 +13,7 @@ import games.strategy.engine.framework.network.ui.SetMapClientAction;
 import games.strategy.engine.framework.startup.mc.ClientModel;
 import games.strategy.engine.framework.startup.mc.IServerStartupRemote;
 import games.strategy.engine.framework.startup.ui.FileBackedGamePropertiesCache;
-import games.strategy.engine.framework.startup.ui.IGamePropertiesCache;
+import games.strategy.engine.framework.startup.ui.FileBackedGamePropertiesCache.Scope;
 import games.strategy.engine.framework.ui.GameChooser;
 import games.strategy.engine.framework.ui.background.BackgroundTaskRunner;
 import games.strategy.engine.framework.ui.background.TaskRunner;
@@ -54,9 +54,11 @@ public final class GameSelectorPanel extends JPanel implements Observer {
   private static final int TITLE_GAP = 4;
 
   private final GameSelectorModel model;
-  private final IGamePropertiesCache gamePropertiesCache = new FileBackedGamePropertiesCache();
+  private final FileBackedGamePropertiesCache gamePropertiesCache =
+      new FileBackedGamePropertiesCache();
   private final GameOptionsPanel gameOptionsPanel;
   @Nullable private GameData lastUsedOptionsLoadedInto;
+  private Scope optionScope = Scope.SHARED;
   private final JPanel toolbar = new JPanel(new FlowLayout(FlowLayout.LEFT, 10, 4));
   private final JLabel nameText = new JLabel();
   private final JLabel saveGameText = new JLabel();
@@ -264,20 +266,51 @@ public final class GameSelectorPanel extends JPanel implements Observer {
     if (data == null || data == lastUsedOptionsLoadedInto || !canStartNewGame(data)) {
       return;
     }
-    lastUsedOptionsLoadedInto = data;
-    gamePropertiesCache.loadCachedGamePropertiesInto(data);
-    // the editors may have been built before the remembered values were set
-    gameOptionsPanel.refresh();
+    gameOptionsPanel
+        .getOriginalValues(data)
+        .ifPresent(
+            defaults -> {
+              lastUsedOptionsLoadedInto = data;
+              gamePropertiesCache.loadOptionsInto(data, defaults, optionScope);
+              // the editors may have been built before the remembered values were set
+              gameOptionsPanel.refresh();
+            });
+  }
+
+  /**
+   * Sets which options the staging screen now shown remembers and loads: per-player options such as
+   * bids only for a game played on this computer, so a solo handicap never reaches an opponent.
+   */
+  public synchronized void setOptionScope(final Scope scope) {
+    final Scope previous = optionScope;
+    optionScope = scope;
+    final GameData data = model.getGameData();
+    if (scope == previous || data == null || data != lastUsedOptionsLoadedInto) {
+      return;
+    }
+    gameOptionsPanel
+        .getOriginalValues(data)
+        .ifPresent(
+            defaults -> {
+              if (scope == Scope.ALL) {
+                gamePropertiesCache.loadPerPlayerOptionsInto(data, defaults);
+              } else {
+                FileBackedGamePropertiesCache.restorePerPlayerDefaults(data, defaults);
+              }
+              gameOptionsPanel.refresh();
+            });
   }
 
   /**
    * Remembers the options of the game about to start, so the game opens with them next time. Call
    * it when the game starts; it does nothing for saved games or games set up by a host.
    */
-  public void rememberGameOptions() {
+  public synchronized void rememberGameOptions() {
     final GameData data = model.getGameData();
     if (data != null && canStartNewGame(data)) {
-      gamePropertiesCache.cacheGameProperties(data);
+      gameOptionsPanel
+          .getOriginalValues(data)
+          .ifPresent(defaults -> gamePropertiesCache.rememberOptions(data, defaults, optionScope));
     }
   }
 

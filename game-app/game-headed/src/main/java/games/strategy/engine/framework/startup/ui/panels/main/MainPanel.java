@@ -2,7 +2,9 @@ package games.strategy.engine.framework.startup.ui.panels.main;
 
 import games.strategy.engine.chat.ChatPanel;
 import games.strategy.engine.framework.I18nEngineFramework;
+import games.strategy.engine.framework.startup.ui.FileBackedGamePropertiesCache.Scope;
 import games.strategy.engine.framework.startup.ui.LaunchScreenStyle;
+import games.strategy.engine.framework.startup.ui.LocalSetupPanel;
 import games.strategy.engine.framework.startup.ui.MenuPanel;
 import games.strategy.engine.framework.startup.ui.SetupPanel;
 import games.strategy.engine.framework.startup.ui.panels.main.game.selector.GameOptionsPanel;
@@ -252,6 +254,7 @@ public class MainPanel extends JPanel {
     updatePlayButtonState();
 
     isMenu = panel instanceof MenuPanel;
+    gameSelectorPanel.setOptionScope(panel instanceof LocalSetupPanel ? Scope.ALL : Scope.SHARED);
     gameSelectorPanel.setVisible(!isMenu);
     showGameOptions();
     playButton.setVisible(!isMenu);

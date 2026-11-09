@@ -9,6 +9,7 @@ import java.awt.FlowLayout;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import javax.annotation.Nullable;
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
@@ -139,6 +140,15 @@ public final class GameOptionsPanel extends JPanel {
     }
     revalidate();
     repaint();
+  }
+
+  /** The values {@code data} opened with, the ones {@code Reset} restores. */
+  Optional<Map<String, Object>> getOriginalValues(final GameData data) {
+    synchronized (originalValues) {
+      return data == originalValuesOf
+          ? Optional.of(new HashMap<>(originalValues))
+          : Optional.empty();
+    }
   }
 
   private void resetOptions() {
