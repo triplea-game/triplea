@@ -144,6 +144,10 @@ public class GameData implements Serializable, GameState {
     // we'll get an NPE if we don't set this field here already.
     readWriteLock = new ReentrantReadWriteLock();
     in.defaultReadObject();
+    // The TechTracker is transient. Restore it here and not only in postDeSerialize(), because a
+    // GameData can also be deserialized as a nested object (e.g. referenced by units in history
+    // rendering data), in which case postDeSerialize() is never called for it.
+    state = new GameDataState(this);
     gameDataEventListeners = new GameDataEventListeners();
   }
 
