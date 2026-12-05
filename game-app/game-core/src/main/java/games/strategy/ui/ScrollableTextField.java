@@ -2,6 +2,7 @@ package games.strategy.ui;
 
 import games.strategy.engine.framework.system.SystemProperties;
 import games.strategy.triplea.EngineImageLoader;
+import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Insets;
 import java.awt.event.ActionEvent;
@@ -120,6 +121,15 @@ public class ScrollableTextField extends JPanel {
     final IntTextFieldChangeListener textListener = field -> notifyListeners();
     text.addChangeListener(textListener);
     setWidgetActivation();
+  }
+
+  /**
+   * Never narrower than the preferred size: with less room, the FlowLayout wraps the arrow buttons
+   * onto a second line that is clipped, so they disappear (e.g. in a squeezed purchase window).
+   */
+  @Override
+  public Dimension getMinimumSize() {
+    return isMinimumSizeSet() ? super.getMinimumSize() : getPreferredSize();
   }
 
   private static synchronized void loadImages() {
