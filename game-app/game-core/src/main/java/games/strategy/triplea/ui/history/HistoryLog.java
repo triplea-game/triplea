@@ -132,14 +132,23 @@ public class HistoryLog extends JDialog {
     }
   }
 
-  private static GamePlayer getPlayerId(final HistoryNode printNode) {
+  /// Finds the player whose turn {@code printNode} belongs to. Empty when no step in reach has a
+  /// player, e.g. for the "Initializing Delegates" step at the start of a game.
+  @VisibleForTesting
+  static Optional<GamePlayer> getPlayerId(final HistoryNode printNode) {
     DefaultMutableTreeNode curNode = printNode;
     final TreePath parentPath = new TreePath(printNode.getPath()).getParentPath();
     Optional<GamePlayer> optionalCurrentPlayerId = Optional.empty();
     if (parentPath != null) {
       final Object[] pathToNode = parentPath.getPath();
       for (final Object pathNode : pathToNode) {
-        optionalCurrentPlayerId = getPlayerFromHistoryNode((HistoryNode) pathNode);
+        // keep the player of the nearest enclosing step; nodes without a player (rounds, battle
+        // events) must not reset it
+        final Optional<GamePlayer> pathNodePlayer =
+            getPlayerFromHistoryNode((HistoryNode) pathNode);
+        if (pathNodePlayer.isPresent()) {
+          optionalCurrentPlayerId = pathNodePlayer;
+        }
       }
     }
     do {
@@ -155,9 +164,8 @@ public class HistoryLog extends JDialog {
       }
       curNode = curNode.getNextSibling();
     } while ((curNode instanceof Step nodeStep)
-        && nodeStep.getPlayerIdOrThrow().equals(optionalCurrentPlayerId.orElse(null)));
-    return optionalCurrentPlayerId.orElseThrow(
-        () -> new IllegalStateException("No player ID determined from steps"));
+        && nodeStep.getPlayerId().equals(optionalCurrentPlayerId));
+    return optionalCurrentPlayerId;
   }
 
   private static Optional<GamePlayer> getPlayerFromHistoryNode(HistoryNode node) {
@@ -522,8 +530,14 @@ public class HistoryLog extends JDialog {
    * summary includes each unit present in the territory.
    */
   public void printTerritorySummary(final HistoryNode printNode, final GameData data) {
+    final Optional<GamePlayer> optionalPlayer = getPlayerId(printNode);
+    if (optionalPlayer.isEmpty()) {
+      // nothing to summarize, e.g. for the steps that set up the game before any player's turn
+      log.debug("No player for history node {}, skipping territory summary", printNode);
+      return;
+    }
+    final GamePlayer player = optionalPlayer.get();
     final Collection<Territory> territories;
-    final GamePlayer player = getPlayerId(printNode);
     try (GameData.Unlocker ignored = data.acquireReadLock()) {
       territories = data.getMap().getTerritories();
     }
