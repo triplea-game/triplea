@@ -105,7 +105,8 @@ final class DownloadFile {
    * @return whether there has been an error on moving the subfolder files or deleting the empty
    *     subfolder afterward
    */
-  private static boolean moveUpSubfolderFilesHasErrors(Path installedMap) {
+  @VisibleForTesting
+  static boolean moveUpSubfolderFilesHasErrors(Path installedMap) {
     final Collection<Path> extractedFiles = FileUtils.listFiles(installedMap);
     if (extractedFiles.size() == 1 && Files.isDirectory(CollectionUtils.getAny(extractedFiles))) {
       // unzipped file contains a single folder that contains all the map files
@@ -114,6 +115,13 @@ final class DownloadFile {
         final Path levelUpFilePath =
             Paths.get(installedMap.toString() + File.separator + containedFile.getFileName());
         try {
+          if (levelUpFilePath.equals(uniqueSubFolder)) {
+            for (Path nestedFile : FileUtils.listFiles(containedFile)) {
+              Files.move(nestedFile, uniqueSubFolder.resolve(nestedFile.getFileName()));
+            }
+            Files.delete(containedFile);
+            return moveUpSubfolderFilesHasErrors(installedMap);
+          }
           Files.move(containedFile, levelUpFilePath);
         } catch (IOException e) {
           log.error("Failed to move file: {} to {}", containedFile, levelUpFilePath, e);
