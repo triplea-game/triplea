@@ -36,6 +36,7 @@ import java.util.concurrent.ExecutionException;
 import java.util.function.Supplier;
 import java.util.prefs.BackingStoreException;
 import java.util.prefs.Preferences;
+import javax.annotation.Nullable;
 import javax.imageio.ImageIO;
 import javax.swing.JLabel;
 import javax.swing.SwingUtilities;
@@ -112,13 +113,15 @@ public class UiContext {
     String preferredSkinPath =
         getPreferencesForMap(data.getMapName()) //
             .get(MAP_SKIN_PREF, null);
-    skinName = preferredSkinPath;
-
-    InstalledMapsListing.parseMapFiles()
-        .findMapSkin(data.getMapName(), preferredSkinPath)
-        .ifPresentOrElse(
-            resourceLoadingPaths::add,
-            () -> getPreferencesForMap(data.getMapName()).remove(MAP_SKIN_PREF));
+    final var installedSkin =
+        InstalledMapsListing.parseMapFiles().findMapSkin(mapName, preferredSkinPath);
+    if (installedSkin.isPresent()) {
+      skinName = preferredSkinPath;
+      resourceLoadingPaths.add(installedSkin.orElseThrow());
+    } else {
+      skinName = null;
+      getPreferencesForMap(mapName).remove(MAP_SKIN_PREF);
+    }
 
     Path mapPath =
         InstalledMapsListing.searchAllMapsForMapName(mapName)
@@ -140,10 +143,9 @@ public class UiContext {
     resourceLoader = new ResourceLoader(resourceLoadingPaths);
     mapData = new MapData(resourceLoader);
     diceImageFactory = new DiceImageFactory(resourceLoader, data.getDiceSides());
-    final double unitScale =
-        getPreferencesMapOrSkin(data.getMapName())
-            .getDouble(UNIT_SCALE_PREF, mapData.getDefaultUnitScale());
-    scale = getPreferencesMapOrSkin(data.getMapName()).getDouble(MAP_SCALE_PREF, 1.0);
+    final Preferences prefs = scalePreferences(mapName, skinName);
+    final double unitScale = prefs.getDouble(UNIT_SCALE_PREF, mapData.getDefaultUnitScale());
+    scale = prefs.getDouble(MAP_SCALE_PREF, 1.0);
     unitImageFactory = new UnitImageFactory(resourceLoader, unitScale, mapData);
     resourceImageFactory.setResourceLoader(resourceLoader);
     territoryEffectImageFactory.setResourceLoader(resourceLoader);
@@ -250,8 +252,7 @@ public class UiContext {
   }
 
   private void putDoubleToPreferences(String mapScalePref, double scale) {
-    final Preferences prefs =
-        getPreferencesMapOrSkin(Optional.ofNullable(skinName).orElse(mapName));
+    final Preferences prefs = scalePreferences(mapName, skinName);
     prefs.putDouble(mapScalePref, scale);
     flushPreferences(prefs);
   }
@@ -269,9 +270,9 @@ public class UiContext {
     return Preferences.userNodeForPackage(UiContext.class).node(mapName);
   }
 
-  /** Get the preferences for the map or map skin. */
-  private static Preferences getPreferencesMapOrSkin(final String mapDir) {
-    return Preferences.userNodeForPackage(UiContext.class).node(mapDir);
+  @VisibleForTesting
+  static Preferences scalePreferences(final String mapName, @Nullable final String skinName) {
+    return getPreferencesForMap(skinName != null ? skinName : mapName);
   }
 
   public static UiContext changeMapSkin(

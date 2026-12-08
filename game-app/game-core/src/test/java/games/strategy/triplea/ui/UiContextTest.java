@@ -8,7 +8,9 @@ import static org.mockito.Mockito.when;
 
 import games.strategy.engine.data.GamePlayer;
 import games.strategy.engine.framework.LocalPlayers;
+import java.util.UUID;
 import java.util.function.Supplier;
+import java.util.prefs.BackingStoreException;
 import java.util.prefs.Preferences;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -17,6 +19,26 @@ import org.sonatype.goodies.prefs.memory.MemoryPreferences;
 /** Unit tests for the map skin preference written from the View menu. */
 final class UiContextTest {
   private static final String MAP_SKIN = "MapSkin";
+
+  @Test
+  void shouldUseActiveSkinOrMapForScalePreferences() throws BackingStoreException {
+    final String mapName = "map-" + UUID.randomUUID();
+    final String skinName = "skin-" + UUID.randomUUID();
+    final Preferences root = Preferences.userNodeForPackage(UiContext.class);
+    final Preferences map = root.node(mapName);
+    final Preferences skin = root.node(skinName);
+    try {
+      assertThat(UiContext.scalePreferences(mapName, null)).isEqualTo(map);
+      final Preferences selected = UiContext.scalePreferences(mapName, skinName);
+      assertThat(selected).isEqualTo(skin);
+      selected.putDouble("MapScale", 1.5);
+      assertThat(UiContext.scalePreferences(mapName, skinName).getDouble("MapScale", 1.0))
+          .isEqualTo(1.5);
+    } finally {
+      skin.removeNode();
+      map.removeNode();
+    }
+  }
 
   @Test
   @DisplayName("A chosen skin name is stored under MapSkin")
