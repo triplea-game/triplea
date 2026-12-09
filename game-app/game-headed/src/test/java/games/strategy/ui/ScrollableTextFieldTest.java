@@ -6,9 +6,11 @@ import java.awt.Component;
 import java.awt.Container;
 import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
+import javax.swing.JButton;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import org.junit.jupiter.api.Test;
+import org.triplea.swing.IntTextField;
 
 /**
  * Lives in game-headed because the arrow button images are assets that only this module has on its
@@ -40,6 +42,24 @@ final class ScrollableTextFieldTest {
     assertThat(arrowButtons.getY()).isZero();
     assertThat(arrowButtons.getX() + arrowButtons.getWidth())
         .isLessThanOrEqualTo(textField.getWidth());
+  }
+
+  @Test
+  void typingAValueUpdatesWhichArrowButtonsAreEnabled() {
+    final ScrollableTextField textField = new ScrollableTextField(0, 5);
+    final IntTextField text = (IntTextField) textField.getComponent(0);
+    final Container upDown = (Container) textField.getComponent(1);
+    final JButton upButton = (JButton) upDown.getComponent(0);
+    final JButton downButton = (JButton) upDown.getComponent(1);
+
+    text.setText("3");
+
+    assertThat(downButton.isEnabled()).isTrue();
+    assertThat(upButton.isEnabled()).isTrue();
+
+    text.setText("5");
+
+    assertThat(upButton.isEnabled()).isFalse();
   }
 
   private static void layOut(final Container container) {

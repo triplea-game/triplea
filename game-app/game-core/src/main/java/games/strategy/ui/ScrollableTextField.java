@@ -118,7 +118,11 @@ public class ScrollableTextField extends JPanel {
     maxMin.add(minButton);
     add(upDown);
     add(maxMin);
-    final IntTextFieldChangeListener textListener = field -> notifyListeners();
+    final IntTextFieldChangeListener textListener =
+        field -> {
+          setWidgetActivation();
+          notifyListeners();
+        };
     text.addChangeListener(textListener);
     setWidgetActivation();
   }
