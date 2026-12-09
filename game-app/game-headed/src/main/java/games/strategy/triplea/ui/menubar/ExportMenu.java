@@ -2,6 +2,7 @@ package games.strategy.triplea.ui.menubar;
 
 import games.strategy.engine.data.GameData;
 import games.strategy.engine.data.export.GameDataExporter;
+import games.strategy.engine.framework.ExportFolder;
 import games.strategy.engine.framework.GameDataUtils;
 import games.strategy.engine.history.History;
 import games.strategy.engine.history.HistoryNode;
@@ -94,7 +95,8 @@ final class ExportMenu {
                     gameData.getCurrentRound()))
             + ".xml";
 
-    FileChooser.chooseExportFileWithDefaultName(frame, defaultFileName)
+    FileChooser.chooseExportFileWithDefaultName(frame, ExportFolder.get(), defaultFileName)
+        .map(ExportFolder::remember)
         .ifPresent(
             path -> {
               try (GameData.Unlocker ignored = gameData.acquireReadLock()) {
@@ -137,7 +139,8 @@ final class ExportMenu {
     final CompletableFuture<GameData> cloneCompletableFuture =
         getGameDataCloneWithHistory(gameData);
     Optional<Path> chosenFilePath =
-        FileChooser.chooseExportFileWithDefaultName(frame, defaultFileName);
+        FileChooser.chooseExportFileWithDefaultName(frame, ExportFolder.get(), defaultFileName)
+            .map(ExportFolder::remember);
     chosenFilePath.ifPresent(
         path ->
             StatsInfo.export(
@@ -161,7 +164,8 @@ final class ExportMenu {
     final GameData gameData = frame.getGame().getData();
     final String defaultFileName =
         FileNameUtils.removeIllegalCharacters(gameData.getGameName()) + "_unit_stats.html";
-    FileChooser.chooseExportFileWithDefaultName(frame, defaultFileName)
+    FileChooser.chooseExportFileWithDefaultName(frame, ExportFolder.get(), defaultFileName)
+        .map(ExportFolder::remember)
         .ifPresent(
             path -> {
               try (Writer writer = Files.newBufferedWriter(path, StandardCharsets.UTF_8)) {

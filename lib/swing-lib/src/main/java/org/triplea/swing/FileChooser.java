@@ -1,7 +1,6 @@
 package org.triplea.swing;
 
 import com.google.common.annotations.VisibleForTesting;
-import games.strategy.engine.framework.system.SystemProperties;
 import java.awt.FileDialog;
 import java.awt.Frame;
 import java.io.FilenameFilter;
@@ -30,18 +29,18 @@ public class FileChooser {
   @Nullable private String fileExtension;
 
   /**
-   * Wraps the file chooser for a given {@code defaultFileName}, infers its file extension and uses
-   * as starting directory the user directory.
+   * Wraps the file chooser for a given {@code defaultFileName} and infers its file extension.
    *
    * @param frame parent frame for the file chooser
+   * @param directory folder in which the file chooser opens
    * @param defaultFileName default name of the file
    * @return path to the chosen file
    */
   public static Optional<Path> chooseExportFileWithDefaultName(
-      JFrame frame, String defaultFileName) {
+      JFrame frame, Path directory, String defaultFileName) {
     return builder()
         .parent(frame)
-        .directory(Path.of(SystemProperties.getUserDir()))
+        .directory(directory)
         .fileName(defaultFileName)
         .fileExtension("." + FilenameUtils.getExtension(defaultFileName))
         .build()

@@ -3,6 +3,7 @@ package games.strategy.triplea.ui.export;
 import static com.google.common.base.Preconditions.checkNotNull;
 
 import games.strategy.engine.data.GameData;
+import games.strategy.engine.framework.ExportFolder;
 import games.strategy.engine.history.HistoryNode;
 import games.strategy.engine.history.Round;
 import games.strategy.triplea.image.MapImage;
@@ -61,10 +62,12 @@ public final class ScreenshotExporter {
     return FileChooser.builder()
         .parent(frame)
         .title("Export Screenshot")
+        .directory(ExportFolder.get())
         .fileExtension("png")
         .filenameFilter((dir, name) -> name.toLowerCase(Locale.ROOT).endsWith(".png"))
         .build()
-        .chooseFile();
+        .chooseFile()
+        .map(ExportFolder::remember);
   }
 
   private void runSave(final GameData gameData, final HistoryNode node, final Path file) {
