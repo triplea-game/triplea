@@ -125,6 +125,8 @@ public abstract class ClientSetting<T> implements GameSetting<T> {
       new IntegerClientSetting("MAP_EDGE_SCROLL_ZONE_SIZE", 30);
   public static final ClientSetting<Integer> mapZoomFactor =
       new IntegerClientSetting("MAP_ZOOM_FACTOR", 10);
+  public static final ClientSetting<Path> lastExportFolderPath =
+      new PathClientSetting("LAST_EXPORT_FOLDER_PATH");
   public static final ClientSetting<Path> mapFolderOverride =
       new PathClientSetting("MAP_FOLDER_OVERRIDE");
   public static final ClientSetting<Boolean> notifyAllUnitsMoved =
