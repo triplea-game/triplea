@@ -455,6 +455,7 @@ public class DownloadMapsWindow extends JFrame {
     }
 
     void initializeTabContentPanel() {
+      contentPanel.removeAll();
       final JEditorPane descriptionPane = SwingComponents.newHtmlJEditorPane();
       contentPanel.add(SwingComponents.newJScrollPane(descriptionPane), BorderLayout.CENTER);
 
@@ -545,7 +546,12 @@ public class DownloadMapsWindow extends JFrame {
         contentPanel.add(southPanel, BorderLayout.SOUTH);
 
         mapTabStatus = MapTabStatus.UP_TO_DATE;
+      } else {
+        // no table yet, build the tab again once it has maps to show
+        mapTabStatus = MapTabStatus.NOT_INITIALIZED;
       }
+      contentPanel.revalidate();
+      contentPanel.repaint();
     }
 
     private List<ManagedMap> getMapsListFromStore() {
