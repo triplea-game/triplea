@@ -19,6 +19,7 @@ import games.strategy.triplea.image.TileImageFactory;
 import games.strategy.triplea.image.UnitIconImageFactory;
 import games.strategy.triplea.image.UnitImageFactory;
 import games.strategy.triplea.image.UnitImageFactory.ImageKey;
+import games.strategy.triplea.settings.ClientSetting;
 import games.strategy.triplea.ui.mapdata.MapData;
 import java.awt.Cursor;
 import java.awt.Image;
@@ -146,7 +147,9 @@ public class UiContext {
     final Preferences prefs = scalePreferences(mapName, skinName);
     final double unitScale = prefs.getDouble(UNIT_SCALE_PREF, mapData.getDefaultUnitScale());
     scale = prefs.getDouble(MAP_SCALE_PREF, 1.0);
-    unitImageFactory = new UnitImageFactory(resourceLoader, unitScale, mapData);
+    unitImageFactory =
+        new UnitImageFactory(
+            resourceLoader, unitScale, mapData, ClientSetting.useWoodenUnitIcons.getValueOrThrow());
     resourceImageFactory.setResourceLoader(resourceLoader);
     territoryEffectImageFactory.setResourceLoader(resourceLoader);
     unitIconImageFactory = new UnitIconImageFactory(data, resourceLoader);
