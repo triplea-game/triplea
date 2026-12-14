@@ -1,5 +1,6 @@
 package games.strategy.triplea.image;
 
+import com.google.common.annotations.VisibleForTesting;
 import games.strategy.engine.data.GamePlayer;
 import games.strategy.engine.data.Unit;
 import games.strategy.engine.data.UnitType;
@@ -45,6 +46,15 @@ import org.jetbrains.annotations.NonNls;
 public class UnitImageFactory {
   private static final String FILE_NAME_BASE = "units";
 
+  // Layout: wooden-units/<playerName>/<unitTypeName>.png
+  @NonNls private static final String WOODEN_UNITS_FOLDER = "wooden-units";
+
+  private static final List<String> UNIT_TYPE_IMAGE_SUFFIXES = List.of("_hit", "_disabled");
+
+  // Japan-only copies of standard units in Pact of Steel 2.
+  private static final Map<String, String> WOODEN_UNIT_TYPE_ALIASES =
+      Map.of("jp_destroyer", "destroyer", "jp_fighter", "fighter", "jp_transport", "transport");
+
   /**
    * Width of all icons. You probably want getUnitImageWidth(), which takes scale factor into
    * account.
@@ -74,8 +84,18 @@ public class UnitImageFactory {
   private final ResourceLoader resourceLoader;
   private final MapData mapData;
 
+  @Getter private boolean useWoodenUnitIcons;
+
   public UnitImageFactory(
       final ResourceLoader resourceLoader, final double unitScale, final MapData mapData) {
+    this(resourceLoader, unitScale, mapData, false);
+  }
+
+  public UnitImageFactory(
+      final ResourceLoader resourceLoader,
+      final double unitScale,
+      final MapData mapData,
+      final boolean useWoodenUnitIcons) {
     unitIconWidth = mapData.getDefaultUnitWidth();
     unitIconHeight = mapData.getDefaultUnitHeight();
     unitCounterOffsetWidth = mapData.getDefaultUnitCounterOffsetWidth();
@@ -83,6 +103,15 @@ public class UnitImageFactory {
     this.scaleFactor = unitScale;
     this.resourceLoader = resourceLoader;
     this.mapData = mapData;
+    this.useWoodenUnitIcons = useWoodenUnitIcons;
+  }
+
+  @Synchronized
+  public void setUseWoodenUnitIcons(final boolean useWoodenUnitIcons) {
+    if (this.useWoodenUnitIcons != useWoodenUnitIcons) {
+      this.useWoodenUnitIcons = useWoodenUnitIcons;
+      clearCache();
+    }
   }
 
   @Synchronized
@@ -205,7 +234,7 @@ public class UnitImageFactory {
   public UnitImageFactory withScaleFactor(final double scaleFactor) {
     return this.scaleFactor == scaleFactor
         ? this
-        : new UnitImageFactory(resourceLoader, scaleFactor, mapData);
+        : new UnitImageFactory(resourceLoader, scaleFactor, mapData, useWoodenUnitIcons);
   }
 
   /** Return the width of scaled units. */
@@ -284,6 +313,36 @@ public class UnitImageFactory {
   }
 
   private Optional<URL> getBaseImageUrl(final ImageKey imageKey) {
+    return getWoodenImageUrl(imageKey).or(() -> getMapImageUrl(imageKey));
+  }
+
+  private Optional<URL> getWoodenImageUrl(final ImageKey imageKey) {
+    if (!useWoodenUnitIcons) {
+      return Optional.empty();
+    }
+    return findWoodenImageUrl(imageKey.getPlayer().getName(), imageKey.getType().getName());
+  }
+
+  /**
+   * Damaged and disabled variants use their own wooden image when there is one (such as
+   * battleship_hit), otherwise the base icon.
+   */
+  @VisibleForTesting
+  static Optional<URL> findWoodenImageUrl(final String playerName, final String unitTypeName) {
+    final String suffix =
+        UNIT_TYPE_IMAGE_SUFFIXES.stream().filter(unitTypeName::endsWith).findFirst().orElse("");
+    final String baseName = unitTypeName.substring(0, unitTypeName.length() - suffix.length());
+    final String woodenName = WOODEN_UNIT_TYPE_ALIASES.getOrDefault(baseName, baseName);
+    return findWoodenResource(playerName, woodenName + suffix)
+        .or(() -> findWoodenResource(playerName, woodenName));
+  }
+
+  private static Optional<URL> findWoodenResource(final String playerName, final String name) {
+    @NonNls final String path = WOODEN_UNITS_FOLDER + "/" + playerName + "/" + name + ".png";
+    return Optional.ofNullable(UnitImageFactory.class.getClassLoader().getResource(path));
+  }
+
+  private Optional<URL> getMapImageUrl(final ImageKey imageKey) {
     final String baseImageName = imageKey.getBaseImageName();
     final GamePlayer gamePlayer = imageKey.getPlayer();
     // URL uses '/' not '\'
@@ -355,6 +414,10 @@ public class UnitImageFactory {
   }
 
   private boolean shouldTransformImage(ImageKey imageKey) {
+    if (getWoodenImageUrl(imageKey).isPresent()) {
+      // Wooden icons are already drawn in each nation's colors.
+      return false;
+    }
     if (mapData.ignoreTransformingUnit(imageKey.getType().getName())) {
       return false;
     }

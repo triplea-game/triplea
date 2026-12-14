@@ -68,7 +68,9 @@ import games.strategy.triplea.delegate.remote.IUserActionDelegate;
 import games.strategy.triplea.formatter.MyFormatter;
 import games.strategy.triplea.image.MapImage;
 import games.strategy.triplea.image.TileImageFactory;
+import games.strategy.triplea.image.UnitImageFactory;
 import games.strategy.triplea.settings.ClientSetting;
+import games.strategy.triplea.settings.GameSetting;
 import games.strategy.triplea.ui.export.ScreenshotExporter;
 import games.strategy.triplea.ui.history.HistoryDetailsPanel;
 import games.strategy.triplea.ui.history.HistoryLog;
@@ -121,6 +123,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import javax.annotation.Nonnull;
@@ -316,6 +319,7 @@ public final class TripleAFrame extends JFrame implements QuitHandler {
     final Image small = uiContext.getMapImage().getSmallMapImage();
     smallView = new ImageScrollerSmallView(small, model, uiContext.getMapData());
     mapPanel = new MapPanel(data, smallView, uiContext, model, this::computeScrollSpeed);
+    registerWoodenUnitIconsListener();
     addWindowListener(
         WindowAdapterFactory.gainedFocusAndClosing(
             mapPanel::requestFocusInWindow, this::leaveGame));
@@ -2285,6 +2289,26 @@ public final class TripleAFrame extends JFrame implements QuitHandler {
 
   public BattlePanel getBattlePanel() {
     return actionButtonsPanel.getBattlePanel();
+  }
+
+  private void registerWoodenUnitIconsListener() {
+    final Consumer<GameSetting<Boolean>> listener =
+        setting ->
+            SwingUtilities.invokeLater(
+                () -> applyWoodenUnitIconsSetting(setting.getValueOrThrow()));
+    ClientSetting.useWoodenUnitIcons.addListener(listener);
+    SwingComponents.addWindowClosedListener(
+        this, () -> ClientSetting.useWoodenUnitIcons.removeListener(listener));
+  }
+
+  private void applyWoodenUnitIconsSetting(final boolean useWoodenUnitIcons) {
+    final UnitImageFactory unitImageFactory = uiContext.getUnitImageFactory();
+    if (unitImageFactory.isUseWoodenUnitIcons() == useWoodenUnitIcons) {
+      return;
+    }
+    unitImageFactory.setUseWoodenUnitIcons(useWoodenUnitIcons);
+    mapPanel.resetMap();
+    repaint();
   }
 
   /** Displays the map located in the directory/archive {@code mapdir}. */
