@@ -404,6 +404,25 @@ class ProCombatMoveAiTest {
         .containsExactly(blocked);
   }
 
+  @Test
+  void raidTargetStateFollowsFactoryDamage() {
+    final GameData ww2v3 = TestMapGameData.WW2V3_1941.getGameData();
+    final Territory germany = territory("Germany", ww2v3);
+    final List<Unit> factories = germany.getMatches(Matches.unitCanProduceUnitsAndCanBeDamaged());
+    final Unit factory = factories.get(0);
+
+    assertThat(ProCombatMoveAi.raidTargetState(factories, germany))
+        .isEqualTo(ProCombatMoveAi.RaidTargetState.PRODUCING);
+    factory.setUnitDamage(10);
+    assertThat(ProCombatMoveAi.raidTargetState(factories, germany))
+        .isEqualTo(ProCombatMoveAi.RaidTargetState.IDLE_FACTORY);
+    factory.setUnitDamage(20);
+    assertThat(ProCombatMoveAi.raidTargetState(factories, germany))
+        .isEqualTo(ProCombatMoveAi.RaidTargetState.MAX_DAMAGE);
+    assertThat(ProCombatMoveAi.raidTargetState(List.of(), germany))
+        .isEqualTo(ProCombatMoveAi.RaidTargetState.NO_TARGET);
+  }
+
   private static Territory seaZoneNextTo(final Territory land, final GameData data) {
     return data.getMap().getNeighbors(land, Matches.territoryIsWater()).iterator().next();
   }
