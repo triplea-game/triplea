@@ -791,6 +791,11 @@ public final class Matches {
     };
   }
 
+  public static Predicate<Unit> unitIsParatrooper() {
+    // Landing clears transportedBy before the retreat step.
+    return unitWasLoadedThisTurn().and(unitWasNotAmphibious()).and(unitIsAirTransportable());
+  }
+
   public static Predicate<Unit> unitIsAirTransport() {
     return u -> {
       final TechAttachment ta = u.getOwner().getTechAttachment();
