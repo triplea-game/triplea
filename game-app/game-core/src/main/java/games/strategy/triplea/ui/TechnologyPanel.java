@@ -57,6 +57,7 @@ class TechnologyPanel extends JPanel implements GameDataChangeListener {
 
   private JTable createTechTable() {
     final JTable techTable = new JTable(techModel);
+    techTable.setAutoResizeMode(JTable.AUTO_RESIZE_OFF);
     techTable.getTableHeader().setReorderingAllowed(false);
     techTable.getColumnModel().getColumn(0).setPreferredWidth(500);
     // show icons for players:
