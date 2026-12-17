@@ -46,6 +46,12 @@ Steps execute in this order (each step may be skipped if not applicable):
 
 After step 15, if the battle is not over, the round increments and steps 4–15 repeat.
 
+`MustFightBattle` fires battle triggers (`when` = `before:eachBattle`, `before:eachBattleRound`,
+`after:eachBattle`) of its attacker and defender: before the first round, before each round and
+in `endBattle`. Simulated (headless) battles fire only those without a chance that change nothing
+but attachments (`TriggerAttachment.onlyChangesAttachmentsMatch`); `DummyDelegateBridge` applies
+these changes. Map-maker view: `docs/map-making/reference/battle-triggers.md`.
+
 ### Step Subdirectories
 
 **`steps/fire/`** (~25 files) — Firing phases:
