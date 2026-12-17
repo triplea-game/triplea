@@ -831,11 +831,6 @@ public class MustFightBattle extends DependentBattle
 
   @Override
   public Collection<Territory> getAttackerRetreatTerritories() {
-    // TODO: when attacking with paratroopers (air + carried land), there are several bugs in
-    // retreating.
-    // TODO: air should always be able to retreat. paratroopers can only retreat if there are other
-    // non-paratrooper non-amphibious land units.
-
     // If attacker is all planes, just return collection of current territory
     if (headless
         || (!attackingUnits.isEmpty() && attackingUnits.stream().allMatch(Matches.unitIsAir()))
@@ -859,16 +854,17 @@ public class MustFightBattle extends DependentBattle
         CollectionUtils.getMatches(
             attackingFromMap.keySet(),
             Matches.territoryHasUnitsThatMatch(enemyUnitsThatPreventRetreat).negate());
-    // In WW2V2 and WW2V3 we need to filter out territories where only planes
-    // came from since planes cannot define retreat paths
-    if (Properties.getWW2V2(gameData.getProperties())
-        || Properties.getWW2V3(gameData.getProperties())) {
+    // A flight path cannot establish a land retreat route, even after the paratroopers land.
+    final boolean ww2v3 = Properties.getWW2V3(gameData.getProperties());
+    if (Properties.getWW2V2(gameData.getProperties()) || ww2v3) {
+      final Predicate<Unit> arrivedByAir =
+          PredicateBuilder.of(Matches.unitIsAir()).orIf(ww2v3, Matches.unitIsParatrooper()).build();
       possible =
           CollectionUtils.getMatches(
               possible,
               t -> {
                 final Collection<Unit> units = attackingFromMap.get(t);
-                return units.isEmpty() || !units.stream().allMatch(Matches.unitIsAir());
+                return units.isEmpty() || !units.stream().allMatch(arrivedByAir);
               });
     }
 

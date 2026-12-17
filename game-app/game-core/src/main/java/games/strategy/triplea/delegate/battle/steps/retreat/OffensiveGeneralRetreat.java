@@ -44,6 +44,7 @@ public class OffensiveGeneralRetreat implements BattleStep {
   private boolean isRetreatPossible() {
     return canAttackerRetreat()
         || canAttackerRetreatSeaPlanes()
+        || canPlanesWithdrawAfterAirDrop()
         || (battleState.getStatus().isAmphibious()
             && (canAttackerRetreatPartialAmphib() || canAttackerRetreatAmphibPlanes()));
   }
@@ -59,6 +60,16 @@ public class OffensiveGeneralRetreat implements BattleStep {
   private boolean canAttackerRetreatSeaPlanes() {
     return battleState.getBattleSite().isWater()
         && battleState.filterUnits(ALIVE, OFFENSE).stream().anyMatch(Matches.unitIsAir());
+  }
+
+  private boolean canPlanesWithdrawAfterAirDrop() {
+    final Collection<Unit> attackers = battleState.filterUnits(ALIVE, OFFENSE);
+    return attackers.stream().anyMatch(Matches.unitIsParatrooper())
+        && Properties.getWW2V3(battleState.getGameData().getProperties())
+        && battleState.getAttackerRetreatTerritories().isEmpty()
+        && (battleState.getStatus().isAmphibious()
+            ? canAttackerRetreatAmphibPlanes()
+            : attackers.stream().anyMatch(Matches.unitIsAir()));
   }
 
   private boolean canAttackerRetreatPartialAmphib() {
@@ -101,7 +112,9 @@ public class OffensiveGeneralRetreat implements BattleStep {
 
     final Retreater retreater;
 
-    if (battleState.getStatus().isAmphibious()) {
+    if (canPlanesWithdrawAfterAirDrop()) {
+      retreater = new RetreaterAirAmphibious(battleState);
+    } else if (battleState.getStatus().isAmphibious()) {
       retreater = getAmphibiousRetreater();
     } else if (canAttackerRetreat()) {
       retreater = new RetreaterGeneral(battleState);
