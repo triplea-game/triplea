@@ -38,34 +38,45 @@ narrows that down:
 
 `eachBattle` has no effect on a trigger without a battle `when`.
 
-## Example
+## Examples
 
-Japanese infantry attacks on a 2 in the first round of every battle that Japan starts. One
-trigger switches the bonus on, two switch it off again: before round 2, and after the battle in
-case it ended in round 1.
+### An effect after a battle
+
+China gets 2 PUs after every battle that Japan starts against it, whoever wins. The trigger
+belongs to the defender and is narrowed down by attacker and defender.
 
 ```xml
-<attachment name="conditionAttachmentAlways" attachTo="Japanese" javaClass="games.strategy.triplea.attachments.RulesAttachment" type="player"/>
-<attachment name="triggerAttachmentBanzaiOn" attachTo="Japanese" javaClass="games.strategy.triplea.attachments.TriggerAttachment" type="player">
-  <option name="conditions" value="conditionAttachmentAlways"/>
-  <option name="when" value="before:eachBattle"/>
-  <option name="eachBattle" value="Japanese:any:any:any"/>
-  <option name="unitType" value="infantry"/>
-  <option name="unitProperty" value="attack" count="2"/>
-</attachment>
-<attachment name="triggerAttachmentBanzaiOffRound2" attachTo="Japanese" javaClass="games.strategy.triplea.attachments.TriggerAttachment" type="player">
-  <option name="conditions" value="conditionAttachmentAlways"/>
-  <option name="when" value="before:eachBattleRound"/>
-  <option name="eachBattle" value="Japanese:any:2:any"/>
-  <option name="unitType" value="infantry"/>
-  <option name="unitProperty" value="attack" count="1"/>
-</attachment>
-<attachment name="triggerAttachmentBanzaiOffEnd" attachTo="Japanese" javaClass="games.strategy.triplea.attachments.TriggerAttachment" type="player">
+<attachment name="conditionAttachmentAlways" attachTo="Chinese" javaClass="games.strategy.triplea.attachments.RulesAttachment" type="player"/>
+<attachment name="triggerAttachmentPartisanFunds" attachTo="Chinese" javaClass="games.strategy.triplea.attachments.TriggerAttachment" type="player">
   <option name="conditions" value="conditionAttachmentAlways"/>
   <option name="when" value="after:eachBattle"/>
-  <option name="eachBattle" value="Japanese:any:any:any"/>
-  <option name="unitType" value="infantry"/>
-  <option name="unitProperty" value="attack" count="1"/>
+  <option name="eachBattle" value="Japanese:Chinese:any:any"/>
+  <option name="resource" value="PUs"/>
+  <option name="resourceCount" value="2"/>
+</attachment>
+```
+
+### A change from a later round on, in some territories
+
+German armour attacks on a 2 instead of a 3 from the third round of a battle that Germany starts
+in Russia or Caucasus. One trigger lowers the value before round 3, one restores it after the
+battle. The second one also fires after a battle that ended earlier, where it changes nothing.
+
+```xml
+<attachment name="conditionAttachmentAlways" attachTo="Germans" javaClass="games.strategy.triplea.attachments.RulesAttachment" type="player"/>
+<attachment name="triggerAttachmentAttritionOn" attachTo="Germans" javaClass="games.strategy.triplea.attachments.TriggerAttachment" type="player">
+  <option name="conditions" value="conditionAttachmentAlways"/>
+  <option name="when" value="before:eachBattleRound"/>
+  <option name="eachBattle" value="Germans:any:3:Russia:Caucasus"/>
+  <option name="unitType" value="armour"/>
+  <option name="unitProperty" value="attack" count="2"/>
+</attachment>
+<attachment name="triggerAttachmentAttritionOff" attachTo="Germans" javaClass="games.strategy.triplea.attachments.TriggerAttachment" type="player">
+  <option name="conditions" value="conditionAttachmentAlways"/>
+  <option name="when" value="after:eachBattle"/>
+  <option name="eachBattle" value="Germans:any:any:Russia:Caucasus"/>
+  <option name="unitType" value="armour"/>
+  <option name="unitProperty" value="attack" count="3"/>
 </attachment>
 ```
 
