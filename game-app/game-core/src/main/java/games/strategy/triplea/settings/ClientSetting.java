@@ -222,6 +222,9 @@ public abstract class ClientSetting<T> implements GameSetting<T> {
   public static final ClientSetting<Boolean> placementsCollapsed =
       new BooleanClientSetting("PLACEMENTS_COLLAPSED", false);
 
+  public static final ClientSetting<Boolean> useWoodenUnitIcons =
+      new BooleanClientSetting("USE_WOODEN_UNIT_ICONS", false);
+
   public static final ClientSetting<String> emailProvider =
       new StringClientSetting("EMAIL_PROVIDER");
 

@@ -191,6 +191,19 @@ Color blind friendly uses orange/blue instead of red/green.""") {
     }
   },
 
+  USE_WOODEN_UNIT_ICONS_BINDING(
+      "Use wooden unit icons (override map icons)",
+      SettingType.LOOK_AND_FEEL,
+"""
+Draws units as wooden game pieces. These offer an alternative nostalgic experience and
+are easier to distinguish (especially the naval units). Units without a wooden icon keep
+the original map's image.""") {
+    @Override
+    public SelectionComponent<JComponent> newSelectionComponent() {
+      return booleanRadioButtons(ClientSetting.useWoodenUnitIcons);
+    }
+  },
+
   UI_SCALE_PERCENT_BINDING(
       "UI Font & Size Scale (%)",
       SettingType.LOOK_AND_FEEL,
