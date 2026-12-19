@@ -11,6 +11,40 @@
     - we're going to need help on configs that will work for both Mac docker & linux docker.
       The existing docker files are likely written with only linux in mind
 
+## Linux
+
+TripleA requires JDK 25. The Gradle wrapper uses the Java installation selected by `JAVA_HOME`.
+
+- Install JDK 25 for your distribution. One option is [SDKMAN!](https://sdkman.io/):
+
+  ```bash
+  curl -s "https://get.sdkman.io" | bash
+  source "$HOME/.sdkman/bin/sdkman-init.sh"
+  sdk install java 25.0.5.1+2-tem
+  sdk use java 25.0.5.1+2-tem
+  ```
+
+- Check the active Java version:
+
+  ```bash
+  java -version
+  ./gradlew --version
+  ```
+
+  Both commands should report Java 25. If Gradle reports
+  `Cannot find a Java installation matching languageVersion=25`, activate JDK 25 in the
+  current terminal with `sdk use java 25.0.5.1+2-tem`. If SDKMAN is not used, set
+  `JAVA_HOME` to the JDK 25 installation directory.
+
+- In your IDE, set the Gradle JVM to JDK 25 as well.
+- Clone the repository and start with the build checks:
+
+  ```bash
+  git clone https://github.com/triplea-game/triplea.git
+  cd triplea
+  ./verify
+  ```
+
 ## Windows
 
 The game builds and runs natively on Windows. WSL is only needed for lobby, bot or Docker work
