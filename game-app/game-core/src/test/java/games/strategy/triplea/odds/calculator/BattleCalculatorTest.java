@@ -10,6 +10,7 @@ import static games.strategy.triplea.delegate.GameDataTestUtil.russians;
 import static games.strategy.triplea.delegate.GameDataTestUtil.submarine;
 import static games.strategy.triplea.delegate.GameDataTestUtil.territory;
 import static games.strategy.triplea.delegate.GameDataTestUtil.transport;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -18,13 +19,19 @@ import games.strategy.engine.data.GamePlayer;
 import games.strategy.engine.data.Territory;
 import games.strategy.engine.data.Unit;
 import games.strategy.engine.random.ScriptedRandomSource;
+import games.strategy.triplea.Constants;
+import games.strategy.triplea.attachments.RulesAttachment;
+import games.strategy.triplea.attachments.TriggerAttachment;
 import games.strategy.triplea.delegate.TerritoryEffectHelper;
 import games.strategy.triplea.settings.AbstractClientSettingTestCase;
 import games.strategy.triplea.xml.TestMapGameData;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 class BattleCalculatorTest extends AbstractClientSettingTestCase {
   @Test
@@ -85,6 +92,57 @@ class BattleCalculatorTest extends AbstractClientSettingTestCase {
     assertEquals(1.0, results.getAttackerWinPercent());
     assertEquals(0.0, results.getDefenderWinPercent());
     assertEquals(1.0, results.getAverageAttackingUnitsLeft());
+  }
+
+  @ParameterizedTest
+  @DisplayName("The calculator applies battle triggers that only change attachments")
+  @CsvSource({
+    // 1 use is enough for all 50 runs only if each run takes its changes back
+    "uses, 1, true",
+    "chance, 1:2, false",
+    "victory, text, false",
+  })
+  void battleTriggersCountInTheOdds(
+      final String extraOption, final String extraValue, final boolean bonusApplies)
+      throws Exception {
+    final GameData gameData = TestMapGameData.REVISED.getGameData();
+    gameData.getProperties().set(Constants.USE_TRIGGERS, true);
+    final GamePlayer russians = russians(gameData);
+    final GamePlayer germans = germans(gameData);
+    final Territory germany = territory("Germany", gameData);
+    // before each battle of the Russians, infantry always hits when attacking and never when
+    // defending
+    russians.addAttachment(
+        "conditionAttachmentTest",
+        new RulesAttachment("conditionAttachmentTest", russians, gameData));
+    final TriggerAttachment trigger =
+        new TriggerAttachment("triggerAttachmentTest", russians, gameData);
+    trigger.getPropertyOrEmpty("conditions").orElseThrow().setValue("conditionAttachmentTest");
+    trigger.getPropertyOrEmpty("when").orElseThrow().setValue("before:eachBattle");
+    trigger.getPropertyOrEmpty("unitType").orElseThrow().setValue("infantry");
+    trigger.getPropertyOrEmpty("unitProperty").orElseThrow().setValue("6:attack");
+    trigger.getPropertyOrEmpty("unitProperty").orElseThrow().setValue("0:defense");
+    trigger.getPropertyOrEmpty(extraOption).orElseThrow().setValue(extraValue);
+    russians.addAttachment(trigger.getName(), trigger);
+
+    final AggregateResults results =
+        new BattleCalculator(gameData)
+            .calculate(
+                russians,
+                germans,
+                germany,
+                infantry(gameData).create(1, russians),
+                infantry(gameData).create(3, germans),
+                List.of(),
+                TerritoryEffectHelper.getEffects(germany),
+                false,
+                50);
+
+    assertThat(results.getAttackerWinPercent() == 1.0)
+        .as(
+            "1 infantry beats 3 in every run only with the trigger's bonus; win share was %s",
+            results.getAttackerWinPercent())
+        .isEqualTo(bonusApplies);
   }
 
   @Test

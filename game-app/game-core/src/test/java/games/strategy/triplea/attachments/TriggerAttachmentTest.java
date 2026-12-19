@@ -1,5 +1,7 @@
 package games.strategy.triplea.attachments;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -40,6 +42,7 @@ import games.strategy.triplea.delegate.TechAdvance;
 import games.strategy.triplea.delegate.battle.BattleDelegate;
 import games.strategy.triplea.delegate.battle.BattleTracker;
 import games.strategy.triplea.ui.NotificationMessages;
+import games.strategy.triplea.xml.TestMapGameData;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
@@ -47,9 +50,13 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.function.BiConsumer;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -651,6 +658,70 @@ class TriggerAttachmentTest {
       TriggerAttachment.triggerVictory(
           satisfiedTriggers, bridge, defaultFireTriggerParams, notificationMessages);
       verify(endRoundDelegate).signalGameOver(any(), any(), any());
+    }
+  }
+
+  @Nested
+  class EachBattleTest {
+    private final GameData gameData = TestMapGameData.TWW.getGameData();
+    private final GamePlayer usa = gameData.getPlayerList().getPlayerId("Usa");
+    private final GamePlayer germany = gameData.getPlayerList().getPlayerId("Germany");
+    private final Territory seaZone = gameData.getMap().getTerritoryOrNull("40 Sea Zone");
+    private final TriggerAttachment trigger =
+        new TriggerAttachment("triggerAttachmentTest", usa, gameData);
+
+    @ParameterizedTest
+    @DisplayName("'eachBattle' matches by attacker, defender, battle round and territory")
+    @CsvSource({
+      "any:any:any:any, 1, true",
+      "Usa:Germany:1-2:33 Sea Zone:40 Sea Zone, 2, true",
+      "Usa:Germany:1-2:40 Sea Zone, 3, false",
+      "Usa:Germany:2:40 Sea Zone, 1, false",
+      "Germany:any:any:any, 1, false",
+      "any:Usa:any:any, 1, false",
+      "any:any:any:33 Sea Zone, 1, false",
+    })
+    void eachBattleNarrowsTheBattlesATriggerFiresFor(
+        final String eachBattle, final int battleRound, final boolean expected) throws Exception {
+      trigger.getPropertyOrEmpty("eachBattle").orElseThrow().setValue(eachBattle);
+
+      assertThat(
+              AbstractTriggerAttachment.eachBattleMatch(usa, germany, battleRound, seaZone)
+                  .test(trigger))
+          .as("Usa attack Germany in 40 Sea Zone, battle round %s", battleRound)
+          .isEqualTo(expected);
+    }
+
+    @ParameterizedTest
+    @DisplayName("'eachBattle' rejects missing fields and unknown names")
+    @ValueSource(
+        strings = {
+          "Usa:Germany:1",
+          "Nobody:any:any:any",
+          "any:Nobody:any:any",
+          "any:any:first:any",
+          "any:any:0:any",
+          "any:any:3-1:any",
+          "any:any:any:Atlantis"
+        })
+    void eachBattleRejectsFaultyValues(final String eachBattle) {
+      assertThatThrownBy(
+              () -> trigger.getPropertyOrEmpty("eachBattle").orElseThrow().setValue(eachBattle))
+          .cause()
+          .hasMessageContaining("eachBattle");
+    }
+
+    @Test
+    @DisplayName("'when' rejects after:eachBattleRound")
+    void whenRejectsAfterEachBattleRound() {
+      assertThatThrownBy(
+              () ->
+                  trigger
+                      .getPropertyOrEmpty("when")
+                      .orElseThrow()
+                      .setValue("after:eachBattleRound"))
+          .cause()
+          .hasMessageContaining("before:eachBattleRound");
     }
   }
 

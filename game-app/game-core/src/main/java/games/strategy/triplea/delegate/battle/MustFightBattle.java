@@ -1,5 +1,7 @@
 package games.strategy.triplea.delegate.battle;
 
+import static games.strategy.triplea.attachments.AbstractTriggerAttachment.EACH_BATTLE;
+import static games.strategy.triplea.attachments.AbstractTriggerAttachment.EACH_BATTLE_ROUND;
 import static games.strategy.triplea.delegate.battle.BattleState.Side.DEFENSE;
 import static games.strategy.triplea.delegate.battle.BattleState.Side.OFFENSE;
 import static games.strategy.triplea.delegate.battle.BattleState.UnitBattleStatus.ALIVE;
@@ -29,6 +31,8 @@ import games.strategy.engine.history.change.units.TransformDamagedUnitsHistoryCh
 import games.strategy.engine.player.Player;
 import games.strategy.triplea.Properties;
 import games.strategy.triplea.UnitUtils;
+import games.strategy.triplea.attachments.AbstractTriggerAttachment;
+import games.strategy.triplea.attachments.TriggerAttachment;
 import games.strategy.triplea.delegate.ExecutionStack;
 import games.strategy.triplea.delegate.IExecutable;
 import games.strategy.triplea.delegate.Matches;
@@ -154,6 +158,7 @@ public class MustFightBattle extends DependentBattle
   private final List<Unit> defendingUnitsRetreated = new ArrayList<>();
   // -1 would mean forever until one side is eliminated (the default is infinite)
   private final int maxRounds;
+  private boolean firesBattleTriggers;
 
   public MustFightBattle(
       final Territory battleSite,
@@ -507,6 +512,34 @@ public class MustFightBattle extends DependentBattle
     if (!clearAlliedAirRetreated.isEmpty()) {
       bridge.addChange(clearAlliedAirRetreated);
     }
+    fireBattleTriggers(AbstractTriggerAttachment.AFTER, EACH_BATTLE, bridge);
+    firesBattleTriggers = false;
+  }
+
+  private void fireBattleTriggers(
+      final String beforeOrAfter, final String stepName, final IDelegateBridge bridge) {
+    if (!firesBattleTriggers) {
+      return;
+    }
+    final Predicate<TriggerAttachment> simulatedBattleMatch =
+        headless
+            ? TriggerAttachment.onlyChangesAttachmentsMatch()
+                .and(t -> t.getChanceToHit() >= t.getChanceDiceSides())
+            : t -> true;
+    final Predicate<TriggerAttachment> triggerMatch =
+        AbstractTriggerAttachment.availableUses
+            .and(AbstractTriggerAttachment.whenOrDefaultMatch(beforeOrAfter, stepName))
+            .and(AbstractTriggerAttachment.eachBattleMatch(attacker, defender, round, battleSite))
+            .and(simulatedBattleMatch);
+    final Set<GamePlayer> players = new HashSet<>(List.of(attacker, defender));
+    if (TriggerAttachment.collectForAllTriggersMatching(players, triggerMatch).isEmpty()) {
+      return;
+    }
+    TriggerAttachment.collectAndFireTriggers(
+        players, triggerMatch, bridge, beforeOrAfter, stepName);
+    // Triggers start history events of their own; what the battle writes next belongs to the
+    // battle again.
+    bridge.getHistoryWriter().startEvent("Battle in " + battleSite, battleSite);
   }
 
   /**
@@ -675,6 +708,14 @@ public class MustFightBattle extends DependentBattle
       endBattle(WhoWon.ATTACKER, bridge);
       return;
     }
+    firesBattleTriggers =
+        Properties.getTriggers(gameData.getProperties())
+            && !TriggerAttachment.collectForAllTriggersMatching(
+                    new HashSet<>(List.of(attacker, defender)),
+                    AbstractTriggerAttachment.hasBattleWhen)
+                .isEmpty();
+    fireBattleTriggers(AbstractTriggerAttachment.BEFORE, EACH_BATTLE, bridge);
+    fireBattleTriggers(AbstractTriggerAttachment.BEFORE, EACH_BATTLE_ROUND, bridge);
     determineStepStrings();
     final IDisplay display = bridge.getDisplayChannelBroadcaster();
     display.showBattle(
@@ -1340,6 +1381,7 @@ Round 10,000 reached in a battle. Something must be wrong. Please report this to
                             .map(UnitType::getName)
                             .collect(Collectors.joining(",")));
               }
+              fireBattleTriggers(AbstractTriggerAttachment.BEFORE, EACH_BATTLE_ROUND, bridge);
               determineStepStrings();
               final IDisplay display = bridge.getDisplayChannelBroadcaster();
               display.listBattleSteps(battleId, stepStrings);

@@ -7,6 +7,7 @@ import games.strategy.engine.data.GameData;
 import games.strategy.engine.data.GamePlayer;
 import games.strategy.engine.data.GameState;
 import games.strategy.engine.data.MutableProperty;
+import games.strategy.engine.data.Territory;
 import games.strategy.engine.data.changefactory.ChangeFactory;
 import games.strategy.engine.data.gameparser.GameParseException;
 import games.strategy.engine.delegate.IDelegateBridge;
@@ -36,7 +37,17 @@ public abstract class AbstractTriggerAttachment extends AbstractConditionsAttach
   public static final String NOTIFICATION = "Notification";
   public static final @NonNls String AFTER = "after";
   public static final @NonNls String BEFORE = "before";
+
+  /** Step names for 'when' that mean a battle instead of a step of the game sequence. */
+  public static final @NonNls String EACH_BATTLE = "eachBattle";
+
+  public static final @NonNls String EACH_BATTLE_ROUND = "eachBattleRound";
   public static final Predicate<TriggerAttachment> availableUses = t -> t.getUses() != 0;
+  public static final Predicate<TriggerAttachment> hasBattleWhen =
+      t ->
+          t.getWhen().stream()
+              .map(Tuple::getSecond)
+              .anyMatch(step -> step.equals(EACH_BATTLE) || step.equals(EACH_BATTLE_ROUND));
   private static final long serialVersionUID = 5866039180681962697L;
 
   // "setTrigger" is also a valid setter, and it just calls "setConditions" in
@@ -46,6 +57,8 @@ public abstract class AbstractTriggerAttachment extends AbstractConditionsAttach
   private boolean usedThisRound = false;
   private @Nullable String notification = null;
   private @Nullable List<Tuple<String, String>> when = null;
+  // attacker:defender:battleRound:territory1..., narrows the battles a battle 'when' fires for
+  private @Nullable String eachBattle = null;
 
   protected AbstractTriggerAttachment(
       final String name, final Attachable attachable, final GameData gameData) {
@@ -128,6 +141,10 @@ public abstract class AbstractTriggerAttachment extends AbstractConditionsAttach
       throw new GameParseException(
           "when must start with: " + BEFORE + " or " + AFTER + thisErrorMsg());
     }
+    if (s[0].equals(AFTER) && s[1].equals(EACH_BATTLE_ROUND)) {
+      throw new GameParseException(
+          "when does not support " + when + "; use before:" + EACH_BATTLE_ROUND + thisErrorMsg());
+    }
     if (this.when == null) {
       this.when = new ArrayList<>();
     }
@@ -144,6 +161,78 @@ public abstract class AbstractTriggerAttachment extends AbstractConditionsAttach
 
   private void resetWhen() {
     when = null;
+  }
+
+  private void setEachBattle(final String value) throws GameParseException {
+    final String[] s = splitOnColon(value);
+    if (s.length < 4) {
+      throw new GameParseException(
+          "eachBattle must have at least 4 fields, attacker:defender:battleRound:territory1..."
+              + thisErrorMsg());
+    }
+    for (final String player : List.of(s[0], s[1])) {
+      if (!isAnyValue(player) && getPlayerByName(player).isEmpty()) {
+        throw new GameParseException("eachBattle: unknown player " + player + thisErrorMsg());
+      }
+    }
+    if (!isAnyValue(s[2])) {
+      try {
+        parseRounds(s[2]);
+      } catch (final IllegalArgumentException e) {
+        throw new GameParseException(
+            "eachBattle: battleRound must be any, a number or a range like 1-3" + thisErrorMsg(),
+            e);
+      }
+    }
+    for (final String territory : List.of(s).subList(3, s.length)) {
+      if (!isAnyValue(territory) && getTerritory(territory).isEmpty()) {
+        throw new GameParseException("eachBattle: unknown territory " + territory + thisErrorMsg());
+      }
+    }
+    eachBattle = value.intern();
+  }
+
+  /** Returns the first and the last round of "3" or "2-4". */
+  private static int[] parseRounds(final String rounds) {
+    final String[] range = rounds.split("-", 2);
+    final int first = getInt(range[0]);
+    final int last = range.length == 2 ? getInt(range[1]) : first;
+    if (first < 1 || last < first) {
+      throw new IllegalArgumentException("not a round or a range of rounds: " + rounds);
+    }
+    return new int[] {first, last};
+  }
+
+  protected @Nullable String getEachBattle() {
+    return eachBattle;
+  }
+
+  private void resetEachBattle() {
+    eachBattle = null;
+  }
+
+  /** Matches triggers whose 'eachBattle' option is unset or describes the given battle. */
+  public static Predicate<TriggerAttachment> eachBattleMatch(
+      final GamePlayer attacker,
+      final GamePlayer defender,
+      final int battleRound,
+      final Territory battleSite) {
+    return t -> {
+      final String eachBattle = t.getEachBattle();
+      if (eachBattle == null) {
+        return true;
+      }
+      final String[] s = splitOnColon(eachBattle);
+      return (t.isAnyValue(s[0]) || s[0].equals(attacker.getName()))
+          && (t.isAnyValue(s[1]) || s[1].equals(defender.getName()))
+          && (t.isAnyValue(s[2]) || isInRounds(s[2], battleRound))
+          && (t.isAnyValue(s[3]) || List.of(s).subList(3, s.length).contains(battleSite.getName()));
+    };
+  }
+
+  private static boolean isInRounds(final String rounds, final int round) {
+    final int[] firstAndLast = parseRounds(rounds);
+    return firstAndLast[0] <= round && round <= firstAndLast[1];
   }
 
   private void setNotification(final String notification) {
@@ -298,6 +387,10 @@ public abstract class AbstractTriggerAttachment extends AbstractConditionsAttach
       case "when" ->
           Optional.of(
               MutableProperty.of(this::setWhen, this::setWhen, this::getWhen, this::resetWhen));
+      case "eachBattle" ->
+          Optional.of(
+              MutableProperty.ofString(
+                  this::setEachBattle, this::getEachBattle, this::resetEachBattle));
       case "trigger" ->
           Optional.of(
               MutableProperty.of(
