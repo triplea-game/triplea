@@ -304,7 +304,8 @@ All players in the same game must have it set to the same value. Restart to full
       "Use bounded-context battle calculator (Beta)",
       SettingType.TESTING,
       "Toggles the in-development engine-free battle odds calculator. Off by default; still under "
-          + "development. Takes effect the next time the battle calculator is opened.") {
+          + "development. Takes effect the next time the battle calculator is opened, and for AI "
+          + "players from their next step.") {
     @Override
     public SelectionComponent<JComponent> newSelectionComponent() {
       return booleanRadioButtons(ClientSetting.useBoundedContextBattleCalc);
