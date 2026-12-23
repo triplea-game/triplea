@@ -248,18 +248,21 @@ public class History extends DefaultTreeModel {
   /// in history, unlike {@code data.getSequence().getStep().getPlayerId()}.
   public Optional<GamePlayer> getCurrentPlayer() {
     Optional<GamePlayer> optionalCurrentPlayer = Optional.empty();
-    final Enumeration<?> enumeration = ((DefaultMutableTreeNode) getRoot()).preorderEnumeration();
-    while (enumeration.hasMoreElements()) {
-      final HistoryNode node = (HistoryNode) enumeration.nextElement();
-      if (node instanceof Step step) {
-        optionalCurrentPlayer = step.getPlayerId();
-      }
-      if (node.isLeaf()) {
-        // Don't do this logic on non-leaf nodes as getNextChangeIndexAfter() will return
-        // the next change after this non-leaf, skipping all the child nodes.
-        int nodeNextChangeIndex = getNextChangeIndexAfter(node);
-        if (seekingEnabled && nodeNextChangeIndex > nextChangeIndex) {
-          break;
+    // The game thread adds and removes nodes under the write lock while the UI calls this.
+    try (GameData.Unlocker ignored = gameData.acquireReadLock()) {
+      final Enumeration<?> enumeration = ((DefaultMutableTreeNode) getRoot()).preorderEnumeration();
+      while (enumeration.hasMoreElements()) {
+        final HistoryNode node = (HistoryNode) enumeration.nextElement();
+        if (node instanceof Step step) {
+          optionalCurrentPlayer = step.getPlayerId();
+        }
+        if (node.isLeaf()) {
+          // Don't do this logic on non-leaf nodes as getNextChangeIndexAfter() will return
+          // the next change after this non-leaf, skipping all the child nodes.
+          int nodeNextChangeIndex = getNextChangeIndexAfter(node);
+          if (seekingEnabled && nodeNextChangeIndex > nextChangeIndex) {
+            break;
+          }
         }
       }
     }
