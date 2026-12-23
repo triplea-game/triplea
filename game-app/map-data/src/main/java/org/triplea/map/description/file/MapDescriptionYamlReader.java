@@ -31,7 +31,7 @@ class MapDescriptionYamlReader {
         .flatMap(MapDescriptionYamlReader::readYmlFile);
   }
 
-  private static Optional<Path> findMapYmlFile(final Path mapFolder) {
+  static Optional<Path> findMapYmlFile(final Path mapFolder) {
     /*
      * We expect a map.yml file at depth of 1, eg: "map_folder/map/map.yml", but we can also find a
      * 'map.yml' file at depth 2, eg: 'map_folder-master/map_folder/map/map.yml'.

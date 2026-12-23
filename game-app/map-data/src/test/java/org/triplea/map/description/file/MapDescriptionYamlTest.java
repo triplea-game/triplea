@@ -1,7 +1,6 @@
 package org.triplea.map.description.file;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.nio.file.Path;
 import java.util.List;
@@ -64,10 +63,10 @@ class MapDescriptionYamlTest {
                         .build()))
             .build();
 
-    final String gameName =
+    final Optional<String> gameName =
         mapDescriptionYaml.findGameNameFromXmlFileName(Path.of("/root/path.xml"));
 
-    assertThat(gameName).isEqualTo("game name");
+    assertThat(gameName).contains("game name");
   }
 
   @Test
@@ -84,8 +83,6 @@ class MapDescriptionYamlTest {
                         .build()))
             .build();
 
-    assertThrows(
-        IllegalStateException.class,
-        () -> mapDescriptionYaml.findGameNameFromXmlFileName(Path.of("DNE.xml")));
+    assertThat(mapDescriptionYaml.findGameNameFromXmlFileName(Path.of("DNE.xml"))).isEmpty();
   }
 }

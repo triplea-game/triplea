@@ -116,7 +116,10 @@ public final class GameParser {
                 .flatMap(MapDescriptionYaml::fromFile)
                 .ifPresent(
                     mapDescriptionYaml -> {
-                      data.setGameName(mapDescriptionYaml.findGameNameFromXmlFileName(xmlFile));
+                      // without an entry in 'map.yml', the game keeps the name from its XML
+                      mapDescriptionYaml
+                          .findGameNameFromXmlFileName(xmlFile)
+                          .ifPresent(data::setGameName);
                       data.setMapName(mapDescriptionYaml.getMapName());
                     }));
 
