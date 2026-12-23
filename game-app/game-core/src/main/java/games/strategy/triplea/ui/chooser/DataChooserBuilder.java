@@ -66,11 +66,11 @@ public class DataChooserBuilder<T extends NamedAttachable> {
   }
 
   /**
-   * @return the selected entry
+   * @return the selected entry, or empty if the dialog was cancelled or nothing was selected
    */
   public Optional<T> getSelected() {
     if (optionPane.getValue() != null && optionPane.getValue().equals(OK_OPTION)) {
-      return Optional.of(list.getSelectedValue());
+      return Optional.ofNullable(list.getSelectedValue());
     }
     return Optional.empty();
   }
