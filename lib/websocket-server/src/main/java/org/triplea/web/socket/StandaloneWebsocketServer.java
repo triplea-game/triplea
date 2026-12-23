@@ -3,6 +3,8 @@ package org.triplea.web.socket;
 import com.google.common.base.Throwables;
 import java.io.IOException;
 import java.net.InetSocketAddress;
+import java.time.Duration;
+import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
@@ -10,12 +12,20 @@ import java.util.concurrent.TimeoutException;
 import javax.websocket.CloseReason;
 import lombok.extern.slf4j.Slf4j;
 import org.java_websocket.WebSocket;
+import org.java_websocket.WebSocketAdapter;
+import org.java_websocket.WebSocketImpl;
+import org.java_websocket.drafts.Draft;
+import org.java_websocket.enums.ReadyState;
+import org.java_websocket.framing.CloseFrame;
 import org.java_websocket.handshake.ClientHandshake;
+import org.java_websocket.server.DefaultWebSocketServerFactory;
 import org.java_websocket.server.WebSocketServer;
+import org.triplea.java.Interruptibles;
 
 @Slf4j
 public class StandaloneWebsocketServer extends WebSocketServer {
   private static final int BIND_TIMEOUT_SECONDS = 10;
+  private static final Duration HANDSHAKE_TIMEOUT = Duration.ofSeconds(5);
 
   private final GenericWebSocket genericWebSocket;
   private final CompletableFuture<Void> bound = new CompletableFuture<>();
@@ -35,6 +45,26 @@ public class StandaloneWebsocketServer extends WebSocketServer {
     this.genericWebSocket = genericWebSocket;
     // Lets a server restart on the port of one that has just stopped.
     setReuseAddr(true);
+    setWebSocketFactory(new HandshakeTimeoutFactory());
+  }
+
+  /**
+   * Closes connections that do not become websockets soon after they open. The library lets them
+   * wait forever, which a client that speaks another protocol does too.
+   */
+  private static class HandshakeTimeoutFactory extends DefaultWebSocketServerFactory {
+    @Override
+    public WebSocketImpl createWebSocket(final WebSocketAdapter adapter, final List<Draft> drafts) {
+      final WebSocketImpl webSocket = super.createWebSocket(adapter, drafts);
+      Thread.startVirtualThread(
+          () -> {
+            Interruptibles.sleep(HANDSHAKE_TIMEOUT.toMillis());
+            if (webSocket.getReadyState() == ReadyState.NOT_YET_CONNECTED) {
+              webSocket.closeConnection(CloseFrame.PROTOCOL_ERROR, "No websocket handshake");
+            }
+          });
+      return webSocket;
+    }
   }
 
   /**
