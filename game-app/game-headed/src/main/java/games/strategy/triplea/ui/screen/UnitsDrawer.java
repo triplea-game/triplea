@@ -260,6 +260,14 @@ public class UnitsDrawer extends AbstractDrawable {
     }
   }
 
+  /**
+   * Returns exactly the units this stack was drawn for. Unlike {@link #getUnits()}, it tells apart
+   * stacks that differ only in how damaged their units are.
+   */
+  List<Unit> getDrawnUnits() {
+    return unitCategory.getUnits();
+  }
+
   List<Unit> getUnits() {
     // note - it may be the case where the territory is being changed as a result to a mouse click,
     // and the map units haven't updated yet, so the unit count from the territory won't match the

@@ -42,6 +42,7 @@ import java.awt.RenderingHints;
 import java.awt.geom.Rectangle2D;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
@@ -502,19 +503,19 @@ public class TileManager {
   }
 
   /**
-   * Returns the rectangle within which all the specified units will be drawn stacked or {@code
-   * null} if no such rectangle exists. Because the units are assumed to be drawn stacked, the
-   * returned rectangle will always have a size equal to the standard unit image size.
+   * Returns the rectangle of the drawn stack that holds any of the specified units or {@code null}
+   * if none of them are drawn. The specified units must all belong to the same stack, but need not
+   * be the whole stack. The returned rectangle always has the standard unit image size.
    */
   public @Nullable Rectangle getUnitRect(final List<Unit> units, final GameData data) {
     if (units.isEmpty()) {
       return null;
     }
+    final Set<Unit> unitsToFind = new HashSet<>(units);
     try (GameData.Unlocker ignored = data.acquireReadLock()) {
       synchronized (mutex) {
         for (final UnitsDrawer drawer : allUnitDrawables) {
-          final List<Unit> drawerUnits = drawer.getUnits();
-          if (!drawerUnits.isEmpty() && units.containsAll(drawerUnits)) {
+          if (!Collections.disjoint(unitsToFind, drawer.getDrawnUnits())) {
             return drawer.getPlacementRectangle();
           }
         }
