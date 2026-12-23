@@ -2,6 +2,7 @@ package games.strategy.net;
 
 import static com.google.common.base.Preconditions.checkNotNull;
 
+import java.net.InetSocketAddress;
 import java.util.Collection;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -22,6 +23,11 @@ public interface IServerMessenger extends IMessenger {
   /** Whether the given node may boot and ban players. */
   default boolean isModerator(final INode node) {
     return false;
+  }
+
+  /** The address that players connect to. */
+  default InetSocketAddress getHostingAddress() {
+    return getLocalNode().getSocketAddress();
   }
 
   /** Get a list of nodes. */

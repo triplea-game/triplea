@@ -71,12 +71,12 @@ public class ServerSetupPanel extends SetupPanel implements IRemoteModelListener
   private void createComponents() {
     final IServerMessenger messenger = model.getMessenger();
     final Color backGround = new JTextField().getBackground();
-    portField = new JTextField("" + messenger.getLocalNode().getPort());
+    portField = new JTextField("" + messenger.getHostingAddress().getPort());
     portField.setEnabled(true);
     portField.setEditable(false);
     portField.setBackground(backGround);
     portField.setColumns(6);
-    addressField = new JTextField(messenger.getLocalNode().getAddress().getHostAddress());
+    addressField = new JTextField(messenger.getHostingAddress().getAddress().getHostAddress());
     addressField.setEnabled(true);
     addressField.setEditable(false);
     addressField.setBackground(backGround);

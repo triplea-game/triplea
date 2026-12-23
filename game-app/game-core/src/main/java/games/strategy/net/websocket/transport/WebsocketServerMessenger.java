@@ -4,7 +4,9 @@ import games.strategy.net.ILoginValidator;
 import games.strategy.net.INode;
 import games.strategy.net.IObjectStreamFactory;
 import games.strategy.net.IServerMessenger;
+import games.strategy.net.IpFinder;
 import java.io.IOException;
+import java.net.InetSocketAddress;
 import java.net.URI;
 import java.util.Set;
 import javax.annotation.Nullable;
@@ -16,8 +18,8 @@ import org.triplea.domain.data.UserName;
  * The game host's messenger. It dials out to the relay like any client; the relay makes it the
  * game's host because it is the first to join.
  *
- * <p>The relay admits everyone who is not banned: the login validator (and so the game password) and
- * the accept-new-connections flag are not enforced.
+ * <p>The relay admits everyone who is not banned: the login validator (and so the game password)
+ * and the accept-new-connections flag are not enforced.
  */
 public class WebsocketServerMessenger extends RelayMessenger implements IServerMessenger {
 
@@ -26,6 +28,10 @@ public class WebsocketServerMessenger extends RelayMessenger implements IServerM
   @Nullable
   private volatile ILoginValidator loginValidator;
 
+  /** The relay's address; the local node's own address is synthetic. */
+  @Getter(onMethod_ = {@Override})
+  private final InetSocketAddress hostingAddress;
+
   public WebsocketServerMessenger(
       final URI relayUri,
       final String gameId,
@@ -33,6 +39,7 @@ public class WebsocketServerMessenger extends RelayMessenger implements IServerM
       final IObjectStreamFactory objectStreamFactory)
       throws IOException {
     super(relayUri, gameId, playerName, objectStreamFactory);
+    hostingAddress = new InetSocketAddress(IpFinder.findInetAddress(), relayUri.getPort());
   }
 
   @Override
