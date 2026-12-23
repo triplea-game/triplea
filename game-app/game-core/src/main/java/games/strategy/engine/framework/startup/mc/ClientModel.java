@@ -6,6 +6,7 @@ import static games.strategy.engine.framework.CliProperties.TRIPLEA_HOST;
 import static games.strategy.engine.framework.CliProperties.TRIPLEA_NAME;
 import static games.strategy.engine.framework.CliProperties.TRIPLEA_PORT;
 
+import com.google.common.annotations.VisibleForTesting;
 import games.strategy.engine.data.GameData;
 import games.strategy.engine.framework.ClientGame;
 import games.strategy.engine.framework.GameDataManager;
@@ -14,6 +15,7 @@ import games.strategy.engine.framework.GameState;
 import games.strategy.engine.framework.message.PlayerListing;
 import games.strategy.engine.framework.startup.launcher.IServerReady;
 import games.strategy.engine.framework.startup.launcher.LaunchAction;
+import games.strategy.engine.framework.startup.launcher.MapNotFoundException;
 import games.strategy.engine.framework.startup.login.ClientLogin;
 import games.strategy.engine.framework.startup.ui.PlayerTypes;
 import games.strategy.engine.framework.startup.ui.panels.main.game.selector.GameSelectorModel;
@@ -27,6 +29,7 @@ import games.strategy.net.INode;
 import games.strategy.net.Messengers;
 import games.strategy.triplea.settings.ClientSetting;
 import java.io.ByteArrayInputStream;
+import java.io.IOException;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -260,22 +263,48 @@ public class ClientModel implements IMessengerErrorListener {
             if (game != null) {
               try {
                 data.getGameLoader().startGame(game, playerSet, launchAction, chatModel.getChat());
+              } catch (final MapNotFoundException e) {
+                // The thrower prompts the user to download the map.
+                leaveGameThatFailedToStart();
+                return;
               } catch (final Exception e) {
                 log.error("Failed to start Game", e);
-                game.shutDown();
-                messenger.shutDown();
-                ui.hideGameLoading();
-                // an ugly hack, we need a better way to get the main frame
-                clientLeftGame.run();
+                leaveGameThatFailedToStart();
+                return;
               }
             }
             if (!gameRunning) {
-              ((IServerReady) messengers.getRemote(CLIENT_READY_CHANNEL)).clientReady();
+              notifyServerReady((IServerReady) messengers.getRemote(CLIENT_READY_CHANNEL));
             }
           } finally {
             ui.hideGameLoading();
           }
         });
+  }
+
+  private void leaveGameThatFailedToStart() {
+    // The loading window is always on top and would cover the dialog that explains the failure.
+    ui.hideGameLoading();
+    game.shutDown();
+    messenger.shutDown();
+    // an ugly hack, we need a better way to get the main frame
+    clientLeftGame.run();
+  }
+
+  /**
+   * Tells the host that this client has loaded the game. A connection lost meanwhile is not an
+   * error here because {@link #messengerInvalid} already tells the user about it.
+   */
+  @VisibleForTesting
+  static void notifyServerReady(final IServerReady serverReady) {
+    try {
+      serverReady.clientReady();
+    } catch (final RuntimeException e) {
+      if (!(e.getCause() instanceof IOException)) {
+        throw e;
+      }
+      log.info("Connection to host lost while starting the game", e);
+    }
   }
 
   public void takePlayer(final String playerName) {
