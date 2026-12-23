@@ -5,6 +5,7 @@ import java.awt.Color;
 import java.awt.Component;
 import java.awt.Container;
 import java.awt.Cursor;
+import java.awt.Font;
 import java.awt.Graphics;
 import java.awt.Insets;
 import java.awt.KeyboardFocusManager;
@@ -21,6 +22,7 @@ import javax.swing.AbstractButton;
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
 import javax.swing.border.AbstractBorder;
+import javax.swing.plaf.FontUIResource;
 import lombok.experimental.UtilityClass;
 
 /**
@@ -68,8 +70,15 @@ public class LaunchScreenStyle {
   /** Styles a menu entry: enlarged clickable text with markers either side while highlighted. */
   public static void styleAsMenuItem(final JButton button, final float fontIncrease) {
     styleAsText(button);
-    button.setFont(button.getFont().deriveFont(button.getFont().getSize2D() + fontIncrease));
+    enlargeFont(button, fontIncrease);
+    button.addPropertyChangeListener("UI", e -> enlargeFont(button, fontIncrease));
     button.setBorder(new HighlightMarkerBorder());
+  }
+
+  private static void enlargeFont(final JButton button, final float fontIncrease) {
+    final Font font = button.getFont();
+    // a look and feel only replaces the fonts that are marked as its own
+    button.setFont(new FontUIResource(font.deriveFont(font.getSize2D() + fontIncrease)));
   }
 
   private static void styleAsText(final JButton button) {
