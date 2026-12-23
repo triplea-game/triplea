@@ -3,6 +3,7 @@ package games.strategy.triplea.ai.pro;
 import static games.strategy.triplea.delegate.GameDataTestUtil.germans;
 import static games.strategy.triplea.delegate.GameDataTestUtil.russians;
 import static games.strategy.triplea.delegate.GameDataTestUtil.territory;
+import static games.strategy.triplea.delegate.GameDataTestUtil.unitType;
 import static games.strategy.triplea.delegate.MockDelegateBridge.advanceToStep;
 import static games.strategy.triplea.delegate.MockDelegateBridge.newDelegateBridge;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -12,6 +13,7 @@ import static org.mockito.Mockito.when;
 
 import games.strategy.engine.data.GameData;
 import games.strategy.engine.data.GamePlayer;
+import games.strategy.engine.data.GameStep;
 import games.strategy.engine.data.MutableProperty;
 import games.strategy.engine.player.PlayerBridge;
 import games.strategy.triplea.Constants;
@@ -94,5 +96,39 @@ class ProBidPlannerTest {
     }
 
     assertThat(plan).isEmpty();
+  }
+
+  @Test
+  void simulationIdentifiesEachOfTwoIdenticalBidUnits() {
+    ClientSetting.setPreferences(new MemoryPreferences());
+    final GameData data = TestMapGameData.LHTR.getGameData();
+    final PlayerBridge playerBridge = mock(PlayerBridge.class);
+    when(playerBridge.getGameData()).thenReturn(data);
+    final ProAi ai = new ProAi("Russians", "Hard Beta (AI)", true);
+    ai.initialize(playerBridge, russians(data));
+    ai.initializeData();
+    final GameStep combatMove =
+        data.getSequence().getSteps().stream()
+            .filter(step -> step.getName().equals("russianCombatMove"))
+            .findAny()
+            .orElseThrow();
+    final ProBidPlanner.Placement infantry =
+        new ProBidPlanner.Placement(
+            territory("Caucasus", data),
+            unitType("infantry", data),
+            territory("Ukraine S.S.R.", data),
+            true);
+
+    final ProBidPlanner.SimResult result;
+    try {
+      result =
+          new ProBidPlanner(ai, ai.getProData(), ai.getCalc(), new ProCombatMoveAi(ai))
+              .simulate(data, russians(data), combatMove, List.of(infantry, infantry));
+    } finally {
+      // The battle calculator is shared by every ProAi; leave no game data behind for other tests.
+      ai.stopGame();
+    }
+
+    assertThat(result.ids()).hasSize(2);
   }
 }

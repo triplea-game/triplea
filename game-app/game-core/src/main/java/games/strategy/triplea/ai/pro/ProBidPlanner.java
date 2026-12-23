@@ -1,5 +1,6 @@
 package games.strategy.triplea.ai.pro;
 
+import com.google.common.annotations.VisibleForTesting;
 import games.strategy.engine.data.GameData;
 import games.strategy.engine.data.GamePlayer;
 import games.strategy.engine.data.GameSequence;
@@ -113,12 +114,10 @@ final class ProBidPlanner {
 
   /**
    * A simulated combat move: attacking unit ids and {@code win% * value + swing} per attacked
-   * territory, and the ids given to the bid units placed for it.
+   * territory, and the ids given to the bid units placed for it, in placement order.
    */
-  private record SimResult(
-      Map<Territory, Set<UUID>> attackers,
-      Map<Territory, Double> scores,
-      Map<Placement, UUID> ids) {}
+  record SimResult(
+      Map<Territory, Set<UUID>> attackers, Map<Territory, Double> scores, List<UUID> ids) {}
 
   /** Returns the bid units to place; empty when nothing beats the stock bid logic. */
   List<Placement> plan(final GameData data, final GamePlayer player, final int pus) {
@@ -308,8 +307,7 @@ final class ProBidPlanner {
           continue;
         }
         final List<Placement> trial = new ArrayList<>(placements);
-        final List<Placement> added = toPlacements(candidate.target(), candidate.options());
-        trial.addAll(added);
+        trial.addAll(toPlacements(candidate.target(), candidate.options()));
         if (!candidate.target().attack()) {
           // Replay the earlier enemies' combat moves with the bundle in place
           double enemyWith = 0;
@@ -347,7 +345,7 @@ final class ProBidPlanner {
             continue;
           }
           final Set<UUID> attackers = one.attackers().getOrDefault(t, Set.of());
-          if (added.stream().anyMatch(p -> attackers.contains(one.ids().get(p)))) {
+          if (one.ids().stream().skip(placements.size()).anyMatch(attackers::contains)) {
             gainSum += one.scores().getOrDefault(t, 0.0) - current.scores().getOrDefault(t, 0.0);
             sim = one;
           }
@@ -531,7 +529,9 @@ final class ProBidPlanner {
    * Plays {@code combatStep}'s combat move on a copy of the board with the given bid units added.
    * Returns the attacked territories (of {@code data}) and the ids of the units attacking each.
    */
-  private @Nullable SimResult simulate(
+  @VisibleForTesting
+  @Nullable
+  SimResult simulate(
       final GameData data,
       final GamePlayer bidder,
       final GameStep combatStep,
@@ -543,13 +543,13 @@ final class ProBidPlanner {
     final GamePlayer playerCopy =
         copy.getPlayerList().getPlayerId(combatStep.getPlayerId().getName());
     final GamePlayer bidderCopy = copy.getPlayerList().getPlayerId(bidder.getName());
-    final Map<Placement, UUID> ids = new HashMap<>();
+    final List<UUID> ids = new ArrayList<>();
     for (final Placement p : placements) {
       final Territory t = copy.getMap().getTerritoryOrThrow(p.territory().getName());
       final List<Unit> units =
           copy.getUnitTypeList().getUnitTypeOrThrow(p.unitType().getName()).create(1, bidderCopy);
       copy.performChange(ChangeFactory.addUnits(t, units));
-      ids.put(p, units.get(0).getId());
+      ids.add(units.get(0).getId());
     }
     copy.getSequence()
         .setRoundAndStep(data.getSequence().getRound(), combatStep.getDisplayName(), playerCopy);
