@@ -1,13 +1,17 @@
 package games.strategy.triplea.ai.pro;
 
 import static com.google.common.base.Preconditions.checkNotNull;
+import static games.strategy.triplea.delegate.GameDataTestUtil.addTo;
 import static games.strategy.triplea.delegate.GameDataTestUtil.armour;
 import static games.strategy.triplea.delegate.GameDataTestUtil.battleship;
 import static games.strategy.triplea.delegate.GameDataTestUtil.british;
 import static games.strategy.triplea.delegate.GameDataTestUtil.chinese;
+import static games.strategy.triplea.delegate.GameDataTestUtil.factory;
 import static games.strategy.triplea.delegate.GameDataTestUtil.fighter;
 import static games.strategy.triplea.delegate.GameDataTestUtil.germans;
+import static games.strategy.triplea.delegate.GameDataTestUtil.infantry;
 import static games.strategy.triplea.delegate.GameDataTestUtil.removeFrom;
+import static games.strategy.triplea.delegate.GameDataTestUtil.russians;
 import static games.strategy.triplea.delegate.GameDataTestUtil.territory;
 import static games.strategy.triplea.delegate.GameDataTestUtil.transport;
 import static games.strategy.triplea.delegate.MockDelegateBridge.advanceToStep;
@@ -26,6 +30,7 @@ import games.strategy.engine.player.PlayerBridge;
 import games.strategy.triplea.Constants;
 import games.strategy.triplea.ai.pro.data.ProPurchaseOption;
 import games.strategy.triplea.ai.pro.data.ProPurchaseOptionMap;
+import games.strategy.triplea.ai.pro.data.ProPurchaseTerritory;
 import games.strategy.triplea.delegate.GameDataTestUtil;
 import games.strategy.triplea.delegate.Matches;
 import games.strategy.triplea.delegate.PlaceDelegate;
@@ -33,6 +38,7 @@ import games.strategy.triplea.delegate.PurchaseDelegate;
 import games.strategy.triplea.settings.ClientSetting;
 import games.strategy.triplea.xml.TestMapGameData;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
@@ -158,6 +164,49 @@ public class ProPurchaseAiTest {
     }
 
     assertThat(gamePlayer.getUnits()).isNotEmpty().noneMatch(Matches.unitIsAir());
+  }
+
+  /// The German infantry next to both factories takes either one, and the infantry behind it makes
+  /// Beta buy 4 infantry for Russia up front. That holds Russia, so the other 12 PUs belong to the
+  /// Caucasus.
+  @Test
+  void betaDoesNotBuyItsCapitalsDefenceTwice() {
+    final GameData ww2v3 = TestMapGameData.WW2V3_1941.getGameData();
+    final GamePlayer russians = russians(ww2v3);
+    final GamePlayer germans = germans(ww2v3);
+    final Territory russia = territory("Russia", ww2v3);
+    final Territory caucasus = territory("Caucasus", ww2v3);
+    for (final Territory t : ww2v3.getMap().getTerritories()) {
+      removeFrom(t, t.getUnits());
+      if (t.isOwnedBy(russians) && !t.equals(russia) && !t.equals(caucasus)) {
+        t.setOwner(germans);
+      }
+    }
+    addTo(russia, factory(ww2v3).create(1, russians));
+    addTo(russia, infantry(ww2v3).create(2, russians));
+    addTo(caucasus, factory(ww2v3).create(1, russians));
+    addTo(territory("Eastern Ukraine", ww2v3), infantry(ww2v3).create(5, germans));
+    addTo(territory("East Poland", ww2v3), infantry(ww2v3).create(9, germans));
+    final Resource pus = ww2v3.getResourceList().getResourceOrThrow(Constants.PUS);
+    ww2v3.performChange(ChangeFactory.changeResourcesChange(russians, pus, -6));
+    final IDelegateBridge bridge = newDelegateBridge(russians);
+    advanceToStep(bridge, "russianPurchase");
+    final PurchaseDelegate purchase = (PurchaseDelegate) ww2v3.getDelegate("purchase");
+    purchase.setDelegateBridgeAndPlayer(bridge);
+    ClientSetting.setPreferences(new MemoryPreferences());
+    final ProAi beta = new ProAi("Test Name", "Test Player Label", true);
+    beta.prepareData(ww2v3);
+    beta.getProData().initializeSimulation(beta, ww2v3, russians);
+
+    final Map<Territory, ProPurchaseTerritory> bought;
+    try {
+      bought = new ProPurchaseAi(beta).purchase(purchase, ww2v3);
+    } finally {
+      beta.stopGame();
+    }
+
+    assertThat(bought.get(caucasus).getCanPlaceTerritories().getFirst().getPlaceUnits())
+        .hasSizeGreaterThanOrEqualTo(3);
   }
 
   @Test
