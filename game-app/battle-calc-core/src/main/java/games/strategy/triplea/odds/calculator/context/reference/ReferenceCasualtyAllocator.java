@@ -84,7 +84,7 @@ public class ReferenceCasualtyAllocator implements CasualtyAllocator {
    * engine never re-evaluates targetability on damage). Without the closure a lone damaged
    * combatant leaves no targetable profile and the concentrating hit is silently dropped.
    */
-  private static Set<CombatProfile> targetClosure(final TargetFilter eligible) {
+  static Set<CombatProfile> targetClosure(final TargetFilter eligible) {
     final Set<CombatProfile> closure = new LinkedHashSet<>(eligible.eligibleTargets());
     final Deque<CombatProfile> pending = new ArrayDeque<>(closure);
     while (!pending.isEmpty()) {

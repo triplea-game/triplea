@@ -367,11 +367,12 @@ public class ReferenceBattleSimulator implements BattleSimulator {
       return;
     }
     final Map<Key, Integer> targetForce = step.offense() ? defenders : attackers;
+    final Set<CombatProfile> eligible =
+        ReferenceCasualtyAllocator.targetClosure(step.group().target());
     final List<CombatProfile> planes = new ArrayList<>();
     targetForce.forEach(
         (key, count) -> {
-          if (key.state() == Lifecycle.ACTIVE
-              && step.group().target().eligibleTargets().contains(key.profile())) {
+          if (key.state() == Lifecycle.ACTIVE && eligible.contains(key.profile())) {
             for (int i = 0; i < count; i++) {
               planes.add(key.profile());
             }
@@ -445,7 +446,7 @@ public class ReferenceBattleSimulator implements BattleSimulator {
       final FireStep step, final int targets, final int hits, final int diceSides) {
     final Set<Integer> strengths = new LinkedHashSet<>();
     for (final CombatProfile gun : step.group().firing().keySet()) {
-      strengths.add(step.offense() ? gun.attack() : gun.defense());
+      strengths.add(gun.antiAir().strength());
     }
     if (strengths.size() != 1) {
       return 0;
@@ -510,10 +511,9 @@ public class ReferenceBattleSimulator implements BattleSimulator {
     // baked one static die otherwise under-fires; a many-guns-vs-few-air stack over-fires.
     if (step.phase() == Phase.AA) {
       final int airTargets =
-          liveAirTargetCount(targetForce, step.group().target().eligibleTargets());
-      firing =
-          AaFireCap.cappedFiring(
-              firing, airTargets, p -> step.offense() ? p.attack() : p.defense());
+          liveAirTargetCount(
+              targetForce, ReferenceCasualtyAllocator.targetClosure(step.group().target()));
+      firing = AaFireCap.cappedFiring(firing, airTargets);
       if (firing.isEmpty()) {
         return 0;
       }
@@ -699,9 +699,7 @@ public class ReferenceBattleSimulator implements BattleSimulator {
       final Map<Key, Integer> friendly, final Map<Key, Integer> enemy) {
     final Set<CombatProfile> firers = new LinkedHashSet<>();
     for (final CombatProfile profile : activeProfileCounts(friendly).keySet()) {
-      if (isDependent(profile)
-          || profile.flags().contains(CombatFlag.IS_AA)
-          || profile.flags().contains(CombatFlag.CANNOT_FIRE)) {
+      if (isDependent(profile) || profile.flags().contains(CombatFlag.CANNOT_FIRE)) {
         continue;
       }
       final boolean hasTarget =
@@ -738,8 +736,7 @@ public class ReferenceBattleSimulator implements BattleSimulator {
   }
 
   private static boolean aaCanFireOnRound(final CombatProfile profile, final int round) {
-    return profile.flags().contains(CombatFlag.IS_AA)
-        && (profile.maxRoundsAa() < 0 || profile.maxRoundsAa() >= round);
+    return profile.flags().contains(CombatFlag.IS_AA) && profile.antiAir().canFireOnRound(round);
   }
 
   /**

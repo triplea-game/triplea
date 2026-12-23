@@ -20,6 +20,11 @@ public interface CombatRelations {
    */
   TargetFilter eligibleTargets(CombatProfile firer, Force friendly, Force enemy);
 
+  /**
+   * The enemy aircraft an AA unit's anti-air fire may hit; its main fire is not limited to them.
+   */
+  TargetFilter antiAirTargets(CombatProfile gun, Force enemy);
+
   boolean firstStrikeNegated(Side side, Force friendly, Force enemy, RulesProfile rules);
 
   boolean canSubmerge(

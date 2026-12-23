@@ -1155,6 +1155,90 @@ class BattleCalcDifferentialTest extends AbstractClientSettingTestCase {
   }
 
   /**
+   * Units whose anti-air fire is only part of what they do. Every TWW fighter carries combat AA
+   * against rockets, and the Global 1940 AA gun is a unit that can be lost, with no defense.
+   */
+  @Nested
+  class AaBesideMainCombat {
+
+    @Test
+    void twwFightersFightInMainCombat() {
+      final GameData gameData = TestMapGameData.TWW.getGameData();
+      final GamePlayer germany = player(gameData, "Germany");
+      final GamePlayer britain = player(gameData, "Britain");
+
+      assertIdenticalSurvivorsUnderAlwaysHits(
+          gameData,
+          germany,
+          britain,
+          territory("Central Britain", gameData),
+          units(gameData, "germanFighter", 3, germany),
+          units(gameData, "britishInfantry", 2, britain));
+    }
+
+    /** The AA of a TWW fighter does not reach other fighters, so both sides fire once and die. */
+    @Test
+    void twwFightersDoNotFireAaAtFighters() {
+      final GameData gameData = TestMapGameData.TWW.getGameData();
+      final GamePlayer germany = player(gameData, "Germany");
+      final GamePlayer britain = player(gameData, "Britain");
+
+      assertIdenticalSurvivorsUnderAlwaysHits(
+          gameData,
+          germany,
+          britain,
+          territory("Central Britain", gameData),
+          units(gameData, "germanFighter", 2, germany),
+          units(gameData, "britishFighter", 2, britain));
+    }
+
+    /**
+     * The artillery fires first and only at the fighter, whose second hit point the AA gun then
+     * takes. Both are {@code damageableAA}, so one hit does not kill the fighter.
+     */
+    @Test
+    void aPlaneDamagedByOneAaGroupIsATargetOfTheNext() {
+      final GameData gameData = TestMapGameData.REVISED.getGameData();
+      fighter(gameData).getUnitAttachment().setHitPoints(2);
+      aaGun(gameData).getUnitAttachment().setDamageableAa(true);
+      final var flak = artillery(gameData).getUnitAttachment();
+      flak.setIsAaForCombatOnly(true).setAttackAa(1).setMaxAaAttacks(1);
+      flak.setTargetsAa(Set.of(fighter(gameData)));
+      flak.setTypeAa("A first");
+      flak.setDamageableAa(true);
+      final Collection<Unit> attacking = fighter(gameData).create(1, russians(gameData));
+      attacking.addAll(bomber(gameData).create(1, russians(gameData)));
+      final Collection<Unit> defending = infantry(gameData).create(1, germans(gameData));
+      defending.addAll(artillery(gameData).create(1, germans(gameData)));
+      defending.addAll(aaGun(gameData).create(1, germans(gameData)));
+
+      assertIdenticalSurvivorsUnderAlwaysHits(
+          gameData,
+          russians(gameData),
+          germans(gameData),
+          territory("Germany", gameData),
+          attacking,
+          defending);
+    }
+
+    /** One hit on two infantry and a gun: the gun adds nothing to main combat, so it goes first. */
+    @Test
+    void anAaGunWithoutDefenseIsLostBeforeInfantry() {
+      final GameData gameData = TestMapGameData.GLOBAL1940.getGameData();
+      final Collection<Unit> defending = infantry(gameData).create(2, germans(gameData));
+      defending.addAll(aaGun(gameData).create(1, germans(gameData)));
+
+      assertIdenticalSurvivorsUnderAlwaysHits(
+          gameData,
+          russians(gameData),
+          germans(gameData),
+          territory("Germany", gameData),
+          infantry(gameData).create(1, russians(gameData)),
+          defending);
+    }
+  }
+
+  /**
    * Submarine first strike and evade on TWW, whose units bundle first strike, {@code canEvade}, and
    * {@code canNotBeTargetedBy} on the same hull (REVISED/WW2V3 sub fights already match, see {@code
    * ReshapingMatrix}). These engagements match once the adapter stops baking a TWW combat-AA

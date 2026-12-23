@@ -63,13 +63,13 @@ public class ReferenceRollGroupResolver implements RollGroupResolver {
     for (final Map.Entry<CombatProfile, Integer> entry : active.entrySet()) {
       final CombatProfile profile = entry.getKey();
       if (profile.flags().contains(CombatFlag.IS_AA)) {
-        // AA fires only through its 'maxRoundsAa' round (default 1); past it the gun drops out of
-        // every partition — it neither re-fires (the engine's per-round gate) nor joins main, since
-        // a pure gun has no main-phase attack. -1 means it fires every round.
-        if (profile.maxRoundsAa() < 0 || round <= profile.maxRoundsAa()) {
+        // AA fire comes on top of the unit's normal fire: a cruiser or fighter with AA still fights
+        // in the phases below, while a pure gun joins them with no strength.
+        if (profile.antiAir().canFireOnRound(round)) {
           aa.put(profile, entry.getValue());
         }
-      } else if (profile.flags().contains(CombatFlag.CANNOT_FIRE)) {
+      }
+      if (profile.flags().contains(CombatFlag.CANNOT_FIRE)) {
         continue;
       } else if (profile.flags().contains(CombatFlag.FIRST_STRIKE) && !firstStrikeNegated) {
         firstStrike.put(profile, entry.getValue());
@@ -125,8 +125,11 @@ public class ReferenceRollGroupResolver implements RollGroupResolver {
       return;
     }
     final Force partitionForce = activeForce(partition);
+    // Only main-combat support is modeled, and it does not reach AA fire.
     final Map<CombatProfile, Integer> evaluated =
-        supportResolver.resolve(partitionForce, enemy, side, support, round);
+        phase == Phase.AA
+            ? partition
+            : supportResolver.resolve(partitionForce, enemy, side, support, round);
     // An empty evaluation means the support resolver applied nothing — eg no rule matched — so the
     // group falls back to its base counts.
     final Map<CombatProfile, Integer> fired = evaluated.isEmpty() ? partition : evaluated;
@@ -142,7 +145,10 @@ public class ReferenceRollGroupResolver implements RollGroupResolver {
     final Map<Set<CombatProfile>, Map<CombatProfile, Integer>> buckets = new LinkedHashMap<>();
     for (final Map.Entry<CombatProfile, Integer> entry : fired.entrySet()) {
       final Set<CombatProfile> eligible =
-          relations.eligibleTargets(entry.getKey(), friendly, enemy).eligibleTargets();
+          (phase == Phase.AA
+                  ? relations.antiAirTargets(entry.getKey(), enemy)
+                  : relations.eligibleTargets(entry.getKey(), friendly, enemy))
+              .eligibleTargets();
       if (eligible.isEmpty()) {
         continue;
       }
