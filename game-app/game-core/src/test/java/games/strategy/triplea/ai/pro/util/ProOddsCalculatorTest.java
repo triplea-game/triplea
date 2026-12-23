@@ -25,7 +25,10 @@ import games.strategy.triplea.Constants;
 import games.strategy.triplea.ai.pro.ProData;
 import games.strategy.triplea.ai.pro.data.ProBattleResult;
 import games.strategy.triplea.odds.calculator.AggregateResults;
+import games.strategy.triplea.odds.calculator.BattleCalculatorFactory;
 import games.strategy.triplea.odds.calculator.IBattleCalculator;
+import games.strategy.triplea.settings.AbstractClientSettingTestCase;
+import games.strategy.triplea.settings.ClientSetting;
 import games.strategy.triplea.xml.TestMapGameData;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -34,7 +37,7 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 
-class ProOddsCalculatorTest {
+class ProOddsCalculatorTest extends AbstractClientSettingTestCase {
   private final GameData gameData = TestMapGameData.REVISED.getGameData();
 
   @Test
@@ -209,6 +212,25 @@ class ProOddsCalculatorTest {
   private static void verifySimulations(final IBattleCalculator battleCalculator, final int times) {
     verify(battleCalculator, times(times))
         .calculate(any(), any(), any(), any(), any(), any(), any(), anyBoolean(), anyInt());
+  }
+
+  @Test
+  void hardBetaCountsOnlyWinsThatKeepLandUnitWithBoundedContextCalculator() {
+    ClientSetting.useBoundedContextBattleCalc.setValue(true);
+    final IBattleCalculator battleCalculator = BattleCalculatorFactory.newBattleCalculator();
+    battleCalculator.setGameData(gameData);
+    final Territory karelia = territory("Karelia S.S.R.", gameData);
+    // The lone infantry is the first casualty, so nearly every win leaves only fighters
+    final List<Unit> attackers = new ArrayList<>(infantry(gameData).create(1, germans(gameData)));
+    attackers.addAll(fighter(gameData).create(10, germans(gameData)));
+    final List<Unit> defenders = infantry(gameData).create(5, russians(gameData));
+
+    final ProBattleResult result =
+        new ProOddsCalculator(battleCalculator)
+            .callBattleCalc(new ProData(true), karelia, attackers, defenders, List.of());
+
+    assertThat(result.getWinPercentage()).isGreaterThan(90);
+    assertThat(result.getCapturePercentage()).isLessThan(50);
   }
 
   private static IBattleCalculator mockCalculator() {
