@@ -374,7 +374,8 @@ class ProPurchaseAi {
     if (deficit <= 0) {
       return;
     }
-    final Optional<ProPurchaseOption> best = findCheapestDefence(capital, purchaseOptions);
+    final Optional<ProPurchaseOption> best =
+        findCheapestDefence(ppt, purchaseTerritories, purchaseOptions);
     if (best.isEmpty()) {
       return;
     }
@@ -382,8 +383,7 @@ class ProPurchaseAi {
         (2.0 * best.get().getHitPoints() + best.get().getDefense()) * best.get().getQuantity();
     int bought = 0;
     while (deficit > 0
-        && resourceTracker.hasEnough(best.get())
-        && ppt.getRemainingUnitProduction() >= best.get().getQuantity()) {
+        && best.equals(findCheapestDefence(ppt, purchaseTerritories, purchaseOptions))) {
       resourceTracker.purchase(best.get());
       addUnitsToPlace(place, best.get().createTempUnits());
       bought += best.get().getQuantity();
@@ -398,13 +398,33 @@ class ProPurchaseAi {
             bought,
             best.get().getUnitType().getName(),
             capital.getName()));
+    if (deficit > 0) {
+      // That unit can't be bought any more, eg: it reached its build limit; try the next best
+      purchaseCapitalDefenceIfCooked(purchaseTerritories, purchaseOptions);
+    }
   }
 
+  /** The land unit with the most defence for its cost that can still be bought and placed there. */
   private Optional<ProPurchaseOption> findCheapestDefence(
-      final Territory t, final ProPurchaseOptionMap purchaseOptions) {
-    return ProPurchaseValidationUtils.findPurchaseOptionsForTerritory(
-            proData, player, purchaseOptions.getLandOptions(), t, isBid)
-        .stream()
+      final ProPurchaseTerritory ppt,
+      final Map<Territory, ProPurchaseTerritory> purchaseTerritories,
+      final ProPurchaseOptionMap purchaseOptions) {
+    final Territory t = ppt.getTerritory();
+    final List<ProPurchaseOption> options =
+        ProPurchaseValidationUtils.findPurchaseOptionsForTerritory(
+            proData, player, purchaseOptions.getLandOptions(), t, isBid);
+    ProPurchaseValidationUtils.removeInvalidPurchaseOptions(
+        proData,
+        player,
+        startOfTurnData,
+        options,
+        resourceTracker,
+        ppt.getRemainingUnitProduction(),
+        List.of(),
+        purchaseTerritories,
+        0,
+        t);
+    return options.stream()
         .filter(o -> o.getCost() > 0 && o.getDefense() > 0)
         .max(
             Comparator.comparingDouble(
@@ -438,11 +458,13 @@ class ProPurchaseAi {
     for (final ProPlaceTerritory place : places) {
       final Territory t = place.getTerritory();
       final ProPurchaseTerritory ppt = purchaseTerritories.get(t);
-      final Optional<ProPurchaseOption> best = findCheapestDefence(t, purchaseOptions);
-      int bought = 0;
-      while (best.isPresent()
-          && resourceTracker.hasEnough(best.get())
-          && ppt.getRemainingUnitProduction() >= best.get().getQuantity()) {
+      final List<Unit> bought = new ArrayList<>();
+      while (true) {
+        final Optional<ProPurchaseOption> best =
+            findCheapestDefence(ppt, purchaseTerritories, purchaseOptions);
+        if (best.isEmpty()) {
+          break;
+        }
         final List<Unit> defenders = new ArrayList<>(place.getDefendingUnits());
         defenders.addAll(place.getPlaceUnits());
         if (!ProCaptureChainUtils.needsDefence(
@@ -452,15 +474,16 @@ class ProPurchaseAi {
                 proData, calc, territoryManager.getEnemyAttackOptions(), t, defenders))) {
           break;
         }
+        final List<Unit> units = best.get().createTempUnits();
         resourceTracker.purchase(best.get());
-        addUnitsToPlace(place, best.get().createTempUnits());
-        bought += best.get().getQuantity();
+        addUnitsToPlace(place, units);
+        bought.addAll(units);
       }
-      if (bought > 0) {
+      if (!bought.isEmpty()) {
         ProLogger.info(
             String.format(
-                "%s: bought %d %s to defend %s against combined attacks",
-                player.getName(), bought, best.get().getUnitType().getName(), t.getName()));
+                "%s: bought %s to defend %s against combined attacks",
+                player.getName(), ProUtils.summarizeUnits(bought), t.getName()));
       }
     }
   }

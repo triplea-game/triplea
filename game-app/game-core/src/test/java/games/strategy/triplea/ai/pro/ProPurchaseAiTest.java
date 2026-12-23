@@ -1,13 +1,17 @@
 package games.strategy.triplea.ai.pro;
 
 import static com.google.common.base.Preconditions.checkNotNull;
+import static games.strategy.triplea.delegate.GameDataTestUtil.addTo;
 import static games.strategy.triplea.delegate.GameDataTestUtil.armour;
 import static games.strategy.triplea.delegate.GameDataTestUtil.battleship;
 import static games.strategy.triplea.delegate.GameDataTestUtil.british;
 import static games.strategy.triplea.delegate.GameDataTestUtil.chinese;
+import static games.strategy.triplea.delegate.GameDataTestUtil.factory;
 import static games.strategy.triplea.delegate.GameDataTestUtil.fighter;
 import static games.strategy.triplea.delegate.GameDataTestUtil.germans;
+import static games.strategy.triplea.delegate.GameDataTestUtil.infantry;
 import static games.strategy.triplea.delegate.GameDataTestUtil.removeFrom;
+import static games.strategy.triplea.delegate.GameDataTestUtil.russians;
 import static games.strategy.triplea.delegate.GameDataTestUtil.territory;
 import static games.strategy.triplea.delegate.GameDataTestUtil.transport;
 import static games.strategy.triplea.delegate.MockDelegateBridge.advanceToStep;
@@ -219,6 +223,46 @@ public class ProPurchaseAiTest {
         .extracting(u -> u.getType().getName())
         .containsOnly("fighter");
     assertThat(ProPurchaseAi.findWaitingFighters(ww2v3, germans, seaZone, 0)).isEmpty();
+  }
+
+  /// The German infantry next to Russia and behind it makes Beta buy 4 defenders up front, and
+  /// infantry, its pick, may only grow by 1. The engine rejects a whole purchase over a limit.
+  @Test
+  void betaDefendsItsCapitalWithinTheBuildLimit() throws Exception {
+    final GameData ww2v3 = TestMapGameData.WW2V3_1941.getGameData();
+    final GamePlayer russians = russians(ww2v3);
+    final GamePlayer germans = germans(ww2v3);
+    final Territory russia = territory("Russia", ww2v3);
+    for (final Territory t : ww2v3.getMap().getTerritories()) {
+      removeFrom(t, t.getUnits());
+      if (t.isOwnedBy(russians) && !t.equals(russia)) {
+        t.setOwner(germans);
+      }
+    }
+    addTo(russia, factory(ww2v3).create(1, russians));
+    addTo(russia, infantry(ww2v3).create(2, russians));
+    addTo(territory("Eastern Ukraine", ww2v3), infantry(ww2v3).create(5, germans));
+    addTo(territory("East Poland", ww2v3), infantry(ww2v3).create(9, germans));
+    infantry(ww2v3).getUnitAttachment().getPropertyOrThrow("maxBuiltPerPlayer").setValue(3);
+    final IDelegateBridge bridge = newDelegateBridge(russians);
+    advanceToStep(bridge, "russianPurchase");
+    final PurchaseDelegate purchase = (PurchaseDelegate) ww2v3.getDelegate("purchase");
+    purchase.setDelegateBridgeAndPlayer(bridge);
+    ClientSetting.setPreferences(new MemoryPreferences());
+    final ProAi beta = new ProAi("Test Name", "Test Player Label", true);
+    beta.prepareData(ww2v3);
+    beta.getProData().initializeSimulation(beta, ww2v3, russians);
+
+    try {
+      new ProPurchaseAi(beta).purchase(purchase, ww2v3);
+    } finally {
+      // The battle calculator is shared by every ProAi; leave no game data behind for other tests.
+      beta.stopGame();
+    }
+
+    assertThat(russians.getUnits()).hasSizeGreaterThan(1);
+    assertThat(russians.getMatches(Matches.unitIsOfType(infantry(ww2v3))))
+        .hasSizeLessThanOrEqualTo(1);
   }
 
   @Test
