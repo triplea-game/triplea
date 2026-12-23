@@ -24,15 +24,12 @@ import lombok.extern.slf4j.Slf4j;
  * Remembers the options a new game was last played with, one file per game, and loads them the next
  * time the game opens. Only the options that differ from the game's own are stored, so a default
  * the map author changes later still comes through for an option the user never changed.
+ *
+ * <p>TripleA versions installed side by side share these files, and older ones read a file as a
+ * single map of option name to value, so the format has to stay that.
  */
 @Slf4j
 public class FileBackedGamePropertiesCache {
-  /**
-   * Files without a version were written by the old Make Default button and hold every option, so
-   * on reading them only the options that differ from the game's are kept.
-   */
-  private static final int FORMAT_VERSION = 1;
-
   // chars illegal on windows (on linux/mac anything that is allowed on windows works fine)
   private static final char[] ILLEGAL_CHARS = {
     0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25,
@@ -135,7 +132,10 @@ public class FileBackedGamePropertiesCache {
     }
   }
 
-  /** The remembered options that differ from {@code defaults}; empty when there are none. */
+  /**
+   * The remembered options that differ from {@code defaults}; empty when there are none. The other
+   * options in the file are dropped from it: older versions store every option.
+   */
   private Map<String, Serializable> read(
       final GameData gameData, final Map<String, Object> defaults) {
     final Path cache = getCacheFile(gameData);
@@ -144,16 +144,12 @@ public class FileBackedGamePropertiesCache {
     }
     try (InputStream is = Files.newInputStream(cache);
         ObjectInputStream in = new ObjectInputStream(is)) {
-      final Object header = in.readObject();
-      if (header instanceof Map<?, ?> legacy) {
-        final Map<String, Serializable> differing = differingFrom(legacy, defaults);
-        write(cache, differing);
+      if (in.readObject() instanceof Map<?, ?> stored) {
+        final Map<String, Serializable> differing = differingFrom(stored, defaults);
+        if (differing.size() < stored.size()) {
+          write(cache, differing);
+        }
         return differing;
-      }
-      if (header instanceof Integer version
-          && version == FORMAT_VERSION
-          && in.readObject() instanceof Map<?, ?> remembered) {
-        return differingFrom(remembered, defaults);
       }
       log.info("Ignored remembered game options in an unknown format: {}", cache.toAbsolutePath());
     } catch (final IOException | ClassNotFoundException e) {
@@ -181,7 +177,6 @@ public class FileBackedGamePropertiesCache {
       Files.createDirectories(cache.getParent());
       try (OutputStream os = Files.newOutputStream(cache);
           ObjectOutputStream out = new ObjectOutputStream(os)) {
-        out.writeObject(FORMAT_VERSION);
         out.writeObject(new HashMap<>(remembered));
       }
     } catch (final IOException e) {

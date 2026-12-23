@@ -9,6 +9,8 @@ import games.strategy.engine.data.properties.IEditableProperty;
 import games.strategy.engine.data.properties.NumberProperty;
 import games.strategy.engine.framework.startup.ui.FileBackedGamePropertiesCache.Scope;
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.ObjectInputStream;
 import java.io.ObjectOutputStream;
 import java.io.OutputStream;
 import java.nio.file.Files;
@@ -109,6 +111,21 @@ final class FileBackedGamePropertiesCacheTest {
     assertThat(firstOpened.getProperties().get("Low Luck", false)).isTrue();
     assertThat(openedAfterMapUpdate.getProperties().get("Low Luck", false)).isTrue();
     assertThat(openedAfterMapUpdate.getProperties().get("Tech", false)).isTrue();
+  }
+
+  /** Older versions share the folder and fail on a file that isn't one map of name to value. */
+  @Test
+  void rememberedOptionsStayReadableByOlderVersions() throws Exception {
+    final GameData played = newGame(new BooleanProperty("Low Luck", null, false));
+    final Map<String, Object> defaults = defaultsOf(played);
+    played.getProperties().getEditablePropertiesByName().get("Low Luck").validateAndSet(true);
+
+    new FileBackedGamePropertiesCache(cacheFolder).rememberOptions(played, defaults, Scope.ALL);
+
+    try (InputStream is = Files.newInputStream(cacheFolder.resolve("Big World.defaultOptions"));
+        ObjectInputStream in = new ObjectInputStream(is)) {
+      assertThat(in.readObject()).isEqualTo(Map.of("Low Luck", true));
+    }
   }
 
   @Test
