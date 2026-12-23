@@ -1,6 +1,7 @@
 package games.strategy.engine.framework.map.download;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -13,10 +14,12 @@ import games.strategy.triplea.settings.ClientSetting;
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.AccessDeniedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -125,6 +128,31 @@ class DownloadFileTest extends AbstractClientSettingTestCase {
     assertThat(installedMap.resolve("map.yml")).exists();
     assertThat(installedMap.resolve("sibling0")).exists();
     assertThat(installedMap.resolve("map-master")).doesNotExist();
+  }
+
+  @Test
+  void accessDeniedIsRetried() throws IOException {
+    final AtomicInteger attempts = new AtomicInteger();
+
+    DownloadFile.retryOnAccessDenied(
+        () -> {
+          if (attempts.incrementAndGet() == 1) {
+            throw new AccessDeniedException("map");
+          }
+        });
+
+    assertThat(attempts).hasValue(2);
+  }
+
+  @Test
+  void permanentAccessDeniedIsReported() {
+    assertThatThrownBy(
+            () ->
+                DownloadFile.retryOnAccessDenied(
+                    () -> {
+                      throw new AccessDeniedException("map");
+                    }))
+        .isInstanceOf(AccessDeniedException.class);
   }
 
   @Test

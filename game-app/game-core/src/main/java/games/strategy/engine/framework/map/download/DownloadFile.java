@@ -4,6 +4,7 @@ import com.google.common.annotations.VisibleForTesting;
 import games.strategy.engine.framework.map.file.system.loader.ZippedMapsExtractor;
 import java.io.File;
 import java.io.IOException;
+import java.nio.file.AccessDeniedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
@@ -14,8 +15,10 @@ import lombok.extern.slf4j.Slf4j;
 import org.jetbrains.annotations.NonNls;
 import org.triplea.http.client.lobby.maps.listing.MapDownloadItem;
 import org.triplea.io.FileUtils;
+import org.triplea.java.Interruptibles;
 import org.triplea.java.ThreadRunner;
 import org.triplea.java.collections.CollectionUtils;
+import org.triplea.java.function.ThrowingRunnable;
 import org.triplea.map.description.file.MapDescriptionYaml;
 
 /**
@@ -93,7 +96,10 @@ final class DownloadFile {
       DownloadConfiguration.contentReader()
           .downloadToFile(download.getDownloadUrl(), targetTempFileToDownloadTo);
     } catch (final IOException e) {
-      log.error("Failed to download: {}", download.getDownloadUrl(), e);
+      log.warn(
+          "Failed to download map: {}. Check your internet connection and try again.",
+          download.getMapName(),
+          e);
       return false;
     } finally {
       watcher.stop();
@@ -138,7 +144,8 @@ final class DownloadFile {
         // moving it up would collide with the folder it is in, so merge it into that folder first
         try {
           for (Path nestedFile : FileUtils.listFiles(nestedFolder)) {
-            Files.move(nestedFile, uniqueSubFolder.resolve(nestedFile.getFileName()));
+            retryOnAccessDenied(
+                () -> Files.move(nestedFile, uniqueSubFolder.resolve(nestedFile.getFileName())));
           }
           Files.delete(nestedFolder);
         } catch (IOException e) {
@@ -150,7 +157,7 @@ final class DownloadFile {
         final Path levelUpFilePath =
             Paths.get(installedMap.toString() + File.separator + containedFile.getFileName());
         try {
-          Files.move(containedFile, levelUpFilePath);
+          retryOnAccessDenied(() -> Files.move(containedFile, levelUpFilePath));
         } catch (IOException e) {
           log.error("Failed to move file: {} to {}", containedFile, levelUpFilePath, e);
           return true;
@@ -164,6 +171,24 @@ final class DownloadFile {
       }
     }
     return false;
+  }
+
+  /**
+   * Runs the file operation again for up to two seconds while access is denied: on Windows, another
+   * process that has a file open, eg: a virus scanner, blocks moving the folder that contains it.
+   */
+  @VisibleForTesting
+  static void retryOnAccessDenied(final ThrowingRunnable<IOException> fileOperation)
+      throws IOException {
+    for (int retriesLeft = 4; retriesLeft > 0; retriesLeft--) {
+      try {
+        fileOperation.run();
+        return;
+      } catch (final AccessDeniedException e) {
+        Interruptibles.sleep(500);
+      }
+    }
+    fileOperation.run();
   }
 
   /**
