@@ -161,7 +161,7 @@ public abstract class AbstractProAi extends AbstractAi {
       final GameData data,
       final GamePlayer player) {
     final Instant start = Instant.now();
-    ProLogUi.notifyStartOfRound(data.getSequence().getRound(), player.getName());
+    ProLogUi.notifyStartOfRound(data, player);
     initializeData();
     prepareData(data);
     boolean didCombatMove = false;
@@ -202,7 +202,7 @@ public abstract class AbstractProAi extends AbstractAi {
       final GameData data,
       final GamePlayer player) {
     final long start = System.currentTimeMillis();
-    ProLogUi.notifyStartOfRound(data.getSequence().getRound(), player.getName());
+    ProLogUi.notifyStartOfRound(data, player);
     initializeData();
     if (pusToSpend <= 0) {
       return;
@@ -347,7 +347,7 @@ public abstract class AbstractProAi extends AbstractAi {
       final GameState data,
       final GamePlayer player) {
     final long start = System.currentTimeMillis();
-    ProLogUi.notifyStartOfRound(data.getSequence().getRound(), player.getName());
+    ProLogUi.notifyStartOfRound(data, player);
     initializeData();
     purchaseAi.place(storedPurchaseTerritories, placeDelegate);
     storedPurchaseTerritories = null;

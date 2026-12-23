@@ -2,10 +2,14 @@ package games.strategy.triplea.ai.pro.logging;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import games.strategy.engine.data.GameData;
+import games.strategy.engine.data.GamePlayer;
+import games.strategy.triplea.xml.TestMapGameData;
 import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.triplea.config.product.ProductVersionReader;
 
 class ProLogUiTest {
 
@@ -64,11 +68,36 @@ class ProLogUiTest {
     final RecordingDisplay display = new RecordingDisplay();
     ProLogUi.setLogDisplay(display);
 
-    ProLogUi.notifyStartOfRound(7, "Germans");
-    ProLogUi.notifyStartOfRound(7, "Germans");
-    ProLogUi.notifyStartOfRound(7, "Russians");
+    final GameData data = TestMapGameData.WW2V3_1941.getGameData();
+    data.getSequence().setRoundOffset(6);
+    final GamePlayer germans = data.getPlayerList().getPlayerId("Germans");
+    final GamePlayer russians = data.getPlayerList().getPlayerId("Russians");
+
+    ProLogUi.notifyStartOfRound(data, germans);
+    ProLogUi.notifyStartOfRound(data, germans);
+    ProLogUi.notifyStartOfRound(data, russians);
 
     assertThat(display.rounds).containsExactly("7-Germans", "7-Russians");
+    assertThat(display.messages)
+        .containsExactly(
+            ProLogUi.buildLogHeader(data, germans), ProLogUi.buildLogHeader(data, russians));
+  }
+
+  @Test
+  void logHeaderSaysWhereTheLogComesFrom() {
+    final GameData data = TestMapGameData.WW2V3_1941.getGameData();
+    data.setMapName("world_war_ii_v3");
+    data.setGameName("World War II v3 1941");
+    data.getSequence().setRoundOffset(2);
+
+    final String header =
+        ProLogUi.buildLogHeader(data, data.getPlayerList().getPlayerId("Germans"));
+
+    assertThat(header)
+        .isEqualTo(
+            "TripleA %s, Map: world_war_ii_v3, Game: World War II v3 1941, "
+                    .formatted(ProductVersionReader.getCurrentVersion())
+                + "Player: Germans, Round: 3");
   }
 
   private static final class RecordingDisplay implements ProLogDisplay {
