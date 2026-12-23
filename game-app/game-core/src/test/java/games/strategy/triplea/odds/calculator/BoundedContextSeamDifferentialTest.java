@@ -1,5 +1,6 @@
 package games.strategy.triplea.odds.calculator;
 
+import static games.strategy.triplea.delegate.GameDataTestUtil.aaGun;
 import static games.strategy.triplea.delegate.GameDataTestUtil.americanCruiser;
 import static games.strategy.triplea.delegate.GameDataTestUtil.americans;
 import static games.strategy.triplea.delegate.GameDataTestUtil.battleship;
@@ -7,6 +8,8 @@ import static games.strategy.triplea.delegate.GameDataTestUtil.destroyer;
 import static games.strategy.triplea.delegate.GameDataTestUtil.germanBattleship;
 import static games.strategy.triplea.delegate.GameDataTestUtil.germans;
 import static games.strategy.triplea.delegate.GameDataTestUtil.germany;
+import static games.strategy.triplea.delegate.GameDataTestUtil.infantry;
+import static games.strategy.triplea.delegate.GameDataTestUtil.russians;
 import static games.strategy.triplea.delegate.GameDataTestUtil.submarine;
 import static games.strategy.triplea.delegate.GameDataTestUtil.territory;
 import static games.strategy.triplea.delegate.GameDataTestUtil.transport;
@@ -66,6 +69,26 @@ class BoundedContextSeamDifferentialTest extends AbstractClientSettingTestCase {
 
     assertSeamSurvivorsMatchEngine(
         gameData, americans(gameData), germans(gameData), seaZone, attacking, defending, -1);
+  }
+
+  /**
+   * The attacker wins in the very round it was going to retreat in, so it stays and captures the AA
+   * gun rather than leaving it to the defender.
+   */
+  @Test
+  void seamCapturesInfrastructureWhenTheBattleIsWonInTheRetreatRound() {
+    final GameData gameData = TestMapGameData.REVISED.getGameData();
+    final Collection<Unit> defending = infantry(gameData).create(1, germans(gameData));
+    defending.addAll(aaGun(gameData).create(1, germans(gameData)));
+
+    assertSeamSurvivorsMatchEngine(
+        gameData,
+        russians(gameData),
+        germans(gameData),
+        territory("Germany", gameData),
+        infantry(gameData).create(3, russians(gameData)),
+        defending,
+        1);
   }
 
   /**
