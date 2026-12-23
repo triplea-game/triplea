@@ -1,6 +1,5 @@
 package games.strategy.triplea.delegate.power.calculator;
 
-import games.strategy.engine.data.GamePlayer;
 import games.strategy.engine.data.GameSequence;
 import games.strategy.engine.data.TerritoryEffect;
 import games.strategy.engine.data.Unit;
@@ -144,7 +143,7 @@ class MainDefenseCombatValue implements CombatValue {
     public StrengthValue getStrength(final Unit unit) {
       int strength = unit.getUnitAttachment().getDefense(unit.getOwner());
       boolean allowFriendly = true;
-      if (isFirstTurnLimitedRoll(unit.getOwner())) {
+      if (RulesAttachment.isFirstTurnLimitedRoll(unit.getOwner(), gameSequence)) {
         // if first turn is limited, the strength is a max of 1 and no friendly support
         strength = Math.min(1, strength);
         allowFriendly = false;
@@ -160,27 +159,6 @@ class MainDefenseCombatValue implements CombatValue {
       }
       strengthValue = strengthValue.add(supportFromEnemies.giveSupportToUnit(unit));
       return strengthValue;
-    }
-
-    private boolean isFirstTurnLimitedRoll(final GamePlayer player) {
-      // If player is null, Round > 1, or player has negate rule set: return false
-      return !player.isNull()
-          && gameSequence.getRound() == 1
-          && !isNegateDominatingFirstRoundAttack(player)
-          && isDominatingFirstRoundAttack(gameSequence.getStep().getPlayerId());
-    }
-
-    private boolean isNegateDominatingFirstRoundAttack(final GamePlayer player) {
-      final RulesAttachment ra = player.getRulesAttachment();
-      return ra != null && ra.getNegateDominatingFirstRoundAttack();
-    }
-
-    private boolean isDominatingFirstRoundAttack(final GamePlayer player) {
-      if (player == null) {
-        return false;
-      }
-      final RulesAttachment ra = player.getRulesAttachment();
-      return ra != null && ra.getDominatingFirstRoundAttack();
     }
 
     @Override
