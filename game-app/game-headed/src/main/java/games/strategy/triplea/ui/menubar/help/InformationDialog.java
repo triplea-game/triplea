@@ -1,12 +1,14 @@
 package games.strategy.triplea.ui.menubar.help;
 
 import java.awt.BorderLayout;
+import java.awt.GraphicsEnvironment;
 import javax.swing.JButton;
 import javax.swing.JComponent;
 import javax.swing.JDialog;
 import javax.swing.JFrame;
 import javax.swing.JPanel;
 import lombok.experimental.UtilityClass;
+import org.triplea.swing.ScreenShareSize;
 import org.triplea.swing.SwingAction;
 import org.triplea.swing.WindowAdapterFactory;
 
@@ -30,6 +32,11 @@ class InformationDialog {
     dialog.getRootPane().setDefaultButton(button);
     dialog.add(buttons, BorderLayout.SOUTH);
     dialog.pack();
+    // Tall content, eg: a long unit table, would push the OK button off the screen.
+    dialog.setSize(
+        ScreenShareSize.fitToScreen(
+            dialog.getSize(),
+            GraphicsEnvironment.getLocalGraphicsEnvironment().getMaximumWindowBounds()));
     dialog.addWindowListener(WindowAdapterFactory.openedAndClosing(button::requestFocus, null));
     return dialog;
   }
