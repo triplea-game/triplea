@@ -524,7 +524,8 @@ public class MapData {
     verifyKeys(data, place.keySet(), "place");
   }
 
-  private static void verifyKeys(
+  @VisibleForTesting
+  static void verifyKeys(
       final GameState data, final Set<String> keys, final String dataTypeForErrorMessage) {
     final StringBuilder errors = new StringBuilder();
 
@@ -553,7 +554,10 @@ public class MapData {
       }
     }
     if (errors.length() > 0) {
-      throw new IllegalStateException(errors.toString());
+      throw new IllegalStateException(
+          "The game does not match the installed map. If this is a saved game, it was probably"
+              + " made with a different version of the map.\n"
+              + errors);
     }
   }
 

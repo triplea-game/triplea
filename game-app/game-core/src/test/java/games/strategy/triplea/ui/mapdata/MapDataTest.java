@@ -1,12 +1,27 @@
 package games.strategy.triplea.ui.mapdata;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import games.strategy.engine.data.GameData;
+import games.strategy.triplea.xml.TestMapGameData;
+import java.util.HashSet;
 import java.util.Properties;
+import java.util.Set;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
 final class MapDataTest {
+  @Test
+  void verifyKeysExplainsThatGameAndMapDoNotMatch() {
+    final GameData gameData = TestMapGameData.TEST.getGameData();
+    final Set<String> territoriesOfInstalledMap = new HashSet<>(Set.of("canada", "us"));
+
+    assertThatThrownBy(() -> MapData.verifyKeys(gameData, territoriesOfInstalledMap, "centers"))
+        .hasMessageContaining("does not match the installed map")
+        .hasMessageContaining("No data of type centers for territory: greenland");
+  }
+
   @Nested
   final class GetPropertyTest {
     private static final int DEFAULT_VALUE = 42;
