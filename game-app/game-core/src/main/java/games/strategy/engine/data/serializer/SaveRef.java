@@ -32,7 +32,9 @@ public record SaveRef(RefKind kind, String id, @Nullable SaveRef owner) {
     TERRITORY_EFFECT,
     TECH_ADVANCE,
     ATTACHMENT,
-    UNIT
+    UNIT,
+    /** The game itself; the id is empty. */
+    GAME_DATA
   }
 
   JsonObject toJson() {

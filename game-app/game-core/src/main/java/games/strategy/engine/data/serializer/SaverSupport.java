@@ -4,11 +4,14 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonNull;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.ObjectInputStream;
 import java.io.ObjectOutputStream;
+import java.io.OutputStream;
 import java.io.Serializable;
 import java.io.UncheckedIOException;
 import java.util.ArrayList;
@@ -23,8 +26,8 @@ import org.triplea.java.collections.IntegerMap;
 /**
  * Shared helpers for {@link TextSaver} implementations: encoding a nested {@link Serializable}
  * sub-state (a delegate's {@code superState} chain, say) as text when a saver exists for it and as
- * a legacy blob otherwise, and encoding an {@link IntegerMap} keyed by game entities as an array of
- * (reference, value) pairs.
+ * a Java-serialized blob otherwise, and encoding an {@link IntegerMap} keyed by game entities as an
+ * array of (reference, value) pairs.
  */
 public final class SaverSupport {
 
@@ -57,7 +60,7 @@ public final class SaverSupport {
       json.add(STATE, saver.get().write(state, refs));
     } else {
       json.addProperty(ENCODING, ENCODING_JAVA);
-      json.addProperty(BYTES, toBlob(state));
+      json.addProperty(BYTES, toBlob(state, refs));
     }
     return json;
   }
@@ -81,7 +84,7 @@ public final class SaverSupport {
                                 "No TextSaver for nested state " + stateClass.getName()));
         return (Serializable) saver.read(json.getAsJsonObject(STATE), refs);
       case ENCODING_JAVA:
-        return (Serializable) fromBlob(json.get(BYTES).getAsString());
+        return (Serializable) fromBlob(json.get(BYTES).getAsString(), refs);
       default:
         throw new IllegalArgumentException("Unknown nested encoding: " + encoding);
     }
@@ -156,10 +159,10 @@ public final class SaverSupport {
     return type.cast(refs.readRef(element.getAsJsonObject()));
   }
 
-  private static String toBlob(final Serializable value) {
+  static String toBlob(final Serializable value, final GameRefResolver refs) {
     try {
       final ByteArrayOutputStream bos = new ByteArrayOutputStream();
-      try (ObjectOutputStream out = new ObjectOutputStream(bos)) {
+      try (ObjectOutputStream out = new RefObjectOutputStream(bos, refs)) {
         out.writeObject(value);
       }
       return Base64.getEncoder().encodeToString(bos.toByteArray());
@@ -168,14 +171,56 @@ public final class SaverSupport {
     }
   }
 
-  private static Object fromBlob(final String base64) {
+  static Object fromBlob(final String base64, final GameRefResolver refs) {
     final byte[] bytes = Base64.getDecoder().decode(base64);
-    try (ObjectInputStream in = new ObjectInputStream(new ByteArrayInputStream(bytes))) {
+    try (ObjectInputStream in = new RefObjectInputStream(new ByteArrayInputStream(bytes), refs)) {
       return in.readObject();
     } catch (final IOException e) {
       throw new UncheckedIOException(e);
     } catch (final ClassNotFoundException e) {
       throw new IllegalStateException(e);
+    }
+  }
+
+  /** Stands in for a game entity inside a blob; holds the JSON of its {@link SaveRef}. */
+  private record BlobRef(String json) implements Serializable {}
+
+  /**
+   * Writes game entities as {@link BlobRef}s. Without this every blob would hold its own copy of
+   * the whole {@code GameData}, and the reloaded delegate would act on units and territories that
+   * are not the ones in the game.
+   */
+  private static final class RefObjectOutputStream extends ObjectOutputStream {
+    private final GameRefResolver refs;
+
+    RefObjectOutputStream(final OutputStream out, final GameRefResolver refs) throws IOException {
+      super(out);
+      this.refs = refs;
+      enableReplaceObject(true);
+    }
+
+    @Override
+    protected Object replaceObject(final Object value) {
+      return refs.findIdentityRef(value)
+          .<Object>map(ref -> new BlobRef(ref.toJson().toString()))
+          .orElse(value);
+    }
+  }
+
+  private static final class RefObjectInputStream extends ObjectInputStream {
+    private final GameRefResolver refs;
+
+    RefObjectInputStream(final InputStream in, final GameRefResolver refs) throws IOException {
+      super(in);
+      this.refs = refs;
+      enableResolveObject(true);
+    }
+
+    @Override
+    protected Object resolveObject(final Object value) {
+      return value instanceof BlobRef ref
+          ? refs.readRef(JsonParser.parseString(ref.json()).getAsJsonObject())
+          : value;
     }
   }
 

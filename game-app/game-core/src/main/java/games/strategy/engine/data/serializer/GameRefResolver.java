@@ -5,7 +5,6 @@ import games.strategy.engine.data.Attachable;
 import games.strategy.engine.data.GameData;
 import games.strategy.engine.data.GamePlayer;
 import games.strategy.engine.data.IAttachment;
-import games.strategy.engine.data.Named;
 import games.strategy.engine.data.ProductionFrontier;
 import games.strategy.engine.data.ProductionRule;
 import games.strategy.engine.data.RelationshipType;
@@ -16,12 +15,13 @@ import games.strategy.engine.data.Unit;
 import games.strategy.engine.data.UnitType;
 import games.strategy.engine.data.serializer.SaveRef.RefKind;
 import games.strategy.triplea.delegate.TechAdvance;
+import java.util.Optional;
 import java.util.UUID;
 import javax.annotation.Nullable;
 
 /**
- * Resolves game entities to and from {@link SaveRef}s against a specific {@link GameData}. This
- * is the text-save generalization of {@link games.strategy.engine.data.GameObjectStreamData}: the
+ * Resolves game entities to and from {@link SaveRef}s against a specific {@link GameData}. This is
+ * the text-save generalization of {@link games.strategy.engine.data.GameObjectStreamData}: the
  * write side ({@link #refFor}) mirrors that class's constructor if/else chain, and the read side
  * ({@link #resolve}) mirrors its {@code getReference} switch — both extended to cover {@code Unit}
  * (by UUID) and the entity kinds the network handle omitted.
@@ -48,48 +48,79 @@ public final class GameRefResolver {
     return resolve(SaveRef.fromJson(json));
   }
 
+  /**
+   * The reference that resolves back to exactly {@code entity}, or empty if there is none — eg: a
+   * copy left over from another {@link GameData}, or a type that references do not cover.
+   */
+  Optional<SaveRef> findIdentityRef(final Object entity) {
+    return toRef(entity).filter(ref -> find(ref) == entity);
+  }
+
   /** The write-side generalization of the {@code GameObjectStreamData} constructor. */
   public SaveRef refFor(final Object entity) {
+    return toRef(entity)
+        .orElseThrow(
+            () ->
+                new IllegalArgumentException(
+                    "No SaveRef for type: " + entity.getClass().getName()));
+  }
+
+  private Optional<SaveRef> toRef(final @Nullable Object entity) {
     return switch (entity) {
-      case Unit unit -> new SaveRef(RefKind.UNIT, unit.getId().toString());
-      case GamePlayer player -> new SaveRef(RefKind.PLAYER, player.getName());
-      case Territory territory -> new SaveRef(RefKind.TERRITORY, territory.getName());
-      case UnitType unitType -> new SaveRef(RefKind.UNIT_TYPE, unitType.getName());
-      case ProductionRule rule -> new SaveRef(RefKind.PRODUCTION_RULE, rule.getName());
+      case null -> Optional.empty();
+      case GameData ignored -> Optional.of(new SaveRef(RefKind.GAME_DATA, ""));
+      case Unit unit -> Optional.of(new SaveRef(RefKind.UNIT, unit.getId().toString()));
+      case GamePlayer player -> Optional.of(new SaveRef(RefKind.PLAYER, player.getName()));
+      case Territory territory -> Optional.of(new SaveRef(RefKind.TERRITORY, territory.getName()));
+      case UnitType unitType -> Optional.of(new SaveRef(RefKind.UNIT_TYPE, unitType.getName()));
+      case ProductionRule rule -> Optional.of(new SaveRef(RefKind.PRODUCTION_RULE, rule.getName()));
       case ProductionFrontier frontier ->
-          new SaveRef(RefKind.PRODUCTION_FRONTIER, frontier.getName());
-      case Resource resource -> new SaveRef(RefKind.RESOURCE, resource.getName());
+          Optional.of(new SaveRef(RefKind.PRODUCTION_FRONTIER, frontier.getName()));
+      case Resource resource -> Optional.of(new SaveRef(RefKind.RESOURCE, resource.getName()));
       case RelationshipType relationship ->
-          new SaveRef(RefKind.RELATIONSHIP_TYPE, relationship.getName());
-      case TerritoryEffect effect -> new SaveRef(RefKind.TERRITORY_EFFECT, effect.getName());
-      case TechAdvance tech -> new SaveRef(RefKind.TECH_ADVANCE, tech.getName());
+          Optional.of(new SaveRef(RefKind.RELATIONSHIP_TYPE, relationship.getName()));
+      case TerritoryEffect effect ->
+          Optional.of(new SaveRef(RefKind.TERRITORY_EFFECT, effect.getName()));
+      case TechAdvance tech -> Optional.of(new SaveRef(RefKind.TECH_ADVANCE, tech.getName()));
       case IAttachment attachment ->
-          new SaveRef(
-              RefKind.ATTACHMENT, attachment.getName(), refFor(attachment.getAttachedTo()));
-      default ->
-          throw new IllegalArgumentException(
-              "No SaveRef for type: " + entity.getClass().getName());
+          toRef(attachment.getAttachedTo())
+              .map(owner -> new SaveRef(RefKind.ATTACHMENT, attachment.getName(), owner));
+      default -> Optional.empty();
     };
   }
 
-  /** The read-side generalization of {@code GameObjectStreamData.getReference}. */
-  public @Nullable Object resolve(final SaveRef ref) {
+  /**
+   * The read-side generalization of {@code GameObjectStreamData.getReference}.
+   *
+   * @throws IllegalStateException if the game has no such entity, so that a damaged save fails to
+   *     load instead of loading with a hole in it.
+   */
+  public Object resolve(final SaveRef ref) {
+    final Object entity = find(ref);
+    if (entity == null) {
+      throw new IllegalStateException("Save refers to an unknown " + ref.kind() + ": " + ref.id());
+    }
+    return entity;
+  }
+
+  private @Nullable Object find(final SaveRef ref) {
     return switch (ref.kind()) {
+      case GAME_DATA -> data;
       case UNIT -> data.getUnits().get(UUID.fromString(ref.id()));
       case PLAYER -> data.getPlayerList().getPlayerId(ref.id());
       case TERRITORY -> data.getMap().getTerritoryOrNull(ref.id());
-      case UNIT_TYPE -> data.getUnitTypeList().getUnitTypeOrThrow(ref.id());
+      case UNIT_TYPE -> data.getUnitTypeList().getUnitType(ref.id()).orElse(null);
       case PRODUCTION_RULE -> data.getProductionRuleList().getProductionRule(ref.id());
       case PRODUCTION_FRONTIER -> data.getProductionFrontierList().getProductionFrontier(ref.id());
-      case RESOURCE -> data.getResourceList().getResourceOrThrow(ref.id());
+      case RESOURCE -> data.getResourceList().getResourceOptional(ref.id()).orElse(null);
       case RELATIONSHIP_TYPE -> data.getRelationshipTypeList().getRelationshipType(ref.id());
       case TERRITORY_EFFECT -> data.getTerritoryEffectList().get(ref.id());
-      case TECH_ADVANCE -> resolveTech(ref.id());
-      case ATTACHMENT -> resolveAttachment(ref);
+      case TECH_ADVANCE -> findTech(ref.id());
+      case ATTACHMENT -> findAttachment(ref);
     };
   }
 
-  private @Nullable Object resolveTech(final String name) {
+  private @Nullable Object findTech(final String name) {
     for (final TechAdvance tech : data.getTechnologyFrontier().getTechs()) {
       if (tech.getName().equals(name)) {
         return tech;
@@ -98,16 +129,11 @@ public final class GameRefResolver {
     return null;
   }
 
-  private @Nullable Object resolveAttachment(final SaveRef ref) {
-    final Object owner = resolve(ref.owner());
+  private @Nullable Object findAttachment(final SaveRef ref) {
+    final Object owner = find(ref.owner());
     if (owner instanceof Attachable attachable) {
       return attachable.getAttachment(ref.id());
     }
     return null;
-  }
-
-  /** Convenience for the common single-name case. */
-  public String nameOf(final Named named) {
-    return named.getName();
   }
 }

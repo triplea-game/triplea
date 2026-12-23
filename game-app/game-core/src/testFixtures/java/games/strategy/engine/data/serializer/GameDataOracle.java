@@ -6,12 +6,7 @@ import com.google.gson.JsonObject;
 import games.strategy.engine.data.GameData;
 import games.strategy.engine.delegate.IDelegate;
 import games.strategy.engine.framework.GameDataManager;
-import java.io.ByteArrayInputStream;
-import java.io.ByteArrayOutputStream;
-import java.io.ObjectInputStream;
-import java.io.ObjectOutputStream;
 import java.io.Serializable;
-import java.util.Base64;
 import java.util.Map;
 import java.util.Optional;
 import org.triplea.io.IoUtils;
@@ -40,8 +35,8 @@ public final class GameDataOracle {
     final JsonObject first = saver.write(state, refs);
     final T reread = saver.read(deepCopy(first), refs);
     final JsonObject second = saver.write(reread, refs);
-    final JsonObject firstNorm = normalizeBlobs(first);
-    final JsonObject secondNorm = normalizeBlobs(second);
+    final JsonObject firstNorm = normalizeBlobs(first, refs);
+    final JsonObject secondNorm = normalizeBlobs(second, refs);
     if (!firstNorm.equals(secondNorm)) {
       throw new AssertionError(
           "TextSaver round-trip mismatch for "
@@ -98,8 +93,10 @@ public final class GameDataOracle {
     if (saver.isEmpty()) {
       return; // legacy blob delegate; Java serialization is trusted for round-trip.
     }
-    final JsonObject expected = normalizeBlobs(saver.get().write(originalState, originalRefs));
-    final JsonObject actual = normalizeBlobs(saver.get().write(reloaded.saveState(), reloadedRefs));
+    final JsonObject expected =
+        normalizeBlobs(saver.get().write(originalState, originalRefs), originalRefs);
+    final JsonObject actual =
+        normalizeBlobs(saver.get().write(reloaded.saveState(), reloadedRefs), reloadedRefs);
     if (!expected.equals(actual)) {
       throw new AssertionError(
           "Delegate state mismatch after reload for '"
@@ -125,22 +122,23 @@ public final class GameDataOracle {
    * round trip even when the data is identical. Normalizing both sides removes that incidental
    * difference while still exposing any real change (a dropped field, a changed value).
    */
-  private static JsonObject normalizeBlobs(final JsonObject json) {
-    return normalizeElement(json).getAsJsonObject();
+  private static JsonObject normalizeBlobs(final JsonObject json, final GameRefResolver refs) {
+    return normalizeElement(json, refs).getAsJsonObject();
   }
 
-  private static JsonElement normalizeElement(final JsonElement element) {
+  private static JsonElement normalizeElement(
+      final JsonElement element, final GameRefResolver refs) {
     if (element.isJsonObject()) {
       final JsonObject object = element.getAsJsonObject();
       final JsonObject result = new JsonObject();
       for (final Map.Entry<String, JsonElement> member : object.entrySet()) {
         if ("bytes".equals(member.getKey())
             && object.has("encoding")
-            && "java".equals(object.get("encoding").getAsString())
-            && member.getValue().isJsonPrimitive()) {
-          result.addProperty("bytes", reserialize(member.getValue().getAsString()));
+            && "java".equals(object.get("encoding").getAsString())) {
+          final Object value = SaverSupport.fromBlob(member.getValue().getAsString(), refs);
+          result.addProperty("bytes", SaverSupport.toBlob((Serializable) value, refs));
         } else {
-          result.add(member.getKey(), normalizeElement(member.getValue()));
+          result.add(member.getKey(), normalizeElement(member.getValue(), refs));
         }
       }
       return result;
@@ -148,30 +146,11 @@ public final class GameDataOracle {
     if (element.isJsonArray()) {
       final JsonArray array = new JsonArray();
       for (final JsonElement child : element.getAsJsonArray()) {
-        array.add(normalizeElement(child));
+        array.add(normalizeElement(child, refs));
       }
       return array;
     }
     return element;
-  }
-
-  private static String reserialize(final String base64) {
-    try {
-      final Object value;
-      try (ObjectInputStream in =
-          new ObjectInputStream(new ByteArrayInputStream(Base64.getDecoder().decode(base64)))) {
-        value = in.readObject();
-      }
-      final ByteArrayOutputStream bos = new ByteArrayOutputStream();
-      try (ObjectOutputStream out = new ObjectOutputStream(bos)) {
-        out.writeObject(value);
-      }
-      return Base64.getEncoder().encodeToString(bos.toByteArray());
-    } catch (final Exception e) {
-      // Not deserializable here (unlikely) — leave the original so a genuine difference still
-      // shows.
-      return base64;
-    }
   }
 
   private static void assertEquals(final String field, final Object expected, final Object actual) {
