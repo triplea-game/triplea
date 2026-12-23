@@ -1,5 +1,6 @@
 package org.triplea.game.server;
 
+import com.google.common.annotations.VisibleForTesting;
 import com.google.common.base.Preconditions;
 import games.strategy.engine.chat.Chat;
 import games.strategy.engine.data.GameData;
@@ -69,10 +70,16 @@ public class HeadlessGameServer {
 
   /**
    * Saves the in-progress game to the headless auto-save slot so a restarted bot re-loads it (see
-   * {@link GameSelectorModel#loadDefaultGameSameThread()}). Only the graceful SIGTERM shutdown path
-   * reaches this; a hard kill (SIGKILL, cgroup OOM) does not.
+   * {@link GameSelectorModel#loadDefaultGameSameThread()}). Skips a game that was won or already
+   * stopped: a bot that exits on game end also runs its shutdown hook, and would replace the slot.
+   * A hard kill (SIGKILL, cgroup OOM) does not reach this.
    */
-  private static void saveOnShutdown(final ServerGame serverGame, @Nullable final Chat chat) {
+  @VisibleForTesting
+  static void saveOnShutdown(final ServerGame serverGame, @Nullable final Chat chat) {
+    if (serverGame.isGameOver() || !serverGame.isGameSequenceRunning()) {
+      return;
+    }
+
     final Path autoSaveFile = new HeadlessAutoSaveFileUtils().getHeadlessAutoSaveFile();
     if (chat != null) {
       chat.sendMessage("Bot is restarting. Saving game to: " + autoSaveFile.getFileName());
