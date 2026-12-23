@@ -380,14 +380,6 @@ class ProPurchaseAi {
     }
     final double strength =
         (2.0 * best.get().getHitPoints() + best.get().getDefense()) * best.get().getQuantity();
-    final int affordable =
-        Math.min(
-            ppt.getRemainingUnitProduction() / best.get().getQuantity(),
-            resourceTracker.getRemainingPUs(data) / best.get().getCost());
-    if (deficit > strength * affordable) {
-      buyFightersToEscapeLostCapital(place, ppt, purchaseOptions, capital);
-      return;
-    }
     int bought = 0;
     while (deficit > 0
         && resourceTracker.hasEnough(best.get())
@@ -473,38 +465,6 @@ class ProPurchaseAi {
     }
   }
 
-  /**
-   * When no defensive buy can hold the capital, spends on fighters up to the production limit:
-   * unlike ground units they can leave before the fall and keep their value.
-   */
-  private void buyFightersToEscapeLostCapital(
-      final ProPlaceTerritory place,
-      final ProPurchaseTerritory ppt,
-      final ProPurchaseOptionMap purchaseOptions,
-      final Territory capital) {
-    final Optional<ProPurchaseOption> fighter =
-        ProPurchaseValidationUtils.findPurchaseOptionsForTerritory(
-                proData,
-                player,
-                withoutBomberLikeAir(purchaseOptions.getAirOptions()),
-                capital,
-                isBid)
-            .stream()
-            .filter(o -> o.getCost() > 0)
-            .max(Comparator.comparingDouble(o -> o.getDefenseEfficiency() * o.getMovement()));
-    int bought = 0;
-    while (fighter.isPresent()
-        && resourceTracker.hasEnough(fighter.get())
-        && ppt.getRemainingUnitProduction() >= fighter.get().getQuantity()) {
-      resourceTracker.purchase(fighter.get());
-      addUnitsToPlace(place, fighter.get().createTempUnits());
-      bought += fighter.get().getQuantity();
-    }
-    ProLogger.info(
-        String.format(
-            "%s cannot hold %s: bought %d fighters to escape", player.getName(), capital, bought));
-  }
-
   private static void reserveSlots(
       final List<ProPurchaseTerritory> factories,
       final int units,
@@ -561,8 +521,7 @@ class ProPurchaseAi {
     territoryManager.populateEnemyAttackOptions(List.of(), placeTerritories);
     findDefendersInPlaceTerritories(purchaseTerritories);
 
-    // A cooked capital buys first, so other defenders can't spend the PUs its defence or its
-    // escaping fighters need.
+    // A cooked capital buys first, so other defenders can't spend the PUs its defence needs.
     if (proData.isBeta()) {
       purchaseCapitalDefenceIfCooked(purchaseTerritories, purchaseOptions);
     }
