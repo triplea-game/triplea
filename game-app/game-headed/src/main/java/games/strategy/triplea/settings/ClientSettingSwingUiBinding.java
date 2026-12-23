@@ -8,10 +8,14 @@ import static games.strategy.triplea.settings.SelectionComponentFactory.proxySet
 import static games.strategy.triplea.settings.SelectionComponentFactory.relationshipColors;
 import static games.strategy.triplea.settings.SelectionComponentFactory.selectionBox;
 
+import games.strategy.engine.framework.Language;
 import games.strategy.engine.framework.lookandfeel.LookAndFeel;
 import games.strategy.triplea.UrlConstants;
 import games.strategy.triplea.settings.lobby.LobbySelectionViewFactory;
 import java.util.Collection;
+import java.util.List;
+import java.util.Optional;
+import java.util.function.Function;
 import javax.swing.JComponent;
 import javax.swing.UIManager;
 import lombok.AllArgsConstructor;
@@ -154,6 +158,22 @@ When set to false, the confirm casualty button has to always be clicked.""") {
     @Override
     public SelectionComponent<JComponent> newSelectionComponent() {
       return booleanRadioButtons(ClientSetting.showPotentialScrambleWarning);
+    }
+  },
+
+  LANGUAGE_BINDING(
+      "Language",
+      SettingType.LOOK_AND_FEEL,
+      "Language of the user interface. Restart TripleA to apply it.") {
+    @Override
+    public SelectionComponent<JComponent> newSelectionComponent() {
+      return selectionBox(
+          ClientSetting.language,
+          Language.class,
+          List.of(Language.values()),
+          Optional::of,
+          Function.identity(),
+          Language::getDisplayName);
     }
   },
 

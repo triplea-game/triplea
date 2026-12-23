@@ -301,7 +301,7 @@ IGame (interface)
 - **`CliProperties`** — Command-line system property names.
 - **`VerifiedRandomNumbers`** — Random number verification/tracking.
 - **`AutoSaveFileUtils`** / **`HeadlessAutoSaveFileUtils`** — Auto-save file path management for headed/headless modes.
-- **`I18nEngineFramework`** / **`I18nResourceBundle`** — Internationalization support.
+- **`I18n`** / **`Language`** — UI texts in the language the player chose (see `docs/development/i18n_languages.md`).
 
 ### Startup Subsystem (~47 files)
 

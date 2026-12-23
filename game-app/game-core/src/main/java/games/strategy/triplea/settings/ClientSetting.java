@@ -5,6 +5,7 @@ import static java.util.function.Predicate.not;
 import com.google.common.annotations.VisibleForTesting;
 import com.google.common.base.Preconditions;
 import games.strategy.engine.ClientFileSystemHelper;
+import games.strategy.engine.framework.Language;
 import games.strategy.engine.framework.lookandfeel.RelationshipColorScheme;
 import games.strategy.engine.framework.system.HttpProxy;
 import games.strategy.engine.framework.system.SystemProperties;
@@ -97,6 +98,10 @@ public abstract class ClientSetting<T> implements GameSetting<T> {
   /** URI of the lobby, can be toggled in settings to switch to a different lobby. */
   public static final ClientSetting<URI> lobbyUri =
       new UriClientSetting("LOBBY_URI", URI.create(UrlConstants.PROD_LOBBY));
+
+  /** Language of the UI, applied when the game starts. */
+  public static final ClientSetting<Language> language =
+      new EnumClientSetting<>(Language.class, "LANGUAGE", Language.ENGLISH);
 
   public static final ClientSetting<char[]> lobbyLoginName =
       new ProtectedStringClientSetting("LOBBY_LOGIN_NAME");

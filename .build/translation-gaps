@@ -1,0 +1,20 @@
+#!/bin/bash
+
+# Lists the UI texts that a language does not translate yet; the game shows them in English.
+# Usage: translation-gaps [language], eg: translation-gaps de
+
+set -eu
+
+cd "$(dirname "$0")/../game-app/game-core/src/main/resources/i18n"
+
+function keys() {
+  { grep -ohE '^[A-Za-z0-9]+\.[A-Za-z0-9_.]+=' "$@" || true; } | tr -d '=' | sort
+}
+
+shopt -s nullglob extglob
+english="$(keys !(*_*).properties)"
+for language in ${1:-de fr it}; do
+  missing="$(comm -23 <(echo "$english") <(keys -- *_"$language".properties))"
+  echo "$language: $(grep -c . <<< "$missing" || true) of $(wc -l <<< "$english") texts missing"
+  [ -z "$missing" ] || echo "$missing"
+done

@@ -2,8 +2,7 @@ package games.strategy.engine.framework.startup.ui;
 
 import games.strategy.engine.data.GamePlayer;
 import games.strategy.engine.data.GameState;
-import games.strategy.engine.framework.I18nEngineFramework;
-import games.strategy.engine.framework.I18nResourceBundle;
+import games.strategy.engine.framework.I18n;
 import games.strategy.engine.framework.startup.mc.HeadedPlayerTypes;
 import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
@@ -30,7 +29,7 @@ import org.triplea.swing.SwingComponents;
 public abstract class SetupPanel extends JPanel implements SetupModel {
   private static final long serialVersionUID = 4001323470187210773L;
   private static final String SET_ALL_DEFAULT_LABEL =
-      I18nEngineFramework.get().getText("startup.SetupPanel.SET_ALL_DEFAULT_LABEL");
+      I18n.text("startup.SetupPanel.SET_ALL_DEFAULT_LABEL");
 
   @Nullable private transient Consumer<SetupPanel> listener;
 
@@ -54,12 +53,11 @@ public abstract class SetupPanel extends JPanel implements SetupModel {
 
   public void layoutPlayerComponents(
       final JPanel panel, final List<PlayerSelectorRow> playerRows, final GameState data) {
-    final I18nResourceBundle bundle = I18nEngineFramework.get();
     panel.removeAll();
     playerRows.clear();
     panel.setLayout(new GridBagLayout());
     if (data == null) {
-      panel.add(new JLabel(bundle.getText("startup.SetupPanel.noGameSelected.Lbl")));
+      panel.add(new JLabel(I18n.text("startup.SetupPanel.noGameSelected.Lbl")));
       return;
     }
 
@@ -74,7 +72,7 @@ public abstract class SetupPanel extends JPanel implements SetupModel {
     int gridY = 1;
     if (!playersThatMayBeDisabled.isEmpty()
         || playersEnablementListing.containsValue(Boolean.FALSE)) {
-      final JLabel enableLabel = new JLabel(bundle.getText("startup.SetupPanel.enable.Lbl"));
+      final JLabel enableLabel = new JLabel(I18n.text("startup.SetupPanel.enable.Lbl"));
       panel.add(
           enableLabel,
           new GridBagConstraints(
@@ -90,7 +88,7 @@ public abstract class SetupPanel extends JPanel implements SetupModel {
               0,
               0));
     }
-    final JLabel setAllTypesLabel = new JLabel(bundle.getText("startup.SetupPanel.setAllTo.Lbl"));
+    final JLabel setAllTypesLabel = new JLabel(I18n.text("startup.SetupPanel.setAllTo.Lbl"));
     panel.add(
         setAllTypesLabel,
         new GridBagConstraints(
@@ -105,7 +103,7 @@ public abstract class SetupPanel extends JPanel implements SetupModel {
             new Insets(5, 5, 15, 0),
             0,
             0));
-    final JLabel nameLabel = new JLabel(bundle.getText("startup.SetupPanel.name.Lbl"));
+    final JLabel nameLabel = new JLabel(I18n.text("startup.SetupPanel.name.Lbl"));
     panel.add(
         nameLabel,
         new GridBagConstraints(
@@ -122,6 +120,7 @@ public abstract class SetupPanel extends JPanel implements SetupModel {
             0));
     final PlayerTypes playerTypes = new PlayerTypes(HeadedPlayerTypes.getPlayerTypes());
     final JComboBox<String> setAllTypes = new JComboBox<>(playerTypes.getAvailablePlayerLabels());
+    setAllTypes.setRenderer(new PlayerTypeLabelRenderer());
     setAllTypes.insertItemAt(SET_ALL_DEFAULT_LABEL, 0);
     setAllTypes.setSelectedIndex(-1);
     panel.add(
@@ -138,7 +137,7 @@ public abstract class SetupPanel extends JPanel implements SetupModel {
             new Insets(5, 5, 15, 0),
             0,
             0));
-    final JLabel typeLabel = new JLabel(bundle.getText("startup.SetupPanel.type.Lbl"));
+    final JLabel typeLabel = new JLabel(I18n.text("startup.SetupPanel.type.Lbl"));
     panel.add(
         typeLabel,
         new GridBagConstraints(
@@ -153,7 +152,7 @@ public abstract class SetupPanel extends JPanel implements SetupModel {
             new Insets(0, 5, 5, 0),
             0,
             0));
-    final JLabel allianceLabel = new JLabel(bundle.getText("startup.SetupPanel.alliance.Lbl"));
+    final JLabel allianceLabel = new JLabel(I18n.text("startup.SetupPanel.alliance.Lbl"));
     panel.add(
         allianceLabel,
         new GridBagConstraints(
@@ -183,7 +182,7 @@ public abstract class SetupPanel extends JPanel implements SetupModel {
             new Insets(5, 5, 15, 0),
             0,
             0));
-    final JLabel incomeLabel = new JLabel(bundle.getText("startup.SetupPanel.income.Lbl"));
+    final JLabel incomeLabel = new JLabel(I18n.text("startup.SetupPanel.income.Lbl"));
     panel.add(
         incomeLabel,
         new GridBagConstraints(
@@ -200,8 +199,7 @@ public abstract class SetupPanel extends JPanel implements SetupModel {
             0));
     incomeLabel.setVisible(false);
     gridX++;
-    final JLabel puIncomeBonusLabel =
-        new JLabel(bundle.getText("startup.SetupPanel.bonusIncome.Lbl"));
+    final JLabel puIncomeBonusLabel = new JLabel(I18n.text("startup.SetupPanel.bonusIncome.Lbl"));
     panel.add(
         puIncomeBonusLabel,
         new GridBagConstraints(
@@ -240,7 +238,7 @@ public abstract class SetupPanel extends JPanel implements SetupModel {
 
     resourceModifiers.setAction(
         SwingAction.of(
-            I18nEngineFramework.get().getText("startup.SetupPanel.resourceModifiers.Lbl"),
+            I18n.text("startup.SetupPanel.resourceModifiers.Lbl"),
             e -> {
               final boolean isVisible = incomeLabel.isVisible();
               incomeLabel.setVisible(!isVisible);

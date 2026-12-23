@@ -1,0 +1,2 @@
+new J(Label|Button|CheckBox|RadioButton|Menu|MenuItem|Dialog|Frame|TextArea|ButtonBuilder|LabelBuilder)\("[^"]*[A-Za-z]{2}
+(setText|setTitle|setToolTipText|toolTip|toolTipText|title|createTitledBorder|addTab|SwingAction\.of)\("[^"]*[A-Za-z]{2}

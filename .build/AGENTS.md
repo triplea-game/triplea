@@ -32,10 +32,17 @@ request.
 - Prefer `List.of()`/`Map.of()`/`Set.of()` over `Collections.*` methods
 - Assign collections to interface types (e.g. `List` not `ArrayList`)
 - Prefer `@Slf4j` over `@Log`/`java.util.logging.Logger`
+- Get UI texts from `I18n` instead of hardcoding them (see `docs/development/i18n_languages.md`)
 
 ### Style include files
 - `style.include/concrete-collection-types` — grep patterns for concrete collection assignments
 - `style.include/disallowed-collection-calls` — grep patterns for legacy `Collections.*` calls
+- `style.include/hardcoded-ui-texts` — grep patterns for UI components created with a literal text
+
+## translation-gaps
+
+Lists the UI texts that German, French or Italian do not translate yet. Run it with
+`just translation-gaps`.
 
 ## Key rules to follow when writing Java code
 

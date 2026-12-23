@@ -1,7 +1,6 @@
 package games.strategy.engine.framework.startup.ui;
 
-import games.strategy.engine.framework.I18nEngineFramework;
-import games.strategy.engine.framework.I18nResourceBundle;
+import games.strategy.engine.framework.I18n;
 import games.strategy.engine.framework.startup.launcher.ILauncher;
 import games.strategy.engine.framework.startup.mc.ClientModel;
 import games.strategy.engine.framework.startup.mc.IRemoteModelListener;
@@ -32,8 +31,7 @@ import org.triplea.swing.SwingAction;
 /** Network client game staging panel, can be used to select sides and chat. */
 public class ClientSetupPanel extends SetupPanel {
   private static final long serialVersionUID = 6942605803526295372L;
-  private static final String PLAY_TEXT =
-      I18nEngineFramework.get().getText("startup.SetupPanel.PlayerRow.Play");
+  private static final String PLAY_TEXT = I18n.text("startup.SetupPanel.PlayerRow.Play");
   private final Insets buttonInsets = new Insets(0, 0, 0, 0);
   private final ClientModel clientModel;
   private final List<PlayerRow> playerRows = new ArrayList<>();
@@ -125,25 +123,24 @@ public class ClientSetupPanel extends SetupPanel {
     allianceConstraints.anchor = GridBagConstraints.WEST;
     allianceConstraints.gridx = gridx;
     allianceConstraints.insets = lastSpacing;
-    I18nResourceBundle bundle = I18nEngineFramework.get();
     if (!anyPlayerAllowedToBeDisabled) {
-      final JLabel enableLabel = new JLabel(bundle.getText("startup.SetupPanel.enable.Lbl"));
+      final JLabel enableLabel = new JLabel(I18n.text("startup.SetupPanel.enable.Lbl"));
       enableLabel.setForeground(Color.black);
       layout.setConstraints(enableLabel, enabledPlayerConstraints);
       players.add(enableLabel);
     }
-    final JLabel nameLabel = new JLabel(bundle.getText("startup.SetupPanel.name.Lbl"));
+    final JLabel nameLabel = new JLabel(I18n.text("startup.SetupPanel.name.Lbl"));
     nameLabel.setForeground(Color.black);
     layout.setConstraints(nameLabel, nameConstraints);
     players.add(nameLabel);
-    final JLabel playerLabel = new JLabel(bundle.getText("startup.SetupPanel.player.Lbl"));
+    final JLabel playerLabel = new JLabel(I18n.text("startup.SetupPanel.player.Lbl"));
     playerLabel.setForeground(Color.black);
     layout.setConstraints(playerLabel, playerConstraints);
     players.add(playerLabel);
     final JLabel playedByLabel = new JLabel("                    ");
     layout.setConstraints(playedByLabel, playConstraints);
     players.add(playedByLabel);
-    final JLabel allianceLabel = new JLabel(bundle.getText("startup.SetupPanel.alliance.Lbl"));
+    final JLabel allianceLabel = new JLabel(I18n.text("startup.SetupPanel.alliance.Lbl"));
     layout.setConstraints(allianceLabel, allianceConstraints);
     players.add(allianceLabel);
     for (final PlayerRow row : playerRows) {
@@ -222,7 +219,7 @@ public class ClientSetupPanel extends SetupPanel {
         SwingAction.of(PLAY_TEXT, e -> clientModel.takePlayer(playerNameLabel.getText()));
     private final Action takeNoAction =
         SwingAction.of(
-            I18nEngineFramework.get().getText("startup.SetupPanel.PlayerRow.TakeNoAction.Lbl"),
+            I18n.text("startup.SetupPanel.PlayerRow.TakeNoAction.Lbl"),
             e -> clientModel.releasePlayer(playerNameLabel.getText()));
 
     private final ActionListener disablePlayerActionListener =
@@ -287,14 +284,13 @@ public class ClientSetupPanel extends SetupPanel {
     }
 
     public void update(final UserName userName, final boolean allowedToBeDisabled) {
-      I18nResourceBundle bundle = I18nEngineFramework.get();
       if (userName == null) {
         playerLabel.setText("-");
         final JButton button = new JButton(takeAction);
         button.setMargin(buttonInsets);
         playerComponent = button;
         alliance.setToolTipText(
-            bundle.getText("startup.SetupPanel.PlayerRow.alliance.Play.Tltp", alliance.getText()));
+            I18n.text("startup.SetupPanel.PlayerRow.alliance.Play.Tltp", alliance.getText()));
         allianceComponent = alliance;
       } else {
         playerLabel.setText(userName.getValue());
@@ -303,8 +299,7 @@ public class ClientSetupPanel extends SetupPanel {
           button.setMargin(buttonInsets);
           playerComponent = button;
           alliance.setToolTipText(
-              bundle.getText(
-                  "startup.SetupPanel.PlayerRow.alliance.Release.Tltp", alliance.getText()));
+              I18n.text("startup.SetupPanel.PlayerRow.alliance.Release.Tltp", alliance.getText()));
           allianceComponent = alliance;
         } else {
           playerComponent = new JLabel("");

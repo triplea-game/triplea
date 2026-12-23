@@ -246,6 +246,17 @@ function keepSwingOutOfGameCore() {
 }
 export -f keepSwingOutOfGameCore
 
+# The map maker tools stay English, see docs/development/i18n_languages.md.
+function translatableUiTexts() {
+  title "Get the texts of the UI from I18n (added lines)"
+  example "new JLabel(I18n.text(\"startup.SetupPanel.name.Lbl\")), not new JLabel(\"Name\")"
+  local found=0
+  grepAddedLines "$(includePattern hardcoded-ui-texts)" | grep -v "/tools/" && status=1 && found=1
+
+  displayResult "$found"
+}
+export -f translatableUiTexts
+
 
 removeUnusedLogAnnotations
 useStaticImportsInTest
@@ -260,5 +271,6 @@ keepSwingOutOfGameCore
 favorJava9CollectionsApi
 referToCollectionsByInterfaceType
 preferSlf4jOverJavaLogging
+translatableUiTexts
 
 exit "$status"

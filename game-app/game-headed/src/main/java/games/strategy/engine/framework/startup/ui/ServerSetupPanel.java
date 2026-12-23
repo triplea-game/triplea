@@ -1,8 +1,7 @@
 package games.strategy.engine.framework.startup.ui;
 
 import games.strategy.engine.data.GamePlayer;
-import games.strategy.engine.framework.I18nEngineFramework;
-import games.strategy.engine.framework.I18nResourceBundle;
+import games.strategy.engine.framework.I18n;
 import games.strategy.engine.framework.network.ui.BanPlayerAction;
 import games.strategy.engine.framework.network.ui.BootPlayerAction;
 import games.strategy.engine.framework.network.ui.SetPasswordAction;
@@ -91,11 +90,10 @@ public class ServerSetupPanel extends SetupPanel implements IRemoteModelListener
   }
 
   private void layoutComponents() {
-    final I18nResourceBundle bundle = I18nEngineFramework.get();
     setLayout(new BorderLayout());
     infoPanel.setLayout(new GridBagLayout());
     infoPanel.add(
-        new JLabel(bundle.getText("startup.ServerSetupPanel.infoPanel.Name.Lbl")),
+        new JLabel(I18n.text("startup.ServerSetupPanel.infoPanel.Name.Lbl")),
         new GridBagConstraints(
             0,
             0,
@@ -109,7 +107,7 @@ public class ServerSetupPanel extends SetupPanel implements IRemoteModelListener
             0,
             0));
     infoPanel.add(
-        new JLabel(bundle.getText("startup.ServerSetupPanel.infoPanel.Address.Lbl")),
+        new JLabel(I18n.text("startup.ServerSetupPanel.infoPanel.Address.Lbl")),
         new GridBagConstraints(
             0,
             1,
@@ -123,7 +121,7 @@ public class ServerSetupPanel extends SetupPanel implements IRemoteModelListener
             0,
             0));
     infoPanel.add(
-        new JLabel(bundle.getText("startup.ServerSetupPanel.infoPanel.Port.Lbl")),
+        new JLabel(I18n.text("startup.ServerSetupPanel.infoPanel.Port.Lbl")),
         new GridBagConstraints(
             0,
             2,
@@ -217,35 +215,34 @@ public class ServerSetupPanel extends SetupPanel implements IRemoteModelListener
     allianceConstraints.anchor = GridBagConstraints.WEST;
     allianceConstraints.gridx = gridx;
     allianceConstraints.insets = lastSpacing;
-    I18nResourceBundle bundle = I18nEngineFramework.get();
     if (playersAllowedToBeDisabled) {
-      final JLabel enableLabel = new JLabel(bundle.getText("startup.SetupPanel.enable.Lbl"));
+      final JLabel enableLabel = new JLabel(I18n.text("startup.SetupPanel.enable.Lbl"));
       enableLabel.setForeground(Color.black);
       layout.setConstraints(enableLabel, enabledPlayerConstraints);
       players.add(enableLabel);
     }
-    final JLabel nameLabel = new JLabel(bundle.getText("startup.SetupPanel.name.Lbl"));
+    final JLabel nameLabel = new JLabel(I18n.text("startup.SetupPanel.name.Lbl"));
     nameLabel.setForeground(Color.black);
     layout.setConstraints(nameLabel, nameConstraints);
     players.add(nameLabel);
-    final JLabel playedByLabel = new JLabel(bundle.getText("startup.SetupPanel.player.Lbl"));
+    final JLabel playedByLabel = new JLabel(I18n.text("startup.SetupPanel.player.Lbl"));
     playedByLabel.setForeground(Color.black);
     layout.setConstraints(playedByLabel, playerConstraints);
     players.add(playedByLabel);
-    final JLabel localLabel = new JLabel(bundle.getText("startup.SetupPanel.local.Lbl"));
+    final JLabel localLabel = new JLabel(I18n.text("startup.SetupPanel.local.Lbl"));
     localLabel.setForeground(Color.black);
     layout.setConstraints(localLabel, localConstraints);
     players.add(localLabel);
-    final JLabel typeLabel = new JLabel(bundle.getText("startup.SetupPanel.type.Lbl"));
+    final JLabel typeLabel = new JLabel(I18n.text("startup.SetupPanel.type.Lbl"));
     typeLabel.setForeground(Color.black);
     layout.setConstraints(typeLabel, typeConstraints);
     players.add(typeLabel);
-    final JLabel allianceLabel = new JLabel(bundle.getText("startup.SetupPanel.alliance.Lbl"));
+    final JLabel allianceLabel = new JLabel(I18n.text("startup.SetupPanel.alliance.Lbl"));
     allianceLabel.setForeground(Color.black);
     layout.setConstraints(allianceLabel, allianceConstraints);
     players.add(allianceLabel);
     if (playerRows.isEmpty()) {
-      final JLabel noPlayers = new JLabel(bundle.getText("startup.SetupPanel.noPlayers.Lbl"));
+      final JLabel noPlayers = new JLabel(I18n.text("startup.SetupPanel.noPlayers.Lbl"));
       layout.setConstraints(noPlayers, nameConstraints);
       players.add(noPlayers);
     }
@@ -436,8 +433,7 @@ public class ServerSetupPanel extends SetupPanel implements IRemoteModelListener
       } else {
         alliance = new JButton(playerAlliances.toString());
         alliance.setToolTipText(
-            I18nEngineFramework.get()
-                .getText("startup.SetupPanel.PlayerRow.alliance.Play.Tltp", playerAlliances));
+            I18n.text("startup.SetupPanel.PlayerRow.alliance.Play.Tltp", playerAlliances));
       }
       type.addActionListener(
           e ->
@@ -448,16 +444,14 @@ public class ServerSetupPanel extends SetupPanel implements IRemoteModelListener
     public void takePlayerAction() {
       model.takePlayer(nameLabel.getText());
       alliance.setToolTipText(
-          I18nEngineFramework.get()
-              .getText("startup.SetupPanel.PlayerRow.alliance.Release.Tltp", alliance.getText()));
+          I18n.text("startup.SetupPanel.PlayerRow.alliance.Release.Tltp", alliance.getText()));
       setWidgetActivation();
     }
 
     public void releasePlayerAction() {
       model.releasePlayer(nameLabel.getText());
       alliance.setToolTipText(
-          I18nEngineFramework.get()
-              .getText("startup.SetupPanel.PlayerRow.alliance.Play.Tltp", alliance.getText()));
+          I18n.text("startup.SetupPanel.PlayerRow.alliance.Play.Tltp", alliance.getText()));
       setWidgetActivation();
     }
 

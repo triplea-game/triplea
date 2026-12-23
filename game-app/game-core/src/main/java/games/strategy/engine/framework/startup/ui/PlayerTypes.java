@@ -1,12 +1,13 @@
 package games.strategy.engine.framework.startup.ui;
 
-import games.strategy.engine.framework.I18nEngineFramework;
+import games.strategy.engine.framework.I18n;
 import games.strategy.engine.player.Player;
 import games.strategy.triplea.ai.fast.FastAi;
 import games.strategy.triplea.ai.pro.ProAi;
 import games.strategy.triplea.ai.weak.WeakAi;
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import lombok.AccessLevel;
 import lombok.AllArgsConstructor;
 import lombok.EqualsAndHashCode;
@@ -18,30 +19,48 @@ public class PlayerTypes {
 
   public static final String DOES_NOTHING_PLAYER_LABEL = "Does Nothing (AI)";
   public static final Type WEAK_AI =
-      new Type(I18nEngineFramework.get().getText("startup.PlayerTypes.PLAYER_TYPE_AI_EASY_LABEL")) {
+      new Type("Easy (AI)") {
         @Override
         public Player newPlayerWithName(final String name) {
           return new WeakAi(name, getLabel());
         }
       };
   public static final Type FAST_AI =
-      new Type(I18nEngineFramework.get().getText("startup.PlayerTypes.PLAYER_TYPE_AI_FAST_LABEL")) {
+      new Type("Fast (AI)") {
         @Override
         public Player newPlayerWithName(final String name) {
           return new FastAi(name, getLabel());
         }
       };
   public static final Type PRO_AI =
-      new Type(I18nEngineFramework.get().getText("startup.PlayerTypes.PLAYER_TYPE_AI_HARD_LABEL")) {
+      new Type("Hard (AI)") {
         @Override
         public Player newPlayerWithName(final String name) {
           return new ProAi(name, getLabel());
         }
       };
-  public static final String PLAYER_TYPE_DEFAULT_LABEL =
-      I18nEngineFramework.get().getText("startup.PlayerTypes.PLAYER_TYPE_DEFAULT_LABEL");
-  public static final String PLAYER_TYPE_HUMAN_LABEL =
-      I18nEngineFramework.get().getText("startup.PlayerTypes.PLAYER_TYPE_HUMAN_LABEL");
+  public static final String PLAYER_TYPE_DEFAULT_LABEL = "Client";
+  public static final String PLAYER_TYPE_HUMAN_LABEL = "Human";
+
+  /** The keys of the texts that the UI shows for the labels. */
+  private static final Map<String, String> DISPLAY_NAME_KEYS =
+      Map.of(
+          "Easy (AI)",
+          "startup.PlayerTypes.aiEasy",
+          "Fast (AI)",
+          "startup.PlayerTypes.aiFast",
+          "Hard (AI)",
+          "startup.PlayerTypes.aiHard",
+          "Hard Beta (AI)",
+          "startup.PlayerTypes.aiHardBeta",
+          PLAYER_TYPE_DEFAULT_LABEL,
+          "startup.PlayerTypes.client",
+          DOES_NOTHING_PLAYER_LABEL,
+          "startup.PlayerTypes.doesNothing",
+          "FlowField (AI)",
+          "startup.PlayerTypes.flowField",
+          PLAYER_TYPE_HUMAN_LABEL,
+          "startup.PlayerTypes.human");
 
   Collection<Type> playerTypes;
 
@@ -54,9 +73,17 @@ public class PlayerTypes {
   }
 
   /**
-   * Returns the set of player types that users can select.
-   *
-   * @return Human readable player type labels.
+   * Returns the text to show for a label in the language of the UI. The label itself is always
+   * English, because it is stored in saved games and sent to other players.
+   */
+  public static String getDisplayName(final String label) {
+    final String key = DISPLAY_NAME_KEYS.get(label);
+    return key == null ? label : I18n.text(key);
+  }
+
+  /**
+   * Returns the labels of the player types that users can select. Show them with {@link
+   * #getDisplayName}.
    */
   public String[] getAvailablePlayerLabels() {
     return playerTypes.stream().filter(Type::isVisible).map(Type::getLabel).toArray(String[]::new);
@@ -100,7 +127,7 @@ public class PlayerTypes {
 
     @Override
     public String toString() {
-      return label;
+      return getDisplayName(label);
     }
   }
 }

@@ -1,48 +1,92 @@
-# *i18n* (Internationalization) in TripleA
+# Translating the UI (*i18n*)
 
-## General Remarks
+The player chooses the language in Settings > UI Theme > Language. English is the default; German,
+French and Italian are marked as beta until a native speaker has reviewed them. A text without a
+translation is shown in English, so a language does not have to be complete.
 
-- [i18n](https://docs.oracle.com/javase/8/docs/technotes/guides/intl/index.html) is introduced into TripleA gradually
-  over time
-- Currently the focus is the extraction of translatable strings into *.properties files
-- Subclasses of class I18nResourceBundle build a wrapper to allow singleton instantiation for a whole
-  sub-package-branch (see class I18nEngineFramework)
-- Each translatable string under the branch should be replaced via a call to the respective i18n-class
-- Special rules need to be applied for numbers, currencies, dates, times and messages with
-  parameters ([java formatting](https://docs.oracle.com/javase/tutorial/i18n/format/index.html))
+## Where the texts are
 
-## FAQ answered
+`game-app/game-core/src/main/resources/i18n/<area>.properties` has the English texts of an area of
+the UI, `<area>_de.properties` the German ones, and so on. The files are UTF-8: write `é`, not
+`\u00E9`. The area is also the first part of the key:
 
-### General Questions
+```java
+new JLabel(I18n.text("startup.SetupPanel.name.Lbl"));
+I18n.text("startup.PlayerSelectorRow.btn.Alliances.Tltp", allianceName);
+```
 
-1. How many strings are there approximately in TripleA?
-    - game-app\ai 102
-    - game-app\game-core 12628
-    - game-app\game-headed 12
-    - game-app\game-headless 2
-2. What is our desired percentage to have internationalized?
-    - 5% (around 650 strings). The rest is either having only functional purpose or can be translated later.
-3. How much work will that be?
-    - I assume about a year.
-4. Are we going to target to have every user-display string translated?
-    - Yes, that would be the final goal. However, in a first step the extraction would be a good start.
-5. If no, which kinds of strings will be english-only?
-    - Any suggestions?
+## Adding or changing a text
 
-### Quantity Questions
+- Add the key to the English file and use it in the code as one complete string literal. A test
+  compares the keys in the code with the files, so it needs to see the whole key.
+- Add the translations you can. `just translation-gaps` lists the missing ones.
+- When you change the meaning of an English text, change its translations or delete them.
+- Write whole sentences with placeholders (`%s`, `%d`), not fragments joined in the code: the word
+  order differs between languages. A translation can reorder placeholders as `%2$s ... %1$s`.
+- Use separate keys for singular and plural (`...unit.one`, `...unit.many`).
+- With arguments, a percent sign is written `%%`; without arguments, `%`.
 
-1. How will these configurations scale according to the number of strings?
-    - Lines will be added for each string to be translated.
-2. How many config files is that going to be?
-    - Presumably around 3 per game package and language.
-3. Will it be manageable? Are we going to have dozens of additional config files that all need to be moved/renamed if we
-   change classes? (This is an example where we are adding quite a bit of cost to relatively routine operations, instead
-   of moving renaming 1 file, we have to update a test file too, and potentially 'n' translation files')
-    - As it is gradually we can still rely on English without using the any new languages.
-4. How many languages are we looking to have?
-    - Depends on the support we find, currently 2.
-5. Is there any evidence this will be more than a nice to have?
-    - No, but isn't that the beauty of a hobby?
-6. There is a cost to this capability, do the returns justify those costs (and particularly at this time)?
-    - The cost will only increase in the future if we don't start at some point.
+## What stays English
 
+- Everything that is saved or sent to other players: history, player type labels, property names,
+  chat commands. Others may use another language. To show such a value in the UI, translate it where
+  it is displayed, like `PlayerTypes.getDisplayName`.
+- Names from maps: units, territories, players, technologies, game notes.
+- Logs, exceptions, error reports, map maker tools and the texts of bots.
+
+Do not call `I18n.text` in a static field or an enum constructor that `ClientSetting` can load: that
+happens before the language is set. Keep the key there and get the text when it is displayed.
+
+## Terms
+
+Use these for the same thing everywhere. German addresses the player with *du*, French with *vous*,
+Italian with *tu*. Buttons and menu items use the infinitive in German and French and the imperative
+in Italian (*Speichern*, *Enregistrer*, *Salva*).
+
+| English           | German               | French                     | Italian                   |
+|-------------------|----------------------|----------------------------|---------------------------|
+| game (being played) | Spiel              | partie                     | partita                   |
+| game (on a map)   | Spiel                | jeu                        | gioco                     |
+| map               | Karte                | carte                      | mappa                     |
+| save game         | Spielstand           | sauvegarde                 | salvataggio               |
+| player            | Spieler              | joueur                     | giocatore                 |
+| host              | Host                 | hôte                       | host                      |
+| lobby             | Lobby                | lobby                      | lobby                     |
+| turn              | Zug                  | tour                       | turno                     |
+| round             | Runde                | manche                     | round                     |
+| phase             | Phase                | phase                      | fase                      |
+| unit              | Einheit              | unité                      | unità                     |
+| territory         | Gebiet               | territoire                 | territorio                |
+| sea zone          | Seezone              | zone maritime              | zona di mare              |
+| capital           | Hauptstadt           | capitale                   | capitale                  |
+| victory city      | Siegstadt            | ville de victoire          | città della vittoria      |
+| production units (PUs) | Produktionseinheiten (PE) | unités de production (UP) | unità di produzione (UP) |
+| factory           | Fabrik               | usine                      | fabbrica                  |
+| purchase          | Einkauf              | achat                      | acquisto                  |
+| combat move       | Kampfbewegung        | mouvement de combat        | movimento di combattimento |
+| non-combat move   | Nichtkampfbewegung   | mouvement sans combat      | movimento non di combattimento |
+| battle            | Schlacht             | combat                     | battaglia                 |
+| battle calculator | Schlachtrechner      | calculateur de bataille    | calcolatore di battaglia  |
+| attacker, defender | Angreifer, Verteidiger | attaquant, défenseur    | attaccante, difensore     |
+| casualties        | Verluste             | pertes                     | perdite                   |
+| hit               | Treffer              | touche                     | colpo                     |
+| hit points        | Trefferpunkte        | points de vie              | punti ferita              |
+| retreat           | Rückzug              | retraite                   | ritirata                  |
+| submerge          | abtauchen            | plonger                    | immergersi                |
+| scramble          | Alarmstart           | décollage d'urgence        | decollo d'emergenza       |
+| bombard           | beschießen           | bombarder                  | bombardare                |
+| strategic bombing raid | strategischer Bombenangriff | bombardement stratégique | bombardamento strategico |
+| anti-aircraft (AA) | Flugabwehr (Flak)   | antiaérien (DCA)           | contraerea (AA)           |
+| transport         | Transporter          | transport                  | trasporto                 |
+| amphibious assault | amphibischer Angriff | assaut amphibie           | assalto anfibio           |
+| placement         | Platzierung          | placement                  | piazzamento               |
+| dice, roll        | Würfel, Wurf         | dés, jet                   | dadi, tiro                |
+| low luck          | Low Luck             | Low Luck                   | Low Luck                  |
+| technology        | Technologie          | technologie                | tecnologia                |
+| politics          | Politik              | politique                  | politica                  |
+| alliance          | Allianz              | alliance                   | alleanza                  |
+| neutral           | neutral              | neutre                     | neutrale                  |
+| skin (map)        | Skin                 | skin                       | skin                      |
+| AI                | KI                   | IA                         | IA                        |
+| Play by Forum (PBF) | Per Forum spielen  | Jouer par forum            | Gioca via forum           |
+| Play by Email (PBEM) | Per E-Mail spielen | Jouer par e-mail          | Gioca via e-mail          |
