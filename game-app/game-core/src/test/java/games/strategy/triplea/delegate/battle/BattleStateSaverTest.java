@@ -1,7 +1,10 @@
 package games.strategy.triplea.delegate.battle;
 
+import static org.assertj.core.api.Assertions.assertThat;
+
 import games.strategy.engine.data.GameData;
 import games.strategy.engine.data.serializer.GameDataOracle;
+import games.strategy.engine.data.serializer.GameRefResolver;
 import games.strategy.triplea.xml.TestMapGameData;
 import org.junit.jupiter.api.Test;
 
@@ -33,5 +36,25 @@ class BattleStateSaverTest {
   @Test
   void saverRoundTripsState() {
     GameDataOracle.assertStateRoundTrips(new BattleStateSaver(), sampleState(), gameData);
+  }
+
+  @Test
+  void currentBattleStillBelongsToTheBattleTracker() {
+    final BattleExtendedDelegateState state = sampleState();
+    final MustFightBattle battle =
+        new MustFightBattle(
+            gameData.getMap().getTerritoryOrThrow("Germany"),
+            gameData.getPlayerList().getPlayerId("Russians"),
+            gameData,
+            state.battleTracker);
+    state.currentBattle = battle;
+    final GameRefResolver refs = new GameRefResolver(gameData);
+
+    final BattleStateSaver saver = new BattleStateSaver();
+    final BattleExtendedDelegateState reloaded = saver.read(saver.write(state, refs), refs);
+
+    assertThat(reloaded.currentBattle.getBattleId()).isEqualTo(battle.getBattleId());
+    assertThat(((MustFightBattle) reloaded.currentBattle).battleTracker)
+        .isSameAs(reloaded.battleTracker);
   }
 }

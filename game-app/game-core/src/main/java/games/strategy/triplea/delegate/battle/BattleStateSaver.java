@@ -5,14 +5,15 @@ import games.strategy.engine.data.serializer.GameRefResolver;
 import games.strategy.engine.data.serializer.SaverSupport;
 import games.strategy.engine.data.serializer.TextSaver;
 import games.strategy.triplea.delegate.RocketsFireHelper;
-import java.io.Serializable;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
 
 /**
  * Text serializer for {@code BattleExtendedDelegateState}. The ten phase flags are written
- * natively; the identity-graph members — the {@code BattleTracker}, the optional {@code
- * RocketsFireHelper}, and the {@code IBattle currentBattle} (non-null only during active
- * resolution) — ride through {@link SaverSupport#writeNested} as legacy blobs. Keeping {@code
- * currentBattle} a blob is the v0 save-boundary: a battle mid-resolution is not yet text-encoded.
+ * natively; the {@code BattleTracker}, the {@code IBattle currentBattle} (non-null only during
+ * active resolution) and the optional {@code RocketsFireHelper} ride through {@link
+ * SaverSupport#writeNested} as Java blobs, because battles are not yet text-encoded.
  */
 public final class BattleStateSaver implements TextSaver<BattleExtendedDelegateState> {
 
@@ -35,9 +36,14 @@ public final class BattleStateSaver implements TextSaver<BattleExtendedDelegateS
     json.addProperty("needToRecordBattleStatistics", s.needToRecordBattleStatistics);
     json.addProperty("needToCheckDefendingPlanesCanLand", s.needToCheckDefendingPlanesCanLand);
     json.addProperty("needToCleanup", s.needToCleanup);
-    json.add("battleTracker", SaverSupport.writeNested(s.battleTracker, refs));
     json.add("rocketHelper", SaverSupport.writeNested(s.rocketHelper, refs));
-    json.add("currentBattle", SaverSupport.writeNested((Serializable) s.currentBattle, refs));
+    // One blob for both: the current battle is one of the tracker's pending battles and points back
+    // at the tracker. In separate blobs it reloads as a different battle, and BattleDelegate then
+    // refuses to go on with it.
+    json.add(
+        "battles",
+        SaverSupport.writeNested(
+            new ArrayList<>(Arrays.asList(s.battleTracker, s.currentBattle)), refs));
     return json;
   }
 
@@ -57,12 +63,12 @@ public final class BattleStateSaver implements TextSaver<BattleExtendedDelegateS
     s.needToCheckDefendingPlanesCanLand =
         json.get("needToCheckDefendingPlanesCanLand").getAsBoolean();
     s.needToCleanup = json.get("needToCleanup").getAsBoolean();
-    s.battleTracker =
-        (BattleTracker) SaverSupport.readNested(json.getAsJsonObject("battleTracker"), refs);
     s.rocketHelper =
         (RocketsFireHelper) SaverSupport.readNested(json.getAsJsonObject("rocketHelper"), refs);
-    s.currentBattle =
-        (IBattle) SaverSupport.readNested(json.getAsJsonObject("currentBattle"), refs);
+    final List<?> battles =
+        (List<?>) SaverSupport.readNested(json.getAsJsonObject("battles"), refs);
+    s.battleTracker = (BattleTracker) battles.get(0);
+    s.currentBattle = (IBattle) battles.get(1);
     return s;
   }
 }
