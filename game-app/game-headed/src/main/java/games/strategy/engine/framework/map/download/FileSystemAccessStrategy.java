@@ -1,5 +1,6 @@
 package games.strategy.engine.framework.map.download;
 
+import games.strategy.engine.framework.I18n;
 import java.awt.Component;
 import java.util.ArrayList;
 import java.util.List;
@@ -17,10 +18,11 @@ class FileSystemAccessStrategy {
       final List<ManagedMap> toRemove,
       final Consumer<List<ManagedMap>> removeAction) {
     SwingComponents.promptUser(
-        "Remove Maps?",
-        "<html>Will remove "
-            + toRemove.size()
-            + " maps, are you sure? <br/>"
+        I18n.text("setup.FileSystemAccessStrategy.remove.title"),
+        "<html>"
+            + (toRemove.size() == 1
+                ? I18n.text("setup.FileSystemAccessStrategy.remove.one", toRemove.size())
+                : I18n.text("setup.FileSystemAccessStrategy.remove.many", toRemove.size()))
             + formatMapList(toRemove, ManagedMap::getMapName)
             + "</html>",
         newRemoveMapAction(parentFrame, mapDeleteAction, toRemove, removeAction));
@@ -43,7 +45,10 @@ class FileSystemAccessStrategy {
 
       if (!deletes.isEmpty()) {
         removeActionListeners.accept(deletes);
-        final String message = newDialogMessage("Successfully removed.", deletes);
+        final String message =
+            deletes.size() == 1
+                ? I18n.text("setup.FileSystemAccessStrategy.removed.one", deletes.size())
+                : I18n.text("setup.FileSystemAccessStrategy.removed.many", deletes.size());
         showDialog(parentFrame, message, deletes, ManagedMap::getMapName);
       }
     };
@@ -58,11 +63,6 @@ class FileSystemAccessStrategy {
     SwingComponents.newMessageDialog(
         parentFrame,
         "<html>" + message + "<br /> " + formatMapList(mapList, outputFunction) + "</html>");
-  }
-
-  private static String newDialogMessage(final String message, final List<ManagedMap> mapList) {
-    final String plural = mapList.size() != 1 ? "s" : "";
-    return message + " " + mapList.size() + " map" + plural;
   }
 
   private static String formatMapList(

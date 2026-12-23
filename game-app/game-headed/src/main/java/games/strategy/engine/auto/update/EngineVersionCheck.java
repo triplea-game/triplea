@@ -1,6 +1,7 @@
 package games.strategy.engine.auto.update;
 
 import com.google.common.annotations.VisibleForTesting;
+import games.strategy.engine.framework.I18n;
 import games.strategy.triplea.UrlConstants;
 import games.strategy.triplea.settings.ClientSetting;
 import java.awt.Component;
@@ -20,8 +21,6 @@ import org.triplea.swing.SwingComponents;
 /** Asks the server for a newer version of TripleA, and offers it to the player. */
 @UtilityClass
 public class EngineVersionCheck {
-  static final String TITLE = "Update TripleA";
-
   /**
    * Offers an update that the player should have, or any newer build if they chose that. If the
    * last update failed, says so instead, as its installer may have ended without a word.
@@ -34,13 +33,9 @@ public class EngineVersionCheck {
     if (updateFailed) {
       SwingComponents.showWarning(
           parent,
-          TITLE,
-          String.format(
-"""
-The last update did not finish. You still have %s.
-Try again with 'Check for Updates', or get the new version from
-%s""",
-              version, UrlConstants.DOWNLOAD_WEBSITE));
+          I18n.text("setup.EngineVersionCheck.title"),
+          I18n.text(
+              "setup.EngineVersionCheck.lastUpdateFailed", version, UrlConstants.DOWNLOAD_WEBSITE));
     } else {
       check(parent, false);
     }
@@ -64,9 +59,8 @@ Try again with 'Check for Updates', or get the new version from
       if (askedByPlayer) {
         SwingComponents.showError(
             parent,
-            TITLE,
-            "Could not reach the TripleA server. Check your internet connection, or see\n"
-                + UrlConstants.DOWNLOAD_WEBSITE);
+            I18n.text("setup.EngineVersionCheck.title"),
+            I18n.text("setup.EngineVersionCheck.serverUnreachable", UrlConstants.DOWNLOAD_WEBSITE));
       }
       return;
     }
@@ -74,7 +68,9 @@ Try again with 'Check for Updates', or get the new version from
     if (response.getRecommendedUpdateAction().equals(RecommendedAction.NO_UPDATE.toString())) {
       if (askedByPlayer) {
         SwingComponents.showDialog(
-            parent, TITLE, "There is no newer version of TripleA. You have " + version + ".");
+            parent,
+            I18n.text("setup.EngineVersionCheck.title"),
+            I18n.text("setup.EngineVersionCheck.noNewerVersion", version));
       }
       return;
     }
@@ -88,31 +84,30 @@ Try again with 'Check for Updates', or get the new version from
           JOptionPane.showOptionDialog(
               parent,
               new JEditorPaneWithClickableLinks(response.getUpgradeMessageHtml()),
-              TITLE,
+              I18n.text("setup.EngineVersionCheck.title"),
               JOptionPane.DEFAULT_OPTION,
               JOptionPane.PLAIN_MESSAGE,
               null,
-              new Object[] {"Open Download Page"},
+              new Object[] {I18n.text("setup.EngineVersionCheck.openDownloadPage")},
               null);
       if (selectedOption == 0) {
         OpenFileUtility.openUrl(parent, response.getDownloadPageUrl());
       }
       return;
     }
+    final String updateNow = I18n.text("setup.EngineVersionCheck.updateNow");
     final int selectedOption =
         JOptionPane.showOptionDialog(
             parent,
-            String.format(
-"""
-TripleA %s is available. You have %s.
-Update now? TripleA will close, and open again when it's done.""",
-                newVersion.get(), version),
-            TITLE,
+            I18n.text("setup.EngineVersionCheck.offer", newVersion.get(), version),
+            I18n.text("setup.EngineVersionCheck.title"),
             JOptionPane.DEFAULT_OPTION,
             JOptionPane.PLAIN_MESSAGE,
             null,
-            new Object[] {"Update Now", "Not Now"},
-            "Update Now");
+            new Object[] {
+              updateNow, I18n.text("setup.EngineVersionCheck.notNow"),
+            },
+            updateNow);
     if (selectedOption == 0) {
       EngineUpdater.update(parent, updatesUrl, newVersion.get());
     }

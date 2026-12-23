@@ -6,6 +6,7 @@ import com.install4j.api.launcher.ApplicationLauncher;
 import com.install4j.api.update.ApplicationDisplayMode;
 import com.install4j.api.update.UpdateChecker;
 import com.install4j.api.update.UpdateDescriptorEntry;
+import games.strategy.engine.framework.I18n;
 import games.strategy.engine.framework.ui.MainFrame;
 import games.strategy.triplea.UrlConstants;
 import games.strategy.triplea.settings.ClientSetting;
@@ -60,7 +61,7 @@ class EngineUpdater {
           new String[] {
             "-q",
             "-splash",
-            "Downloading TripleA " + newVersion,
+            I18n.text("setup.EngineUpdater.downloading", newVersion),
             "-alerts",
             "-VupdatesUrl=" + updatesUrl
           },
@@ -86,7 +87,7 @@ class EngineUpdater {
           List.of(
               "-q",
               "-splash",
-              "Updating TripleA",
+              I18n.text("setup.EngineUpdater.updating"),
               "-alerts",
               "-wait",
               "60",
@@ -98,9 +99,8 @@ class EngineUpdater {
       log.warn("Could not update", e);
       SwingComponents.showError(
           parent,
-          EngineVersionCheck.TITLE,
-          "The update did not start. You can get the new version from\n"
-              + UrlConstants.DOWNLOAD_WEBSITE);
+          I18n.text("setup.EngineVersionCheck.title"),
+          I18n.text("setup.EngineUpdater.notStarted", UrlConstants.DOWNLOAD_WEBSITE));
     } finally {
       ClientSetting.versionBeforeUpdate.resetValue();
       MainFrame.show();
@@ -112,10 +112,8 @@ class EngineUpdater {
       final int selectedOption =
           JOptionPane.showConfirmDialog(
               parent,
-"""
-TripleA is also open in another window, eg a game that you host or joined.
-Close that window, then click OK to update.""",
-              EngineVersionCheck.TITLE,
+              I18n.text("setup.EngineUpdater.otherWindow"),
+              I18n.text("setup.EngineVersionCheck.title"),
               JOptionPane.OK_CANCEL_OPTION,
               JOptionPane.WARNING_MESSAGE);
       if (selectedOption != JOptionPane.OK_OPTION) {

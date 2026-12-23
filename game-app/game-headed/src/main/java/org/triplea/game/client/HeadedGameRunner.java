@@ -159,7 +159,9 @@ public final class HeadedGameRunner {
     ZippedMapsExtractor.builder()
         .downloadedMapsFolder(ClientFileSystemHelper.getUserMapsFolder())
         .progressIndicator(
-            unzipTask -> BackgroundTaskRunner.runInBackground("Unzipping map files", unzipTask))
+            unzipTask ->
+                BackgroundTaskRunner.runInBackground(
+                    I18n.text("setup.HeadedGameRunner.unzippingMaps"), unzipTask))
         .build()
         .unzipMapFiles();
 
@@ -167,7 +169,8 @@ public final class HeadedGameRunner {
         .downloadedMapsFolder(ClientFileSystemHelper.getUserMapsFolder())
         .progressIndicator(
             unzipTask ->
-                BackgroundTaskRunner.runInBackground("Generating map descriptor files", unzipTask))
+                BackgroundTaskRunner.runInBackground(
+                    I18n.text("setup.HeadedGameRunner.generatingDescriptors"), unzipTask))
         .build()
         .generateYamlFiles();
 

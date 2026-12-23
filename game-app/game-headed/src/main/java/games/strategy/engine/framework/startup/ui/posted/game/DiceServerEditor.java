@@ -1,6 +1,7 @@
 package games.strategy.engine.framework.startup.ui.posted.game;
 
 import games.strategy.engine.data.properties.GameProperties;
+import games.strategy.engine.framework.I18n;
 import games.strategy.engine.random.IRemoteDiceServer;
 import games.strategy.engine.random.MartiDiceRoller;
 import games.strategy.engine.random.PbemDiceRoller;
@@ -28,36 +29,29 @@ public class DiceServerEditor extends JPanel {
   private static final long serialVersionUID = -451810815037661114L;
   public static final int ADDRESS_FIELD_MAX_LENGTH = 512;
   private final JButton registerButton =
-      new JButtonBuilder("Register")
+      new JButtonBuilder(I18n.text("setup.DiceServerEditor.register"))
           .actionListener(() -> OpenFileUtility.openUrl(this, UrlConstants.MARTI_REGISTRATION))
-          .toolTip(
-              "<html>Opens email registration page to register with MARTI dice-roller.<br>"
-                  + "Needs to be done once before MARTI dice server can be used.</html>")
+          .toolTip(I18n.text("setup.DiceServerEditor.register.Tltp"))
           .build();
   private final JButton helpButton =
-      new JButtonBuilder("Help")
+      new JButtonBuilder(I18n.text("setup.Common.help"))
           .actionListener(
               () ->
                   JOptionPane.showMessageDialog(
                       this,
-                      new JLabel(
-                          "<html><p style='width: 400px;'>"
-                              + "Enter your email address in the \"To\" field, and your "
-                              + "opponent's in the \"CC\" field. Click the register "
-                              + "button to register your email addresses, this must be done "
-                              + "to receive dice emails."
-                              + "</p></html>"),
-                      "Dice Server Help",
+                      new JLabel(I18n.text("setup.DiceServerEditor.help")),
+                      I18n.text("setup.DiceServerEditor.help.title"),
                       JOptionPane.INFORMATION_MESSAGE))
-          .toolTip("Click this button to show help text")
+          .toolTip(I18n.text("setup.Common.help.Tltp"))
           .build();
-  private final JButton testDiceButton = new JButton("Test Server");
+  private final JButton testDiceButton =
+      new JButton(I18n.text("setup.DiceServerEditor.testServer"));
   private final JTextField toAddress =
       JTextFieldBuilder.builder().maxLength(ADDRESS_FIELD_MAX_LENGTH).build();
   private final JTextField ccAddress =
       JTextFieldBuilder.builder().maxLength(ADDRESS_FIELD_MAX_LENGTH).build();
-  private final JLabel toLabel = new JLabel("To:");
-  private final JLabel ccLabel = new JLabel("Cc:");
+  private final JLabel toLabel = new JLabel(I18n.text("setup.DiceServerEditor.to"));
+  private final JLabel ccLabel = new JLabel(I18n.text("setup.DiceServerEditor.cc"));
   private final Runnable readyCallback;
 
   public DiceServerEditor(final Runnable readyCallback) {
@@ -67,7 +61,7 @@ public class DiceServerEditor extends JPanel {
 
     final JPanel diceRollerOptions = new JPanel();
     diceRollerOptions.setLayout(new GridBagLayout());
-    diceRollerOptions.setBorder(new TitledBorder("Dice Server Options"));
+    diceRollerOptions.setBorder(new TitledBorder(I18n.text("setup.DiceServerEditor.title")));
     add(diceRollerOptions);
 
     int row = 0;
@@ -76,7 +70,7 @@ public class DiceServerEditor extends JPanel {
         .getValueOrThrow()
         .equals(ClientSetting.diceRollerUri.getDefaultValue().orElseThrow())) {
       diceRollerOptions.add(
-          new JLabel("Dice Server"),
+          new JLabel(I18n.text("setup.DiceServerEditor.diceServer")),
           new GridBagConstraints(
               0,
               row,
@@ -233,8 +227,8 @@ public class DiceServerEditor extends JPanel {
     testDiceButton.setEnabled(allValid);
     testDiceButton.setToolTipText(
         allValid
-            ? "Send a verified dice roll test email"
-            : "First enter a valid 'to' and 'cc' email address");
+            ? I18n.text("setup.DiceServerEditor.testServer.Tltp")
+            : I18n.text("setup.DiceServerEditor.testServer.invalidAddress.Tltp"));
 
     SwingUtilities.invokeLater(
         () -> {

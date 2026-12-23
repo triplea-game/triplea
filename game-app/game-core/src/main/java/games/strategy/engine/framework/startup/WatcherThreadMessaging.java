@@ -1,17 +1,11 @@
 package games.strategy.engine.framework.startup;
 
+import games.strategy.engine.framework.I18n;
 import lombok.extern.slf4j.Slf4j;
 import org.triplea.util.ExitStatus;
 
 /** Interface to communicate lobby watcher events to user. */
 public interface WatcherThreadMessaging {
-  String COMPUTER_NOT_REACHABLE_ERROR_MESSAGE =
-"""
-Your computer is not reachable from the internet.
-Please make sure your Firewall allows incoming connections (hosting) for TripleA.
-(The firewall exception must be updated every time a new version of TripleA comes out.)
-And that your Router is configured to send TCP traffic the correct port  to your local ip address.""";
-
   /**
    * When a host posts a game to the lobby, the lobby will verify connectivity to the host via a
    * 'reverse connection' back to the game host. If the reverse connection fails then this method is
@@ -26,7 +20,7 @@ And that your Router is configured to send TCP traffic the correct port  to your
   class HeadlessWatcherThreadMessaging implements WatcherThreadMessaging {
     @Override
     public void handleCurrentGameHostNotReachable() {
-      log.error(COMPUTER_NOT_REACHABLE_ERROR_MESSAGE);
+      log.error(I18n.text("setup.WatcherThreadMessaging.notReachable"));
       ExitStatus.FAILURE.exit();
     }
   }

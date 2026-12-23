@@ -1,13 +1,17 @@
 package games.strategy.engine.framework.startup.ui.posted.game.pbem;
 
 import games.strategy.engine.data.properties.GameProperties;
+import games.strategy.engine.framework.I18n;
 import games.strategy.engine.framework.startup.ui.posted.game.HelpTexts;
 import games.strategy.triplea.settings.BooleanClientSettingPersistence;
 import games.strategy.triplea.settings.ClientSetting;
+import java.awt.Component;
+import javax.swing.DefaultListCellRenderer;
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
 import javax.swing.JComboBox;
 import javax.swing.JLabel;
+import javax.swing.JList;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JPasswordField;
@@ -49,23 +53,24 @@ public class EmailSenderEditor implements ViewModelListener<EmailSenderEditorVie
 
   private final JPanel contents =
       new JPanelBuilder()
-          .border(new TitledBorder("Automatically Send Emails"))
+          .border(new TitledBorder(I18n.text("setup.EmailSenderEditor.title")))
           .gridBagLayout()
           .build();
 
   private final JButton helpButton =
-      new JButtonBuilder("Help")
+      new JButtonBuilder(I18n.text("setup.Common.help"))
           .actionListener(
               () ->
                   JOptionPane.showMessageDialog(
                       contents,
                       new JLabel(viewModel.getEmailHelpText()),
-                      "Play By Email Help",
+                      I18n.text("setup.EmailSenderEditor.help.title"),
                       JOptionPane.INFORMATION_MESSAGE))
-          .toolTip("Click this button to show help text")
+          .toolTip(I18n.text("setup.Common.help.Tltp"))
           .build();
 
-  private final JLabel smtpServerLabel = new JLabel("SMTP Server");
+  private final JLabel smtpServerLabel =
+      new JLabel(I18n.text("setup.EmailSenderEditor.smtpServer"));
   private final JTextField smtpServerField =
       JTextFieldBuilder.builder()
           .text(viewModel.getSmtpServer())
@@ -78,7 +83,7 @@ public class EmailSenderEditor implements ViewModelListener<EmailSenderEditorVie
           .columns(FIELD_LENGTH)
           .build();
 
-  private final JLabel smtpPortLabel = new JLabel("Port");
+  private final JLabel smtpPortLabel = new JLabel(I18n.text("setup.EmailSenderEditor.port"));
   private final JTextField smtpPortField =
       JTextFieldBuilder.builder()
           .text(viewModel.getSmtpPort())
@@ -92,7 +97,7 @@ public class EmailSenderEditor implements ViewModelListener<EmailSenderEditorVie
           .build();
 
   private final JCheckBox useTlsCheckBox =
-      new JCheckBoxBuilder("Use TLS encryption")
+      new JCheckBoxBuilder(I18n.text("setup.EmailSenderEditor.useTls"))
           .selected(viewModel.isUseTls())
           .actionListener(
               useTls -> {
@@ -102,7 +107,7 @@ public class EmailSenderEditor implements ViewModelListener<EmailSenderEditorVie
               })
           .build();
 
-  private final JLabel subjectLabel = new JLabel("Subject");
+  private final JLabel subjectLabel = new JLabel(I18n.text("setup.EmailSenderEditor.subject"));
   private final JTextField subjectField =
       JTextFieldBuilder.builder()
           .text(viewModel.getSubject())
@@ -115,7 +120,7 @@ public class EmailSenderEditor implements ViewModelListener<EmailSenderEditorVie
           .columns(FIELD_LENGTH)
           .build();
 
-  private final JLabel toAddressLabel = new JLabel("To:");
+  private final JLabel toAddressLabel = new JLabel(I18n.text("setup.EmailSenderEditor.to"));
   private final JTextField toAddressField =
       JTextFieldBuilder.builder()
           .text(viewModel.getToAddress())
@@ -129,7 +134,7 @@ public class EmailSenderEditor implements ViewModelListener<EmailSenderEditorVie
           .columns(FIELD_LENGTH)
           .build();
 
-  private final JLabel userNameLabel = new JLabel("Email Username:");
+  private final JLabel userNameLabel = new JLabel(I18n.text("setup.EmailSenderEditor.username"));
   private final JTextField userNameField =
       JTextFieldBuilder.builder()
           .maxLength(LobbyConstants.USERNAME_MAX_LENGTH)
@@ -143,28 +148,28 @@ public class EmailSenderEditor implements ViewModelListener<EmailSenderEditorVie
           .columns(FIELD_LENGTH)
           .build();
 
-  private final JLabel passwordLabel = new JLabel("Email Password:");
+  private final JLabel passwordLabel = new JLabel(I18n.text("setup.EmailSenderEditor.password"));
   private final JPasswordField passwordField =
       new JPasswordField(viewModel.getEmailPassword(), FIELD_LENGTH);
 
   private final JCheckBox rememberPassword =
-      new JCheckBoxBuilder("Remember Password")
+      new JCheckBoxBuilder(I18n.text("setup.Common.rememberPassword"))
           .actionListener(viewModel::setRememberPassword)
           .bind(new BooleanClientSettingPersistence(ClientSetting.rememberEmailPassword))
           .build();
   private final JButton rememberPasswordHelpButton =
-      new JButtonBuilder("Help")
+      new JButtonBuilder(I18n.text("setup.Common.help"))
           .actionListener(
               button ->
                   JOptionPane.showMessageDialog(
                       button,
                       HelpTexts.rememberPlayByEmailPassword(),
-                      "Remember Password",
+                      I18n.text("setup.Common.rememberPassword"),
                       JOptionPane.INFORMATION_MESSAGE))
           .build();
 
   private final JCheckBox sendEmailAfterCombatMoveCheckBox =
-      new JCheckBoxBuilder("Also Send Email After Combat Move")
+      new JCheckBoxBuilder(I18n.text("setup.EmailSenderEditor.sendAfterCombatMove"))
           .selected(viewModel.isSendEmailAfterCombatMove())
           .actionListener(
               sendEmailAfterCombatMove -> {
@@ -175,12 +180,31 @@ public class EmailSenderEditor implements ViewModelListener<EmailSenderEditorVie
           .build();
 
   private final JButton testEmailButton =
-      new JButtonBuilder("Send Test Email")
+      new JButtonBuilder(I18n.text("setup.EmailSenderEditor.sendTestEmail"))
           .enabled(viewModel.isTestEmailButtonEnabled())
           .actionListener(viewModel::sendTestEmail)
           .build();
 
   public EmailSenderEditor(final Runnable readyCallback) {
+    emailProviderSelectionBox.setRenderer(
+        new DefaultListCellRenderer() {
+          private static final long serialVersionUID = 3108461937520846915L;
+
+          @Override
+          public Component getListCellRendererComponent(
+              final JList<?> list,
+              final Object value,
+              final int index,
+              final boolean isSelected,
+              final boolean cellHasFocus) {
+            return super.getListCellRendererComponent(
+                list,
+                EmailSenderEditorViewModel.getProviderDisplayName((String) value),
+                index,
+                isSelected,
+                cellHasFocus);
+          }
+        });
     viewModel.setValidatedFieldsChangedListener(readyCallback);
     this.viewModelChanged(viewModel);
 
@@ -195,7 +219,9 @@ public class EmailSenderEditor implements ViewModelListener<EmailSenderEditorVie
     int row = 0;
 
     row++;
-    contents.add(new JLabel("Email Provider"), new GridBagConstraintsBuilder(0, row).build());
+    contents.add(
+        new JLabel(I18n.text("setup.EmailSenderEditor.provider")),
+        new GridBagConstraintsBuilder(0, row).build());
     contents.add(emailProviderSelectionBox, new GridBagConstraintsBuilder(1, row).build());
     contents.add(helpButton, new GridBagConstraintsBuilder(2, row).build());
 

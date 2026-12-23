@@ -1,5 +1,6 @@
 package games.strategy.engine.framework.startup.ui.posted.game.pbf;
 
+import games.strategy.engine.framework.I18n;
 import games.strategy.engine.framework.startup.ui.posted.game.HelpTexts;
 import games.strategy.triplea.settings.BooleanClientSettingPersistence;
 import games.strategy.triplea.settings.ClientSetting;
@@ -26,41 +27,46 @@ class ForumPosterEditor extends JPanel implements ViewModelListener<ForumPosterE
   private static final long serialVersionUID = -6069315084412575053L;
 
   private final ForumPosterEditorViewModel viewModel;
-  private final JButton viewPosts = new JButton("View Forum");
-  private final JButton testForum = new JButton("Test Post");
+  private final JButton viewPosts = new JButton(I18n.text("setup.ForumPosterEditor.viewForum"));
+  private final JButton testForum = new JButton(I18n.text("setup.ForumPosterEditor.testPost"));
   private final JLabel helpMessage = new JLabel();
   private final JButton helpButton =
-      new JButtonBuilder("Help")
+      new JButtonBuilder(I18n.text("setup.Common.help"))
           .actionListener(
               () ->
                   JOptionPane.showMessageDialog(
-                      this, helpMessage, "Play By Forum Help", JOptionPane.INFORMATION_MESSAGE))
-          .toolTip("Click this button to show help text")
+                      this,
+                      helpMessage,
+                      I18n.text("setup.ForumPosterEditor.help.title"),
+                      JOptionPane.INFORMATION_MESSAGE))
+          .toolTip(I18n.text("setup.Common.help.Tltp"))
           .build();
   private final JTextField topicIdField = new JTextField();
-  private final JLabel usernameLabel = new JLabel("Forum Username");
+  private final JLabel usernameLabel = new JLabel(I18n.text("setup.ForumPosterEditor.username"));
   private final JTextField usernameField = new JTextField();
-  private final JLabel passwordLabel = new JLabel("Forum Password");
+  private final JLabel passwordLabel = new JLabel(I18n.text("setup.ForumPosterEditor.password"));
   private final JPasswordField passwordField = new JPasswordField();
-  private final JLabel otpLabel = new JLabel("2FA OTP-Code (optional)");
+  private final JLabel otpLabel = new JLabel(I18n.text("setup.ForumPosterEditor.otp"));
   private final JTextField otpField = new JTextField();
-  private final JLabel topicIdLabel = new JLabel("Topic Id:");
-  private final JLabel forumLabel = new JLabel("Forums:");
-  private final JCheckBox attachSaveGameToSummary = new JCheckBox("Attach save game to summary");
-  private final JCheckBox alsoPostAfterCombatMove = new JCheckBox("Also Post After Combat Move");
+  private final JLabel topicIdLabel = new JLabel(I18n.text("setup.ForumPosterEditor.topicId"));
+  private final JLabel forumLabel = new JLabel(I18n.text("setup.ForumPosterEditor.forums"));
+  private final JCheckBox attachSaveGameToSummary =
+      new JCheckBox(I18n.text("setup.ForumPosterEditor.attachSaveGame"));
+  private final JCheckBox alsoPostAfterCombatMove =
+      new JCheckBox(I18n.text("setup.ForumPosterEditor.postAfterCombatMove"));
   private final JComboBox<String> forums = new JComboBox<>();
   private final JCheckBox rememberPassword =
-      new JCheckBoxBuilder("Remember Password")
+      new JCheckBoxBuilder(I18n.text("setup.Common.rememberPassword"))
           .bind(new BooleanClientSettingPersistence(ClientSetting.rememberForumPassword))
           .build();
   private final JButton rememberPasswordHelpButton =
-      new JButtonBuilder("Help")
+      new JButtonBuilder(I18n.text("setup.Common.help"))
           .actionListener(
               button ->
                   JOptionPane.showMessageDialog(
                       button,
                       HelpTexts.rememberPlayByForumPassword(),
-                      "Remember Password",
+                      I18n.text("setup.Common.rememberPassword"),
                       JOptionPane.INFORMATION_MESSAGE))
           .build();
 

@@ -1,5 +1,6 @@
 package games.strategy.engine.framework.map.download;
 
+import games.strategy.engine.framework.I18n;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
@@ -29,7 +30,7 @@ public class MapDownloadSwingTable {
     // value if a map does not have a given tag.
 
     final List<String> columnNames = new ArrayList<>();
-    columnNames.add("Map");
+    columnNames.add(I18n.text("setup.MapDownloadSwingTable.map"));
 
     // Get the full set of all tag names in display order
     this.tagNames =

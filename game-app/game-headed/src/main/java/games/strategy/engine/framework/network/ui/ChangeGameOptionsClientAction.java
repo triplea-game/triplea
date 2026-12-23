@@ -4,6 +4,7 @@ import com.google.common.base.Preconditions;
 import games.strategy.engine.data.properties.GameProperties;
 import games.strategy.engine.data.properties.IEditableProperty;
 import games.strategy.engine.data.properties.PropertiesUi;
+import games.strategy.engine.framework.I18n;
 import games.strategy.engine.framework.startup.mc.IServerStartupRemote;
 import java.awt.Component;
 import java.io.IOException;
@@ -32,11 +33,13 @@ public class ChangeGameOptionsClientAction {
       scroll.setBorder(null);
       scroll.getViewport().setBorder(null);
       final JOptionPane pane = new JOptionPane(scroll, JOptionPane.PLAIN_MESSAGE);
-      final String ok = "OK";
-      final String cancel = "Cancel";
+      final String ok = I18n.text("setup.Common.ok");
+      final String cancel = I18n.text("setup.Common.cancel");
       pane.setOptions(new Object[] {ok, cancel});
       final JDialog window =
-          pane.createDialog(JOptionPane.getFrameForComponent(parent), "Game Options");
+          pane.createDialog(
+              JOptionPane.getFrameForComponent(parent),
+              I18n.text("setup.GameSelectorPanel.gameOptions"));
       window.setVisible(true);
       final Object buttonPressed = pane.getValue();
       if (buttonPressed != null && !buttonPressed.equals(cancel)) {

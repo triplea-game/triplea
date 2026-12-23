@@ -2,6 +2,7 @@ package games.strategy.engine.posted.game;
 
 import games.strategy.engine.data.GameData;
 import games.strategy.engine.data.GamePlayer;
+import games.strategy.engine.framework.I18n;
 import games.strategy.engine.posted.game.pbem.HeadedTurnPoster;
 import games.strategy.engine.posted.game.pbem.PbemMessagePoster;
 import games.strategy.engine.random.IRandomStats;
@@ -45,19 +46,35 @@ public final class ForumPosterComponent extends JPanel {
     this.data = data;
     this.doneAction = doneAction;
     this.title = title;
+    final String displayTitle = PbemMessagePoster.getDisplayTitle(title);
 
     includeTerritoryCheckBox =
-        new JCheckBox(SwingAction.of("Include territory summary", e -> updateHistoryLog()));
+        new JCheckBox(
+            SwingAction.of(
+                I18n.text("setup.ForumPosterComponent.territorySummary"), e -> updateHistoryLog()));
     includeProductionCheckBox =
-        new JCheckBox(SwingAction.of("Include Production Summary", e -> updateHistoryLog()));
+        new JCheckBox(
+            SwingAction.of(
+                I18n.text("setup.ForumPosterComponent.productionSummary"),
+                e -> updateHistoryLog()));
     showDetailsCheckBox =
-        new JCheckBox(SwingAction.of("Show dice/battle details", e -> updateHistoryLog()));
+        new JCheckBox(
+            SwingAction.of(
+                I18n.text("setup.ForumPosterComponent.details"), e -> updateHistoryLog()));
     showDiceStatisticsCheckBox =
-        new JCheckBox(SwingAction.of("Include Overall Dice Statistics", e -> updateHistoryLog()));
-    includeSavegameCheckBox = new JCheckBox("Include SaveGame");
+        new JCheckBox(
+            SwingAction.of(
+                I18n.text("setup.ForumPosterComponent.diceStatistics"), e -> updateHistoryLog()));
+    includeSavegameCheckBox = new JCheckBox(I18n.text("setup.ForumPosterComponent.saveGame"));
     repostTurnSummaryCheckBox =
-        new JCheckBox(SwingAction.of("Repost " + title, e -> updateAllowPost()));
-    postButton = new JButton(SwingAction.of("Post " + title, e -> post()));
+        new JCheckBox(
+            SwingAction.of(
+                I18n.text("setup.ForumPosterComponent.repost", displayTitle),
+                e -> updateAllowPost()));
+    postButton =
+        new JButton(
+            SwingAction.of(
+                I18n.text("setup.ForumPosterComponent.post", displayTitle), e -> post()));
   }
 
   private void updateAllowPost() {
@@ -115,12 +132,17 @@ public final class ForumPosterComponent extends JPanel {
     add(includeSavegameCheckBox);
     repostTurnSummaryCheckBox.setSelected(!hasPosted);
     add(repostTurnSummaryCheckBox);
-    add(new JButton(SwingAction.of("View " + title, e -> viewHistoryLog())));
+    add(
+        new JButton(
+            SwingAction.of(
+                I18n.text(
+                    "setup.ForumPosterComponent.view", PbemMessagePoster.getDisplayTitle(title)),
+                e -> viewHistoryLog())));
     postButton.setEnabled(!hasPosted);
     add(postButton);
     add(
         new JButtonBuilder()
-            .title("Done")
+            .title(I18n.text("setup.ForumPosterComponent.done"))
             .actionListener(doneAction)
             .toolTip(ActionButtonsPanel.DONE_BUTTON_TOOLTIP)
             .build());

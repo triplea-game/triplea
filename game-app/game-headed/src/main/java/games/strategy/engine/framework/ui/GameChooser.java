@@ -1,5 +1,6 @@
 package games.strategy.engine.framework.ui;
 
+import games.strategy.engine.framework.I18n;
 import games.strategy.engine.framework.map.file.system.loader.InstalledMapsListing;
 import games.strategy.ui.Util;
 import java.awt.BorderLayout;
@@ -49,7 +50,7 @@ public class GameChooser {
       final String gameName,
       final Consumer<Path> gameChosenCallback) {
 
-    final JDialog dialog = new JDialog(owner, "Select a Game", true);
+    final JDialog dialog = new JDialog(owner, I18n.text("setup.GameChooser.title"), true);
     dialog.setLayout(new BorderLayout());
 
     final DefaultListModel<DefaultGameChooserEntry> gameChooserModel = new DefaultListModel<>();
@@ -75,7 +76,7 @@ public class GameChooser {
     final JPanel leftPanel = new JPanel();
     leftPanel.setLayout(new GridBagLayout());
     leftPanel.add(
-        new JLabelBuilder("Games").adjustFontSize(2).bold().build(),
+        new JLabelBuilder(I18n.text("setup.GameChooser.games")).adjustFontSize(2).bold().build(),
         new GridBagConstraints(
             0,
             0,
@@ -130,7 +131,9 @@ public class GameChooser {
         };
 
     final JButton cancelButton =
-        new JButtonBuilder("Cancel").actionListener(dialog::dispose).build();
+        new JButtonBuilder(I18n.text("setup.Common.cancel"))
+            .actionListener(dialog::dispose)
+            .build();
     SwingKeyBinding.addKeyBinding(cancelButton, KeyCode.ESCAPE, dialog::dispose);
 
     final JPanel buttonsPanel =
@@ -138,7 +141,10 @@ public class GameChooser {
             .boxLayoutHorizontal()
             .addHorizontalStrut(30)
             .add(Box.createGlue())
-            .add(new JButtonBuilder("OK").actionListener(selectAndReturn).build())
+            .add(
+                new JButtonBuilder(I18n.text("setup.Common.ok"))
+                    .actionListener(selectAndReturn)
+                    .build())
             .add(cancelButton)
             .add(Box.createGlue())
             .build();

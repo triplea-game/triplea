@@ -1,6 +1,7 @@
 package games.strategy.engine.random;
 
 import com.google.common.base.Preconditions;
+import games.strategy.engine.framework.I18n;
 import games.strategy.engine.random.IRemoteDiceServer.DiceServerException;
 import games.strategy.triplea.UrlConstants;
 import games.strategy.ui.Util;
@@ -46,7 +47,8 @@ public class PbemDiceRoller implements IRandomSource {
   public void test() {
     // TODO: do a test based on data.getDiceSides()
     final HttpDiceRollerDialog dialog =
-        new HttpDiceRollerDialog(getFocusedFrame(), 6, 1, "Test", remoteDiceServer);
+        new HttpDiceRollerDialog(
+            getFocusedFrame(), 6, 1, I18n.text("setup.PbemDiceRoller.test"), remoteDiceServer);
     dialog.setTest();
     dialog.roll();
   }
@@ -85,9 +87,9 @@ public class PbemDiceRoller implements IRandomSource {
   /** The dialog that will show while the dice are rolling. */
   private static final class HttpDiceRollerDialog extends JDialog {
     private static final long serialVersionUID = -4802403913826489223L;
-    private final JButton exitButton = new JButton("Exit");
-    private final JButton reRollButton = new JButton("Roll Again");
-    private final JButton okButton = new JButton("OK");
+    private final JButton exitButton = new JButton(I18n.text("setup.PbemDiceRoller.exit"));
+    private final JButton reRollButton = new JButton(I18n.text("setup.PbemDiceRoller.rollAgain"));
+    private final JButton okButton = new JButton(I18n.text("setup.Common.ok"));
     private final JTextArea textArea = new JTextArea();
     private int[] diceRoll;
     private final int count;
@@ -114,7 +116,7 @@ public class PbemDiceRoller implements IRandomSource {
         final int count,
         final String subjectMessage,
         final IRemoteDiceServer diceServer) {
-      super(owner, "Dice roller", true);
+      super(owner, I18n.text("setup.PbemDiceRoller.title"), true);
       this.owner = owner;
       this.sides = sides;
       this.count = count;
@@ -218,42 +220,41 @@ public class PbemDiceRoller implements IRandomSource {
       waitForWindowToBecomeVisible();
 
       appendText(subjectMessage + "\n");
-      appendText("Contacting " + diceServer.getDisplayName() + "\n");
+      appendText(I18n.text("setup.PbemDiceRoller.contacting", diceServer.getDisplayName()) + "\n");
       try {
         final String text = diceServer.postRequest(sides, count, subjectMessage);
         if (text.isEmpty()) {
-          appendText("Nothing could be read from dice server\n");
-          appendText("Please check your firewall settings");
+          appendText(I18n.text("setup.PbemDiceRoller.emptyResponse"));
           notifyError();
         }
         if (!test) {
-          appendText("Contacted: " + text + "\n");
+          appendText(I18n.text("setup.PbemDiceRoller.contacted", text) + "\n");
         }
         diceRoll = diceServer.getDice(text, count);
-        appendText("Success!");
+        appendText(I18n.text("setup.PbemDiceRoller.success"));
         if (!test) {
           closeAndReturn();
         }
       } catch (final IOException e) {
-        appendText("Connection failure:\n");
+        appendText(I18n.text("setup.PbemDiceRoller.connectionFailure") + "\n");
         final StringWriter writer = new StringWriter();
         e.printStackTrace(new PrintWriter(writer));
         appendText(writer.toString());
-        appendText("\nPlease ensure your Internet connection is working, and try again.");
-        appendText("Visit " + UrlConstants.TRIPLEA_FORUM + " for extra help\n");
+        appendText(
+            "\n"
+                + I18n.text(
+                    "setup.PbemDiceRoller.connectionFailure.help", UrlConstants.TRIPLEA_FORUM)
+                + "\n");
         notifyError();
       } catch (final DiceServerException e) {
-        appendText("The dice server reported an issue with your request!\n");
-        appendText("Error Message:\n");
-        appendText(e.getMessage());
-        appendText("\n");
+        appendText(I18n.text("setup.PbemDiceRoller.serverError", e.getMessage()) + "\n");
         notifyError();
       } catch (final RuntimeException e) {
         // Keep the dialog open so the user can retry or exit; we run on a worker thread,
         // so a rethrow would be silently dropped and downstream battle logic would receive
         // no dice.
         log.error("Unexpected error rolling dice via {}", diceServer.getDisplayName(), e);
-        appendText("Unexpected error:\n");
+        appendText(I18n.text("setup.PbemDiceRoller.unexpectedError") + "\n");
         final StringWriter writer = new StringWriter();
         e.printStackTrace(new PrintWriter(writer));
         appendText(writer.toString());

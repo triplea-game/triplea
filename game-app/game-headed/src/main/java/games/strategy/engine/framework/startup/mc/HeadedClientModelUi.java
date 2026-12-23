@@ -2,6 +2,7 @@ package games.strategy.engine.framework.startup.mc;
 
 import games.strategy.engine.chat.ChatPanel;
 import games.strategy.engine.framework.GameRunner;
+import games.strategy.engine.framework.I18n;
 import games.strategy.engine.framework.IGame;
 import games.strategy.engine.framework.startup.ui.ClientOptions;
 import games.strategy.engine.framework.startup.ui.panels.main.game.selector.GameFileSelector;
@@ -25,15 +26,6 @@ import org.triplea.swing.SwingComponents;
 /** Swing implementation of {@link ClientModelUi}. */
 @Slf4j
 public class HeadedClientModelUi implements ClientModelUi {
-  private static final String PLAYING_ON_FROM_THE_COPY =
-"""
-and play on from that. The current step then starts over, and some of what was
-done this turn may be missing. For example, a battle under way starts again
-with the units that are left, and attackers that already moved can't retreat.
-You can fix mistakes in edit mode.
-
-If the host still has a save, use that one: it is complete.""";
-
   private final Component parent;
   private final Frame ui;
   private final Runnable showSelectType;
@@ -102,7 +94,7 @@ If the host still has a save, use that one: it is complete.""";
                             }
                           };
                       optionPane
-                          .createDialog(ui, "Enter a password to join the game")
+                          .createDialog(ui, I18n.text("setup.ClientLogin.enterPassword"))
                           .setVisible(true);
                       return new String(passwordField.getPassword());
                     }))
@@ -114,19 +106,18 @@ If the host still has a save, use that one: it is complete.""";
   public void showAlreadyLoggedIn(final String assignedName) {
     DialogBuilder.builder()
         .parent(null)
-        .title("Already Logged In")
-        .infoMessage(
-            "<html>Already logged in with another name, "
-                + "cannot use a different name.<br/>"
-                + "Logging in as: "
-                + assignedName)
+        .title(I18n.text("setup.ClientQuarantineConversation.alreadyLoggedIn.title"))
+        .infoMessage(I18n.text("setup.ClientQuarantineConversation.alreadyLoggedIn", assignedName))
         .showDialog();
   }
 
   @Override
   public void showInvalidPort(final int port) {
     EventThreadJOptionPane.showMessageDialog(
-        ui, "Invalid Port: " + port, "Error", JOptionPane.ERROR_MESSAGE);
+        ui,
+        I18n.text("setup.Common.invalidPort", port),
+        I18n.text("setup.Common.error"),
+        JOptionPane.ERROR_MESSAGE);
   }
 
   @Override
@@ -138,23 +129,8 @@ If the host still has a save, use that one: it is complete.""";
   public void showConnectionError(final String errorMessage) {
     SwingComponents.showError(
         parent,
-        "Error Connecting to Host",
-        "Error: "
-            + errorMessage
-            +
-"""
-
-
-Check:
-"""
-            + "- The host is running\n"
-            + "- You have the right port and IP address\n"
-            + "- The host should use and can check their public IP address by "
-            + "visiting 'whatismyip.com'\n"
-            + "- The host can check that they are able to connect to their own game\n"
-            + "using their public IP\n"
-            + "Additional help can be found on the user-guide: "
-            + UrlConstants.USER_GUIDE);
+        I18n.text("setup.ClientModel.cannotConnect.title"),
+        I18n.text("setup.ClientModel.cannotConnect", errorMessage, UrlConstants.USER_GUIDE));
   }
 
   @Override
@@ -162,7 +138,8 @@ Check:
     SwingUtilities.invokeLater(
         () -> {
           showSelectType.run();
-          EventThreadJOptionPane.showMessageDialog(ui, "Could not join game: " + reason);
+          EventThreadJOptionPane.showMessageDialog(
+              ui, I18n.text("setup.ClientModel.cannotJoin", reason));
         });
   }
 
@@ -170,16 +147,14 @@ Check:
   public void showConnectionLost(final String reason) {
     EventThreadJOptionPane.showMessageDialog(
         ui,
-        "Connection to game host lost"
-            + (reason.isEmpty() ? "." : ": " + reason)
-            + "\n"
-            +
-"""
-
-If the game has started, you can still save your copy of it with File > Save,
-"""
-            + PLAYING_ON_FROM_THE_COPY,
-        "Connection Lost!",
+        (reason.isEmpty()
+                ? I18n.text("setup.ClientModel.connectionLost")
+                : I18n.text("setup.ClientModel.connectionLost.reason", reason))
+            + "\n\n"
+            + I18n.text(
+                "setup.ClientModel.connectionLost.saveCopy",
+                I18n.text("setup.ClientModel.playOnFromCopy")),
+        I18n.text("setup.ClientModel.connectionLost.title"),
         JOptionPane.ERROR_MESSAGE);
   }
 
@@ -191,13 +166,10 @@ If the game has started, you can still save your copy of it with File > Save,
               EventThreadJOptionPane.showConfirmDialog(
                   // Not 'ui': the start of the next game hides that, and its dialogs with it
                   null,
-"""
-The host has ended the game. Do you want to save your copy of it?
-
-You can open the copy as a local game, or host it for the other players,
-"""
-                      + PLAYING_ON_FROM_THE_COPY,
-                  "Game Ended",
+                  I18n.text(
+                      "setup.ClientModel.hostEndedGame",
+                      I18n.text("setup.ClientModel.playOnFromCopy")),
+                  I18n.text("setup.ClientModel.hostEndedGame.title"),
                   ConfirmDialogType.YES_NO);
           if (isSaveWanted && !trySave(endedGame)) {
             offerToSave(endedGame);
@@ -211,7 +183,10 @@ You can open the copy as a local game, or host it for the other players,
     } catch (final RuntimeException e) {
       log.info("Could not save the game", e);
       EventThreadJOptionPane.showMessageDialog(
-          null, "Could not save the game: " + e.getMessage(), "Error", JOptionPane.ERROR_MESSAGE);
+          null,
+          I18n.text("setup.ClientModel.cannotSave", e.getMessage()),
+          I18n.text("setup.Common.error"),
+          JOptionPane.ERROR_MESSAGE);
       return false;
     }
   }
@@ -219,14 +194,7 @@ You can open the copy as a local game, or host it for the other players,
   @Override
   public void showHostBotWelcome(final ChatModel chat) {
     if (chat instanceof ChatPanel chatPanel) {
-      chatPanel
-          .getChatMessagePanel()
-          .addServerMessage(
-              "Welcome to an automated dedicated host service (a host bot). "
-                  + "\nIf anyone disconnects, the autosave will be reloaded (a save might "
-                  + "be loaded right now). "
-                  + "\nYou can get the current save, or you can load a save (only saves that "
-                  + "it has the map for).");
+      chatPanel.getChatMessagePanel().addServerMessage(I18n.text("setup.ClientModel.botWelcome"));
     }
   }
 

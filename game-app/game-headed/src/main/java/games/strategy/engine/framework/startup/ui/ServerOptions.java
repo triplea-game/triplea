@@ -1,5 +1,6 @@
 package games.strategy.engine.framework.startup.ui;
 
+import games.strategy.engine.framework.I18n;
 import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Component;
@@ -35,7 +36,10 @@ public class ServerOptions extends JDialog {
       final UserName defaultName,
       final int defaultPort,
       final boolean showComment) {
-    super(owner == null ? null : JOptionPane.getFrameForComponent(owner), "Server options", true);
+    super(
+        owner == null ? null : JOptionPane.getFrameForComponent(owner),
+        I18n.text("setup.ServerOptions.title"),
+        true);
     this.showComment = showComment;
     initComponents();
     layoutComponents();
@@ -89,7 +93,7 @@ public class ServerOptions extends JDialog {
     content.setBorder(BorderFactory.createEmptyBorder(12, 16, 12, 16));
     setContentPane(content);
     final JPanel title = new JPanel();
-    title.add(new JLabel("Select server options"));
+    title.add(new JLabel(I18n.text("setup.ServerOptions.header")));
     content.add(title, BorderLayout.NORTH);
     final Insets labelSpacing = new Insets(3, 7, 0, 0);
     final Insets fieldSpacing = new Insets(3, 5, 0, 7);
@@ -102,14 +106,15 @@ public class ServerOptions extends JDialog {
     fieldConstraints.gridx = 1;
     fieldConstraints.insets = fieldSpacing;
     requirePasswordCheckBox = new JCheckBox("");
-    final JLabel passwordRequiredLabel = new JLabel("Require Password:");
+    final JLabel passwordRequiredLabel =
+        new JLabel(I18n.text("setup.ServerOptions.requirePassword"));
     final JPanel fields = new JPanel();
     final GridBagLayout layout = new GridBagLayout();
     fields.setLayout(layout);
-    final JLabel nameLabel = new JLabel("Name:");
-    final JLabel portLabel = new JLabel("Port:");
-    final JLabel passwordLabel = new JLabel("Password:");
-    final JLabel commentLabel = new JLabel("Comments:");
+    final JLabel nameLabel = new JLabel(I18n.text("startup.ServerSetupPanel.infoPanel.Name.Lbl"));
+    final JLabel portLabel = new JLabel(I18n.text("startup.ServerSetupPanel.infoPanel.Port.Lbl"));
+    final JLabel passwordLabel = new JLabel(I18n.text("setup.ServerOptions.password"));
+    final JLabel commentLabel = new JLabel(I18n.text("setup.ServerOptions.comments"));
     layout.setConstraints(portLabel, labelConstraints);
     layout.setConstraints(nameLabel, labelConstraints);
     layout.setConstraints(passwordLabel, labelConstraints);
@@ -137,12 +142,13 @@ public class ServerOptions extends JDialog {
     buttons.add(
         new JButton(
             SwingAction.of(
-                "OK",
+                I18n.text("setup.Common.ok"),
                 e -> {
                   setVisible(false);
                   okPressed = true;
                 })));
-    buttons.add(new JButton(SwingAction.of("Cancel", e -> setVisible(false))));
+    buttons.add(
+        new JButton(SwingAction.of(I18n.text("setup.Common.cancel"), e -> setVisible(false))));
     content.add(buttons, BorderLayout.SOUTH);
   }
 

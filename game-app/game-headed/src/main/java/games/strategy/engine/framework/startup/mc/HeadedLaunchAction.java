@@ -5,6 +5,7 @@ import games.strategy.engine.chat.ChatMessagePanel;
 import games.strategy.engine.chat.ChatPanel;
 import games.strategy.engine.framework.AutoSaveFileUtils;
 import games.strategy.engine.framework.GameRunner;
+import games.strategy.engine.framework.I18n;
 import games.strategy.engine.framework.IGame;
 import games.strategy.engine.framework.LocalPlayers;
 import games.strategy.engine.framework.ServerGame;
@@ -147,7 +148,10 @@ public class HeadedLaunchAction implements LaunchAction {
                       final int port = options.getPort();
                       if (port >= 65_536 || port == 0) {
                         JOptionPane.showMessageDialog(
-                            ui, "Invalid Port: " + port, "Error", JOptionPane.ERROR_MESSAGE);
+                            ui,
+                            I18n.text("setup.Common.invalidPort", port),
+                            I18n.text("setup.Common.error"),
+                            JOptionPane.ERROR_MESSAGE);
                         return null;
                       }
                       return options;
@@ -169,7 +173,7 @@ public class HeadedLaunchAction implements LaunchAction {
 
   @Override
   public void handleError(String error) {
-    SwingComponents.showError(null, "Connection problem", error);
+    SwingComponents.showError(null, I18n.text("setup.HeadedLaunchAction.connectionProblem"), error);
   }
 
   @Override
@@ -183,17 +187,20 @@ public class HeadedLaunchAction implements LaunchAction {
     // now tell the HOST, and see if they want to continue the game.
     String displayMessage =
         mapLocation == null ? status : LocalizeHtml.localizeImgLinksInHtml(status, mapLocation);
+    final String question =
+        "</br><p>" + I18n.text("setup.HeadedLaunchAction.continueGame") + "</p>";
     if (displayMessage.endsWith("</body>")) {
       displayMessage =
           displayMessage.substring(0, displayMessage.length() - "</body>".length())
-              + "</br><p>Do you want to continue?</p></body>";
+              + question
+              + "</body>";
     } else {
-      displayMessage += "</br><p>Do you want to continue?</p>";
+      displayMessage += question;
     }
     return !EventThreadJOptionPane.showConfirmDialog(
         null,
         "<html>" + displayMessage + "</html>",
-        "Continue Game?  (" + title + ")",
+        I18n.text("setup.HeadedLaunchAction.continueGame.title", title),
         EventThreadJOptionPane.ConfirmDialogType.YES_NO);
   }
 

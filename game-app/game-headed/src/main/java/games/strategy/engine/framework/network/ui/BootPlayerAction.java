@@ -1,5 +1,6 @@
 package games.strategy.engine.framework.network.ui;
 
+import games.strategy.engine.framework.I18n;
 import games.strategy.net.INode;
 import games.strategy.net.IServerMessenger;
 import java.awt.Component;
@@ -17,7 +18,7 @@ public class BootPlayerAction extends AbstractAction {
   private final IServerMessenger messenger;
 
   public BootPlayerAction(final Component parent, final IServerMessenger messenger) {
-    super("Remove Player");
+    super(I18n.text("setup.BootPlayerAction.title"));
     this.parent = JOptionPane.getFrameForComponent(parent);
     this.messenger = messenger;
   }
@@ -34,12 +35,18 @@ public class BootPlayerAction extends AbstractAction {
     }
     if (model.getSize() == 1) {
       JOptionPane.showMessageDialog(
-          parent, "No remote players", "No Remote Players", JOptionPane.ERROR_MESSAGE);
+          parent,
+          I18n.text("setup.BootPlayerAction.noRemotePlayers"),
+          I18n.text("setup.BootPlayerAction.noRemotePlayers.title"),
+          JOptionPane.ERROR_MESSAGE);
       return;
     }
     final int selectedOption =
         JOptionPane.showConfirmDialog(
-            parent, combo, "Select player to remove", JOptionPane.OK_CANCEL_OPTION);
+            parent,
+            combo,
+            I18n.text("setup.BootPlayerAction.selectPlayer"),
+            JOptionPane.OK_CANCEL_OPTION);
     if (selectedOption != JOptionPane.OK_OPTION) {
       return;
     }
