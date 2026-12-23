@@ -42,9 +42,10 @@ public class ProAirliftPlanner {
   /**
    * Finds airlifts for air transports already attacking in {@code attackMap}.
    *
-   * <p>Each air transport that gets passengers is removed from its target's unit list, so that the
-   * regular move calculation doesn't also move it, and the returned move (carrying the dependents)
-   * replaces it. The passengers are not added to the target's unit list.
+   * <p>The returned moves replace the plain attack moves of the air transports they carry
+   * dependents for. {@code attackMap} keeps those air transports, since a plan made while
+   * simulating the turn is replayed on the real board. The passengers are not added to the target's
+   * unit list.
    *
    * @param unitTerritory Where each unit currently is.
    * @return Moves to perform before all other combat moves; an air transport must not have moved.
@@ -87,7 +88,8 @@ public class ProAirliftPlanner {
    * <p>A transport only goes if it can fly there and back, the territory is worth something, and
    * {@code canHold} accepts the paratroopers staying there.
    *
-   * @param canHold Whether the passengers keep the territory against the enemy counter-attack.
+   * @param canHold Whether the paratroopers one air transport carries keep the territory against
+   *     the enemy counter-attack.
    */
   public static void planDrops(
       final GameData data,
@@ -109,11 +111,14 @@ public class ProAirliftPlanner {
           continue;
         }
         final List<Unit> passengers = findPassengers(player, start, airTransport, assigned);
-        if (passengers.isEmpty() || loadAirTransport(airTransport, passengers).isEmpty()) {
+        final Collection<Unit> carried =
+            loadAirTransport(airTransport, passengers).getOrDefault(airTransport, List.of());
+        if (carried.isEmpty()) {
           continue;
         }
         final Territory target =
-            bestDropTarget(data, player, start, airTransport, attackMap, passengers, canHold);
+            bestDropTarget(
+                data, player, start, airTransport, attackMap, List.copyOf(carried), canHold);
         if (target == null) {
           continue;
         }
@@ -137,7 +142,7 @@ public class ProAirliftPlanner {
       final Territory start,
       final Unit airTransport,
       final Map<Territory, ProTerritory> attackMap,
-      final List<Unit> passengers,
+      final List<Unit> paratroopers,
       final BiPredicate<Territory, List<Unit>> canHold) {
     final BigDecimal range = airTransport.getMovementLeft();
     final Predicate<Territory> canFly =
@@ -159,7 +164,7 @@ public class ProAirliftPlanner {
       final var route = data.getMap().getRouteForUnit(start, target, canFly, airTransport, player);
       if (route.isEmpty()
           || route.get().getMovementCost(airTransport).multiply(BigDecimal.TWO).compareTo(range) > 0
-          || !canHold.test(target, passengers)) {
+          || !canHold.test(target, paratroopers)) {
         continue;
       }
       best = target;
@@ -217,7 +222,6 @@ public class ProAirliftPlanner {
       return Optional.empty();
     }
     assigned.addAll(carried);
-    patd.getUnits().remove(airTransport);
     ProLogger.info("Airlifting " + carried + " with " + airTransport + " to " + target);
     return Optional.of(move);
   }

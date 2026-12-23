@@ -5,6 +5,7 @@ import static games.strategy.triplea.ai.pro.util.ProUtils.summarizeUnits;
 import com.google.common.annotations.VisibleForTesting;
 import games.strategy.engine.data.GameData;
 import games.strategy.engine.data.GamePlayer;
+import games.strategy.engine.data.MoveDescription;
 import games.strategy.engine.data.Territory;
 import games.strategy.engine.data.Unit;
 import games.strategy.triplea.Properties;
@@ -219,12 +220,15 @@ public class ProCombatMoveAi {
     this.player = player;
 
     // Airlifts go first: an air transport that has already moved can't carry paratroopers.
-    ProMoveUtils.doMove(
-        proData,
-        ProAirliftPlanner.planAirlifts(data, player, attackMap, proData::getUnitTerritory),
-        moveDel);
-    ProMoveUtils.doMove(
-        proData, ProMoveUtils.calculateMoveRoutes(proData, player, attackMap, true), moveDel);
+    final List<MoveDescription> airlifts =
+        ProAirliftPlanner.planAirlifts(data, player, attackMap, proData::getUnitTerritory);
+    final Set<Unit> airlifted =
+        airlifts.stream().flatMap(move -> move.getUnits().stream()).collect(Collectors.toSet());
+    ProMoveUtils.doMove(proData, airlifts, moveDel);
+    final List<MoveDescription> attackMoves =
+        ProMoveUtils.calculateMoveRoutes(proData, player, attackMap, true);
+    attackMoves.removeIf(move -> move.getUnits().stream().anyMatch(airlifted::contains));
+    ProMoveUtils.doMove(proData, attackMoves, moveDel);
     ProMoveUtils.doMove(
         proData, ProMoveUtils.calculateAmphibRoutes(proData, player, attackMap, true), moveDel);
     ProMoveUtils.doMove(
