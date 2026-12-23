@@ -7,6 +7,7 @@ import games.strategy.engine.data.serializer.SaverSupport;
 import games.strategy.engine.delegate.IDelegate;
 import java.io.BufferedReader;
 import java.io.ByteArrayInputStream;
+import java.io.EOFException;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
@@ -40,6 +41,7 @@ final class TextGameDataReader {
 
     GameData data = null;
     GameRefResolver refs = null;
+    boolean ended = false;
     for (String line = reader.readLine(); line != null; line = reader.readLine()) {
       if (line.isEmpty()) {
         continue;
@@ -60,14 +62,15 @@ final class TextGameDataReader {
           }
           readDelegate(record, data, refs);
         }
-        case TextGameDataFormat.SECTION_END -> {
-          // explicit end; loop also terminates on EOF.
-        }
+        case TextGameDataFormat.SECTION_END -> ended = true;
         default -> throw new IOException("Unknown save section: " + section);
       }
     }
     if (data == null) {
       throw new IOException("Text save contained no gameData section");
+    }
+    if (!ended) {
+      throw new EOFException("Text save has no end section, so delegates may be missing");
     }
     data.fixUpNullPlayersInDelegates();
     return data;
