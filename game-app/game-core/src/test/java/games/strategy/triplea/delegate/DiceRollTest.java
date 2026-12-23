@@ -1091,4 +1091,23 @@ class DiceRollTest {
     assertThat(StrategicBombingRaidBattle.getSbrRolls(bomber, british)).isEqualTo(2);
     assertThat(StrategicBombingRaidBattle.getSbrRolls(bomber, british)).isEqualTo(2);
   }
+
+  @Test
+  void annotationNamesTheBattleRoundAsCountedByTheBattle() {
+    final GamePlayer russians = GameDataTestUtil.russians(gameData);
+    final List<Unit> infantry = GameDataTestUtil.infantry(gameData).create(1, russians);
+
+    final String annotation =
+        DiceRoll.getAnnotation(infantry, russians, territory("West Russia", gameData), 1);
+
+    assertThat(annotation).isEqualTo("Russians roll dice for 1 infantry in West Russia, round 1");
+  }
+
+  @Test
+  void playerNameIsParsedFromAnnotationWithAnyRound() {
+    assertThat(
+            DiceRoll.getPlayerNameFromAnnotation(
+                "Russians roll dice for 1 infantry in West Russia, round 2"))
+        .isEqualTo("Russians");
+  }
 }
