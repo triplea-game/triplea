@@ -330,7 +330,7 @@ The `startup/` package manages everything from game selection through network se
 
 #### Login & Authentication (`startup/login/`)
 
-- **`ClientLogin`** — Client-side P2P authentication. Prompts for game password via Swing dialog, sends HMAC-SHA512 response to server challenge, includes engine version in handshake.
+- **`ClientLogin`** — Client-side P2P authentication. Prompts for game password through `ClientLoginUi`, sends HMAC-SHA512 response to server challenge, includes engine version in handshake.
 - **`ClientLoginValidator`** — Server-side password validation.
 - **`HmacSha512Authenticator`** — Cryptographic authentication using HMAC-SHA512 challenge-response.
 - **`AuthenticationException`** — Authentication failure.
