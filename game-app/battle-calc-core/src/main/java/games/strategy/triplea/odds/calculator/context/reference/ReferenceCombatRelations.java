@@ -65,6 +65,9 @@ public class ReferenceCombatRelations implements CombatRelations {
           && candidate.flags().contains(CombatFlag.CANNOT_BE_TARGETED_BY_ALL)) {
         continue;
       }
+      if (candidate.flags().contains(CombatFlag.SUICIDE)) {
+        continue;
+      }
       eligible.add(candidate);
     }
     return new TargetFilter(eligible);

@@ -211,6 +211,9 @@ public class ReferenceBattleSimulator implements BattleSimulator {
         fire(step, scenario, attackers, defenders, round, stats, rng);
       }
     }
+    // Engine RemoveFirstStrikeSuicide, and RemoveGeneralSuicide after main combat.
+    removeSuicideUnits(attackers, true, scenario.dependents());
+    removeSuicideUnits(defenders, true, scenario.dependents());
 
     // Re-plan main off the post-first-strike forces: the fresh evaluated vectors are the shared
     // exchange-start snapshot both sides' main groups roll from, now free of first-strike
@@ -244,6 +247,8 @@ public class ReferenceBattleSimulator implements BattleSimulator {
     for (final FireStep step : main) {
       fire(step, scenario, attackers, defenders, round, stats, rng);
     }
+    removeSuicideUnits(attackers, false, scenario.dependents());
+    removeSuicideUnits(defenders, false, scenario.dependents());
 
     // A side left with only unescorted transports loses them under the restriction (engine
     // RemoveUnprotectedUnitsGeneral), before the DEAD reconcile so their cargo cascades into the
@@ -864,11 +869,28 @@ public class ReferenceBattleSimulator implements BattleSimulator {
       return;
     }
     for (final CombatProfile transport : activeTransports(working)) {
-      final int count = working.remove(new Key(transport, Lifecycle.ACTIVE));
-      working.merge(new Key(transport, Lifecycle.DEAD), count, Integer::sum);
-      for (int shed = 0; shed < count; shed++) {
-        ReferenceCasualtyAllocator.cascade(working, transport, deps);
+      killAll(working, transport, deps);
+    }
+  }
+
+  /** Cargo is out of a sea battle, so it stays. */
+  private static void removeSuicideUnits(
+      final Map<Key, Integer> working, final boolean firstStrike, final Dependents deps) {
+    for (final CombatProfile profile : activeProfileCounts(working).keySet()) {
+      if (profile.flags().contains(CombatFlag.SUICIDE)
+          && !isDependent(profile)
+          && profile.flags().contains(CombatFlag.FIRST_STRIKE) == firstStrike) {
+        killAll(working, profile, deps);
       }
+    }
+  }
+
+  private static void killAll(
+      final Map<Key, Integer> working, final CombatProfile profile, final Dependents deps) {
+    final int count = working.remove(new Key(profile, Lifecycle.ACTIVE));
+    working.merge(new Key(profile, Lifecycle.DEAD), count, Integer::sum);
+    for (int shed = 0; shed < count; shed++) {
+      ReferenceCasualtyAllocator.cascade(working, profile, deps);
     }
   }
 

@@ -48,5 +48,8 @@ public enum CombatFlag {
   // Left out of every first-strike and general firing group while still a target that ranks as a
   // casualty by its own strength: an allied attacker unless the map sets 'Allied Air Independent'
   // (FiringGroupSplitterGeneral).
-  CANNOT_FIRE
+  CANNOT_FIRE,
+  // Dies on its side ('isSuicideOnAttack'/'isSuicideOnDefense') before main combat if it is a first
+  // striker, else after it. No target of first-strike or main fire, only of AA and bombardment.
+  SUICIDE
 }
