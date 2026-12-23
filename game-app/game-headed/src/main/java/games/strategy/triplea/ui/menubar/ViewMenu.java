@@ -231,10 +231,12 @@ final class ViewMenu {
 
     final GameData data = frame.getGame().getData();
     for (final String unitGroup : UnitGroups.getGroupNames()) {
-      final String label =
-          unitGroup + " [" + UnitGroups.getSupportedPercent(unitGroup, data) + "% supported]";
+      final int percent = UnitGroups.getSupportedPercent(unitGroup, data);
       final JMenuItem menuItem =
-          new JRadioButtonMenuItem(label, currentGroup.filter(unitGroup::equals).isPresent());
+          new JRadioButtonMenuItem(
+              unitGroup + " [" + percent + "%]",
+              currentGroup.filter(unitGroup::equals).isPresent());
+      menuItem.setEnabled(percent > 0);
       menuItem.addActionListener(e -> frame.changeUnitGroup(unitGroup));
       buttonGroup.add(menuItem);
       unitGroupMenu.add(menuItem);

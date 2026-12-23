@@ -88,7 +88,8 @@ public class UnitGroups {
 
   /**
    * Returns the share of the units on the board, buildings aside, that the group has an image for,
-   * so a nation counts by how many units it has. Rounded down, so 100 means nothing is missing.
+   * so a nation counts by how many units it has. Rounded down, so 100 means nothing is missing, but
+   * never down to 0 when the group has any image for the map, so 0 means it has nothing to show.
    * Falls back to counting unit types per nation when the board has no units.
    */
   public static int getSupportedPercent(final String group, final GameData data) {
@@ -115,7 +116,7 @@ public class UnitGroups {
       }
     }
     if (onBoard > 0) {
-      return (int) (withImage * 100 / onBoard);
+      return percent(withImage, onBoard);
     }
     final Map<String, List<String>> pieces = getPieces(data);
     final long total = pieces.values().stream().mapToLong(List::size).sum();
@@ -126,7 +127,11 @@ public class UnitGroups {
         getMissingImages(userGroupsFolder, group, data).values().stream()
             .mapToLong(List::size)
             .sum();
-    return (int) ((total - missing) * 100 / total);
+    return percent(total - missing, total);
+  }
+
+  private static int percent(final long part, final long total) {
+    return part == 0 ? 0 : (int) Math.max(1, part * 100 / total);
   }
 
   /**

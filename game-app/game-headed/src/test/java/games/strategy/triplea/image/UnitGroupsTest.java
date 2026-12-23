@@ -113,6 +113,16 @@ class UnitGroupsTest {
   }
 
   @Test
+  void groupWithOneImageForTheMapCoversAtLeastOnePercent() throws IOException {
+    givenUserImage("Plastic/Germans/infantry.png");
+
+    assertThat(
+            UnitGroups.getSupportedPercent(
+                userGroups, "Plastic", TestMapGameData.PACT_OF_STEEL_2.getGameData()))
+        .isPositive();
+  }
+
+  @Test
   void listsNoMissingImagesOnPactOfSteel2() {
     assertThat(
             UnitGroups.getMissingImages(
