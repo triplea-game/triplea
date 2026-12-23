@@ -265,7 +265,8 @@ public final class ProMoveUtils {
             MoveValidator moveValidator = new MoveValidator(data, !isCombatMove);
             for (final Territory neighbor : neighbors) {
               final Route route = new Route(transportTerritory, neighbor);
-              if (moveValidator.validateCanal(route, List.of(transport), player) != null) {
+              if (moveValidator.validateCanal(route, List.of(transport), player) != null
+                  || !ProMatches.routeAllowsUnit(route, transport)) {
                 continue;
               }
               int distanceFromUnloadTerritory = 0;

@@ -1195,7 +1195,8 @@ public class ProTerritoryManager {
             // Find neighbors I can move to
             for (final Territory neighbor : map.getNeighbors(from, canMoveSeaThrough)) {
               final Route route = new Route(from, neighbor);
-              if (moveValidator.validateCanal(route, List.of(transport), player) == null) {
+              if (moveValidator.validateCanal(route, List.of(transport), player) == null
+                  && ProMatches.routeAllowsUnit(route, transport)) {
                 nextTerritories.add(neighbor);
               }
             }
@@ -1274,10 +1275,11 @@ public class ProTerritoryManager {
                   continue;
                 }
                 for (final Territory blocked : map.getNeighbors(to, canEnterForBattle)) {
+                  final Route blockedRoute = new Route(to, blocked);
                   if (!blocked.isWater()
-                      || moveValidator.validateCanal(
-                              new Route(to, blocked), List.of(transport), player)
-                          != null) {
+                      || moveValidator.validateCanal(blockedRoute, List.of(transport), player)
+                          != null
+                      || !ProMatches.routeAllowsUnit(blockedRoute, transport)) {
                     continue;
                   }
                   final Set<Territory> blockedUnloads =

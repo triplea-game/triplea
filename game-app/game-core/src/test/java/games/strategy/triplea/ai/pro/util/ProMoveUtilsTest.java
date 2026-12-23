@@ -1,22 +1,37 @@
 package games.strategy.triplea.ai.pro.util;
 
+import static games.strategy.triplea.delegate.GameDataTestUtil.addTo;
 import static games.strategy.triplea.delegate.GameDataTestUtil.armour;
 import static games.strategy.triplea.delegate.GameDataTestUtil.bomber;
+import static games.strategy.triplea.delegate.GameDataTestUtil.british;
 import static games.strategy.triplea.delegate.GameDataTestUtil.germans;
 import static games.strategy.triplea.delegate.GameDataTestUtil.infantry;
 import static games.strategy.triplea.delegate.GameDataTestUtil.territory;
+import static games.strategy.triplea.delegate.GameDataTestUtil.transport;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import games.strategy.engine.data.GameData;
+import games.strategy.engine.data.GamePlayer;
 import games.strategy.engine.data.GameState;
 import games.strategy.engine.data.MoveDescription;
 import games.strategy.engine.data.Route;
+import games.strategy.engine.data.Territory;
 import games.strategy.engine.data.Unit;
+import games.strategy.triplea.Constants;
+import games.strategy.triplea.ai.pro.ProData;
+import games.strategy.triplea.ai.pro.data.ProTerritory;
+import games.strategy.triplea.attachments.TerritoryAttachment;
+import games.strategy.triplea.attachments.TerritoryEffectAttachment;
+import games.strategy.triplea.delegate.TerritoryEffectHelper;
 import games.strategy.triplea.xml.TestMapGameData;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class ProMoveUtilsTest {
   private final GameState data = TestMapGameData.WW2V3_1941.getGameData();
@@ -91,5 +106,49 @@ class ProMoveUtilsTest {
     ProMoveUtils.mergeSameRouteMoves(moves);
 
     assertThat(moves).hasSize(2).contains(airlift);
+  }
+
+  /// Two sea zones lie between the transport and its unload zone; a territory effect bars it from
+  /// one of them.
+  @ParameterizedTest
+  @ValueSource(strings = {"East Canada Sea Zone", "North Atlantic Sea Zone"})
+  void loadedTransportSailsAroundSeaZoneThatBarsItsType(final String barredZone) throws Exception {
+    final GameData delegateTest = TestMapGameData.DELEGATE_TEST.getGameData();
+    final GamePlayer british = british(delegateTest);
+    final Territory barred = territory(barredZone, delegateTest);
+    final Territory unloadZone = territory("West Spain Sea Zone", delegateTest);
+    final Territory algeria = territory("Algeria", delegateTest);
+    final Unit transport = transport(delegateTest).create(british);
+    final Unit cargo = infantry(delegateTest).create(british);
+    cargo.setTransportedBy(transport);
+    addTo(territory("East US Sea Zone", delegateTest), List.of(transport, cargo));
+    barTransportsFrom(barred, delegateTest);
+    final ProData proData = new ProData();
+    proData.initializeSimulation(null, delegateTest, british);
+    final Map<Territory, ProTerritory> attackMap = new HashMap<>();
+    final ProTerritory attack = proData.getProTerritory(attackMap, algeria);
+    attack.putAmphibAttackMap(transport, List.of(cargo));
+    attack.getTransportTerritoryMap().put(transport, unloadZone);
+
+    final List<MoveDescription> moves =
+        ProMoveUtils.calculateAmphibRoutes(proData, british, attackMap, true);
+
+    assertThat(moves).last().extracting(m -> m.getRoute().getEnd()).isEqualTo(algeria);
+    assertThat(moves)
+        .flatExtracting(m -> m.getRoute().getAllTerritories())
+        .contains(unloadZone)
+        .doesNotContain(barred);
+  }
+
+  private static void barTransportsFrom(final Territory seaZone, final GameData data)
+      throws Exception {
+    final var marsh = TerritoryEffectHelper.getEffects(territory("West Canada", data));
+    TerritoryEffectAttachment.get(marsh.iterator().next())
+        .getPropertyOrThrow("unitsNotAllowed")
+        .setValue(List.of(transport(data)));
+    final var attachment =
+        new TerritoryAttachment(Constants.TERRITORY_ATTACHMENT_NAME, seaZone, data);
+    attachment.getPropertyOrThrow("territoryEffect").setValue(List.copyOf(marsh));
+    seaZone.addAttachment(Constants.TERRITORY_ATTACHMENT_NAME, attachment);
   }
 }
