@@ -1,5 +1,6 @@
 package games.strategy.triplea.ui;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 
@@ -30,5 +31,34 @@ final class BattlePanelTest {
     final Dimension minimumSize = BattlePanel.getMinimumBattleWindowSize(contentFitSize);
 
     assertEquals(contentFitSize, minimumSize);
+  }
+
+  @Test
+  void firstBattleGrowsWindowToFitContent() {
+    final Dimension contentFitSize = new Dimension(1508, 900);
+
+    assertThat(BattlePanel.getBattleWindowSize(new Dimension(0, 0), contentFitSize, null))
+        .isEqualTo(contentFitSize);
+  }
+
+  @Test
+  void nextBattleKeepsSizeOfShrunkenWindow() {
+    final Dimension contentFitSize = new Dimension(1508, 900);
+    final Dimension shrunkenSize = new Dimension(1000, 700);
+
+    assertThat(
+            BattlePanel.getBattleWindowSize(
+                shrunkenSize, contentFitSize, new Dimension(contentFitSize)))
+        .isEqualTo(shrunkenSize);
+  }
+
+  @Test
+  void largerIconsGrowOnlyTheDimensionThatIsTooSmall() {
+    final Dimension userSize = new Dimension(1000, 1200);
+    final Dimension previousContentFitSize = new Dimension(1508, 900);
+    final Dimension contentFitSize = new Dimension(1800, 1000);
+
+    assertThat(BattlePanel.getBattleWindowSize(userSize, contentFitSize, previousContentFitSize))
+        .isEqualTo(new Dimension(1800, 1200));
   }
 }
