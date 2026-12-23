@@ -1,6 +1,7 @@
 package games.strategy.triplea.settings;
 
 import com.google.common.base.Preconditions;
+import games.strategy.engine.framework.I18n;
 import java.awt.Dimension;
 import java.awt.Frame;
 import java.awt.GridBagConstraints;
@@ -68,7 +69,7 @@ public enum SettingsWindow {
   public void open(final Frame owner) {
     Preconditions.checkState(SwingUtilities.isEventDispatchThread());
     if (dialog == null) {
-      dialog = new JDialog(owner, "Engine Preferences");
+      dialog = new JDialog(owner, I18n.text("settings.SettingsWindow.title"));
       dialog.setContentPane(newContentPane());
       dialog.setMinimumSize(new Dimension(400, 50));
       dialog.pack();
@@ -89,7 +90,7 @@ public enum SettingsWindow {
         .forEach(
             settingType ->
                 tabbedPane.add(
-                    settingType.tabTitle, buildTabPanel(getSettingsByType(settingType))));
+                    settingType.getTabTitle(), buildTabPanel(getSettingsByType(settingType))));
 
     return new JPanelBuilder()
         .border(10)
@@ -201,19 +202,27 @@ public enum SettingsWindow {
         .horizontalAlignmentCenter()
         .boxLayoutHorizontal()
         .addHorizontalGlue()
-        .add(new JButtonBuilder().title("Save").actionListener(this::saveSettings).build())
-        .addHorizontalStrut(5)
-        .add(new JButtonBuilder().title("Close").actionListener(this::close).build())
+        .add(
+            new JButtonBuilder()
+                .title(I18n.text("settings.SettingsWindow.save"))
+                .actionListener(this::saveSettings)
+                .build())
         .addHorizontalStrut(5)
         .add(
             new JButtonBuilder()
-                .title("Reset to Saved")
+                .title(I18n.text("settings.SettingsWindow.close"))
+                .actionListener(this::close)
+                .build())
+        .addHorizontalStrut(5)
+        .add(
+            new JButtonBuilder()
+                .title(I18n.text("settings.SettingsWindow.resetToSaved"))
                 .actionListener(this::resetSettings)
                 .build())
         .addHorizontalStrut(5)
         .add(
             new JButtonBuilder()
-                .title("Reset to Default")
+                .title(I18n.text("settings.SettingsWindow.resetToDefault"))
                 .actionListener(this::resetSettingsToDefault)
                 .build())
         .addHorizontalGlue()
@@ -223,7 +232,11 @@ public enum SettingsWindow {
   private void saveSettings() {
     final SaveFunction.SaveResult saveResult =
         SaveFunction.saveSettings(getSelectedSelectionComponents(), ClientSetting::flush);
-    JOptionPane.showMessageDialog(dialog, saveResult.message, "Results", saveResult.dialogType);
+    JOptionPane.showMessageDialog(
+        dialog,
+        saveResult.message,
+        I18n.text("settings.SettingsWindow.results"),
+        saveResult.dialogType);
   }
 
   private void resetSettings() {

@@ -4,6 +4,7 @@ import static org.triplea.util.Arrays.withSensitiveArray;
 import static org.triplea.util.Arrays.withSensitiveArrayAndReturn;
 
 import com.google.common.base.Strings;
+import games.strategy.engine.framework.I18n;
 import games.strategy.engine.framework.lookandfeel.LookAndFeel;
 import games.strategy.engine.framework.lookandfeel.RelationshipColorScheme;
 import games.strategy.engine.framework.startup.ui.posted.game.pbem.EmailProviderPreset;
@@ -69,13 +70,17 @@ final class SelectionComponentFactory {
     return new SelectionComponent<>() {
       final HttpProxy.ProxyChoice proxyChoice = proxyChoiceClientSetting.getValueOrThrow();
       final JRadioButton noneButton =
-          new JRadioButton("None", proxyChoice == HttpProxy.ProxyChoice.NONE);
+          new JRadioButton(
+              I18n.text("settings.SelectionComponentFactory.proxy.none"),
+              proxyChoice == HttpProxy.ProxyChoice.NONE);
       final JRadioButton systemButton =
           new JRadioButton(
-              "Use System Settings", proxyChoice == HttpProxy.ProxyChoice.USE_SYSTEM_SETTINGS);
+              I18n.text("settings.SelectionComponentFactory.proxy.system"),
+              proxyChoice == HttpProxy.ProxyChoice.USE_SYSTEM_SETTINGS);
       final JRadioButton userButton =
           new JRadioButton(
-              "Use These Settings:", proxyChoice == HttpProxy.ProxyChoice.USE_USER_PREFERENCES);
+              I18n.text("settings.SelectionComponentFactory.proxy.user"),
+              proxyChoice == HttpProxy.ProxyChoice.USE_USER_PREFERENCES);
       final JTextField hostText = new JTextField(proxyHostClientSetting.getValue().orElse(""), 20);
       final JTextField portText =
           new JTextField(proxyPortClientSetting.getValue().map(Object::toString).orElse(""), 6);
@@ -92,7 +97,9 @@ final class SelectionComponentFactory {
                       .add(
                           new JPanelBuilder()
                               .boxLayoutHorizontal()
-                              .addLeftJustified(new JLabel("Proxy Host:"))
+                              .addLeftJustified(
+                                  new JLabel(
+                                      I18n.text("settings.SelectionComponentFactory.proxy.host")))
                               .addLeftJustified(hostText)
                               .build())
                       .build())
@@ -103,7 +110,9 @@ final class SelectionComponentFactory {
                       .add(
                           new JPanelBuilder()
                               .boxLayoutHorizontal()
-                              .addLeftJustified(new JLabel("Proxy Port:"))
+                              .addLeftJustified(
+                                  new JLabel(
+                                      I18n.text("settings.SelectionComponentFactory.proxy.port")))
                               .addLeftJustified(portText)
                               .build())
                       .build())
@@ -149,7 +158,7 @@ final class SelectionComponentFactory {
           if (optionalHost.isEmpty()) {
             context.reportError(
                 proxyHostClientSetting,
-                "must be a network name or an IP address",
+                I18n.text("settings.SelectionComponentFactory.proxy.hostError"),
                 Strings.emptyToNull(encodedHost));
           }
 
@@ -158,7 +167,7 @@ final class SelectionComponentFactory {
           if (optionalPort.isEmpty()) {
             context.reportError(
                 proxyPortClientSetting,
-                "must be a positive integer, usually 4 to 5 digits",
+                I18n.text("settings.SelectionComponentFactory.proxy.portError"),
                 Strings.emptyToNull(encodedPort));
           }
 
@@ -272,8 +281,10 @@ final class SelectionComponentFactory {
       final ClientSetting<Boolean> clientSetting) {
     return new SelectionComponent<>() {
       final boolean initialSelection = clientSetting.getValueOrThrow();
-      final JRadioButton yesButton = new JRadioButton("True");
-      final JRadioButton noButton = new JRadioButton("False");
+      final JRadioButton yesButton =
+          new JRadioButton(I18n.text("settings.SelectionComponentFactory.radio.true"));
+      final JRadioButton noButton =
+          new JRadioButton(I18n.text("settings.SelectionComponentFactory.radio.false"));
       final JPanel buttonPanel =
           new JPanelBuilder().boxLayoutHorizontal().add(yesButton).add(noButton).build();
 
@@ -314,7 +325,7 @@ final class SelectionComponentFactory {
           new JTextField(SelectionComponentUiUtils.toString(clientSetting.getValue()), 20);
       final JButton button =
           new JButtonBuilder()
-              .title("Select")
+              .title(I18n.text("settings.SelectionComponentFactory.file.select"))
               .actionListener(
                   () -> {
                     final String currentValue = field.getText();
@@ -467,9 +478,16 @@ final class SelectionComponentFactory {
       final ClientSetting<Integer> warColor,
       final ClientSetting<Integer> alliedColor,
       final ClientSetting<Integer> neutralColor) {
-    final SelectionComponent<JComponent> war = colorButton("War", warColor);
-    final SelectionComponent<JComponent> allied = colorButton("Allied", alliedColor);
-    final SelectionComponent<JComponent> neutral = colorButton("Neutral", neutralColor);
+    final SelectionComponent<JComponent> war =
+        colorButton(
+            I18n.text("settings.SelectionComponentFactory.relationshipColors.war"), warColor);
+    final SelectionComponent<JComponent> allied =
+        colorButton(
+            I18n.text("settings.SelectionComponentFactory.relationshipColors.allied"), alliedColor);
+    final SelectionComponent<JComponent> neutral =
+        colorButton(
+            I18n.text("settings.SelectionComponentFactory.relationshipColors.neutral"),
+            neutralColor);
     final JPanel buttonPanel =
         new JPanelBuilder()
             .add(war.getUiComponent())
@@ -533,7 +551,13 @@ final class SelectionComponentFactory {
         chooser.setPreviewPanel(newColorPreview(title, chooser));
         final JDialog dialog =
             JColorChooser.createDialog(
-                button, title + " color", true, chooser, e -> showColor(chooser.getColor()), null);
+                button,
+                I18n.text(
+                    "settings.SelectionComponentFactory.relationshipColors.chooserTitle", title),
+                true,
+                chooser,
+                e -> showColor(chooser.getColor()),
+                null);
         dialog.setVisible(true);
         dialog.dispose();
       }
@@ -590,7 +614,11 @@ final class SelectionComponentFactory {
                 hexField.setText(LookAndFeel.convertColorToHex(chooser.getColor()));
               }
             });
-    return new JPanelBuilder().add(preview).addLabel("Hex:").add(hexField).build();
+    return new JPanelBuilder()
+        .add(preview)
+        .addLabel(I18n.text("settings.SelectionComponentFactory.relationshipColors.hex"))
+        .add(hexField)
+        .build();
   }
 
   // the same badge the status bar draws, so the button previews the in-game look
@@ -605,7 +633,8 @@ final class SelectionComponentFactory {
   static SelectionComponent<JComponent> diceRollerOverrideSelection() {
     final JTextField uriField = new JTextFieldBuilder().build();
 
-    final JRadioButton production = new JRadioButton("Production (default)");
+    final JRadioButton production =
+        new JRadioButton(I18n.text("settings.SelectionComponentFactory.dice.production"));
     final ActionListener disableCustomField =
         e -> {
           uriField.setText("");
@@ -613,7 +642,8 @@ final class SelectionComponentFactory {
         };
     production.addActionListener(disableCustomField);
 
-    final JRadioButton custom = new JRadioButton("Custom");
+    final JRadioButton custom =
+        new JRadioButton(I18n.text("settings.SelectionComponentFactory.dice.custom"));
     custom.addActionListener(e -> uriField.setEnabled(true));
 
     // set radio button selections
@@ -649,7 +679,9 @@ final class SelectionComponentFactory {
           try {
             final URI uri = new URI(uriField.getText().trim());
             if (!uri.isAbsolute() || uriField.getText().isBlank()) {
-              showInvalidUriError("Not a valid URI defined", uriField.getText());
+              showInvalidUriError(
+                  I18n.text("settings.SelectionComponentFactory.dice.invalidUri.notDefined"),
+                  uriField.getText());
             } else {
               context.setValue(ClientSetting.diceRollerUri, uri);
             }
@@ -663,7 +695,12 @@ final class SelectionComponentFactory {
 
       private void showInvalidUriError(final String errorMessage, final String fieldValue) {
         SwingComponents.showError(
-            null, "Invalid URI", "Invalid URI, " + errorMessage + ": " + fieldValue);
+            null,
+            I18n.text("settings.SelectionComponentFactory.dice.invalidUri.title"),
+            I18n.text(
+                "settings.SelectionComponentFactory.dice.invalidUri.message",
+                errorMessage,
+                fieldValue));
       }
 
       @Override
@@ -719,9 +756,11 @@ final class SelectionComponentFactory {
       private final JPanel panel =
           new JPanelBuilder()
               .boxLayoutVertical()
-              .addLeftJustified(new JLabel("Email Server"))
+              .addLeftJustified(
+                  new JLabel(I18n.text("settings.SelectionComponentFactory.email.server")))
               .addLeftJustified(serverField)
-              .addLeftJustified(new JLabel("Port"))
+              .addLeftJustified(
+                  new JLabel(I18n.text("settings.SelectionComponentFactory.email.port")))
               .addLeftJustified(
                   new JPanelBuilder()
                       .boxLayoutHorizontal()
@@ -731,7 +770,7 @@ final class SelectionComponentFactory {
               .addVerticalStrut(5)
               .addLeftJustified(
                   new JButtonBuilder()
-                      .title("Presets...")
+                      .title(I18n.text("settings.SelectionComponentFactory.email.presets"))
                       .actionListener(
                           () -> {
                             final List<String> selections =
@@ -743,7 +782,8 @@ final class SelectionComponentFactory {
                             if (JOptionPane.showConfirmDialog(
                                     this.panel.getParent(),
                                     new JPanelBuilder().add(comboBox).build(),
-                                    "Select a Preset",
+                                    I18n.text(
+                                        "settings.SelectionComponentFactory.email.selectPreset"),
                                     JOptionPane.OK_CANCEL_OPTION)
                                 == JOptionPane.OK_OPTION) {
 
@@ -765,9 +805,11 @@ final class SelectionComponentFactory {
                             }
                           })
                       .build())
-              .addLeftJustified(new JLabel("Username"))
+              .addLeftJustified(
+                  new JLabel(I18n.text("settings.SelectionComponentFactory.email.username")))
               .addLeftJustified(usernameField)
-              .addLeftJustified(new JLabel("Password"))
+              .addLeftJustified(
+                  new JLabel(I18n.text("settings.SelectionComponentFactory.email.password")))
               .addLeftJustified(passwordField)
               .build();
 
@@ -838,11 +880,14 @@ final class SelectionComponentFactory {
       private final JPanel mainPanel =
           new JPanelBuilder()
               .boxLayoutVertical()
-              .addLeftJustified(new JLabel("Username:"))
+              .addLeftJustified(
+                  new JLabel(I18n.text("settings.SelectionComponentFactory.forum.username")))
               .addLeftJustified(usernameField)
-              .addLeftJustified(new JLabel("Password:"))
+              .addLeftJustified(
+                  new JLabel(I18n.text("settings.SelectionComponentFactory.forum.password")))
               .addLeftJustified(passwordField)
-              .addLeftJustified(new JLabel("2FA OTP Code (required for 2FA)"))
+              .addLeftJustified(
+                  new JLabel(I18n.text("settings.SelectionComponentFactory.forum.otp")))
               .addLeftJustified(otpField)
               .build();
 
@@ -860,7 +905,7 @@ final class SelectionComponentFactory {
           return;
         }
         BackgroundTaskRunner.runInBackground(
-            "Fetching Login Token...",
+            I18n.text("settings.SelectionComponentFactory.forum.fetchingToken"),
             () -> {
               final NodeBbTokenGenerator tokenGenerator = new NodeBbTokenGenerator(forumUrl);
               final Optional<Integer> oldUserId = uidSetting.getValue();

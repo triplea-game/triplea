@@ -8,6 +8,7 @@ import static games.strategy.triplea.settings.SelectionComponentFactory.proxySet
 import static games.strategy.triplea.settings.SelectionComponentFactory.relationshipColors;
 import static games.strategy.triplea.settings.SelectionComponentFactory.selectionBox;
 
+import games.strategy.engine.framework.I18n;
 import games.strategy.engine.framework.Language;
 import games.strategy.engine.framework.lookandfeel.LookAndFeel;
 import games.strategy.triplea.UrlConstants;
@@ -34,7 +35,9 @@ import lombok.Getter;
 @AllArgsConstructor
 enum ClientSettingSwingUiBinding implements GameSettingUiBinding<JComponent> {
   AI_MOVE_PAUSE_DURATION_BINDING(
-      "AI Move Pause Duration", SettingType.AI, "Time (in milliseconds) between AI moves") {
+      "settings.ClientSettingSwingUiBinding.aiMovePauseDuration.title",
+      SettingType.AI,
+      "settings.ClientSettingSwingUiBinding.aiMovePauseDuration.description") {
     @Override
     public SelectionComponent<JComponent> newSelectionComponent() {
       return intValueRange(ClientSetting.aiMovePauseDuration, 0, 3000);
@@ -42,9 +45,9 @@ enum ClientSettingSwingUiBinding implements GameSettingUiBinding<JComponent> {
   },
 
   AI_COMBAT_STEP_PAUSE_DURATION_BINDING(
-      "AI Combat Step Pause Duration",
+      "settings.ClientSettingSwingUiBinding.aiCombatStepPauseDuration.title",
       SettingType.AI,
-      "Time (in milliseconds) between AI combat steps") {
+      "settings.ClientSettingSwingUiBinding.aiCombatStepPauseDuration.description") {
     @Override
     public SelectionComponent<JComponent> newSelectionComponent() {
       return intValueRange(ClientSetting.aiCombatStepPauseDuration, 0, 3000);
@@ -52,9 +55,9 @@ enum ClientSettingSwingUiBinding implements GameSettingUiBinding<JComponent> {
   },
 
   ARROW_KEY_SCROLL_SPEED_BINDING(
-      "Arrow Key Scroll Speed",
+      "settings.ClientSettingSwingUiBinding.arrowKeyScrollSpeed.title",
       SettingType.MAP_SCROLLING,
-      "How fast the map is scrolled (in pixels) when using the arrow keys") {
+      "settings.ClientSettingSwingUiBinding.arrowKeyScrollSpeed.description") {
     @Override
     public SelectionComponent<JComponent> newSelectionComponent() {
       return intValueRange(ClientSetting.arrowKeyScrollSpeed, 0, 500);
@@ -62,9 +65,9 @@ enum ClientSettingSwingUiBinding implements GameSettingUiBinding<JComponent> {
   },
 
   MAP_ZOOM_FACTOR_BINDING(
-      "Map zoom factor",
+      "settings.ClientSettingSwingUiBinding.mapZoomFactor.title",
       SettingType.MAP_SCROLLING,
-      "How fast you zoom in on maps when using the mousewheel or zoom keys") {
+      "settings.ClientSettingSwingUiBinding.mapZoomFactor.description") {
     @Override
     public SelectionComponent<JComponent> newSelectionComponent() {
       return intValueRange(ClientSetting.mapZoomFactor, 1, 100);
@@ -72,9 +75,9 @@ enum ClientSettingSwingUiBinding implements GameSettingUiBinding<JComponent> {
   },
 
   BATTLE_CALC_SIMULATION_COUNT_DICE_BINDING(
-      "Simulation Count (Dice)",
+      "settings.ClientSettingSwingUiBinding.battleCalcSimulationCountDice.title",
       SettingType.BATTLE_SIMULATOR,
-      "Default battle simulation count in dice games") {
+      "settings.ClientSettingSwingUiBinding.battleCalcSimulationCountDice.description") {
     @Override
     public SelectionComponent<JComponent> newSelectionComponent() {
       return intValueRange(ClientSetting.battleCalcSimulationCountDice, 10, 100_000);
@@ -82,9 +85,9 @@ enum ClientSettingSwingUiBinding implements GameSettingUiBinding<JComponent> {
   },
 
   BATTLE_CALC_SIMULATION_COUNT_LOW_LUCK_BINDING(
-      "Simulation Count (LL)",
+      "settings.ClientSettingSwingUiBinding.battleCalcSimulationCountLowLuck.title",
       SettingType.BATTLE_SIMULATOR,
-      "Default battle simulation count in low luck games") {
+      "settings.ClientSettingSwingUiBinding.battleCalcSimulationCountLowLuck.description") {
     @Override
     public SelectionComponent<JComponent> newSelectionComponent() {
       return intValueRange(ClientSetting.battleCalcSimulationCountLowLuck, 10, 100_000);
@@ -92,9 +95,9 @@ enum ClientSettingSwingUiBinding implements GameSettingUiBinding<JComponent> {
   },
 
   CONFIRM_DEFENSIVE_ROLLS_BINDING(
-      "Confirm defensive rolls",
+      "settings.ClientSettingSwingUiBinding.confirmDefensiveRolls.title",
       SettingType.COMBAT,
-      "Whether battle should proceed until you confirm the dice you roll while on defense") {
+      "settings.ClientSettingSwingUiBinding.confirmDefensiveRolls.description") {
     @Override
     public SelectionComponent<JComponent> newSelectionComponent() {
       return booleanRadioButtons(ClientSetting.confirmDefensiveRolls);
@@ -102,10 +105,9 @@ enum ClientSettingSwingUiBinding implements GameSettingUiBinding<JComponent> {
   },
 
   CONFIRM_ENEMY_CASUALTIES_BINDING(
-      "Confirm enemy casualties",
+      "settings.ClientSettingSwingUiBinding.confirmEnemyCasualties.title",
       SettingType.COMBAT,
-      "Whether battles should proceed only once every player "
-          + "has confirmed the casualties selected") {
+      "settings.ClientSettingSwingUiBinding.confirmEnemyCasualties.description") {
     @Override
     public SelectionComponent<JComponent> newSelectionComponent() {
       return booleanRadioButtons(ClientSetting.confirmEnemyCasualties);
@@ -113,16 +115,19 @@ enum ClientSettingSwingUiBinding implements GameSettingUiBinding<JComponent> {
   },
 
   SHOW_BATTLE_TUV_BINDING(
-      "Show TUV in battles",
+      "settings.ClientSettingSwingUiBinding.showBattleTuv.title",
       SettingType.COMBAT,
-      "Whether the battle window shows the TUV each side has left and lost, and the TUV swing") {
+      "settings.ClientSettingSwingUiBinding.showBattleTuv.description") {
     @Override
     public SelectionComponent<JComponent> newSelectionComponent() {
       return booleanRadioButtons(ClientSetting.showBattleTuv);
     }
   },
 
-  DICE_ROLLER_URI("Dice Server URI", SettingType.TESTING, "Dice server for PBEM & PBF games") {
+  DICE_ROLLER_URI(
+      "settings.ClientSettingSwingUiBinding.diceRollerUri.title",
+      SettingType.TESTING,
+      "settings.ClientSettingSwingUiBinding.diceRollerUri.description") {
     @Override
     public SelectionComponent<JComponent> newSelectionComponent() {
       return diceRollerOverrideSelection();
@@ -130,11 +135,9 @@ enum ClientSettingSwingUiBinding implements GameSettingUiBinding<JComponent> {
   },
 
   SPACE_BAR_CONFIRMS_CASUALTIES_BINDING(
-      "Space bar confirms casualties",
+      "settings.ClientSettingSwingUiBinding.spaceBarConfirmsCasualties.title",
       SettingType.COMBAT,
-"""
-When set to true casualty confirmation can be accepted by pressing space bar.
-When set to false, the confirm casualty button has to always be clicked.""") {
+      "settings.ClientSettingSwingUiBinding.spaceBarConfirmsCasualties.description") {
     @Override
     public SelectionComponent<JComponent> newSelectionComponent() {
       return booleanRadioButtons(ClientSetting.spaceBarConfirmsCasualties);
@@ -142,9 +145,9 @@ When set to false, the confirm casualty button has to always be clicked.""") {
   },
 
   SHOW_AA_FLYOVER_WARNING(
-      "AA flyover warning",
+      "settings.ClientSettingSwingUiBinding.showAaFlyoverWarning.title",
       SettingType.COMBAT,
-      "Warn about AA firing when moving over territories with AA defense") {
+      "settings.ClientSettingSwingUiBinding.showAaFlyoverWarning.description") {
     @Override
     public SelectionComponent<JComponent> newSelectionComponent() {
       return booleanRadioButtons(ClientSetting.showAaFlyoverWarning);
@@ -152,9 +155,9 @@ When set to false, the confirm casualty button has to always be clicked.""") {
   },
 
   SHOW_POTENTIAL_SCRAMBLE_WARNING(
-      "Scramble warning",
+      "settings.ClientSettingSwingUiBinding.showPotentialScrambleWarning.title",
       SettingType.COMBAT,
-      "Warn about potential scrambling planes when you attack a territory") {
+      "settings.ClientSettingSwingUiBinding.showPotentialScrambleWarning.description") {
     @Override
     public SelectionComponent<JComponent> newSelectionComponent() {
       return booleanRadioButtons(ClientSetting.showPotentialScrambleWarning);
@@ -162,9 +165,9 @@ When set to false, the confirm casualty button has to always be clicked.""") {
   },
 
   LANGUAGE_BINDING(
-      "Language",
+      "settings.ClientSettingSwingUiBinding.language.title",
       SettingType.LOOK_AND_FEEL,
-      "Language of the user interface. Restart TripleA to apply it.") {
+      "settings.ClientSettingSwingUiBinding.language.description") {
     @Override
     public SelectionComponent<JComponent> newSelectionComponent() {
       return selectionBox(
@@ -178,11 +181,9 @@ When set to false, the confirm casualty button has to always be clicked.""") {
   },
 
   LOOK_AND_FEEL_PREF_BINDING(
-      "Look and Feel",
+      "settings.ClientSettingSwingUiBinding.lookAndFeel.title",
       SettingType.LOOK_AND_FEEL,
-"""
-Updates UI theme for TripleA.
-WARNING: restart all running TripleA instances after changing this setting to avoid system instability.""") {
+      "settings.ClientSettingSwingUiBinding.lookAndFeel.description") {
     @Override
     public SelectionComponent<JComponent> newSelectionComponent() {
       final Collection<UIManager.LookAndFeelInfo> lookAndFeels =
@@ -201,11 +202,9 @@ WARNING: restart all running TripleA instances after changing this setting to av
   },
 
   RELATIONSHIP_COLOR_SCHEME_BINDING(
-      "Relationship Colors",
+      "settings.ClientSettingSwingUiBinding.relationshipColorScheme.title",
       SettingType.LOOK_AND_FEEL,
-"""
-War/allied/neutral colors in the politics panel and status bar.
-Color blind friendly uses orange/blue; Custom shows a button per color to pick it.""") {
+      "settings.ClientSettingSwingUiBinding.relationshipColorScheme.description") {
     @Override
     public SelectionComponent<JComponent> newSelectionComponent() {
       return relationshipColors(
@@ -217,10 +216,9 @@ Color blind friendly uses orange/blue; Custom shows a button per color to pick i
   },
 
   UI_SCALE_PERCENT_BINDING(
-      "UI Font & Size Scale (%)",
+      "settings.ClientSettingSwingUiBinding.uiScalePercent.title",
       SettingType.LOOK_AND_FEEL,
-      "Scales the whole UI - fonts and component sizes - by this percentage. "
-          + "100 is the default size; increase it for larger, more readable text.") {
+      "settings.ClientSettingSwingUiBinding.uiScalePercent.description") {
     @Override
     public SelectionComponent<JComponent> newSelectionComponent() {
       return intValueRange(ClientSetting.uiScalePercent, 75, 250);
@@ -228,9 +226,9 @@ Color blind friendly uses orange/blue; Custom shows a button per color to pick i
   },
 
   MAP_EDGE_SCROLL_SPEED_BINDING(
-      "Map Scroll Speed",
+      "settings.ClientSettingSwingUiBinding.mapEdgeScrollSpeed.title",
       SettingType.MAP_SCROLLING,
-      "How fast the map scrolls (in pixels) when the mouse is moved close to the map edge") {
+      "settings.ClientSettingSwingUiBinding.mapEdgeScrollSpeed.description") {
     @Override
     public SelectionComponent<JComponent> newSelectionComponent() {
       return intValueRange(ClientSetting.mapEdgeScrollSpeed, 0, 300);
@@ -238,10 +236,9 @@ Color blind friendly uses orange/blue; Custom shows a button per color to pick i
   },
 
   MAP_EDGE_SCROLL_ZONE_SIZE_BINDING(
-      "Scroll Zone Size",
+      "settings.ClientSettingSwingUiBinding.mapEdgeScrollZoneSize.title",
       SettingType.MAP_SCROLLING,
-      "How close to the edge of the map (in pixels) the mouse needs "
-          + "to be for the map to start scrolling") {
+      "settings.ClientSettingSwingUiBinding.mapEdgeScrollZoneSize.description") {
     @Override
     public SelectionComponent<JComponent> newSelectionComponent() {
       return intValueRange(ClientSetting.mapEdgeScrollZoneSize, 0, 300);
@@ -249,9 +246,9 @@ Color blind friendly uses orange/blue; Custom shows a button per color to pick i
   },
 
   NOTIFY_ALL_UNITS_MOVED(
-      "Notify When All Units Moved",
+      "settings.ClientSettingSwingUiBinding.notifyAllUnitsMoved.title",
       SettingType.GAME,
-      "Game will show a pop-up notification message when all units have been moved") {
+      "settings.ClientSettingSwingUiBinding.notifyAllUnitsMoved.description") {
     @Override
     public SelectionComponent<JComponent> newSelectionComponent() {
       return booleanRadioButtons(ClientSetting.notifyAllUnitsMoved);
@@ -259,11 +256,9 @@ Color blind friendly uses orange/blue; Custom shows a button per color to pick i
   },
 
   PROXY_CHOICE(
-      "Network Proxy",
+      "settings.ClientSettingSwingUiBinding.proxyChoice.title",
       SettingType.NETWORK,
-"""
-Configure TripleA's Network and Proxy Settings
-This only effects Play-By-Forum games, dice servers, and map downloads.""") {
+      "settings.ClientSettingSwingUiBinding.proxyChoice.description") {
     @Override
     public SelectionComponent<JComponent> newSelectionComponent() {
       return proxySettings(
@@ -272,9 +267,9 @@ This only effects Play-By-Forum games, dice servers, and map downloads.""") {
   },
 
   SERVER_START_GAME_SYNC_WAIT_TIME_BINDING(
-      "Start game timeout",
+      "settings.ClientSettingSwingUiBinding.serverStartGameSyncWaitTime.title",
       SettingType.NETWORK,
-      "Maximum time (in seconds) to wait for all clients to sync data on game start") {
+      "settings.ClientSettingSwingUiBinding.serverStartGameSyncWaitTime.description") {
     @Override
     public SelectionComponent<JComponent> newSelectionComponent() {
       return intValueRange(ClientSetting.serverStartGameSyncWaitTime, 120, 1500);
@@ -282,9 +277,9 @@ This only effects Play-By-Forum games, dice servers, and map downloads.""") {
   },
 
   SERVER_OBSERVER_JOIN_WAIT_TIME_BINDING(
-      "Observer join timeout",
+      "settings.ClientSettingSwingUiBinding.serverObserverJoinWaitTime.title",
       SettingType.NETWORK,
-      "Maximum time (in seconds) for host to wait for clients and observers") {
+      "settings.ClientSettingSwingUiBinding.serverObserverJoinWaitTime.description") {
     @Override
     public SelectionComponent<JComponent> newSelectionComponent() {
       return intValueRange(ClientSetting.serverObserverJoinWaitTime, 60, 1500);
@@ -292,9 +287,9 @@ This only effects Play-By-Forum games, dice servers, and map downloads.""") {
   },
 
   SHOW_BATTLES_WHEN_OBSERVING_BINDING(
-      "Show battles as observer",
+      "settings.ClientSettingSwingUiBinding.showBattlesWhenObserving.title",
       SettingType.GAME,
-      "Whether to show a battle if you are only observing.") {
+      "settings.ClientSettingSwingUiBinding.showBattlesWhenObserving.description") {
     @Override
     public SelectionComponent<JComponent> newSelectionComponent() {
       return booleanRadioButtons(ClientSetting.showBattlesWhenObserving);
@@ -302,11 +297,9 @@ This only effects Play-By-Forum games, dice servers, and map downloads.""") {
   },
 
   SHOW_BETA_FEATURES_BINDING(
-      "Show Beta Features",
+      "settings.ClientSettingSwingUiBinding.showBetaFeatures.title",
       SettingType.TESTING,
-"""
-Toggles whether to show 'beta' features. These are game features that are still under development and potentially may not be working yet.
-Restart to fully activate""") {
+      "settings.ClientSettingSwingUiBinding.showBetaFeatures.description") {
     @Override
     public SelectionComponent<JComponent> newSelectionComponent() {
       return booleanRadioButtons(ClientSetting.showBetaFeatures);
@@ -314,11 +307,9 @@ Restart to fully activate""") {
   },
 
   SHOW_SERIALIZE_FEATURES_BINDING(
-      "Use New Serialization",
+      "settings.ClientSettingSwingUiBinding.showSerializeFeatures.title",
       SettingType.TESTING,
-"""
-Toggles whether to use the new serialization mechanisms. This mechanism is still under development and potentially may break saved games and network games.
-All players in the same game must have it set to the same value. Restart to fully activate""") {
+      "settings.ClientSettingSwingUiBinding.showSerializeFeatures.description") {
     @Override
     public SelectionComponent<JComponent> newSelectionComponent() {
       return booleanRadioButtons(ClientSetting.showSerializeFeatures);
@@ -326,11 +317,9 @@ All players in the same game must have it set to the same value. Restart to full
   },
 
   USE_BOUNDED_CONTEXT_BATTLE_CALC(
-      "Use bounded-context battle calculator (Beta)",
+      "settings.ClientSettingSwingUiBinding.useBoundedContextBattleCalc.title",
       SettingType.TESTING,
-      "Toggles the in-development engine-free battle odds calculator. Off by default; still under "
-          + "development. Takes effect the next time the battle calculator is opened, and for AI "
-          + "players from their next step.") {
+      "settings.ClientSettingSwingUiBinding.useBoundedContextBattleCalc.description") {
     @Override
     public SelectionComponent<JComponent> newSelectionComponent() {
       return booleanRadioButtons(ClientSetting.useBoundedContextBattleCalc);
@@ -338,11 +327,9 @@ All players in the same game must have it set to the same value. Restart to full
   },
 
   USE_WEBSOCKET_TRANSPORT(
-      "Use Websocket Transport (Beta)",
+      "settings.ClientSettingSwingUiBinding.websocketTransport.title",
       SettingType.TESTING,
-      "Connects network games over websockets, through a relay that the host runs. Every player in "
-          + "the game must have it set to the same value. Not supported yet: lobby games and game "
-          + "passwords; anyone who can reach the host can join.") {
+      "settings.ClientSettingSwingUiBinding.websocketTransport.description") {
     @Override
     public SelectionComponent<JComponent> newSelectionComponent() {
       return booleanRadioButtons(ClientSetting.useWebsocketTransport);
@@ -350,10 +337,9 @@ All players in the same game must have it set to the same value. Restart to full
   },
 
   USE_INSTALL4J_UPDATER_BINDING(
-      "Install Updates From Inside TripleA (Beta)",
+      "settings.ClientSettingSwingUiBinding.useInstall4jUpdater.title",
       SettingType.TESTING,
-      "Downloads and installs a new version for you, instead of opening the download page. Not for "
-          + "the zip version. To try it, use 'Check for Updates' on the start screen.") {
+      "settings.ClientSettingSwingUiBinding.useInstall4jUpdater.description") {
     @Override
     public SelectionComponent<JComponent> newSelectionComponent() {
       return booleanRadioButtons(ClientSetting.useInstall4jUpdater);
@@ -361,17 +347,19 @@ All players in the same game must have it set to the same value. Restart to full
   },
 
   UPDATE_TO_EVERY_BUILD_BINDING(
-      "Get Every New Build",
+      "settings.ClientSettingSwingUiBinding.updateToEveryBuild.title",
       SettingType.TESTING,
-      "Offers each new build of TripleA when it starts, often several a day. When off, only the "
-          + "updates that every player should have are offered.") {
+      "settings.ClientSettingSwingUiBinding.updateToEveryBuild.description") {
     @Override
     public SelectionComponent<JComponent> newSelectionComponent() {
       return booleanRadioButtons(ClientSetting.updateToEveryBuild);
     }
   },
 
-  LOBBY_URI_OVERRIDE_BINDING("Lobby URI Override", SettingType.TESTING, "Overrides the lobby URI") {
+  LOBBY_URI_OVERRIDE_BINDING(
+      "settings.ClientSettingSwingUiBinding.lobbyUri.title",
+      SettingType.TESTING,
+      "settings.ClientSettingSwingUiBinding.lobbyUri.description") {
     @Override
     public SelectionComponent<JComponent> newSelectionComponent() {
       return LobbySelectionViewFactory.build();
@@ -379,9 +367,9 @@ All players in the same game must have it set to the same value. Restart to full
   },
 
   SAVE_GAMES_FOLDER_PATH_BINDING(
-      "Saved Games Folder",
+      "settings.ClientSettingSwingUiBinding.saveGamesFolderPath.title",
       SettingType.FOLDER_LOCATIONS,
-      "The folder where saved game files will be stored by default") {
+      "settings.ClientSettingSwingUiBinding.saveGamesFolderPath.description") {
     @Override
     public SelectionComponent<JComponent> newSelectionComponent() {
       return folderPath(ClientSetting.saveGamesFolderPath);
@@ -389,9 +377,9 @@ All players in the same game must have it set to the same value. Restart to full
   },
 
   USER_MAPS_FOLDER_PATH_BINDING(
-      "Maps Folder",
+      "settings.ClientSettingSwingUiBinding.userMapsFolderPath.title",
       SettingType.FOLDER_LOCATIONS,
-      "The folder where game engine will download and find map files.") {
+      "settings.ClientSettingSwingUiBinding.userMapsFolderPath.description") {
     @Override
     public SelectionComponent<JComponent> newSelectionComponent() {
       return folderPath(ClientSetting.mapFolderOverride);
@@ -399,9 +387,9 @@ All players in the same game must have it set to the same value. Restart to full
   },
 
   WHEEL_SCROLL_AMOUNT_BINDING(
-      "Mouse Wheel Scroll Speed",
+      "settings.ClientSettingSwingUiBinding.wheelScrollAmount.title",
       SettingType.MAP_SCROLLING,
-      "How fast the map will scroll (in pixels) when using the mouse wheel") {
+      "settings.ClientSettingSwingUiBinding.wheelScrollAmount.description") {
     @Override
     public SelectionComponent<JComponent> newSelectionComponent() {
       return intValueRange(ClientSetting.wheelScrollAmount, 10, 300);
@@ -409,9 +397,9 @@ All players in the same game must have it set to the same value. Restart to full
   },
 
   EMAIL_SETTINGS(
-      "Play by Email Preferences",
+      "settings.ClientSettingSwingUiBinding.emailSettings.title",
       SettingType.PLAY_BY_FORUM_EMAIL,
-      "Configure the settings of your preferred email server.") {
+      "settings.ClientSettingSwingUiBinding.emailSettings.description") {
     @Override
     public SelectionComponent<JComponent> newSelectionComponent() {
       return SelectionComponentFactory.emailSettings(
@@ -424,9 +412,9 @@ All players in the same game must have it set to the same value. Restart to full
   },
 
   TRIPLEA_FORUM_SETTINGS(
-      "TripleA Forum Settings",
+      "settings.ClientSettingSwingUiBinding.tripleaForumSettings.title",
       SettingType.PLAY_BY_FORUM_EMAIL,
-      "Configure the login credentials of the TripleA Forum") {
+      "settings.ClientSettingSwingUiBinding.tripleaForumSettings.description") {
     @Override
     public SelectionComponent<JComponent> newSelectionComponent() {
       return SelectionComponentFactory.forumPosterSettings(
@@ -438,9 +426,9 @@ All players in the same game must have it set to the same value. Restart to full
   },
 
   AXIS_AND_ALLIES_FORUM_SETTINGS(
-      "Axis & Allies Forum Settings",
+      "settings.ClientSettingSwingUiBinding.axisAndAlliesForumSettings.title",
       SettingType.PLAY_BY_FORUM_EMAIL,
-      "Configure the login credentials of the Axis & Allies Forum") {
+      "settings.ClientSettingSwingUiBinding.axisAndAlliesForumSettings.description") {
     @Override
     public SelectionComponent<JComponent> newSelectionComponent() {
       return SelectionComponentFactory.forumPosterSettings(
@@ -452,20 +440,28 @@ All players in the same game must have it set to the same value. Restart to full
   },
 
   UNIT_SCROLLER_HIGHLIGHT_TERRITORY(
-      "Highlight Territory on Unit Scroll",
+      "settings.ClientSettingSwingUiBinding.unitScrollerHighlightTerritory.title",
       SettingType.GAME,
-      "When scrolling through units, whether to also highlight territory") {
+      "settings.ClientSettingSwingUiBinding.unitScrollerHighlightTerritory.description") {
     @Override
     public SelectionComponent<JComponent> newSelectionComponent() {
       return booleanRadioButtons(ClientSetting.unitScrollerHighlightTerritory);
     }
   };
 
-  @Getter(onMethod_ = {@Override})
-  private final String title;
+  private final String titleKey;
 
   @Getter(onMethod_ = {@Override})
   private final SettingType type;
 
-  @Getter private final String description;
+  private final String descriptionKey;
+
+  @Override
+  public String getTitle() {
+    return I18n.text(titleKey);
+  }
+
+  public String getDescription() {
+    return I18n.text(descriptionKey);
+  }
 }
