@@ -28,6 +28,7 @@ import games.strategy.engine.data.UnitTypeList;
 import games.strategy.engine.data.gameparser.GameParseException;
 import games.strategy.engine.data.properties.BooleanProperty;
 import games.strategy.engine.data.properties.GameProperties;
+import games.strategy.triplea.xml.TestMapGameData;
 import java.security.SecureRandom;
 import java.util.List;
 import java.util.Optional;
@@ -375,5 +376,21 @@ class UnitAttachmentTest {
       assertEquals(
           Tuple.of(5, "owned"), unitAttachment.getPropertyOrThrow("placementLimit").getValue());
     }
+  }
+
+  @Test
+  void unitHelpListsAllUnitTypesThatGetBonusMovement() {
+    final GameData global1940 = TestMapGameData.GLOBAL1940.getGameData();
+    final UnitAttachment harbour =
+        global1940.getUnitTypeList().getUnitTypeOrThrow("harbour").getUnitAttachment();
+
+    final String unitHelp =
+        harbour.toStringShortAndOnlyImportantDifferences(
+            global1940.getPlayerList().getPlayerId("Germans"));
+
+    assertThat(unitHelp.replace("<br />&nbsp;", "").replace("&nbsp;", ""))
+        .contains(
+            "Can Modify Unit Movement: <b>"
+                + "transport=1 submarine=1 destroyer=1 cruiser=1 carrier=1 battleship=1</b>");
   }
 }
