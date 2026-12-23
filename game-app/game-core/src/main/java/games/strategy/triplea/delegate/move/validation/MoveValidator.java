@@ -14,6 +14,7 @@ import games.strategy.engine.data.Territory;
 import games.strategy.engine.data.Unit;
 import games.strategy.engine.data.UnitType;
 import games.strategy.engine.data.properties.GameProperties;
+import games.strategy.engine.framework.I18n;
 import games.strategy.triplea.Constants;
 import games.strategy.triplea.Properties;
 import games.strategy.triplea.attachments.CanalAttachment;
@@ -49,6 +50,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Predicate;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
@@ -59,37 +61,6 @@ import org.triplea.util.Triple;
 
 /** Responsible for validating unit movement. */
 public class MoveValidator {
-
-  public static final String TRANSPORT_HAS_ALREADY_UNLOADED_UNITS_IN_A_PREVIOUS_PHASE =
-      "Transport has already unloaded units in a previous phase";
-  public static final String
-      TRANSPORT_MAY_NOT_UNLOAD_TO_FRIENDLY_TERRITORIES_UNTIL_AFTER_COMBAT_IS_RESOLVED =
-          "Transport may not unload to friendly territories until after combat is resolved";
-  public static final String ENEMY_SUBMARINE_PREVENTING_UNESCORTED_AMPHIBIOUS_ASSAULT_LANDING =
-      "Enemy Submarine Preventing Unescorted Amphibious Assault Landing";
-  public static final String TRANSPORT_HAS_ALREADY_UNLOADED_UNITS_TO =
-      "Transport has already unloaded units to ";
-  public static final String CANNOT_LOAD_AND_UNLOAD_AN_ALLIED_TRANSPORT_IN_THE_SAME_ROUND =
-      "Cannot load and unload an allied transport in the same round";
-  public static final String CANT_MOVE_THROUGH_IMPASSABLE =
-      "Can't move through impassable territories";
-  public static final String CANT_MOVE_THROUGH_RESTRICTED =
-      "Can't move through restricted territories";
-  public static final String TOO_POOR_TO_VIOLATE_NEUTRALITY =
-      "Not enough money to pay for violating neutrality";
-  public static final String CANNOT_VIOLATE_NEUTRALITY = "Cannot violate neutrality";
-  public static final String TRANSPORT_CANNOT_LOAD_AND_UNLOAD_AFTER_COMBAT =
-      "Transport cannot both load AND unload after being in combat";
-  public static final String TRANSPORT_CANNOT_LOAD_AFTER_COMBAT =
-      "Transport cannot load after being in combat";
-  public static final String NOT_ALL_UNITS_CAN_BLITZ = "Not all units can blitz";
-  public static final String CANNOT_BLITZ_OUT_OF_BATTLE_INTO_ENEMY_TERRITORY =
-      "Cannot blitz out of a battle into enemy territory";
-  public static final String NOT_ALL_UNITS_CAN_BLITZ_OUT_OF_EMPTY_ENEMY_TERRITORY =
-      "Not all units can blitz out of empty enemy territory";
-  public static final String CANNOT_BLITZ_OUT_OF_BATTLE_FURTHER_INTO_ENEMY_TERRITORY =
-      "Cannot blitz out of a battle further into enemy territory";
-
   private final GameData data;
   private final boolean isNonCombat;
 
@@ -188,7 +159,7 @@ public class MoveValidator {
                 || AbstractMoveDelegate.getBattleTracker(data).wasConquered(route.getEnd());
         // unless they are unloading into another battle
         if (!(unload && attack)) {
-          return result.setErrorReturnResult("Cannot move units out of battle zone");
+          return result.setErrorReturnResult(I18n.text("rules.MoveValidator.leavingBattleZone"));
         }
       }
     }
@@ -212,9 +183,10 @@ public class MoveValidator {
                   .negate());
       if (matches.isEmpty() || !matches.stream().allMatch(Matches.unitIsOwnedBy(player))) {
         result.setError(
-            String.format(
-                "Player, %s, is not owner of all the units: %s",
-                player.getName(), MyFormatter.unitsToTextNoOwner(units)));
+            I18n.text(
+                "rules.MoveValidator.notOwnerOfAllUnits",
+                player.getName(),
+                MyFormatter.unitsToTextNoOwner(units)));
         return result;
       }
     }
@@ -225,7 +197,7 @@ public class MoveValidator {
   private MoveValidationResult validateFirstRoute(
       Route route, Collection<Unit> units, GamePlayer player, MoveValidationResult result) {
     if (!data.getMap().isValidRoute(route)) {
-      return result.setErrorReturnResult("Invalid route: " + route);
+      return result.setErrorReturnResult(I18n.text("rules.MoveValidator.invalidRoute", route));
     } else if (validateMovementRestrictedByTerritory(route, player, result).hasError()) {
       return result;
     }
@@ -238,16 +210,18 @@ public class MoveValidator {
       if (units.stream().anyMatch(Matches.unitIsLand())
           && !data.getRelationshipTracker().canMoveLandUnitsOverOwnedLand(player, t.getOwner())) {
         return result.setErrorReturnResult(
-            player.getName()
-                + " may not move land units over land owned by "
-                + t.getOwner().getName());
+            I18n.text(
+                "rules.MoveValidator.noLandUnitsOverLandOf",
+                player.getName(),
+                t.getOwner().getName()));
       }
       if (units.stream().anyMatch(Matches.unitIsAir())
           && !data.getRelationshipTracker().canMoveAirUnitsOverOwnedLand(player, t.getOwner())) {
         return result.setErrorReturnResult(
-            player.getName()
-                + " may not move air units over land owned by "
-                + t.getOwner().getName());
+            I18n.text(
+                "rules.MoveValidator.noAirUnitsOverLandOf",
+                player.getName(),
+                t.getOwner().getName()));
       }
     }
     return result;
@@ -256,22 +230,22 @@ public class MoveValidator {
   private static MoveValidationResult validateFirstUnits(
       Collection<Unit> units, Route route, MoveValidationResult result) {
     if (units.isEmpty()) {
-      result.setErrorReturnResult("No units");
+      result.setErrorReturnResult(I18n.text("rules.MoveValidator.noUnits"));
     }
     // make sure all units are actually in the start territory
     else if (!route.getStart().getUnitCollection().containsAll(units)) {
-      result.setErrorReturnResult("Not enough units in starting territory");
+      result.setErrorReturnResult(I18n.text("rules.MoveValidator.notEnoughUnitsAtStart"));
     }
     // this should never happen
     else if (new HashSet<>(units).size() != units.size()) {
-      result.setError("Not all units unique, units: " + units + " unique: " + new HashSet<>(units));
+      result.setError(I18n.text("rules.MoveValidator.unitsNotUnique", units, new HashSet<>(units)));
     } else {
       units.forEach(
           unit -> {
             if (unit.getSubmerged()) {
-              result.addDisallowedUnit("Cannot move submerged units", unit);
+              result.addDisallowedUnit(I18n.text("rules.MoveValidator.submergedUnits"), unit);
             } else if (Matches.unitIsDisabled().test(unit)) {
-              result.addDisallowedUnit("Cannot move disabled units", unit);
+              result.addDisallowedUnit(I18n.text("rules.MoveValidator.disabledUnits"), unit);
             }
           });
     }
@@ -293,8 +267,7 @@ public class MoveValidator {
     if (player.getResources().has(fuelCost.getResourcesCopy())) {
       return result;
     }
-    return result.setErrorReturnResult(
-        "Not enough resources to perform this move, you need: " + fuelCost + " for this move");
+    return result.setErrorReturnResult(I18n.text("rules.MoveValidator.notEnoughFuel", fuelCost));
   }
 
   private MoveValidationResult validateCanal(
@@ -351,7 +324,7 @@ public class MoveValidator {
         Properties.getControlAllCanalsBetweenTerritoriesToPass(data.getProperties());
 
     // Check each unit 1 by 1 to see if they can move through necessary canals on route
-    String result = null;
+    Supplier<String> result = null;
     final Set<Unit> unitsThatFailCanal = new HashSet<>();
     final Set<Unit> setWithNull = new HashSet<>();
     setWithNull.add(null);
@@ -359,7 +332,7 @@ public class MoveValidator {
         (units == null) ? setWithNull : findNonDependentUnits(units, route, airTransportDependents);
     for (final Unit unit : unitsWithoutDependents) {
       for (final Territory t : route.getAllTerritories()) {
-        Optional<String> failureMessage = Optional.empty();
+        Optional<Supplier<String>> failureMessage = Optional.empty();
         for (CanalAttachment canalAttachment : territoryCanals.get(t)) {
           failureMessage = canPassThroughCanal(canalAttachment, unit, player);
           final boolean canPass = failureMessage.isEmpty();
@@ -374,8 +347,11 @@ public class MoveValidator {
         }
       }
     }
-    if (result == null || units == null) {
-      return result;
+    if (result == null) {
+      return null;
+    }
+    if (units == null) {
+      return result.get();
     }
 
     // If any units failed canal check then try to land transport them
@@ -395,7 +371,7 @@ public class MoveValidator {
             .collect(Collectors.toSet());
     return checkLandTransports(player, potentialLandTransports, unitsToLandTransport).isEmpty()
         ? null
-        : result;
+        : result.get();
   }
 
   /**
@@ -439,9 +415,7 @@ public class MoveValidator {
     for (final Territory t : route.getSteps()) {
       if (!Matches.territoryOwnerRelationshipTypeCanMoveIntoDuringCombatMove(player).test(t)) {
         return result.setErrorReturnResult(
-            "Cannot move into territories owned by "
-                + t.getOwner().getName()
-                + " during Combat Movement Phase");
+            I18n.text("rules.MoveValidator.noCombatMoveIntoTerritoriesOf", t.getOwner().getName()));
       }
     }
 
@@ -455,11 +429,12 @@ public class MoveValidator {
             && !route.allMatchMiddleSteps(Matches.isTerritoryEnemy(player).negate()))) {
       if (!Matches.territoryIsBlitzable(player).test(route.getStart())
           && !units.stream().allMatch(Matches.unitIsAir())) {
-        return result.setErrorReturnResult(CANNOT_BLITZ_OUT_OF_BATTLE_FURTHER_INTO_ENEMY_TERRITORY);
+        return result.setErrorReturnResult(
+            I18n.text("rules.MoveValidator.blitzOutOfBattleFurtherIntoEnemy"));
       }
       Predicate<Unit> disallowed = Matches.unitCanBlitz().negate().and(Matches.unitIsNotAir());
       for (final Unit u : CollectionUtils.getMatches(units, disallowed)) {
-        result.addDisallowedUnit(NOT_ALL_UNITS_CAN_BLITZ_OUT_OF_EMPTY_ENEMY_TERRITORY, u);
+        result.addDisallowedUnit(I18n.text("rules.MoveValidator.blitzOutOfEmptyEnemyTerritory"), u);
       }
     }
 
@@ -472,7 +447,8 @@ public class MoveValidator {
             && !route.allMatchMiddleSteps(Matches.isTerritoryEnemy(player).negate()))
         && !Matches.territoryIsBlitzable(player).test(route.getStart())
         && !units.stream().allMatch(Matches.unitIsAir())) {
-      return result.setErrorReturnResult(CANNOT_BLITZ_OUT_OF_BATTLE_INTO_ENEMY_TERRITORY);
+      return result.setErrorReturnResult(
+          I18n.text("rules.MoveValidator.blitzOutOfBattleIntoEnemy"));
     }
 
     // Don't allow aa guns (and other disallowed units) to move in combat unless they are in a
@@ -481,14 +457,13 @@ public class MoveValidator {
         && (!route.getStart().isWater() || !route.getEnd().isWater())) {
       for (final Unit unit :
           CollectionUtils.getMatches(units, Matches.unitCanNotMoveDuringCombatMove())) {
-        result.addDisallowedUnit("Cannot move AA guns in combat movement phase", unit);
+        result.addDisallowedUnit(I18n.text("rules.MoveValidator.noAaGunsInCombatMove"), unit);
       }
     }
 
     // If there is a neutral in the middle must stop unless all are air or getNeutralsBlitzable
     if (nonAirPassingThroughNeutralTerritory(route, units, data.getProperties())) {
-      return result.setErrorReturnResult(
-          "Must stop land units when passing through neutral territories");
+      return result.setErrorReturnResult(I18n.text("rules.MoveValidator.mustStopInNeutral"));
     }
     if (units.stream().anyMatch(Matches.unitIsLand()) && route.hasSteps()) {
       // Check all the territories but the end, if there are enemy territories, make sure they are
@@ -508,7 +483,7 @@ public class MoveValidator {
       }
       if (enemyCount > 0 && !allEnemyBlitzable) {
         if (nonParatroopersPresent(player, units)) {
-          return result.setErrorReturnResult("Cannot blitz on that route");
+          return result.setErrorReturnResult(I18n.text("rules.MoveValidator.cannotBlitzOnRoute"));
         }
       } else if (allEnemyBlitzable && !(route.getStart().isWater() || route.getEnd().isWater())) {
         final Predicate<Unit> blitzingUnit = Matches.unitCanBlitz().or(Matches.unitIsAir());
@@ -550,7 +525,7 @@ public class MoveValidator {
               CollectionUtils.difference(units, nonBlitzingUnits);
           // Mark any non-transportable units as disallowed.
           for (Unit unit : checkLandTransports(player, potentialLandTransports, nonBlitzingUnits)) {
-            result.addDisallowedUnit(NOT_ALL_UNITS_CAN_BLITZ, unit);
+            result.addDisallowedUnit(I18n.text("rules.MoveValidator.notAllUnitsCanBlitz"), unit);
           }
         }
       }
@@ -564,7 +539,7 @@ public class MoveValidator {
         && (route.getMiddleSteps().stream().anyMatch(Matches.territoryIsNeutralButNotWater())
             || Matches.territoryIsNeutralButNotWater().test(route.getStart())
                 && units.stream().anyMatch(Matches.unitIsAir().and(Matches.unitHasMoved())))) {
-      return result.setErrorReturnResult("Air units cannot fly over neutral territories");
+      return result.setErrorReturnResult(I18n.text("rules.MoveValidator.noFlyingOverNeutral"));
     }
     // make sure no conquered territories on route
     // unless we are all air, or we are in non combat OR the route is water (was a bug in convoy
@@ -572,7 +547,7 @@ public class MoveValidator {
     if (hasConqueredNonBlitzedNonWaterOnRoute(route, data)
         && !units.stream().allMatch(Matches.unitIsAir())) {
       // what if we are paratroopers?
-      return result.setErrorReturnResult("Cannot move through newly captured territories");
+      return result.setErrorReturnResult(I18n.text("rules.MoveValidator.newlyCapturedTerritory"));
     }
     // See if they've already been in combat
     if (units.stream().anyMatch(Matches.unitWasInCombat())
@@ -580,16 +555,17 @@ public class MoveValidator {
         && Matches.isTerritoryEnemyAndNotUnownedWaterOrImpassableOrRestricted(player)
             .test(route.getEnd())
         && !route.getEnd().getUnitCollection().isEmpty()) {
-      return result.setErrorReturnResult("Units cannot participate in multiple battles");
+      return result.setErrorReturnResult(I18n.text("rules.MoveValidator.multipleBattles"));
     }
     // See if we are doing invasions in combat phase, with units or transports that can't do
     // invasion.
     if (route.isSeaUnload() && Matches.isTerritoryEnemy(player).test(route.getEnd())) {
       for (final Unit unit : CollectionUtils.getMatches(units, Matches.unitCanInvade().negate())) {
         result.addDisallowedUnit(
-            unit.getType().getName()
-                + " can't invade from "
-                + unit.getTransportedBy().getType().getName(),
+            I18n.text(
+                "rules.MoveValidator.cannotInvadeFrom",
+                unit.getType().getName(),
+                unit.getTransportedBy().getType().getName()),
             unit);
       }
     }
@@ -612,10 +588,10 @@ public class MoveValidator {
       return result;
     }
     if (route.anyMatch(Matches.territoryIsImpassable())) {
-      return result.setErrorReturnResult(CANT_MOVE_THROUGH_IMPASSABLE);
+      return result.setErrorReturnResult(I18n.text("rules.MoveValidator.impassableTerritory"));
     }
     if (!route.anyMatch(Matches.territoryIsPassableAndNotRestricted(player))) {
-      return result.setErrorReturnResult(CANT_MOVE_THROUGH_RESTRICTED);
+      return result.setErrorReturnResult(I18n.text("rules.MoveValidator.restrictedTerritory"));
     }
     final Predicate<Territory> neutralOrEnemy =
         Matches.territoryIsNeutralButNotWater()
@@ -630,13 +606,15 @@ public class MoveValidator {
       // a convoy zone is controlled, so we must make sure we can still move there if there are
       // actual battle there
       if (!end.isWater() || navalMayNotNonComIntoControlled) {
-        return result.setErrorReturnResult("Cannot advance units to battle in non combat");
+        return result.setErrorReturnResult(
+            I18n.text("rules.MoveValidator.noUnitsToBattleInNonCombat"));
       }
     }
     // Subs can't move under destroyers
     if (units.stream().allMatch(Matches.unitCanMoveThroughEnemies())
         && enemyDestroyerOnPath(route, player)) {
-      return result.setErrorReturnResult("Cannot move submarines under destroyers");
+      return result.setErrorReturnResult(
+          I18n.text("rules.MoveValidator.submarinesUnderDestroyers"));
     }
     // Can't advance to battle unless only ignored units on route, only air units to sea, or only
     // units that can enter  territories with enemy units during NCM
@@ -645,7 +623,8 @@ public class MoveValidator {
         && !(end.isWater() && units.stream().allMatch(Matches.unitIsAir()))
         && !(Properties.getSubsCanEndNonCombatMoveWithEnemies(data.getProperties())
             && units.stream().allMatch(Matches.unitCanMoveThroughEnemies()))) {
-      return result.setErrorReturnResult("Cannot advance to battle in non combat");
+      return result.setErrorReturnResult(
+          I18n.text("rules.MoveValidator.noAdvanceToBattleInNonCombat"));
     }
     // if there are enemy units on the path blocking us, that is validated elsewhere
     // (validateNonEnemyUnitsOnPath)
@@ -661,7 +640,7 @@ public class MoveValidator {
           && (!Properties.getNeutralFlyoverAllowed(data.getProperties())
               || Properties.getNeutralsImpassable(data.getProperties()))) {
         return result.setErrorReturnResult(
-            "Air units cannot fly over neutral territories in non combat");
+            I18n.text("rules.MoveValidator.noFlyingOverNeutralInNonCombat"));
       }
       // if sea units, or land units moving over/onto sea (ex: loading onto a transport), then only
       // check if old rules stop us
@@ -671,12 +650,12 @@ public class MoveValidator {
       // rules. under new rules we can move through owned sea zones.)
       if (navalMayNotNonComIntoControlled && route.anyMatch(neutralOrEnemy)) {
         return result.setErrorReturnResult(
-            "Cannot move units through neutral or enemy territories in non combat");
+            I18n.text("rules.MoveValidator.neutralOrEnemyInNonCombat"));
       }
     } else {
       if (route.anyMatch(neutralOrEnemy)) {
         return result.setErrorReturnResult(
-            "Cannot move units through neutral or enemy territories in non combat");
+            I18n.text("rules.MoveValidator.neutralOrEnemyInNonCombat"));
       }
     }
     return result;
@@ -700,13 +679,15 @@ public class MoveValidator {
     if (ra.isMovementRestrictionTypeAllowed()) {
       for (final Territory current : route.getAllTerritories()) {
         if (!listedTerritories.contains(current)) {
-          return result.setErrorReturnResult("Cannot move outside restricted territories");
+          return result.setErrorReturnResult(
+              I18n.text("rules.MoveValidator.outsideRestrictedTerritories"));
         }
       }
     } else if (ra.isMovementRestrictionTypeDisallowed()) {
       for (final Territory current : route.getAllTerritories()) {
         if (listedTerritories.contains(current)) {
-          return result.setErrorReturnResult("Cannot move to restricted territories");
+          return result.setErrorReturnResult(
+              I18n.text("rules.MoveValidator.toRestrictedTerritories"));
         }
       }
     }
@@ -735,7 +716,7 @@ public class MoveValidator {
     if (!matches.isEmpty() && matches.stream().allMatch(Matches.unitCanMoveThroughEnemies())) {
       // this is ok unless there are destroyer on the path
       return enemyDestroyerOnPath(route, player)
-          ? result.setErrorReturnResult("Cannot move submarines under destroyers")
+          ? result.setErrorReturnResult(I18n.text("rules.MoveValidator.submarinesUnderDestroyers"))
           : result;
     }
     if (onlyIgnoredUnitsOnPath(route, player, true)) {
@@ -743,7 +724,7 @@ public class MoveValidator {
     }
     // omit paratroops
     if (nonParatroopersPresent(player, units)) {
-      return result.setErrorReturnResult("Enemy units on path");
+      return result.setErrorReturnResult(I18n.text("rules.MoveValidator.enemyUnitsOnPath"));
     }
     return result;
   }
@@ -759,17 +740,17 @@ public class MoveValidator {
     // make sure transports in the destination
     if (!route.getEnd().getUnitCollection().containsAll(unitsToSeaTransports.values())
         && !units.containsAll(unitsToSeaTransports.values())) {
-      return result.setErrorReturnResult("Transports not found in route end");
+      return result.setErrorReturnResult(I18n.text("rules.MoveValidator.transportsNotAtRouteEnd"));
     }
     // All units in air transport map must be present in the collection units.
     if (!units.containsAll(airTransportDependents.keySet())
         || airTransportDependents.values().stream().anyMatch(not(units::containsAll))) {
-      return result.setErrorReturnResult("Air transports map contains units not being moved");
+      return result.setErrorReturnResult(I18n.text("rules.MoveValidator.airTransportsNotMoved"));
     }
     if (!isEditMode) {
       // Make sure all units are at least friendly
       for (final Unit unit : CollectionUtils.getMatches(units, Matches.enemyUnit(player))) {
-        result.addDisallowedUnit("Can only move friendly units", unit);
+        result.addDisallowedUnit(I18n.text("rules.MoveValidator.onlyFriendlyUnits"), unit);
       }
 
       // Ensure all air transports are included
@@ -777,7 +758,7 @@ public class MoveValidator {
         if (!units.contains(airTransport)) {
           for (final Unit unit : airTransportDependents.get(airTransport)) {
             if (units.contains(unit)) {
-              result.addDisallowedUnit("Not all units have enough movement", unit);
+              result.addDisallowedUnit(I18n.text("rules.MoveValidator.notEnoughMovement"), unit);
             }
           }
         }
@@ -795,21 +776,23 @@ public class MoveValidator {
               .filter(unit -> !Matches.unitHasEnoughMovementForRoute(route).test(unit))
               .collect(Collectors.toSet());
       checkLandTransports(player, unitsWithEnoughMovement, unitsWithoutEnoughMovement)
-          .forEach(unit -> result.addDisallowedUnit("Not all units have enough movement", unit));
+          .forEach(
+              unit ->
+                  result.addDisallowedUnit(
+                      I18n.text("rules.MoveValidator.notEnoughMovement"), unit));
 
       // Can only move owned units except transported units or allied air on carriers
       for (final Unit unit :
           CollectionUtils.getMatches(
               unitsWithoutDependents, Matches.unitIsOwnedBy(player).negate())) {
         if (!(unit.getUnitAttachment().getCarrierCost() > 0 && player.isAllied(unit.getOwner()))) {
-          result.addDisallowedUnit("Can only move own troops", unit);
+          result.addDisallowedUnit(I18n.text("rules.MoveValidator.onlyOwnTroops"), unit);
         }
       }
 
       // if there is a neutral in the middle must stop unless all are air or getNeutralsBlitzable
       if (nonAirPassingThroughNeutralTerritory(route, units, data.getProperties())) {
-        return result.setErrorReturnResult(
-            "Must stop land units when passing through neutral territories");
+        return result.setErrorReturnResult(I18n.text("rules.MoveValidator.mustStopInNeutral"));
       }
       // a territory effect can disallow unit types in
       if (units.stream()
@@ -818,8 +801,9 @@ public class MoveValidator {
                   TerritoryEffectHelper.getUnitTypesForUnitsNotAllowedIntoTerritory(
                       route.getSteps())))) {
         return result.setErrorReturnResult(
-            "Territory Effects disallow some units into "
-                + (route.numberOfSteps() > 1 ? "these territories" : "this territory"));
+            route.numberOfSteps() > 1
+                ? I18n.text("rules.MoveValidator.territoryEffect.many")
+                : I18n.text("rules.MoveValidator.territoryEffect.one"));
       }
       // Check requiresUnitsToMove conditions
       Collection<Unit> requiresUnitsToMoveList = unitsWithoutDependents;
@@ -829,8 +813,7 @@ public class MoveValidator {
       for (final Territory t : route.getAllTerritories()) {
         if (!requiresUnitsToMoveList.stream().allMatch(Matches.unitHasRequiredUnitsToMove(t))) {
           return result.setErrorReturnResult(
-              t.getName()
-                  + " doesn't have the required units to allow moving the selected units into it");
+              I18n.text("rules.MoveValidator.missingRequiredUnits", t.getName()));
         }
       }
     } // !isEditMode
@@ -838,25 +821,25 @@ public class MoveValidator {
     // make sure that no non-sea non-transportable no carriable units end at sea
     if (route.getEnd().isWater()) {
       for (final Unit unit : getUnitsThatCantGoOnWater(units)) {
-        result.addDisallowedUnit("Not all units can end at water", unit);
+        result.addDisallowedUnit(I18n.text("rules.MoveValidator.notAllCanEndAtWater"), unit);
       }
     }
     // if we are water make sure no land
     if (units.stream().anyMatch(Matches.unitIsSea()) && route.hasLand()) {
       for (final Unit unit : CollectionUtils.getMatches(units, Matches.unitIsSea())) {
-        result.addDisallowedUnit("Sea units cannot go on land", unit);
+        result.addDisallowedUnit(I18n.text("rules.MoveValidator.seaUnitsOnLand"), unit);
       }
     }
 
     // test for stack limits per unit
     for (final Unit unit : getUnitsOverStackingLimit(units, route, player)) {
       result.addDisallowedUnit(
-          "Unit type " + unit.getType().getName() + " has reached stacking limit", unit);
+          I18n.text("rules.MoveValidator.stackingLimit", unit.getType().getName()), unit);
     }
 
     // Don't allow move through impassable territories
     if (!isEditMode && route.anyMatch(Matches.territoryIsImpassable())) {
-      return result.setErrorReturnResult(CANT_MOVE_THROUGH_IMPASSABLE);
+      return result.setErrorReturnResult(I18n.text("rules.MoveValidator.impassableTerritory"));
     }
     if (canPayToCrossNeutralTerritory(units, route, player, result).hasError()) {
       return result;
@@ -864,7 +847,7 @@ public class MoveValidator {
     if (Properties.getNeutralsImpassable(data.getProperties())
         && isNotNeutralsBlitzable(data.getProperties())
         && !route.getMatches(Matches.territoryIsNeutralButNotWater()).isEmpty()) {
-      return result.setErrorReturnResult(CANNOT_VIOLATE_NEUTRALITY);
+      return result.setErrorReturnResult(I18n.text("rules.MoveValidator.cannotViolateNeutrality"));
     }
     return result;
   }
@@ -1183,7 +1166,8 @@ public class MoveValidator {
     }
     final int pus = player.isNull() ? 0 : player.getResources().getQuantity(Constants.PUS);
     if (pus < getNeutralCharge(data.getProperties(), neutrals.size())) {
-      return result.setErrorReturnResult(TOO_POOR_TO_VIOLATE_NEUTRALITY);
+      return result.setErrorReturnResult(
+          I18n.text("rules.MoveValidator.tooPoorToViolateNeutrality"));
     }
     return result;
   }
@@ -1236,11 +1220,10 @@ public class MoveValidator {
     final boolean isEditMode = getEditMode(data.getProperties());
     if (!isEditMode && route.isSeaUnload()) {
       if (route.hasMoreThanOneStep()) {
-        return result.setErrorReturnResult("Unloading units must stop where they are unloaded");
+        return result.setErrorReturnResult(I18n.text("rules.MoveValidator.mustStopWhereUnloaded"));
       }
       for (final Unit unit : TransportTracker.getUnitsLoadedOnAlliedTransportsThisTurn(units)) {
-        result.addDisallowedUnit(
-            CANNOT_LOAD_AND_UNLOAD_AN_ALLIED_TRANSPORT_IN_THE_SAME_ROUND, unit);
+        result.addDisallowedUnit(I18n.text("rules.MoveValidator.alliedTransportSameRound"), unit);
       }
       final Collection<Unit> transports = TransportUtils.mapTransports(route, units, null).values();
       final boolean isScramblingOrKamikazeAttacksEnabled =
@@ -1266,7 +1249,7 @@ public class MoveValidator {
               // stops our unloading for amphibious assault
               for (final Unit unit : transport.getTransporting()) {
                 result.addDisallowedUnit(
-                    ENEMY_SUBMARINE_PREVENTING_UNESCORTED_AMPHIBIOUS_ASSAULT_LANDING, unit);
+                    I18n.text("rules.MoveValidator.submarinePreventsLanding"), unit);
               }
             }
           } else if (!AbstractMoveDelegate.getBattleTracker(data).wasConquered(routeEnd)
@@ -1281,8 +1264,7 @@ public class MoveValidator {
             // TODO: should we use the battle tracker for this instead?
             for (final Unit unit : transport.getTransporting()) {
               result.addDisallowedUnit(
-                  TRANSPORT_MAY_NOT_UNLOAD_TO_FRIENDLY_TERRITORIES_UNTIL_AFTER_COMBAT_IS_RESOLVED,
-                  unit);
+                  I18n.text("rules.MoveValidator.noUnloadingBeforeCombat"), unit);
             }
           }
         }
@@ -1292,7 +1274,7 @@ public class MoveValidator {
         if (TransportTracker.hasTransportUnloadedInPreviousPhase(transport)) {
           for (final Unit unit : transport.getTransporting()) {
             result.addDisallowedUnit(
-                TRANSPORT_HAS_ALREADY_UNLOADED_UNITS_IN_A_PREVIOUS_PHASE, unit);
+                I18n.text("rules.MoveValidator.unloadedInPreviousPhase"), unit);
           }
           // check whether transport is restricted to another territory
         } else if (TransportTracker.isTransportUnloadRestrictedToAnotherTerritory(
@@ -1302,13 +1284,15 @@ public class MoveValidator {
           if (alreadyUnloadedTo != null) {
             for (final Unit unit : transport.getTransporting()) {
               result.addDisallowedUnit(
-                  TRANSPORT_HAS_ALREADY_UNLOADED_UNITS_TO + alreadyUnloadedTo.getName(), unit);
+                  I18n.text("rules.MoveValidator.alreadyUnloadedTo", alreadyUnloadedTo.getName()),
+                  unit);
             }
           }
           // Check if the transport has already loaded after being in combat
         } else if (TransportTracker.isTransportUnloadRestrictedInNonCombat(transport)) {
           for (final Unit unit : transport.getTransporting()) {
-            result.addDisallowedUnit(TRANSPORT_CANNOT_LOAD_AND_UNLOAD_AFTER_COMBAT, unit);
+            result.addDisallowedUnit(
+                I18n.text("rules.MoveValidator.noLoadAndUnloadAfterCombat"), unit);
           }
         }
       }
@@ -1320,7 +1304,7 @@ public class MoveValidator {
     // make sure we can be transported
     final Predicate<Unit> cantBeTransported = Matches.unitCanBeTransported().negate();
     for (final Unit unit : CollectionUtils.getMatches(land, cantBeTransported)) {
-      result.addDisallowedUnit("Not all units can be transported", unit);
+      result.addDisallowedUnit(I18n.text("rules.MoveValidator.notAllCanBeTransported"), unit);
     }
     // make sure that  only the first or last territory is land don't want situation where they
     // go sea land sea
@@ -1331,8 +1315,7 @@ public class MoveValidator {
         // needs to include all land and air to work, since it makes sure the land units can be
         // carried by the air and that the air has enough capacity
         nonParatroopersPresent(player, landAndAir)) {
-      return result.setErrorReturnResult(
-          "Invalid move, only start or end can be land when route has water.");
+      return result.setErrorReturnResult(I18n.text("rules.MoveValidator.onlyStartOrEndCanBeLand"));
     }
 
     // simply because I don't want to handle it yet checks are done at the start and end, don't want
@@ -1342,7 +1325,7 @@ public class MoveValidator {
         && !route.getEnd().isWater()
         && !route.getStart().isWater()
         && nonParatroopersPresent(player, landAndAir)) {
-      return result.setErrorReturnResult("Must stop units at a transport on route");
+      return result.setErrorReturnResult(I18n.text("rules.MoveValidator.mustStopAtTransport"));
     }
     if (route.getEnd().isWater() && route.getStart().isWater()) {
       // make sure units and transports stick together
@@ -1352,21 +1335,21 @@ public class MoveValidator {
         if (ua.getTransportCapacity() != -1) {
           final Collection<Unit> holding = unit.getTransporting();
           if (!units.containsAll(holding)) {
-            result.addDisallowedUnit("Transports cannot leave their units", unit);
+            result.addDisallowedUnit(I18n.text("rules.MoveValidator.transportsLeavingUnits"), unit);
           }
         }
         // make sure units don't leave their transports behind
         if (ua.getTransportCost() != -1) {
           final Unit transport = unit.getTransportedBy();
           if (transport != null && !units.contains(transport)) {
-            result.addDisallowedUnit("Unit must stay with its transport while moving", unit);
+            result.addDisallowedUnit(I18n.text("rules.MoveValidator.unitsLeavingTransport"), unit);
           }
         }
       }
     }
     if (route.isSeaLoad()) {
       if (!isEditMode && !route.hasExactlyOneStep() && nonParatroopersPresent(player, landAndAir)) {
-        return result.setErrorReturnResult("Units cannot move before loading onto transports");
+        return result.setErrorReturnResult(I18n.text("rules.MoveValidator.movedBeforeLoading"));
       }
       final Predicate<Unit> enemyNonSubmerged =
           Matches.enemyUnit(player).and(Matches.unitIsSubmerged().negate());
@@ -1376,12 +1359,12 @@ public class MoveValidator {
           && !onlyIgnoredUnitsOnPath(route, player, false)
           && !AbstractMoveDelegate.getBattleTracker(data)
               .didAllThesePlayersJustGoToWarThisTurn(player, route.getEnd().getUnits())) {
-        return result.setErrorReturnResult("Cannot load when enemy sea units are present");
+        return result.setErrorReturnResult(I18n.text("rules.MoveValidator.enemySeaUnitsPresent"));
       }
       if (!isEditMode) {
         for (final Unit baseUnit : land) {
           if (baseUnit.hasMoved()) {
-            result.addDisallowedUnit("Units cannot move before loading onto transports", baseUnit);
+            result.addDisallowedUnit(I18n.text("rules.MoveValidator.movedBeforeLoading"), baseUnit);
           }
           final Unit transport = unitsToSeaTransports.get(baseUnit);
           if (transport == null) {
@@ -1389,9 +1372,9 @@ public class MoveValidator {
           }
           if (TransportTracker.hasTransportUnloadedInPreviousPhase(transport)) {
             result.addDisallowedUnit(
-                TRANSPORT_HAS_ALREADY_UNLOADED_UNITS_IN_A_PREVIOUS_PHASE, baseUnit);
+                I18n.text("rules.MoveValidator.unloadedInPreviousPhase"), baseUnit);
           } else if (TransportTracker.isTransportLoadRestrictedAfterCombat(transport)) {
-            result.addDisallowedUnit(TRANSPORT_CANNOT_LOAD_AFTER_COMBAT, baseUnit);
+            result.addDisallowedUnit(I18n.text("rules.MoveValidator.noLoadAfterCombat"), baseUnit);
           } else if (TransportTracker.isTransportUnloadRestrictedToAnotherTerritory(
               transport, route.getEnd())) {
             Territory alreadyUnloadedTo =
@@ -1409,7 +1392,8 @@ public class MoveValidator {
             }
             if (alreadyUnloadedTo != null) {
               result.addDisallowedUnit(
-                  TRANSPORT_HAS_ALREADY_UNLOADED_UNITS_TO + alreadyUnloadedTo.getName(), baseUnit);
+                  I18n.text("rules.MoveValidator.alreadyUnloadedTo", alreadyUnloadedTo.getName()),
+                  baseUnit);
             }
           }
         }
@@ -1426,7 +1410,7 @@ public class MoveValidator {
             }
             final UnitAttachment ua = unit.getUnitAttachment();
             if (ua.getTransportCost() != -1) {
-              result.addDisallowedUnit("Not enough transports", unit);
+              result.addDisallowedUnit(I18n.text("rules.MoveValidator.notEnoughTransports"), unit);
             }
           }
         } else {
@@ -1435,7 +1419,7 @@ public class MoveValidator {
           for (final Unit unit : land) {
             final UnitAttachment ua = unit.getUnitAttachment();
             if (ua.getTransportCost() != -1) {
-              result.addUnresolvedUnit("Not enough transports", unit);
+              result.addUnresolvedUnit(I18n.text("rules.MoveValidator.notEnoughTransports"), unit);
             }
           }
         }
@@ -1503,7 +1487,7 @@ public class MoveValidator {
       return result;
     }
     if (isNonCombat && !Properties.getParatroopersCanMoveDuringNonCombat(data.getProperties())) {
-      return result.setErrorReturnResult("Paratroops may not move during NonCombat");
+      return result.setErrorReturnResult(I18n.text("rules.MoveValidator.noParatroopsInNonCombat"));
     }
     if (!getEditMode(data.getProperties())) {
       // if we can move without using paratroop tech, do so this allows moving a bomber/infantry
@@ -1515,7 +1499,8 @@ public class MoveValidator {
       }
       for (final Unit airTransport : airTransportDependents.keySet()) {
         if (airTransport.hasMoved()) {
-          result.addDisallowedUnit("Cannot move then transport paratroops", airTransport);
+          result.addDisallowedUnit(
+              I18n.text("rules.MoveValidator.airTransportMoved"), airTransport);
         }
       }
       final boolean friendlyEnd = Matches.isTerritoryFriendly(player).test(route.getEnd());
@@ -1525,20 +1510,21 @@ public class MoveValidator {
       final boolean mustAdvanceToBattle = friendlyEnd && !canMoveNonCombat;
       for (final Unit paratroop : paratroopersToAirTransports.keySet()) {
         if (paratroop.hasMoved()) {
-          result.addDisallowedUnit("Cannot paratroop units that have already moved", paratroop);
+          result.addDisallowedUnit(I18n.text("rules.MoveValidator.paratroopsMoved"), paratroop);
         }
         if (mustAdvanceToBattle) {
-          result.addDisallowedUnit("Paratroops must advance to battle", paratroop);
+          result.addDisallowedUnit(
+              I18n.text("rules.MoveValidator.paratroopsMustAttack"), paratroop);
         }
         if (isWrongPhase) {
           result.addDisallowedUnit(
-              "Paratroops may only airlift during Non-Combat Movement Phase", paratroop);
+              I18n.text("rules.MoveValidator.paratroopsOnlyInNonCombat"), paratroop);
         }
       }
       if (!Properties.getParatroopersCanAttackDeepIntoEnemyTerritory(data.getProperties())
           && route.getMiddleSteps().stream()
               .anyMatch(Matches.territoryIsLand().and(Matches.isTerritoryEnemy(player)))) {
-        return result.setErrorReturnResult("Must stop paratroops in first enemy territory");
+        return result.setErrorReturnResult(I18n.text("rules.MoveValidator.paratroopsMustStop"));
       }
     }
     return result;
@@ -1555,7 +1541,7 @@ public class MoveValidator {
         if (capacity < cost) {
           // Note: The UI doesn't allow such a move to be submitted, so we have no need for a more
           // fancy error message here listing specific units.
-          result.setError("Not all units could be air transported");
+          result.setError(I18n.text("rules.MoveValidator.notAllAirTransported"));
           return Map.of();
         }
         unitsToTransport.put(beingTransported, transport);
@@ -1565,7 +1551,7 @@ public class MoveValidator {
     return unitsToTransport;
   }
 
-  private Optional<String> canPassThroughCanal(
+  private Optional<Supplier<String>> canPassThroughCanal(
       final CanalAttachment canalAttachment, final Unit unit, final GamePlayer player) {
     if (unit != null && Matches.unitIsOfTypes(canalAttachment.getExcludedUnits()).test(unit)) {
       return Optional.empty();
@@ -1573,7 +1559,7 @@ public class MoveValidator {
     return checkCanalStepAndOwnership(canalAttachment, player);
   }
 
-  private Optional<String> canAnyPassThroughCanal(
+  private Optional<Supplier<String>> canAnyPassThroughCanal(
       final CanalAttachment canalAttachment,
       final Collection<Unit> units,
       final GamePlayer player) {
@@ -1583,25 +1569,32 @@ public class MoveValidator {
     return checkCanalStepAndOwnership(canalAttachment, player);
   }
 
-  private Optional<String> checkCanalStepAndOwnership(
+  /** Returns why the canal is closed. The text is lazy because route finding does not need it. */
+  private Optional<Supplier<String>> checkCanalStepAndOwnership(
       final CanalAttachment canalAttachment, final GamePlayer player) {
     if (canalAttachment.getCanNotMoveThroughDuringCombatMove()
         && GameStepPropertiesHelper.isCombatMove(data, true)) {
       return Optional.of(
-          "Can only move through " + canalAttachment.getCanalName() + " during non-combat move");
+          () ->
+              I18n.text(
+                  "rules.MoveValidator.canalOnlyInNonCombat", canalAttachment.getCanalName()));
     }
     for (final Territory borderTerritory : canalAttachment.getLandTerritories()) {
       if (assumedControlledCanalTerritories.contains(borderTerritory)) {
         continue;
       }
       if (!data.getRelationshipTracker().canMoveThroughCanals(player, borderTerritory.getOwner())) {
-        return Optional.of("Must control " + canalAttachment.getCanalName() + " to move through");
+        return Optional.of(
+            () ->
+                I18n.text(
+                    "rules.MoveValidator.canalNotControlled", canalAttachment.getCanalName()));
       }
       if (AbstractMoveDelegate.getBattleTracker(data).wasConquered(borderTerritory)) {
         return Optional.of(
-            "Must control "
-                + canalAttachment.getCanalName()
-                + " for an entire turn to move through");
+            () ->
+                I18n.text(
+                    "rules.MoveValidator.canalNotControlledEntireTurn",
+                    canalAttachment.getCanalName()));
       }
     }
     return Optional.empty();
@@ -1937,7 +1930,7 @@ public class MoveValidator {
       // make sure all units are at least friendly
       for (final Unit unit :
           CollectionUtils.getMatches(units, Matches.unitIsOwnedBy(player).negate())) {
-        result.addDisallowedUnit("Can only move owned units", unit);
+        result.addDisallowedUnit(I18n.text("rules.MoveValidator.onlyOwnedUnits"), unit);
       }
     }
     validateAirborneMovements(units, route, player, result).hasError();
@@ -1952,7 +1945,7 @@ public class MoveValidator {
     final GameData data = player.getData();
     if (!TechAbilityAttachment.getAllowAirborneForces(
         TechTracker.getCurrentTechAdvances(player, data.getTechnologyFrontier()))) {
-      return result.setErrorReturnResult("Do Not Have Airborne Tech");
+      return result.setErrorReturnResult(I18n.text("rules.MoveValidator.airborne.noTech"));
     }
     final int airborneDistance =
         TechAbilityAttachment.getAirborneDistance(
@@ -1964,10 +1957,11 @@ public class MoveValidator {
         TechAbilityAttachment.getAirborneTypes(
             TechTracker.getCurrentTechAdvances(player, data.getTechnologyFrontier()));
     if (airborneDistance <= 0 || airborneBases.isEmpty() || airborneTypes.isEmpty()) {
-      return result.setErrorReturnResult("Require Airborne Forces And Launch Capacity Tech");
+      return result.setErrorReturnResult(
+          I18n.text("rules.MoveValidator.airborne.noForcesOrCapacity"));
     }
     if (route.numberOfSteps() > airborneDistance) {
-      return result.setErrorReturnResult("Destination Is Out Of Range");
+      return result.setErrorReturnResult(I18n.text("rules.MoveValidator.airborne.outOfRange"));
     }
     final Collection<GamePlayer> alliesForBases =
         data.getRelationshipTracker().getAllies(player, true);
@@ -1976,33 +1970,34 @@ public class MoveValidator {
     final Territory end = route.getEnd();
     final Collection<Unit> basesAtStart = start.getMatches(airborneBaseMatch);
     if (basesAtStart.isEmpty()) {
-      return result.setErrorReturnResult("Require Airborne Base At Originating Territory");
+      return result.setErrorReturnResult(I18n.text("rules.MoveValidator.airborne.noBase"));
     }
 
     final int airborneCapacity =
         TechAbilityAttachment.getAirborneCapacity(
             basesAtStart, TechTracker.getCurrentTechAdvances(player, data.getTechnologyFrontier()));
     if (airborneCapacity <= 0) {
-      return result.setErrorReturnResult("Airborne Bases Must Have Launch Capacity");
+      return result.setErrorReturnResult(
+          I18n.text("rules.MoveValidator.airborne.noLaunchCapacity"));
     } else if (airborneCapacity < units.size()) {
       final Collection<Unit> overMax = new ArrayList<>(units);
       overMax.removeAll(CollectionUtils.getNMatches(units, airborneCapacity, it -> true));
       for (final Unit u : overMax) {
-        result.addDisallowedUnit("Airborne Base Capacity Has Been Reached", u);
+        result.addDisallowedUnit(I18n.text("rules.MoveValidator.airborne.capacityReached"), u);
       }
     }
     final Collection<Unit> airborne = new ArrayList<>();
     for (final Unit u : units) {
       if (!Matches.unitIsOwnedBy(player).test(u)) {
-        result.addDisallowedUnit("Must Own All Airborne Forces", u);
+        result.addDisallowedUnit(I18n.text("rules.MoveValidator.airborne.notOwned"), u);
       } else if (!Matches.unitIsOfTypes(airborneTypes).test(u)) {
-        result.addDisallowedUnit("Can Only Launch Airborne Forces", u);
+        result.addDisallowedUnit(I18n.text("rules.MoveValidator.airborne.wrongUnitType"), u);
       } else if (Matches.unitIsDisabled().test(u)) {
-        result.addDisallowedUnit("Must Not Be Disabled", u);
+        result.addDisallowedUnit(I18n.text("rules.MoveValidator.airborne.disabled"), u);
       } else if (!Matches.unitHasNotMoved().test(u)) {
-        result.addDisallowedUnit("Must Not Have Previously Moved Airborne Forces", u);
+        result.addDisallowedUnit(I18n.text("rules.MoveValidator.airborne.alreadyMoved"), u);
       } else if (Matches.unitIsAirborne().test(u)) {
-        result.addDisallowedUnit("Cannot Move Units Already Airborne", u);
+        result.addDisallowedUnit(I18n.text("rules.MoveValidator.airborne.alreadyAirborne"), u);
       } else {
         airborne.add(u);
       }
@@ -2018,47 +2013,48 @@ public class MoveValidator {
     final List<Territory> steps = route.getSteps();
     if (steps.isEmpty()
         || !steps.stream().allMatch(Matches.territoryIsPassableAndNotRestricted(player))) {
-      return result.setErrorReturnResult("May Not Fly Over Impassable or Restricted Territories");
+      return result.setErrorReturnResult(I18n.text("rules.MoveValidator.airborne.impassable"));
     }
     if (steps.isEmpty()
         || !steps.stream().allMatch(Matches.territoryAllowsCanMoveAirUnitsOverOwnedLand(player))) {
-      return result.setErrorReturnResult("May Only Fly Over Territories Where Air May Move");
+      return result.setErrorReturnResult(I18n.text("rules.MoveValidator.airborne.noAirMovement"));
     }
     final boolean someLand = airborne.stream().anyMatch(Matches.unitIsLand());
     final boolean someSea = airborne.stream().anyMatch(Matches.unitIsSea());
     final boolean land = Matches.territoryIsLand().test(end);
     final boolean sea = Matches.territoryIsWater().test(end);
     if (someLand && someSea) {
-      return result.setErrorReturnResult("Cannot Mix Land and Sea Units");
+      return result.setErrorReturnResult(I18n.text("rules.MoveValidator.airborne.landAndSeaMixed"));
     } else if (someLand) {
       if (!land) {
-        return result.setErrorReturnResult("Cannot Move Land Units To Sea");
+        return result.setErrorReturnResult(I18n.text("rules.MoveValidator.airborne.landToSea"));
       }
     } else if (someSea && !sea) {
-      return result.setErrorReturnResult("Cannot Move Sea Units To Land");
+      return result.setErrorReturnResult(I18n.text("rules.MoveValidator.airborne.seaToLand"));
     }
     if (onlyWhereUnderAttackAlready) {
       if (!battleTracker.getConquered().contains(end)) {
         final IBattle battle = battleTracker.getPendingBattle(end, IBattle.BattleType.NORMAL);
         if (battle == null) {
           return result.setErrorReturnResult(
-              "Airborne May Only Attack Territories Already Under Assault");
+              I18n.text("rules.MoveValidator.airborne.onlyExistingBattles"));
         } else if (land
             && someLand
             && battle.getAttackingUnits().stream().noneMatch(Matches.unitIsLand())) {
           return result.setErrorReturnResult(
-              "Battle Must Have Some Land Units Participating Already");
+              I18n.text("rules.MoveValidator.airborne.noLandUnitsInBattle"));
         } else if (sea
             && someSea
             && battle.getAttackingUnits().stream().noneMatch(Matches.unitIsSea())) {
           return result.setErrorReturnResult(
-              "Battle Must Have Some Sea Units Participating Already");
+              I18n.text("rules.MoveValidator.airborne.noSeaUnitsInBattle"));
         }
       }
     } else if (onlyEnemyTerritories
         && !(Matches.isTerritoryEnemyAndNotUnownedWater(player).test(end)
             || Matches.territoryHasEnemyUnits(player).test(end))) {
-      return result.setErrorReturnResult("Destination Must Be Enemy Or Contain Enemy Units");
+      return result.setErrorReturnResult(
+          I18n.text("rules.MoveValidator.airborne.onlyEnemyTerritories"));
     }
     return result;
   }

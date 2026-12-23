@@ -6,7 +6,9 @@ import games.strategy.engine.data.MoveDescription;
 import games.strategy.engine.data.Route;
 import games.strategy.engine.data.Territory;
 import games.strategy.engine.data.Unit;
+import games.strategy.engine.framework.I18n;
 import games.strategy.triplea.delegate.battle.BattleTracker;
+import games.strategy.triplea.delegate.data.MoveValidationResult;
 import games.strategy.triplea.delegate.remote.IMoveDelegate;
 import java.io.Serializable;
 import java.util.ArrayList;
@@ -77,10 +79,10 @@ public abstract class AbstractMoveDelegate extends BaseTripleADelegate implement
   @Override
   public @Nullable String undoMove(final int moveIndex) {
     if (movesToUndo.isEmpty()) {
-      return "No moves to undo";
+      return I18n.text("rules.AbstractMoveDelegate.noMovesToUndo");
     }
     if (moveIndex >= movesToUndo.size()) {
-      return "Undo move index out of range";
+      return I18n.text("rules.AbstractMoveDelegate.undoIndexOutOfRange");
     }
     final UndoableMove moveToUndo = movesToUndo.get(moveIndex);
     if (!moveToUndo.getCanUndo()) {
@@ -90,6 +92,17 @@ public abstract class AbstractMoveDelegate extends BaseTripleADelegate implement
     movesToUndo.remove(moveIndex);
     updateUndoableMoveIndexes();
     return null;
+  }
+
+  /** Returns the text to append to the error that is shown when there are more, or "". */
+  protected static String getErrorsNotShownText(final MoveValidationResult result) {
+    final int numProblems = result.getTotalWarningCount() - (result.hasError() ? 0 : 1);
+    if (numProblems <= 0) {
+      return "";
+    }
+    return numProblems == 1
+        ? I18n.text("rules.AbstractMoveDelegate.errorsNotShown.one", numProblems)
+        : I18n.text("rules.AbstractMoveDelegate.errorsNotShown.many", numProblems);
   }
 
   private void updateUndoableMoveIndexes() {

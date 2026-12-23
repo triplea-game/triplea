@@ -5,6 +5,7 @@ import static java.util.function.Predicate.not;
 import games.strategy.engine.data.GamePlayer;
 import games.strategy.engine.data.Territory;
 import games.strategy.engine.data.Unit;
+import games.strategy.engine.framework.I18n;
 import games.strategy.triplea.attachments.PlayerAttachment;
 import games.strategy.triplea.attachments.TerritoryAttachment;
 import java.util.ArrayList;
@@ -42,11 +43,11 @@ public class BidPlaceDelegate extends AbstractPlaceDelegate {
     // we can place if no enemy units and its water
     if (to.isWater()) {
       if (units.stream().anyMatch(Matches.unitIsLand())) {
-        return Optional.of("Can't place land units at sea");
+        return Optional.of(I18n.text("rules.BidPlaceDelegate.noLandUnitsAtSea"));
       } else if (to.anyUnitsMatch(Matches.enemyUnit(player))) {
-        return Optional.of("Can't place in sea zone containing enemy units");
+        return Optional.of(I18n.text("rules.BidPlaceDelegate.enemyUnitsInSeaZone"));
       } else if (!to.anyUnitsMatch(Matches.unitIsOwnedBy(player))) {
-        return Optional.of("Can't place in sea zone that does not contain a unit owned by you");
+        return Optional.of(I18n.text("rules.BidPlaceDelegate.noOwnUnitInSeaZone"));
       } else {
         return Optional.empty();
       }
@@ -54,7 +55,7 @@ public class BidPlaceDelegate extends AbstractPlaceDelegate {
 
     // we can place on territories we own
     if (units.stream().anyMatch(Matches.unitIsSea())) {
-      return Optional.of("Can't place sea units on land");
+      return Optional.of(I18n.text("rules.AbstractPlaceDelegate.noSeaUnitsOnLand"));
     } else if (!to.isOwnedBy(player)) {
       final PlayerAttachment pa = PlayerAttachment.get(to.getOwner());
       if (pa != null && pa.getGiveUnitControl().contains(player)) {

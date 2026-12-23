@@ -11,6 +11,7 @@ import games.strategy.engine.data.ResourceCollection;
 import games.strategy.engine.data.Territory;
 import games.strategy.engine.data.changefactory.ChangeFactory;
 import games.strategy.engine.delegate.IDelegateBridge;
+import games.strategy.engine.framework.I18n;
 import games.strategy.triplea.Properties;
 import games.strategy.triplea.attachments.FireTriggerParams;
 import games.strategy.triplea.attachments.ICondition;
@@ -252,11 +253,11 @@ public class PoliticsDelegate extends BaseTripleADelegate implements IPoliticsDe
    * shouldn't get an option to push the button on non-valid actions.
    */
   private void notifyNoValidAction() {
-    sendNotification("This action isn't available anymore (this shouldn't happen!?!)");
+    sendNotification(I18n.text("rules.PoliticsDelegate.actionNotAvailable"));
   }
 
   private void notifyPoliticsTurnedOff() {
-    sendNotification("Politics is turned off in the game options");
+    sendNotification(I18n.text("rules.PoliticsDelegate.politicsTurnedOff"));
   }
 
   /**
@@ -266,7 +267,7 @@ public class PoliticsDelegate extends BaseTripleADelegate implements IPoliticsDe
    */
   private void notifyMoney(final PoliticalActionAttachment paa) {
     final String cost = ResourceCollection.toString(paa.getCostResources(), getData());
-    sendNotification("You don't have enough money, you need " + cost + " to perform this action");
+    sendNotification(I18n.text("rules.PoliticsDelegate.notEnoughMoney", cost));
   }
 
   /** Charges for the attempt, takes one of the uses this round and records the roll. */

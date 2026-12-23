@@ -5,6 +5,7 @@ import games.strategy.engine.data.GameState;
 import games.strategy.engine.data.Territory;
 import games.strategy.engine.data.Unit;
 import games.strategy.engine.delegate.IDelegateBridge;
+import games.strategy.engine.framework.I18n;
 import games.strategy.triplea.delegate.data.PlacementDescription;
 import games.strategy.triplea.formatter.MyFormatter;
 import java.io.IOException;
@@ -70,9 +71,9 @@ public class UndoablePlacement extends AbstractUndoableMove {
     if (dependents.isEmpty()) {
       throw new IllegalStateException("no reason");
     }
-    return "Placement "
-        + (CollectionUtils.getAny(dependents).getIndex() + 1)
-        + " must be undone first";
+    return I18n.text(
+        "rules.UndoablePlacement.undoOtherFirst",
+        CollectionUtils.getAny(dependents).getIndex() + 1);
   }
 
   @Override

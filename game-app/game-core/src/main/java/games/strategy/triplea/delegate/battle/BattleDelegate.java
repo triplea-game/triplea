@@ -19,6 +19,7 @@ import games.strategy.engine.data.UnitType;
 import games.strategy.engine.data.changefactory.ChangeFactory;
 import games.strategy.engine.delegate.AutoSave;
 import games.strategy.engine.delegate.IDelegateBridge;
+import games.strategy.engine.framework.I18n;
 import games.strategy.engine.history.change.HistoryChange;
 import games.strategy.engine.history.change.HistoryChangeFactory;
 import games.strategy.engine.message.IRemote;
@@ -65,7 +66,6 @@ import org.triplea.util.Tuple;
 /** Delegate to track and fight all battles. */
 @AutoSave(beforeStepStart = true, afterStepEnd = true)
 public class BattleDelegate extends BaseTripleADelegate implements IBattleDelegate {
-  private static final String MUST_COMPLETE_BATTLE_PREFIX = "Must complete ";
 
   @Getter private BattleTracker battleTracker = new BattleTracker();
   private boolean needToInitialize = true;
@@ -264,34 +264,44 @@ public class BattleDelegate extends BaseTripleADelegate implements IBattleDelega
       final Territory territory, final boolean bombing, final BattleType type) {
     final IBattle battle = battleTracker.getPendingBattle(territory, type);
     if (currentBattle != null && currentBattle != battle) {
-      return "Must finish "
-          + getFightingWord(currentBattle)
-          + " in "
-          + currentBattle.getTerritory()
-          + " first";
+      return I18n.text(
+          "rules.BattleDelegate.mustFinishBattle",
+          getFightingWord(currentBattle),
+          currentBattle.getTerritory());
     }
     // does the battle exist
     if (battle == null) {
-      return "No pending battle in" + territory.getName();
+      return I18n.text("rules.BattleDelegate.noPendingBattle", territory.getName());
     }
     // are there battles that must occur first
     final Collection<IBattle> allMustPrecede = battleTracker.getDependentOn(battle);
     if (!allMustPrecede.isEmpty()) {
       final IBattle firstPrecede = CollectionUtils.getAny(allMustPrecede);
       final String name = firstPrecede.getTerritory().getName();
-      return MUST_COMPLETE_BATTLE_PREFIX + getFightingWord(firstPrecede) + " in " + name + " first";
+      return I18n.text(
+          "rules.BattleDelegate.mustCompleteBattle", getFightingWord(firstPrecede), name);
     }
     currentBattle = battle;
     battle.fight(bridge);
     return null;
   }
 
-  public static boolean isBattleDependencyErrorMessage(String message) {
-    return message.startsWith(MUST_COMPLETE_BATTLE_PREFIX);
+  /**
+   * Whether the message from {@link #fightBattle} says that another battle has to be fought first.
+   * Only AIs use this. They run on the host, so the message is in the language of this machine.
+   */
+  public static boolean isBattleDependencyErrorMessage(final String message) {
+    final String text = I18n.text("rules.BattleDelegate.mustCompleteBattle");
+    return message.startsWith(text.substring(0, text.indexOf('%')));
   }
 
   private static String getFightingWord(final IBattle battle) {
-    return battle.getBattleType().toDisplayText();
+    return switch (battle.getBattleType()) {
+      case NORMAL -> I18n.text("rules.BattleDelegate.battleType.normal");
+      case AIR_BATTLE -> I18n.text("rules.BattleDelegate.battleType.airBattle");
+      case AIR_RAID -> I18n.text("rules.BattleDelegate.battleType.airRaid");
+      case BOMBING_RAID -> I18n.text("rules.BattleDelegate.battleType.bombingRaid");
+    };
   }
 
   @Override
