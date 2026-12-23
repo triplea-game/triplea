@@ -2890,14 +2890,12 @@ public class ProCombatMoveAi {
     }
     ProLogger.info("Check retaken capital defenses after attack moves");
 
-    final List<Unit> retakers = new ArrayList<>(retake.getUnits());
-    retake.getAmphibAttackMap().values().forEach(retakers::addAll);
     final List<Unit> survivors =
         CollectionUtils.getMatches(
             calc.estimateAttackBattleResults(
                     proData,
                     myCapital,
-                    retakers,
+                    retake.getUnits(),
                     retake.getMaxEnemyDefenders(player),
                     retake.getBombardTerritoryMap().keySet())
                 .getAverageAttackersRemaining(),
