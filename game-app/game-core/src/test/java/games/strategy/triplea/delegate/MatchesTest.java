@@ -376,4 +376,17 @@ final class MatchesTest {
           .isTrue();
     }
   }
+
+  @Test
+  void unitHasRepairRuleInMatchesOnlyUnitTypesTheFrontierRepairs() {
+    final GameState gameData = TestMapGameData.BIG_WORLD_1942_V3.getGameData();
+    final GamePlayer germans = GameDataTestUtil.germans(gameData);
+    final Unit factory = GameDataTestUtil.factory(gameData).create(germans);
+    final Unit aaGun = GameDataTestUtil.aaGun(gameData).create(germans);
+
+    final Predicate<Unit> hasRepairRule = Matches.unitHasRepairRuleIn(germans.getRepairFrontier());
+
+    assertThat(hasRepairRule.test(factory)).isTrue();
+    assertThat(hasRepairRule.test(aaGun)).isFalse();
+  }
 }

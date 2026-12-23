@@ -9,6 +9,7 @@ import games.strategy.engine.data.RelationshipTracker;
 import games.strategy.engine.data.RelationshipTracker.Relationship;
 import games.strategy.engine.data.RelationshipType;
 import games.strategy.engine.data.RelationshipTypeList;
+import games.strategy.engine.data.RepairFrontier;
 import games.strategy.engine.data.Route;
 import games.strategy.engine.data.Territory;
 import games.strategy.engine.data.Unit;
@@ -391,6 +392,12 @@ public final class Matches {
 
   public static Predicate<Unit> unitHasNotTakenAnyBombingUnitDamage() {
     return unitHasTakenSomeBombingUnitDamage().negate();
+  }
+
+  public static Predicate<Unit> unitHasRepairRuleIn(final RepairFrontier repairFrontier) {
+    return unit ->
+        repairFrontier.getRules().stream()
+            .anyMatch(repairRule -> repairRule.getAnyResultKey().equals(unit.getType()));
   }
 
   public static Predicate<Unit> unitIsDisabled() {
