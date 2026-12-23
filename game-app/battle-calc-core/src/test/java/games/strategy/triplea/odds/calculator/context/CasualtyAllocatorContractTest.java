@@ -49,7 +49,7 @@ class CasualtyAllocatorContractTest {
    * constraint to actually override the preference rather than coincidentally agree with it.
    */
   private static final CasualtyOrder PREFERS_LAND =
-      (eligible, stats, side) ->
+      (eligible, force, stats, side) ->
           eligible.stream()
               .filter(p -> p.domain() == Domain.LAND)
               .findFirst()

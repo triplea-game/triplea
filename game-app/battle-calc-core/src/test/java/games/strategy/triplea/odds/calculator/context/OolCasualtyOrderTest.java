@@ -1,9 +1,13 @@
 package games.strategy.triplea.odds.calculator.context;
 
+import static games.strategy.triplea.odds.calculator.context.CombatProfileFixtures.air;
 import static games.strategy.triplea.odds.calculator.context.CombatProfileFixtures.land;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import games.strategy.triplea.odds.calculator.context.model.CombatProfile;
+import games.strategy.triplea.odds.calculator.context.model.Force;
+import games.strategy.triplea.odds.calculator.context.model.Key;
+import games.strategy.triplea.odds.calculator.context.model.Lifecycle;
 import games.strategy.triplea.odds.calculator.context.model.ProfileStats;
 import games.strategy.triplea.odds.calculator.context.model.Side;
 import games.strategy.triplea.odds.calculator.context.reference.OolCasualtyOrder;
@@ -38,7 +42,9 @@ class OolCasualtyOrderTest {
     // Cost says tank should die first if this were a pure cost ranking; the OOL says otherwise.
     final ProfileStats costFavoringTank = new ProfileStats(Map.of(infantry, 5, tank, 1));
 
-    final CombatProfile chosen = order.next(Set.of(tank, infantry), costFavoringTank, Side.OFFENSE);
+    final CombatProfile chosen =
+        order.next(
+            Set.of(tank, infantry), force(tank, 1, infantry, 1), costFavoringTank, Side.OFFENSE);
 
     assertThat(chosen).isEqualTo(infantry);
   }
@@ -58,7 +64,8 @@ class OolCasualtyOrderTest {
         new ProfileStats(Map.of(infantry, 4, armour, 5), Map.of(infantry, 5, armour, 3));
 
     final CombatProfile chosen =
-        order.next(Set.of(infantry, armour), supportAdjusted, Side.OFFENSE);
+        order.next(
+            Set.of(infantry, armour), force(infantry, 1, armour, 1), supportAdjusted, Side.OFFENSE);
 
     assertThat(chosen).isEqualTo(armour);
   }
@@ -77,8 +84,50 @@ class OolCasualtyOrderTest {
     final OolCasualtyOrder order = new OolCasualtyOrder(List.of(unrelatedListedType.type()));
     final ProfileStats stats = new ProfileStats(Map.of(infantry, 5, artillery, 2));
 
-    final CombatProfile chosen = order.next(Set.of(infantry, artillery), stats, Side.OFFENSE);
+    final CombatProfile chosen =
+        order.next(
+            Set.of(infantry, artillery), force(infantry, 1, artillery, 1), stats, Side.OFFENSE);
 
     assertThat(chosen).isIn(infantry, artillery);
+  }
+
+  /** "2 infantry, then the fighter, then the last infantry", with a fourth infantry not listed. */
+  @Test
+  void nextFollowsTheListedQuantities() {
+    final CombatProfile infantry = land("infantry", 1, 2, 1);
+    final CombatProfile fighter = air("fighter", 3, 4, 1);
+    final OolCasualtyOrder order =
+        new OolCasualtyOrder(
+            List.of(infantry.type(), infantry.type(), fighter.type(), infantry.type()),
+            Map.of(infantry.type(), 1));
+
+    assertThat(nextOf(order, infantry, 4, fighter, 1)).isEqualTo(infantry);
+    assertThat(nextOf(order, infantry, 3, fighter, 1)).isEqualTo(infantry);
+    assertThat(nextOf(order, infantry, 2, fighter, 1)).isEqualTo(fighter);
+    assertThat(nextOf(order, infantry, 1, fighter, 1)).isEqualTo(fighter);
+  }
+
+  private static CombatProfile nextOf(
+      final OolCasualtyOrder order,
+      final CombatProfile first,
+      final int firstCount,
+      final CombatProfile second,
+      final int secondCount) {
+    return order.next(
+        Set.of(first, second),
+        force(first, firstCount, second, secondCount),
+        new ProfileStats(Map.of()),
+        Side.OFFENSE);
+  }
+
+  private static Force force(
+      final CombatProfile first,
+      final int firstCount,
+      final CombatProfile second,
+      final int secondCount) {
+    return new Force(
+        Map.of(
+            new Key(first, Lifecycle.ACTIVE), firstCount,
+            new Key(second, Lifecycle.ACTIVE), secondCount));
   }
 }

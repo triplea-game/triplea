@@ -149,8 +149,8 @@ class BoundedContextBattleCalculator implements IBattleCalculator {
   }
 
   /**
-   * Collapses a parsed order-of-losses (a casualty-first unit list) into the distinct type sequence
-   * {@link BattleOptions} carries; a blank order yields an empty list and the reference default.
+   * The type of each unit in a parsed order-of-losses (a casualty-first unit list), as {@link
+   * BattleOptions} carries it; a blank order yields an empty list and the reference default.
    */
   private static List<UnitTypeId> orderOfLossTypes(
       final String ool, final Collection<Unit> units, final GameData data) {
@@ -160,7 +160,6 @@ class BoundedContextBattleCalculator implements IBattleCalculator {
     }
     return ordered.stream()
         .map(unit -> new UnitTypeId(unit.getType().getName()))
-        .distinct()
         .collect(Collectors.toList());
   }
 }

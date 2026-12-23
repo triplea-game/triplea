@@ -54,7 +54,8 @@ public class ReferenceCasualtyAllocator implements CasualtyAllocator {
       if (allowed.isEmpty()) {
         continue;
       }
-      final CombatProfile target = order.next(damageFirst(allowed), stats, side);
+      final CombatProfile target =
+          order.next(damageFirst(allowed), new Force(working), stats, side);
       applyHit(working, target, deps);
     }
     return new Force(working);
