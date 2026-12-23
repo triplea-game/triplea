@@ -78,7 +78,8 @@ public class CasualtySelector {
             ? extraHits
             : dice.getHits();
 
-    if (EditDelegate.getEditMode(data.getProperties()) && !player.isAi()) {
+    // The null player (neutrals) is played by the WeakAi created above, but isAi() is false for it.
+    if (EditDelegate.getEditMode(data.getProperties()) && !player.isAi() && !player.isNull()) {
       return tripleaPlayer.selectCasualties(
           targetsToPickFrom,
           dependents,
