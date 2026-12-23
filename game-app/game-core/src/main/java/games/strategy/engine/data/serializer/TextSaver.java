@@ -7,10 +7,9 @@ import com.google.gson.JsonObject;
  * replace Java serialization. Each implementation owns exactly one type and defines an explicit
  * contract for its persisted state, independent of the type's Java field layout.
  *
- * <p>Implementations are discovered additively by {@link SaverRegistry}: adding a new saver is a
- * matter of adding a class to the {@code serializer} package tree with a public no-argument
- * constructor. No central dispatch file is edited, which is what lets the format be built out by
- * many independent units without merge conflicts.
+ * <p>{@link SaverRegistry} finds implementations by scanning the class path: a new saver is a class
+ * whose name ends in {@code Saver}, next to the type it saves, with a public no-argument
+ * constructor.
  *
  * <p>References to other game entities must be written and read through {@link GameRefResolver} (by
  * name for static entities, by UUID for {@code Unit}), never by embedding the referenced entity's

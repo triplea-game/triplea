@@ -15,8 +15,7 @@ import lombok.extern.slf4j.Slf4j;
  * <p>Savers are discovered <b>additively</b>: on first use the registry scans the class path for
  * {@code *Saver} classes that implement {@link TextSaver} and have a public no-argument
  * constructor, registering each by its {@link TextSaver#type()}. A new unit therefore only adds its
- * own saver class — no central dispatch file or service index is edited, which keeps the fan-out
- * free of merge conflicts on shared infrastructure.
+ * own saver class — no central dispatch file or service index is edited.
  *
  * <p>The scan is broad ({@code games.strategy}) and savers live in the same package as the type
  * they serialize, because many serialized types (e.g. delegate state classes) are package-private
@@ -34,8 +33,7 @@ public final class SaverRegistry {
 
   private SaverRegistry() {}
 
-  /** Registers a saver explicitly (used by tests; production relies on the classpath scan). */
-  public static <T> void register(final TextSaver<T> saver) {
+  private static <T> void register(final TextSaver<T> saver) {
     byType.put(saver.type(), saver);
   }
 

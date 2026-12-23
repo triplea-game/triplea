@@ -13,11 +13,17 @@ import java.nio.charset.StandardCharsets;
  * <pre>
  *   TRIPLEA-JSONL v1                                     &lt;- sentinel (not JSON)
  *   {"section":"header","gameName":..,"engineVersion":..}
- *   {"section":"gameData","encoding":"java","bytes":..}  &lt;- whole GameData graph, legacy blob
- *   {"section":"delegate","name":..,"className":..,"encoding":"text","stateClass":..,"state":{..}}
- *   {"section":"delegate",..,"encoding":"java","bytes":..}   &lt;- not-yet-migrated delegate state
- *   {"section":"delegate",..,"encoding":"none"}              &lt;- delegate with null state
+ *   {"section":"gameData","encoding":"java","bytes":..}  &lt;- whole GameData graph, Java blob
+ *   {"section":"delegate","name":..,"displayName":..,"className":..,"state":STATE}
  *   {"section":"end"}
+ * </pre>
+ *
+ * <p>STATE, for a delegate and for any state nested inside it, is one of:
+ *
+ * <pre>
+ *   {"encoding":"text","stateClass":..,"state":{..}}  &lt;- written by a TextSaver
+ *   {"encoding":"java","bytes":..}                    &lt;- Java blob; game entities are references
+ *   {"encoding":"none"}                               &lt;- null
  * </pre>
  *
  * <p>Both text and legacy saves are GZIP-wrapped. A legacy save's first decompressed bytes are the

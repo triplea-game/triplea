@@ -20,7 +20,7 @@ import org.triplea.config.product.ProductVersionReader;
  *
  * <p>This is an incremental replacement for Java serialization. The monolithic {@code GameData}
  * object graph is emitted as one legacy-serialized {@code gameData} section (an entangled graph
- * that cannot yet be split), while each delegate's state is emitted natively as text when a {@link
+ * that cannot yet be split), while each delegate's state is emitted natively as text when a {@code
  * TextSaver} is registered for its state class, and otherwise falls back to a legacy blob. As
  * savers are added, delegate sections migrate from {@code java} to {@code text} with no format
  * change.

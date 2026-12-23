@@ -19,7 +19,7 @@ import java.util.Base64;
  * Reads the experimental text (JSONL) save format written by {@link TextGameDataWriter}. The
  * counterpart of the legacy {@code GameDataManager.loadGameUncompressed}: it rebuilds the {@code
  * GameData} graph from the {@code gameData} blob, then reconstructs each delegate — loading its
- * state natively when written as text (via the registered {@link TextSaver}) and from a legacy blob
+ * state natively when written as text (via the registered {@code TextSaver}) and from a legacy blob
  * otherwise.
  */
 final class TextGameDataReader {

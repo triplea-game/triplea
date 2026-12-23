@@ -11,8 +11,8 @@ import javax.annotation.Nullable;
  *
  * <p>For every kind except {@link RefKind#UNIT} and {@link RefKind#ATTACHMENT}, {@code id} is the
  * entity's {@link games.strategy.engine.data.Named#getName() name}. For {@code UNIT} it is the
- * unit's UUID string. For {@code ATTACHMENT} it is the attachment name and {@code
- * attachmentOwnerId} carries the owning entity's reference (encoded as a nested ref).
+ * unit's UUID string. For {@code ATTACHMENT} it is the attachment name and {@code owner} is the
+ * reference to the entity it is attached to.
  */
 public record SaveRef(RefKind kind, String id, @Nullable SaveRef owner) {
 
