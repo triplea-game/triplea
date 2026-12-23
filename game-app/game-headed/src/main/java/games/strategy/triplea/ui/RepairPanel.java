@@ -4,7 +4,7 @@ import games.strategy.engine.data.GameData;
 import games.strategy.engine.data.GamePlayer;
 import games.strategy.engine.data.RepairRule;
 import games.strategy.engine.data.Unit;
-import games.strategy.triplea.formatter.MyFormatter;
+import games.strategy.engine.framework.I18n;
 import games.strategy.triplea.ui.panels.map.MapPanel;
 import java.awt.event.ActionEvent;
 import java.awt.event.ActionListener;
@@ -22,8 +22,6 @@ import org.triplea.swing.SwingComponents;
 
 class RepairPanel extends ActionPanel {
   private static final long serialVersionUID = 3045997038627313714L;
-  private static final String CHANGE = "Change...";
-  private static final String BUY = "Repair...";
   private Map<Unit, IntegerMap<RepairRule>> repair;
   private boolean bid;
   private Collection<GamePlayer> allowedPlayersToRepair;
@@ -50,11 +48,13 @@ class RepairPanel extends ActionPanel {
           final int totalValues = getTotalValues(repair);
           if (totalValues == 0) {
             repairedSoFar.setText("");
-            buyButton.setText(BUY);
+            buyButton.setText(I18n.text("actions.RepairPanel.repair"));
           } else {
-            buyButton.setText(CHANGE);
+            buyButton.setText(I18n.text("actions.RepairPanel.change"));
             repairedSoFar.setText(
-                totalValues + MyFormatter.pluralize(" unit", totalValues) + " to be repaired:");
+                totalValues == 1
+                    ? I18n.text("actions.RepairPanel.toBeRepaired.one", totalValues)
+                    : I18n.text("actions.RepairPanel.toBeRepaired.many", totalValues));
           }
         }
       };
@@ -62,7 +62,7 @@ class RepairPanel extends ActionPanel {
   RepairPanel(final GameData data, final MapPanel map) {
     super(data, map);
     unitsPanel = new SimpleUnitPanel(map.getUiContext());
-    buyButton = new JButton(BUY);
+    buyButton = new JButton(I18n.text("actions.RepairPanel.repair"));
     buyButton.addActionListener(purchaseAction);
   }
 
@@ -73,10 +73,10 @@ class RepairPanel extends ActionPanel {
     SwingUtilities.invokeLater(
         () -> {
           removeAll();
-          actionLabel.setText(gamePlayer.getName() + " repair");
+          actionLabel.setText(I18n.text("actions.RepairPanel.title", gamePlayer.getName()));
           add(SwingComponents.leftBox(actionLabel));
 
-          buyButton.setText(BUY);
+          buyButton.setText(I18n.text("actions.RepairPanel.repair"));
           add(createButtonsPanel(buyButton, createDoneButton()));
 
           repairedSoFar.setText("");
@@ -97,8 +97,8 @@ class RepairPanel extends ActionPanel {
       final int selectedOption =
           JOptionPane.showConfirmDialog(
               JOptionPane.getFrameForComponent(RepairPanel.this),
-              "Are you sure you don't want to repair anything?",
-              "End Purchase",
+              I18n.text("actions.RepairPanel.confirmNoRepair"),
+              I18n.text("actions.RepairPanel.confirmTitle"),
               JOptionPane.YES_NO_OPTION);
       if (selectedOption != JOptionPane.YES_OPTION) {
         return;
@@ -123,7 +123,10 @@ class RepairPanel extends ActionPanel {
   }
 
   private void refreshActionLabelText() {
-    actionLabel.setText(getCurrentPlayer().getName() + " repair " + (bid ? " for bid" : ""));
+    actionLabel.setText(
+        bid
+            ? I18n.text("actions.RepairPanel.bidTitle", getCurrentPlayer().getName())
+            : I18n.text("actions.RepairPanel.title", getCurrentPlayer().getName()));
   }
 
   // Spin through the territories to get this.

@@ -2,6 +2,7 @@ package games.strategy.triplea.ui;
 
 import com.formdev.flatlaf.util.UIScale;
 import games.strategy.engine.data.Unit;
+import games.strategy.engine.framework.I18n;
 import games.strategy.triplea.image.MapImage;
 import games.strategy.ui.ScrollableTextFieldListener;
 import java.awt.Dimension;
@@ -87,7 +88,7 @@ public class IndividualUnitPanelGrouped extends JPanel {
         entry.getSecond().setMaxAndUpdate(maxForThis);
       }
     }
-    leftToSelect.setText("Left to select: " + newMax);
+    leftToSelect.setText(I18n.text("actions.IndividualUnitPanel.leftToSelect", newMax));
   }
 
   protected int getSelectedCount() {
@@ -104,7 +105,7 @@ public class IndividualUnitPanelGrouped extends JPanel {
     final Dimension buttonSize = new Dimension(80, 20);
     final JButton selectNoneButton = new JButton("None");
     selectNoneButton.setPreferredSize(buttonSize);
-    final JButton autoSelectButton = new JButton("Max");
+    final JButton autoSelectButton = new JButton(I18n.text("actions.IndividualUnitPanel.max"));
     autoSelectButton.setPreferredSize(buttonSize);
     add(
         title,
@@ -131,7 +132,8 @@ public class IndividualUnitPanelGrouped extends JPanel {
       final JPanel panelChooser = new JPanel();
       panelChooser.setLayout(new BoxLayout(panelChooser, BoxLayout.Y_AXIS));
       panelChooser.setBorder(BorderFactory.createLineBorder(getBackground()));
-      final JLabel chooserTitle = new JLabel("Choose Per Unit");
+      final JLabel chooserTitle =
+          new JLabel(I18n.text("actions.IndividualUnitPanelGrouped.choosePerUnit"));
       chooserTitle.setHorizontalAlignment(SwingConstants.LEFT);
       chooserTitle.setFont(new Font(MapImage.FONT_FAMILY_DEFAULT, Font.BOLD, UIScale.scale(12)));
       panelChooser.add(chooserTitle);

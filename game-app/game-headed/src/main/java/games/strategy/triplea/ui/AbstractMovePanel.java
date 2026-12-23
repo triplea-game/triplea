@@ -4,6 +4,7 @@ import com.google.common.annotations.VisibleForTesting;
 import games.strategy.engine.data.GamePlayer;
 import games.strategy.engine.data.MoveDescription;
 import games.strategy.engine.data.Unit;
+import games.strategy.engine.framework.I18n;
 import games.strategy.engine.player.PlayerBridge;
 import games.strategy.triplea.delegate.UndoableMove;
 import games.strategy.triplea.delegate.remote.IAbstractMoveDelegate;
@@ -53,10 +54,16 @@ public abstract class AbstractMovePanel extends ActionPanel {
   private PlayerBridge playerBridge;
 
   private final JButton cancelMoveButton =
-      new JButtonBuilder().title("Cancel").actionListener(this::cancelMove).build();
+      new JButtonBuilder()
+          .title(I18n.text("actions.AbstractMovePanel.cancel"))
+          .actionListener(this::cancelMove)
+          .build();
   private final JButton doneButton = createDoneButton();
   private final JButton undoAllButton =
-      new JButtonBuilder().title("Undo All").actionListener(this::undoAll).build();
+      new JButtonBuilder()
+          .title(I18n.text("actions.AbstractMovePanel.undoAll"))
+          .actionListener(this::undoAll)
+          .build();
 
   protected AbstractMovePanel(final TripleAFrame frame) {
     super(frame);
@@ -202,8 +209,7 @@ public abstract class AbstractMovePanel extends ActionPanel {
           final Set<UndoableMove> movesToUndo = getMovesToUndo(units, moveDelegate.getMovesMade());
           return movesToUndo.isEmpty()
               ? List.of(
-                  "Could not undo any moves, check that the unit has moved and that you "
-                      + "can undo the move normally")
+                  I18n.text("actions.AbstractMovePanel.undoFailed"))
               : undoInReverseOrder(
                   moveDelegate,
                   movesToUndo.stream().map(UndoableMove::getIndex).collect(Collectors.toList()));
@@ -240,7 +246,7 @@ public abstract class AbstractMovePanel extends ActionPanel {
       JOptionPane.showMessageDialog(
           getTopLevelAncestor(),
           String.join("\n", errors),
-          "Could not undo move",
+          I18n.text("actions.AbstractMovePanel.undoFailedTitle"),
           JOptionPane.ERROR_MESSAGE);
     }
   }
@@ -316,7 +322,7 @@ public abstract class AbstractMovePanel extends ActionPanel {
     SwingUtilities.invokeLater(
         () -> {
           removeAll();
-          add(movedUnitsPanel(gamePlayer, actionLabel));
+          add(movedUnitsPanel(actionLabel));
           refresh.run();
         });
   }
@@ -327,11 +333,11 @@ public abstract class AbstractMovePanel extends ActionPanel {
 
   protected abstract boolean setCancelButton();
 
-  private JPanel movedUnitsPanel(final GamePlayer gamePlayer, final String actionLabel) {
+  private JPanel movedUnitsPanel(final String actionLabel) {
     final JPanel movedUnitsPanel = new JPanel();
     movedUnitsPanel.setLayout(new BoxLayout(movedUnitsPanel, BoxLayout.Y_AXIS));
 
-    this.actionLabel.setText(gamePlayer.getName() + actionLabel);
+    this.actionLabel.setText(actionLabel);
     movedUnitsPanel.add(SwingComponents.leftBox(this.actionLabel));
 
     final JPanel buttonsPanel = new JPanel();

@@ -2,6 +2,7 @@ package games.strategy.triplea.ui;
 
 import static com.google.common.base.Preconditions.checkNotNull;
 
+import games.strategy.engine.framework.I18n;
 import java.awt.event.ActionEvent;
 import javax.swing.AbstractAction;
 
@@ -15,7 +16,7 @@ public final class FindTerritoryAction extends AbstractAction {
   private final TripleAFrame frame;
 
   public FindTerritoryAction(final TripleAFrame frame) {
-    super("Find Territory...");
+    super(I18n.text("actions.FindTerritoryAction.name"));
 
     this.frame = checkNotNull(frame);
   }

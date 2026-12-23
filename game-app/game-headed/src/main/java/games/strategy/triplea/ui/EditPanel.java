@@ -12,6 +12,7 @@ import games.strategy.engine.data.Route;
 import games.strategy.engine.data.Territory;
 import games.strategy.engine.data.Unit;
 import games.strategy.engine.data.UnitType;
+import games.strategy.engine.framework.I18n;
 import games.strategy.triplea.Constants;
 import games.strategy.triplea.Properties;
 import games.strategy.triplea.attachments.TerritoryAttachment;
@@ -25,7 +26,6 @@ import games.strategy.triplea.delegate.data.MustMoveWithDetails;
 import games.strategy.triplea.delegate.move.validation.MoveValidator;
 import games.strategy.triplea.delegate.power.calculator.CombatValueBuilder;
 import games.strategy.triplea.delegate.remote.IEditDelegate;
-import games.strategy.triplea.formatter.MyFormatter;
 import games.strategy.triplea.ui.chooser.DataChooserBuilder;
 import games.strategy.triplea.ui.panels.map.MapSelectionListener;
 import games.strategy.triplea.ui.panels.map.UnitSelectionListener;
@@ -78,12 +78,8 @@ import org.triplea.util.Triple;
 
 class EditPanel extends ActionPanel {
   private static final long serialVersionUID = 5043639777373556106L;
-  public static final String ACTION_LABEL_COULD_NOT_PERFORM_EDIT = "Could not perform edit";
-  public static final String ACTION_LABEL_CHANGE_UNIT_HIT_DAMAGE = "Change Unit Hit Damage";
-  public static final String ACTION_LABEL_CHANGE_UNIT_BOMBING_DAMAGE = "Change Unit Bombing Damage";
-  public static final String ACTION_LABEL_CHANGE_RESOURCES = "Change Resources";
   private final AbstractAction cancelEditAction =
-      new AbstractAction("Cancel") {
+      new AbstractAction(I18n.text("actions.EditPanel.cancel")) {
         private static final long serialVersionUID = 6394987295241603443L;
 
         @Override
@@ -196,7 +192,7 @@ class EditPanel extends ActionPanel {
             if (unitsToMove.isEmpty()) {
               return;
             }
-            final String text = "Remove from " + t.getName();
+            final String text = I18n.text("actions.EditPanel.removeFrom", t.getName());
             final UnitChooser chooser =
                 new UnitChooser(
                     unitsToMove,
@@ -257,8 +253,8 @@ class EditPanel extends ActionPanel {
             if (optionalTerritoryAttachment.isEmpty()) {
               JOptionPane.showMessageDialog(
                   getTopLevelAncestor(),
-                  "No TerritoryAttachment for " + territory + ".",
-                  ACTION_LABEL_COULD_NOT_PERFORM_EDIT,
+                  I18n.text("actions.EditPanel.noTerritoryAttachment", territory),
+                  I18n.text("actions.EditPanel.editFailed"),
                   JOptionPane.ERROR_MESSAGE);
               return;
             }
@@ -266,14 +262,16 @@ class EditPanel extends ActionPanel {
                 optionalTerritoryAttachment.get().getOriginalOwner();
             final GamePlayer player =
                 choosePlayerOrNull(
-                    "Select new owner for territory", optionalDefaultPlayer.orElse(null), true);
+                    I18n.text("actions.EditPanel.selectNewOwner"),
+                    optionalDefaultPlayer.orElse(null),
+                    true);
             if (player != null) {
               final String result = frame.getEditDelegate().changeTerritoryOwner(territory, player);
               if (result != null) {
                 JOptionPane.showMessageDialog(
                     getTopLevelAncestor(),
                     result,
-                    ACTION_LABEL_COULD_NOT_PERFORM_EDIT,
+                    I18n.text("actions.EditPanel.editFailed"),
                     JOptionPane.ERROR_MESSAGE);
               }
             }
@@ -282,7 +280,9 @@ class EditPanel extends ActionPanel {
             final boolean allowNeutral = doesNeutralHaveUnitsOnMap(getData());
             final GamePlayer player =
                 choosePlayerOrNull(
-                    "Select owner for new units", territory.getOwner(), allowNeutral);
+                    I18n.text("actions.EditPanel.selectUnitOwner"),
+                    territory.getOwner(),
+                    allowNeutral);
             if (player != null) {
               // open production panel for adding new units
               final IntegerMap<ProductionRule> production =
@@ -303,7 +303,7 @@ class EditPanel extends ActionPanel {
                 JOptionPane.showMessageDialog(
                     getTopLevelAncestor(),
                     result,
-                    ACTION_LABEL_COULD_NOT_PERFORM_EDIT,
+                    I18n.text("actions.EditPanel.editFailed"),
                     JOptionPane.ERROR_MESSAGE);
               }
             }
@@ -339,7 +339,7 @@ class EditPanel extends ActionPanel {
     super(frame);
     this.frame = frame;
     performMoveAction =
-        new AbstractAction("Perform Move or Other Actions") {
+        new AbstractAction(I18n.text("actions.EditPanel.performMove")) {
           @Serial private static final long serialVersionUID = 2205085537962024476L;
 
           @Override
@@ -350,7 +350,7 @@ class EditPanel extends ActionPanel {
           }
         };
     addUnitsAction =
-        new AbstractAction("Add Units") {
+        new AbstractAction(I18n.text("actions.EditPanel.addUnits")) {
           @Serial private static final long serialVersionUID = 2205085537962024476L;
 
           @Override
@@ -362,7 +362,7 @@ class EditPanel extends ActionPanel {
           }
         };
     delUnitsAction =
-        new AbstractAction("Remove Selected Units") {
+        new AbstractAction(I18n.text("actions.EditPanel.removeUnits")) {
           private static final long serialVersionUID = 5127470604727907906L;
 
           @Override
@@ -412,7 +412,8 @@ class EditPanel extends ActionPanel {
             }
             final Collection<Unit> bestUnits;
             if (mustChoose) {
-              final String chooserText = "Remove units from " + selectedTerritory + ":";
+              final String chooserText =
+                  I18n.text("actions.EditPanel.removeUnitsFrom", selectedTerritory);
               final UnitChooser chooser =
                   new UnitChooser(
                       allUnits,
@@ -445,14 +446,16 @@ class EditPanel extends ActionPanel {
               JOptionPane.showMessageDialog(
                   getTopLevelAncestor(),
                   result,
-                  MyFormatter.pluralize("Could not remove unit", selectedUnits.size()),
+                  selectedUnits.size() == 1
+                      ? I18n.text("actions.EditPanel.removeFailed.one")
+                      : I18n.text("actions.EditPanel.removeFailed.many"),
                   JOptionPane.ERROR_MESSAGE);
             }
             cancelEditAction.actionPerformed(null);
           }
         };
     changeTerritoryOwnerAction =
-        new AbstractAction("Change Territory Owner") {
+        new AbstractAction(I18n.text("actions.EditPanel.changeTerritoryOwner")) {
           private static final long serialVersionUID = 8547635747553626362L;
 
           @Override
@@ -464,7 +467,7 @@ class EditPanel extends ActionPanel {
           }
         };
     changeResourcesAction =
-        new AbstractAction(ACTION_LABEL_CHANGE_RESOURCES) {
+        new AbstractAction(I18n.text("actions.EditPanel.changeResources")) {
           private static final long serialVersionUID = -2751668909341983795L;
 
           @Override
@@ -472,7 +475,8 @@ class EditPanel extends ActionPanel {
             currentAction = this;
             setWidgetActivation();
 
-            final GamePlayer player = choosePlayerOrNull(ACTION_LABEL_CHANGE_RESOURCES);
+            final GamePlayer player =
+                choosePlayerOrNull(I18n.text("actions.EditPanel.changeResources"));
             if (player == null) {
               cancelEditAction.actionPerformed(null);
               return;
@@ -496,7 +500,7 @@ class EditPanel extends ActionPanel {
               JOptionPane.showMessageDialog(
                   getTopLevelAncestor(),
                   result,
-                  ACTION_LABEL_COULD_NOT_PERFORM_EDIT,
+                  I18n.text("actions.EditPanel.editFailed"),
                   JOptionPane.ERROR_MESSAGE);
             }
             cancelEditAction.actionPerformed(null);
@@ -523,7 +527,7 @@ class EditPanel extends ActionPanel {
                             .getUiContext()
                             .getResourceImageFactory()
                             .getIcon(((Resource) value).getName()))
-                .showDialog(getTopLevelAncestor(), ACTION_LABEL_CHANGE_RESOURCES);
+                .showDialog(getTopLevelAncestor(), I18n.text("actions.EditPanel.changeResources"));
           }
 
           private Optional<Integer> chooseResourceValue(
@@ -536,7 +540,7 @@ class EditPanel extends ActionPanel {
                 JOptionPane.showOptionDialog(
                     getTopLevelAncestor(),
                     new JScrollPane(totalField),
-                    "Select new number of " + resource.getName(),
+                    I18n.text("actions.EditPanel.selectResourceAmount", resource.getName()),
                     JOptionPane.OK_CANCEL_OPTION,
                     JOptionPane.PLAIN_MESSAGE,
                     null,
@@ -549,14 +553,15 @@ class EditPanel extends ActionPanel {
           }
         };
     addTechAction =
-        new AbstractAction("Add Technology") {
+        new AbstractAction(I18n.text("actions.EditPanel.addTechnology")) {
           private static final long serialVersionUID = -5536151512828077755L;
 
           @Override
           public void actionPerformed(final ActionEvent event) {
             currentAction = this;
             setWidgetActivation();
-            final GamePlayer player = choosePlayerOrNull("Select player to get technology");
+            final GamePlayer player =
+                choosePlayerOrNull(I18n.text("actions.EditPanel.selectPlayerToAddTech"));
             if (player == null) {
               cancelEditAction.actionPerformed(null);
               return;
@@ -579,7 +584,7 @@ class EditPanel extends ActionPanel {
                 JOptionPane.showOptionDialog(
                     getTopLevelAncestor(),
                     scroll,
-                    "Select tech to add",
+                    I18n.text("actions.EditPanel.selectTechToAdd"),
                     JOptionPane.OK_CANCEL_OPTION,
                     JOptionPane.PLAIN_MESSAGE,
                     null,
@@ -596,21 +601,22 @@ class EditPanel extends ActionPanel {
               JOptionPane.showMessageDialog(
                   getTopLevelAncestor(),
                   result,
-                  ACTION_LABEL_COULD_NOT_PERFORM_EDIT,
+                  I18n.text("actions.EditPanel.editFailed"),
                   JOptionPane.ERROR_MESSAGE);
             }
             cancelEditAction.actionPerformed(null);
           }
         };
     removeTechAction =
-        new AbstractAction("Remove Technology") {
+        new AbstractAction(I18n.text("actions.EditPanel.removeTechnology")) {
           private static final long serialVersionUID = -2456111915025687825L;
 
           @Override
           public void actionPerformed(final ActionEvent event) {
             currentAction = this;
             setWidgetActivation();
-            final GamePlayer player = choosePlayerOrNull("Select player to remove technology");
+            final GamePlayer player =
+                choosePlayerOrNull(I18n.text("actions.EditPanel.selectPlayerToRemoveTech"));
             if (player == null) {
               cancelEditAction.actionPerformed(null);
               return;
@@ -638,7 +644,7 @@ class EditPanel extends ActionPanel {
                 JOptionPane.showOptionDialog(
                     getTopLevelAncestor(),
                     scroll,
-                    "Select tech to remove",
+                    I18n.text("actions.EditPanel.selectTechToRemove"),
                     JOptionPane.OK_CANCEL_OPTION,
                     JOptionPane.PLAIN_MESSAGE,
                     null,
@@ -655,14 +661,14 @@ class EditPanel extends ActionPanel {
               JOptionPane.showMessageDialog(
                   getTopLevelAncestor(),
                   result,
-                  ACTION_LABEL_COULD_NOT_PERFORM_EDIT,
+                  I18n.text("actions.EditPanel.editFailed"),
                   JOptionPane.ERROR_MESSAGE);
             }
             cancelEditAction.actionPerformed(null);
           }
         };
     changeUnitHitDamageAction =
-        new AbstractAction(ACTION_LABEL_CHANGE_UNIT_HIT_DAMAGE) {
+        new AbstractAction(I18n.text("actions.EditPanel.changeHitDamage")) {
           private static final long serialVersionUID = 1835547345902760810L;
 
           @Override
@@ -695,7 +701,7 @@ class EditPanel extends ActionPanel {
             final IndividualUnitPanel unitPanel =
                 new IndividualUnitPanel(
                     currentDamageMap,
-                    ACTION_LABEL_CHANGE_UNIT_HIT_DAMAGE,
+                    I18n.text("actions.EditPanel.changeHitDamage"),
                     getMap().getUiContext(),
                     -1,
                     true,
@@ -706,7 +712,7 @@ class EditPanel extends ActionPanel {
                 JOptionPane.showOptionDialog(
                     getTopLevelAncestor(),
                     scroll,
-                    ACTION_LABEL_CHANGE_UNIT_HIT_DAMAGE,
+                    I18n.text("actions.EditPanel.changeHitDamage"),
                     JOptionPane.OK_CANCEL_OPTION,
                     JOptionPane.PLAIN_MESSAGE,
                     null,
@@ -726,14 +732,14 @@ class EditPanel extends ActionPanel {
               JOptionPane.showMessageDialog(
                   getTopLevelAncestor(),
                   result,
-                  ACTION_LABEL_COULD_NOT_PERFORM_EDIT,
+                  I18n.text("actions.EditPanel.editFailed"),
                   JOptionPane.ERROR_MESSAGE);
             }
             cancelEditAction.actionPerformed(null);
           }
         };
     changeUnitBombingDamageAction =
-        new AbstractAction(ACTION_LABEL_CHANGE_UNIT_BOMBING_DAMAGE) {
+        new AbstractAction(I18n.text("actions.EditPanel.changeBombingDamage")) {
           private static final long serialVersionUID = 6975869192911780860L;
 
           @Override
@@ -769,7 +775,7 @@ class EditPanel extends ActionPanel {
             final IndividualUnitPanel unitPanel =
                 new IndividualUnitPanel(
                     currentDamageMap,
-                    ACTION_LABEL_CHANGE_UNIT_BOMBING_DAMAGE,
+                    I18n.text("actions.EditPanel.changeBombingDamage"),
                     getMap().getUiContext(),
                     -1,
                     true,
@@ -780,7 +786,7 @@ class EditPanel extends ActionPanel {
                 JOptionPane.showOptionDialog(
                     getTopLevelAncestor(),
                     scroll,
-                    ACTION_LABEL_CHANGE_UNIT_BOMBING_DAMAGE,
+                    I18n.text("actions.EditPanel.changeBombingDamage"),
                     JOptionPane.OK_CANCEL_OPTION,
                     JOptionPane.PLAIN_MESSAGE,
                     null,
@@ -800,14 +806,14 @@ class EditPanel extends ActionPanel {
               JOptionPane.showMessageDialog(
                   getTopLevelAncestor(),
                   result,
-                  ACTION_LABEL_COULD_NOT_PERFORM_EDIT,
+                  I18n.text("actions.EditPanel.editFailed"),
                   JOptionPane.ERROR_MESSAGE);
             }
             cancelEditAction.actionPerformed(null);
           }
         };
     changePoliticalRelationships =
-        new AbstractAction("Change Political Relationships") {
+        new AbstractAction(I18n.text("actions.EditPanel.changeRelationships")) {
           private static final long serialVersionUID = -2950034347058147592L;
 
           @Override
@@ -819,24 +825,7 @@ class EditPanel extends ActionPanel {
             panel.setBorder(BorderFactory.createEmptyBorder());
             final JLabel helpText =
                 new JLabel(
-                    "<html><b>Click the buttons inside the relationship squares to change the "
-                        + "relationships between players.</b>"
-                        + "<br />Please note that none of this is validated by the engine or map, "
-                        + "so the results are not guaranteed to be perfectly what you expect."
-                        + "<br />In addition, any maps that use triggers could be royally messed "
-                        + "up by changing editing political relationships:"
-                        + "<br /><em>Example: Take a map where America gets some benefit "
-                        + "(like upgraded factories) after it goes to war for the first time, "
-                        + "<br />and the american player accidentally clicked to go to war, and "
-                        + "now wishes to undo that change. Changing America from being at war to "
-                        + "<br />not being at war will not undo the benefit if it has already "
-                        + "happened. And later, when America goes to war (for real this "
-                        + "time), that "
-                        + "<br />benefit may or may not be applied a second time, totally "
-                        + "depending on how the map was coded (and this is not the map's fault "
-                        + "either, "
-                        + "<br />since you are using edit mode).  So if you change anything here, "
-                        + "be on the look out for unintended consequences!</em></html>");
+                    "<html>" + I18n.text("actions.EditPanel.changeRelationshipsHelp") + "</html>");
             panel.add(helpText, BorderLayout.NORTH);
             final PoliticalStateOverview pui =
                 new PoliticalStateOverview(getData(), EditPanel.this.frame.getUiContext(), true);
@@ -846,7 +835,7 @@ class EditPanel extends ActionPanel {
                 JOptionPane.showConfirmDialog(
                     EditPanel.this.frame,
                     scroll,
-                    "Change Political Relationships",
+                    I18n.text("actions.EditPanel.changeRelationships"),
                     JOptionPane.OK_CANCEL_OPTION,
                     JOptionPane.PLAIN_MESSAGE);
             if (option == JOptionPane.OK_OPTION) {
@@ -862,7 +851,7 @@ class EditPanel extends ActionPanel {
                   JOptionPane.showMessageDialog(
                       getTopLevelAncestor(),
                       result,
-                      ACTION_LABEL_COULD_NOT_PERFORM_EDIT,
+                      I18n.text("actions.EditPanel.editFailed"),
                       JOptionPane.ERROR_MESSAGE);
                 }
               }
@@ -886,18 +875,13 @@ class EditPanel extends ActionPanel {
             return scroll;
           }
         };
-    actionLabel.setText("Edit Mode Actions");
+    actionLabel.setText(I18n.text("actions.EditPanel.title"));
     setLayout(new BoxLayout(this, BoxLayout.Y_AXIS));
     setBorder(new EmptyBorder(5, 5, 0, 0));
     add(actionLabel);
     final JButton performMove = new JButton(performMoveAction);
     performMove.setToolTipText(
-        "<html>When in Edit Mode, you can perform special actions according to whatever phase "
-            + "you are in, by switching back to the 'Action' tab.<br /> "
-            + "So if you are in the 'Move' phase, you can move units virtually anywhere, "
-            + "because Edit Mode turns off the movement validation.<br /> "
-            + "You can use 'Action' tab during Edit Mode to do things not available by the "
-            + "other edit buttons.</html>");
+        "<html>" + I18n.text("actions.EditPanel.performMoveTooltip") + "</html>");
     add(performMove);
     add(new JButton(addUnitsAction));
     add(new JButton(delUnitsAction));

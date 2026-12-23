@@ -3,6 +3,7 @@ package games.strategy.triplea.ui.screen.drawable;
 import games.strategy.engine.data.GameData;
 import games.strategy.engine.data.GamePlayer;
 import games.strategy.engine.data.Territory;
+import games.strategy.engine.framework.I18n;
 import games.strategy.triplea.attachments.TerritoryAttachment;
 import games.strategy.triplea.formatter.MyFormatter;
 import games.strategy.triplea.image.MapImage;
@@ -52,34 +53,40 @@ public class TerritoryNameDrawable extends AbstractDrawable {
           drawComments = true;
           if (ta.getConvoyAttached().isEmpty()) {
             commentText =
-                MyFormatter.defaultNamedToTextList(
+                I18n.text(
+                    "actions.TerritoryNameDrawable.blockadeRouteWithOwner",
+                    MyFormatter.defaultNamedToTextList(
                         TerritoryAttachment.getWhatTerritoriesThisIsUsedInConvoysFor(
-                            territory, data))
-                    + " "
-                    + optionalOriginalOwner.get().getName()
-                    + " Blockade Route";
+                            territory, data)),
+                    optionalOriginalOwner.get().getName());
           } else {
             commentText =
-                MyFormatter.defaultNamedToTextList(ta.getConvoyAttached())
-                    + " "
-                    + optionalOriginalOwner.get().getName()
-                    + " Convoy Route";
+                I18n.text(
+                    "actions.TerritoryNameDrawable.convoyRouteWithOwner",
+                    MyFormatter.defaultNamedToTextList(ta.getConvoyAttached()),
+                    optionalOriginalOwner.get().getName());
           }
         } else if (ta.getConvoyRoute()) {
           drawComments = true;
           if (ta.getConvoyAttached().isEmpty()) {
             commentText =
-                MyFormatter.defaultNamedToTextList(
+                I18n.text(
+                    "actions.TerritoryNameDrawable.blockadeRoute",
+                    MyFormatter.defaultNamedToTextList(
                         TerritoryAttachment.getWhatTerritoriesThisIsUsedInConvoysFor(
-                            territory, data))
-                    + " Blockade Route";
+                            territory, data)));
           } else {
             commentText =
-                MyFormatter.defaultNamedToTextList(ta.getConvoyAttached()) + " Convoy Route";
+                I18n.text(
+                    "actions.TerritoryNameDrawable.convoyRoute",
+                    MyFormatter.defaultNamedToTextList(ta.getConvoyAttached()));
           }
         } else if (ta.getProduction() > 0 && optionalOriginalOwner.isPresent()) {
           drawComments = true;
-          commentText = optionalOriginalOwner.get().getName() + " Convoy Center";
+          commentText =
+              I18n.text(
+                  "actions.TerritoryNameDrawable.convoyCenter",
+                  optionalOriginalOwner.get().getName());
         }
       }
       if (!drawComments && !showSeaNames) {

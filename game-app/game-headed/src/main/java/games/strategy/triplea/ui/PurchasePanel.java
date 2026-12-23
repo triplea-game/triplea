@@ -9,12 +9,12 @@ import games.strategy.engine.data.Unit;
 import games.strategy.engine.data.UnitType;
 import games.strategy.engine.data.properties.GameProperties;
 import games.strategy.engine.delegate.IDelegate;
+import games.strategy.engine.framework.I18n;
 import games.strategy.triplea.Properties;
 import games.strategy.triplea.UnitUtils;
 import games.strategy.triplea.attachments.RulesAttachment;
 import games.strategy.triplea.delegate.Matches;
 import games.strategy.triplea.delegate.PurchaseDelegate;
-import games.strategy.triplea.formatter.MyFormatter;
 import games.strategy.triplea.ui.panels.map.MapPanel;
 import java.awt.event.ActionEvent;
 import java.util.Collection;
@@ -34,10 +34,6 @@ import org.triplea.swing.SwingComponents;
 /** The action panel displayed during the purchase action. */
 public class PurchasePanel extends ActionPanel {
   private static final long serialVersionUID = -6121756876868623355L;
-  // if this is set Purchase will use the tabbedProductionPanel - this is modifiable through the
-  // View Menu
-  private static final String BUY = "Buy...";
-  private static final String CHANGE = "Change...";
 
   private IntegerMap<ProductionRule> purchase = new IntegerMap<>();
   private boolean bid;
@@ -49,7 +45,7 @@ public class PurchasePanel extends ActionPanel {
   @Setter private boolean keepCurrentPurchase;
 
   private final AbstractAction purchaseAction =
-      new AbstractAction("Buy") {
+      new AbstractAction() {
         private static final long serialVersionUID = -2931438906267249990L;
 
         @Override
@@ -84,13 +80,14 @@ public class PurchasePanel extends ActionPanel {
           purchasedUnits.setUnitsFromProductionRuleMap(purchase, player);
           if (purchase.totalValues() == 0) {
             purchasedLabel.setText("");
-            buyButton.setText(BUY);
+            buyButton.setText(I18n.text("actions.PurchasePanel.buy"));
           } else {
-            buyButton.setText(CHANGE);
+            buyButton.setText(I18n.text("actions.PurchasePanel.change"));
+            final int totalUnits = totalUnitNumberPurchased(purchase);
             purchasedLabel.setText(
-                totalUnitNumberPurchased(purchase)
-                    + MyFormatter.pluralize(" unit", totalUnitNumberPurchased(purchase))
-                    + " to be produced:");
+                totalUnits == 1
+                    ? I18n.text("actions.PurchasePanel.toBeProduced.one", totalUnits)
+                    : I18n.text("actions.PurchasePanel.toBeProduced.many", totalUnits));
           }
         }
       };
@@ -99,9 +96,9 @@ public class PurchasePanel extends ActionPanel {
     super(data, map);
     purchasedPreviousRoundsUnits = new SimpleUnitPanel(map.getUiContext());
     purchasedUnits = new SimpleUnitPanel(map.getUiContext());
-    buyButton = new JButton(BUY);
+    buyButton = new JButton(I18n.text("actions.PurchasePanel.buy"));
     buyButton.addActionListener(purchaseAction);
-    purchasedPreviousRoundsLabel = new JLabel("Unplaced from previous rounds");
+    purchasedPreviousRoundsLabel = new JLabel(I18n.text("actions.PurchasePanel.unplaced"));
   }
 
   @Override
@@ -117,10 +114,10 @@ public class PurchasePanel extends ActionPanel {
     SwingUtilities.invokeLater(
         () -> {
           removeAll();
-          actionLabel.setText(gamePlayer.getName() + " production");
+          actionLabel.setText(I18n.text("actions.PurchasePanel.title", gamePlayer.getName()));
           add(SwingComponents.leftBox(actionLabel));
 
-          buyButton.setText(BUY);
+          buyButton.setText(I18n.text("actions.PurchasePanel.buy"));
           add(createButtonsPanel(buyButton, createDoneButton()));
 
           add(Box.createVerticalStrut(9));
@@ -155,8 +152,8 @@ public class PurchasePanel extends ActionPanel {
       final int selectedOption =
           JOptionPane.showConfirmDialog(
               JOptionPane.getFrameForComponent(PurchasePanel.this),
-              "Are you sure you don't want to buy anything?",
-              "End Purchase",
+              I18n.text("actions.PurchasePanel.confirmNoPurchase"),
+              I18n.text("actions.PurchasePanel.confirmTitle"),
               JOptionPane.YES_NO_OPTION);
       if (selectedOption != JOptionPane.YES_OPTION) {
         return;
@@ -193,16 +190,15 @@ public class PurchasePanel extends ActionPanel {
           && totalProduced + unitsNeedingFactory.size() > totalProd
           && !isUnlimitedProduction(player)) {
         final String text =
-            "You have purchased "
-                + (totalProduced + unitsNeedingFactory.size())
-                + " units, and can only place "
-                + totalProd
-                + " of them. Continue with purchase?";
+            I18n.text(
+                "actions.PurchasePanel.confirmTooMany",
+                totalProduced + unitsNeedingFactory.size(),
+                totalProd);
         final int selectedOption =
             JOptionPane.showConfirmDialog(
                 JOptionPane.getFrameForComponent(PurchasePanel.this),
                 text,
-                "End Purchase",
+                I18n.text("actions.PurchasePanel.confirmTitle"),
                 JOptionPane.YES_NO_OPTION);
         if (selectedOption != JOptionPane.YES_OPTION) {
           return;
@@ -221,7 +217,9 @@ public class PurchasePanel extends ActionPanel {
     SwingUtilities.invokeLater(
         () ->
             actionLabel.setText(
-                getCurrentPlayer().getName() + " production " + (bid ? " for bid" : "")));
+                bid
+                    ? I18n.text("actions.PurchasePanel.bidTitle", getCurrentPlayer().getName())
+                    : I18n.text("actions.PurchasePanel.title", getCurrentPlayer().getName())));
   }
 
   IntegerMap<ProductionRule> waitForPurchase(final boolean bid) {

@@ -6,6 +6,7 @@ import games.strategy.engine.data.GameData;
 import games.strategy.engine.data.GamePlayer;
 import games.strategy.engine.data.Resource;
 import games.strategy.engine.data.events.GameDataChangeListener;
+import games.strategy.engine.framework.I18n;
 import games.strategy.engine.stats.IStat;
 import games.strategy.engine.stats.ProductionStat;
 import games.strategy.engine.stats.ResourceStat;
@@ -189,9 +190,20 @@ class StatPanel extends JPanel implements GameDataChangeListener {
     @Override
     public @Nls String getColumnName(final int col) {
       if (col == 0) {
-        return "Player";
+        return I18n.text("actions.StatPanel.player");
       }
-      return stats[col - 1].getName();
+      return getDisplayName(stats[col - 1]);
+    }
+
+    /** The name of a statistic itself stays English, because it is also written to files. */
+    private @Nls String getDisplayName(final IStat stat) {
+      return switch (stat) {
+        case ProductionStat ignored -> I18n.text("actions.StatPanel.production");
+        case UnitsStat ignored -> I18n.text("actions.StatPanel.units");
+        case VictoryCityStat ignored -> I18n.text("actions.StatPanel.victoryCities");
+        case VpStat ignored -> I18n.text("actions.StatPanel.victoryPoints");
+        default -> stat.getName();
+      };
     }
 
     @Override

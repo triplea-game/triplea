@@ -3,6 +3,7 @@ package games.strategy.triplea.ui;
 import static games.strategy.triplea.image.UnitImageFactory.ImageKey;
 
 import games.strategy.engine.data.Unit;
+import games.strategy.engine.framework.I18n;
 import games.strategy.triplea.delegate.AbstractUndoableMove;
 import games.strategy.triplea.util.UnitCategory;
 import games.strategy.triplea.util.UnitSeparator;
@@ -140,7 +141,7 @@ public abstract class AbstractUndoableMovesPanel extends JPanel {
     final Box textBox = new Box(BoxLayout.X_AXIS);
     textBox.add(text);
     textBox.add(Box.createHorizontalGlue());
-    final JButton undoButton = new JButton("Undo");
+    final JButton undoButton = new JButton(I18n.text("actions.AbstractUndoableMovesPanel.undo"));
     final int moveIndex = move.getIndex();
     undoButton.addActionListener(
         (e) -> {
@@ -170,7 +171,11 @@ public abstract class AbstractUndoableMovesPanel extends JPanel {
     return !moves.isEmpty();
   }
 
-  protected void setSize(final Dimension buttonSize, final JButton cancelButton) {
+  protected void setSize(final Dimension minimumSize, final JButton cancelButton) {
+    // widen the button if its text is longer than the English one
+    final Dimension buttonSize =
+        new Dimension(
+            Math.max(minimumSize.width, cancelButton.getPreferredSize().width), minimumSize.height);
     cancelButton.setMinimumSize(buttonSize);
     cancelButton.setPreferredSize(buttonSize);
     cancelButton.setMaximumSize(buttonSize);
@@ -181,7 +186,7 @@ public abstract class AbstractUndoableMovesPanel extends JPanel {
     private final AbstractUndoableMove move;
 
     ViewAction(final AbstractUndoableMove move) {
-      super("Show");
+      super(I18n.text("actions.AbstractUndoableMovesPanel.show"));
       this.move = move;
     }
 
@@ -196,7 +201,7 @@ public abstract class AbstractUndoableMovesPanel extends JPanel {
   }
 
   protected String getLabelText() {
-    return "Moves:";
+    return I18n.text("actions.AbstractUndoableMovesPanel.moves");
   }
 
   protected abstract void specificViewAction(AbstractUndoableMove move);

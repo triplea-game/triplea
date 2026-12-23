@@ -1,5 +1,6 @@
 package games.strategy.triplea.ui;
 
+import games.strategy.engine.framework.I18n;
 import games.strategy.triplea.ResourceLoader;
 import java.util.Map.Entry;
 import java.util.Properties;
@@ -18,7 +19,8 @@ public class ObjectiveProperties {
   }
 
   public String getName() {
-    return properties.getProperty(ObjectiveProperties.OBJECTIVES_PANEL_NAME, "Objectives");
+    return properties.getProperty(
+        ObjectiveProperties.OBJECTIVES_PANEL_NAME, I18n.text("actions.ObjectiveProperties.name"));
   }
 
   public Set<Entry<Object, Object>> entrySet() {

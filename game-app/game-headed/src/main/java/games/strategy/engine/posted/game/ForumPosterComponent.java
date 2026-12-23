@@ -8,7 +8,6 @@ import games.strategy.engine.posted.game.pbem.PbemMessagePoster;
 import games.strategy.engine.random.IRandomStats;
 import games.strategy.triplea.delegate.GameStepPropertiesHelper;
 import games.strategy.triplea.delegate.remote.IAbstractForumPosterDelegate;
-import games.strategy.triplea.ui.ActionButtonsPanel;
 import games.strategy.triplea.ui.TripleAFrame;
 import games.strategy.triplea.ui.history.HistoryLog;
 import java.util.Collection;
@@ -144,7 +143,7 @@ public final class ForumPosterComponent extends JPanel {
         new JButtonBuilder()
             .title(I18n.text("setup.ForumPosterComponent.done"))
             .actionListener(doneAction)
-            .toolTip(ActionButtonsPanel.DONE_BUTTON_TOOLTIP)
+            .toolTip(I18n.text("actions.ActionPanel.doneTooltip"))
             .build());
     validate();
     return this;

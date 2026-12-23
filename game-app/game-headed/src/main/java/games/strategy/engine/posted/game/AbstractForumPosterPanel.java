@@ -40,7 +40,10 @@ abstract class AbstractForumPosterPanel extends ActionPanel {
   @Override
   public void display(final GamePlayer gamePlayer) {
     super.display(gamePlayer);
-    SwingUtilities.invokeLater(() -> actionLabel.setText(gamePlayer.getName() + " " + getTitle()));
+    SwingUtilities.invokeLater(
+        () ->
+            actionLabel.setText(
+                gamePlayer.getName() + " " + PbemMessagePoster.getDisplayTitle(getTitle())));
   }
 
   protected abstract boolean includeDetailsAndSummary();

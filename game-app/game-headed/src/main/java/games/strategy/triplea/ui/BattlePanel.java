@@ -3,6 +3,7 @@ package games.strategy.triplea.ui;
 import games.strategy.engine.data.GamePlayer;
 import games.strategy.engine.data.Territory;
 import games.strategy.engine.data.Unit;
+import games.strategy.engine.framework.I18n;
 import games.strategy.triplea.Properties;
 import games.strategy.triplea.delegate.DiceRoll;
 import games.strategy.triplea.delegate.Die;
@@ -135,7 +136,7 @@ public final class BattlePanel extends ActionPanel {
     SwingUtilities.invokeLater(
         () -> {
           removeAll();
-          actionLabel.setText(gamePlayer.getName() + " battle");
+          actionLabel.setText(I18n.text("actions.BattlePanel.title", gamePlayer.getName()));
           setLayout(new BorderLayout());
           final JPanel panel = new JPanelBuilder().gridLayout(0, 1).add(actionLabel).build();
           battleListing.forEachBattle(
@@ -159,11 +160,14 @@ public final class BattlePanel extends ActionPanel {
             .addCenter(
                 new JButton(
                     SwingAction.of(
-                        battleType.toDisplayText() + " in " + territory.getName() + "...",
+                        I18n.text(
+                            "actions.BattlePanel.fight",
+                            BattleDisplay.getBattleTypeName(battleType),
+                            territory.getName()),
                         () -> fightBattleAction(territory, battleType))))
             .addEast(
                 new JButtonBuilder()
-                    .title("Center")
+                    .title(I18n.text("actions.BattlePanel.center"))
                     .actionListener(
                         () ->
                             getMap()
@@ -346,8 +350,9 @@ public final class BattlePanel extends ActionPanel {
     final Supplier<SelectTerritoryComponent> action =
         () -> {
           final var panel = new SelectTerritoryComponent(unitTerritory, territories, map);
-          final String unitName = unit.getType().getName() + " in " + unitTerritory;
-          panel.setLabelText("Which territory should " + unitName + " bombard?");
+          panel.setLabelText(
+              I18n.text(
+                  "actions.BattlePanel.bombardTerritory", unit.getType().getName(), unitTerritory));
           return panel;
         };
     return Interruptibles.awaitResult(() -> SwingAction.invokeAndWaitResult(action))
@@ -358,11 +363,11 @@ public final class BattlePanel extends ActionPanel {
                   EventThreadJOptionPane.showOptionDialog(
                       this,
                       panel,
-                      "Bombardment Territory Selection",
+                      I18n.text("actions.BattlePanel.bombardTerritoryTitle"),
                       JOptionPane.OK_CANCEL_OPTION,
                       JOptionPane.PLAIN_MESSAGE,
                       null,
-                      new String[] {"OK", "None"},
+                      new String[] {"OK", I18n.text("actions.BattlePanel.bombardNone")},
                       null,
                       getMap().getUiContext().getCountDownLatchHandler());
               if (choice != JOptionPane.OK_OPTION) {
@@ -378,8 +383,8 @@ public final class BattlePanel extends ActionPanel {
     getMap().centerOn(terr);
     return EventThreadJOptionPane.showConfirmDialog(
         null,
-        "Attack submarines in " + terr.toString() + "?",
-        "Attack",
+        I18n.text("actions.BattlePanel.attackSubs", terr),
+        I18n.text("actions.BattlePanel.attack"),
         ConfirmDialogType.YES_NO,
         getMap().getUiContext().getCountDownLatchHandler());
   }
@@ -388,8 +393,8 @@ public final class BattlePanel extends ActionPanel {
     getMap().centerOn(terr);
     return EventThreadJOptionPane.showConfirmDialog(
         null,
-        "Attack transports in " + terr.toString() + "?",
-        "Attack",
+        I18n.text("actions.BattlePanel.attackTransports", terr),
+        I18n.text("actions.BattlePanel.attack"),
         ConfirmDialogType.YES_NO,
         getMap().getUiContext().getCountDownLatchHandler());
   }
@@ -398,8 +403,8 @@ public final class BattlePanel extends ActionPanel {
     getMap().centerOn(terr);
     return EventThreadJOptionPane.showConfirmDialog(
         null,
-        "Attack units in " + terr.toString() + "?",
-        "Attack",
+        I18n.text("actions.BattlePanel.attackUnits", terr),
+        I18n.text("actions.BattlePanel.attack"),
         ConfirmDialogType.YES_NO,
         getMap().getUiContext().getCountDownLatchHandler());
   }
@@ -408,8 +413,8 @@ public final class BattlePanel extends ActionPanel {
     getMap().centerOn(terr);
     return EventThreadJOptionPane.showConfirmDialog(
         null,
-        "Conduct naval bombard in " + terr.toString() + "?",
-        "Bombard",
+        I18n.text("actions.BattlePanel.bombardQuestion", terr),
+        I18n.text("actions.BattlePanel.bombard"),
         ConfirmDialogType.YES_NO,
         getMap().getUiContext().getCountDownLatchHandler());
   }
@@ -547,7 +552,7 @@ public final class BattlePanel extends ActionPanel {
           EventThreadJOptionPane.showOptionDialog(
               getRootPane(),
               panel,
-              hit.getName() + " select casualties",
+              I18n.text("actions.CasualtySelection.title", hit.getName()),
               JOptionPane.OK_OPTION,
               JOptionPane.PLAIN_MESSAGE,
               null,

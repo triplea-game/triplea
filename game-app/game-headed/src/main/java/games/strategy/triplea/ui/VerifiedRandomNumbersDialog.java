@@ -1,5 +1,6 @@
 package games.strategy.triplea.ui;
 
+import games.strategy.engine.framework.I18n;
 import games.strategy.engine.framework.VerifiedRandomNumbers;
 import games.strategy.engine.random.RemoteRandom;
 import games.strategy.triplea.formatter.MyFormatter;
@@ -24,7 +25,10 @@ public class VerifiedRandomNumbersDialog extends JDialog {
   private static final long serialVersionUID = 439577498545812164L;
 
   public VerifiedRandomNumbersDialog(final Component parent) {
-    super(JOptionPane.getFrameForComponent(parent), "Verified Random Numbers", false);
+    super(
+        JOptionPane.getFrameForComponent(parent),
+        I18n.text("actions.VerifiedRandomNumbersDialog.title"),
+        false);
     init();
     pack();
   }
@@ -33,7 +37,12 @@ public class VerifiedRandomNumbersDialog extends JDialog {
     final List<VerifiedRandomNumbers> verified = RemoteRandom.getVerifiedRandomNumbers();
     final String[][] tableValues = getTableValues(verified);
     final DefaultTableModel model =
-        new DefaultTableModel(tableValues, new String[] {"Reason", "Dice Rolls"}) {
+        new DefaultTableModel(
+            tableValues,
+            new String[] {
+              I18n.text("actions.VerifiedRandomNumbersDialog.reason"),
+              I18n.text("actions.VerifiedRandomNumbersDialog.rolls")
+            }) {
           private static final long serialVersionUID = 8876974698508561554L;
 
           @Override
@@ -47,7 +56,7 @@ public class VerifiedRandomNumbersDialog extends JDialog {
     final JPanel buttons = new JPanel();
     buttons.setLayout(new FlowLayout(FlowLayout.CENTER));
     getContentPane().add(buttons, BorderLayout.SOUTH);
-    final JButton close = new JButton("Close");
+    final JButton close = new JButton(I18n.text("actions.VerifiedRandomNumbersDialog.close"));
     close.addActionListener(e -> setVisible(false));
     buttons.add(close);
   }

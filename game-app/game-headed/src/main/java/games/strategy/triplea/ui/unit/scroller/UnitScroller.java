@@ -5,6 +5,7 @@ import games.strategy.engine.data.GameDataEvent;
 import games.strategy.engine.data.GamePlayer;
 import games.strategy.engine.data.Territory;
 import games.strategy.engine.data.Unit;
+import games.strategy.engine.framework.I18n;
 import games.strategy.triplea.attachments.TerritoryAttachment;
 import games.strategy.triplea.delegate.Matches;
 import games.strategy.triplea.settings.ClientSetting;
@@ -55,15 +56,6 @@ public class UnitScroller {
   }
 
   private static final int HORIZONTAL_BUTTON_GAP = 2;
-
-  private static final String PREVIOUS_UNITS_TOOLTIP =
-      "Press ',' or click to see 'Previous' unmoved units.";
-  private static final String NEXT_UNITS_TOOLTIP =
-      "Press '.' or click to see 'Next' unmoved units.";
-  private static final String SKIP_UNITS_TOOLTIP =
-      "Press 'Space' or click to 'Skip' these unmoved units until next move phase.";
-  private static final String WAKE_ALL_TOOLTIP =
-      "Click to 'Alert' all skipped and sleeping units on the map.";
 
   private Collection<Unit> skippedUnits = new HashSet<>();
   private final Collection<Unit> sleepingUnits = new HashSet<>();
@@ -154,7 +146,7 @@ public class UnitScroller {
               movesLeft = movesLeft();
               SwingUtilities.invokeLater(
                   () -> {
-                    panel.setTitle("Active Units: " + movesLeft);
+                    panel.setTitle(I18n.text("actions.UnitScroller.activeUnits", movesLeft));
 
                     if (movesLeft == 0) {
                       clearUnitAvatarArea();
@@ -245,21 +237,21 @@ public class UnitScroller {
     panel.add(Box.createVerticalStrut(2));
 
     final JButton prevUnit = new JButton(UnitScrollerIcon.LEFT_ARROW.get());
-    prevUnit.setToolTipText(PREVIOUS_UNITS_TOOLTIP);
+    prevUnit.setToolTipText(I18n.text("actions.UnitScroller.previousTooltip"));
     prevUnit.setAlignmentX(Component.CENTER_ALIGNMENT);
     prevUnit.addActionListener(e -> centerOnPreviousMovableUnit());
 
     final JButton skipButton = new JButton(UnitScrollerIcon.SKIP.get());
-    skipButton.setToolTipText(SKIP_UNITS_TOOLTIP);
+    skipButton.setToolTipText(I18n.text("actions.UnitScroller.skipTooltip"));
     skipButton.addActionListener(e -> skipCurrentUnits());
 
     final JButton wakeAllButton = new JButton(UnitScrollerIcon.WAKE_ALL.get());
-    wakeAllButton.setToolTipText(WAKE_ALL_TOOLTIP);
+    wakeAllButton.setToolTipText(I18n.text("actions.UnitScroller.wakeAllTooltip"));
     wakeAllButton.addActionListener(e -> wakeAllUnits());
     wakeAllButton.setFocusable(false);
 
     final JButton nextUnit = new JButton(UnitScrollerIcon.RIGHT_ARROW.get());
-    nextUnit.setToolTipText(NEXT_UNITS_TOOLTIP);
+    nextUnit.setToolTipText(I18n.text("actions.UnitScroller.nextTooltip"));
     nextUnit.addActionListener(e -> centerOnNextMovableUnit());
 
     final JPanel skipAndSleepPanel =
@@ -334,20 +326,20 @@ public class UnitScroller {
     final int result =
         JOptionPane.showOptionDialog(
             mapPanel,
-            "All units have moved",
-            "All units moved",
+            I18n.text("actions.UnitScroller.allMoved"),
+            I18n.text("actions.UnitScroller.allMovedTitle"),
             JOptionPane.YES_NO_OPTION,
             JOptionPane.PLAIN_MESSAGE,
             null,
-            new String[] {"OK", "Do not show again"},
+            new String[] {"OK", I18n.text("actions.UnitScroller.doNotShowAgain")},
             "OK");
     final boolean doNotShowAgainClicked = (result == 1);
     if (doNotShowAgainClicked) {
       ClientSetting.notifyAllUnitsMoved.setValueAndFlush(false);
       DialogBuilder.builder()
           .parent(mapPanel)
-          .title("All units moved confirmation turned off")
-          .infoMessage("Will not show this message again.\nIt can be turned on from game settings.")
+          .title(I18n.text("actions.UnitScroller.confirmationOffTitle"))
+          .infoMessage(I18n.text("actions.UnitScroller.confirmationOff"))
           .showDialog();
     }
   }
