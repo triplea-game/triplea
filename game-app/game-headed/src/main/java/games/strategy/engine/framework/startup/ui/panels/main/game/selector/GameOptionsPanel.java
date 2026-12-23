@@ -38,6 +38,7 @@ public final class GameOptionsPanel extends JPanel {
   private static final long serialVersionUID = 4185472381096462011L;
 
   private static final int CONFIRMATION_MILLIS = 2000;
+  private static final String RESET_LABEL = "Reset";
 
   private final GameSelectorModel model;
   private final Map<String, Object> originalValues = new HashMap<>();
@@ -46,7 +47,9 @@ public final class GameOptionsPanel extends JPanel {
   private final JLabel readOnlyNote = new JLabel("Set by the host");
   private final JPanel headingHolder = new JPanel(new BorderLayout());
   private final JButton reset =
-      new JButtonBuilder().title("Reset").actionListener(this::resetOptions).build();
+      new JButtonBuilder().title(RESET_LABEL).actionListener(this::resetOptions).build();
+  private final Timer resetLabelRestorer =
+      new Timer(CONFIRMATION_MILLIS, e -> reset.setText(RESET_LABEL));
 
   @Nullable private GameData originalValuesOf;
   @Nullable private GameData shownData;
@@ -55,7 +58,7 @@ public final class GameOptionsPanel extends JPanel {
   GameOptionsPanel(final GameSelectorModel model) {
     this.model = model;
 
-    reset.addActionListener(e -> confirm(reset, "Restored"));
+    resetLabelRestorer.setRepeats(false);
     buttons.setOpaque(false);
     buttons.add(reset);
     readOnlyNote.setForeground(UIManager.getColor("Label.disabledForeground"));
@@ -72,15 +75,6 @@ public final class GameOptionsPanel extends JPanel {
     add(headingHolder, BorderLayout.NORTH);
     add(scroll, BorderLayout.CENTER);
     setVisible(false);
-  }
-
-  /** Shows {@code text} on {@code button} for a moment, then restores its label. */
-  private static void confirm(final JButton button, final String text) {
-    final String label = button.getText();
-    button.setText(text);
-    final Timer restore = new Timer(CONFIRMATION_MILLIS, e -> button.setText(label));
-    restore.setRepeats(false);
-    restore.start();
   }
 
   /**
@@ -188,5 +182,7 @@ public final class GameOptionsPanel extends JPanel {
       }
     }
     refresh();
+    reset.setText("Restored");
+    resetLabelRestorer.restart();
   }
 }
