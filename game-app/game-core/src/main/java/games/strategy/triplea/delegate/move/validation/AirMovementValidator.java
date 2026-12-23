@@ -15,6 +15,7 @@ import games.strategy.triplea.delegate.EditDelegate;
 import games.strategy.triplea.delegate.GameStepPropertiesHelper;
 import games.strategy.triplea.delegate.Matches;
 import games.strategy.triplea.delegate.MoveDelegate;
+import games.strategy.triplea.delegate.UndoableMove;
 import games.strategy.triplea.delegate.data.MoveValidationResult;
 import java.math.BigDecimal;
 import java.util.ArrayList;
@@ -45,6 +46,7 @@ public final class AirMovementValidator {
   // carriers. these would be air units that have already been moved this turn, and therefore would
   // need pickup.
   static MoveValidationResult validateAirCanLand(
+      final List<UndoableMove> undoableMoves,
       final Collection<Unit> units,
       final Route route,
       final GamePlayer player,
@@ -158,6 +160,7 @@ public final class AirMovementValidator {
             potentialCarrierOrigins, Matches.territoryHasOwnedCarrier(player).negate()));
     // now see if we can move carriers there to pick up
     validateAirCaughtByMovingCarriersAndOwnedAndAlliedAir(
+        undoableMoves,
         result,
         landingSpots,
         potentialCarrierOrigins,
@@ -243,6 +246,7 @@ public final class AirMovementValidator {
   }
 
   private static void validateAirCaughtByMovingCarriersAndOwnedAndAlliedAir(
+      final List<UndoableMove> undoableMoves,
       final MoveValidationResult result,
       final List<Territory> landingSpots,
       final Collection<Territory> potentialCarrierOrigins,
@@ -440,7 +444,7 @@ public final class AirMovementValidator {
         final List<Unit> carriersThatCanReach =
             CollectionUtils.getMatches(
                 ownedCarriersInCarrierSpot,
-                Matches.unitHasEnoughMovementForRoute(optionalToLandingSpot.get()));
+                Matches.unitHasEnoughMovementForRoute(optionalToLandingSpot.get(), undoableMoves));
         if (carriersThatCanReach.isEmpty()) {
           // none can reach
           continue;
