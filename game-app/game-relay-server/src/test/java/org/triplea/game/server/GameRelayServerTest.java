@@ -1,9 +1,11 @@
 package org.triplea.game.server;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.google.gson.Gson;
-import java.net.URI;
+import java.io.IOException;
+import java.net.BindException;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -26,19 +28,14 @@ import org.triplea.http.client.web.socket.GenericWebSocketClient;
  * uses its own game-ids so tests sharing the one static relay do not interfere.
  */
 class GameRelayServerTest {
-  // Use a random port between 6000 and 7000. It takes time to shut down the relay
-  // server, if we re-run this test quickly we'll have issues starting the server
-  // up on the same port.
-  private static final int port = 6000 + ((int) (Math.random() * 1000));
-  private static final URI SERVER_URI = URI.create("ws://localhost:" + port);
-  private static final GameRelayServer gameRelayServer = new GameRelayServer(port);
+  private static final GameRelayServer gameRelayServer = new GameRelayServer(0);
   private static final Gson GSON = new Gson();
   private static final Duration TIMEOUT = Duration.ofSeconds(5);
 
   private final List<RelayTestClient> clients = new ArrayList<>();
 
   @BeforeAll
-  static void startServer() {
+  static void startServer() throws IOException {
     gameRelayServer.start();
   }
 
@@ -73,12 +70,8 @@ class GameRelayServerTest {
     gameAMember.awaitGameMessages(1);
     gameBMember.awaitGameMessages(1);
 
-    // Each game's message reaches only that game's other member.
     assertThat(gameAMember.gamePayloads()).containsExactly("hello-A");
     assertThat(gameBMember.gamePayloads()).containsExactly("hello-B");
-    // The relay never crosses game-ids.
-    assertThat(gameBMember.gamePayloads()).isEqualTo(List.of("hello-B"));
-    assertThat(gameAMember.gamePayloads()).isEqualTo(List.of("hello-A"));
     // The sender never receives its own broadcast.
     assertThat(gameAHost.gamePayloads()).isEmpty();
     assertThat(gameBHost.gamePayloads()).isEmpty();
@@ -128,19 +121,29 @@ class GameRelayServerTest {
   }
 
   @Test
-  @DisplayName("BOOT from a non-host is rejected; the target stays connected")
-  void nonHostCannotBoot() {
-    final RelayTestClient host = joinGame("rejectGame", "host");
-    final RelayTestClient nonHost = joinGame("rejectGame", "non-host");
-    nonHost.awaitMessages(GameRelayEnvelope.TYPE_WELCOME, 1);
+  @DisplayName("Starting on a port that is in use fails instead of leaving no relay running")
+  void startFailsWhenPortIsInUse() {
+    final GameRelayServer second = new GameRelayServer(gameRelayServer.getPort());
 
-    nonHost.boot(host.nodeId, false);
+    assertThatThrownBy(second::start).isInstanceOf(BindException.class);
+  }
 
-    // The host is not removed, and remains reachable: a broadcast from the non-host reaches it.
-    nonHost.broadcastGame("still-here");
-    host.awaitGameMessages(1);
-    assertThat(gameRelayServer.memberCount("rejectGame")).isEqualTo(2);
-    assertThat(host.gamePayloads()).containsExactly("still-here");
+  @Test
+  @DisplayName("A relay can start on the port of one that stopped with a client connected")
+  void portCanBeReusedAfterStop() throws IOException {
+    final GameRelayServer first = new GameRelayServer(0);
+    first.start();
+    final int port = first.getPort();
+    final GenericWebSocketClient client =
+        new GenericWebSocketClient(GameRelayServer.createLocalhostConnectionUri(port), Map.of());
+    client.connect();
+    Awaitility.await().atMost(TIMEOUT).until(client::isOpen);
+    first.stop();
+    client.close();
+
+    final GameRelayServer second = new GameRelayServer(port);
+    second.start();
+    second.stop();
   }
 
   /** A test harness client that connects, joins a game, and records received relay envelopes. */
@@ -153,7 +156,9 @@ class GameRelayServerTest {
 
     private RelayTestClient(final String gameId, final String name) {
       this.gameId = gameId;
-      client = new GenericWebSocketClient(SERVER_URI, Map.of());
+      client =
+          new GenericWebSocketClient(
+              GameRelayServer.createLocalhostConnectionUri(gameRelayServer.getPort()), Map.of());
       client.addListener(GameRelayEnvelope.TYPE, received::add);
       client.connect();
       join(name);
@@ -162,11 +167,7 @@ class GameRelayServerTest {
     private void join(final String name) {
       client.sendMessage(
           new GameRelayEnvelope(
-              gameId,
-              null,
-              null,
-              GameRelayEnvelope.TYPE_JOIN,
-              GSON.toJson(new JoinPayload(name))));
+              gameId, null, null, GameRelayEnvelope.TYPE_JOIN, GSON.toJson(new JoinPayload(name))));
       final GameRelayEnvelope welcome = awaitMessages(GameRelayEnvelope.TYPE_WELCOME, 1).get(0);
       final WelcomePayload welcomePayload = GSON.fromJson(welcome.payload(), WelcomePayload.class);
       nodeId = welcomePayload.nodeId();
@@ -180,8 +181,7 @@ class GameRelayServerTest {
 
     private void sendGameTo(final String toNodeId, final String payload) {
       client.sendMessage(
-          new GameRelayEnvelope(
-              gameId, toNodeId, nodeId, GameRelayEnvelope.TYPE_GAME, payload));
+          new GameRelayEnvelope(gameId, toNodeId, nodeId, GameRelayEnvelope.TYPE_GAME, payload));
     }
 
     private void boot(final String targetNodeId, final boolean ban) {

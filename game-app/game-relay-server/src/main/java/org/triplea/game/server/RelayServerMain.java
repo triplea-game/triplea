@@ -1,13 +1,13 @@
 package org.triplea.game.server;
 
+import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.util.Optional;
 import java.util.concurrent.CountDownLatch;
 import lombok.extern.slf4j.Slf4j;
 
 /**
- * Standalone entrypoint so the relay can be run as its own process for a lobby-managed fleet. The
- * in-process launch path ({@code new GameRelayServer(port)}) is unaffected.
+ * Runs a relay as its own process.
  *
  * <p>Configuration precedence (first present wins), for both port and optional bind address:
  *
@@ -29,7 +29,7 @@ public final class RelayServerMain {
 
   private RelayServerMain() {}
 
-  public static void main(final String[] args) throws InterruptedException {
+  public static void main(final String[] args) throws InterruptedException, IOException {
     final int port = resolvePort(args);
     final InetSocketAddress bindAddress = resolveBindAddress(args, port);
 

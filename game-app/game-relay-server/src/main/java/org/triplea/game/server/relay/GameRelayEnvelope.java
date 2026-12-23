@@ -6,9 +6,7 @@ import org.triplea.http.client.web.socket.messages.MessageType;
 import org.triplea.http.client.web.socket.messages.WebSocketMessage;
 
 /**
- * The wire frame the relay routes on. It rides inside a {@link MessageEnvelope} (so the shared
- * {@code GenericWebSocket} is untouched): the envelope's {@code messageTypeId} is this record's FQN
- * and its {@code payload} is the JSON of this record.
+ * The frame the relay routes on, carried as JSON inside a {@link MessageEnvelope}.
  *
  * <p>The relay reads ONLY the routing header ({@code gameId}, {@code to}, {@code from}, {@code
  * type}). For data messages the {@code payload} is opaque (base64 supplied by the peer) and the
@@ -38,7 +36,7 @@ public record GameRelayEnvelope(
   public static final String TYPE_JOIN = "JOIN";
 
   /**
-   * Relay -> joining client: assigned nodeId + host flag + member list ({@link
+   * Relay -> joining client: assigned nodeId, host flag and member list ({@link
    * RelayControl.WelcomePayload}).
    */
   public static final String TYPE_WELCOME = "WELCOME";

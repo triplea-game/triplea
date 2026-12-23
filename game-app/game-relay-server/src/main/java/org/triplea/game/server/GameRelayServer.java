@@ -1,6 +1,7 @@
 package org.triplea.game.server;
 
 import com.google.common.annotations.VisibleForTesting;
+import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.net.URI;
 import lombok.extern.slf4j.Slf4j;
@@ -11,14 +12,9 @@ import org.triplea.web.socket.StandaloneWebsocketServer;
 import org.triplea.web.socket.WebSocketMessagingBus;
 
 /**
- * A multi-game relay server. It multiplexes many games onto one relay keyed by game-id and routes
- * messages within a game only (see {@link GameRelayRouter}). The first client to join a game is
- * designated that game's host, which holds boot/ban authority.
- *
- * <p>The relay only reads routing metadata; it never parses or deserializes data payloads.
- *
- * <p>It can be launched stand-alone (see {@link RelayServerMain}) for a lobby-managed fleet, or
- * in-process by a player who is hosting a game and then connects to it as a client.
+ * A websocket server that passes game messages between the members of a game (see {@link
+ * GameRelayRouter}). A player who hosts a game runs one in-process and joins it like any client;
+ * {@link RelayServerMain} runs one on its own.
  */
 @Slf4j
 public class GameRelayServer {
@@ -39,15 +35,14 @@ public class GameRelayServer {
     this(new InetSocketAddress(port));
   }
 
-  /**
-   * Constructs a relay bound to a specific address/port (used by the standalone launcher so a fleet
-   * host can pin the interface).
-   */
+  /** Constructs a relay that listens only on the given address. */
   public GameRelayServer(final InetSocketAddress bindAddress) {
     this.bindAddress = bindAddress;
     final WebSocketMessagingBus webSocketMessagingBus = new WebSocketMessagingBus();
-    router = new GameRelayRouter(webSocketMessagingBus);
-    webSocketMessagingBus.addMessageListener(GameRelayEnvelope.TYPE, router::handleMessage);
+    router = new GameRelayRouter();
+    webSocketMessagingBus.addMessageListener(
+        GameRelayEnvelope.TYPE,
+        context -> router.handleMessage(context.getSenderSession(), context.getMessage()));
     webSocketMessagingBus.addSessionDisconnectListener(
         (bus, session) -> router.onDisconnect(session));
     final GenericWebSocket genericWebSocket =
@@ -55,9 +50,19 @@ public class GameRelayServer {
     standaloneWebsocketServer = new StandaloneWebsocketServer(genericWebSocket, bindAddress);
   }
 
-  public void start() {
-    standaloneWebsocketServer.start();
-    log.info("Game Relay Server started on: " + bindAddress);
+  /**
+   * Starts the relay and waits until it accepts connections.
+   *
+   * @throws IOException If the relay cannot listen on its port, eg: the port is already in use.
+   */
+  public void start() throws IOException {
+    standaloneWebsocketServer.startAndAwaitBind();
+    log.info("Game Relay Server started on: {}", bindAddress);
+  }
+
+  /** The port the relay listens on, which the system picks if the relay was given port 0. */
+  public int getPort() {
+    return standaloneWebsocketServer.getPort();
   }
 
   /**
