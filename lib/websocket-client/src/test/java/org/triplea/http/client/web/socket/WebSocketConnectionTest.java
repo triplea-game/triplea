@@ -24,6 +24,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -88,13 +90,17 @@ class WebSocketConnectionTest {
       verify(webSocketConnectionListener, timeout(2000)).onReconnecting(1);
     }
 
-    @Test
-    @DisplayName("Server ban causes connectionTerminated, not a reconnect attempt")
-    void onCloseDueToServerBan() {
-      listener.onClosed(
-          mock(WebSocket.class), 0, WebSocketConnection.SERVER_BAN_DISCONNECT_MESSAGE);
-      verify(webSocketConnectionListener)
-          .connectionTerminated(WebSocketConnection.SERVER_BAN_DISCONNECT_MESSAGE);
+    @ParameterizedTest
+    @ValueSource(
+        strings = {
+          "You have been banned",
+          "You have been banned for 1 day for violating lobby rules",
+          "Disconnected by moderator"
+        })
+    @DisplayName("Removal by a moderator causes connectionTerminated, not a reconnect attempt")
+    void onCloseDueToModeratorAction(final String closeReason) {
+      listener.onClosed(mock(WebSocket.class), 0, closeReason);
+      verify(webSocketConnectionListener).connectionTerminated(closeReason);
       verify(webSocketConnectionListener, never()).onReconnecting(anyInt());
     }
 
