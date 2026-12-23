@@ -2,14 +2,17 @@ package games.strategy.triplea.delegate.battle.steps.retreat;
 
 import static games.strategy.triplea.delegate.battle.BattleState.Side.DEFENSE;
 import static games.strategy.triplea.delegate.battle.FakeBattleState.givenBattleStateBuilder;
+import static games.strategy.triplea.delegate.battle.steps.BattleStepsTest.givenAnyUnit;
 import static games.strategy.triplea.delegate.battle.steps.BattleStepsTest.givenUnitCanEvade;
 import static games.strategy.triplea.delegate.battle.steps.BattleStepsTest.givenUnitDestroyer;
+import static games.strategy.triplea.delegate.battle.steps.BattleStepsTest.givenUnitIsAir;
 import static games.strategy.triplea.delegate.battle.steps.MockGameData.givenGameData;
 import static games.strategy.triplea.delegate.battle.steps.retreat.OffensiveSubsRetreatTest.givenRealUnitCanEvade;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
@@ -22,6 +25,7 @@ import games.strategy.engine.data.Territory;
 import games.strategy.engine.data.Unit;
 import games.strategy.engine.data.UnitCollection;
 import games.strategy.engine.data.UnitHolderType;
+import games.strategy.engine.data.UnitType;
 import games.strategy.engine.delegate.IDelegateBridge;
 import games.strategy.engine.display.IDisplay;
 import games.strategy.engine.history.IDelegateHistoryWriter;
@@ -402,5 +406,72 @@ class DefensiveSubsRetreatTest extends AbstractClientSettingTestCase {
 
     verify(battleActions, never())
         .queryRetreatTerritory(any(), any(), any(), anyCollection(), anyString());
+  }
+
+  @Test
+  void submergesWithoutAskingWhenSubsSubmergeVsOnlyAirAnyway() {
+    final GameData gameData =
+        givenGameData().withSubmersibleSubs(true).withSubRetreatBeforeBattle(true).build();
+    final Unit sub = givenRealUnitCanEvade(gameData, defender);
+    when(sub.getUnitAttachment().getCanNotBeTargetedBy()).thenReturn(Set.of(mock(UnitType.class)));
+    when(delegateBridge.getDisplayChannelBroadcaster()).thenReturn(mock(IDisplay.class));
+    when(delegateBridge.getHistoryWriter()).thenReturn(mock(IDelegateHistoryWriter.class));
+    final BattleState battleState =
+        spy(
+            givenBattleStateBuilder()
+                .defendingUnits(List.of(sub))
+                .attackingUnits(List.of(givenUnitIsAir()))
+                .gameData(gameData)
+                .build());
+
+    new DefensiveSubsRetreat(battleState, battleActions).execute(executionStack, delegateBridge);
+
+    verify(battleActions, never())
+        .querySubmergeTerritory(any(), any(), any(), anyCollection(), anyString());
+    verify(battleState).retreatUnits(DEFENSE, List.of(sub));
+  }
+
+  @Test
+  void asksToSubmergeVsOnlyAirWhenAirCanTargetOneOfTheSubs() {
+    final GameData gameData =
+        givenGameData().withSubmersibleSubs(true).withSubRetreatBeforeBattle(true).build();
+    final Unit untargetableSub = givenRealUnitCanEvade(gameData, defender);
+    when(untargetableSub.getUnitAttachment().getCanNotBeTargetedBy())
+        .thenReturn(Set.of(mock(UnitType.class)));
+    final Unit targetableSub = givenRealUnitCanEvade(gameData, defender);
+    when(delegateBridge.getDisplayChannelBroadcaster()).thenReturn(mock(IDisplay.class));
+    final BattleState battleState =
+        givenBattleStateBuilder()
+            .defendingUnits(List.of(untargetableSub, targetableSub))
+            .attackingUnits(List.of(givenUnitIsAir()))
+            .gameData(gameData)
+            .build();
+
+    new DefensiveSubsRetreat(battleState, battleActions).execute(executionStack, delegateBridge);
+
+    verify(battleActions).querySubmergeTerritory(any(), any(), any(), anyCollection(), anyString());
+  }
+
+  @Test
+  void asksToSubmergeVsOnlyAirWhenSubsRetreatAfterBattle() {
+    final GameData gameData =
+        givenGameData().withSubmersibleSubs(true).withSubRetreatBeforeBattle(false).build();
+    final Unit sub = givenRealUnitCanEvade(gameData, defender);
+    lenient()
+        .when(sub.getUnitAttachment().getCanNotBeTargetedBy())
+        .thenReturn(Set.of(mock(UnitType.class)));
+    final Unit air = givenAnyUnit();
+    lenient().when(air.getUnitAttachment().isAir()).thenReturn(true);
+    when(delegateBridge.getDisplayChannelBroadcaster()).thenReturn(mock(IDisplay.class));
+    final BattleState battleState =
+        givenBattleStateBuilder()
+            .defendingUnits(List.of(sub))
+            .attackingUnits(List.of(air))
+            .gameData(gameData)
+            .build();
+
+    new DefensiveSubsRetreat(battleState, battleActions).execute(executionStack, delegateBridge);
+
+    verify(battleActions).querySubmergeTerritory(any(), any(), any(), anyCollection(), anyString());
   }
 }

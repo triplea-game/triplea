@@ -19,6 +19,7 @@ import games.strategy.triplea.delegate.Matches;
 import games.strategy.triplea.delegate.battle.BattleActions;
 import games.strategy.triplea.delegate.battle.BattleState;
 import games.strategy.triplea.delegate.battle.steps.BattleStep;
+import games.strategy.triplea.delegate.battle.steps.retreat.sub.SubmergeSubsVsOnlyAirStep;
 import games.strategy.triplea.delegate.move.validation.MoveValidator;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -80,6 +81,19 @@ public class DefensiveSubsRetreat implements BattleStep {
       return;
     }
 
+    final EvaderRetreat.Parameters evaderRetreatParameters =
+        EvaderRetreat.Parameters.builder()
+            .battleState(battleState)
+            .battleActions(battleActions)
+            .side(DEFENSE)
+            .bridge(bridge)
+            .units(unitsToRetreat)
+            .build();
+    if (SubmergeSubsVsOnlyAirStep.willSubmergeAllEvadersAfterRetreat(battleState, DEFENSE)) {
+      EvaderRetreat.submergeEvaders(evaderRetreatParameters);
+      return;
+    }
+
     final Collection<Territory> retreatTerritories;
     if (Properties.getSubmersibleSubs(battleState.getGameData().getProperties())) {
       retreatTerritories = List.of(battleState.getBattleSite());
@@ -91,16 +105,7 @@ public class DefensiveSubsRetreat implements BattleStep {
       }
     }
 
-    EvaderRetreat.retreatUnits(
-        EvaderRetreat.Parameters.builder()
-            .battleState(battleState)
-            .battleActions(battleActions)
-            .side(DEFENSE)
-            .bridge(bridge)
-            .units(unitsToRetreat)
-            .build(),
-        retreatTerritories,
-        getName());
+    EvaderRetreat.retreatUnits(evaderRetreatParameters, retreatTerritories, getName());
   }
 
   private boolean isEvaderNotPresent() {

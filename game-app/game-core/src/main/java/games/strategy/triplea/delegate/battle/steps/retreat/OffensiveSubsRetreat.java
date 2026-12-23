@@ -18,6 +18,7 @@ import games.strategy.triplea.delegate.battle.BattleActions;
 import games.strategy.triplea.delegate.battle.BattleState;
 import games.strategy.triplea.delegate.battle.steps.BattleStep;
 import games.strategy.triplea.delegate.battle.steps.RetreatChecks;
+import games.strategy.triplea.delegate.battle.steps.retreat.sub.SubmergeSubsVsOnlyAirStep;
 import java.util.Collection;
 import java.util.List;
 import lombok.AllArgsConstructor;
@@ -77,14 +78,21 @@ public class OffensiveSubsRetreat implements BattleStep {
       return;
     }
 
-    EvaderRetreat.retreatUnits(
+    final EvaderRetreat.Parameters evaderRetreatParameters =
         EvaderRetreat.Parameters.builder()
             .battleState(battleState)
             .battleActions(battleActions)
             .side(OFFENSE)
             .bridge(bridge)
             .units(unitsToRetreat)
-            .build(),
+            .build();
+    if (SubmergeSubsVsOnlyAirStep.willSubmergeAllEvadersAfterRetreat(battleState, OFFENSE)) {
+      EvaderRetreat.submergeEvaders(evaderRetreatParameters);
+      return;
+    }
+
+    EvaderRetreat.retreatUnits(
+        evaderRetreatParameters,
         Properties.getSubmersibleSubs(battleState.getGameData().getProperties())
             ? List.of(battleState.getBattleSite())
             : battleState.getAttackerRetreatTerritories(),
