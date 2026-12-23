@@ -15,6 +15,7 @@ import games.strategy.engine.random.RemoteRandom;
 import games.strategy.net.INode;
 import games.strategy.net.Messengers;
 import games.strategy.triplea.delegate.EndRoundDelegate;
+import games.strategy.triplea.delegate.PurchaseDelegate;
 import games.strategy.triplea.delegate.battle.casualty.CasualtySelector;
 import java.io.IOException;
 import java.io.OutputStream;
@@ -77,6 +78,9 @@ public class ClientGame extends AbstractGame {
               final int round,
               final String displayName,
               final boolean loadedFromSavedGame) {
+            if (!loadedFromSavedGame) {
+              dropPendingPurchase();
+            }
             // we want to skip the first iteration, since that simply advances us to step 0
             if (firstRun) {
               firstRun = false;
@@ -112,6 +116,17 @@ public class ClientGame extends AbstractGame {
             return step.getName().equals(stepName)
                 && Objects.equals(step.getPlayerId(), player)
                 && step.getDelegate().getName().equals(delegateName);
+          }
+
+          /**
+           * Only the host ends delegates, so without this a purchase restored from a save game
+           * would be offered to the next player that purchases on this client.
+           */
+          private void dropPendingPurchase() {
+            if (gameData.getSequence().getStep().getDelegate()
+                instanceof PurchaseDelegate purchaseDelegate) {
+              purchaseDelegate.setPendingProductionRules(null);
+            }
           }
 
           @Override
