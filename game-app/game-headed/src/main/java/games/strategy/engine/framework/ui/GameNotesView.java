@@ -1,8 +1,10 @@
 package games.strategy.engine.framework.ui;
 
+import com.google.common.annotations.VisibleForTesting;
 import java.awt.Color;
 import java.awt.Container;
 import java.awt.Rectangle;
+import java.util.regex.Pattern;
 import javax.swing.JEditorPane;
 import javax.swing.JViewport;
 import javax.swing.SwingUtilities;
@@ -16,6 +18,11 @@ import javax.swing.text.html.ImageView;
 
 /** Component for displaying HTML-formatted game notes. */
 public class GameNotesView extends JEditorPane {
+  /** Matches the CSS properties 'width' and 'height', but not eg: 'max-width'. */
+  private static final Pattern WIDTH_OR_HEIGHT_IN_PIXELS =
+      Pattern.compile(
+          "(?<![-\\w])((?:width|height)\\s*:\\s*[\\d.]+)\\s*px\\b", Pattern.CASE_INSENSITIVE);
+
   public GameNotesView() {
     setEditable(false);
     setEditorKit(new ScalingHtmlEditorKit());
@@ -34,9 +41,18 @@ public class GameNotesView extends JEditorPane {
 
   @Override
   public void setText(String text) {
-    super.setText(text);
+    super.setText(removePixelUnitFromWidthAndHeight(text));
     // Scroll to the top of the notes screen when the text is updated.
     SwingUtilities.invokeLater(() -> scrollRectToVisible(new Rectangle()));
+  }
+
+  /**
+   * Swing ignores {@link JEditorPane#W3C_LENGTH_UNITS} for the CSS width and height of a block and
+   * draws '100px' 130 pixels wide. It draws a number without a unit at its exact size.
+   */
+  @VisibleForTesting
+  static String removePixelUnitFromWidthAndHeight(final String html) {
+    return WIDTH_OR_HEIGHT_IN_PIXELS.matcher(html).replaceAll("$1");
   }
 
   /** HTML kit that scales embedded images down to fit the viewport width. */
