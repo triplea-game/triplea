@@ -1371,8 +1371,11 @@ class ProNonCombatMoveAi {
   }
 
   private boolean canEvadeEnemyAttack(final Unit u, final ProTerritory proTerritory) {
-    return ProOddsCalculator.canSubmergeBeforeBattle(
-        data, proTerritory.getMaxEnemyUnits(), List.of(u));
+    // The strongest enemy's units aren't enough: a weaker enemy may be the one with a destroyer
+    return territoryManager.getEnemyAttackOptions().getAll(proTerritory.getTerritory()).stream()
+        .allMatch(
+            enemy ->
+                ProOddsCalculator.canSubmergeBeforeBattle(data, enemy.getMaxUnits(), List.of(u)));
   }
 
   private int countAlliedWarships(final ProTerritory proTerritory) {
