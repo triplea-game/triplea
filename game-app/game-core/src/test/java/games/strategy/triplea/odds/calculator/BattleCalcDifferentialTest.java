@@ -5,6 +5,7 @@ import static games.strategy.triplea.delegate.GameDataTestUtil.americans;
 import static games.strategy.triplea.delegate.GameDataTestUtil.armour;
 import static games.strategy.triplea.delegate.GameDataTestUtil.artillery;
 import static games.strategy.triplea.delegate.GameDataTestUtil.battleship;
+import static games.strategy.triplea.delegate.GameDataTestUtil.bomber;
 import static games.strategy.triplea.delegate.GameDataTestUtil.carrier;
 import static games.strategy.triplea.delegate.GameDataTestUtil.destroyer;
 import static games.strategy.triplea.delegate.GameDataTestUtil.fighter;
@@ -194,6 +195,43 @@ class BattleCalcDifferentialTest extends AbstractClientSettingTestCase {
         germany,
         armour(gameData).create(4, russians(gameData)),
         infantry(gameData).create(3, germans(gameData)));
+  }
+
+  /**
+   * With "Choose AA Casualties" on, as Global 1940 has it, AA hits take the weakest planes instead
+   * of random ones. The bombers come last so that a random pick, all zeros here, reaches them.
+   */
+  @Test
+  void chosenAaCasualtiesAreTheWeakestPlanes() {
+    final GameData gameData = TestMapGameData.GLOBAL1940.getGameData();
+    // The Russians are not at war with Germany yet, and AA fires only at enemies.
+    final GamePlayer british = player(gameData, "British");
+    final Collection<Unit> attacking = infantry(gameData).create(1, british);
+    attacking.addAll(fighter(gameData).create(2, british));
+    attacking.addAll(bomber(gameData).create(2, british));
+    final Collection<Unit> defending = infantry(gameData).create(1, germans(gameData));
+    defending.addAll(aaGun(gameData).create(1, germans(gameData)));
+
+    assertIdenticalSurvivorsUnderAlwaysHits(
+        gameData, british, germans(gameData), territory("Germany", gameData), attacking, defending);
+  }
+
+  /** "Low Luck for AntiAircraft" makes AA fire low luck while the rest of the battle rolls dice. */
+  @Test
+  void aaFireIsLowLuckWhenOnlyAaIsSetTo() {
+    final GameData gameData = TestMapGameData.REVISED.getGameData();
+    setBooleanProperty(gameData, Constants.LL_AA_ONLY, true);
+    final Collection<Unit> attacking = fighter(gameData).create(6, russians(gameData));
+    final Collection<Unit> defending = infantry(gameData).create(1, germans(gameData));
+    defending.addAll(aaGun(gameData).create(1, germans(gameData)));
+
+    assertIdenticalSurvivorsUnderAlwaysHits(
+        gameData,
+        russians(gameData),
+        germans(gameData),
+        territory("Germany", gameData),
+        attacking,
+        defending);
   }
 
   /**

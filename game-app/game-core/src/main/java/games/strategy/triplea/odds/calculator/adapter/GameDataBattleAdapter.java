@@ -738,7 +738,9 @@ public class GameDataBattleAdapter {
         Properties.getSubmersibleSubs(properties),
         Properties.getSubmarinesDefendingMaySubmergeOrRetreat(properties),
         Properties.getLhtrHeavyBombers(properties),
-        Properties.getNavalBombardCasualtiesReturnFire(properties));
+        Properties.getNavalBombardCasualtiesReturnFire(properties),
+        Properties.getLowLuckAaOnly(properties),
+        Properties.getChooseAaCasualties(properties));
   }
 
   /** Per-unit-type PU cost for caller-side TUV, merged across both players' cost schedules. */
