@@ -3,7 +3,6 @@ package games.strategy.triplea.ai.pro.util;
 import games.strategy.engine.data.GameData;
 import games.strategy.engine.data.GamePlayer;
 import games.strategy.engine.data.Territory;
-import games.strategy.engine.data.properties.GameProperties;
 import games.strategy.triplea.Properties;
 import games.strategy.triplea.ai.pro.ProData;
 import games.strategy.triplea.attachments.AbstractConditionsAttachment;
@@ -14,12 +13,11 @@ import games.strategy.triplea.ui.ObjectiveDummyDelegateBridge;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.WeakHashMap;
 import java.util.function.Predicate;
+import javax.annotation.Nullable;
 import lombok.experimental.UtilityClass;
 
 /**
@@ -36,20 +34,26 @@ public final class ProNationalObjectiveUtils {
   /** Objectives more captures than this from flipping add nothing. */
   static final int MAX_CAPTURES_TO_FLIP = 3;
 
-  private static final Map<Object, Map<Territory, Double>> cache =
-      new LinkedHashMap<>(16, 0.75f, true) {
-        @Override
-        protected boolean removeEldestEntry(final Map.Entry<Object, Map<Territory, Double>> e) {
-          return size() > 16;
-        }
-      };
-
   private record Rule(GamePlayer owner, RulesAttachment rule, RulesAttachment.OwnershipTest test) {}
 
   /** A game's objectives with an ownership test, and every territory they list. */
   private record Board(List<Rule> rules, List<Territory> listed) {}
 
-  private static final Map<GameData, Board> boards = new WeakHashMap<>();
+  /**
+   * The values found so far on the board a {@link ProData} works on. {@link ProData} owns it and
+   * clears it on every change of board, since it references that board's whole {@link GameData}.
+   */
+  public static class Cache {
+    private record Key(GamePlayer player, List<GamePlayer> owners) {}
+
+    private @Nullable Board board;
+    private final Map<Key, Map<Territory, Double>> values = new HashMap<>();
+
+    public void clear() {
+      board = null;
+      values.clear();
+    }
+  }
 
   /**
    * The weighted PUs of national objectives that ride on whether {@code t} is on {@code player}'s
@@ -59,26 +63,30 @@ public final class ProNationalObjectiveUtils {
     if (!proData.isBeta()) {
       return 0;
     }
-    return values(player).getOrDefault(t, 0.0);
+    return values(proData, player).getOrDefault(t, 0.0);
   }
 
-  /** Stake per territory for {@code player}'s side; cached per board. */
-  static synchronized Map<Territory, Double> values(final GamePlayer player) {
-    final GameData data = player.getData();
-    final GameProperties props = data.getProperties();
-    if (!Properties.getNationalObjectives(props)) {
+  /**
+   * Stake per territory for {@code player}'s side on the board of {@code proData}, which during
+   * purchase is a simulated copy while {@code player} belongs to the real one.
+   */
+  private static Map<Territory, Double> values(final ProData proData, final GamePlayer player) {
+    final GameData data = proData.getData();
+    if (!Properties.getNationalObjectives(data.getProperties())) {
       return Map.of();
     }
-    final Board board = boards.computeIfAbsent(data, ProNationalObjectiveUtils::findBoard);
+    final Cache cache = proData.getObjectiveCache();
+    if (cache.board == null) {
+      cache.board = findBoard(data);
+    }
+    final Board board = cache.board;
     if (board.rules().isEmpty()) {
       return Map.of();
     }
-    final List<Object> key = new ArrayList<>(board.listed().size() + 3);
-    key.add(System.identityHashCode(data));
-    key.add(player);
-    key.add(data.getSequence().getRound());
-    board.listed().forEach(x -> key.add(x.getOwner()));
-    return cache.computeIfAbsent(key, k -> compute(data, player, board.rules()));
+    final GamePlayer boardPlayer = data.getPlayerList().getPlayerId(player.getName());
+    return cache.values.computeIfAbsent(
+        new Cache.Key(boardPlayer, board.listed().stream().map(Territory::getOwner).toList()),
+        key -> compute(data, boardPlayer, board.rules()));
   }
 
   private static Board findBoard(final GameData data) {
