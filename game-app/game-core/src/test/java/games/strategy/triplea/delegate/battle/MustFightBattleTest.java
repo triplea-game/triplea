@@ -324,6 +324,53 @@ class MustFightBattleTest extends AbstractClientSettingTestCase {
   }
 
   @Test
+  void sameLuckRollsFirstStrikeOnItsOwnDie() {
+    final GameData gameData = TestMapGameData.WW2V3_1941.getGameData();
+    final Territory target = territory("7 Sea Zone", gameData);
+    final Unit cruiser = unitType("cruiser", gameData).create(british(gameData));
+    final IDelegateBridge bridge = attackWithSubmarineUnderSameLuck(gameData, target, cruiser);
+
+    // The submarine's sneak attack misses, then the cruiser hits.
+    whenGetRandom(bridge)
+        .thenAnswer(withValues(gameData.getDiceSides() - 1))
+        .thenAnswer(withValues(0));
+    AbstractMoveDelegate.getBattleTracker(gameData)
+        .getPendingNonBombingBattle(target)
+        .fight(bridge);
+
+    assertThat(target.getUnits()).containsExactly(cruiser);
+    thenGetRandomShouldHaveBeenCalled(bridge, times(2));
+  }
+
+  @Test
+  void sameLuckSharesTheDieWithASubmarineThatCannotSneakAttack() {
+    final GameData gameData = TestMapGameData.WW2V3_1941.getGameData();
+    final Territory target = territory("7 Sea Zone", gameData);
+    final Unit destroyer = GameDataTestUtil.destroyer(gameData).create(british(gameData));
+    final IDelegateBridge bridge = attackWithSubmarineUnderSameLuck(gameData, target, destroyer);
+
+    whenGetRandom(bridge).thenAnswer(withValues(0));
+    AbstractMoveDelegate.getBattleTracker(gameData)
+        .getPendingNonBombingBattle(target)
+        .fight(bridge);
+
+    assertThat(target.getUnits()).isEmpty();
+    thenGetRandomShouldHaveBeenCalled(bridge, times(1));
+  }
+
+  private IDelegateBridge attackWithSubmarineUnderSameLuck(
+      final GameData gameData, final Territory target, final Unit defender) {
+    gameData.getProperties().set(Constants.SAME_LUCK, true);
+    final Territory start = territory("6 Sea Zone", gameData);
+    removeFrom(start, start.getUnits());
+    removeFrom(target, target.getUnits());
+    final Unit submarine = GameDataTestUtil.submarine(gameData).create(germans(gameData));
+    addTo(start, List.of(submarine));
+    addTo(target, List.of(defender));
+    return performCombatMove(germans(gameData), List.of(submarine), new Route(start, target));
+  }
+
+  @Test
   void battleFromSaveWithoutSameLuckDiePoolCanStartANewRound() throws Exception {
     final GameData gameData = TestMapGameData.TWW.getGameData();
     final Territory burma = territory("Burma", gameData);

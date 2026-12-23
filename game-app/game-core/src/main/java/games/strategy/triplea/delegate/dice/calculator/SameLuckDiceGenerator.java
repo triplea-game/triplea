@@ -7,7 +7,7 @@ import java.util.OptionalInt;
 
 /**
  * Wraps the real dice generator to implement Same Luck: the single Low Luck remainder die is drawn
- * once per battle round (via {@link SameLuckDiePool}) and reused by every firing group on both
+ * once per battle round (via {@link SameLuckDiePool}) and reused by every main-fire group on both
  * sides, so attacker and defender share the same luck.
  *
  * <p>Only the low-luck remainder roll — a single {@link DiceType#COMBAT} die — is shared; every
