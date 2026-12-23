@@ -6,7 +6,6 @@ import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatterBuilder;
 import java.time.format.FormatStyle;
-import javax.swing.SwingUtilities;
 import javax.swing.table.AbstractTableModel;
 import org.triplea.http.client.lobby.game.lobby.watcher.LobbyGameListing;
 import org.triplea.lobby.common.GameDescription;
@@ -33,7 +32,9 @@ class LobbyGameTableModel extends AbstractTableModel {
   LobbyGameTableModel(final boolean admin, final LobbyGameListingModel listingModel) {
     this.admin = admin;
     this.listingModel = listingModel;
-    listingModel.addChangeListener(() -> SwingUtilities.invokeLater(this::fireTableDataChanged));
+    // The list changes on the EDT. Posting this to the EDT again would let a repaint run first,
+    // with a row count that no longer matches the list.
+    listingModel.addChangeListener(this::fireTableDataChanged);
   }
 
   @VisibleForTesting

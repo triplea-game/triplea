@@ -9,6 +9,7 @@ import games.strategy.net.Node;
 import java.net.InetAddress;
 import java.net.UnknownHostException;
 import java.time.Instant;
+import java.util.ArrayList;
 import org.jetbrains.annotations.NonNls;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
@@ -121,6 +122,20 @@ final class LobbyGameTableModelTest {
       listingModel.getLobbyGameBroadcaster().gameRemoved(id0);
       waitForSwingThreads();
       assertThat(testObj.getRowCount()).isEqualTo(0);
+    }
+
+    @Test
+    void removeGameNotifiesTableBeforeAnythingElseRunsOnTheEdt() {
+      final var rowCountsSeenByTable = new ArrayList<Integer>();
+      testObj.addTableModelListener(e -> rowCountsSeenByTable.add(testObj.getRowCount()));
+
+      Interruptibles.await(
+          () ->
+              SwingAction.invokeAndWait(
+                  () -> {
+                    listingModel.getLobbyGameBroadcaster().gameRemoved(id0);
+                    assertThat(rowCountsSeenByTable).containsExactly(0);
+                  }));
     }
 
     @Test
