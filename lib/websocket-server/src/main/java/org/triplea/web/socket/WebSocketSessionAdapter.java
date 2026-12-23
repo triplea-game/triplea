@@ -7,13 +7,16 @@ import java.util.concurrent.ExecutionException;
 import javax.websocket.CloseReason;
 import javax.websocket.Session;
 import lombok.experimental.UtilityClass;
+import lombok.extern.slf4j.Slf4j;
 import org.java_websocket.WebSocket;
+import org.java_websocket.exceptions.WebsocketNotConnectedException;
 import org.slf4j.LoggerFactory;
 
 /**
  * Converts 'session' objects that we receive as parameters to websocket servers to implementations
  * of the unified interface 'WebSocketSession'.
  */
+@Slf4j
 @UtilityClass
 public class WebSocketSessionAdapter {
   static WebSocketSession fromSession(final Session session) {
@@ -90,7 +93,11 @@ public class WebSocketSessionAdapter {
 
       @Override
       public void sendText(final String text) {
-        webSocket.send(text);
+        try {
+          webSocket.send(text);
+        } catch (final WebsocketNotConnectedException e) {
+          log.debug("Dropping message to a connection that has closed", e);
+        }
       }
 
       @Override

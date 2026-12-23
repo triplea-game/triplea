@@ -3,6 +3,7 @@ package org.triplea.web.socket;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -10,6 +11,7 @@ import static org.mockito.Mockito.when;
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import com.google.gson.Gson;
+import com.google.gson.JsonSyntaxException;
 import java.net.InetAddress;
 import java.time.Duration;
 import java.util.List;
@@ -20,6 +22,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
@@ -90,6 +93,31 @@ class GenericWebSocketTest {
     assertThat(cache.getIfPresent(IpAddressParser.fromString("1.1.1.1")).get())
         .as("Verify cache has been populated and incremented")
         .isEqualTo(1);
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"", "null"})
+  void emptyMessageIsABadMessage(final String message) {
+    givenIpInSession("1.1.1.1");
+
+    genericWebSocket.onMessage(session, message, cache);
+
+    assertThat(cache.getIfPresent(IpAddressParser.fromString("1.1.1.1")).get()).isEqualTo(1);
+    verify(webSocketMessagingBus, never()).onMessage(any(), any());
+  }
+
+  @Test
+  @DisplayName("An envelope whose payload cannot be read counts as a bad message")
+  void unreadablePayloadIsABadMessage() {
+    givenIpInSession("1.1.1.1");
+    final MessageEnvelope envelope = new ExampleMessage("status").toEnvelope();
+    doThrow(new JsonSyntaxException("bad payload"))
+        .when(webSocketMessagingBus)
+        .onMessage(session, envelope);
+
+    genericWebSocket.onMessage(session, new Gson().toJson(envelope), cache);
+
+    assertThat(cache.getIfPresent(IpAddressParser.fromString("1.1.1.1")).get()).isEqualTo(1);
   }
 
   @Test
