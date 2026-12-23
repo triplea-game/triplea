@@ -284,6 +284,7 @@ public class ServerMessenger implements IServerMessenger, NioSocketListener {
               }
               socketChannel.configureBlocking(false);
               socketChannel.socket().setKeepAlive(true);
+              socketChannel.socket().setTcpNoDelay(true);
             } catch (final IOException e) {
               log.error("Could not accept channel", e);
               try {
