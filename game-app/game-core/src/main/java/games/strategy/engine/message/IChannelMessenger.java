@@ -59,5 +59,14 @@ public interface IChannelMessenger {
   /** unregister a subscriber to a channel. */
   void unregisterChannelSubscriber(Object implementor, RemoteName channelName);
 
+  /**
+   * Keeps every later broadcast on the channel for the node, and sends them all, in order, once the
+   * node subscribes. Only the server node can do this.
+   */
+  void holdBroadcasts(RemoteName channelName, INode node);
+
+  /** Discards the broadcasts held for the node, if it has not subscribed by now. */
+  void discardHeldBroadcasts(RemoteName channelName, INode node);
+
   INode getLocalNode();
 }

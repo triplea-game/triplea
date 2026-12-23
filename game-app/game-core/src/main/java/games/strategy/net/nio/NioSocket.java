@@ -50,11 +50,16 @@ public class NioSocket implements ErrorReporter {
    * @param header The message header to send.
    */
   public void send(final SocketChannel to, final MessageHeader header) {
+    prepareSend(to, header).run();
+  }
+
+  /** Serializes the message now and returns an action that sends it. */
+  public Runnable prepareSend(final SocketChannel to, final MessageHeader header) {
     checkNotNull(to);
     checkNotNull(header);
     checkNotNull(header.getFrom());
 
-    encoder.write(to, header);
+    return encoder.prepareWrite(to, header);
   }
 
   /** Add this channel. The channel will either be unquarantined, or an error will be reported */

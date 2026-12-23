@@ -115,16 +115,21 @@ public class ServerMessenger implements IServerMessenger, NioSocketListener {
 
   @Override
   public void send(final Serializable msg, final INode to) {
+    prepareSend(msg, to).run();
+  }
+
+  @Override
+  public Runnable prepareSend(final Serializable msg, final INode to) {
     if (shutdown) {
-      return;
+      return () -> {};
     }
     final SocketChannel socketChannel = nodeToChannel.get(to);
     // the socket was removed
     if (socketChannel == null) {
       // the socket has not been added yet
-      return;
+      return () -> {};
     }
-    nioSocket.send(socketChannel, new MessageHeader(to, node, msg));
+    return nioSocket.prepareSend(socketChannel, new MessageHeader(to, node, msg));
   }
 
   @Override

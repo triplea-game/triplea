@@ -1,5 +1,6 @@
 package games.strategy.engine.message;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -10,6 +11,9 @@ import games.strategy.net.IServerMessenger;
 import games.strategy.net.MessengerTestUtils;
 import games.strategy.net.TestServerMessenger;
 import java.io.IOException;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -109,6 +113,53 @@ class ChannelMessengerTest {
         (IChannelBase) serverChannelMessenger.getChannelBroadcaster(testRemote3);
     channelTest3.testNoParams();
     assertCallCountIs(subscriber3, 1);
+  }
+
+  @Test
+  void heldBroadcastsReachALateSubscriberInOrderAndAsTheyWereWhenSent() {
+    final RemoteName channel = new RemoteName("held", IListChannel.class);
+    final IListChannel broadcaster =
+        (IListChannel) serverChannelMessenger.getChannelBroadcaster(channel);
+    final ArrayList<String> message = new ArrayList<>(List.of("first"));
+
+    broadcaster.receive(new ArrayList<>(List.of("before the hold")));
+    serverChannelMessenger.holdBroadcasts(channel, clientMessenger.getLocalNode());
+    broadcaster.receive(message);
+    message.set(0, "second");
+    broadcaster.receive(message);
+    message.set(0, "changed after sending");
+
+    final List<List<String>> received = new CopyOnWriteArrayList<>();
+    clientChannelMessenger.registerChannelSubscriber((IListChannel) received::add, channel);
+    assertHasChannel(channel, unifiedMessengerHub);
+    broadcaster.receive(new ArrayList<>(List.of("live")));
+
+    await().until(() -> received.size() >= 3);
+    assertThat(received).containsExactly(List.of("first"), List.of("second"), List.of("live"));
+  }
+
+  @Test
+  void discardedBroadcastsAreNotSent() {
+    final RemoteName channel = new RemoteName("discarded", IListChannel.class);
+    final IListChannel broadcaster =
+        (IListChannel) serverChannelMessenger.getChannelBroadcaster(channel);
+
+    serverChannelMessenger.holdBroadcasts(channel, clientMessenger.getLocalNode());
+    broadcaster.receive(new ArrayList<>(List.of("held")));
+    serverChannelMessenger.discardHeldBroadcasts(channel, clientMessenger.getLocalNode());
+
+    final List<List<String>> received = new CopyOnWriteArrayList<>();
+    clientChannelMessenger.registerChannelSubscriber((IListChannel) received::add, channel);
+    assertHasChannel(channel, unifiedMessengerHub);
+    broadcaster.receive(new ArrayList<>(List.of("live")));
+
+    await().until(() -> !received.isEmpty());
+    assertThat(received).containsExactly(List.of("live"));
+  }
+
+  private interface IListChannel extends IChannelSubscriber {
+    @RemoteActionCode(0)
+    void receive(ArrayList<String> message);
   }
 
   private static void assertHasChannel(final RemoteName descriptor, final UnifiedMessengerHub hub) {
