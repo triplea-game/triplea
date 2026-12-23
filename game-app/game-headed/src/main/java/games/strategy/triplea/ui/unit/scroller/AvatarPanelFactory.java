@@ -1,5 +1,6 @@
 package games.strategy.triplea.ui.unit.scroller;
 
+import com.google.common.annotations.VisibleForTesting;
 import com.google.common.base.Preconditions;
 import games.strategy.engine.data.GamePlayer;
 import games.strategy.engine.data.Territory;
@@ -11,6 +12,7 @@ import games.strategy.triplea.image.UnitImageFactory.ImageKey;
 import games.strategy.triplea.ui.panels.map.MapPanel;
 import games.strategy.triplea.ui.screen.UnitsDrawer;
 import games.strategy.triplea.util.UnitSeparator;
+import java.awt.Dimension;
 import java.awt.Graphics2D;
 import java.awt.Image;
 import java.awt.Point;
@@ -112,25 +114,26 @@ class AvatarPanelFactory {
     Preconditions.checkArgument(!units.isEmpty());
 
     final var unitsToDraw = UnitSeparator.getSortedUnitCategories(units, territory, player);
-    final var dimension =
-        unitImageFactory.getImageDimensions(
-            ImageKey.builder().type(unitsToDraw.get(0).getType()).player(player).build());
+    final List<Image> unitImages =
+        unitsToDraw.stream().map(ImageKey::of).map(unitImageFactory::getImage).toList();
+    final List<Dimension> unitImageSizes =
+        unitImages.stream()
+            .map(image -> new Dimension(image.getWidth(null), image.getHeight(null)))
+            .toList();
+    final int renderingHeight =
+        computeRenderingHeight(unitImageSizes, unitImageFactory.getUnitImageHeight());
 
     final var combinedImage =
         new BufferedImage(
-            renderingWidth,
-            unitImageFactory.getUnitImageHeight() + EXTRA_DRAW_HEIGHT,
-            BufferedImage.TYPE_INT_ARGB);
+            renderingWidth, renderingHeight + EXTRA_DRAW_HEIGHT, BufferedImage.TYPE_INT_ARGB);
 
     final Graphics2D graphics = (Graphics2D) combinedImage.getGraphics();
 
     final List<Point> drawLocations =
         AvatarCoordinateCalculator.builder()
-            .unitImageWidth(dimension.width)
-            .unitImageHeight(dimension.height)
-            .unitImageCount(unitsToDraw.size())
+            .unitImageSizes(unitImageSizes)
             .renderingWidth(renderingWidth)
-            .renderingHeight(unitImageFactory.getUnitImageHeight())
+            .renderingHeight(renderingHeight)
             .build()
             .computeDrawCoordinates();
 
@@ -140,13 +143,20 @@ class AvatarPanelFactory {
             "Draw location count (%s) should have matched units draw size (%s)",
             drawLocations.size(), unitsToDraw.size()));
 
-    for (int i = 0; i < drawLocations.size(); i++) {
-      final var unitToDraw = unitsToDraw.get(i);
-      final var imageToDraw = unitImageFactory.getImage(ImageKey.of(unitToDraw));
+    // The map's unit count offset is relative to the top of a unit image of the default height.
+    final int unitCountY =
+        renderingHeight
+            - unitImageFactory.getUnitImageHeight()
+            + unitImageFactory.getUnitCounterOffsetHeight()
+            + UNIT_COUNT_ADDED_VERTICAL_TRANSLATION;
 
+    for (int i = 0; i < drawLocations.size(); i++) {
       final Point drawLocation = drawLocations.get(i);
       graphics.drawImage(
-          imageToDraw, drawLocation.x, drawLocation.y + UNIT_DRAW_ADDED_VERTICAL_TRANSLATION, null);
+          unitImages.get(i),
+          drawLocation.x,
+          drawLocation.y + UNIT_DRAW_ADDED_VERTICAL_TRANSLATION,
+          null);
 
       final int unitCount = countUnit(unitsToDraw.get(i).getType(), units);
       if (unitCount > 1) {
@@ -154,14 +164,21 @@ class AvatarPanelFactory {
             graphics,
             String.valueOf(unitCount),
             drawLocation.x + unitImageFactory.getUnitCounterOffsetWidth(),
-            drawLocation.y
-                + unitImageFactory.getUnitCounterOffsetHeight()
-                + UNIT_COUNT_ADDED_VERTICAL_TRANSLATION,
+            unitCountY,
             MapImage.getPropertyUnitCountColor(),
             MapImage.getPropertyUnitCountOutline());
       }
     }
     return combinedImage;
+  }
+
+  /** Units may have images of different sizes, so the tallest one decides the height. */
+  @VisibleForTesting
+  static int computeRenderingHeight(
+      final List<Dimension> unitImageSizes, final int defaultUnitImageHeight) {
+    return unitImageSizes.stream()
+        .mapToInt(size -> size.height)
+        .reduce(defaultUnitImageHeight, Math::max);
   }
 
   private static int countUnit(final UnitType unitType, final Collection<Unit> units) {
