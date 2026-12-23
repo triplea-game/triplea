@@ -306,7 +306,6 @@ public final class TripleAFrame extends JFrame implements QuitHandler {
     editModeButtonModel = new JToggleButton.ToggleButtonModel();
     editModeButtonModel.setEnabled(false);
 
-    this.setJMenuBar(TripleAMenuBar.get(this));
     final ImageScrollModel model = new ImageScrollModel();
     model.setMaxBounds(
         uiContext.getMapData().getMapDimensions().width,
@@ -480,6 +479,8 @@ public final class TripleAFrame extends JFrame implements QuitHandler {
         GameDataEvent.TECH_ATTACHMENT_CHANGED, this::clearCachedUnitImages);
     uiContext.addShutdownWindow(this);
     mapPanel.addZoomMapListener(bottomBar);
+    // last, because the menus are built from the frame's chat and map panels
+    setJMenuBar(TripleAMenuBar.get(this));
   }
 
   private void clearCachedUnitImages() {
