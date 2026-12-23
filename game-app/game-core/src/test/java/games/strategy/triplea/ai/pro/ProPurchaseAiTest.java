@@ -174,10 +174,10 @@ public class ProPurchaseAiTest {
     assertThat(leftoverAir).extracting(o -> o.getUnitType().getName()).doesNotContain("bomber");
   }
 
-  /// An overwhelming British stack next to Germany that no purchase can hold sends Beta's PUs to
-  /// fighters, which can leave before the capital falls.
+  /// 60 British tanks next to Germany are more than any purchase can hold, by the capital clock's
+  /// count. The clock often calls a capital lost that isn't, so Beta defends it anyway.
   @Test
-  void betaBuysFightersWhenCapitalCannotBeHeld() {
+  void betaBuysGroundDefenceWhenCapitalLooksLost() {
     final GameData ww2v3 = TestMapGameData.WW2V3_1941.getGameData();
     final GamePlayer germans = germans(ww2v3);
     final GamePlayer british = british(ww2v3);
@@ -198,7 +198,7 @@ public class ProPurchaseAiTest {
       beta.stopGame();
     }
 
-    assertThat(germans.getUnits()).isNotEmpty().allMatch(Matches.unitIsAir());
+    assertThat(germans.getUnits()).hasSize(10).noneMatch(Matches.unitIsAir());
   }
 
   @Test
