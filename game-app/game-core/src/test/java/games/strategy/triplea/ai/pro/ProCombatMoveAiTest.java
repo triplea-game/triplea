@@ -341,6 +341,16 @@ class ProCombatMoveAiTest {
   }
 
   @Test
+  void bombardingShipIsNotFreeToBlockASeaZone() {
+    final Unit battleship = unitType("battleship", gameData).create(1, british(gameData)).get(0);
+    final ProTerritory landing =
+        new ProTerritory(territory("Western Europe", gameData), new ProData());
+    landing.getBombardTerritoryMap().put(battleship, territory("7 Sea Zone", gameData));
+
+    assertThat(ProCombatMoveAi.findAttackingUnits(List.of(landing))).containsExactly(battleship);
+  }
+
+  @Test
   void unloadNextToEnemySubWithoutEscortIsBlocked() {
     final GameData g40 = TestMapGameData.GLOBAL1940.getGameData();
     final Territory germany = territory("Germany", g40);
