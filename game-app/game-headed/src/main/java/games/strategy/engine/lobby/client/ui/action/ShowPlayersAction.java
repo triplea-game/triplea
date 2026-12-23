@@ -1,5 +1,6 @@
 package games.strategy.engine.lobby.client.ui.action;
 
+import games.strategy.engine.framework.I18n;
 import java.awt.Component;
 import java.util.Collection;
 import java.util.function.Supplier;
@@ -34,7 +35,7 @@ public class ShowPlayersAction {
 
   public Action buildSwingAction() {
     return SwingAction.of(
-        "Show Players",
+        I18n.text("lobby.ShowPlayersAction.name"),
         () ->
             AsyncRunner.runAsync(() -> showPlayersInGame(gameIdSelection.get()))
                 .exceptionally(e -> log.info("Failed to fetch players in game", e)));
@@ -48,7 +49,10 @@ public class ShowPlayersAction {
         () ->
             new JDialogBuilder()
                 .parent(parentWindow)
-                .title("Players In Game: " + lobbyGameListing.getLobbyGame().getHostName())
+                .title(
+                    I18n.text(
+                        "lobby.ShowPlayersAction.title",
+                        lobbyGameListing.getLobbyGame().getHostName()))
                 .size(300, 275)
                 .add(dialog -> buildDialogContents(dialog, playersInGame))
                 .escapeKeyCloses()
@@ -60,7 +64,10 @@ public class ShowPlayersAction {
     return new JPanelBuilder()
         .borderLayout()
         .addCenter(SwingComponents.newJScrollPane(buildTextArea(dialog, playersInGame)))
-        .addSouth(new JButtonBuilder("Close").actionListener(dialog::dispose).build())
+        .addSouth(
+            new JButtonBuilder(I18n.text("lobby.ShowPlayersAction.close"))
+                .actionListener(dialog::dispose)
+                .build())
         .build();
   }
 

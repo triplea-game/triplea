@@ -1,5 +1,6 @@
 package org.triplea.debug.error.reporting;
 
+import games.strategy.engine.framework.I18n;
 import games.strategy.triplea.EngineImageLoader;
 import java.awt.Component;
 import javax.annotation.Nullable;
@@ -18,15 +19,9 @@ import org.triplea.swing.jpanel.JPanelBuilder;
 
 class StackTraceReportSwingView implements StackTraceReportView {
 
-  private static final String HELP_TEXT =
-      "<html>Any data entered is optional, please use<br/>"
-          + "this form to help TripleA support know<br/>"
-          + "precisely where and how the error occurred.<br/><br/>"
-          + "Uploaded data will be used to create a publicly visible bug report";
-
   private final JFrame window =
       JFrameBuilder.builder()
-          .title("Upload Error Report to TripleA Support")
+          .title(I18n.text("lobby.StackTraceReportSwingView.title"))
           .iconImage(EngineImageLoader.loadFrameIcon())
           .size(600, 450)
           .minSize(300, 350)
@@ -34,20 +29,26 @@ class StackTraceReportSwingView implements StackTraceReportView {
           .build();
 
   private final JTextArea userDescriptionField =
-      JTextAreaBuilder.builder().toolTip(HELP_TEXT).build();
+      JTextAreaBuilder.builder().toolTip(helpText()).build();
 
   private final JButton submitButton =
       new JButtonBuilder()
-          .title("Upload")
+          .title(I18n.text("lobby.StackTraceReportSwingView.upload"))
           .biggerFont()
-          .toolTip("Uploads error report to TripleA support")
+          .toolTip(I18n.text("lobby.StackTraceReportSwingView.upload.tooltip"))
           .build();
 
   private final JButton previewButton =
-      new JButtonBuilder().title("Preview").toolTip("Shows a preview of the error report").build();
+      new JButtonBuilder()
+          .title(I18n.text("lobby.StackTraceReportSwingView.preview"))
+          .toolTip(I18n.text("lobby.StackTraceReportSwingView.preview.tooltip"))
+          .build();
 
   private final JButton cancelButton =
-      new JButtonBuilder().title("Cancel").toolTip("Closes this window").build();
+      new JButtonBuilder()
+          .title(I18n.text("lobby.StackTraceReportSwingView.cancel"))
+          .toolTip(I18n.text("lobby.StackTraceReportSwingView.cancel.tooltip"))
+          .build();
 
   StackTraceReportSwingView(@Nullable final Component parentWindow) {
     window.setLocationRelativeTo(parentWindow);
@@ -63,11 +64,10 @@ class StackTraceReportSwingView implements StackTraceReportView {
                             JLabelBuilder.builder()
                                 .border(5)
                                 .html(
-                                    "You may submit up to "
-                                        + ErrorReportClient.MAX_REPORTS_PER_DAY
-                                        + " error reports per day.<br/>"
-                                        + "Please describe the error, where and how it happened:")
-                                .toolTip(HELP_TEXT)
+                                    I18n.text(
+                                        "lobby.StackTraceReportSwingView.description",
+                                        ErrorReportClient.MAX_REPORTS_PER_DAY))
+                                .toolTip(helpText())
                                 .build())
                         .addEast(
                             new JPanelBuilder()
@@ -75,13 +75,17 @@ class StackTraceReportSwingView implements StackTraceReportView {
                                     new JButtonBuilder()
                                         .title("(?)")
                                         .actionListener(
-                                            () -> JOptionPane.showMessageDialog(window, HELP_TEXT))
+                                            () -> JOptionPane.showMessageDialog(window, helpText()))
                                         .build())
                                 .build())
                         .build())
                 .addCenter(userDescriptionField)
                 .addSouth(buttonPanel())
                 .build());
+  }
+
+  private static String helpText() {
+    return I18n.text("lobby.StackTraceReportSwingView.help");
   }
 
   private JPanel buttonPanel() {

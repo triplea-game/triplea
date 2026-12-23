@@ -1,5 +1,6 @@
 package games.strategy.engine.lobby.client.login;
 
+import games.strategy.engine.framework.I18n;
 import games.strategy.triplea.settings.BooleanClientSettingPersistence;
 import games.strategy.triplea.settings.ClientSetting;
 import games.strategy.ui.Util;
@@ -40,13 +41,12 @@ import org.triplea.swing.key.binding.SwingKeyBinding;
 public final class ChangePasswordPanel extends JPanel {
   private static final long serialVersionUID = 1L;
 
-  private static final String TITLE = "Change Password";
   private @Nullable JDialog dialog;
   private final JPasswordField passwordField = new JPasswordField();
   private final JPasswordField passwordConfirmField = new JPasswordField();
   private final JButton okButton = new JButton("OK");
   private final JCheckBox rememberPassword =
-      new JCheckBoxBuilder("Remember Password")
+      new JCheckBoxBuilder(I18n.text("lobby.ChangePasswordPanel.rememberPassword"))
           .bind(new BooleanClientSettingPersistence(ClientSetting.rememberLoginPassword))
           .build();
   private final JLabel validationLabel = new JLabelBuilder().foregroundColor(Color.RED).build();
@@ -58,7 +58,8 @@ public final class ChangePasswordPanel extends JPanel {
 
   public ChangePasswordPanel(final AllowCancelMode allowCancelMode) {
     setLayout(new BorderLayout());
-    final JLabel label = new JLabel(new ImageIcon(Util.getBanner(TITLE)));
+    final JLabel label =
+        new JLabel(new ImageIcon(Util.getBanner(I18n.text("lobby.ChangePasswordPanel.banner"))));
     add(label, BorderLayout.NORTH);
 
     final JPanel main = new JPanel();
@@ -66,7 +67,7 @@ public final class ChangePasswordPanel extends JPanel {
     main.setBorder(BorderFactory.createEmptyBorder(10, 10, 10, 10));
     main.setLayout(new GridBagLayout());
     main.add(
-        new JLabel("Password:"),
+        new JLabel(I18n.text("lobby.ChangePasswordPanel.password")),
         new GridBagConstraintsBuilder(0, 0)
             .anchor(GridBagConstraintsAnchor.WEST)
             .fill(GridBagConstraintsFill.NONE)
@@ -81,7 +82,7 @@ public final class ChangePasswordPanel extends JPanel {
             .insets(5, 5, 0, 0)
             .build());
     main.add(
-        new JLabel("Confirm Password:"),
+        new JLabel(I18n.text("lobby.ChangePasswordPanel.confirmPassword")),
         new GridBagConstraintsBuilder(0, 1)
             .anchor(GridBagConstraintsAnchor.WEST)
             .fill(GridBagConstraintsFill.NONE)
@@ -124,7 +125,7 @@ public final class ChangePasswordPanel extends JPanel {
     if (allowCancelMode == AllowCancelMode.SHOW_CANCEL_BUTTON) {
       buttons.add(
           new JButtonBuilder()
-              .title("Cancel")
+              .title(I18n.text("lobby.ChangePasswordPanel.cancel"))
               .actionListener(() -> Optional.ofNullable(dialog).ifPresent(Window::dispose))
               .build());
     }
@@ -149,10 +150,10 @@ public final class ChangePasswordPanel extends JPanel {
 
   private boolean validatePasswordsAndUpdateValidationText() {
     if (!Arrays.equals(passwordField.getPassword(), passwordConfirmField.getPassword())) {
-      validationLabel.setText("Passwords must match");
+      validationLabel.setText(I18n.text("lobby.ChangePasswordPanel.passwordsMustMatch"));
       return false;
     } else if (passwordField.getPassword().length <= 4) {
-      validationLabel.setText("Password is too short");
+      validationLabel.setText(I18n.text("lobby.ChangePasswordPanel.passwordTooShort"));
       return false;
     } else {
       validationLabel.setText("");

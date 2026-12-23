@@ -1,6 +1,6 @@
 package games.strategy.engine.lobby.moderator.toolbox.tabs.banned.names;
 
-import com.google.common.annotations.VisibleForTesting;
+import games.strategy.engine.framework.I18n;
 import java.util.List;
 import java.util.stream.Collectors;
 import javax.annotation.Nonnull;
@@ -12,12 +12,17 @@ import org.triplea.java.DateTimeFormatterUtil;
 @Builder
 class BannedUsernamesTabModel {
 
-  @VisibleForTesting static final String REMOVE_BUTTON_TEXT = "Remove";
-
   @Nonnull private final ToolboxUsernameBanClient toolboxUsernameBanClient;
 
+  static String removeButtonText() {
+    return I18n.text("lobby.BannedUsernamesTabModel.remove");
+  }
+
   static List<String> fetchTableHeaders() {
-    return List.of("Username", "Date Banned", "");
+    return List.of(
+        I18n.text("lobby.BannedUsernamesTabModel.username"),
+        I18n.text("lobby.BannedUsernamesTabModel.dateBanned"),
+        "");
   }
 
   List<List<String>> fetchTableData() {
@@ -28,7 +33,7 @@ class BannedUsernamesTabModel {
                     banData.getBannedName(),
                     DateTimeFormatterUtil.formatEpochMilli(
                         banData.getBanDate(), DateTimeFormatterUtil.FormatOption.WITHOUT_TIMEZONE),
-                    "Remove"))
+                    removeButtonText()))
         .collect(Collectors.toList());
   }
 

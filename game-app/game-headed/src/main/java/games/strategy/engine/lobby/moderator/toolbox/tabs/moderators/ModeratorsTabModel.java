@@ -1,6 +1,7 @@
 package games.strategy.engine.lobby.moderator.toolbox.tabs.moderators;
 
 import com.google.common.annotations.VisibleForTesting;
+import games.strategy.engine.framework.I18n;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.Function;
@@ -10,14 +11,6 @@ import org.triplea.http.client.lobby.moderator.toolbox.management.ToolboxModerat
 import org.triplea.java.DateTimeFormatterUtil;
 
 class ModeratorsTabModel {
-  @VisibleForTesting static final List<String> HEADERS = List.of("Name", "Last Login");
-
-  @VisibleForTesting
-  static final List<String> HEADERS_FOR_ADMIN = List.of("Name", "Last Login", "", "");
-
-  @VisibleForTesting static final String REMOVE_MOD_BUTTON_TEXT = "Remove Mod";
-  @VisibleForTesting static final String MAKE_ADMIN_BUTTON_TEXT = "Make Admin";
-
   private static final Function<Long, String> dateTimeFormatter =
       epochMillis ->
           DateTimeFormatterUtil.formatEpochMilli(
@@ -32,8 +25,20 @@ class ModeratorsTabModel {
     isAdmin = toolboxModeratorManagementClient.isCurrentUserAdmin();
   }
 
+  @VisibleForTesting
+  static String removeModButtonText() {
+    return I18n.text("lobby.ModeratorsTabModel.removeMod");
+  }
+
+  @VisibleForTesting
+  static String makeAdminButtonText() {
+    return I18n.text("lobby.ModeratorsTabModel.makeAdmin");
+  }
+
   List<String> fetchTableHeaders() {
-    return isAdmin() ? HEADERS_FOR_ADMIN : HEADERS;
+    final String name = I18n.text("lobby.ModeratorsTabModel.name");
+    final String lastLogin = I18n.text("lobby.ModeratorsTabModel.lastLogin");
+    return isAdmin() ? List.of(name, lastLogin, "", "") : List.of(name, lastLogin);
   }
 
   List<List<String>> fetchTableData() {
@@ -46,8 +51,8 @@ class ModeratorsTabModel {
                         Optional.ofNullable(modInfo.getLastLoginEpochMillis())
                             .map(dateTimeFormatter)
                             .orElse(""),
-                        REMOVE_MOD_BUTTON_TEXT,
-                        MAKE_ADMIN_BUTTON_TEXT)
+                        removeModButtonText(),
+                        makeAdminButtonText())
                     : List.of(
                         modInfo.getName(),
                         Optional.ofNullable(modInfo.getLastLoginEpochMillis())

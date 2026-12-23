@@ -1,5 +1,6 @@
 package games.strategy.engine.lobby.moderator.toolbox;
 
+import games.strategy.engine.framework.I18n;
 import games.strategy.engine.lobby.moderator.toolbox.tabs.TabFactory;
 import games.strategy.triplea.EngineImageLoader;
 import java.awt.Component;
@@ -27,7 +28,7 @@ public final class ToolBoxWindow {
     SwingAction.invokeNowOrLater(
         () ->
             JFrameBuilder.builder()
-                .title("Moderator Toolbox")
+                .title(I18n.text("lobby.ToolBoxWindow.title"))
                 .locateRelativeTo(parent)
                 .iconImage(EngineImageLoader.loadFrameIcon())
                 .size(800, 700)

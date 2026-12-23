@@ -1,6 +1,6 @@
 package games.strategy.engine.lobby.moderator.toolbox.tabs.banned.users;
 
-import com.google.common.annotations.VisibleForTesting;
+import games.strategy.engine.framework.I18n;
 import java.util.List;
 import java.util.stream.Collectors;
 import lombok.AllArgsConstructor;
@@ -9,12 +9,22 @@ import org.triplea.java.DateTimeFormatterUtil;
 
 @AllArgsConstructor
 class BannedUsersTabModel {
-  @VisibleForTesting static final String REMOVE_BUTTON_TEXT = "Remove";
 
   private final ToolboxUserBanClient toolboxUserBanClient;
 
+  static String removeButtonText() {
+    return I18n.text("lobby.BannedUsersTabModel.remove");
+  }
+
   static List<String> fetchTableHeaders() {
-    return List.of("Ban ID", "Username", "Date Banned", "IP", "Hashed Mac", "Ban Expiry", "");
+    return List.of(
+        I18n.text("lobby.BannedUsersTabModel.banId"),
+        I18n.text("lobby.BannedUsersTabModel.username"),
+        I18n.text("lobby.BannedUsersTabModel.dateBanned"),
+        "IP",
+        I18n.text("lobby.BannedUsersTabModel.hashedMac"),
+        I18n.text("lobby.BannedUsersTabModel.banExpiry"),
+        "");
   }
 
   List<List<String>> fetchTableData() {
@@ -31,7 +41,7 @@ class BannedUsersTabModel {
                     DateTimeFormatterUtil.formatEpochMilli(
                         userBan.getBanExpiry(),
                         DateTimeFormatterUtil.FormatOption.WITHOUT_TIMEZONE),
-                    REMOVE_BUTTON_TEXT))
+                    removeButtonText()))
         .collect(Collectors.toList());
   }
 

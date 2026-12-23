@@ -1,5 +1,6 @@
 package games.strategy.engine.lobby.client.login;
 
+import games.strategy.engine.framework.I18n;
 import games.strategy.triplea.settings.BooleanClientSettingPersistence;
 import games.strategy.triplea.settings.ClientSetting;
 import games.strategy.ui.Util;
@@ -45,7 +46,6 @@ public final class CreateAccountPanel extends JPanel {
     OK
   }
 
-  private static final String TITLE = "Create Account";
   private @Nullable JDialog dialog;
   private final JTextField usernameField =
       JTextFieldBuilder.builder().maxLength(LobbyConstants.USERNAME_MAX_LENGTH).build();
@@ -57,7 +57,8 @@ public final class CreateAccountPanel extends JPanel {
 
   CreateAccountPanel() {
     setLayout(new BorderLayout());
-    final JLabel label = new JLabel(new ImageIcon(Util.getBanner(TITLE)));
+    final JLabel label =
+        new JLabel(new ImageIcon(Util.getBanner(I18n.text("lobby.CreateAccountPanel.banner"))));
     add(label, BorderLayout.NORTH);
 
     final JPanel main = new JPanel();
@@ -65,7 +66,7 @@ public final class CreateAccountPanel extends JPanel {
     main.setBorder(BorderFactory.createEmptyBorder(10, 10, 10, 10));
     main.setLayout(new GridBagLayout());
     main.add(
-        new JLabel("Username:"),
+        new JLabel(I18n.text("lobby.CreateAccountPanel.username")),
         new GridBagConstraints(
             0,
             0,
@@ -93,7 +94,7 @@ public final class CreateAccountPanel extends JPanel {
             0,
             0));
     main.add(
-        new JLabel("Password:"),
+        new JLabel(I18n.text("lobby.CreateAccountPanel.password")),
         new GridBagConstraints(
             0,
             1,
@@ -121,7 +122,7 @@ public final class CreateAccountPanel extends JPanel {
             0,
             0));
     main.add(
-        new JLabel("Confirm Password:"),
+        new JLabel(I18n.text("lobby.CreateAccountPanel.confirmPassword")),
         new GridBagConstraints(
             0,
             2,
@@ -149,7 +150,7 @@ public final class CreateAccountPanel extends JPanel {
             0,
             0));
     main.add(
-        new JLabel("Email:"),
+        new JLabel(I18n.text("lobby.CreateAccountPanel.email")),
         new GridBagConstraints(
             0,
             3,
@@ -191,7 +192,7 @@ public final class CreateAccountPanel extends JPanel {
             0,
             0));
     final JCheckBox rememberPasswordCheckbox =
-        new JCheckBoxBuilder("Remember Password")
+        new JCheckBoxBuilder(I18n.text("lobby.CreateAccountPanel.rememberPassword"))
             .bind(new BooleanClientSettingPersistence(ClientSetting.rememberLoginPassword))
             .build();
     main.add(
@@ -234,7 +235,7 @@ public final class CreateAccountPanel extends JPanel {
     final JButton okButton = new JButton("OK");
     okButton.setEnabled(false);
     buttons.add(okButton);
-    final JButton cancelButton = new JButton("Cancel");
+    final JButton cancelButton = new JButton(I18n.text("lobby.CreateAccountPanel.cancel"));
     buttons.add(cancelButton);
 
     cancelButton.addActionListener(e -> close());
@@ -260,7 +261,8 @@ public final class CreateAccountPanel extends JPanel {
                           if (valid) {
                             validationLabel.setText(" ");
                             okButton.setEnabled(true);
-                            okButton.setToolTipText("Click to create an account and login");
+                            okButton.setToolTipText(
+                                I18n.text("lobby.CreateAccountPanel.okTooltip"));
                           } else {
                             okButton.setEnabled(false);
 
@@ -284,19 +286,19 @@ public final class CreateAccountPanel extends JPanel {
 
   private Optional<String> validationMessage() {
     if (!Arrays.equals(passwordField.getPassword(), passwordConfirmField.getPassword())) {
-      return Optional.of("Passwords must match");
+      return Optional.of(I18n.text("lobby.CreateAccountPanel.passwordsMustMatch"));
     } else if (!PlayerEmailValidation.isValid(emailField.getText())) {
-      return Optional.of("Email must be valid");
+      return Optional.of(I18n.text("lobby.CreateAccountPanel.emailInvalid"));
     } else if (!UserName.isValid(usernameField.getText())) {
       return UserName.validate(usernameField.getText());
     } else if (emailField.getText().isEmpty()) {
-      return Optional.of("You must enter an email");
+      return Optional.of(I18n.text("lobby.CreateAccountPanel.enterEmail"));
     } else if (passwordField.getPassword().length == 0) {
-      return Optional.of("You must enter a password");
+      return Optional.of(I18n.text("lobby.CreateAccountPanel.enterPassword"));
     } else if (passwordField.getPassword().length < ACCOUNT_PASSWORD_MIN_LENGTH) {
       return Optional.of(
-          String.format(
-              "Passwords must be at least %s characters long", LobbyConstants.PASSWORD_MIN_LENGTH));
+          I18n.text(
+              "lobby.CreateAccountPanel.passwordTooShort", LobbyConstants.PASSWORD_MIN_LENGTH));
     }
     return Optional.empty();
   }

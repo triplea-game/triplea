@@ -1,5 +1,6 @@
 package games.strategy.engine.lobby.moderator.toolbox.tabs.moderators;
 
+import games.strategy.engine.framework.I18n;
 import java.awt.BorderLayout;
 import java.awt.Component;
 import java.util.function.Supplier;
@@ -43,7 +44,7 @@ public final class ModeratorsTab implements Supplier<Component> {
             .borderLayout()
             .addNorth(
                 new JButtonBuilder()
-                    .title("Refresh")
+                    .title(I18n.text("lobby.ModeratorsTab.refresh"))
                     .actionListener(() -> moderatorsTabActions.refreshTableData(dataTable))
                     .build())
             .addCenter(SwingComponents.newJScrollPane(dataTable))
@@ -73,15 +74,15 @@ public final class ModeratorsTab implements Supplier<Component> {
         JTextFieldBuilder.builder()
             .columns(7)
             .maxLength(30)
-            .toolTip("Username to add to moderators")
+            .toolTip(I18n.text("lobby.ModeratorsTab.addField.tooltip"))
             .build();
 
     final JButton addButton =
         new JButtonBuilder()
             .enabled(false)
-            .title("Add moderator")
+            .title(I18n.text("lobby.ModeratorsTab.add"))
             .actionListener(button -> moderatorsTabActions.addModerator(addField, button))
-            .toolTip("Promotes a user to the moderators")
+            .toolTip(I18n.text("lobby.ModeratorsTab.add.tooltip"))
             .build();
 
     // This is a very fancy listener that will validate the entered requested new moderator

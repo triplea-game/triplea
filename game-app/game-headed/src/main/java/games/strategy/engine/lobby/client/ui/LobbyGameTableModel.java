@@ -1,6 +1,7 @@
 package games.strategy.engine.lobby.client.ui;
 
 import com.google.common.annotations.VisibleForTesting;
+import games.strategy.engine.framework.I18n;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
@@ -60,7 +61,17 @@ class LobbyGameTableModel extends AbstractTableModel {
 
   @Override
   public String getColumnName(final int column) {
-    return Column.values()[column].toString();
+    return switch (Column.values()[column]) {
+      case Host -> I18n.text("lobby.LobbyGameTableModel.host");
+      case Name -> I18n.text("lobby.LobbyGameTableModel.name");
+      case Round -> I18n.text("lobby.LobbyGameTableModel.round");
+      case Players -> I18n.text("lobby.LobbyGameTableModel.players");
+      case Status -> I18n.text("lobby.LobbyGameTableModel.status");
+      case Comments -> I18n.text("lobby.LobbyGameTableModel.comments");
+      case Started -> I18n.text("lobby.LobbyGameTableModel.started");
+      // the password column shows a lock as its title
+      case P, UUID -> Column.values()[column].toString();
+    };
   }
 
   @Override
@@ -101,13 +112,25 @@ class LobbyGameTableModel extends AbstractTableModel {
           // players leave or join; a connected-player count of 0 is normal for headless games.
           // Only override to "Available" before the game has started (round 0) so a bot game
           // already in progress keeps its real status instead of looking joinable-and-empty.
-          (lobbyGame.getPlayerCount() == 0 && lobbyGame.getGameRound() == 0)
-              ? "Available"
-              : lobbyGame.getStatus();
+          toDisplayStatus(
+              (lobbyGame.getPlayerCount() == 0 && lobbyGame.getGameRound() == 0)
+                  ? "Available"
+                  : lobbyGame.getStatus());
       case Comments -> lobbyGame.getComments();
       case Started -> new StartTime(lobbyGame.getEpochMilliTimeStarted());
       case UUID -> listingModel.getGameIdForRow(rowIndex);
       default -> throw new IllegalStateException("Unknown column: " + column);
+    };
+  }
+
+  /** The lobby and the games exchange the English status, so it is translated only here. */
+  private static String toDisplayStatus(final String status) {
+    return switch (status) {
+      case "Available" -> I18n.text("lobby.LobbyGameTableModel.status.available");
+      case "Launching" -> I18n.text("lobby.LobbyGameTableModel.status.launching");
+      case "In Progress" -> I18n.text("lobby.LobbyGameTableModel.status.inProgress");
+      case "Waiting For Players" -> I18n.text("lobby.LobbyGameTableModel.status.waitingForPlayers");
+      default -> status;
     };
   }
 

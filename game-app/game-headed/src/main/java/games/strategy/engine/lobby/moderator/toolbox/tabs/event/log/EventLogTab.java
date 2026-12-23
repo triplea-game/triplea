@@ -1,6 +1,7 @@
 package games.strategy.engine.lobby.moderator.toolbox.tabs.event.log;
 
 import com.google.common.base.Preconditions;
+import games.strategy.engine.framework.I18n;
 import games.strategy.engine.lobby.moderator.toolbox.tabs.Pager;
 import java.awt.Component;
 import java.util.List;
@@ -68,7 +69,7 @@ public final class EventLogTab implements Supplier<Component> {
 
   private JButton refreshButton(final JTable table, final JButton loadMoreButton) {
     return new JButtonBuilder()
-        .title("Refresh")
+        .title(I18n.text("lobby.EventLogTab.refresh"))
         .actionListener(
             () -> {
               loadMoreButton.setEnabled(true);
@@ -79,7 +80,7 @@ public final class EventLogTab implements Supplier<Component> {
 
   private JButton loadMoreButton(final JTable table) {
     return new JButtonBuilder()
-        .title("Load More")
+        .title(I18n.text("lobby.EventLogTab.loadMore"))
         .actionListener(
             button -> {
               final List<List<String>> newData = pager.loadMoreData();

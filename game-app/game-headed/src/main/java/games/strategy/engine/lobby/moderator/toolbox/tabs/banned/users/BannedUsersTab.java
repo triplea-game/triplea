@@ -1,5 +1,6 @@
 package games.strategy.engine.lobby.moderator.toolbox.tabs.banned.users;
 
+import games.strategy.engine.framework.I18n;
 import java.awt.Component;
 import java.util.function.Supplier;
 import javax.swing.JFrame;
@@ -42,7 +43,7 @@ public final class BannedUsersTab implements Supplier<Component> {
         .borderLayout()
         .addNorth(
             new JButtonBuilder()
-                .title("Refresh")
+                .title(I18n.text("lobby.BannedUsersTab.refresh"))
                 .actionListener(() -> bannedUsersTabActions.refreshTableData(table))
                 .build())
         .addCenter(SwingComponents.newJScrollPane(table))

@@ -50,7 +50,7 @@ class ErrorMessageFormatterTest {
     assertThat(result)
         .isEqualTo(
             "<html><b>"
-                + ErrorMessageFormatter.UNEXPECTED_ERROR_TEXT
+                + "An unexpected error occurred!"
                 + "</b><br/><br/>NullPointerException</html>");
   }
 
@@ -98,7 +98,7 @@ class ErrorMessageFormatterTest {
                 + "at an uncaught exception.")
         .isEqualTo(
             "<html><b>"
-                + ErrorMessageFormatter.UNEXPECTED_ERROR_TEXT
+                + "An unexpected error occurred!"
                 + "</b><br/><br/>exceptionClass: "
                 + LOG_MESSAGE
                 + "</html>");

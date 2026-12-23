@@ -1,5 +1,6 @@
 package games.strategy.engine.lobby.moderator.toolbox.tabs.access.log;
 
+import games.strategy.engine.framework.I18n;
 import games.strategy.engine.lobby.client.ui.action.ActionDuration;
 import games.strategy.engine.lobby.client.ui.action.ActionDurationDialog;
 import games.strategy.engine.lobby.client.ui.action.ActionDurationDialog.ActionName;
@@ -89,8 +90,8 @@ class AccessLogTabActions {
       final String username = String.valueOf(tableModel.getValueAt(rowNumber, 1));
 
       SwingComponents.promptUser(
-          "Ban Username?",
-          "Ban username: " + username + "?",
+          I18n.text("lobby.AccessLogTabActions.banUsername.title"),
+          I18n.text("lobby.AccessLogTabActions.banUsername.message", username),
           () -> accessLogTabModel.banUserName(username));
     };
   }
@@ -123,8 +124,11 @@ class AccessLogTabActions {
 
   private void confirmAndExecuteBan(final BanData banData) {
     SwingComponents.promptUser(
-        "Confirm Ban",
-        "Are you sure you want to ban: " + banData.username + " for " + banData.actionDuration,
+        I18n.text("lobby.AccessLogTabActions.confirmBan.title"),
+        I18n.text(
+            "lobby.AccessLogTabActions.confirmBan.message",
+            banData.username,
+            banData.actionDuration),
         () -> {
           accessLogTabModel.banUser(
               UserBanParams.builder()
@@ -135,7 +139,9 @@ class AccessLogTabActions {
                   .build());
 
           MessagePopup.showMessage(
-              parentFrame, banData.username + " banned for " + banData.actionDuration);
+              parentFrame,
+              I18n.text(
+                  "lobby.AccessLogTabActions.banned", banData.username, banData.actionDuration));
         });
   }
 }

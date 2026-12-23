@@ -1,5 +1,6 @@
 package games.strategy.engine.lobby.moderator.toolbox.tabs.maps;
 
+import games.strategy.engine.framework.I18n;
 import java.util.List;
 import javax.annotation.Nonnull;
 import lombok.Builder;
@@ -59,9 +60,12 @@ public class MapsTabModel {
       mapsTabUi.showMessage(
           String.format(
               "%s: %s",
-              serverResponse.isSuccess() ? "Success" : "Error", serverResponse.getMessage()));
+              serverResponse.isSuccess()
+                  ? I18n.text("lobby.MapsTabModel.success")
+                  : I18n.text("lobby.MapsTabModel.error"),
+              serverResponse.getMessage()));
     } catch (final Exception e) {
-      mapsTabUi.showMessage(String.format("Error: %s", e));
+      mapsTabUi.showMessage(I18n.text("lobby.MapsTabModel.errorDetail", e));
     }
   }
 }

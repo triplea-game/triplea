@@ -1,5 +1,6 @@
 package games.strategy.engine.lobby.moderator.toolbox.tabs.bad.words;
 
+import games.strategy.engine.framework.I18n;
 import java.awt.Component;
 import java.util.function.Supplier;
 import javax.swing.Box;
@@ -59,10 +60,10 @@ public final class BadWordsTab implements Supplier<Component> {
         .addNorth(
             new JPanelBuilder()
                 .borderLayout()
-                .addNorth(new JLabel("Bad words are not allowed to be contained in any user name"))
+                .addNorth(new JLabel(I18n.text("lobby.BadWordsTab.header")))
                 .addCenter(
                     new JButtonBuilder()
-                        .title("Refresh")
+                        .title(I18n.text("lobby.BadWordsTab.refresh"))
                         .actionListener(() -> badWordsTabActions.refresh(table))
                         .build())
                 .build())
@@ -92,13 +93,13 @@ public final class BadWordsTab implements Supplier<Component> {
         JTextFieldBuilder.builder()
             .columns(10)
             .maxLength(20)
-            .toolTip("Bad word to add, must be at least " + MIN_LENGTH + " characters long")
+            .toolTip(I18n.text("lobby.BadWordsTab.addField.tooltip", MIN_LENGTH))
             .build();
 
     final JButton addButton =
         new JButtonBuilder()
             .enabled(false)
-            .title("Add Bad Word")
+            .title(I18n.text("lobby.BadWordsTab.add"))
             .actionListener(
                 button -> {
                   final String newBadWord = addField.getText();
@@ -106,10 +107,7 @@ public final class BadWordsTab implements Supplier<Component> {
                   addField.setText("");
                   button.setEnabled(false);
                 })
-            .toolTip(
-                "Adds a new bad word to the table, must be at least "
-                    + MIN_LENGTH
-                    + " characters long")
+            .toolTip(I18n.text("lobby.BadWordsTab.add.tooltip", MIN_LENGTH))
             .build();
 
     new DocumentListenerBuilder(

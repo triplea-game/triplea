@@ -1,5 +1,6 @@
 package games.strategy.engine.lobby.moderator.toolbox.tabs.access.log;
 
+import games.strategy.engine.framework.I18n;
 import java.awt.Component;
 import java.util.function.Supplier;
 import javax.swing.JButton;
@@ -52,7 +53,8 @@ public final class AccessLogTab implements Supplier<Component> {
 
   @Override
   public Component get() {
-    final JButton loadMoreButton = new JButtonBuilder().title("Load More").build();
+    final JButton loadMoreButton =
+        new JButtonBuilder().title(I18n.text("lobby.AccessLogTab.loadMore")).build();
 
     final JTable table = buildTable(loadMoreButton);
 
@@ -63,7 +65,7 @@ public final class AccessLogTab implements Supplier<Component> {
         .borderLayout()
         .addNorth(
             new JButtonBuilder()
-                .title("Refresh")
+                .title(I18n.text("lobby.AccessLogTab.refresh"))
                 .actionListener(() -> accessLogTabActions.reload(table, loadMoreButton))
                 .build())
         .addCenter(SwingComponents.newJScrollPane(table))
@@ -102,53 +104,31 @@ public final class AccessLogTab implements Supplier<Component> {
                 table,
                 loadMoreButton);
 
-    final JButton searchButton = new JButtonBuilder("Search").actionListener(searchAction).build();
+    final JButton searchButton =
+        new JButtonBuilder(I18n.text("lobby.AccessLogTab.search"))
+            .actionListener(searchAction)
+            .build();
     username.addActionListener(e -> searchAction.run());
     ip.addActionListener(e -> searchAction.run());
     systemId.addActionListener(e -> searchAction.run());
 
     final JButton searchTips =
-        new JButtonBuilder("(SearchTips)")
+        new JButtonBuilder(I18n.text("lobby.AccessLogTab.searchTipsButton"))
             .actionListener(
                 () ->
                     SwingComponents.showDialog(
                         parentFrame,
-                        "Search Tips",
-"""
-By default all searches are exact matches.
-
-Using '%' is called wildcard matching and matches anything,
-all fields support it.
-
-  Examples:
-
-  user      Finds all usernames exactly matching 'user'
-
-  user%
-      Finds all usernames starting with 'user'
-
-  %user%
-      Finds all usernames containing 'user'
-
-  %user
-      Finds all usernames ending with 'user'
-
-  user%hat
-      Find all usernames starting with 'user'
-      and ending with 'hat'
-
-Entire access log table is searched, no time limit.
-Exact searches and starts-with searches are the least taxing on the database.
-"""))
+                        I18n.text("lobby.AccessLogTab.searchTips.title"),
+                        I18n.text("lobby.AccessLogTab.searchTips.text")))
             .build();
 
     return new JPanelBuilder()
         .flowLayout()
-        .addLabel("Username")
+        .addLabel(I18n.text("lobby.AccessLogTab.username"))
         .add(username)
         .addLabel("IP")
         .add(ip)
-        .addLabel("System ID")
+        .addLabel(I18n.text("lobby.AccessLogTab.systemId"))
         .add(systemId)
         .add(searchButton)
         .addLabel("")

@@ -1,5 +1,6 @@
 package games.strategy.engine.lobby.moderator.toolbox.tabs.banned.users;
 
+import games.strategy.engine.framework.I18n;
 import games.strategy.engine.lobby.moderator.toolbox.MessagePopup;
 import java.util.function.BiConsumer;
 import javax.swing.JFrame;
@@ -19,14 +20,15 @@ class BannedUsersTabActions {
       final String bannedUserName = String.valueOf(tableModel.getValueAt(rowNum, 1));
 
       SwingComponents.promptUser(
-          "Unban " + bannedUserName,
-          "Are you sure you want to unban " + bannedUserName + "?",
+          I18n.text("lobby.BannedUsersTabActions.unban.title", bannedUserName),
+          I18n.text("lobby.BannedUsersTabActions.unban.message", bannedUserName),
           () -> {
             final String banId = String.valueOf(tableModel.getValueAt(rowNum, 0));
             bannedUsersTabModel.removeBan(banId);
 
             tableModel.removeRow(rowNum);
-            MessagePopup.showMessage(parentFrame, "Unbanned: " + bannedUserName);
+            MessagePopup.showMessage(
+                parentFrame, I18n.text("lobby.BannedUsersTabActions.unbanned", bannedUserName));
           });
     };
   }

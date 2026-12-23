@@ -1,5 +1,6 @@
 package games.strategy.engine.lobby.client.login;
 
+import games.strategy.engine.framework.I18n;
 import games.strategy.ui.Util;
 import java.awt.BorderLayout;
 import java.awt.FlowLayout;
@@ -36,13 +37,12 @@ final class ForgotPasswordPanel extends JPanel {
     OK
   }
 
-  private static final String TITLE = "Forgot Password";
   private @Nullable JDialog dialog;
   private final JTextField userNameField = new JTextField();
   private final JTextField emailField =
       JTextFieldBuilder.builder().maxLength(LobbyConstants.EMAIL_MAX_LENGTH).build();
   private final JButton okButton = new JButton("OK");
-  private final JButton cancelButton = new JButton("Cancel");
+  private final JButton cancelButton = new JButton(I18n.text("lobby.ForgotPasswordPanel.cancel"));
   private ReturnValue returnValue = ReturnValue.CANCEL;
 
   private ForgotPasswordPanel() {
@@ -60,9 +60,13 @@ final class ForgotPasswordPanel extends JPanel {
     return new ForgotPasswordPanel();
   }
 
+  private static String title() {
+    return I18n.text("lobby.ForgotPasswordPanel.title");
+  }
+
   private void layoutComponents() {
     setLayout(new BorderLayout());
-    final JLabel label = new JLabel(new ImageIcon(Util.getBanner(TITLE)));
+    final JLabel label = new JLabel(new ImageIcon(Util.getBanner(title())));
     add(label, BorderLayout.NORTH);
 
     final JPanel main = new JPanel();
@@ -70,7 +74,7 @@ final class ForgotPasswordPanel extends JPanel {
     main.setBorder(BorderFactory.createEmptyBorder(10, 10, 10, 10));
     main.setLayout(new GridBagLayout());
     main.add(
-        new JLabel("Username:"),
+        new JLabel(I18n.text("lobby.ForgotPasswordPanel.username")),
         new GridBagConstraints(
             0,
             0,
@@ -98,7 +102,7 @@ final class ForgotPasswordPanel extends JPanel {
             0,
             0));
     main.add(
-        new JLabel("Email: "),
+        new JLabel(I18n.text("lobby.ForgotPasswordPanel.email")),
         new GridBagConstraints(
             0,
             1,
@@ -157,7 +161,7 @@ final class ForgotPasswordPanel extends JPanel {
                           String.format(
                               "UserName.isValid return false, but validate return is empty for %s",
                               userNameField.getText()))),
-          "Invalid name",
+          I18n.text("lobby.ForgotPasswordPanel.invalidName"),
           JOptionPane.ERROR_MESSAGE);
       return;
     }
@@ -166,7 +170,7 @@ final class ForgotPasswordPanel extends JPanel {
       JOptionPane.showMessageDialog(
           this,
           PlayerEmailValidation.validate(emailField.getText()),
-          "Invalid email",
+          I18n.text("lobby.ForgotPasswordPanel.invalidEmail"),
           JOptionPane.ERROR_MESSAGE);
       return;
     }
@@ -183,7 +187,7 @@ final class ForgotPasswordPanel extends JPanel {
    *     ReturnValue#CANCEL}.
    */
   ReturnValue show(final Window parent) {
-    dialog = new JDialog(JOptionPane.getFrameForComponent(parent), TITLE, true);
+    dialog = new JDialog(JOptionPane.getFrameForComponent(parent), title(), true);
     dialog.getContentPane().add(this);
     SwingKeyBinding.addKeyBinding(dialog, KeyCode.ESCAPE, this::close);
     dialog.pack();

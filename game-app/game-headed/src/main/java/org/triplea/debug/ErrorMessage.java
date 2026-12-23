@@ -1,6 +1,7 @@
 package org.triplea.debug;
 
 import com.google.common.base.Preconditions;
+import games.strategy.engine.framework.I18n;
 import games.strategy.engine.framework.lookandfeel.LookAndFeelSwingFrameListener;
 import games.strategy.triplea.EngineImageLoader;
 import games.strategy.triplea.settings.ClientSetting;
@@ -11,6 +12,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import javax.swing.JButton;
 import javax.swing.JFrame;
 import javax.swing.SwingUtilities;
+import javax.swing.UIManager;
 import javax.swing.border.EmptyBorder;
 import org.triplea.debug.error.reporting.UploadDecisionModule;
 import org.triplea.http.client.error.report.ErrorReportClient;
@@ -39,17 +41,13 @@ public enum ErrorMessage {
   private final AtomicBoolean isVisible = new AtomicBoolean(false);
   private volatile boolean enableErrorPopup = false;
 
-  private final JButton uploadButton =
-      new JButtonBuilder()
-          .title("Report To TripleA")
-          .toolTip("Upload error report to TripleA support.")
-          .build();
+  private final JButton okButton = new JButtonBuilder().okTitle().selected(true).build();
+  private final JButton uploadButton = new JButton();
 
   ErrorMessage() {
     errorMessagePane.setBorder(new EmptyBorder(5, 20, 5, 10));
     windowReference =
         new JFrameBuilder()
-            .title(("Error"))
             .iconImage(EngineImageLoader.loadFrameIcon())
             .alwaysOnTop()
             .minSize(350, 150)
@@ -64,18 +62,14 @@ public enum ErrorMessage {
                             .border(20, 0, 0, 0)
                             .boxLayoutHorizontal()
                             .addHorizontalGlue()
-                            .add(
-                                new JButtonBuilder()
-                                    .okTitle()
-                                    .actionListener(this::hide)
-                                    .selected(true)
-                                    .build())
+                            .add(okButton)
                             .addHorizontalStrut(5)
                             .add(uploadButton)
                             .addHorizontalGlue()
                             .build())
                     .build())
             .build();
+    okButton.addActionListener(e -> hide());
     windowReference.setModalExclusionType(Dialog.ModalExclusionType.APPLICATION_EXCLUDE);
     LookAndFeelSwingFrameListener.register(windowReference);
   }
@@ -104,12 +98,21 @@ public enum ErrorMessage {
 
       SwingUtilities.invokeLater(
           () -> {
+            INSTANCE.setTexts();
             INSTANCE.errorMessagePane.setText(new ErrorMessageFormatter().apply(loggerRecord));
             INSTANCE.windowReference.pack();
             INSTANCE.windowReference.setLocationRelativeTo(null);
             INSTANCE.windowReference.setVisible(true);
           });
     }
+  }
+
+  /** Sets the texts when the window is shown, as it can be created before the language is set. */
+  private void setTexts() {
+    windowReference.setTitle(I18n.text("lobby.ErrorMessage.title"));
+    okButton.setText(UIManager.getString("OptionPane.okButtonText"));
+    uploadButton.setText(I18n.text("lobby.ErrorMessage.report"));
+    uploadButton.setToolTipText(I18n.text("lobby.ErrorMessage.report.tooltip"));
   }
 
   private void setUploadRecord(final LoggerRecord logRecord) {

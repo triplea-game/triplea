@@ -2,6 +2,7 @@ package games.strategy.engine.lobby.client.login;
 
 import com.google.common.base.Strings;
 import feign.FeignException;
+import games.strategy.engine.framework.I18n;
 import games.strategy.engine.framework.ui.background.BackgroundTaskRunner;
 import games.strategy.triplea.settings.ClientSetting;
 import java.io.IOException;
@@ -28,7 +29,6 @@ import org.triplea.swing.SwingComponents;
  */
 @Slf4j
 public class LobbyLogin {
-  private static final String CONNECTING_TO_LOBBY = "Connecting to lobby...";
   private final JFrame parentWindow;
 
   private final LobbyLoginClient lobbyLoginClient;
@@ -59,8 +59,8 @@ public class LobbyLogin {
               if (passwordChanged) {
                 DialogBuilder.builder()
                     .parent(parentWindow)
-                    .title("Success")
-                    .infoMessage("Password successfully updated!")
+                    .title(I18n.text("lobby.LobbyLogin.success"))
+                    .infoMessage(I18n.text("lobby.LobbyLogin.passwordUpdated"))
                     .showDialog();
               } else {
                 notifyTempPasswordInvalid(parentWindow, null);
@@ -78,12 +78,12 @@ public class LobbyLogin {
       final JFrame parentWindow, final @Nullable Exception exception) {
     DialogBuilder.builder()
         .parent(parentWindow)
-        .title("Password Not Updated")
+        .title(I18n.text("lobby.LobbyLogin.passwordNotUpdated"))
         .errorMessage(
-"""
-Password not updated, your temporary password is expired.
-Use the account menu to reset your password."""
-                + Optional.ofNullable(exception).map(e -> "\nError: " + e.getMessage()).orElse(""))
+            I18n.text("lobby.LobbyLogin.temporaryPasswordExpired")
+                + Optional.ofNullable(exception)
+                    .map(e -> "\n" + I18n.text("lobby.LobbyLogin.errorDetail", e.getMessage()))
+                    .orElse(""))
         .showDialog();
   }
 
@@ -92,7 +92,7 @@ Use the account menu to reset your password."""
 
       final LobbyLoginResponse loginResponse =
           BackgroundTaskRunner.runInBackgroundAndReturn(
-              CONNECTING_TO_LOBBY,
+              connectingToLobby(),
               () -> lobbyLoginClient.login(panel.getUserName(), panel.getPassword()));
 
       if (loginResponse.getFailReason() == null) {
@@ -106,7 +106,7 @@ Use the account menu to reset your password."""
                 .loginMessage(loginResponse.getLobbyMessage())
                 .build());
       } else {
-        showMessage("Login Failed", loginResponse.getFailReason());
+        showMessage(I18n.text("lobby.LobbyLogin.loginFailed"), loginResponse.getFailReason());
         return loginToServer(loginMode);
       }
     } catch (final FeignException.Unauthorized e) {
@@ -173,7 +173,9 @@ Use the account menu to reset your password."""
     try {
       final CreateAccountResponse createAccountResponse = sendCreateAccountRequest(panel);
       if (!createAccountResponse.isSuccess()) {
-        showMessage("Account Creation Failed", createAccountResponse.getErrorMessage());
+        showMessage(
+            I18n.text("lobby.LobbyLogin.accountCreationFailed"),
+            createAccountResponse.getErrorMessage());
         return Optional.empty();
       }
 
@@ -191,7 +193,7 @@ Use the account menu to reset your password."""
   private CreateAccountResponse sendCreateAccountRequest(final CreateAccountPanel panel)
       throws InterruptedException {
     return BackgroundTaskRunner.runInBackgroundAndReturn(
-        "Creating account...",
+        I18n.text("lobby.LobbyLogin.creatingAccount"),
         () ->
             lobbyLoginClient.createAccount(
                 panel.getUsername(), panel.getEmail(), panel.getPassword()));
@@ -200,8 +202,12 @@ Use the account menu to reset your password."""
   private LobbyLoginResponse sendLoginRequest(final CreateAccountPanel panel)
       throws InterruptedException {
     return BackgroundTaskRunner.runInBackgroundAndReturn(
-        CONNECTING_TO_LOBBY,
+        connectingToLobby(),
         () -> lobbyLoginClient.login(panel.getUsername(), panel.getPassword()));
+  }
+
+  private static String connectingToLobby() {
+    return I18n.text("lobby.LobbyLogin.connectingToLobby");
   }
 
   private static class LoginFailure extends RuntimeException {
@@ -230,7 +236,7 @@ Use the account menu to reset your password."""
     try {
       final String response =
           BackgroundTaskRunner.runInBackgroundAndReturn(
-                  "Sending forgot password request...",
+                  I18n.text("lobby.LobbyLogin.sendingForgotPassword"),
                   () ->
                       ForgotPasswordClient.newClient(ClientSetting.lobbyUri.getValueOrThrow())
                           .sendForgotPasswordRequest(
@@ -243,11 +249,13 @@ Use the account menu to reset your password."""
               .getResponseMessage();
       DialogBuilder.builder()
           .parent(parentWindow)
-          .title("Server Response")
+          .title(I18n.text("lobby.LobbyLogin.serverResponse"))
           .infoMessage(response)
           .showDialog();
     } catch (final IOException e) {
-      showMessage("Error", "Failed to generate a temporary password: " + e.getMessage());
+      showMessage(
+          I18n.text("lobby.LobbyLogin.error"),
+          I18n.text("lobby.LobbyLogin.temporaryPasswordFailed", e.getMessage()));
     } catch (final InterruptedException e) {
       Thread.currentThread().interrupt();
     }

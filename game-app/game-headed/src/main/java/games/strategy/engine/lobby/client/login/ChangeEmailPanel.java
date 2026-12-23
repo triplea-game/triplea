@@ -1,5 +1,6 @@
 package games.strategy.engine.lobby.client.login;
 
+import games.strategy.engine.framework.I18n;
 import games.strategy.ui.Util;
 import java.awt.Window;
 import java.util.function.Consumer;
@@ -27,8 +28,6 @@ import org.triplea.swing.key.binding.SwingKeyBinding;
 
 /** Panel dedicated to changing user email. */
 public final class ChangeEmailPanel {
-  private static final String TITLE = "Change Email";
-
   private JPanel createPanel(
       final JDialog dialog, final String userExistingEmail, final Consumer<String> submitAction) {
     final JTextField emailField =
@@ -42,13 +41,15 @@ public final class ChangeEmailPanel {
     final JPanel panel =
         new JPanelBuilder()
             .borderLayout()
-            .addNorth(new JLabel(new ImageIcon(Util.getBanner(TITLE))))
+            .addNorth(
+                new JLabel(
+                    new ImageIcon(Util.getBanner(I18n.text("lobby.ChangeEmailPanel.banner")))))
             .addCenter(
                 new JPanelBuilder()
                     .border(BorderFactory.createEmptyBorder(10, 10, 10, 10))
                     .gridBagLayout()
                     .add(
-                        new JLabel("Email:"),
+                        new JLabel(I18n.text("lobby.ChangeEmailPanel.email")),
                         new GridBagConstraintsBuilder(0, 0).insets(5, 0, 0, 0).build())
                     .add(
                         emailField,
@@ -68,7 +69,7 @@ public final class ChangeEmailPanel {
                     .add(okButton)
                     .add(
                         new JButtonBuilder()
-                            .title("Cancel")
+                            .title(I18n.text("lobby.ChangeEmailPanel.cancel"))
                             .actionListener(dialog::dispose)
                             .build())
                     .build())
@@ -113,8 +114,8 @@ public final class ChangeEmailPanel {
           playerToLobbyConnection.changeEmail(newEmail);
           DialogBuilder.builder()
               .parent(parent)
-              .title("Success")
-              .infoMessage("Email updated to: " + newEmail)
+              .title(I18n.text("lobby.ChangeEmailPanel.success"))
+              .infoMessage(I18n.text("lobby.ChangeEmailPanel.emailUpdated", newEmail))
               .showDialog();
         };
 

@@ -1,5 +1,6 @@
 package games.strategy.engine.lobby.moderator.toolbox.tabs.event.log;
 
+import games.strategy.engine.framework.I18n;
 import java.util.List;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
@@ -17,7 +18,11 @@ class EventLogTabModel {
   private final ToolboxEventLogClient toolboxEventLogClient;
 
   static List<String> fetchTableHeaders() {
-    return List.of("Date", "Moderator", "Action", "Target");
+    return List.of(
+        I18n.text("lobby.EventLogTabModel.date"),
+        I18n.text("lobby.EventLogTabModel.moderator"),
+        I18n.text("lobby.EventLogTabModel.action"),
+        I18n.text("lobby.EventLogTabModel.target"));
   }
 
   List<List<String>> fetchTableData(final PagingParams pagingParams) {

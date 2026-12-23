@@ -1,5 +1,6 @@
 package games.strategy.engine.lobby.moderator.toolbox.tabs.bad.words;
 
+import games.strategy.engine.framework.I18n;
 import games.strategy.engine.lobby.moderator.toolbox.MessagePopup;
 import java.util.function.BiConsumer;
 import javax.swing.JFrame;
@@ -16,9 +17,12 @@ import org.triplea.swing.JTableBuilder;
 @AllArgsConstructor
 class BadWordsTabActions {
 
-  static final String REMOVE_BUTTON_TEXT = "Remove";
   private final JFrame parentFrame;
   private final BadWordsTabModel badWordsTabModel;
+
+  static String removeButtonText() {
+    return I18n.text("lobby.BadWordsTabActions.remove");
+  }
 
   /**
    * Defines the action to be taken when moderator clicks the 'remove' button. Sends a 'remove'
@@ -28,7 +32,8 @@ class BadWordsTabActions {
     return (rowNumber, tableModel) -> {
       final String valueToRemove = (String) tableModel.getValueAt(rowNumber, 0);
       badWordsTabModel.removeBadWord(valueToRemove);
-      MessagePopup.showMessage(parentFrame, "Removed: " + valueToRemove);
+      MessagePopup.showMessage(
+          parentFrame, I18n.text("lobby.BadWordsTabActions.removed", valueToRemove));
       tableModel.removeRow(rowNumber);
     };
   }
@@ -39,8 +44,8 @@ class BadWordsTabActions {
    */
   void addBadWord(final JTable table, final String newBadWord) {
     badWordsTabModel.addBadWord(newBadWord);
-    MessagePopup.showMessage(parentFrame, "Added: " + newBadWord);
-    ((DefaultTableModel) table.getModel()).addRow(new String[] {newBadWord, REMOVE_BUTTON_TEXT});
+    MessagePopup.showMessage(parentFrame, I18n.text("lobby.BadWordsTabActions.added", newBadWord));
+    ((DefaultTableModel) table.getModel()).addRow(new String[] {newBadWord, removeButtonText()});
     ButtonColumn.attachButtonColumn(table, 1, removeButtonListener());
   }
 

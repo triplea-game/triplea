@@ -1,5 +1,6 @@
 package games.strategy.engine.lobby.client.ui.action.player.info;
 
+import games.strategy.engine.framework.I18n;
 import java.awt.Component;
 import java.util.Comparator;
 import java.util.List;
@@ -16,13 +17,18 @@ class PlayerBansTab {
   private final PlayerSummary playerSummary;
 
   String getTabTitle() {
-    return "Bans (" + playerSummary.getBans().size() + ")";
+    return I18n.text("lobby.PlayerBansTab.title", playerSummary.getBans().size());
   }
 
   Component getTabContents() {
     return SwingComponents.newJScrollPane(
         new JTableBuilder<BanInformation>()
-            .columnNames("Name", "Date Banned", "Ban Expiry", "IP", "System ID")
+            .columnNames(
+                I18n.text("lobby.PlayerBansTab.name"),
+                I18n.text("lobby.PlayerBansTab.dateBanned"),
+                I18n.text("lobby.PlayerBansTab.banExpiry"),
+                "IP",
+                I18n.text("lobby.PlayerBansTab.systemId"))
             .rowData(
                 playerSummary.getBans().stream()
                     .sorted(Comparator.comparing(BanInformation::getEpochMilliStartDate))

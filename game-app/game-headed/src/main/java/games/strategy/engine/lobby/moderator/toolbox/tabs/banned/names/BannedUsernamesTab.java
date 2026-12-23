@@ -1,5 +1,6 @@
 package games.strategy.engine.lobby.moderator.toolbox.tabs.banned.names;
 
+import games.strategy.engine.framework.I18n;
 import java.awt.Component;
 import java.util.function.Supplier;
 import javax.swing.Box;
@@ -55,7 +56,7 @@ public final class BannedUsernamesTab implements Supplier<Component> {
         .borderLayout()
         .addNorth(
             new JButtonBuilder()
-                .title("Refresh")
+                .title(I18n.text("lobby.BannedUsernamesTab.refresh"))
                 .actionListener(() -> bannedUsernamesTabActions.refreshTableData(table))
                 .build())
         .addCenter(SwingComponents.newJScrollPane(table))
@@ -80,18 +81,18 @@ public final class BannedUsernamesTab implements Supplier<Component> {
             .columns(25)
             .maxLength(LobbyConstants.USERNAME_MAX_LENGTH)
             .toolTip(
-                "Username to ban, must be at least "
-                    + LobbyConstants.USERNAME_MIN_LENGTH
-                    + " characters long")
+                I18n.text(
+                    "lobby.BannedUsernamesTab.addField.tooltip",
+                    LobbyConstants.USERNAME_MIN_LENGTH))
             .build();
 
     final JButton addButton =
         new JButtonBuilder()
             .enabled(false)
-            .title("Ban Username")
+            .title(I18n.text("lobby.BannedUsernamesTab.ban"))
             .actionListener(
                 button -> bannedUsernamesTabActions.addUserNameBan(addField, button, table))
-            .toolTip("Adds a new banned username, this name will not be allowed to join the lobby.")
+            .toolTip(I18n.text("lobby.BannedUsernamesTab.ban.tooltip"))
             .build();
 
     new DocumentListenerBuilder(

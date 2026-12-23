@@ -1,5 +1,6 @@
 package games.strategy.engine.lobby.client.ui.action.player.info;
 
+import games.strategy.engine.framework.I18n;
 import java.awt.Component;
 import java.util.Comparator;
 import java.util.List;
@@ -21,13 +22,17 @@ class PlayerAliasesTab {
   private final PlayerSummary playerSummary;
 
   String getTabTitle() {
-    return "Aliases (" + playerSummary.getAliases().size() + ")";
+    return I18n.text("lobby.PlayerAliasesTab.title", playerSummary.getAliases().size());
   }
 
   Component getTabContents() {
     return SwingComponents.newJScrollPane(
         new JTableBuilder<Alias>()
-            .columnNames("Name", "Last Date Used", "IP", "System ID")
+            .columnNames(
+                I18n.text("lobby.PlayerAliasesTab.name"),
+                I18n.text("lobby.PlayerAliasesTab.lastDateUsed"),
+                "IP",
+                I18n.text("lobby.PlayerAliasesTab.systemId"))
             .rowData(
                 playerSummary.getAliases().stream()
                     .sorted(Comparator.comparing(Alias::getEpochMilliDate))

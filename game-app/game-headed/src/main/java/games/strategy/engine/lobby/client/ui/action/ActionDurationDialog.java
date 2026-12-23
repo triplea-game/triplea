@@ -1,5 +1,6 @@
 package games.strategy.engine.lobby.client.ui.action;
 
+import games.strategy.engine.framework.I18n;
 import java.awt.Frame;
 import java.util.List;
 import java.util.Optional;
@@ -21,7 +22,6 @@ import org.triplea.swing.key.binding.SwingKeyBinding;
 @Builder
 public final class ActionDurationDialog {
   private static final long serialVersionUID = 1367343948352548021L;
-  private static final String TITLE = "Select Timespan";
 
   @Builder.Default private int maxDuration = 10_000_000;
   @Builder.Default private List<ActionTimeUnit> timeUnits = List.of(ActionTimeUnit.values());
@@ -30,9 +30,9 @@ public final class ActionDurationDialog {
 
   @AllArgsConstructor
   public enum ActionName {
-    BAN("ban"),
-    MUTE("mute");
-    private final String label;
+    BAN("lobby.ActionDurationDialog.selectBanDuration"),
+    MUTE("lobby.ActionDurationDialog.selectMuteDuration");
+    private final String promptKey;
   }
 
   private enum Result {
@@ -45,7 +45,7 @@ public final class ActionDurationDialog {
    * run. Not that the Date passed to the consumer can be null if the user chose forever.
    */
   public Optional<ActionDuration> prompt() {
-    final JDialog dialog = new JDialog(parent, TITLE, true);
+    final JDialog dialog = new JDialog(parent, I18n.text("lobby.ActionDurationDialog.title"), true);
 
     final AtomicReference<Result> result = new AtomicReference<>(Result.CANCEL);
 
@@ -62,10 +62,7 @@ public final class ActionDurationDialog {
                 .add(
                     new JPanelBuilder()
                         .boxLayoutHorizontal()
-                        .add(
-                            JLabelBuilder.builder()
-                                .text("Select duration to " + actionName.label)
-                                .build())
+                        .add(JLabelBuilder.builder().text(I18n.text(actionName.promptKey)).build())
                         .addHorizontalGlue()
                         .build())
                 .addVerticalStrut(10)
@@ -93,7 +90,7 @@ public final class ActionDurationDialog {
                         .addHorizontalStrut(5)
                         .add(
                             new JButtonBuilder()
-                                .title("Cancel")
+                                .title(I18n.text("lobby.ActionDurationDialog.cancel"))
                                 .actionListener(
                                     () -> {
                                       result.set(Result.CANCEL);

@@ -1,5 +1,6 @@
 package games.strategy.engine.lobby.client.ui.action;
 
+import games.strategy.engine.framework.I18n;
 import games.strategy.engine.framework.startup.ui.InGameLobbyWatcherWrapper;
 import java.awt.Component;
 import java.awt.event.ActionEvent;
@@ -16,7 +17,7 @@ public class EditGameCommentAction extends AbstractAction {
   private final Component parent;
 
   public EditGameCommentAction(final InGameLobbyWatcherWrapper watcher, final Component parent) {
-    super("Set Lobby Comment...");
+    super(I18n.text("lobby.EditGameCommentAction.name"));
     this.parent = parent;
     lobbyWatcher = watcher;
   }
@@ -26,13 +27,16 @@ public class EditGameCommentAction extends AbstractAction {
     if (!lobbyWatcher.isActive()) {
       setEnabled(false);
       JOptionPane.showMessageDialog(
-          JOptionPane.getFrameForComponent(parent), "Not connected to Lobby");
+          JOptionPane.getFrameForComponent(parent),
+          I18n.text("lobby.EditGameCommentAction.notConnected"));
       return;
     }
     final String current = lobbyWatcher.getComments();
     final String gameComments =
         JOptionPane.showInputDialog(
-            JOptionPane.getFrameForComponent(parent), "Edit the comments for the game", current);
+            JOptionPane.getFrameForComponent(parent),
+            I18n.text("lobby.EditGameCommentAction.editComments"),
+            current);
     if (gameComments != null) {
       lobbyWatcher.setGameComments(gameComments);
     }

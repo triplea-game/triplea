@@ -1,5 +1,6 @@
 package games.strategy.engine.lobby.client.login;
 
+import games.strategy.engine.framework.I18n;
 import games.strategy.triplea.settings.BooleanClientSettingPersistence;
 import games.strategy.triplea.settings.ClientSetting;
 import games.strategy.ui.Util;
@@ -44,20 +45,21 @@ final class LoginPanel extends JPanel {
   private final JPasswordField password = new JPasswordField();
   private final JTextField username = new JTextField();
   private final JCheckBox rememberPassword =
-      new JCheckBoxBuilder("Remember Password")
+      new JCheckBoxBuilder(I18n.text("lobby.LoginPanel.rememberPassword"))
           .bind(new BooleanClientSettingPersistence(ClientSetting.rememberLoginPassword))
           .build();
   private final JCheckBox anonymousLogin =
-      new JCheckBoxBuilder("Login Without An Account")
+      new JCheckBoxBuilder(I18n.text("lobby.LoginPanel.anonymousLogin"))
           .bind(new BooleanClientSettingPersistence(ClientSetting.loginAnonymously))
           .actionListener(selected -> updateComponents())
           .build();
-  private final JButton createAccount = new JButton("Create Account");
-  private final JButton forgotPassword = new JButton("Forgot Password");
+  private final JButton createAccount = new JButton(I18n.text("lobby.LoginPanel.createAccount"));
+  private final JButton forgotPassword = new JButton(I18n.text("lobby.LoginPanel.forgotPassword"));
   private ReturnValue returnValue = ReturnValue.CANCEL;
-  private final JButton logon = new JButtonBuilder("Login").biggerFont().build();
-  private final JButton cancel = new JButton("Cancel");
-  private final JLabel passwordLabel = new JLabel("Password:");
+  private final JButton logon =
+      new JButtonBuilder(I18n.text("lobby.LoginPanel.login")).biggerFont().build();
+  private final JButton cancel = new JButton(I18n.text("lobby.LoginPanel.cancel"));
+  private final JLabel passwordLabel = new JLabel(I18n.text("lobby.LoginPanel.password"));
 
   LoginPanel(final LoginMode loginMode) {
     username.setText(String.valueOf(ClientSetting.lobbyLoginName.getValue().orElse(new char[0])));
@@ -66,7 +68,8 @@ final class LoginPanel extends JPanel {
 
     setLayout(new BorderLayout());
 
-    final JLabel label = new JLabel(new ImageIcon(Util.getBanner("Login")));
+    final JLabel label =
+        new JLabel(new ImageIcon(Util.getBanner(I18n.text("lobby.LoginPanel.banner"))));
     add(label, BorderLayout.NORTH);
 
     final JPanel main = new JPanel();
@@ -74,7 +77,7 @@ final class LoginPanel extends JPanel {
     main.setBorder(BorderFactory.createEmptyBorder(10, 10, 10, 10));
     main.setLayout(new GridBagLayout());
     main.add(
-        new JLabel("Username:"),
+        new JLabel(I18n.text("lobby.LoginPanel.username")),
         new GridBagConstraints(
             0,
             0,
@@ -227,19 +230,24 @@ final class LoginPanel extends JPanel {
 
     if (optionalValidationMessage.isPresent()) {
       JOptionPane.showMessageDialog(
-          this, optionalValidationMessage.get(), "Invalid Username", JOptionPane.ERROR_MESSAGE);
+          this,
+          optionalValidationMessage.get(),
+          I18n.text("lobby.LoginPanel.invalidUsername"),
+          JOptionPane.ERROR_MESSAGE);
       return;
     } else if (password.getPassword().length == 0 && !anonymousLogin.isSelected()) {
       JOptionPane.showMessageDialog(
-          this, "You must enter a password", "No Password", JOptionPane.ERROR_MESSAGE);
+          this,
+          I18n.text("lobby.LoginPanel.enterPassword"),
+          I18n.text("lobby.LoginPanel.noPassword"),
+          JOptionPane.ERROR_MESSAGE);
       return;
     } else if (password.getPassword().length < LobbyConstants.PASSWORD_MIN_LENGTH
         && !anonymousLogin.isSelected()) {
       JOptionPane.showMessageDialog(
           this,
-          String.format(
-              "Passwords must be at least %s characters long", LobbyConstants.PASSWORD_MIN_LENGTH),
-          "Invalid Password",
+          I18n.text("lobby.LoginPanel.passwordTooShort", LobbyConstants.PASSWORD_MIN_LENGTH),
+          I18n.text("lobby.LoginPanel.invalidPassword"),
           JOptionPane.ERROR_MESSAGE);
       return;
     }

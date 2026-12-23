@@ -1,5 +1,6 @@
 package games.strategy.engine.lobby.moderator.toolbox.tabs.access.log;
 
+import games.strategy.engine.framework.I18n;
 import java.util.List;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
@@ -19,7 +20,14 @@ class AccessLogTabModel {
   private final ToolboxUsernameBanClient toolboxUsernameBanClient;
 
   static List<String> fetchTableHeaders() {
-    return List.of("Access Date", "Username", "IP", "System Id", "Registered", "", "");
+    return List.of(
+        I18n.text("lobby.AccessLogTabModel.accessDate"),
+        I18n.text("lobby.AccessLogTabModel.username"),
+        "IP",
+        I18n.text("lobby.AccessLogTabModel.systemId"),
+        I18n.text("lobby.AccessLogTabModel.registered"),
+        "",
+        "");
   }
 
   List<List<String>> fetchTableData(final PagingParams pagingParams) {
@@ -35,9 +43,9 @@ class AccessLogTabModel {
         accessLogData.getUsername(),
         accessLogData.getIp(),
         accessLogData.getSystemId(),
-        accessLogData.isRegistered() ? "Y" : "",
-        "Ban Name",
-        "Ban User");
+        accessLogData.isRegistered() ? I18n.text("lobby.AccessLogTabModel.yes") : "",
+        I18n.text("lobby.AccessLogTabModel.banName"),
+        I18n.text("lobby.AccessLogTabModel.banUser"));
   }
 
   List<List<String>> fetchSearchData(

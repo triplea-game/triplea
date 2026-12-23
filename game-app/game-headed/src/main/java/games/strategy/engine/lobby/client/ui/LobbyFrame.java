@@ -3,6 +3,7 @@ package games.strategy.engine.lobby.client.ui;
 import games.strategy.engine.chat.ChatMessagePanel;
 import games.strategy.engine.chat.ChatMessagePanel.ChatSoundProfile;
 import games.strategy.engine.chat.ChatPlayerPanel;
+import games.strategy.engine.framework.I18n;
 import games.strategy.triplea.EngineImageLoader;
 import games.strategy.triplea.ui.QuitHandler;
 import games.strategy.triplea.ui.menubar.LobbyMenu;
@@ -27,7 +28,7 @@ public class LobbyFrame extends JFrame implements QuitHandler {
   @Getter private final LobbyModel lobbyModel;
 
   public LobbyFrame(final LobbyModel lobbyModel) {
-    super("TripleA Lobby");
+    super(I18n.text("lobby.LobbyFrame.title"));
     this.lobbyModel = lobbyModel;
     setDefaultCloseOperation(JFrame.DISPOSE_ON_CLOSE);
     SwingComponents.addWindowClosedListener(this, HeadedGameRunner::exitGameIfNoWindowsVisible);

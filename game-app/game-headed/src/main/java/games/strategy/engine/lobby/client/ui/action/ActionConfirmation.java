@@ -1,5 +1,6 @@
 package games.strategy.engine.lobby.client.ui.action;
 
+import games.strategy.engine.framework.I18n;
 import javax.swing.JFrame;
 import javax.swing.JOptionPane;
 import lombok.AllArgsConstructor;
@@ -13,7 +14,7 @@ class ActionConfirmation {
         JOptionPane.showConfirmDialog(
             JOptionPane.getFrameForComponent(parent),
             question,
-            "Question",
+            I18n.text("lobby.ActionConfirmation.title"),
             JOptionPane.OK_CANCEL_OPTION);
     return selectionOption == JOptionPane.OK_OPTION;
   }

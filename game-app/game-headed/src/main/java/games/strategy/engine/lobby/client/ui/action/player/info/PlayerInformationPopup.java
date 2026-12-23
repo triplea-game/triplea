@@ -1,5 +1,6 @@
 package games.strategy.engine.lobby.client.ui.action.player.info;
 
+import games.strategy.engine.framework.I18n;
 import javax.swing.JDialog;
 import javax.swing.JFrame;
 import javax.swing.JPanel;
@@ -21,7 +22,7 @@ class PlayerInformationPopup {
         () ->
             new JDialogBuilder()
                 .parent(parent)
-                .title("Player: " + playerName.getValue())
+                .title(I18n.text("lobby.PlayerInformationPopup.title", playerName.getValue()))
                 .add(dialog -> PlayerInformationPopup.buildContentPanel(dialog, playerSummary))
                 .escapeKeyCloses()
                 .buildAndShow());
@@ -48,7 +49,10 @@ class PlayerInformationPopup {
         .borderLayout()
         .addNorth(PlayerInfoSummaryTextArea.buildPlayerInfoSummary(dialog, playerSummary))
         .addCenter(tabbedPaneBuilder.build())
-        .addSouth(new JButtonBuilder("Close").actionListener(dialog::dispose).build())
+        .addSouth(
+            new JButtonBuilder(I18n.text("lobby.PlayerInformationPopup.close"))
+                .actionListener(dialog::dispose)
+                .build())
         .build();
   }
 }
