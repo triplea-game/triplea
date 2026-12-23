@@ -1,0 +1,122 @@
+package games.strategy.triplea.image;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import games.strategy.triplea.xml.TestMapGameData;
+import java.io.IOException;
+import java.net.URL;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Optional;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+class UnitGroupsTest {
+  private static final String WOODEN = "Wooden Throwback";
+
+  @TempDir Path userGroups;
+
+  private Optional<URL> find(final String group, final String player, final String unitType) {
+    return UnitGroups.findImageUrl(userGroups, group, player, unitType);
+  }
+
+  private URL givenUserImage(final String path) throws IOException {
+    final Path file = userGroups.resolve(path);
+    Files.createDirectories(file.getParent());
+    return Files.createFile(file).toFile().toURI().toURL();
+  }
+
+  @Test
+  void findsBundledImage() {
+    assertThat(find(WOODEN, "Germans", "infantry"))
+        .hasValueSatisfying(
+            url -> assertThat(url.toString()).endsWith("Throwback/Germans/infantry.png"));
+  }
+
+  @Test
+  void damagedVariantUsesItsOwnImageWhenThereIsOne() {
+    assertThat(find(WOODEN, "British", "battleship_hit"))
+        .hasValueSatisfying(
+            url -> assertThat(url.toString()).endsWith("British/battleship_hit.png"));
+  }
+
+  @Test
+  void damagedAndDisabledVariantsWithoutAnImageUseTheBaseImage() {
+    assertThat(find(WOODEN, "British", "carrier_hit"))
+        .isEqualTo(find(WOODEN, "British", "carrier"))
+        .isPresent();
+    assertThat(find(WOODEN, "Russians", "aaGun_disabled"))
+        .isEqualTo(find(WOODEN, "Russians", "aaGun"))
+        .isPresent();
+  }
+
+  @Test
+  void japanOnlyUnitCopiesUseTheStandardImage() {
+    assertThat(find(WOODEN, "Japanese", "jp_fighter"))
+        .isEqualTo(find(WOODEN, "Japanese", "fighter"))
+        .isPresent();
+  }
+
+  @Test
+  void unknownGroupPlayerOrUnitTypeHasNoImage() {
+    assertThat(find("Plastic", "Germans", "infantry")).isEmpty();
+    assertThat(find(WOODEN, "Gondor", "infantry")).isEmpty();
+    assertThat(find(WOODEN, "Germans", "Wizard")).isEmpty();
+  }
+
+  @Test
+  void playerNameThatIsNotAValidFileNameHasNoImage() {
+    assertThat(find(WOODEN, "Who?: \"Them\"", "infantry")).isEmpty();
+  }
+
+  @Test
+  void userGroupsAreListedAfterBundledOnes() throws IOException {
+    givenUserImage("Plastic/Germans/infantry.png");
+    givenUserImage("Metal/Germans/infantry.png");
+
+    assertThat(UnitGroups.getGroupNames(userGroups)).containsExactly(WOODEN, "Metal", "Plastic");
+  }
+
+  @Test
+  void missingUserFolderStillListsBundledGroups() {
+    assertThat(UnitGroups.getGroupNames(userGroups.resolve("missing"))).containsExactly(WOODEN);
+  }
+
+  @Test
+  void findsUserImage() throws IOException {
+    final URL image = givenUserImage("Plastic/Gondor/Wizard.png");
+
+    assertThat(find("Plastic", "Gondor", "Wizard")).hasValue(image);
+  }
+
+  @Test
+  void userImageReplacesBundledImageOfTheSameGroup() throws IOException {
+    final URL image = givenUserImage(WOODEN + "/Germans/infantry.png");
+
+    assertThat(find(WOODEN, "Germans", "infantry")).hasValue(image);
+  }
+
+  @Test
+  void coversEveryUnitButBuildingsOnPactOfSteel2() {
+    assertThat(
+            UnitGroups.getSupportedPercent(
+                userGroups, WOODEN, TestMapGameData.PACT_OF_STEEL_2.getGameData()))
+        .isEqualTo(100);
+  }
+
+  @Test
+  void groupWithoutImagesForTheMapCoversNothing() {
+    assertThat(
+            UnitGroups.getSupportedPercent(
+                userGroups, "Plastic", TestMapGameData.PACT_OF_STEEL_2.getGameData()))
+        .isZero();
+  }
+
+  @Test
+  void listsNoMissingImagesOnPactOfSteel2() {
+    assertThat(
+            UnitGroups.getMissingImages(
+                userGroups, WOODEN, TestMapGameData.PACT_OF_STEEL_2.getGameData()))
+        .isEmpty();
+  }
+}

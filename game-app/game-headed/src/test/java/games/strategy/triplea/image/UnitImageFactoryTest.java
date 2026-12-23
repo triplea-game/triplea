@@ -395,45 +395,4 @@ class UnitImageFactoryTest {
       }
     }
   }
-
-  @Nested
-  class FindWoodenImageUrl {
-    @Test
-    void findsBundledIconForPlayerAndUnitType() {
-      assertThat(UnitImageFactory.findWoodenImageUrl("Germans", "infantry"))
-          .hasValueSatisfying(
-              url -> assertThat(url.toString()).endsWith("wooden-units/Germans/infantry.png"));
-    }
-
-    @Test
-    void damagedVariantUsesItsOwnIconWhenThereIsOne() {
-      assertThat(UnitImageFactory.findWoodenImageUrl("British", "battleship_hit"))
-          .hasValueSatisfying(
-              url ->
-                  assertThat(url.toString()).endsWith("wooden-units/British/battleship_hit.png"));
-    }
-
-    @Test
-    void damagedAndDisabledVariantsWithoutAnIconUseTheBaseIcon() {
-      assertThat(UnitImageFactory.findWoodenImageUrl("British", "carrier_hit"))
-          .isEqualTo(UnitImageFactory.findWoodenImageUrl("British", "carrier"))
-          .isPresent();
-      assertThat(UnitImageFactory.findWoodenImageUrl("Russians", "aaGun_disabled"))
-          .isEqualTo(UnitImageFactory.findWoodenImageUrl("Russians", "aaGun"))
-          .isPresent();
-    }
-
-    @Test
-    void japanOnlyUnitCopiesUseTheStandardIcon() {
-      assertThat(UnitImageFactory.findWoodenImageUrl("Japanese", "jp_fighter"))
-          .isEqualTo(UnitImageFactory.findWoodenImageUrl("Japanese", "fighter"))
-          .isPresent();
-    }
-
-    @Test
-    void unknownPlayerOrUnitTypeHasNoIcon() {
-      assertThat(UnitImageFactory.findWoodenImageUrl("Gondor", "infantry")).isEmpty();
-      assertThat(UnitImageFactory.findWoodenImageUrl("Germans", "Wizard")).isEmpty();
-    }
-  }
 }
