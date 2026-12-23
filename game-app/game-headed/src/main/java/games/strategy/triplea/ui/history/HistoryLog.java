@@ -8,6 +8,7 @@ import games.strategy.engine.data.MoveDescription;
 import games.strategy.engine.data.Resource;
 import games.strategy.engine.data.Territory;
 import games.strategy.engine.data.Unit;
+import games.strategy.engine.framework.I18n;
 import games.strategy.engine.history.HistoryNode;
 import games.strategy.engine.history.Renderable;
 import games.strategy.engine.history.Round;
@@ -70,7 +71,7 @@ public class HistoryLog extends JDialog {
     content.add(scrollingArea, BorderLayout.CENTER);
     // ... Set window characteristics.
     this.setContentPane(content);
-    this.setTitle("History Log");
+    this.setTitle(I18n.text("calc.HistoryLog.title"));
     this.pack();
     this.setLocationRelativeTo(null);
   }

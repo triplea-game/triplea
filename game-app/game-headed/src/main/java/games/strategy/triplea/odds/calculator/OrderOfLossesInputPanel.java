@@ -6,6 +6,7 @@ import static games.strategy.triplea.odds.calculator.OrderOfLoss.OOL_SEPARATOR;
 
 import games.strategy.engine.data.GameData;
 import games.strategy.engine.data.UnitType;
+import games.strategy.engine.framework.I18n;
 import games.strategy.triplea.delegate.Matches;
 import games.strategy.triplea.image.UnitImageFactory.ImageKey;
 import games.strategy.triplea.ui.UiContext;
@@ -39,8 +40,10 @@ class OrderOfLossesInputPanel extends JPanel {
   private final List<UnitCategory> defenderCategories;
   private final JTextField attackerTextField;
   private final JTextField defenderTextField;
-  private final JLabel attackerLabel = new JLabel("Attacker Units:");
-  private final JLabel defenderLabel = new JLabel("Defender Units:");
+  private final JLabel attackerLabel =
+      new JLabel(I18n.text("calc.OrderOfLossesInputPanel.attackerUnits"));
+  private final JLabel defenderLabel =
+      new JLabel(I18n.text("calc.OrderOfLossesInputPanel.defenderUnits"));
   private final JButton clear;
   private final boolean land;
 
@@ -66,7 +69,7 @@ class OrderOfLossesInputPanel extends JPanel {
     new DocumentListenerBuilder(() -> turnToRedIfNotValidOrderOfLoss(defenderTextField))
         .attachTo(defenderTextField);
 
-    clear = new JButton("Clear");
+    clear = new JButton(I18n.text("calc.OrderOfLossesInputPanel.clear"));
     clear.addActionListener(
         e -> {
           attackerTextField.setText("");
@@ -82,66 +85,52 @@ class OrderOfLossesInputPanel extends JPanel {
 
   private void layoutComponents() {
     setLayout(new BoxLayout(this, BoxLayout.Y_AXIS));
+    final String allOfEachType =
+        OOL_ALL
+            + OOL_AMOUNT_DESCRIPTOR
+            + "infantry"
+            + OOL_SEPARATOR
+            + OOL_ALL
+            + OOL_AMOUNT_DESCRIPTOR
+            + "artillery"
+            + OOL_SEPARATOR
+            + OOL_ALL
+            + OOL_AMOUNT_DESCRIPTOR
+            + "fighter";
+    final String fixedAmounts =
+        "1"
+            + OOL_AMOUNT_DESCRIPTOR
+            + "infantry"
+            + OOL_SEPARATOR
+            + "2"
+            + OOL_AMOUNT_DESCRIPTOR
+            + "artillery"
+            + OOL_SEPARATOR
+            + "6"
+            + OOL_AMOUNT_DESCRIPTOR
+            + "fighter";
+    final String keepOneInfantry =
+        OOL_ALL
+            + OOL_AMOUNT_DESCRIPTOR
+            + "infantry"
+            + OOL_SEPARATOR
+            + OOL_ALL
+            + OOL_AMOUNT_DESCRIPTOR
+            + "fighter"
+            + OOL_SEPARATOR
+            + "1"
+            + OOL_AMOUNT_DESCRIPTOR
+            + "infantry";
     final JLabel instructions =
         new JLabel(
-            "<html>Here you can specify the 'Order of Losses' (OOL) for each side."
-                + "<br />Damageable units will be damaged first always. If the player label is "
-                + "red, your OOL is invalid."
-                + "<br />The engine will take your input and add all units to a list starting "
-                + "on the RIGHT side of your text line."
-                + "<br />Then, during combat, casualties will be chosen starting on the LEFT side "
-                + "of your OOL."
-                + "<br />"
-                + OOL_SEPARATOR
-                + " separates unit types."
-                + "<br />"
-                + OOL_AMOUNT_DESCRIPTOR
-                + " is in front of the unit type and describes the number of units."
-                + "<br />"
-                + OOL_ALL
-                + " means all units of that type."
-                + "<br />Examples:"
-                + "<br />"
-                + OOL_ALL
-                + OOL_AMOUNT_DESCRIPTOR
-                + "infantry"
-                + OOL_SEPARATOR
-                + OOL_ALL
-                + OOL_AMOUNT_DESCRIPTOR
-                + "artillery"
-                + OOL_SEPARATOR
-                + OOL_ALL
-                + OOL_AMOUNT_DESCRIPTOR
-                + "fighter"
-                + "<br />The above will take all infantry, then all artillery, then all fighters, "
-                + "then all other units as casualty."
-                + "<br /><br />1"
-                + OOL_AMOUNT_DESCRIPTOR
-                + "infantry"
-                + OOL_SEPARATOR
-                + "2"
-                + OOL_AMOUNT_DESCRIPTOR
-                + "artillery"
-                + OOL_SEPARATOR
-                + "6"
-                + OOL_AMOUNT_DESCRIPTOR
-                + "fighter"
-                + "<br />The above will take 1 infantry, then 2 artillery, then 6 fighters, "
-                + "then all other units as casualty."
-                + "<br /><br />"
-                + OOL_ALL
-                + OOL_AMOUNT_DESCRIPTOR
-                + "infantry"
-                + OOL_SEPARATOR
-                + OOL_ALL
-                + OOL_AMOUNT_DESCRIPTOR
-                + "fighter"
-                + OOL_SEPARATOR
-                + "1"
-                + OOL_AMOUNT_DESCRIPTOR
-                + "infantry"
-                + "<br />The above will take all except 1 infantry casualty, then all fighters, "
-                + "then the last infantry, then all other units casualty.</html>");
+            I18n.text(
+                "calc.OrderOfLossesInputPanel.instructions",
+                OOL_SEPARATOR,
+                OOL_AMOUNT_DESCRIPTOR,
+                OOL_ALL,
+                allOfEachType,
+                fixedAmounts,
+                keepOneInfantry));
     instructions.setAlignmentX(Component.CENTER_ALIGNMENT);
     add(instructions);
     add(Box.createVerticalStrut(30));

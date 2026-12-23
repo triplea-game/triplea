@@ -2,6 +2,7 @@ package games.strategy.triplea.ui.statistics;
 
 import com.google.common.collect.Table;
 import games.strategy.engine.data.GameData;
+import games.strategy.engine.framework.I18n;
 import games.strategy.engine.history.Round;
 import games.strategy.engine.stats.Statistics;
 import games.strategy.engine.stats.StatisticsAggregator;
@@ -20,7 +21,9 @@ import org.triplea.swing.JTabbedPaneBuilder;
 public class StatisticsDialog extends JPanel {
 
   private final XYChartBuilder xyChartDefaults =
-      new XYChartBuilder().theme(Styler.ChartTheme.Matlab).xAxisTitle("#Rounds");
+      new XYChartBuilder()
+          .theme(Styler.ChartTheme.Matlab)
+          .xAxisTitle(I18n.text("calc.StatisticsDialog.rounds"));
 
   @Getter
   @RequiredArgsConstructor

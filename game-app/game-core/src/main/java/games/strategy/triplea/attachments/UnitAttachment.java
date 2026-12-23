@@ -16,6 +16,7 @@ import games.strategy.engine.data.UnitType;
 import games.strategy.engine.data.UnitTypeList;
 import games.strategy.engine.data.gameparser.GameParseException;
 import games.strategy.engine.data.properties.GameProperties;
+import games.strategy.engine.framework.I18n;
 import games.strategy.triplea.Constants;
 import games.strategy.triplea.Properties;
 import games.strategy.triplea.UnitUtils;
@@ -2998,65 +2999,76 @@ public class UnitAttachment extends DefaultAttachment {
     final UnitType unitType = (UnitType) this.getAttachedTo();
 
     if (isAir()) {
-      formatter.append("Type", "Air");
+      formatter.append(
+          I18n.text("calc.UnitAttachment.type"), I18n.text("calc.UnitAttachment.type.air"));
     } else if (isSea()) {
-      formatter.append("Type", "Sea");
+      formatter.append(
+          I18n.text("calc.UnitAttachment.type"), I18n.text("calc.UnitAttachment.type.sea"));
     } else {
-      formatter.append("Type", "Land");
+      formatter.append(
+          I18n.text("calc.UnitAttachment.type"), I18n.text("calc.UnitAttachment.type.land"));
     }
     final int attackRolls = getAttackRolls(player);
     final int defenseRolls = getDefenseRolls(player);
     final String attack = (attackRolls > 1 ? (attackRolls + "x") : "") + getAttack(player);
     final String defense = (defenseRolls > 1 ? (defenseRolls + "x") : "") + getDefense(player);
     final String movement = String.valueOf(getMovement(player));
-    formatter.append("Att | Def | Mov", attack + " | " + defense + " | " + movement);
+    formatter.append(
+        I18n.text("calc.UnitAttachment.attackDefenseMovement"),
+        attack + " | " + defense + " | " + movement);
     if (getHitPoints() > 1) {
-      formatter.append("HP", String.valueOf(getHitPoints()));
+      formatter.append(I18n.text("calc.UnitAttachment.hitPoints"), String.valueOf(getHitPoints()));
     }
 
     if (canProduceUnits() && getCanProduceXUnits() < 0) {
-      formatter.append("Can Produce Units up to Territory Value", "");
+      formatter.append(I18n.text("calc.UnitAttachment.canProduceUpToTerritoryValue"), "");
     } else if (canProduceUnits() && getCanProduceXUnits() > 0) {
-      formatter.append("Can Produce Units", String.valueOf(getCanProduceXUnits()));
+      formatter.append(
+          I18n.text("calc.UnitAttachment.canProduceUnits"), String.valueOf(getCanProduceXUnits()));
     }
-    addIntegerMapDescription("Creates Units each Turn", getCreatesUnitsList(), formatter);
-    addIntegerMapDescription("Produces Resources each Turn", getCreatesResourcesList(), formatter);
+    addIntegerMapDescription(
+        I18n.text("calc.UnitAttachment.createsUnits"), getCreatesUnitsList(), formatter);
+    addIntegerMapDescription(
+        I18n.text("calc.UnitAttachment.producesResources"), getCreatesResourcesList(), formatter);
 
-    addIntegerMapDescription("Fuel Cost per Movement", getFuelCost(), formatter);
-    addIntegerMapDescription("Fuel Cost each Turn if Moved", getFuelFlatCost(), formatter);
+    addIntegerMapDescription(I18n.text("calc.UnitAttachment.fuelCost"), getFuelCost(), formatter);
+    addIntegerMapDescription(
+        I18n.text("calc.UnitAttachment.fuelFlatCost"), getFuelFlatCost(), formatter);
 
     addAaDescription(
-        "Targeted Attack",
+        I18n.text("calc.UnitAttachment.targetedAttack"),
         getOffensiveAttackAa(player),
         getOffensiveAttackAaMaxDieSides(),
         formatter);
-    addAaDescription("Targeted Defense", getAttackAa(player), getAttackAaMaxDieSides(), formatter);
+    addAaDescription(
+        I18n.text("calc.UnitAttachment.targetedDefense"),
+        getAttackAa(player),
+        getAttackAaMaxDieSides(),
+        formatter);
 
     // TODO: Rework rocket description
     if (isRocket() && playerHasRockets(player)) {
-      final StringBuilder sb = new StringBuilder();
-      sb.append("Can Rocket Attack, ");
+      final String damage;
       final int bombingBonus = getBombingBonus();
       if ((getBombingMaxDieSides() != -1 || bombingBonus != 0)
           && Properties.getUseBombingMaxDiceSidesAndBonus(getData().getProperties())) {
-        sb.append(bombingBonus != 0 ? bombingBonus + 1 : 1)
-            .append("-")
-            .append(
-                getBombingMaxDieSides() != -1
+        damage =
+            (bombingBonus != 0 ? bombingBonus + 1 : 1)
+                + "-"
+                + (getBombingMaxDieSides() != -1
                     ? getBombingMaxDieSides() + bombingBonus
-                    : getData().getDiceSides() + bombingBonus)
-            .append(" Rocket Damage, ");
+                    : getData().getDiceSides() + bombingBonus);
       } else {
-        sb.append("1-").append(getData().getDiceSides()).append(" Rocket Damage, ");
+        damage = "1-" + getData().getDiceSides();
       }
-      formatter.append(sb.toString(), "");
+      formatter.append(I18n.text("calc.UnitAttachment.canRocketAttack", damage) + " ", "");
     }
 
     if (isInfrastructure()) {
-      formatter.append("Can be Captured", "");
+      formatter.append(I18n.text("calc.UnitAttachment.canBeCaptured"), "");
     }
     if (isConstruction()) {
-      formatter.append("Can be Placed Without Factory", "");
+      formatter.append(I18n.text("calc.UnitAttachment.canBePlacedWithoutFactory"), "");
     }
 
     // TODO: Rework damaged description
@@ -3064,31 +3076,34 @@ public class UnitAttachment extends DefaultAttachment {
         && Properties.getDamageFromBombingDoneToUnitsInsteadOfTerritories(
             getData().getProperties())) {
       final StringBuilder sb = new StringBuilder();
-      sb.append("Can be Damaged by Raids, ");
+      sb.append(I18n.text("calc.UnitAttachment.canBeDamagedByRaids")).append(", ");
       if (getMaxOperationalDamage() > -1) {
-        sb.append(getMaxOperationalDamage()).append(" Max Operational Damage, ");
+        sb.append(I18n.text("calc.UnitAttachment.maxOperationalDamage", getMaxOperationalDamage()))
+            .append(", ");
       }
       if (canProduceUnits() && getCanProduceXUnits() < 0) {
-        sb.append("Total Damage up to ")
-            .append(getMaxDamage() > -1 ? getMaxDamage() : 2)
-            .append("x Territory Value, ");
+        sb.append(
+                I18n.text(
+                    "calc.UnitAttachment.totalDamageUpToTerritoryValue",
+                    getMaxDamage() > -1 ? getMaxDamage() : 2))
+            .append(", ");
       } else if (getMaxDamage() > -1) {
-        sb.append(getMaxDamage()).append(" Max Total Damage, ");
+        sb.append(I18n.text("calc.UnitAttachment.maxTotalDamage", getMaxDamage())).append(", ");
       }
       if (canDieFromReachingMaxDamage()) {
-        sb.append("Dies if Max Damage Reached, ");
+        sb.append(I18n.text("calc.UnitAttachment.diesAtMaxDamage")).append(", ");
       }
       formatter.append(sb.toString(), "");
     } else if (canBeDamaged()) {
-      formatter.append("Can be Damaged by Raids", "");
+      formatter.append(I18n.text("calc.UnitAttachment.canBeDamagedByRaids"), "");
     }
 
     if (isAirBase() && Properties.getScrambleRulesInEffect(getData().getProperties())) {
-      formatter.append("Allows Scrambling", "");
+      formatter.append(I18n.text("calc.UnitAttachment.allowsScrambling"), "");
     }
     if (canScramble() && Properties.getScrambleRulesInEffect(getData().getProperties())) {
       formatter.append(
-          "Scramble Range",
+          I18n.text("calc.UnitAttachment.scrambleRange"),
           String.valueOf(getMaxScrambleDistance() > 0 ? getMaxScrambleDistance() : 1));
     }
 
@@ -3097,7 +3112,7 @@ public class UnitAttachment extends DefaultAttachment {
             UnitSupportAttachment.get(unitType),
             Matches.unitSupportAttachmentCanBeUsedByPlayer(player));
     if (supports.size() > 3) {
-      formatter.append("Can Provide Support to Units", "");
+      formatter.append(I18n.text("calc.UnitAttachment.canProvideSupport"), "");
     } else if (!supports.isEmpty()) {
       final boolean moreThanOneSupportType =
           UnitSupportAttachment.get(getData().getUnitTypeList()).size() > 1;
@@ -3106,11 +3121,12 @@ public class UnitAttachment extends DefaultAttachment {
           continue;
         }
         final String key =
-            "Support on "
-                + (support.getOffence() && support.getDefence()
-                    ? "Attack & Defense"
-                    : (support.getOffence() ? "Attack" : "Defense"));
-        final String text =
+            support.getOffence() && support.getDefence()
+                ? I18n.text("calc.UnitAttachment.supportOnAttackAndDefense")
+                : (support.getOffence()
+                    ? I18n.text("calc.UnitAttachment.supportOnAttack")
+                    : I18n.text("calc.UnitAttachment.supportOnDefense"));
+        final String bonus =
             support.getBonus()
                 + (moreThanOneSupportType ? " " + support.getBonusType().getName() : "")
                 + " "
@@ -3119,37 +3135,45 @@ public class UnitAttachment extends DefaultAttachment {
                     : support
                         .getDice()
                         .replace(":", " & ")
-                        .replace("AAroll", "Targeted Roll")
-                        .replace("AAstrength", "Targeted Power")
-                        .replace("roll", "Roll")
-                        .replace("strength", "Power"))
-                + " to "
-                + support.getNumber()
-                + (support.getAllied() && support.getEnemy()
-                    ? " Allied & Enemy "
-                    : (support.getAllied() ? " Allied " : " Enemy "))
-                + (support.getUnitType().size() > 25
-                    ? "Units"
-                    : MyFormatter.defaultNamedToTextList(support.getUnitType()));
+                        .replace("AAroll", I18n.text("calc.UnitAttachment.dice.targetedRoll"))
+                        .replace("AAstrength", I18n.text("calc.UnitAttachment.dice.targetedPower"))
+                        .replace("roll", I18n.text("calc.UnitAttachment.dice.roll"))
+                        .replace("strength", I18n.text("calc.UnitAttachment.dice.power")));
+        final String units =
+            support.getUnitType().size() > 25
+                ? I18n.text("calc.UnitAttachment.supportedUnits")
+                : toTextList(support.getUnitType());
+        final String text =
+            support.getAllied() && support.getEnemy()
+                ? I18n.text(
+                    "calc.UnitAttachment.supportAlliedAndEnemy", bonus, support.getNumber(), units)
+                : (support.getAllied()
+                    ? I18n.text(
+                        "calc.UnitAttachment.supportAllied", bonus, support.getNumber(), units)
+                    : I18n.text(
+                        "calc.UnitAttachment.supportEnemy", bonus, support.getNumber(), units));
         formatter.append(key, text);
       }
     }
 
     if (getIsMarine() != 0) {
-      formatter.append("Amphibious Attack Modifier", String.valueOf(getIsMarine()));
+      formatter.append(
+          I18n.text("calc.UnitAttachment.amphibiousAttackModifier"), String.valueOf(getIsMarine()));
     }
     if (getCanBlitz(player)) {
-      formatter.append("Can Blitz", "");
+      formatter.append(I18n.text("calc.UnitAttachment.canBlitz"), "");
     }
 
     if (!getReceivesAbilityWhenWith().isEmpty()) {
       if (getReceivesAbilityWhenWith().size() <= 2) {
         for (final String ability : getReceivesAbilityWhenWith()) {
           final String[] s = splitOnColon(ability);
-          formatter.append("Receives Ability", s[0] + " when Paired with " + s[1]);
+          formatter.append(
+              I18n.text("calc.UnitAttachment.receivesAbility"),
+              I18n.text("calc.UnitAttachment.abilityWhenPairedWith", s[0], s[1]));
         }
       } else {
-        formatter.append("Receives Abilities when Paired with Other Units", "");
+        formatter.append(I18n.text("calc.UnitAttachment.receivesAbilitiesWhenPaired"), "");
       }
     }
 
@@ -3167,98 +3191,120 @@ public class UnitAttachment extends DefaultAttachment {
       } else {
         sb.append("1-").append(getData().getDiceSides());
       }
-      sb.append(" Damage");
-      formatter.append("Can Perform Raids", sb.toString());
+      formatter.append(
+          I18n.text("calc.UnitAttachment.canPerformRaids"),
+          I18n.text("calc.UnitAttachment.raidDamage", sb.toString()));
     }
 
     if (getAirAttack(player) > 0 && (isStrategicBomber() || canEscort() || canAirBattle())) {
       formatter.append(
-          "Air Attack", (attackRolls > 1 ? (attackRolls + "x") : "") + getAirAttack(player));
+          I18n.text("calc.UnitAttachment.airAttack"),
+          (attackRolls > 1 ? (attackRolls + "x") : "") + getAirAttack(player));
     }
     if (getAirDefense(player) > 0 && (canIntercept() || canAirBattle())) {
       formatter.append(
-          "Air Defense", (defenseRolls > 1 ? (defenseRolls + "x") : "") + getAirDefense(player));
+          I18n.text("calc.UnitAttachment.airDefense"),
+          (defenseRolls > 1 ? (defenseRolls + "x") : "") + getAirDefense(player));
     }
 
     if (getCanEvade()) {
-      formatter.append("Can Evade", "");
+      formatter.append(I18n.text("calc.UnitAttachment.canEvade"), "");
     }
     if (getIsFirstStrike()) {
-      formatter.append("Is First Strike", "");
+      formatter.append(I18n.text("calc.UnitAttachment.isFirstStrike"), "");
     }
     if (getCanMoveThroughEnemies()) {
-      formatter.append("Can Move Through Enemies", "");
+      formatter.append(I18n.text("calc.UnitAttachment.canMoveThroughEnemies"), "");
     }
     if (getCanBeMovedThroughByEnemies()) {
-      formatter.append("Can Be Moved Through By Enemies", "");
+      formatter.append(I18n.text("calc.UnitAttachment.canBeMovedThroughByEnemies"), "");
     }
-    addLabeledUnitTypes("Can't Target", getCanNotTarget(), formatter);
-    addLabeledUnitTypes("Can't Be Targeted By", getCanNotBeTargetedBy(), formatter);
+    addLabeledUnitTypes(
+        I18n.text("calc.UnitAttachment.cannotTarget"),
+        I18n.text("calc.UnitAttachment.cannotTargetSomeUnits"),
+        getCanNotTarget(),
+        formatter);
+    addLabeledUnitTypes(
+        I18n.text("calc.UnitAttachment.cannotBeTargetedBy"),
+        I18n.text("calc.UnitAttachment.cannotBeTargetedBySomeUnits"),
+        getCanNotBeTargetedBy(),
+        formatter);
     if (isDestroyer()) {
-      formatter.append("Is Anti-Stealth", "");
+      formatter.append(I18n.text("calc.UnitAttachment.isAntiStealth"), "");
     }
 
     if (getCanBombard(player) && getBombard() > 0) {
-      formatter.append("Bombard", (attackRolls > 1 ? (attackRolls + "x") : "") + getBombard());
+      formatter.append(
+          I18n.text("calc.UnitAttachment.bombard"),
+          (attackRolls > 1 ? (attackRolls + "x") : "") + getBombard());
     }
 
     if (getBlockade() > 0) {
-      formatter.append("Blockade Loss", String.valueOf(getBlockade()));
+      formatter.append(
+          I18n.text("calc.UnitAttachment.blockadeLoss"), String.valueOf(getBlockade()));
     }
 
     if (getIsSuicideOnAttack()) {
-      formatter.append("Suicide on Attack Unit", "");
+      formatter.append(I18n.text("calc.UnitAttachment.suicideOnAttack"), "");
     }
     if (getIsSuicideOnDefense()) {
-      formatter.append("Suicide on Defense Unit", "");
+      formatter.append(I18n.text("calc.UnitAttachment.suicideOnDefense"), "");
     }
     if (isSuicideOnHit()) {
-      formatter.append("Suicide on Hit Unit", "");
+      formatter.append(I18n.text("calc.UnitAttachment.suicideOnHit"), "");
     }
     if (isAir() && (isKamikaze() || Properties.getKamikazeAirplanes(getData().getProperties()))) {
-      formatter.append("Is Kamikaze", "Can use all Movement to Attack Target");
+      formatter.append(
+          I18n.text("calc.UnitAttachment.isKamikaze"),
+          I18n.text("calc.UnitAttachment.kamikazeDescription"));
     }
 
     if (isLandTransportable() && playerHasMechInf(player)) {
-      formatter.append("Can be Land Transported", "");
+      formatter.append(I18n.text("calc.UnitAttachment.canBeLandTransported"), "");
     }
     if (isLandTransport() && playerHasMechInf(player)) {
-      formatter.append("Is a Land Transport", "");
+      formatter.append(I18n.text("calc.UnitAttachment.isLandTransport"), "");
     }
     if (isAirTransportable() && playerHasParatroopers(player)) {
-      formatter.append("Can be Air Transported", "");
+      formatter.append(I18n.text("calc.UnitAttachment.canBeAirTransported"), "");
     }
     if (isAirTransport() && playerHasParatroopers(player)) {
-      formatter.append("Is an Air Transport", "");
+      formatter.append(I18n.text("calc.UnitAttachment.isAirTransport"), "");
     }
     if (isCombatTransport() && getTransportCapacity() > 0) {
-      formatter.append("Is a Combat Transport", "");
+      formatter.append(I18n.text("calc.UnitAttachment.isCombatTransport"), "");
     } else if (getTransportCapacity() > 0 && isSea()) {
-      formatter.append("Is a Sea Transport", "");
+      formatter.append(I18n.text("calc.UnitAttachment.isSeaTransport"), "");
     }
     if (getTransportCost() > -1) {
-      formatter.append("Transporting Cost", String.valueOf(getTransportCost()));
+      formatter.append(
+          I18n.text("calc.UnitAttachment.transportCost"), String.valueOf(getTransportCost()));
     }
     if (getTransportCapacity() > 0
         && (isSea()
             || (isAir() && playerHasParatroopers(player))
             || (playerHasMechInf(player) && !isSea() && !isAir()))) {
-      formatter.append("Transporting Capacity", String.valueOf(getTransportCapacity()));
+      formatter.append(
+          I18n.text("calc.UnitAttachment.transportCapacity"),
+          String.valueOf(getTransportCapacity()));
     }
 
     if (getCarrierCost() > -1) {
-      formatter.append("Carrier Cost", String.valueOf(getCarrierCost()));
+      formatter.append(
+          I18n.text("calc.UnitAttachment.carrierCost"), String.valueOf(getCarrierCost()));
     }
     if (getCarrierCapacity() > 0) {
-      formatter.append("Carrier Capacity", String.valueOf(getCarrierCapacity()));
+      formatter.append(
+          I18n.text("calc.UnitAttachment.carrierCapacity"), String.valueOf(getCarrierCapacity()));
     }
 
     if (!getWhenCombatDamaged().isEmpty()) {
-      formatter.append("When Hit Loses Certain Abilities", "");
+      formatter.append(I18n.text("calc.UnitAttachment.losesAbilitiesWhenHit"), "");
     }
 
     if (getMaxBuiltPerPlayer() > -1) {
-      formatter.append("Max Built Allowed", String.valueOf(getMaxBuiltPerPlayer()));
+      formatter.append(
+          I18n.text("calc.UnitAttachment.maxBuilt"), String.valueOf(getMaxBuiltPerPlayer()));
     }
 
     if (!getRepairsUnits().isEmpty()
@@ -3267,10 +3313,10 @@ public class UnitAttachment extends DefaultAttachment {
             || Properties.getBattleshipsRepairAtEndOfRound(getData().getProperties()))) {
       if (getRepairsUnits().size() <= 4) {
         formatter.append(
-            "Can Repair",
+            I18n.text("calc.UnitAttachment.canRepair"),
             MyFormatter.integerDefaultNamedMapToString(getRepairsUnits(), " ", "=", false));
       } else {
-        formatter.append("Can Repair some Units", "");
+        formatter.append(I18n.text("calc.UnitAttachment.canRepairSomeUnits"), "");
       }
     }
 
@@ -3278,23 +3324,24 @@ public class UnitAttachment extends DefaultAttachment {
         && Properties.getUnitsMayGiveBonusMovement(getData().getProperties())) {
       if (getGivesMovement().size() <= 4) {
         formatter.append(
-            "Can Modify Unit Movement",
+            I18n.text("calc.UnitAttachment.canModifyMovement"),
             MyFormatter.integerDefaultNamedMapToString(getGivesMovement(), " ", "=", false));
       } else {
-        formatter.append("Can Modify Unit Movement", "");
+        formatter.append(I18n.text("calc.UnitAttachment.canModifyMovement"), "");
       }
     }
 
     if (getConsumesUnits().totalValues() == 1) {
       formatter.append(
-          "Unit is an Upgrade Of", CollectionUtils.getAny(getConsumesUnits().keySet()).getName());
+          I18n.text("calc.UnitAttachment.isUpgradeOf"),
+          CollectionUtils.getAny(getConsumesUnits().keySet()).getName());
     } else if (getConsumesUnits().totalValues() > 0) {
       if (getConsumesUnits().size() <= 4) {
         formatter.append(
-            "Unit Consumes on Placement",
+            I18n.text("calc.UnitAttachment.consumesOnPlacement"),
             MyFormatter.integerDefaultNamedMapToString(getConsumesUnits(), " ", "x", true));
       } else {
-        formatter.append("Unit Consumes Other Units on Placement", "");
+        formatter.append(I18n.text("calc.UnitAttachment.consumesOtherUnitsOnPlacement"), "");
       }
     }
 
@@ -3306,9 +3353,11 @@ public class UnitAttachment extends DefaultAttachment {
         totalUnitsListed.addAll(List.of(list));
       }
       if (totalUnitsListed.size() > 4) {
-        formatter.append("Has Placement Requirements", "");
+        formatter.append(I18n.text("calc.UnitAttachment.hasPlacementRequirements"), "");
       } else {
-        formatter.append("Placement Requirements", joinRequiredUnits(getRequiresUnits()));
+        formatter.append(
+            I18n.text("calc.UnitAttachment.placementRequirements"),
+            joinRequiredUnits(getRequiresUnits()));
       }
     }
 
@@ -3318,34 +3367,38 @@ public class UnitAttachment extends DefaultAttachment {
         totalUnitsListed.addAll(List.of(list));
       }
       if (totalUnitsListed.size() > 4) {
-        formatter.append("Has Movement Requirements", "");
+        formatter.append(I18n.text("calc.UnitAttachment.hasMovementRequirements"), "");
       } else {
-        formatter.append("Movement Requirements", joinRequiredUnits(getRequiresUnitsToMove()));
+        formatter.append(
+            I18n.text("calc.UnitAttachment.movementRequirements"),
+            joinRequiredUnits(getRequiresUnitsToMove()));
       }
     }
 
     if (getUnitPlacementRestrictions() != null
         && Properties.getUnitPlacementRestrictions(getData().getProperties())) {
       if (getUnitPlacementRestrictions().length > 4) {
-        formatter.append("Has Placement Restrictions", "");
+        formatter.append(I18n.text("calc.UnitAttachment.hasPlacementRestrictions"), "");
       } else {
-        formatter.append("Placement Restrictions", Arrays.toString(getUnitPlacementRestrictions()));
+        formatter.append(
+            I18n.text("calc.UnitAttachment.placementRestrictions"),
+            Arrays.toString(getUnitPlacementRestrictions()));
       }
     }
     if (getCanOnlyBePlacedInTerritoryValuedAtX() > 0
         && Properties.getUnitPlacementRestrictions(getData().getProperties())) {
       formatter.append(
-          "Must be Placed in Territory with Value of at Least",
+          I18n.text("calc.UnitAttachment.minimumTerritoryValue"),
           String.valueOf(getCanOnlyBePlacedInTerritoryValuedAtX()));
     }
 
     if (canNotMoveDuringCombatMove()) {
-      formatter.append("Cannot Combat Move", "");
+      formatter.append(I18n.text("calc.UnitAttachment.cannotCombatMove"), "");
     }
 
-    addStackingLimitDescription(movementLimit, "Moving", formatter);
-    addStackingLimitDescription(attackingLimit, "Attacking", formatter);
-    addStackingLimitDescription(placementLimit, "Placed", formatter);
+    addStackingLimitDescription(movementLimit, "calc.UnitAttachment.maxUnitsMoving", formatter);
+    addStackingLimitDescription(attackingLimit, "calc.UnitAttachment.maxUnitsAttacking", formatter);
+    addStackingLimitDescription(placementLimit, "calc.UnitAttachment.maxUnitsPlaced", formatter);
 
     return formatter.toString();
   }
@@ -3369,13 +3422,28 @@ public class UnitAttachment extends DefaultAttachment {
     }
   }
 
+  /** Like {@link MyFormatter#defaultNamedToTextList}, in the language of the UI. */
+  private static String toTextList(final Collection<UnitType> unitTypes) {
+    final List<String> names =
+        unitTypes.stream().map(UnitType::getName).distinct().sorted().toList();
+    if (names.size() < 2) {
+      return String.join("", names);
+    }
+    final int last = names.size() - 1;
+    return I18n.text(
+        "calc.UnitAttachment.listAnd", String.join(", ", names.subList(0, last)), names.get(last));
+  }
+
   private void addLabeledUnitTypes(
-      final String label, final Collection<UnitType> unitTypes, final Formatter formatter) {
+      final String label,
+      final String someUnitsLabel,
+      final Collection<UnitType> unitTypes,
+      final Formatter formatter) {
     if (!unitTypes.isEmpty()) {
       if (unitTypes.size() <= 4) {
-        formatter.append(label, MyFormatter.defaultNamedToTextList(unitTypes));
+        formatter.append(label, toTextList(unitTypes));
       } else {
-        formatter.append(label + " Some Units", "");
+        formatter.append(someUnitsLabel, "");
       }
     }
   }
@@ -3403,17 +3471,17 @@ public class UnitAttachment extends DefaultAttachment {
       final String startOfKey, final int aa, final int aaMaxDieSides, final Formatter formatter) {
     if ((isAaForCombatOnly() || isAaForBombingThisUnitOnly() || isAaForFlyOverOnly()) && (aa > 0)) {
       final String string =
-          aa
-              + "/"
-              + (aaMaxDieSides != -1 ? aaMaxDieSides : getData().getDiceSides())
-              + " "
-              + getTypeAa()
-              + " with "
-              + (getMaxAaAttacks() > -1 ? getMaxAaAttacks() : "Unlimited")
-              + " Attacks for "
-              + (getMaxRoundsAa() > -1 ? getMaxRoundsAa() : "Unlimited")
-              + " Rounds";
-      formatter.append(startOfKey + getAaKey(), string);
+          I18n.text(
+              "calc.UnitAttachment.aaDescription",
+              aa + "/" + (aaMaxDieSides != -1 ? aaMaxDieSides : getData().getDiceSides()),
+              getTypeAa(),
+              getMaxAaAttacks() > -1
+                  ? String.valueOf(getMaxAaAttacks())
+                  : I18n.text("calc.UnitAttachment.unlimitedAttacks"),
+              getMaxRoundsAa() > -1
+                  ? String.valueOf(getMaxRoundsAa())
+                  : I18n.text("calc.UnitAttachment.unlimitedRounds"));
+      formatter.append(getAaLabel(startOfKey), string);
     }
   }
 
@@ -3435,41 +3503,47 @@ public class UnitAttachment extends DefaultAttachment {
 
   private void addStackingLimitDescription(
       final Tuple<Integer, String> stackingLimit,
-      final String description,
+      final String descriptionKey,
       final Formatter formatter) {
     if (stackingLimit != null) {
       int max = getStackingLimitMax(stackingLimit);
       if (max < 10_000) {
-        formatter.append(
-            "Max " + stackingLimit.getSecond() + " Units " + description + " per Territory",
-            String.valueOf(max));
+        final String owners =
+            switch (stackingLimit.getSecond()) {
+              case "owned" -> I18n.text("calc.UnitAttachment.stacking.owned");
+              case "allied" -> I18n.text("calc.UnitAttachment.stacking.allied");
+              case "total" -> I18n.text("calc.UnitAttachment.stacking.total");
+              default -> stackingLimit.getSecond();
+            };
+        formatter.append(I18n.text(descriptionKey, owners), String.valueOf(max));
       }
     }
   }
 
-  private String getAaKey() {
+  private String getAaLabel(final String attackOrDefense) {
     if (isAaForCombatOnly()
         && isAaForFlyOverOnly()
         && !Properties.getAaTerritoryRestricted(getData().getProperties())) {
-      return " for Combat & Move Through";
+      return I18n.text("calc.UnitAttachment.aaForCombatAndMoveThrough", attackOrDefense);
     } else if (isAaForBombingThisUnitOnly()
         && isAaForFlyOverOnly()
         && !Properties.getAaTerritoryRestricted(getData().getProperties())) {
-      return " for Raids & Move Through";
+      return I18n.text("calc.UnitAttachment.aaForRaidsAndMoveThrough", attackOrDefense);
     } else if (isAaForCombatOnly()) {
-      return " for Combat";
+      return I18n.text("calc.UnitAttachment.aaForCombat", attackOrDefense);
     } else if (isAaForBombingThisUnitOnly()) {
-      return " for Raids";
+      return I18n.text("calc.UnitAttachment.aaForRaids", attackOrDefense);
     } else if (isAaForFlyOverOnly()) {
-      return " for Move Through";
+      return I18n.text("calc.UnitAttachment.aaForMoveThrough", attackOrDefense);
     }
-    return "";
+    return attackOrDefense;
   }
 
   private static String joinRequiredUnits(final List<String[]> units) {
     return units.stream()
         .map(required -> required.length == 1 ? required[0] : Arrays.toString(required))
-        .collect(Collectors.joining(" or "));
+        .reduce((first, second) -> I18n.text("calc.UnitAttachment.listOr", first, second))
+        .orElse("");
   }
 
   @Override
