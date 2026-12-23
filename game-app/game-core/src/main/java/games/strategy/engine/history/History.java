@@ -46,26 +46,11 @@ public class History extends DefaultTreeModel {
     gameData = data;
   }
 
-  private static HistoryNode copyNode(final HistoryNode source) {
-    final HistoryNode copy = (HistoryNode) source.clone();
-
-    for (int i = 0; i < source.getChildCount(); i++) {
-      copy.add(copyNode((HistoryNode) source.getChildAt(i)));
-    }
-
-    return copy;
-  }
-
-  public void cloneNodesFromHistory(History baseHistory) {
-    HistoryNode root = (HistoryNode) getRoot();
-    root.removeAllChildren();
-    ((HistoryNode) baseHistory.getRoot())
-        .children()
-        .asIterator()
-        .forEachRemaining(originalNode -> root.add(copyNode((HistoryNode) originalNode)));
-    changes.clear();
-    changes.addAll(baseHistory.changes);
-    nextChangeIndex = baseHistory.nextChangeIndex;
+  /// Marks this history, copied along with its game data, as being at the same point as
+  /// {@code original}. Its nodes and changes must stay its own: changes refer to the units and
+  /// attachments of the game data they were copied with.
+  public void copyPositionFrom(final History original) {
+    nextChangeIndex = original.nextChangeIndex;
   }
 
   private void assertCorrectThread() {
