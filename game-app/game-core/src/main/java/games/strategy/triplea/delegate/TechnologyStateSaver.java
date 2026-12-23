@@ -39,7 +39,11 @@ public final class TechnologyStateSaver implements TextSaver<TechnologyExtendedD
       for (final Map.Entry<GamePlayer, Collection<TechAdvance>> entry : state.techs.entrySet()) {
         final JsonObject techEntry = new JsonObject();
         techEntry.add("player", refs.writeRef(entry.getKey()));
-        techEntry.add("techs", SaverSupport.writeRefList(entry.getValue(), refs));
+        techEntry.add(
+            "techs",
+            entry.getValue() == null
+                ? JsonNull.INSTANCE
+                : SaverSupport.writeRefList(entry.getValue(), refs));
         techsArr.add(techEntry);
       }
       json.add("techs", techsArr);
@@ -60,9 +64,12 @@ public final class TechnologyStateSaver implements TextSaver<TechnologyExtendedD
       for (final JsonElement element : techs.getAsJsonArray()) {
         final JsonObject techEntry = element.getAsJsonObject();
         final GamePlayer player = (GamePlayer) refs.readRef(techEntry.getAsJsonObject("player"));
+        final JsonElement advances = techEntry.get("techs");
         map.put(
             player,
-            SaverSupport.readRefList(techEntry.getAsJsonArray("techs"), refs, TechAdvance.class));
+            advances.isJsonNull()
+                ? null
+                : SaverSupport.readRefList(advances.getAsJsonArray(), refs, TechAdvance.class));
       }
       state.techs = map;
     }
