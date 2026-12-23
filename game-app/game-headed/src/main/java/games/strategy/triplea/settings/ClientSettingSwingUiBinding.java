@@ -317,6 +317,17 @@ All players in the same game must have it set to the same value. Restart to full
     }
   },
 
+  USE_WEBSOCKET_TRANSPORT(
+      "Use Websocket Transport (Beta)",
+      SettingType.TESTING,
+      "Toggles whether the game's network transport dials out to a relay over websockets "
+          + "instead of using direct sockets") {
+    @Override
+    public SelectionComponent<JComponent> newSelectionComponent() {
+      return booleanRadioButtons(ClientSetting.useWebsocketTransport);
+    }
+  },
+
   LOBBY_URI_OVERRIDE_BINDING("Lobby URI Override", SettingType.TESTING, "Overrides the lobby URI") {
     @Override
     public SelectionComponent<JComponent> newSelectionComponent() {
