@@ -1553,7 +1553,7 @@ class ProPurchaseAi {
     final boolean slotConstrained =
         proData.isBeta()
             && (slotHorizon == SlotHorizon.NEXT_TURN
-                ? isNextTurnSlotConstrained(purchaseTerritories, purchaseOptions)
+                ? isNextTurnSlotConstrained(factoryPurchaseTerritories.keySet(), purchaseOptions)
                 : isSlotConstrained(purchaseTerritories, purchaseOptions));
     if (slotConstrained) {
       ProLogger.debug("Production slots can't absorb the PUs: " + resourceTracker);
@@ -1777,21 +1777,36 @@ class ProPurchaseAi {
 
   /**
    * Whether next turn's slots can't absorb the PUs left now plus next turn's income. The purchase
-   * runs on the simulated end-of-turn board, so the territories I own there forecast that income.
+   * runs on the simulated end-of-turn board, so the territories I own there forecast that income
+   * and the slots, including those of factories captured this turn.
    */
   private boolean isNextTurnSlotConstrained(
-      final Map<Territory, ProPurchaseTerritory> purchaseTerritories,
-      final ProPurchaseOptionMap purchaseOptions) {
-    final long nextTurnSlots =
-        purchaseTerritories.values().stream()
-            .mapToLong(ppt -> Math.max(0, ppt.getUnitProduction()))
-            .sum();
-    final int income =
-        AbstractEndTurnDelegate.getProduction(data.getMap().getTerritoriesOwnedBy(player), data);
+      final Set<Territory> boughtFactoryTerritories, final ProPurchaseOptionMap purchaseOptions) {
+    final List<Territory> owned = data.getMap().getTerritoriesOwnedBy(player);
+    final long nextTurnSlots = nextTurnSlots(owned, boughtFactoryTerritories, data, player);
+    final int income = AbstractEndTurnDelegate.getProduction(owned, data);
     return isSlotConstrained(
         resourceTracker.getRemainingPUs(data) + income,
         nextTurnSlots,
         typicalLandUnitCost(purchaseOptions));
+  }
+
+  /** Slots of the factories in {@code owned} plus those of the factories bought this turn. */
+  static long nextTurnSlots(
+      final Collection<Territory> owned,
+      final Collection<Territory> boughtFactoryTerritories,
+      final GameState data,
+      final GamePlayer player) {
+    final long existing =
+        owned.stream()
+            .filter(ProMatches.territoryHasFactoryAndIsOwnedLand(player))
+            .mapToLong(t -> Math.max(0, ProPurchaseUtils.getUnitProduction(data, t, player)))
+            .sum();
+    final long bought =
+        boughtFactoryTerritories.stream()
+            .mapToLong(t -> TerritoryAttachment.getProduction(t))
+            .sum();
+    return existing + bought;
   }
 
   private static int typicalLandUnitCost(final ProPurchaseOptionMap purchaseOptions) {

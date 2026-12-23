@@ -93,6 +93,27 @@ public class ProPurchaseAiTest {
     assertThat(ProPurchaseAi.isSlotConstrained(500, 3L * Integer.MAX_VALUE, 5)).isFalse();
   }
 
+  /// Germany captures Russia's factory in the Caucasus (production 4) and buys one in France (6).
+  /// Neither can place this turn, but both can next turn.
+  @Test
+  void nextTurnSlotsCountCapturedAndBoughtFactories() {
+    final GameData ww2v3 = TestMapGameData.WW2V3_1941.getGameData();
+    final GamePlayer germans = germans(ww2v3);
+    final Territory germany = territory("Germany", ww2v3);
+    final Territory caucasus = territory("Caucasus", ww2v3);
+    final Territory france = territory("France", ww2v3);
+    removeFrom(caucasus, caucasus.getMatches(Matches.unitCanProduceUnits().negate()));
+    ww2v3.performChange(ChangeFactory.changeOwner(caucasus, germans));
+    ww2v3.performChange(ChangeFactory.changeOwner(caucasus.getUnits(), germans, caucasus));
+
+    assertThat(ProPurchaseAi.nextTurnSlots(List.of(germany), List.of(), ww2v3, germans))
+        .isEqualTo(10);
+    assertThat(
+            ProPurchaseAi.nextTurnSlots(
+                List.of(germany, caucasus), List.of(france), ww2v3, germans))
+        .isEqualTo(20);
+  }
+
   /// Pact of Steel 2 Chinese gain `placementAnySeaZone` once an ally holds Japan, letting them
   /// place ships next to any land they own; Kwangtung has no factory.
   @Test
