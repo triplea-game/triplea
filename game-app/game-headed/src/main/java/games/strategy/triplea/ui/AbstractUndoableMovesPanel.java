@@ -146,15 +146,10 @@ public abstract class AbstractUndoableMovesPanel extends JPanel {
         (e) -> {
           // Record position of scroll bar as percentage.
           scrollBarPreviousValue = scroll.getVerticalScrollBar().getValue();
-          final String error = movePanel.undoMove(moveIndex);
-          if (error == null) {
-            // Disable the button so it can't be clicked again. Note: Undoing will cause a later
-            // setMoves() call on this object, which will re-build the UI for all the moves.
-            undoButton.setEnabled(false);
-            previousVisibleIndex = Math.max(0, moveIndex - 1);
-          } else {
-            previousVisibleIndex = null;
-          }
+          // Undoing calls setMoves(), which rebuilds the UI for all the moves.
+          movePanel.undoMove(
+              moveIndex,
+              undone -> previousVisibleIndex = undone ? Math.max(0, moveIndex - 1) : null);
         });
     setSize(buttonSize, undoButton);
     final JButton viewButton = new JButton(new ViewAction(move));
