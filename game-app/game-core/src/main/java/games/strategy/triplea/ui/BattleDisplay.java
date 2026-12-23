@@ -413,17 +413,16 @@ public class BattleDisplay extends JPanel {
 
   private RetreatResult showRetreatDialog(
       final String message, final Collection<Territory> possible) {
+    final Optional<Territory> onlyDestination = getOnlyRetreatDestination(possible, battleLocation);
     final String yes =
-        possible.size() == 1
-            ? "Retreat to " + CollectionUtils.getAny(possible).getName()
-            : "Retreat";
+        onlyDestination.map(territory -> "Retreat to " + territory.getName()).orElse("Retreat");
     final String no = "Remain";
     final String cancel = "Ask Me Later";
     final String[] options = {yes, no, cancel};
     final int choice =
         JOptionPane.showOptionDialog(
             BattleDisplay.this,
-            message,
+            onlyDestination.isPresent() ? newRetreatDestinationView(message, possible) : message,
             "Retreat?",
             JOptionPane.YES_NO_CANCEL_OPTION,
             JOptionPane.PLAIN_MESSAGE,
@@ -445,6 +444,27 @@ public class BattleDisplay extends JPanel {
     }
 
     return showRetreatOptions(message, possible);
+  }
+
+  /**
+   * Returns the territory that retreating units leave for, if there is exactly one. Empty when the
+   * only option is the battle site: air units and units that remain in place "retreat" there, and
+   * naming it would read as retreating into the territory under attack.
+   */
+  @VisibleForTesting
+  static Optional<Territory> getOnlyRetreatDestination(
+      final Collection<Territory> possible, final Territory battleSite) {
+    return possible.size() == 1
+        ? possible.stream().filter(territory -> !territory.equals(battleSite)).findAny()
+        : Optional.empty();
+  }
+
+  private SelectTerritoryComponent newRetreatDestinationView(
+      final String message, final Collection<Territory> possible) {
+    final SelectTerritoryComponent view =
+        new SelectTerritoryComponent(battleLocation, possible, mapPanel);
+    view.setLabelText(message);
+    return view;
   }
 
   private RetreatResult showRetreatOptions(
