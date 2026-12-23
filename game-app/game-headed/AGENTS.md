@@ -220,6 +220,7 @@ Key classes by functional area:
 - `TerritoryDetailPanel` — Territory information
 - `PoliticalStateOverview` — Alliance/war status
 - `SelectTerritoryComponent` — Territory picker
+- `BombardmentComponent` — Assigns the ships of a sea zone to the territories they bombard
 
 **Unit Display:**
 - `SimpleUnitPanel`, `IndividualUnitPanel`, `IndividualUnitPanelGrouped` — Unit rendering panels
