@@ -47,7 +47,7 @@ public class GameSelectorModel extends Observable implements GameSelector {
   @Nullable private String fileName;
 
   /** The game XML {@link #gameData} was parsed from; null for a save or data from a host. */
-  @Nullable private Path gameXmlFile;
+  @Nullable private GameXml gameXml;
 
   @Getter private boolean canSelect = true;
   @Getter private boolean hostIsHeadlessBot = false;
@@ -59,30 +59,35 @@ public class GameSelectorModel extends Observable implements GameSelector {
   // may "lose" the race and overwrite the loaded saved game.
   private final CountDownLatch readyForSaveLoad = new CountDownLatch(1);
 
+  /** A game XML as it was at one moment; a map update or a map maker's edit makes it differ. */
+  private record GameXml(Path file, long lastModified) {
+    static GameXml of(final Path file) {
+      final Path normalized = file.toAbsolutePath().normalize();
+      return new GameXml(normalized, normalized.toFile().lastModified());
+    }
+  }
+
   public GameSelectorModel() {}
 
   public boolean loadMap(Path xmlFile) {
     ensureExists(xmlFile);
     fileName = null;
+    final GameXml parsedXml = GameXml.of(xmlFile);
     GameData gameData = parseAndValidate(xmlFile);
     if (gameData != null && gameData.getGameName() == null) {
       gameData = null;
     }
-    setGameData(gameData, gameData == null ? null : xmlFile);
+    setGameData(gameData, gameData == null ? null : parsedXml);
     this.setDefaultGame(xmlFile, gameData);
     return gameData != null;
   }
 
   /**
-   * Whether the selected game is a new, unsaved game parsed from the given game XML. Choosing that
-   * XML again would only throw away the setup.
+   * Whether the selected game is a new, unsaved game parsed from the given game XML as it is now.
+   * Choosing that XML again would only throw away the setup.
    */
   public synchronized boolean isNewGameOf(final Path xmlFile) {
-    return gameXmlFile != null && normalize(gameXmlFile).equals(normalize(xmlFile));
-  }
-
-  private static Path normalize(final Path file) {
-    return file.toAbsolutePath().normalize();
+    return GameXml.of(xmlFile).equals(gameXml);
   }
 
   public boolean loadSave(Path saveFile) {
@@ -167,7 +172,7 @@ public class GameSelectorModel extends Observable implements GameSelector {
   public void clearDataButKeepGameInfo(final String gameName, final String gameRound) {
     synchronized (this) {
       gameData = null;
-      gameXmlFile = null;
+      gameXml = null;
       this.gameName = gameName;
       this.gameRound = gameRound;
     }
@@ -182,7 +187,7 @@ public class GameSelectorModel extends Observable implements GameSelector {
     setGameData(data, null);
   }
 
-  private void setGameData(@Nullable final GameData data, @Nullable final Path xmlFile) {
+  private void setGameData(@Nullable final GameData data, @Nullable final GameXml xml) {
     synchronized (this) {
       if (data == null) {
         gameName = gameRound = "-";
@@ -191,7 +196,7 @@ public class GameSelectorModel extends Observable implements GameSelector {
         gameRound = "" + data.getSequence().getRound();
       }
       gameData = data;
-      gameXmlFile = xmlFile;
+      gameXml = xml;
     }
     notifyObs();
   }

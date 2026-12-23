@@ -14,6 +14,8 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.FileTime;
+import java.time.Instant;
 import java.util.Observer;
 import org.jetbrains.annotations.NonNls;
 import org.junit.jupiter.api.AfterEach;
@@ -163,6 +165,17 @@ class GameSelectorModelTest extends AbstractClientSettingTestCase {
     assertThat(testObj.isNewGameOf(xmlFile)).isTrue();
     assertThat(testObj.isNewGameOf(dir.resolve("other").resolve("..").resolve("game.xml")))
         .isTrue();
+  }
+
+  @Test
+  void isNotNewGameOfTheXmlOnceTheFileChanged(@TempDir final Path dir) throws IOException {
+    final Path xmlFile = copyTestMap(dir.resolve("game.xml"));
+    Files.setLastModifiedTime(xmlFile, FileTime.from(Instant.parse("2026-01-01T00:00:00Z")));
+    testObj.loadMap(xmlFile);
+
+    Files.setLastModifiedTime(xmlFile, FileTime.from(Instant.parse("2026-01-02T00:00:00Z")));
+
+    assertThat(testObj.isNewGameOf(xmlFile)).isFalse();
   }
 
   @Test
