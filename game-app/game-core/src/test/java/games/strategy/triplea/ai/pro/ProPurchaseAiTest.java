@@ -248,6 +248,12 @@ public class ProPurchaseAiTest {
               territory(seaZone, ww2v3), battleship(ww2v3).create(4, germans(ww2v3))));
     }
     ww2v3.performChange(ChangeFactory.changeOwner(territory("Eire", ww2v3), british));
+    purchaseForBritain(ww2v3, beta);
+    return british;
+  }
+
+  private static void purchaseForBritain(final GameData ww2v3, final boolean beta) {
+    final GamePlayer british = british(ww2v3);
     final Resource pus = ww2v3.getResourceList().getResourceOrThrow(Constants.PUS);
     ww2v3.performChange(ChangeFactory.changeResourcesChange(british, pus, 57));
     final IDelegateBridge bridge = newDelegateBridge(british);
@@ -265,7 +271,25 @@ public class ProPurchaseAiTest {
     } finally {
       ai.stopGame();
     }
-    return british;
+  }
+
+  /// No ships are left at sea, so a single German bomber is all that threatens a new British fleet.
+  @Test
+  void betaBuysAFleetWhereOnlyPlanesThreatenAnEmptySeaZone() {
+    final GameData ww2v3 = TestMapGameData.WW2V3_1941.getGameData();
+    final GamePlayer british = british(ww2v3);
+    for (final Territory t : ww2v3.getMap().getTerritories()) {
+      removeFrom(t, t.getMatches(t.isWater() ? unit -> true : Matches.unitIsAir()));
+    }
+    ww2v3.performChange(
+        ChangeFactory.addUnits(
+            territory("Northwestern Europe", ww2v3),
+            GameDataTestUtil.bomber(ww2v3).create(1, germans(ww2v3))));
+
+    purchaseForBritain(ww2v3, true);
+
+    assertThat(british.getUnits())
+        .anyMatch(Matches.unitIsSea().and(Matches.unitIsNotSeaTransport()));
   }
 
   private void setupShouldSaveUpForAFleetTest() {
