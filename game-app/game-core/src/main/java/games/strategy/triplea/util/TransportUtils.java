@@ -144,8 +144,9 @@ public final class TransportUtils {
   }
 
   /**
-   * Returns list of transports. Transports must contain all units. Can swap units with equivalent
-   * state in order to minimize transports used to unload.
+   * Returns the transports to unload. Can swap units with equivalent state in order to minimize
+   * transports used to unload. Units exceeding what the transports carry are ignored, eg: when
+   * selected units are on a transport that can't unload, so isn't in {@code transports}.
    */
   public static Set<Unit> findMinTransportsToUnload(
       final Collection<Unit> units, final Collection<Unit> transports) {
@@ -336,6 +337,7 @@ public final class TransportUtils {
       equivalentUnit.ifPresent(unitToPotentialTransports::remove);
     }
     unitToPotentialTransports.values().forEach(t -> t.remove(transport));
+    unitToPotentialTransports.values().removeIf(List::isEmpty);
   }
 
   private static Optional<Unit> findEquivalentUnit(final Unit unit, final Collection<Unit> units) {
