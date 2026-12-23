@@ -16,12 +16,12 @@ public class SwingTestPostProgressDisplayFactory implements Supplier<TestPostPro
     return new TestPostProgressDisplay() {
       @Override
       public void showSuccess(final String message) {
-        SwingComponents.showDialog(null, message, "Test Turn Summary Post");
+        SwingComponents.showDialog(null, "Test Turn Summary Post", message);
       }
 
       @Override
       public void showFailure(final Throwable throwable) {
-        SwingComponents.showWarning(null, throwable.getMessage(), "Test Turn Summary Post");
+        SwingComponents.showWarning(null, "Test Turn Summary Post", throwable.getMessage());
       }
 
       @Override
