@@ -186,7 +186,6 @@ public class ServerSetupPanel extends SetupPanel implements IRemoteModelListener
     final GridBagLayout layout = new GridBagLayout();
     players.setLayout(layout);
     final Insets spacing = new Insets(3, 0, 0, 16);
-    final Insets lastSpacing = new Insets(3, 0, 0, 16);
     int gridx = 0;
     final boolean playersAllowedToBeDisabled =
         !model.getPlayersAllowedToBeDisabled().isEmpty()
@@ -216,7 +215,7 @@ public class ServerSetupPanel extends SetupPanel implements IRemoteModelListener
     final GridBagConstraints allianceConstraints = new GridBagConstraints();
     allianceConstraints.anchor = GridBagConstraints.WEST;
     allianceConstraints.gridx = gridx;
-    allianceConstraints.insets = lastSpacing;
+    allianceConstraints.insets = spacing;
     I18nResourceBundle bundle = I18nEngineFramework.get();
     players.add(
         SectionHeader.create(bundle.getText("startup.SetupPanel.players.Lbl")),

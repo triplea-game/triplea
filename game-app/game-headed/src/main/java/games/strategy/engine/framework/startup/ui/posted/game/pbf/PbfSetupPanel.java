@@ -111,7 +111,6 @@ public class PbfSetupPanel extends SetupPanel implements Observer {
   private void layoutComponents() {
     removeAll();
     setLayout(new GridBagLayout());
-    // Empty border works as margin
     int row = 0;
     add(
         diceServerEditor,

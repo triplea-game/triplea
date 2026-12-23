@@ -85,7 +85,6 @@ public class PropertiesUi extends JPanel {
     return editable
         ? PropertyEditorFactory.newEditorComponent(property)
         : PropertyEditorFactory.newViewComponent(property);
-
   }
 
   /**
