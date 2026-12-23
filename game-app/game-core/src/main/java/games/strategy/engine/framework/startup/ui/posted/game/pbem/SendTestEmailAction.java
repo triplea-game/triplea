@@ -1,7 +1,11 @@
 package games.strategy.engine.framework.startup.ui.posted.game.pbem;
 
+import com.google.common.annotations.VisibleForTesting;
 import games.strategy.engine.ClientFileSystemHelper;
+import games.strategy.engine.framework.startup.ui.posted.game.HelpTexts;
 import games.strategy.engine.posted.game.pbem.IEmailSender;
+import games.strategy.triplea.settings.ClientSetting;
+import jakarta.mail.AuthenticationFailedException;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -43,10 +47,10 @@ public class SendTestEmailAction {
             message = "Email sent, it should arrive shortly, otherwise check your spam folder";
             messageType = JOptionPane.INFORMATION_MESSAGE;
           } catch (final IOException ioe) {
-            message =
-                "Unable to send email, check SMTP server credentials: "
-                    + StringUtils.truncate(ioe.getMessage(), 200);
-            log.error(message, ioe);
+            message = failureMessage(ioe, ClientSetting.emailServerHost.getValue().orElse(""));
+            // Wrong credentials are the user's to fix; a warning or error would open the bug report
+            // dialog.
+            log.info(message, ioe);
           } finally {
             // now that we have a result, marshall it back unto the swing thread
             final String finalMessage = message;
@@ -58,5 +62,20 @@ public class SendTestEmailAction {
             progressWindow.setVisible(false);
           }
         });
+  }
+
+  @VisibleForTesting
+  static String failureMessage(final IOException exception, final String smtpServer) {
+    final String message =
+        "Unable to send email, check SMTP server credentials: "
+            + StringUtils.truncate(exception.getMessage(), 200);
+    final boolean gmailRejectedLogin =
+        exception.getCause() instanceof AuthenticationFailedException
+            && smtpServer.equals(EmailProviderPreset.GMAIL.getServer());
+    return gmailRejectedLogin
+        ? String.format(
+            "%s%n%nGmail needs a Google app password instead of your normal Google password, see%n%s",
+            message, HelpTexts.GOOGLE_APP_PASSWORD_HELP_URL)
+        : message;
   }
 }

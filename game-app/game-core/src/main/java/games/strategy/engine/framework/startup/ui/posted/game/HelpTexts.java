@@ -8,6 +8,8 @@ import lombok.experimental.UtilityClass;
  */
 @UtilityClass
 public class HelpTexts {
+  public static final String GOOGLE_APP_PASSWORD_HELP_URL =
+      "https://support.google.com/accounts/answer/185833";
 
   public static final String TRIPLEA_FORUM =
       "<html><p style='width: 400px;'>"
@@ -85,14 +87,23 @@ public class HelpTexts {
           + "</p></html>";
 
   public static String gmailHelpText() {
-    return emailProviderHelpText("Gmail", "Gmails");
+    return emailProviderHelpText(
+        "Gmail",
+        "Gmails",
+        "A Google app password, not your normal Google password. To create one you need 2-Step "
+            + "Verification on your Google Account, see "
+            + GOOGLE_APP_PASSWORD_HELP_URL);
   }
 
   public static String hotmailHelpText() {
-    return emailProviderHelpText("Hotmail", "Hotmails (live.com)");
+    return emailProviderHelpText(
+        "Hotmail",
+        "Hotmails (live.com)",
+        "Your Hotmail password used to authenticate against the Hotmail SMTP service");
   }
 
-  private static String emailProviderHelpText(final String name, final String possisiveName) {
+  private static String emailProviderHelpText(
+      final String name, final String possisiveName, final String passwordHelp) {
     return String.format(
         "<html><p style='width: 400px;'>"
             + "Email through %s<br/>"
@@ -104,8 +115,7 @@ public class HelpTexts {
             + "all these users<br/>"
             + "<b>Email Username:</b> Your %s login used to authenticate against the %s SMTP "
             + "service<br/>"
-            + "<b>Email Password:</b> Your %s password used to authenticate against the %s "
-            + "SMTP service<br/>"
+            + "<b>Email Password:</b> %s<br/>"
             + "<i>Note:</i> All communication with the %s service uses TLS encryption. Your "
             + "%s login and password are not stored as part of the save game, but "
             + "they are stored encrypted in the local file system if you select the option "
@@ -113,7 +123,7 @@ public class HelpTexts {
             + "You may have to enter your login and password again if you open the save "
             + "game on another computer."
             + "</p></html>",
-        name, possisiveName, name, name, name, name, name, name, name);
+        name, possisiveName, name, name, name, passwordHelp, name, name);
   }
 
   public static String rememberPlayByForumPassword() {
