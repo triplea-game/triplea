@@ -1,7 +1,7 @@
 package games.strategy.net.websocket.transport;
 
-import static org.awaitility.Awaitility.await;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
@@ -23,30 +23,14 @@ import org.junit.jupiter.api.Test;
 import org.triplea.game.server.GameRelayServer;
 
 /**
- * Proves the REAL production RPC stack (L1 {@code UnifiedMessenger} correlation + L2 RMI proxies /
- * reflective dispatch, both unmodified) runs end-to-end over the websocket L0 transport against a
- * real {@link GameRelayServer} on localhost.
- *
- * <p>Each messenger ({@link WebsocketServerMessenger} host + two {@link WebsocketClientMessenger}
- * clients) is wrapped in {@code new Messengers(...)} exactly as production does at the {@code
- * ClientModel}/{@code ServerModel} construction seam. Nothing above the {@code IMessenger}
- * interface is touched, so if this passes the transport is a drop-in for the socket transport.
- *
- * <p>The key proof is the SYNCHRONOUS request/response path: {@link IRemoteReturning#increment} et
- * al. are ordinary blocking calls on the test thread. Under the hood the caller blocks in {@code
- * UnifiedMessenger.invokeAndWaitRemote} on a latch that is released when the reply arrives on the
- * transport's reader thread — a different thread — so a correct threading design returns a value
- * while a wrong one deadlocks.
- *
- * <p>The trio is shared across tests (see {@link WebsocketMessengerIntegrationTest} for why: OkHttp
- * pools cannot be released through the public API, so a fresh trio per test would leak them).
+ * Runs the remote-call and channel layers, which rely on the messengers' threading and ordering,
+ * over a real relay. A blocking remote call hangs if replies are handled on the wrong thread.
  */
 class WebsocketRpcIntegrationTest {
-  private static final int port = 6000 + ((int) (Math.random() * 1000));
-  private static final URI RELAY_URI = URI.create("ws://localhost:" + port);
-  private static final GameRelayServer relay = new GameRelayServer(port);
+  private static final GameRelayServer relay = new GameRelayServer(0);
   private static final String GAME_ID = "rpc-game";
   private static final Duration TIMEOUT = Duration.ofSeconds(10);
+  private static URI relayUri;
 
   private static WebsocketServerMessenger serverMessenger;
   private static WebsocketClientMessenger client1Messenger;
@@ -59,18 +43,17 @@ class WebsocketRpcIntegrationTest {
   @BeforeAll
   static void startRelayAndTrio() throws Exception {
     relay.start();
+    relayUri = GameRelayServer.createLocalhostConnectionUri(relay.getPort());
     // The host must join first so the relay designates it as host / hub owner.
     serverMessenger =
-        new WebsocketServerMessenger(RELAY_URI, GAME_ID, "host", new DefaultObjectStreamFactory());
+        new WebsocketServerMessenger(relayUri, GAME_ID, "host", new DefaultObjectStreamFactory());
     client1Messenger =
         new WebsocketClientMessenger(
-            RELAY_URI, GAME_ID, "client1", new DefaultObjectStreamFactory());
+            relayUri, GAME_ID, "client1", new DefaultObjectStreamFactory());
     client2Messenger =
         new WebsocketClientMessenger(
-            RELAY_URI, GAME_ID, "client2", new DefaultObjectStreamFactory());
+            relayUri, GAME_ID, "client2", new DefaultObjectStreamFactory());
 
-    // Build the full production RPC stack (UnifiedMessenger + Channel + Remote) over each
-    // transport.
     server = new Messengers(serverMessenger);
     client1 = new Messengers(client1Messenger);
     client2 = new Messengers(client2Messenger);

@@ -7,32 +7,24 @@ import games.strategy.net.IServerMessenger;
 import java.io.IOException;
 import java.net.URI;
 import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
 import javax.annotation.Nullable;
-import lombok.extern.slf4j.Slf4j;
+import lombok.Getter;
+import lombok.Setter;
 import org.triplea.domain.data.UserName;
 
 /**
- * Websocket {@link IServerMessenger} for the game host. Like a client it dials OUT to the relay (it
- * is a transparent relay client of its own game); {@link #isServer()} is {@code true} and it
- * exposes the host-only admin API. Being the first joiner of the game-id, the relay designates it
- * host, giving it boot/ban authority. See {@link RelayMessenger} for the shared transport
- * behaviour.
+ * The game host's messenger. It dials out to the relay like any client; the relay makes it the
+ * game's host because it is the first to join.
  *
- * <h2>Admin API (round 1)</h2>
- *
- * Membership-derived operations are real: {@link #getNodes()} reflects relay membership and {@link
- * #removeConnection(INode)}/{@link #banPlayer} issue relay {@code BOOT}s. Auth is DEFERRED to round
- * 2: the login validator and accept-new-connections flag are stored but not yet enforced (the relay
- * admits everyone), MACs are stable synthetics derived from the node id, and the ban list is a
- * local IP set with no cross-session persistence.
+ * <p>The relay admits everyone who is not banned: the login validator (and so the game password) and
+ * the accept-new-connections flag are not enforced.
  */
-@Slf4j
 public class WebsocketServerMessenger extends RelayMessenger implements IServerMessenger {
 
-  @Nullable private volatile ILoginValidator loginValidator;
-  private volatile boolean acceptNewConnections = true;
-  private final Set<String> bannedIpAddresses = ConcurrentHashMap.newKeySet();
+  @Getter(onMethod_ = {@Override})
+  @Setter(onMethod_ = {@Override})
+  @Nullable
+  private volatile ILoginValidator loginValidator;
 
   public WebsocketServerMessenger(
       final URI relayUri,
@@ -49,6 +41,11 @@ public class WebsocketServerMessenger extends RelayMessenger implements IServerM
   }
 
   @Override
+  public boolean isModerator(final INode node) {
+    return node.equals(getLocalNode());
+  }
+
+  @Override
   public Set<INode> getNodes() {
     return currentNodes();
   }
@@ -61,51 +58,27 @@ public class WebsocketServerMessenger extends RelayMessenger implements IServerM
     sendBoot(node, false);
   }
 
+  /** The given IP is a node's synthetic address; the relay bans the real one behind it. */
   @Override
   public void banPlayer(final String ip, final String mac) {
-    bannedIpAddresses.add(ip);
     getNodes().stream()
         .filter(node -> node.getIpAddress().equals(ip))
         .findAny()
         .ifPresent(node -> sendBoot(node, true));
   }
 
+  /** The relay turns banned players away itself, so none can reach the host. */
   @Override
   public boolean isPlayerBanned(final String ip, final String mac) {
-    return bannedIpAddresses.contains(ip);
+    return false;
   }
 
   @Override
-  public void setAcceptNewConnections(final boolean accept) {
-    // Stored only; relay-side admission control is deferred to round 2.
-    acceptNewConnections = accept;
-  }
-
-  @Override
-  public void setLoginValidator(final ILoginValidator loginValidator) {
-    // Stored only; the relay handshake does not yet run credential validation (round 2).
-    this.loginValidator = loginValidator;
-  }
-
-  @Override
-  @Nullable
-  public ILoginValidator getLoginValidator() {
-    return loginValidator;
-  }
+  public void setAcceptNewConnections(final boolean accept) {}
 
   @Override
   @Nullable
   public String getPlayerMac(final UserName name) {
-    // Stable synthetic MAC derived from the node id; no real MAC is exchanged over the relay yet.
-    return getNodes().stream()
-        .filter(node -> node.getName().equals(name.getValue()))
-        .findAny()
-        .map(this::syntheticMac)
-        .orElse(null);
-  }
-
-  private String syntheticMac(final INode node) {
-    final String nodeId = nodeIdOf(node);
-    return nodeId == null ? null : "$relay$" + nodeId;
+    return null;
   }
 }

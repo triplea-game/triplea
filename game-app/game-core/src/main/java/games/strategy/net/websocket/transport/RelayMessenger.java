@@ -16,16 +16,23 @@ import java.io.ObjectOutputStream;
 import java.io.Serializable;
 import java.net.URI;
 import java.util.Base64;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Consumer;
 import javax.annotation.Nullable;
 import lombok.extern.slf4j.Slf4j;
 import org.triplea.game.server.relay.GameRelayEnvelope;
+import org.triplea.game.server.relay.RelayControl.BootPayload;
 import org.triplea.game.server.relay.RelayControl.JoinPayload;
 import org.triplea.game.server.relay.RelayControl.MemberInfo;
 import org.triplea.game.server.relay.RelayControl.MemberJoinedPayload;
@@ -35,29 +42,15 @@ import org.triplea.http.client.web.socket.GenericWebSocketClient;
 import org.triplea.http.client.web.socket.WebSocket;
 
 /**
- * Common relay-client behaviour shared by the websocket {@link games.strategy.net.IClientMessenger}
- * and {@link games.strategy.net.IServerMessenger}. Both dial OUT to a {@code GameRelayServer} with
- * a {@link GenericWebSocketClient} and speak the Phase-A relay protocol; the only differences are
- * {@link #isServer()} and the server-only admin API.
+ * Behaviour shared by the host's and the clients' relay messengers. Both dial out to a {@code
+ * GameRelayServer} and exchange {@link GameRelayEnvelope}s with it.
  *
- * <p>Layering: this is the L0 transport under the unchanged L1 {@code UnifiedMessenger}. It carries
- * {@link MessageHeader}s exactly like the socket {@code ClientMessenger}/{@code ServerMessenger}.
+ * <p>Game messages are serialized with the given {@link IObjectStreamFactory}, as on the socket
+ * messengers, and base64-encoded into {@link GameRelayEnvelope#payload()}, which the relay does not
+ * read.
  *
- * <h2>Payload serialization</h2>
- *
- * Game traffic is serialized with the supplied {@link IObjectStreamFactory} (in production {@code
- * GameObjectStreamFactory}), NOT plain Java serialization, so {@code Unit} UUID reconciliation and
- * name-marker collapsing behave identically to the socket path. The serialized {@link
- * MessageHeader} is base64-encoded into the opaque {@link GameRelayEnvelope#payload()}; the relay
- * never decodes it.
- *
- * <h2>Threading</h2>
- *
- * Inbound frames arrive on OkHttp's single reader thread ({@code
- * GenericWebSocketClient.messageReceived} is {@code @Synchronized}), which preserves per-connection
- * in-order delivery. {@link IMessageListener#messageReceived} is dispatched on that thread and it
- * is never blocked here. The handshake blocks the CONSTRUCTOR thread on a latch that WELCOME
- * (arriving on the reader thread) counts down, so there is no deadlock.
+ * <p>Inbound messages are handled in order on the websocket's reader thread, which must not be
+ * blocked: replies to pings are read there too, and the connection is dropped if one is late.
  */
 @Slf4j
 abstract class RelayMessenger implements IMessenger {
@@ -68,24 +61,31 @@ abstract class RelayMessenger implements IMessenger {
   private final String gameId;
   private final IObjectStreamFactory objectStreamFactory;
 
-  private final CountDownLatch initLatch = new CountDownLatch(1);
-  private final AtomicReference<Exception> handshakeError = new AtomicReference<>();
+  /** Released when the relay admits us, or when joining fails and 'handshakeError' is set. */
+  private final CountDownLatch handshakeLatch = new CountDownLatch(1);
 
-  private final CopyOnWriteArrayList<IMessageListener> messageListeners =
-      new CopyOnWriteArrayList<>();
-  private final CopyOnWriteArrayList<IConnectionChangeListener> connectionChangeListeners =
-      new CopyOnWriteArrayList<>();
-  private final CopyOnWriteArrayList<IMessengerErrorListener> errorListeners =
-      new CopyOnWriteArrayList<>();
+  private final AtomicReference<String> handshakeError = new AtomicReference<>();
 
-  // Registry keyed on the relay-assigned nodeId, populated from WELCOME + MEMBER_JOINED/LEFT.
+  private final List<IMessageListener> messageListeners = new CopyOnWriteArrayList<>();
+  private final List<IConnectionChangeListener> connectionChangeListeners =
+      new CopyOnWriteArrayList<>();
+  private final List<IMessengerErrorListener> errorListeners = new CopyOnWriteArrayList<>();
+
+  /**
+   * Runs connection change listeners, in order. They can block for many seconds (eg: the host saves
+   * and stops the game when a player drops), so they stay off the reader thread.
+   */
+  private final ExecutorService connectionChangeExecutor =
+      Executors.newSingleThreadExecutor(
+          Thread.ofVirtual().name("relay-connection-changes").factory());
+
   private final Map<String, INode> nodeIdToNode = new ConcurrentHashMap<>();
   private final Map<INode, String> nodeToNodeId = new ConcurrentHashMap<>();
 
   private volatile String localNodeId;
   private volatile INode localNode;
   private volatile INode serverNode;
-  private volatile boolean shutDown = false;
+  private final AtomicBoolean shutDown = new AtomicBoolean(false);
 
   RelayMessenger(
       final URI relayUri,
@@ -98,94 +98,67 @@ abstract class RelayMessenger implements IMessenger {
     client =
         GenericWebSocketClient.builder()
             .websocketUri(relayUri)
-            .errorHandler(this::onConnectionError)
+            .errorHandler(this::onConnectionLost)
             .headers(Map.of())
             .build();
     client.addListener(GameRelayEnvelope.TYPE, this::onEnvelope);
-    // A client-initiated close is a clean shutdown; a ban is surfaced via connectionTerminated.
-    client.addConnectionClosedListener(() -> shutDown = true);
-    client.addConnectionTerminatedListener(
-        reason -> fireError(new IOException("Connection terminated by relay: " + reason)));
-    // An unexpected drop of an established connection would otherwise be silently auto-reconnected
-    // by the underlying client (firing onReconnecting on each attempt). For round 1 we fail fast
-    // instead: the first reconnect attempt is our signal that the relay died, so surface it as an
-    // error (see onUnexpectedDisconnect) rather than reconnect silently.
+    client.addConnectionTerminatedListener(this::onConnectionLost);
+    // The client reconnects by itself after a drop, but the relay forgets a node when it
+    // disconnects, so a new connection cannot resume the game.
     client.addReconnectionListener(
         new WebSocket.ReconnectionHandler() {
           @Override
           public void onReconnecting(final int currentAttempt) {
-            onUnexpectedDisconnect();
+            onConnectionLost("Connection to the game relay was lost");
           }
 
           @Override
           public void onReconnected() {}
         });
     client.connect();
-
-    // Queued until the socket opens, then flushed in order (see WebSocketConnection).
-    client.sendMessage(
-        new GameRelayEnvelope(
-            gameId,
-            null,
-            null,
-            GameRelayEnvelope.TYPE_JOIN,
-            GSON.toJson(new JoinPayload(playerName))));
-
+    sendToRelay(null, GameRelayEnvelope.TYPE_JOIN, GSON.toJson(new JoinPayload(playerName)));
     awaitHandshake();
   }
 
   private void awaitHandshake() throws IOException {
     try {
-      if (!initLatch.await(HANDSHAKE_TIMEOUT_SECONDS, TimeUnit.SECONDS)) {
-        shutDown();
-        throw new IOException("Timed out waiting for relay WELCOME");
+      if (!handshakeLatch.await(HANDSHAKE_TIMEOUT_SECONDS, TimeUnit.SECONDS)) {
+        handshakeError.compareAndSet(null, "timed out waiting to join the game");
       }
     } catch (final InterruptedException e) {
       Thread.currentThread().interrupt();
-      shutDown();
-      throw new IOException("Interrupted waiting for relay WELCOME", e);
+      handshakeError.compareAndSet(null, "interrupted while joining the game");
     }
-    final Exception error = handshakeError.get();
+    final String error = handshakeError.get();
     if (error != null) {
       shutDown();
-      throw new IOException("Failed to connect to relay: " + error.getMessage(), error);
-    }
-  }
-
-  private void onConnectionError(final String message) {
-    // Before the handshake completes, a connect error must unblock (and fail) the constructor.
-    // After it completes, surface it to error listeners so L1 can fail pending latches.
-    if (initLatch.getCount() > 0) {
-      handshakeError.compareAndSet(null, new IOException(message));
-      initLatch.countDown();
-    } else {
-      fireError(new IOException(message));
+      throw new IOException("Failed to connect to game relay: " + error);
     }
   }
 
   /**
-   * Fires when an established relay connection drops unexpectedly (the underlying client would
-   * otherwise silently auto-reconnect). Round 1 fails fast: surface it to error listeners so L1's
-   * pending {@code invokeAndWait} latches fail rather than hang forever, mirroring the socket
-   * {@code ClientMessenger.socketError} contract, then shut down (which also stops the background
-   * reconnect). Runs on the reconnect thread; must not block on relay traffic.
+   * Handles any end of the connection that this node did not ask for. Fails fast, as the socket
+   * messengers do: error listeners release callers that would otherwise wait forever for a reply.
    */
-  private void onUnexpectedDisconnect() {
-    if (shutDown) {
+  private void onConnectionLost(final String reason) {
+    if (handshakeLatch.getCount() > 0) {
+      handshakeError.compareAndSet(null, reason);
+      handshakeLatch.countDown();
       return;
     }
-    if (initLatch.getCount() > 0) {
-      // Dropped mid-handshake: unblock and fail the blocked constructor, matching
-      // onConnectionError.
-      handshakeError.compareAndSet(null, new IOException("Relay connection lost during handshake"));
-      initLatch.countDown();
+    if (!shutDown.compareAndSet(false, true)) {
       return;
     }
-    fireError(new IOException("Relay connection lost"));
-    shutDown();
+    // A host has no error listeners; without this, its player would not learn of the failure.
+    if (errorListeners.isEmpty()) {
+      log.warn("Lost the connection to the game relay: {}", reason);
+    }
+    final IOException cause = new IOException(reason);
+    errorListeners.forEach(listener -> listener.messengerInvalid(cause));
+    // Last, because it interrupts the websocket's reconnect thread, which may be this one.
+    releaseResources();
   }
 
-  /** Runs on the OkHttp reader thread. Must not block. */
   private void onEnvelope(final GameRelayEnvelope envelope) {
     try {
       switch (envelope.type()) {
@@ -193,7 +166,7 @@ abstract class RelayMessenger implements IMessenger {
         case GameRelayEnvelope.TYPE_MEMBER_JOINED -> onMemberJoined(envelope);
         case GameRelayEnvelope.TYPE_MEMBER_LEFT -> onMemberLeft(envelope);
         case GameRelayEnvelope.TYPE_GAME -> onGame(envelope);
-        default -> log.warn("Ignoring unexpected relay envelope type: {}", envelope.type());
+        default -> log.info("Ignoring unexpected relay envelope type: {}", envelope.type());
       }
     } catch (final RuntimeException e) {
       log.error("Error handling relay envelope of type {}", envelope.type(), e);
@@ -202,22 +175,26 @@ abstract class RelayMessenger implements IMessenger {
 
   private void onWelcome(final GameRelayEnvelope envelope) {
     final WelcomePayload welcome = GSON.fromJson(envelope.payload(), WelcomePayload.class);
-    localNodeId = welcome.nodeId();
+    // The relay makes the first node to join the host, whoever that is.
+    if (welcome.host() != isServer()) {
+      onConnectionLost(
+          isServer() ? "a game is already hosted there" : "no game is being hosted there");
+      return;
+    }
     for (final MemberInfo member : welcome.members()) {
       register(member.nodeId(), member.name());
     }
+    localNodeId = welcome.nodeId();
     localNode = nodeIdToNode.get(localNodeId);
-    // The relay reports members in join order (LinkedHashMap); the first is the host = server node.
-    final String serverNodeId =
-        welcome.members().isEmpty() ? localNodeId : welcome.members().get(0).nodeId();
-    serverNode = nodeIdToNode.get(serverNodeId);
-    initLatch.countDown();
+    // Members are in join order, so the host is first.
+    serverNode = nodeIdToNode.get(welcome.members().get(0).nodeId());
+    handshakeLatch.countDown();
   }
 
   private void onMemberJoined(final GameRelayEnvelope envelope) {
     final MemberJoinedPayload joined = GSON.fromJson(envelope.payload(), MemberJoinedPayload.class);
     final INode node = register(joined.nodeId(), joined.name());
-    fireConnectionChanged(true, node);
+    notifyConnectionChanged(listener -> listener.connectionAdded(node));
   }
 
   private void onMemberLeft(final GameRelayEnvelope envelope) {
@@ -225,17 +202,19 @@ abstract class RelayMessenger implements IMessenger {
     final INode node = nodeIdToNode.remove(left.nodeId());
     if (node != null) {
       nodeToNodeId.remove(node);
-      fireConnectionChanged(false, node);
+      notifyConnectionChanged(listener -> listener.connectionRemoved(node));
     }
   }
 
   private void onGame(final GameRelayEnvelope envelope) {
+    // The message header also names a sender, but it is written by the peer and can be forged.
+    final INode sender = envelope.from() == null ? null : nodeIdToNode.get(envelope.from());
     final MessageHeader header = deserialize(envelope.payload());
-    if (header == null) {
+    if (sender == null || header == null) {
       return;
     }
     for (final IMessageListener listener : messageListeners) {
-      listener.messageReceived(header.getMessage(), header.getFrom());
+      listener.messageReceived(header.getMessage(), sender);
     }
   }
 
@@ -248,22 +227,27 @@ abstract class RelayMessenger implements IMessenger {
 
   @Override
   public void send(final Serializable msg, @Nullable final INode to) {
-    if (shutDown) {
-      return;
-    }
     final String toNodeId = to == null ? null : nodeToNodeId.get(to);
     // Fail silently if the target is unknown, matching the socket messengers' contract.
     if (to != null && toNodeId == null) {
       return;
     }
-    final MessageHeader header = new MessageHeader(to, localNode, msg);
-    final String payload = serialize(header);
-    if (payload == null) {
+    final String payload = serialize(new MessageHeader(to, localNode, msg));
+    if (payload != null) {
+      sendToRelay(toNodeId, GameRelayEnvelope.TYPE_GAME, payload);
+    }
+  }
+
+  private void sendToRelay(
+      @Nullable final String toNodeId, final String type, final String payload) {
+    if (shutDown.get()) {
       return;
     }
-    client.sendMessage(
-        new GameRelayEnvelope(
-            gameId, toNodeId, localNodeId, GameRelayEnvelope.TYPE_GAME, payload));
+    try {
+      client.sendMessage(new GameRelayEnvelope(gameId, toNodeId, localNodeId, type, payload));
+    } catch (final IllegalStateException e) {
+      log.info("Dropping message, the relay connection was closed while sending it", e);
+    }
   }
 
   private @Nullable String serialize(final MessageHeader header) {
@@ -290,29 +274,17 @@ abstract class RelayMessenger implements IMessenger {
     }
   }
 
-  /** Host-only relay boot; a no-op / rejected by the relay for a non-host. */
+  /** Asks the relay to disconnect a node. The relay ignores this unless we are the host. */
   void sendBoot(final INode target, final boolean ban) {
     final String targetNodeId = nodeToNodeId.get(target);
-    if (targetNodeId == null) {
-      return;
+    if (targetNodeId != null) {
+      sendToRelay(
+          null, GameRelayEnvelope.TYPE_BOOT, GSON.toJson(new BootPayload(targetNodeId, ban)));
     }
-    client.sendMessage(
-        new GameRelayEnvelope(
-            gameId,
-            null,
-            localNodeId,
-            GameRelayEnvelope.TYPE_BOOT,
-            GSON.toJson(
-                new org.triplea.game.server.relay.RelayControl.BootPayload(targetNodeId, ban))));
   }
 
   Set<INode> currentNodes() {
     return Set.copyOf(nodeIdToNode.values());
-  }
-
-  @Nullable
-  String nodeIdOf(final INode node) {
-    return nodeToNodeId.get(node);
   }
 
   @Override
@@ -330,30 +302,28 @@ abstract class RelayMessenger implements IMessenger {
     connectionChangeListeners.remove(listener);
   }
 
-  void addErrorListener(final IMessengerErrorListener listener) {
+  public void addErrorListener(final IMessengerErrorListener listener) {
     errorListeners.add(listener);
   }
 
-  void removeErrorListener(final IMessengerErrorListener listener) {
+  public void removeErrorListener(final IMessengerErrorListener listener) {
     errorListeners.remove(listener);
   }
 
-  private void fireConnectionChanged(final boolean added, final INode node) {
-    for (final IConnectionChangeListener listener : connectionChangeListeners) {
-      if (added) {
-        listener.connectionAdded(node);
-      } else {
-        listener.connectionRemoved(node);
-      }
-    }
-  }
-
-  private void fireError(final Throwable cause) {
-    if (shutDown) {
-      return;
-    }
-    for (final IMessengerErrorListener listener : errorListeners) {
-      listener.messengerInvalid(cause);
+  private void notifyConnectionChanged(final Consumer<IConnectionChangeListener> notification) {
+    try {
+      connectionChangeExecutor.execute(
+          () -> {
+            for (final IConnectionChangeListener listener : connectionChangeListeners) {
+              try {
+                notification.accept(listener);
+              } catch (final RuntimeException e) {
+                log.error("Error handling a connection change", e);
+              }
+            }
+          });
+    } catch (final RejectedExecutionException e) {
+      log.debug("Ignoring connection change during shut down", e);
     }
   }
 
@@ -369,15 +339,17 @@ abstract class RelayMessenger implements IMessenger {
 
   @Override
   public boolean isConnected() {
-    return !shutDown && client.isOpen();
+    return !shutDown.get() && client.isOpen();
   }
 
   @Override
   public void shutDown() {
-    // Set first so the reconnection handler treats this as INTENTIONAL and never fires an error.
-    shutDown = true;
-    // shutdown() (not close()) also releases the OkHttp thread/connection pools, so repeated
-    // join/leave cycles do not leak resources.
+    shutDown.set(true);
+    releaseResources();
+  }
+
+  private void releaseResources() {
     client.shutdown();
+    connectionChangeExecutor.shutdown();
   }
 }

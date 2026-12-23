@@ -139,6 +139,8 @@ class WebSocketConnection {
    */
   void shutdown() {
     close();
+    // A connect attempt still in progress would otherwise open after we are closed.
+    httpClient.dispatcher().cancelAll();
     httpClient.dispatcher().executorService().shutdown();
     httpClient.connectionPool().evictAll();
     final Cache cache = httpClient.cache();

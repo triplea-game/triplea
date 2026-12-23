@@ -1,18 +1,22 @@
 package games.strategy.net.websocket.transport;
 
-import static org.awaitility.Awaitility.await;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.awaitility.Awaitility.await;
 import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
 import games.strategy.net.DefaultObjectStreamFactory;
 import games.strategy.net.IConnectionChangeListener;
 import games.strategy.net.IMessageListener;
 import games.strategy.net.INode;
+import java.io.IOException;
 import java.io.Serializable;
 import java.net.URI;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.awaitility.Awaitility;
@@ -22,26 +26,21 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.triplea.game.server.GameRelayServer;
+import org.triplea.java.Interruptibles;
 
 /**
  * Exercises the websocket transport pair ({@link WebsocketServerMessenger} + two {@link
  * WebsocketClientMessenger}s) over a real {@link GameRelayServer} on localhost, mirroring the
  * socket {@code MessengerIntegrationTest}.
  *
- * <p>One host+two-client trio is shared across the message-routing tests (built in
- * {@code @BeforeAll}, listener state reset per test) purely for speed; destructive cases
- * (disconnect, ban) spin up a short-lived extra client so the shared trio survives. Resource
- * release now works ({@code GenericWebSocketClient.shutdown()} evicts the OkHttp pools), so a fresh
- * trio per test would no longer leak — {@link #manySequentialTriosCreatedAndTornDownWithoutHang()}
- * exercises exactly that, many times over, to guard the fix.
+ * <p>The tests share one host and two clients for speed; tests that end a connection use an extra
+ * client or their own relay.
  */
 class WebsocketMessengerIntegrationTest {
-  // Random port to avoid clashing with a slow-to-release relay from a prior quick re-run.
-  private static final int port = 6000 + ((int) (Math.random() * 1000));
-  private static final URI RELAY_URI = URI.create("ws://localhost:" + port);
-  private static final GameRelayServer relay = new GameRelayServer(port);
+  private static final GameRelayServer relay = new GameRelayServer(0);
   private static final String GAME_ID = "integration-game";
   private static final Duration TIMEOUT = Duration.ofSeconds(10);
+  private static URI relayUri;
 
   private static WebsocketServerMessenger server;
   private static WebsocketClientMessenger client1;
@@ -54,15 +53,16 @@ class WebsocketMessengerIntegrationTest {
   @BeforeAll
   static void startRelayAndTrio() throws Exception {
     relay.start();
+    relayUri = GameRelayServer.createLocalhostConnectionUri(relay.getPort());
     // The host must join first so the relay designates it as host.
     server =
-        new WebsocketServerMessenger(RELAY_URI, GAME_ID, "host", new DefaultObjectStreamFactory());
+        new WebsocketServerMessenger(relayUri, GAME_ID, "host", new DefaultObjectStreamFactory());
     client1 =
         new WebsocketClientMessenger(
-            RELAY_URI, GAME_ID, "client1", new DefaultObjectStreamFactory());
+            relayUri, GAME_ID, "client1", new DefaultObjectStreamFactory());
     client2 =
         new WebsocketClientMessenger(
-            RELAY_URI, GAME_ID, "client2", new DefaultObjectStreamFactory());
+            relayUri, GAME_ID, "client2", new DefaultObjectStreamFactory());
     server.addMessageListener(serverListener);
     client1.addMessageListener(client1Listener);
     client2.addMessageListener(client2Listener);
@@ -147,6 +147,23 @@ class WebsocketMessengerIntegrationTest {
     assertThat(serverListener.messages()).isEmpty();
   }
 
+  /**
+   * {@link games.strategy.net.IMessenger} promises in-order delivery, and game state depends on it:
+   * changes applied out of order corrupt the receiver's game data.
+   */
+  @Test
+  @DisplayName("Messages from one sender arrive in the order they were sent")
+  void messagesArriveInSendOrder() {
+    final List<Serializable> sent = new ArrayList<>();
+    for (int i = 0; i < 2000; i++) {
+      sent.add(i);
+      client1.send(i, server.getLocalNode());
+    }
+
+    serverListener.await(2000);
+    assertThat(serverListener.messages()).isEqualTo(sent);
+  }
+
   @Test
   @DisplayName("A Serializable payload round-trips by value, not by reference")
   void serializablePayloadRoundTripsByValue() {
@@ -177,7 +194,7 @@ class WebsocketMessengerIntegrationTest {
     try {
       final WebsocketClientMessenger transient3 =
           new WebsocketClientMessenger(
-              RELAY_URI, GAME_ID, "transient", new DefaultObjectStreamFactory());
+              relayUri, GAME_ID, "transient", new DefaultObjectStreamFactory());
       await().atMost(TIMEOUT).until(() -> server.currentNodes().size() == 4);
 
       transient3.shutDown();
@@ -191,27 +208,11 @@ class WebsocketMessengerIntegrationTest {
   }
 
   @Test
-  @DisplayName("A ban fires the victim's error listener and drops node count")
-  void banFiresErrorListenerAndDropsNodeCount() throws Exception {
-    final WebsocketClientMessenger victim =
-        new WebsocketClientMessenger(
-            RELAY_URI, GAME_ID, "victim", new DefaultObjectStreamFactory());
-    final AtomicBoolean victimErrored = new AtomicBoolean(false);
-    victim.addErrorListener(cause -> victimErrored.set(true));
-    await().atMost(TIMEOUT).until(() -> server.currentNodes().size() == 4);
-
-    server.banPlayer(victim.getLocalNode().getIpAddress(), "some-mac");
-
-    await().atMost(TIMEOUT).untilTrue(victimErrored);
-    await().atMost(TIMEOUT).until(() -> server.currentNodes().size() == 3);
-  }
-
-  @Test
   @DisplayName("shutDown closes cleanly: isConnected() false afterward, idempotent, no throw")
   void shutDownClosesCleanly() throws Exception {
     final WebsocketClientMessenger transient3 =
         new WebsocketClientMessenger(
-            RELAY_URI, GAME_ID, "shutdown-clean", new DefaultObjectStreamFactory());
+            relayUri, GAME_ID, "shutdown-clean", new DefaultObjectStreamFactory());
     assertThat(transient3.isConnected()).isTrue();
 
     transient3.shutDown();
@@ -223,10 +224,9 @@ class WebsocketMessengerIntegrationTest {
   }
 
   @Test
-  @DisplayName("Many sequential host+client trios create and tear down without the pool-leak hang")
+  @DisplayName("Messengers release their threads and connections when they shut down")
   void manySequentialTriosCreatedAndTornDownWithoutHang() {
-    // Well past the ~22-connection hang seen before GenericWebSocketClient.shutdown() released the
-    // OkHttp pools; each trio is 3 OkHttpClients, so 40 iterations exercises 120 create/teardowns.
+    // Unreleased OkHttp pools hang this well before 120 connections.
     assertTimeoutPreemptively(
         Duration.ofSeconds(120),
         () -> {
@@ -234,13 +234,13 @@ class WebsocketMessengerIntegrationTest {
             final String gameId = "leak-test-" + i;
             final WebsocketServerMessenger host =
                 new WebsocketServerMessenger(
-                    RELAY_URI, gameId, "host", new DefaultObjectStreamFactory());
+                    relayUri, gameId, "host", new DefaultObjectStreamFactory());
             final WebsocketClientMessenger c1 =
                 new WebsocketClientMessenger(
-                    RELAY_URI, gameId, "c1", new DefaultObjectStreamFactory());
+                    relayUri, gameId, "c1", new DefaultObjectStreamFactory());
             final WebsocketClientMessenger c2 =
                 new WebsocketClientMessenger(
-                    RELAY_URI, gameId, "c2", new DefaultObjectStreamFactory());
+                    relayUri, gameId, "c2", new DefaultObjectStreamFactory());
 
             c1.shutDown();
             c2.shutDown();
@@ -256,10 +256,9 @@ class WebsocketMessengerIntegrationTest {
   @Test
   @DisplayName("Relay death under a connected client fires its error listener (fail-fast)")
   void relayDeathFiresClientErrorListener() throws Exception {
-    final int deadPort = 8000 + ((int) (Math.random() * 1000));
-    final URI deadUri = URI.create("ws://localhost:" + deadPort);
-    final GameRelayServer deadRelay = new GameRelayServer(deadPort);
+    final GameRelayServer deadRelay = new GameRelayServer(0);
     deadRelay.start();
+    final URI deadUri = GameRelayServer.createLocalhostConnectionUri(deadRelay.getPort());
 
     final WebsocketServerMessenger deadHost =
         new WebsocketServerMessenger(
@@ -281,6 +280,110 @@ class WebsocketMessengerIntegrationTest {
       shutDownQuietly(deadHost);
       deadRelay.stop();
     }
+  }
+
+  @Test
+  @DisplayName("A client is told when the host leaves")
+  void hostLeavingFiresClientErrorListener() throws Exception {
+    final WebsocketServerMessenger host = hostGame("host-leaves");
+    final WebsocketClientMessenger client = joinGame("host-leaves", "client");
+    final AtomicBoolean clientErrored = new AtomicBoolean(false);
+    client.addErrorListener(cause -> clientErrored.set(true));
+
+    host.shutDown();
+
+    await().atMost(TIMEOUT).untilTrue(clientErrored);
+    assertThat(client.isConnected()).isFalse();
+  }
+
+  @Test
+  @DisplayName("Joining a game that nobody hosts fails, rather than making the client its host")
+  void joiningGameWithoutHostFails() {
+    assertThatThrownBy(() -> joinGame("nobody-hosts", "client"))
+        .isInstanceOf(IOException.class)
+        .hasMessageContaining("no game is being hosted there");
+  }
+
+  @Test
+  @DisplayName("Hosting a game that already has a host fails")
+  void hostingTheSameGameTwiceFails() {
+    assertThatThrownBy(() -> hostGame(GAME_ID))
+        .isInstanceOf(IOException.class)
+        .hasMessageContaining("a game is already hosted there");
+  }
+
+  @Test
+  @DisplayName("A banned player is disconnected, and refused at once when rejoining")
+  void bannedPlayerIsDisconnectedAndCannotRejoin() throws Exception {
+    // A relay of its own, because every client here shares the address that gets banned.
+    final GameRelayServer banRelay = new GameRelayServer(0);
+    banRelay.start();
+    final URI uri = GameRelayServer.createLocalhostConnectionUri(banRelay.getPort());
+    final WebsocketServerMessenger host =
+        new WebsocketServerMessenger(uri, "ban", "host", new DefaultObjectStreamFactory());
+    try {
+      final WebsocketClientMessenger victim =
+          new WebsocketClientMessenger(uri, "ban", "victim", new DefaultObjectStreamFactory());
+      final AtomicBoolean victimErrored = new AtomicBoolean(false);
+      victim.addErrorListener(cause -> victimErrored.set(true));
+      await().atMost(TIMEOUT).until(() -> host.getNodes().size() == 2);
+
+      host.banPlayer(victim.getLocalNode().getIpAddress(), null);
+      await().atMost(TIMEOUT).untilTrue(victimErrored);
+      await().atMost(TIMEOUT).until(() -> host.getNodes().size() == 1);
+
+      assertTimeoutPreemptively(
+          TIMEOUT,
+          () ->
+              assertThatThrownBy(
+                      () ->
+                          new WebsocketClientMessenger(
+                              uri, "ban", "victim", new DefaultObjectStreamFactory()))
+                  .isInstanceOf(IOException.class));
+    } finally {
+      host.shutDown();
+      banRelay.stop();
+    }
+  }
+
+  /** The host stops its game in this callback, which needs replies from the remaining clients. */
+  @Test
+  @DisplayName("Messages keep arriving while a connection change listener blocks")
+  void blockedConnectionListenerDoesNotHoldUpMessages() throws Exception {
+    final WebsocketServerMessenger host = hostGame("blocked-listener");
+    final CollectingListener hostListener = new CollectingListener();
+    host.addMessageListener(hostListener);
+    final CountDownLatch release = new CountDownLatch(1);
+    host.addConnectionChangeListener(
+        new IConnectionChangeListener() {
+          @Override
+          public void connectionAdded(final INode to) {
+            Interruptibles.await(release);
+          }
+
+          @Override
+          public void connectionRemoved(final INode to) {}
+        });
+    final WebsocketClientMessenger client = joinGame("blocked-listener", "client");
+    try {
+      client.send("hello", client.getServerNode());
+
+      hostListener.await(1);
+      assertThat(hostListener.messages()).containsExactly("hello");
+    } finally {
+      release.countDown();
+      client.shutDown();
+      host.shutDown();
+    }
+  }
+
+  private static WebsocketServerMessenger hostGame(final String gameId) throws IOException {
+    return new WebsocketServerMessenger(relayUri, gameId, "host", new DefaultObjectStreamFactory());
+  }
+
+  private static WebsocketClientMessenger joinGame(final String gameId, final String name)
+      throws IOException {
+    return new WebsocketClientMessenger(relayUri, gameId, name, new DefaultObjectStreamFactory());
   }
 
   private static void shutDownQuietly(final RelayMessenger messenger) {
