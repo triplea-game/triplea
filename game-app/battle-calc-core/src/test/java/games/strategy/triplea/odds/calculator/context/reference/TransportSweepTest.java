@@ -155,6 +155,7 @@ class TransportSweepTest {
             false,
             6,
             false,
+            -1,
             new ReferenceRetreatPolicy(-1, -1, false),
             new ReferenceRetreatPolicy(-1, -1, false),
             new OolCasualtyOrder(List.of()),

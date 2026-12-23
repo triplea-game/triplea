@@ -150,6 +150,9 @@ public class GameDataBattleAdapter {
         anyAmphibious(attackers) || options.amphibious(),
         diceSides,
         lowLuck,
+        seaBattle
+            ? Properties.getSeaBattleRounds(data.getProperties())
+            : Properties.getLandBattleRounds(data.getProperties()),
         // keepOneAttackingLandUnit rides in BattleOptions for interface parity but is not threaded
         // into the scenario — the simulator hardcodes it off (a deferred fidelity item).
         new ReferenceRetreatPolicy(

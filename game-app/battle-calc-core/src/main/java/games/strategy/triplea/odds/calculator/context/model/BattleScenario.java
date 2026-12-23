@@ -13,6 +13,9 @@ import java.util.Map;
  * games.strategy.triplea.odds.calculator.context.seam.HitRoller} reads through its {@code
  * FireContext}; they are first-class here rather than in {@link RulesProfile} because dice sides is
  * a numeric parameter, not a flag, and both must reach the roller as typed values in the hot path.
+ *
+ * <p>{@code maxRounds} is the map's battle round limit; the battle is a draw when it is reached. A
+ * value of 0 or less means no limit.
  */
 public record BattleScenario(
     Force attackers,
@@ -25,6 +28,7 @@ public record BattleScenario(
     boolean amphibious,
     int diceSides,
     boolean lowLuck,
+    int maxRounds,
     RetreatPolicy attackerRetreat,
     RetreatPolicy defenderRetreat,
     CasualtyOrder attackerOrder,

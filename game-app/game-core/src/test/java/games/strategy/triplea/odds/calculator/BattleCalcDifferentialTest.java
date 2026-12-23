@@ -138,6 +138,40 @@ class BattleCalcDifferentialTest extends AbstractClientSettingTestCase {
   }
 
   /**
+   * Maps such as Civil War stop a battle after a fixed number of rounds and call it a draw. Under
+   * low luck one round leaves both sides standing, where a fight to the end would not.
+   */
+  @Test
+  void landBattleStopsAtTheMapsRoundLimit() {
+    final GameData gameData = TestMapGameData.REVISED.getGameData();
+    makeGameLowLuck(gameData);
+    gameData.getProperties().set(Constants.LAND_BATTLE_ROUNDS, 1);
+
+    assertIdenticalSurvivorsUnderAlwaysHits(
+        gameData,
+        russians(gameData),
+        germans(gameData),
+        territory("Germany", gameData),
+        infantry(gameData).create(6, russians(gameData)),
+        infantry(gameData).create(6, germans(gameData)));
+  }
+
+  @Test
+  void seaBattleStopsAtTheMapsRoundLimit() {
+    final GameData gameData = TestMapGameData.REVISED.getGameData();
+    makeGameLowLuck(gameData);
+    gameData.getProperties().set(Constants.SEA_BATTLE_ROUNDS, 2);
+
+    assertIdenticalSurvivorsUnderAlwaysHits(
+        gameData,
+        americans(gameData),
+        germans(gameData),
+        territory("1 Sea Zone", gameData),
+        destroyer(gameData).create(6, americans(gameData)),
+        destroyer(gameData).create(6, germans(gameData)));
+  }
+
+  /**
    * Support fidelity in the one regime where a strength bonus is observable: low luck plus {@code
    * alwaysHits}. Normal all-hit dice saturate strength (everything hits), but low luck derives its
    * guaranteed hits from summed power, so artillery support raising {@code floor(power /
