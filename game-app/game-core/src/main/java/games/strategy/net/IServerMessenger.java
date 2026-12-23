@@ -19,10 +19,7 @@ public interface IServerMessenger extends IMessenger {
   /** Remove the node from the network. */
   void removeConnection(INode node);
 
-  /**
-   * Whether the given node is a game moderator. Defaults to {@code false}; the round-1 relay
-   * transport has no moderation, so only the socket messenger reports true moderators.
-   */
+  /** Whether the given node may boot and ban players. */
   default boolean isModerator(final INode node) {
     return false;
   }

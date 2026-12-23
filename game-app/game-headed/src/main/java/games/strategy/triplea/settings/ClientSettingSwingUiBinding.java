@@ -320,8 +320,9 @@ All players in the same game must have it set to the same value. Restart to full
   USE_WEBSOCKET_TRANSPORT(
       "Use Websocket Transport (Beta)",
       SettingType.TESTING,
-      "Toggles whether the game's network transport dials out to a relay over websockets "
-          + "instead of using direct sockets") {
+      "Connects network games over websockets, through a relay that the host runs. Every player in "
+          + "the game must have it set to the same value. Not supported yet: lobby games and game "
+          + "passwords; anyone who can reach the host can join.") {
     @Override
     public SelectionComponent<JComponent> newSelectionComponent() {
       return booleanRadioButtons(ClientSetting.useWebsocketTransport);

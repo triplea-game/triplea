@@ -1,39 +1,25 @@
 package games.strategy.net;
 
-import static org.awaitility.Awaitility.await;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 
 import games.strategy.engine.framework.GameObjectStreamFactory;
+import games.strategy.engine.framework.startup.login.ClientLogin;
 import games.strategy.engine.framework.startup.mc.ClientModel;
 import games.strategy.net.websocket.transport.WebsocketClientMessenger;
 import games.strategy.net.websocket.transport.WebsocketServerMessenger;
 import games.strategy.net.websocket.transport.WebsocketTransport;
 import games.strategy.triplea.settings.AbstractClientSettingTestCase;
 import games.strategy.triplea.settings.ClientSetting;
-import java.net.URI;
 import java.time.Duration;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.triplea.game.server.GameRelayServer;
 
-/**
- * Verifies the client construction seam ({@link ClientMessengerFactory#newClientMessenger}) honours
- * the {@code useWebsocketTransport} flag: OFF (default) leaves the socket path selected, ON builds
- * a {@link WebsocketClientMessenger} that connects to the host's relay.
- *
- * <p>Driving the full {@code ClientModel}/{@code ServerModel} (lobby/UI heavy) is impractical in a
- * unit test, so the seam is exercised directly. The server seam (relay-start ordering + {@link
- * WebsocketServerMessenger}) is covered end-to-end by {@code WebsocketMessengerIntegrationTest};
- * here a host messenger stands in so the client seam can be proven against a live relay room.
- */
+/** Which messenger a joining client gets for each value of the websocket transport setting. */
 class ClientMessengerFactoryTransportFlagTest extends AbstractClientSettingTestCase {
 
   private static final Duration TIMEOUT = Duration.ofSeconds(10);
-
-  // A per-run port (avoids clashing with the other websocket relay tests in this JVM, whose relays
-  // shut down asynchronously); the factory + host both read it via -Dtriplea.relay.port.
-  private final int port = 6100 + ((int) (Math.random() * 800));
-  private final URI relayUri = URI.create("ws://localhost:" + port);
 
   private GameRelayServer relay;
   private WebsocketServerMessenger host;
@@ -50,27 +36,56 @@ class ClientMessengerFactoryTransportFlagTest extends AbstractClientSettingTestC
     if (relay != null) {
       relay.stop();
     }
-    System.clearProperty("triplea.relay.port");
   }
 
   @Test
-  void flagOffDefaultsToOff() {
+  void settingIsOffByDefault() {
     assertThat(ClientSetting.useWebsocketTransport.getValue().orElse(false)).isFalse();
   }
 
   @Test
-  void flagOnBuildsWebsocketClientMessengerConnectedToHostRelay() throws Exception {
-    System.setProperty("triplea.relay.port", String.valueOf(port));
-    relay = new GameRelayServer(port);
+  void settingOffBuildsSocketMessengerConnectedToSocketHost() throws Exception {
+    final ServerMessenger socketHost =
+        new ServerMessenger("host", 0, new GameObjectStreamFactory(null));
+    try {
+      socketHost.setAcceptNewConnections(true);
+
+      client =
+          ClientMessengerFactory.newClientMessenger(
+              ClientModel.ClientProps.builder()
+                  .host("localhost")
+                  .port(socketHost.getLocalNode().getPort())
+                  .name("client")
+                  .build(),
+              new GameObjectStreamFactory(null),
+              new ClientLogin(null));
+
+      assertThat(client).isInstanceOf(ClientMessenger.class);
+      assertThat(client.getServerNode()).isEqualTo(socketHost.getLocalNode());
+    } finally {
+      socketHost.shutDown();
+    }
+  }
+
+  @Test
+  void settingOnBuildsWebsocketMessengerConnectedToHostRelay() throws Exception {
+    relay = new GameRelayServer(0);
     relay.start();
     // Host joins first so the relay designates it host, exactly as ServerModel would.
     host =
         new WebsocketServerMessenger(
-            relayUri, WebsocketTransport.ROUND1_GAME_ID, "host", new GameObjectStreamFactory(null));
+            GameRelayServer.createLocalhostConnectionUri(relay.getPort()),
+            WebsocketTransport.GAME_ID,
+            "host",
+            new GameObjectStreamFactory(null));
 
     ClientSetting.useWebsocketTransport.setValue(true);
     final ClientModel.ClientProps props =
-        ClientModel.ClientProps.builder().host("localhost").port(1234).name("client").build();
+        ClientModel.ClientProps.builder()
+            .host("localhost")
+            .port(relay.getPort())
+            .name("client")
+            .build();
 
     client =
         ClientMessengerFactory.newClientMessenger(props, new GameObjectStreamFactory(null), null);

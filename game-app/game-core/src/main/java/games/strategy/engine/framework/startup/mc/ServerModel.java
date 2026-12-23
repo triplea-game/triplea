@@ -83,8 +83,10 @@ public class ServerModel extends Observable implements IConnectionChangeListener
 
   private final GameObjectStreamFactory objectStreamFactory = new GameObjectStreamFactory(null);
   private IServerMessenger serverMessenger;
-  // In-process relay started only on the websocket-transport path; stopped in cancel().
-  private GameRelayServer gameRelayServer;
+
+  /** Set only when hosting with the websocket transport. */
+  @Nullable private GameRelayServer gameRelayServer;
+
   private Messengers messengers;
   private GameData data;
   private Map<String, String> playersToNodeListing = new HashMap<>();
@@ -132,8 +134,6 @@ public class ServerModel extends Observable implements IConnectionChangeListener
     Optional.ofNullable(chatController).ifPresent(ChatController::deactivate);
     Optional.ofNullable(messengers).ifPresent(Messengers::shutDown);
     Optional.ofNullable(chatModel).ifPresent(ChatModel::cancel);
-    // Free the in-process relay port on the websocket-transport path (started in
-    // createServerMessenger); a no-op on the socket path where no relay was started.
     Optional.ofNullable(gameRelayServer).ifPresent(GameRelayServer::stop);
   }
 
@@ -223,24 +223,13 @@ public class ServerModel extends Observable implements IConnectionChangeListener
 
   private boolean createServerMessenger(final ServerConnectionProps props) {
     try {
-      if (ClientSetting.useWebsocketTransport.getValue().orElse(false)) {
-        // The relay must be running BEFORE the server messenger is constructed: the messenger's
-        // handshake blocks until the relay sends WELCOME.
-        final int relayPort = ServerLauncher.relayServerPort();
-        gameRelayServer = new GameRelayServer(relayPort);
-        gameRelayServer.start();
-        final URI relayUri = GameRelayServer.createLocalhostConnectionUri(relayPort);
-        this.serverMessenger =
-            new WebsocketServerMessenger(
-                relayUri, WebsocketTransport.ROUND1_GAME_ID, props.getName(), objectStreamFactory);
-      } else {
-        this.serverMessenger =
-            new ServerMessenger(props.getName(), props.getPort(), objectStreamFactory);
-      }
+      this.serverMessenger =
+          ClientSetting.useWebsocketTransport.getValue().orElse(false)
+              ? createRelayMessenger(props)
+              : new ServerMessenger(props.getName(), props.getPort(), objectStreamFactory);
       serverMessenger.addConnectionChangeListener(this);
 
-      // Moderator action handlers (eg: ban/disconnect) are socket/lobby features; the round-1
-      // relay defers auth/moderation, so they are only wired for the socket messenger.
+      // add moderator action handlers (eg: ban/disconnect); on a relay only the host is moderator
       if (serverMessenger instanceof ServerMessenger socketMessenger) {
         socketMessenger.addMessageListener(
             (msg, from) -> {
@@ -263,8 +252,6 @@ public class ServerModel extends Observable implements IConnectionChangeListener
       messengers.registerRemote(
           launchAction.getStartupRemote(new DefaultServerModelView()), SERVER_REMOTE_NAME);
 
-      // Lobby hosting is a socket-path feature in round 1 (setGameToLobbyConnection lives on the
-      // concrete socket messenger); the relay transport does not yet integrate with the lobby.
       if (serverMessenger instanceof ServerMessenger socketMessenger
           && System.getProperty(LOBBY_URI) != null) {
         final URI lobbyUri = URI.create(System.getProperty(LOBBY_URI));
@@ -325,6 +312,24 @@ then check your firewall rules.""",
       }
     }
     return false;
+  }
+
+  /** Hosts through a relay in this process, on the port that sockets would use. */
+  private IServerMessenger createRelayMessenger(final ServerConnectionProps props)
+      throws IOException {
+    if (System.getProperty(LOBBY_URI) != null) {
+      log.warn(
+          "Games hosted with the websocket transport are not listed in the lobby. Turn off the "
+              + "setting 'Use Websocket Transport (Beta)' to host a lobby game.");
+    }
+    // The messenger joins the relay as it is constructed, so the relay must be running first.
+    gameRelayServer = new GameRelayServer(props.getPort());
+    gameRelayServer.start();
+    return new WebsocketServerMessenger(
+        GameRelayServer.createLocalhostConnectionUri(gameRelayServer.getPort()),
+        WebsocketTransport.GAME_ID,
+        props.getName(),
+        objectStreamFactory);
   }
 
   private PlayerListing getPlayerListingInternal() {

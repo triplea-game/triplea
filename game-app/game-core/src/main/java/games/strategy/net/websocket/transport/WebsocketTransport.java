@@ -1,17 +1,12 @@
 package games.strategy.net.websocket.transport;
 
-/**
- * Shared constants for the round-1 websocket relay transport (gated by {@code
- * useWebsocketTransport}).
- */
+import lombok.AccessLevel;
+import lombok.NoArgsConstructor;
+
+/** Constants the host and its clients must agree on to meet on the relay. */
+@NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class WebsocketTransport {
 
-  /**
-   * Round-1 shared game-id. One in-process relay runs per host machine and serves exactly one game,
-   * so a single constant is enough for the host and every client to agree on the same relay room.
-   * Lobby-driven, per-game ids that let one relay multiplex many games are round 2.
-   */
-  public static final String ROUND1_GAME_ID = "triplea-round1-local-game";
-
-  private WebsocketTransport() {}
+  /** Every host runs its own relay, which carries one game, so all games can share an id. */
+  public static final String GAME_ID = "triplea-game";
 }
