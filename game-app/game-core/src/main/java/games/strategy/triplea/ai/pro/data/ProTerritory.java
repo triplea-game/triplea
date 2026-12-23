@@ -172,9 +172,10 @@ public class ProTerritory {
   }
 
   public List<Unit> getMaxDefenders() {
-    final List<Unit> defenders = new ArrayList<>(maxUnits);
+    // A unit that can only stay put is in both maxUnits and cantMoveUnits
+    final Set<Unit> defenders = new HashSet<>(maxUnits);
     defenders.addAll(cantMoveUnits);
-    return defenders;
+    return new ArrayList<>(defenders);
   }
 
   public List<Unit> getMaxEnemyDefenders(final GamePlayer player) {
