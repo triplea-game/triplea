@@ -28,6 +28,7 @@ import lombok.Getter;
 import org.triplea.domain.data.UserName;
 import org.triplea.game.chat.ChatModel;
 import org.triplea.swing.SwingAction;
+import org.triplea.swing.SwingComponents;
 
 /** Network client game staging panel, can be used to select sides and chat. */
 public class ClientSetupPanel extends SetupPanel {
@@ -162,7 +163,7 @@ public class ClientSetupPanel extends SetupPanel {
       row.getAlliance().addActionListener(e -> fireAllianceButtonClicked(row));
     }
     add(players, BorderLayout.CENTER);
-    validate();
+    SwingComponents.redraw(this);
   }
 
   private void fireAllianceButtonClicked(final PlayerRow playerRow) {
