@@ -478,17 +478,14 @@ public class ServerSetupPanel extends SetupPanel implements IRemoteModelListener
     }
 
     public boolean isSelectedByHostPlayer() {
-      return playerLabel.getText().equals(model.getMessenger().getLocalNode().getName());
+      return localCheckBox.isSelected();
     }
 
     public void update(
         final Map<String, String> playersToNodes, final Map<String, Boolean> playersEnabled) {
-      String text = playersToNodes.get(nameLabel.getText());
-      if (text == null) {
-        text = "-";
-      }
-      playerLabel.setText(text);
-      localCheckBox.setSelected(text.equals(model.getMessenger().getLocalNode().getName()));
+      final @Nullable String nodeName = playersToNodes.get(nameLabel.getText());
+      playerLabel.setText(nodeName == null ? "-" : nodeName);
+      localCheckBox.setSelected(model.getMessenger().getLocalNode().getName().equals(nodeName));
       enabledCheckBox.setSelected(playersEnabled.get(nameLabel.getText()));
       setWidgetActivation();
     }
