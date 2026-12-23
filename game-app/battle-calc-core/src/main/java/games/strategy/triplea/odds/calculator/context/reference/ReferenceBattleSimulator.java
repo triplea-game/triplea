@@ -111,7 +111,7 @@ public class ReferenceBattleSimulator implements BattleSimulator {
     // attacker first, so an all-infrastructure attacker resolves as a defender win even against an
     // all-infrastructure defender.
     if (allInfrastructure(attackers)) {
-      return noBattle(attackers, defenders, Outcome.DEFENDER_WINS);
+      return noBattle(Map.of(), defenders, Outcome.DEFENDER_WINS);
     }
     if (allInfrastructure(defenders)) {
       return noBattle(attackers, defenders, Outcome.ATTACKER_WINS);
@@ -130,7 +130,7 @@ public class ReferenceBattleSimulator implements BattleSimulator {
       dropDead(defenders);
     }
     final Outcome outcome = outcome(attackers, defenders);
-    captureNonCombatants(outcome, attackers, defenders);
+    dropLostInfrastructure(outcome, attackers, defenders);
     attackers
         .keySet()
         .removeIf(
@@ -782,11 +782,10 @@ public class ReferenceBattleSimulator implements BattleSimulator {
         continue;
       }
       final boolean hasTarget =
-          relations
+          !relations
               .eligibleTargets(profile, new Force(friendly), new Force(enemy))
               .eligibleTargets()
-              .stream()
-              .anyMatch(target -> !isInfrastructure(target));
+              .isEmpty();
       if (hasTarget) {
         firers.add(profile);
       }
@@ -819,35 +818,38 @@ public class ReferenceBattleSimulator implements BattleSimulator {
   }
 
   /**
-   * End-of-battle survivor accounting for non-combatant infrastructure, mirroring {@code
+   * End-of-battle survivor accounting for infrastructure, mirroring {@code
    * MustFightBattle#getRemainingDefendingUnits}/{@code getRemainingAttackingUnits}: an attacker
-   * that wins with a non-air unit captures the defender's, so it is no longer a defender survivor;
-   * a defender win likewise drops the attacker's. Otherwise it stays with its owner. The engine
-   * still counts a non-combatant that joined the battle too late to be taken out of it, such as the
-   * ruin a killed defender left in the last round.
+   * that wins with a non-air unit, even infrastructure, captures the defender's non-combatants, so
+   * they are no longer defender survivors. The engine still counts one that joined the battle too
+   * late to be taken out of it, such as the ruin a killed defender left in the last round. An
+   * attacker left with nothing that fights, even when the defender has nothing left either, loses
+   * all its infrastructure that did not retreat.
    */
-  private static void captureNonCombatants(
+  private static void dropLostInfrastructure(
       final Outcome outcome, final Map<Key, Integer> attackers, final Map<Key, Integer> defenders) {
-    if (outcome == Outcome.ATTACKER_WINS && hasActiveNonAirCombatant(attackers)) {
+    if (outcome == Outcome.ATTACKER_WINS && hasActiveNonAir(attackers)) {
       defenders
           .keySet()
           .removeIf(
               key ->
                   key.state() == Lifecycle.WITHDRAWN
                       && key.profile().flags().contains(CombatFlag.NON_COMBATANT));
-    } else if (outcome == Outcome.DEFENDER_WINS) {
+    } else if (activeCount(attackers) == 0) {
       dropNonCombatants(attackers);
+      attackers
+          .keySet()
+          .removeIf(key -> key.state() == Lifecycle.ACTIVE && isInfrastructure(key.profile()));
     }
   }
 
-  private static boolean hasActiveNonAirCombatant(final Map<Key, Integer> working) {
+  private static boolean hasActiveNonAir(final Map<Key, Integer> working) {
     return working.entrySet().stream()
         .anyMatch(
             entry ->
                 entry.getKey().state() == Lifecycle.ACTIVE
                     && entry.getValue() > 0
-                    && entry.getKey().profile().domain() != Domain.AIR
-                    && !isInfrastructure(entry.getKey().profile()));
+                    && entry.getKey().profile().domain() != Domain.AIR);
   }
 
   private static void dropNonCombatants(final Map<Key, Integer> working) {
@@ -1093,7 +1095,7 @@ public class ReferenceBattleSimulator implements BattleSimulator {
     return profile.flags().contains(CombatFlag.IS_INFRASTRUCTURE);
   }
 
-  /** Both sides pass through untouched with the given verdict and no rounds fought. */
+  /** The given units are left, with the given verdict and no rounds fought. */
   private static BattleResult noBattle(
       final Map<Key, Integer> attackers, final Map<Key, Integer> defenders, final Outcome outcome) {
     return new BattleResult(
