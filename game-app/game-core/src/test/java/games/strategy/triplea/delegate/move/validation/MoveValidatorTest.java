@@ -27,6 +27,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
@@ -260,6 +261,25 @@ class MoveValidatorTest extends AbstractDelegateTestCase {
     westCanada.getUnitCollection().addAll(units);
     assertDoesNotThrow(
         () -> MoveValidator.getBestRoute(westCanada, eastCanada, gameData, british, units, false));
+  }
+
+  @Test
+  void bestRouteForSeaUnitsStaysOnWaterWhenCanalIsClosed() {
+    final GameData bigWorldGameData = TestMapGameData.BIG_WORLD_1942.getGameData();
+    final Territory easternMediterranean =
+        territory("SZ 28 Eastern Mediterranean", bigWorldGameData);
+    final Territory aegeanSea = territory("SZ 27 Aegean Sea", bigWorldGameData);
+    final Territory blackSea = territory("SZ 29 Black Sea", bigWorldGameData);
+    final GamePlayer bigWorldBritish = GameDataTestUtil.british(bigWorldGameData);
+    final Collection<Unit> submarines =
+        GameDataTestUtil.submarine(bigWorldGameData).create(1, bigWorldBritish);
+    addTo(easternMediterranean, submarines);
+
+    final Optional<Route> route =
+        MoveValidator.getBestRoute(
+            easternMediterranean, blackSea, bigWorldGameData, bigWorldBritish, submarines, true);
+
+    assertThat(route).contains(new Route(easternMediterranean, aegeanSea, blackSea));
   }
 
   @Test

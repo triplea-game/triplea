@@ -1812,13 +1812,23 @@ public class MoveValidator {
                   Matches.territoryIsWater().and(noImpassableOrRestrictedOrNeutral),
                   units,
                   player);
+      final boolean forceSeaRoute =
+          forceLandOrSeaRoute
+              && unitsWhichAreNotBeingTransportedOrDependent.stream().anyMatch(Matches.unitIsSea());
       if ((optionalWaterRoute.isPresent())
           && ((optionalWaterRoute.get().numberOfSteps() <= defaultRoute.numberOfSteps())
-              || (forceLandOrSeaRoute
-                  && unitsWhichAreNotBeingTransportedOrDependent.stream()
-                      .anyMatch(Matches.unitIsSea())))) {
+              || forceSeaRoute)) {
         defaultRoute = optionalWaterRoute.get();
         mustGoSea = true;
+      } else if (forceSeaRoute) {
+        // Every water route is blocked, eg: by a closed canal. The move is illegal, but a blocked
+        // water route tells the player why, while a route over land makes no sense for sea units.
+        final Optional<Route> optionalBlockedWaterRoute =
+            data.getMap().getRoute(start, end, Matches.territoryIsWater());
+        if (optionalBlockedWaterRoute.isPresent()) {
+          defaultRoute = optionalBlockedWaterRoute.get();
+          mustGoSea = true;
+        }
       }
     }
 
