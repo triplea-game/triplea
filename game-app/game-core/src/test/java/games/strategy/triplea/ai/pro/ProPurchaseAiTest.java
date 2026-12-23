@@ -5,6 +5,7 @@ import static games.strategy.triplea.delegate.GameDataTestUtil.addTo;
 import static games.strategy.triplea.delegate.GameDataTestUtil.armour;
 import static games.strategy.triplea.delegate.GameDataTestUtil.battleship;
 import static games.strategy.triplea.delegate.GameDataTestUtil.british;
+import static games.strategy.triplea.delegate.GameDataTestUtil.carrier;
 import static games.strategy.triplea.delegate.GameDataTestUtil.chinese;
 import static games.strategy.triplea.delegate.GameDataTestUtil.factory;
 import static games.strategy.triplea.delegate.GameDataTestUtil.fighter;
@@ -359,22 +360,51 @@ public class ProPurchaseAiTest {
 
   @Test
   void stockHardBanksPusWhileSavingUpForAFleet() {
-    final GamePlayer british = purchaseForBritainBlockadedByGermanFleet(false);
+    final GamePlayer british = purchaseForBritainBlockadedByGermanFleet(false, 0);
 
     assertThat(british.getResources().getQuantity(Constants.PUS)).isGreaterThan(50);
   }
 
   @Test
   void betaSpendsPusWhileSavingUpForAFleet() {
-    final GamePlayer british = purchaseForBritainBlockadedByGermanFleet(true);
+    final GamePlayer british = purchaseForBritainBlockadedByGermanFleet(true, 0);
 
     assertThat(british.getResources().getQuantity(Constants.PUS)).isLessThan(50);
+  }
+
+  @Test
+  void betaBuysFightersForItsCarriersWhereTroopsCannotLeaveByLand() {
+    final GamePlayer british = purchaseForBritainBlockadedByGermanFleet(true, 20);
+
+    assertThat(british.getUnits())
+        .filteredOn(Matches.unitIsAir())
+        .hasSizeGreaterThanOrEqualTo(6)
+        .allMatch(u -> u.getType().getName().equals("fighter"));
+  }
+
+  @Test
+  void fighterRoomIsTwiceTheCarrierCapacityLessTheFightersOwnedAndBought() {
+    final GameData ww2v3 = TestMapGameData.WW2V3_1941.getGameData();
+    final GamePlayer british = british(ww2v3);
+    final int before = ProPurchaseAi.carrierFighterRoom(ww2v3, british, List.of());
+
+    ww2v3.performChange(
+        ChangeFactory.addUnits(territory("1 Sea Zone", ww2v3), carrier(ww2v3).create(1, british)));
+    ww2v3.performChange(
+        ChangeFactory.addUnits(
+            territory("United Kingdom", ww2v3), fighter(ww2v3).create(1, british)));
+
+    assertThat(ProPurchaseAi.carrierFighterRoom(ww2v3, british, List.of())).isEqualTo(before + 3);
+    assertThat(
+            ProPurchaseAi.carrierFighterRoom(ww2v3, british, fighter(ww2v3).createTemp(2, british)))
+        .isEqualTo(before + 1);
   }
 
   /// German battleships ring the United Kingdom and Eire is British, so Britain can reach the enemy
   /// only by sea, can't defend new ships and saves up for a fleet. It has 100 PUs, more than the
   /// United Kingdom's 8 slots can spend.
-  private static GamePlayer purchaseForBritainBlockadedByGermanFleet(final boolean beta) {
+  private static GamePlayer purchaseForBritainBlockadedByGermanFleet(
+      final boolean beta, final int carriers) {
     final GameData ww2v3 = TestMapGameData.WW2V3_1941.getGameData();
     final GamePlayer british = british(ww2v3);
     for (final String seaZone :
@@ -383,6 +413,9 @@ public class ProPurchaseAiTest {
           ChangeFactory.addUnits(
               territory(seaZone, ww2v3), battleship(ww2v3).create(4, germans(ww2v3))));
     }
+    ww2v3.performChange(
+        ChangeFactory.addUnits(
+            territory("1 Sea Zone", ww2v3), carrier(ww2v3).create(carriers, british)));
     ww2v3.performChange(ChangeFactory.changeOwner(territory("Eire", ww2v3), british));
     purchaseForBritain(ww2v3, beta);
     return british;

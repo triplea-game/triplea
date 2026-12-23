@@ -675,6 +675,15 @@ class ProPurchaseAi {
     return airOptions.stream().filter(ppo -> ppo.getDefense() >= ppo.getAttack()).toList();
   }
 
+  private boolean canReachEnemyByLand(final Set<Territory> from) {
+    return territoryManager
+        .findClosestTerritory(
+            from,
+            ProMatches.territoryCanPotentiallyMoveLandUnits(player),
+            Matches.isTerritoryEnemy(player).and(Matches.territoryIsLand()))
+        .isPresent();
+  }
+
   private boolean shouldSaveUpForAFleet(
       final ProPurchaseOptionMap purchaseOptions,
       final Map<Territory, ProPurchaseTerritory> purchaseTerritories) {
@@ -683,12 +692,7 @@ class ProPurchaseAi {
         || purchaseOptions.getSeaTransportOptions().isEmpty()) {
       return false;
     }
-    Optional<Territory> enemyTerritoryReachableByLand =
-        territoryManager.findClosestTerritory(
-            purchaseTerritories.keySet(),
-            ProMatches.territoryCanPotentiallyMoveLandUnits(player),
-            Matches.isTerritoryEnemy(player).and(Matches.territoryIsLand()));
-    if (enemyTerritoryReachableByLand.isPresent()) {
+    if (canReachEnemyByLand(purchaseTerritories.keySet())) {
       // An enemy territory is reachable by land, no need to save for a fleet.
       return false;
     }
@@ -2702,6 +2706,8 @@ class ProPurchaseAi {
           ProPurchaseValidationUtils.findPurchaseOptionsForTerritory(
               proData, player, airAndLandPurchaseOptions, t, isBid);
 
+      final boolean overseasOnly = proData.isBeta() && !canReachEnemyByLand(Set.of(t));
+
       // Purchase long range attack units for any remaining production
       int remainingUnitProduction = purchaseTerritories.get(t).getRemainingUnitProduction();
       while (true) {
@@ -2721,11 +2727,19 @@ class ProPurchaseAi {
           break;
         }
 
-        // Beta fills the slots with hit points, leaving the PUs left for the upgrade pass.
-        final ProPurchaseOption bestAttackOption =
-            proData.isBeta()
-                ? mostHitPointsPerPu(purchaseOptionsForTerritory).orElse(null)
-                : bestLongRangeAttackOption(purchaseOptionsForTerritory);
+        // Beta fills the slots with hit points, leaving the PUs left for the upgrade pass. Where
+        // land units can't walk to an enemy, carrier fighters come first.
+        final ProPurchaseOption bestAttackOption;
+        if (proData.isBeta()) {
+          final int fighterRoom =
+              overseasOnly ? carrierFighterRoom(data, player, placedUnits(purchaseTerritories)) : 0;
+          bestAttackOption =
+              bestCarrierFighter(purchaseOptionsForTerritory, fighterRoom)
+                  .or(() -> mostHitPointsPerPu(purchaseOptionsForTerritory))
+                  .orElse(null);
+        } else {
+          bestAttackOption = bestLongRangeAttackOption(purchaseOptionsForTerritory);
+        }
         if (bestAttackOption == null) {
           break;
         }
@@ -2820,6 +2834,43 @@ class ProPurchaseAi {
       }
     }
     return bestAttackOption;
+  }
+
+  private static List<Unit> placedUnits(
+      final Map<Territory, ProPurchaseTerritory> purchaseTerritories) {
+    return purchaseTerritories.values().stream()
+        .flatMap(ppt -> ppt.getCanPlaceTerritories().stream())
+        .flatMap(placeTerritory -> placeTerritory.getPlaceUnits().stream())
+        .toList();
+  }
+
+  /**
+   * How much more carrier cost of fighters my navy can use, up to twice its carrier capacity: half
+   * can land on the carriers and half on land near the battle.
+   */
+  static int carrierFighterRoom(
+      final GameData data, final GamePlayer player, final Collection<Unit> bought) {
+    int capacity = 0;
+    int cost = 0;
+    for (final Territory t : data.getMap().getTerritories()) {
+      final Collection<Unit> owned = t.getMatches(Matches.unitIsOwnedBy(player));
+      capacity += AirMovementValidator.carrierCapacity(owned, t);
+      cost += AirMovementValidator.carrierCost(owned);
+    }
+    for (final Unit unit : bought) {
+      capacity += Math.max(0, unit.getUnitAttachment().getCarrierCapacity());
+    }
+    cost += AirMovementValidator.carrierCost(bought);
+    return 2 * capacity - cost;
+  }
+
+  /** The carrier-capable air option with the most firepower per PU that fits in {@code room}. */
+  static Optional<ProPurchaseOption> bestCarrierFighter(
+      final List<ProPurchaseOption> options, final int room) {
+    return options.stream()
+        .filter(o -> o.isAir() && o.getCost() > 0)
+        .filter(o -> o.getCarrierCost() > 0 && o.getCarrierCost() <= room)
+        .max(Comparator.comparingDouble(o -> (o.getAttack() + o.getDefense()) / o.getCost()));
   }
 
   /** The option with the most hit points per PU, ties going to the most firepower per PU. */
