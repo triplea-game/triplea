@@ -1,6 +1,7 @@
 package games.strategy.triplea.ui.menubar.help;
 
 import games.strategy.engine.data.GameData;
+import games.strategy.engine.framework.I18n;
 import games.strategy.triplea.UrlConstants;
 import games.strategy.triplea.ui.UiContext;
 import java.awt.Component;
@@ -17,7 +18,7 @@ public final class HelpMenu {
   public static JMenu buildMenu(
       final Component parentComponent, final UiContext uiContext, final GameData gameData) {
     final String gameNotes = gameData.loadGameNotes(uiContext.getMapLocation());
-    return new JMenuBuilder("Help", KeyCode.H)
+    return new JMenuBuilder(I18n.text("game.HelpMenu.help"), KeyCode.H)
         .addMenuItem(new JMenuItemBuilder(MoveHelpMenu.buildMenu(), KeyCode.M))
         .addMenuItem(new JMenuItemBuilder(UnitHelpMenu.buildMenu(gameData, uiContext), KeyCode.U))
         .addMenuItemIf(
@@ -28,32 +29,32 @@ public final class HelpMenu {
                     .build())
         .addSeparator()
         .addMenuItem(
-            new JMenuItemBuilder("License", KeyCode.I)
+            new JMenuItemBuilder(I18n.text("game.HelpMenu.license"), KeyCode.I)
                 .actionListener(
                     () ->
                         SwingComponents.newOpenUrlConfirmationDialog(
                             parentComponent, UrlConstants.LICENSE_NOTICE)))
         .addMenuItem(
-            new JMenuItemBuilder("Send Bug Report", KeyCode.B)
+            new JMenuItemBuilder(I18n.text("game.HelpMenu.sendBugReport"), KeyCode.B)
                 .actionListener(
                     () ->
                         SwingComponents.newOpenUrlConfirmationDialog(
                             parentComponent, UrlConstants.GITHUB_ISSUES)))
         .addSeparator()
         .addMenuItem(
-            new JMenuItemBuilder("User Guide", KeyCode.H)
+            new JMenuItemBuilder(I18n.text("game.HelpMenu.userGuide"), KeyCode.H)
                 .actionListener(
                     () ->
                         SwingComponents.newOpenUrlConfirmationDialog(
                             parentComponent, UrlConstants.USER_GUIDE)))
         .addMenuItem(
-            new JMenuItemBuilder("TripleA Forum", KeyCode.W)
+            new JMenuItemBuilder(I18n.text("game.HelpMenu.forum"), KeyCode.W)
                 .actionListener(
                     () ->
                         SwingComponents.newOpenUrlConfirmationDialog(
                             parentComponent, UrlConstants.TRIPLEA_FORUM)))
         .addMenuItem(
-            new JMenuItemBuilder("Donate", KeyCode.O)
+            new JMenuItemBuilder(I18n.text("game.HelpMenu.donate"), KeyCode.O)
                 .actionListener(
                     () ->
                         SwingComponents.newOpenUrlConfirmationDialog(

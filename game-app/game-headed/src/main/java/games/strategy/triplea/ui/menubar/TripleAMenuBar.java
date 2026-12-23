@@ -1,5 +1,6 @@
 package games.strategy.triplea.ui.menubar;
 
+import games.strategy.engine.framework.I18n;
 import games.strategy.engine.framework.startup.ui.InGameLobbyWatcherWrapper;
 import games.strategy.engine.lobby.client.ui.action.EditGameCommentAction;
 import games.strategy.engine.lobby.client.ui.action.RemoveGameFromLobbyAction;
@@ -57,7 +58,8 @@ public final class TripleAMenuBar {
 
   private static JMenu getLobbyMenu(
       final TripleAFrame frame, final InGameLobbyWatcherWrapper watcher) {
-    return new JMenuBuilder("Lobby", Mnemonic.LOBBY.getMnemonicCode())
+    return new JMenuBuilder(
+            I18n.text("game.TripleAMenuBar.lobby"), Mnemonic.LOBBY.getMnemonicCode())
         .addMenuItem(new JMenuItemBuilder(new EditGameCommentAction(watcher, frame), KeyCode.E))
         .addMenuItem(new JMenuItemBuilder(new RemoveGameFromLobbyAction(watcher), KeyCode.R))
         .build();

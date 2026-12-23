@@ -8,6 +8,7 @@ import games.strategy.engine.data.ProductionRule;
 import games.strategy.engine.data.ResourceCollection;
 import games.strategy.engine.data.Territory;
 import games.strategy.engine.data.UnitType;
+import games.strategy.engine.framework.I18n;
 import games.strategy.triplea.delegate.Matches;
 import games.strategy.triplea.image.UnitImageFactory;
 import games.strategy.triplea.image.UnitImageFactory.ImageKey;
@@ -49,9 +50,17 @@ public class UnitStatsTable {
               "<tr><th style=\"font-size:120%;000000\" bgcolor=\""
                   + strColorVeryLightOrange
                   + "\" colspan=\"4\">")
-          .append(player == null ? "NULL" : player.getName())
-          .append(" Units</th></tr>");
-      String lineHeaderAndFooter = "<td>Unit</td><td>Name</td><td>Cost</td><td>Tool Tip</td>";
+          .append(
+              I18n.text(
+                  "game.UnitStatsTable.playerUnits", player == null ? "NULL" : player.getName()))
+          .append("</th></tr>");
+      String lineHeaderAndFooter =
+          String.format(
+              "<td>%s</td><td>%s</td><td>%s</td><td>%s</td>",
+              I18n.text("game.UnitStatsTable.unit"),
+              I18n.text("game.UnitStatsTable.name"),
+              I18n.text("game.UnitStatsTable.cost"),
+              I18n.text("game.UnitStatsTable.toolTip"));
       addUnitStatsTableLineColored(
           hints, lineHeaderAndFooter, lineIndex, strColorGrey, strColorLightGrey);
       for (final UnitType ut : entry.getValue()) {

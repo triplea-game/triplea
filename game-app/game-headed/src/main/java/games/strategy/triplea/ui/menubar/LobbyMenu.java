@@ -1,5 +1,6 @@
 package games.strategy.triplea.ui.menubar;
 
+import games.strategy.engine.framework.I18n;
 import games.strategy.engine.framework.system.SystemProperties;
 import games.strategy.engine.lobby.client.login.ChangeEmailPanel;
 import games.strategy.engine.lobby.client.login.ChangePasswordPanel;
@@ -34,8 +35,8 @@ public final class LobbyMenu extends JMenuBar {
     // file only has one value, and on mac it is in the apple menu
     if (!SystemProperties.isMac()) {
       add(
-          new JMenuBuilder("File", KeyCode.F)
-              .addMenuItem("Exit", KeyCode.X, lobbyFrame::shutdown)
+          new JMenuBuilder(I18n.text("game.LobbyMenu.file"), KeyCode.F)
+              .addMenuItem(I18n.text("game.LobbyMenu.exit"), KeyCode.X, lobbyFrame::shutdown)
               .build());
     } else {
       MacOsIntegration.setQuitHandler(lobbyFrame);
@@ -43,13 +44,13 @@ public final class LobbyMenu extends JMenuBar {
 
     if (!loginResult.isAnonymousLogin()) {
       add(
-          new JMenuBuilder("Account", KeyCode.A)
+          new JMenuBuilder(I18n.text("game.LobbyMenu.account"), KeyCode.A)
               .addMenuItem(
-                  "Update Email",
+                  I18n.text("game.LobbyMenu.updateEmail"),
                   KeyCode.E,
                   () -> ChangeEmailPanel.promptUserForNewEmail(frame, playerToLobbyConnection))
               .addMenuItem(
-                  "Update Password",
+                  I18n.text("game.LobbyMenu.updatePassword"),
                   KeyCode.P,
                   () ->
                       ChangePasswordPanel.doPasswordChange(
@@ -66,9 +67,9 @@ public final class LobbyMenu extends JMenuBar {
               .apiKey(loginResult.getApiKey().getValue())
               .build();
       add(
-          new JMenuBuilder("Admin", KeyCode.M)
+          new JMenuBuilder(I18n.text("game.LobbyMenu.admin"), KeyCode.M)
               .addMenuItem(
-                  "Open Toolbox",
+                  I18n.text("game.LobbyMenu.openToolbox"),
                   KeyCode.T,
                   () ->
                       ToolBoxWindow.showWindow(
@@ -82,32 +83,32 @@ public final class LobbyMenu extends JMenuBar {
     }
 
     add(
-        new JMenuBuilder("Settings", KeyCode.S)
+        new JMenuBuilder(I18n.text("game.LobbyMenu.settings"), KeyCode.S)
             .addMenuItem(SoundOptions.buildGlobalSoundSwitchMenuItem())
             .addMenuItem(SoundOptions.buildSoundOptionsMenuItem())
             .addMenuItem(
-                new JMenuItemCheckBoxBuilder("Show Chat Times", KeyCode.C)
+                new JMenuItemCheckBoxBuilder(I18n.text("game.LobbyMenu.showChatTimes"), KeyCode.C)
                     .bindSetting(
                         new BooleanClientSettingPersistence(ClientSetting.showChatTimeSettings))
                     .build())
             .build());
 
     add(
-        new JMenuBuilder("Help", KeyCode.H)
+        new JMenuBuilder(I18n.text("game.LobbyMenu.help"), KeyCode.H)
             .addMenuItem(
-                "User Guide",
+                I18n.text("game.LobbyMenu.userGuide"),
                 KeyCode.U,
                 () ->
                     SwingComponents.newOpenUrlConfirmationDialog(
                         lobbyFrame, UrlConstants.USER_GUIDE))
             .addMenuItem(
-                "View Forums",
+                I18n.text("game.LobbyMenu.viewForums"),
                 KeyCode.F,
                 () ->
                     SwingComponents.newOpenUrlConfirmationDialog(
                         lobbyFrame, UrlConstants.TRIPLEA_FORUM))
             .addMenuItem(
-                "Send Bug Report",
+                I18n.text("game.LobbyMenu.sendBugReport"),
                 KeyCode.B,
                 () ->
                     SwingComponents.newOpenUrlConfirmationDialog(

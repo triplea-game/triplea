@@ -10,6 +10,7 @@ import games.strategy.engine.data.RepairRule;
 import games.strategy.engine.data.Resource;
 import games.strategy.engine.data.Territory;
 import games.strategy.engine.data.Unit;
+import games.strategy.engine.framework.I18n;
 import games.strategy.triplea.attachments.PlayerAttachment;
 import games.strategy.triplea.attachments.PoliticalActionAttachment;
 import games.strategy.triplea.attachments.TerritoryAttachment;
@@ -602,10 +603,10 @@ public class TripleAPlayer extends AbstractBasePlayer {
       return true;
     }
     String question =
-        "Your units will be fired on in: "
-            + MyFormatter.defaultNamedToTextList(aaFiringTerritories)
-            + ".  Do you still want to move?";
-    JCheckBox dontWarnAgain = new JCheckBox("Don't show this warning again");
+        I18n.text(
+            "game.TripleAPlayer.aaWarning",
+            MyFormatter.defaultNamedToTextList(aaFiringTerritories));
+    JCheckBox dontWarnAgain = new JCheckBox(I18n.text("game.TripleAPlayer.dontShowAgain"));
     JPanel panel =
         new JPanelBuilder()
             .borderLayout()
@@ -621,8 +622,7 @@ public class TripleAPlayer extends AbstractBasePlayer {
 
   @Override
   public boolean confirmMoveKamikaze() {
-    final String question =
-        "Not all air units in destination territory can land, do you still want to move?";
+    final String question = I18n.text("game.TripleAPlayer.airCannotAllLand");
     return ui.getOkOffEdt(question, question);
   }
 
@@ -635,7 +635,7 @@ public class TripleAPlayer extends AbstractBasePlayer {
         || getPlayerBridge().isGameOver()
         || ui.acceptActionOffEdt(
             playerSendingProposal,
-            "To " + getGamePlayer().getName() + ": " + acceptanceQuestion,
+            I18n.text("game.TripleAPlayer.toPlayer", getGamePlayer().getName(), acceptanceQuestion),
             politics);
   }
 
