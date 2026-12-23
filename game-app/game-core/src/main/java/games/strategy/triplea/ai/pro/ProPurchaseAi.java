@@ -2871,9 +2871,11 @@ class ProPurchaseAi {
       }
     }
 
-    // Sort territories by ascending value (try upgrading units in far away territories first)
-    prioritizedLandTerritories.sort(
-        Comparator.comparingDouble(ProPlaceTerritory::getStrategicValue));
+    // Stock Hard upgrades for range, so it starts in far away territories; Beta upgrades for
+    // firepower, so it starts at the front
+    final Comparator<ProPlaceTerritory> byValue =
+        Comparator.comparingDouble(ProPlaceTerritory::getStrategicValue);
+    prioritizedLandTerritories.sort(proData.isBeta() ? byValue.reversed() : byValue);
     ProLogger.debug("Sorted land territories: " + prioritizedLandTerritories);
 
     // Loop through territories and upgrade units to long range attack units
