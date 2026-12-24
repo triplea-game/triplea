@@ -29,13 +29,16 @@ import static games.strategy.triplea.delegate.MockDelegateBridge.whenGetRandom;
 import static games.strategy.triplea.delegate.MockDelegateBridge.withDiceValues;
 import static games.strategy.triplea.delegate.MockDelegateBridge.withValues;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.when;
 
 import games.strategy.engine.data.GameData;
 import games.strategy.engine.data.GameObjectInputStream;
@@ -66,10 +69,12 @@ import java.lang.reflect.Field;
 import java.util.Collection;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.triplea.io.IoUtils;
 import org.triplea.java.collections.CollectionUtils;
 
@@ -122,17 +127,10 @@ class MustFightBattleTest extends AbstractClientSettingTestCase {
       final boolean useTriggers,
       final int timesFired)
       throws Exception {
-    // 1 German infantry attacks 1 American infantry in Celebes, without low luck. The defender is
-    // ExiledAllies, the owner of Celebes.
     final GameData gameData = TestMapGameData.TWW.getGameData();
-    setPropertyValue(gameData, Constants.LOW_LUCK, false);
     gameData.getProperties().set(Constants.USE_TRIGGERS, useTriggers);
     final GamePlayer germany = GameDataTestUtil.germany(gameData);
-    final Territory celebes = territory("Celebes", gameData);
-    celebes.getUnitCollection().clear();
-    addTo(
-        celebes, unitType("americanInfantry", gameData).create(1, GameDataTestUtil.usa(gameData)));
-    addTo(celebes, GameDataTestUtil.germanInfantry(gameData).create(1, germany));
+    final Territory celebes = givenGermanInfantryAttacksCelebes(gameData);
     final GamePlayer owner = gameData.getPlayerList().getPlayerId(triggerOwner);
     givenBattleTriggerPayingOnePu(owner, List.of(whens.split(";")), eachBattle);
     final int pusBeforeBattle = owner.getResources().getQuantity(Constants.PUS);
@@ -150,6 +148,79 @@ class MustFightBattleTest extends AbstractClientSettingTestCase {
     assertThat(owner.getResources().getQuantity(Constants.PUS) - pusBeforeBattle)
         .as("PUs paid by the trigger, 1 each time it fires in the battle of 2 rounds")
         .isEqualTo(timesFired);
+  }
+
+  /**
+   * 1 German infantry attacks 1 American infantry in Celebes, without low luck. The defender is
+   * ExiledAllies, the owner of Celebes.
+   */
+  private static Territory givenGermanInfantryAttacksCelebes(final GameData gameData) {
+    setPropertyValue(gameData, Constants.LOW_LUCK, false);
+    final Territory celebes = territory("Celebes", gameData);
+    celebes.getUnitCollection().clear();
+    addTo(
+        celebes, unitType("americanInfantry", gameData).create(1, GameDataTestUtil.usa(gameData)));
+    addTo(
+        celebes,
+        GameDataTestUtil.germanInfantry(gameData).create(1, GameDataTestUtil.germany(gameData)));
+    return celebes;
+  }
+
+  @ParameterizedTest
+  @DisplayName("A battle goes on where it stopped when the dice roll of a trigger failed")
+  // the trigger rolls before the battle, before round 1, before round 2 and after the battle
+  @ValueSource(ints = {1, 2, 3, 4})
+  void battleResumesAfterFailedTriggerRoll(final int failingRoll) throws Exception {
+    final GameData gameData = TestMapGameData.TWW.getGameData();
+    gameData.getProperties().set(Constants.USE_TRIGGERS, true);
+    final GamePlayer germany = GameDataTestUtil.germany(gameData);
+    final Territory celebes = givenGermanInfantryAttacksCelebes(gameData);
+    givenBattleTriggerPayingOnePu(
+        germany,
+        List.of("before:eachBattle", "before:eachBattleRound", "after:eachBattle"),
+        "any:any:any:any");
+    germany
+        .getAttachment("triggerAttachmentBattleTest")
+        .getPropertyOrEmpty("chance")
+        .orElseThrow()
+        .setValue("1:2");
+    final int pusBeforeBattle = germany.getResources().getQuantity(Constants.PUS);
+    final IDelegateBridge bridge = newDelegateBridge(germany);
+    battleDelegate(gameData).setDelegateBridgeAndPlayer(bridge);
+    final BattleTracker battleTracker = battleDelegate(gameData).getBattleTracker();
+    BattleDelegate.doInitialize(battleTracker, bridge);
+    // the defender misses in round 1 and hits in round 2
+    whenGetRandom(bridge).thenAnswer(withValues(11)).thenAnswer(withValues(0));
+    // every roll of the trigger succeeds, but one loses its connection first
+    final AtomicInteger triggerRolls = new AtomicInteger();
+    when(bridge.getRandom(anyInt(), any(), any(), anyString()))
+        .thenAnswer(
+            invocation -> {
+              if (triggerRolls.incrementAndGet() == failingRoll) {
+                throw new IllegalStateException("connection lost");
+              }
+              return 0;
+            });
+    final IBattle battle = battleTracker.getPendingNonBombingBattle(celebes);
+
+    assertThatThrownBy(() -> battle.fight(bridge)).hasMessage("connection lost");
+    assertThat(battleTracker.getPendingNonBombingBattle(celebes))
+        .as("the interrupted battle is still pending")
+        .isSameAs(battle);
+    battle.fight(bridge);
+
+    assertThat(germany.getResources().getQuantity(Constants.PUS) - pusBeforeBattle)
+        .as("PUs paid by the trigger, 1 for each of its 4 calls")
+        .isEqualTo(4);
+    assertThat(((MustFightBattle) battle).getStatus().getRound())
+        .as("the repeated step did not count a round twice")
+        .isEqualTo(2);
+    assertThat(battle.getWhoWon())
+        .as("the defender hit in round 2")
+        .isEqualTo(IBattle.WhoWon.DEFENDER);
+    assertThat(battleTracker.getPendingNonBombingBattle(celebes))
+        .as("the finished battle is no longer pending")
+        .isNull();
   }
 
   /** A trigger needs a condition; a rules attachment without options is always met. */

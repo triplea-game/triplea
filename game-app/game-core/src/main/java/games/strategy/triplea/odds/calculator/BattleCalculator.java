@@ -3,6 +3,7 @@ package games.strategy.triplea.odds.calculator;
 import static games.strategy.triplea.Constants.EDIT_MODE;
 
 import com.google.common.base.Preconditions;
+import games.strategy.engine.data.ChangeAttachmentChange;
 import games.strategy.engine.data.CompositeChange;
 import games.strategy.engine.data.GameData;
 import games.strategy.engine.data.GamePlayer;
@@ -17,6 +18,7 @@ import games.strategy.engine.random.PlainRandomSource;
 import games.strategy.triplea.delegate.battle.BattleResults;
 import games.strategy.triplea.delegate.battle.BattleTracker;
 import games.strategy.triplea.delegate.battle.MustFightBattle;
+import games.strategy.triplea.delegate.battle.casualty.CasualtySelector;
 import games.strategy.triplea.util.TuvCostsCalculator;
 import java.io.Serializable;
 import java.util.ArrayList;
@@ -123,6 +125,11 @@ class BattleCalculator {
         aggregateResults.addResult(new BattleResults(battle, gameData));
         // restore the game to its original state
         gameData.performChange(allChanges.invert());
+        if (allChanges.getChanges().stream().anyMatch(ChangeAttachmentChange.class::isInstance)) {
+          // a battle trigger changed unit strengths; the cached casualty order was built on them.
+          // The cache is shared: another thread may still have read such an order before this.
+          CasualtySelector.clearOolCache();
+        }
         battleTracker.clear();
         battleTracker.clearBattleRecords();
       }

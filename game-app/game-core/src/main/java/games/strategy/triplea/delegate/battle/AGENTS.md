@@ -48,9 +48,14 @@ After step 15, if the battle is not over, the round increments and steps 4–15 
 
 `MustFightBattle` fires battle triggers (`when` = `before:eachBattle`, `before:eachBattleRound`,
 `after:eachBattle`) of its attacker and defender: before the first round, before each round and
-in `endBattle`. Simulated (headless) battles fire only those without a chance that change nothing
-but attachments (`TriggerAttachment.onlyChangesAttachmentsMatch`); `DummyDelegateBridge` applies
-these changes. Map-maker view: `docs/map-making/reference/battle-triggers.md`.
+when the battle ends. Each call is a step of its own on the `ExecutionStack` (`FireBattleTriggers`),
+so a failed dice roll for a chance repeats only that step; `after:eachBattle` runs before
+`FinishBattle` removes the battle from the `BattleTracker`. Simulated (headless) battles fire only
+those without a chance that change nothing but attachments
+(`TriggerAttachment.onlyChangesAttachmentsMatch`); `DummyDelegateBridge` applies these changes.
+After triggers fired, and after `BattleCalculator` took a run's attachment changes back, the
+`CasualtyOrderOfLosses` cache is cleared: it does not key on unit strength. Map-maker view:
+`docs/map-making/reference/battle-triggers.md`.
 
 ### Step Subdirectories
 

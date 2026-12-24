@@ -1,6 +1,7 @@
 package games.strategy.triplea.odds.calculator;
 
 import static games.strategy.triplea.delegate.GameDataTestUtil.americans;
+import static games.strategy.triplea.delegate.GameDataTestUtil.armour;
 import static games.strategy.triplea.delegate.GameDataTestUtil.bomber;
 import static games.strategy.triplea.delegate.GameDataTestUtil.british;
 import static games.strategy.triplea.delegate.GameDataTestUtil.fighter;
@@ -23,6 +24,9 @@ import games.strategy.triplea.Constants;
 import games.strategy.triplea.attachments.RulesAttachment;
 import games.strategy.triplea.attachments.TriggerAttachment;
 import games.strategy.triplea.delegate.TerritoryEffectHelper;
+import games.strategy.triplea.delegate.battle.BattleState;
+import games.strategy.triplea.delegate.battle.casualty.CasualtySelector;
+import games.strategy.triplea.delegate.power.calculator.CombatValueBuilder;
 import games.strategy.triplea.settings.AbstractClientSettingTestCase;
 import games.strategy.triplea.xml.TestMapGameData;
 import java.util.ArrayList;
@@ -32,6 +36,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.triplea.java.collections.IntegerMap;
 
 class BattleCalculatorTest extends AbstractClientSettingTestCase {
   @Test
@@ -106,24 +111,17 @@ class BattleCalculatorTest extends AbstractClientSettingTestCase {
       final String extraOption, final String extraValue, final boolean bonusApplies)
       throws Exception {
     final GameData gameData = TestMapGameData.REVISED.getGameData();
-    gameData.getProperties().set(Constants.USE_TRIGGERS, true);
     final GamePlayer russians = russians(gameData);
     final GamePlayer germans = germans(gameData);
     final Territory germany = territory("Germany", gameData);
     // before each battle of the Russians, infantry always hits when attacking and never when
     // defending
-    russians.addAttachment(
-        "conditionAttachmentTest",
-        new RulesAttachment("conditionAttachmentTest", russians, gameData));
-    final TriggerAttachment trigger =
-        new TriggerAttachment("triggerAttachmentTest", russians, gameData);
-    trigger.getPropertyOrEmpty("conditions").orElseThrow().setValue("conditionAttachmentTest");
-    trigger.getPropertyOrEmpty("when").orElseThrow().setValue("before:eachBattle");
-    trigger.getPropertyOrEmpty("unitType").orElseThrow().setValue("infantry");
-    trigger.getPropertyOrEmpty("unitProperty").orElseThrow().setValue("6:attack");
-    trigger.getPropertyOrEmpty("unitProperty").orElseThrow().setValue("0:defense");
-    trigger.getPropertyOrEmpty(extraOption).orElseThrow().setValue(extraValue);
-    russians.addAttachment(trigger.getName(), trigger);
+    givenTriggerBeforeEachBattle(russians, "infantry", "6:attack", "0:defense");
+    russians
+        .getAttachment("triggerAttachmentTest")
+        .getPropertyOrEmpty(extraOption)
+        .orElseThrow()
+        .setValue(extraValue);
 
     final AggregateResults results =
         new BattleCalculator(gameData)
@@ -143,6 +141,85 @@ class BattleCalculatorTest extends AbstractClientSettingTestCase {
             "1 infantry beats 3 in every run only with the trigger's bonus; win share was %s",
             results.getAttackerWinPercent())
         .isEqualTo(bonusApplies);
+  }
+
+  /** A trigger needs a condition; a rules attachment without options is always met. */
+  private static void givenTriggerBeforeEachBattle(
+      final GamePlayer player, final String unitType, final String... unitProperties)
+      throws Exception {
+    final GameData gameData = player.getData();
+    gameData.getProperties().set(Constants.USE_TRIGGERS, true);
+    player.addAttachment(
+        "conditionAttachmentTest",
+        new RulesAttachment("conditionAttachmentTest", player, gameData));
+    final TriggerAttachment trigger =
+        new TriggerAttachment("triggerAttachmentTest", player, gameData);
+    trigger.getPropertyOrEmpty("conditions").orElseThrow().setValue("conditionAttachmentTest");
+    trigger.getPropertyOrEmpty("when").orElseThrow().setValue("before:eachBattle");
+    trigger.getPropertyOrEmpty("unitType").orElseThrow().setValue(unitType);
+    for (final String unitProperty : unitProperties) {
+      trigger.getPropertyOrEmpty("unitProperty").orElseThrow().setValue(unitProperty);
+    }
+    player.addAttachment(trigger.getName(), trigger);
+  }
+
+  @Test
+  @DisplayName("A simulated battle leaves no casualty order behind that its triggers shaped")
+  void casualtyOrderIsNotKeptFromTriggeredStrengths() throws Exception {
+    final GameData gameData = TestMapGameData.REVISED.getGameData();
+    final GamePlayer russians = russians(gameData);
+    final Territory germany = territory("Germany", gameData);
+    final List<Unit> attackers = new ArrayList<>(infantry(gameData).create(1, russians));
+    attackers.addAll(armour(gameData).create(1, russians));
+    // in the battle infantry always hits, so armour is the first loss when the defender hits
+    givenTriggerBeforeEachBattle(russians, "infantry", "6:attack", "6:defense");
+    CasualtySelector.clearOolCache();
+    assertThat(firstLossWhenAttacking(attackers, russians, germany).getType())
+        .as("cached before the battle: infantry attacks at 1 and armour at 3")
+        .isEqualTo(infantry(gameData));
+
+    final AggregateResults results =
+        new BattleCalculator(gameData)
+            .calculate(
+                russians,
+                germans(gameData),
+                germany,
+                attackers,
+                infantry(gameData).create(1, germans(gameData)),
+                List.of(),
+                TerritoryEffectHelper.getEffects(germany),
+                false,
+                1);
+
+    assertThat(results.getAverageAttackingUnitsRemaining())
+        .as("in the battle the order from before the trigger no longer counts: armour is lost")
+        .extracting(Unit::getType)
+        .containsExactly(infantry(gameData));
+    assertThat(firstLossWhenAttacking(attackers, russians, germany).getType())
+        .as("after the battle infantry attacks at 1 and armour at 3 again")
+        .isEqualTo(infantry(gameData));
+  }
+
+  private static Unit firstLossWhenAttacking(
+      final List<Unit> units, final GamePlayer player, final Territory battleSite) {
+    final GameData gameData = player.getData();
+    return CasualtySelector.getCasualtyOrderOfLoss(
+            units,
+            player,
+            CombatValueBuilder.mainCombatValue()
+                .enemyUnits(List.of())
+                .friendlyUnits(units)
+                .side(BattleState.Side.OFFENSE)
+                .gameSequence(gameData.getSequence())
+                .supportAttachments(gameData.getUnitTypeList().getSupportRules())
+                .lhtrHeavyBombers(false)
+                .gameDiceSides(gameData.getDiceSides())
+                .territoryEffects(List.of())
+                .build(),
+            battleSite,
+            new IntegerMap<>(),
+            gameData)
+        .get(0);
   }
 
   @Test
