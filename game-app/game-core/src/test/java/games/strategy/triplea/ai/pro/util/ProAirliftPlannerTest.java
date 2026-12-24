@@ -18,6 +18,7 @@ import games.strategy.triplea.ai.pro.data.ProTerritory;
 import games.strategy.triplea.attachments.TerritoryAttachment;
 import games.strategy.triplea.delegate.Matches;
 import games.strategy.triplea.xml.TestMapGameData;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -63,12 +64,12 @@ class ProAirliftPlannerTest {
   }
 
   @Test
-  void bomberIsRemovedFromPlainAttackSoItIsNotMovedTwice() {
+  void airliftedBomberStaysInTheAttackPlan() {
     attackMap.get(eastPoland).addUnit(bomber);
 
     plan();
 
-    assertThat(attackMap.get(eastPoland).getUnits()).doesNotContain(bomber);
+    assertThat(attackMap.get(eastPoland).getUnits()).containsExactly(bomber);
   }
 
   @Test
@@ -168,6 +169,17 @@ class ProAirliftPlannerTest {
     planDrops((t, paratroopers) -> false);
 
     assertThat(attackMap).isEmpty();
+  }
+
+  @Test
+  void paradropIsJudgedByTheParatroopersOneBomberCarries() {
+    attackMap.clear();
+    assertThat(infantryInGermany).hasSizeGreaterThan(2);
+    final List<List<Unit>> judged = new ArrayList<>();
+
+    planDrops((t, paratroopers) -> judged.add(paratroopers));
+
+    assertThat(judged).isNotEmpty().allSatisfy(units -> assertThat(units).hasSize(1));
   }
 
   @Test
