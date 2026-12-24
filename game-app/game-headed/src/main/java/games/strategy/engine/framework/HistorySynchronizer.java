@@ -89,7 +89,9 @@ public class HistorySynchronizer {
                   currentRound = round;
                   historyWriter.startNextRound(currentRound);
                 }
-                historyWriter.startNextStep(stepName, delegateName, player, displayName);
+                final GamePlayer localizedPlayer =
+                    GameDataUtils.translateIntoOtherGameData(player, gameData);
+                historyWriter.startNextStep(stepName, delegateName, localizedPlayer, displayName);
               });
         }
 
