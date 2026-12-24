@@ -398,7 +398,9 @@ public class GameDataBattleAdapter {
             : scaleToGameDice(ua.getAttackAa(owner), ua.getAttackAaMaxDieSides(), diceSides),
         ua.getMaxRoundsAa(),
         ua.getMaxAaAttacks(),
-        targets.size() == airTypes ? Set.of() : targets);
+        targets.size() == airTypes ? Set.of() : targets,
+        ua.getTypeAa(),
+        ua.getDamageableAa());
   }
 
   /**

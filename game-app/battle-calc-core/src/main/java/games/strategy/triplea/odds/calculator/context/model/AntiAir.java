@@ -11,9 +11,18 @@ import java.util.Set;
  * @param maxAttacks dice per gun ({@code maxAaAttacks}; -1 = one per target); the cap at the live
  *     target count is applied at fire time
  * @param targets the air types it can shoot; empty means all of them
+ * @param type the kind of gun ({@code typeAA}); guns of one kind fire together, apart from others
+ * @param damageable whether a hit takes one hit point ({@code damageableAA}) instead of destroying
+ *     the plane outright
  */
-public record AntiAir(int strength, int maxRounds, int maxAttacks, Set<UnitTypeId> targets) {
-  public static final AntiAir NONE = new AntiAir(0, -1, -1, Set.of());
+public record AntiAir(
+    int strength,
+    int maxRounds,
+    int maxAttacks,
+    Set<UnitTypeId> targets,
+    String type,
+    boolean damageable) {
+  public static final AntiAir NONE = new AntiAir(0, -1, -1, Set.of(), "", false);
 
   public boolean canFireOnRound(final int round) {
     return maxRounds < 0 || round <= maxRounds;

@@ -54,9 +54,11 @@ public class ReferenceCasualtyAllocator implements CasualtyAllocator {
       if (allowed.isEmpty()) {
         continue;
       }
-      final CombatProfile target =
-          order.next(damageFirst(allowed), new Force(working), stats, side);
-      applyHit(working, target, deps);
+      if (constraints.hitsKillOutright()) {
+        killOne(working, order.next(allowed, new Force(working), stats, side), deps);
+      } else {
+        applyHit(working, order.next(damageFirst(allowed), new Force(working), stats, side), deps);
+      }
     }
     return new Force(working);
   }
@@ -215,16 +217,34 @@ public class ReferenceCasualtyAllocator implements CasualtyAllocator {
     return profile.domain() == Domain.LAND;
   }
 
-  private void applyHit(
+  /** Deals {@code hits} to one unit, or as many as it takes to kill it. */
+  static void hitOne(
+      final Map<Key, Integer> working,
+      final CombatProfile target,
+      final int hits,
+      final Dependents deps) {
+    Optional<CombatProfile> unit = Optional.of(target);
+    for (int hit = 0; hit < hits && unit.isPresent(); hit++) {
+      applyHit(working, unit.get(), deps);
+      unit = unit.get().onHit();
+    }
+  }
+
+  private static void applyHit(
       final Map<Key, Integer> working, final CombatProfile target, final Dependents deps) {
-    remove(working, new Key(target, Lifecycle.ACTIVE), 1);
     final Optional<CombatProfile> damaged = target.onHit();
     if (damaged.isPresent()) {
+      remove(working, new Key(target, Lifecycle.ACTIVE), 1);
       add(working, new Key(damaged.get(), Lifecycle.ACTIVE), 1);
     } else {
-      add(working, new Key(target, Lifecycle.DEAD), 1);
-      cascade(working, target, deps);
+      killOne(working, target, deps);
     }
+  }
+
+  static void killOne(
+      final Map<Key, Integer> working, final CombatProfile target, final Dependents deps) {
+    kill(working, new Key(target, Lifecycle.ACTIVE), 1);
+    cascade(working, target, deps);
   }
 
   /**

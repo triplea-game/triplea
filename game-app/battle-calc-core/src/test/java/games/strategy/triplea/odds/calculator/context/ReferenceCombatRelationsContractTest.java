@@ -81,7 +81,8 @@ class ReferenceCombatRelationsContractTest {
   void antiAirFireReachesOnlyItsListedTypesWhileMainFireReachesEveryone() {
     final CombatProfile interceptor =
         withAntiAir(
-            air("fighter", 5, 6, 1), new AntiAir(1, 1, 1, Set.of(new UnitTypeId("rocket"))));
+            air("fighter", 5, 6, 1),
+            new AntiAir(1, 1, 1, Set.of(new UnitTypeId("rocket")), "AA", false));
     final CombatProfile rocket = air("rocket", 1, 0, 1);
     final CombatProfile bomber = air("bomber", 6, 2, 1);
     final Force enemy = forceOf(rocket, 1, bomber, 1);
