@@ -16,6 +16,7 @@ import static games.strategy.triplea.delegate.GameDataTestUtil.russians;
 import static games.strategy.triplea.delegate.GameDataTestUtil.submarine;
 import static games.strategy.triplea.delegate.GameDataTestUtil.territory;
 import static games.strategy.triplea.delegate.GameDataTestUtil.transport;
+import static games.strategy.triplea.odds.calculator.BattleCalcAgreement.assertIdenticalSurvivorsUnderAlwaysHits;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.within;
 
@@ -29,7 +30,6 @@ import games.strategy.engine.data.gameparser.GameParseException;
 import games.strategy.engine.data.properties.BooleanProperty;
 import games.strategy.engine.data.properties.IEditableProperty;
 import games.strategy.engine.random.PlainRandomSource;
-import games.strategy.engine.random.ScriptedRandomSource;
 import games.strategy.triplea.Constants;
 import games.strategy.triplea.attachments.UnitSupportAttachment;
 import games.strategy.triplea.delegate.TechAdvance;
@@ -37,17 +37,13 @@ import games.strategy.triplea.delegate.TerritoryEffectHelper;
 import games.strategy.triplea.odds.calculator.adapter.EngineRandomSource;
 import games.strategy.triplea.odds.calculator.adapter.GameDataBattleAdapter;
 import games.strategy.triplea.odds.calculator.context.model.BattleOptions;
-import games.strategy.triplea.odds.calculator.context.model.BattleResult;
 import games.strategy.triplea.odds.calculator.context.model.BattleScenario;
-import games.strategy.triplea.odds.calculator.context.model.Force;
 import games.strategy.triplea.odds.calculator.context.reference.ReferenceBattleSimulator;
 import games.strategy.triplea.settings.AbstractClientSettingTestCase;
 import games.strategy.triplea.xml.TestMapGameData;
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -1238,67 +1234,6 @@ class BattleCalcDifferentialTest extends AbstractClientSettingTestCase {
     return gameData.getUnitTypeList().getUnitTypeOrThrow(type).create(count, owner);
   }
 
-  /**
-   * The exact-equality oracle: one {@code alwaysHits} run through both paths must leave the same
-   * per-unit-type survivor counts on each side. Single-type or engine-default-order fights are used
-   * so the casualty <em>order</em> is not itself a variable — see the class note on OOL injection.
-   *
-   * <pre>
-   * (1) oracle: real BattleCalculator, alwaysHits, one run -> remaining units per side
-   * (2) new: adapter bakes a scenario, reference simulator runs it alwaysHits, one run
-   * (3) validate: attacker survivors by type equal; defender survivors by type equal
-   * </pre>
-   */
-  private static void assertIdenticalSurvivorsUnderAlwaysHits(
-      final GameData gameData,
-      final GamePlayer attacker,
-      final GamePlayer defender,
-      final Territory location,
-      final Collection<Unit> attacking,
-      final Collection<Unit> defending) {
-    // One shared alwaysHits source feeds both sides through the bridge, so the oracle and the new
-    // path draw from identical dice; safe to share because every roll is a deterministic 0.
-    final ScriptedRandomSource dice = ScriptedRandomSource.alwaysHits();
-    final BattleCalculator oracle = new BattleCalculator(gameData);
-    oracle.setRandomSource(dice);
-    final var oracleResult =
-        oracle
-            .calculate(
-                attacker,
-                defender,
-                location,
-                attacking,
-                defending,
-                List.of(),
-                TerritoryEffectHelper.getEffects(location),
-                false,
-                1)
-            .getResults()
-            .get(0);
-
-    final BattleScenario scenario =
-        new GameDataBattleAdapter()
-            .toScenario(
-                attacker,
-                defender,
-                location,
-                attacking,
-                defending,
-                List.of(),
-                TerritoryEffectHelper.getEffects(location),
-                new BattleOptions(false, List.of(), List.of()));
-    final BattleResult newResult =
-        new ReferenceBattleSimulator()
-            .simulate(scenario, 1, new EngineRandomSource(dice))
-            .results()
-            .get(0);
-
-    assertThat(countByType(newResult.attackerSurvivors()))
-        .isEqualTo(countByType(oracleResult.getRemainingAttackingUnits()));
-    assertThat(countByType(newResult.defenderSurvivors()))
-        .isEqualTo(countByType(oracleResult.getRemainingDefendingUnits()));
-  }
-
   // An editable rule flag is read from the editable-property store before the map that set(String,
   // Object) writes, so it must be flipped in place; a non-editable flag lives only in that map, so
   // it falls through to set(). This override handles either kind.
@@ -1414,21 +1349,5 @@ class BattleCalcDifferentialTest extends AbstractClientSettingTestCase {
     ua.setIsAaForCombatOnly(true);
     ua.setOffensiveAttackAa(0);
     ua.setTargetsAa(Set.of(nonAirTarget));
-  }
-
-  private static Map<String, Integer> countByType(final Collection<Unit> units) {
-    final Map<String, Integer> counts = new HashMap<>();
-    for (final Unit unit : units) {
-      counts.merge(unit.getType().getName(), 1, Integer::sum);
-    }
-    return counts;
-  }
-
-  private static Map<String, Integer> countByType(final Force survivors) {
-    final Map<String, Integer> counts = new HashMap<>();
-    survivors
-        .counts()
-        .forEach((key, count) -> counts.merge(key.profile().type().name(), count, Integer::sum));
-    return counts;
   }
 }
