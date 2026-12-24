@@ -249,13 +249,20 @@ public class ReferenceBattleSimulator implements BattleSimulator {
     // RemoveUnprotectedUnitsGeneral), before the DEAD reconcile so their cargo cascades into the
     // same drop, and before the end checks and retreat.
     sweepUnescortedTransports(scenario, attackers, defenders);
-    if (stalemate(attackers, defenders)) {
+    if (isLastRound(scenario, round) || stalemate(attackers, defenders)) {
       return true;
     }
     final BattleView view = new BattleView(new Force(attackers), new Force(defenders), round);
     final boolean attackerWithdrew = retreat(scenario.attackerRetreat(), attackers, view);
     final boolean defenderWithdrew = retreat(scenario.defenderRetreat(), defenders, view);
     return attackerWithdrew || defenderWithdrew;
+  }
+
+  /**
+   * Whether the map's round limit ends the battle here (engine {@code BattleStatus#isLastRound}).
+   */
+  private static boolean isLastRound(final BattleScenario scenario, final int round) {
+    return scenario.maxRounds() > 0 && round >= scenario.maxRounds();
   }
 
   private BattleRound plan(
