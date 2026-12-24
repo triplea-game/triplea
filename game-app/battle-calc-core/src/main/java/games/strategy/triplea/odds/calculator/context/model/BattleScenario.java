@@ -14,6 +14,9 @@ import java.util.Map;
  * FireContext}; they are first-class here rather than in {@link RulesProfile} because dice sides is
  * a numeric parameter, not a flag, and both must reach the roller as typed values in the hot path.
  *
+ * <p>{@code attackerReplacements} and {@code defenderReplacements} give, for a unit that changes
+ * into another when it is killed, the unit that takes its place once the casualties are removed.
+ *
  * <p>{@code maxRounds} is the map's battle round limit; the battle is a draw when it is reached. A
  * value of 0 or less means no limit.
  */
@@ -22,6 +25,8 @@ public record BattleScenario(
     Force defenders,
     Force bombarding,
     Dependents dependents,
+    Map<CombatProfile, CombatProfile> attackerReplacements,
+    Map<CombatProfile, CombatProfile> defenderReplacements,
     RulesProfile rules,
     List<SupportRule> support,
     Map<UnitTypeId, Integer> cost,

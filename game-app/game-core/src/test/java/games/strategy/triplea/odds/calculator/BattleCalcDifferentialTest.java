@@ -51,6 +51,7 @@ import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.triplea.util.Tuple;
 
 /**
  * The differential harness (design §9, the permanent CI gate) — the acceptance bar that keeps the
@@ -1226,6 +1227,186 @@ class BattleCalcDifferentialTest extends AbstractClientSettingTestCase {
           seaZone,
           units(gameData, "japaneseSubmarine", 1, player(gameData, "Turkey")),
           units(gameData, "russianHeavyDestroyer", 1, player(gameData, "VichyFrance")));
+    }
+  }
+
+  /**
+   * Units that change into another unit when killed, eg: the "Fate" of 11 Rings of Power, which
+   * turns into "Wild-Things". The rules are put on REVISED units, as no bundled map has any.
+   */
+  @Nested
+  class ChangesWhenKilled {
+    private final GameData gameData = TestMapGameData.REVISED.getGameData();
+    private final GamePlayer russians = russians(gameData);
+    private final GamePlayer germans = germans(gameData);
+    private final Territory germany = territory("Germany", gameData);
+    private final Territory seaZone = territory("1 Sea Zone", gameData);
+
+    @Test
+    void theNewUnitFightsFromTheNextRoundOn() throws Exception {
+      changesWhenKilled(infantry(gameData), armour(gameData), false);
+
+      assertIdenticalSurvivorsUnderAlwaysHits(
+          gameData,
+          russians,
+          germans,
+          germany,
+          fighter(gameData).create(5, russians),
+          infantry(gameData).create(2, germans));
+    }
+
+    @Test
+    void anAttackerChangesToo() throws Exception {
+      changesWhenKilled(infantry(gameData), armour(gameData), false);
+
+      assertIdenticalSurvivorsUnderAlwaysHits(
+          gameData,
+          russians,
+          germans,
+          germany,
+          infantry(gameData).create(2, russians),
+          artillery(gameData).create(5, germans));
+    }
+
+    /** The battleship the sunk carrier turns into fires back in the round of the first strike. */
+    @Test
+    void theNewUnitFightsInMainCombatAfterAFirstStrike() throws Exception {
+      changesWhenKilled(carrier(gameData), battleship(gameData), false);
+      final Collection<Unit> attacking = submarine(gameData).create(1, americans(gameData));
+      attacking.addAll(transport(gameData).create(4, americans(gameData)));
+
+      assertIdenticalSurvivorsUnderAlwaysHits(
+          gameData,
+          americans(gameData),
+          germans,
+          seaZone,
+          attacking,
+          carrier(gameData).create(1, germans));
+    }
+
+    /**
+     * The destroyer the sunk carrier turns into does not make the submarines fire once more in main
+     * combat, where they would fire beside a destroyer without WW2V2 rules.
+     */
+    @Test
+    void firstStrikersFireOnceThoughACasualtyTurnsIntoADestroyer() throws Exception {
+      setBooleanProperty(gameData, Constants.WW2V2, false);
+      changesWhenKilled(carrier(gameData), destroyer(gameData), false);
+
+      assertIdenticalSurvivorsUnderAlwaysHits(
+          gameData,
+          americans(gameData),
+          germans,
+          seaZone,
+          submarine(gameData).create(2, americans(gameData)),
+          carrier(gameData).create(1, germans));
+    }
+
+    @Test
+    void theNewUnitFightsInMainCombatAfterAaFire() throws Exception {
+      changesWhenKilled(fighter(gameData), armour(gameData), false);
+      final Collection<Unit> defending = infantry(gameData).create(3, germans);
+      defending.addAll(aaGun(gameData).create(1, germans));
+
+      assertIdenticalSurvivorsUnderAlwaysHits(
+          gameData, russians, germans, germany, fighter(gameData).create(2, russians), defending);
+    }
+
+    /** The one destroyer left in round 2 sinks the battleship only if it took over the damage. */
+    @Test
+    void theNewUnitIsOnItsLastHitPointWhenAttributesAreTranslated() throws Exception {
+      changesWhenKilled(transport(gameData), battleship(gameData), true);
+
+      assertIdenticalSurvivorsUnderAlwaysHits(
+          gameData,
+          americans(gameData),
+          germans,
+          seaZone,
+          destroyer(gameData).create(2, americans(gameData)),
+          transport(gameData).create(1, germans));
+    }
+
+    @Test
+    void theNewUnitIsUndamagedWhenAttributesAreNotTranslated() throws Exception {
+      changesWhenKilled(transport(gameData), battleship(gameData), false);
+
+      assertIdenticalSurvivorsUnderAlwaysHits(
+          gameData,
+          americans(gameData),
+          germans,
+          seaZone,
+          destroyer(gameData).create(2, americans(gameData)),
+          transport(gameData).create(1, germans));
+    }
+
+    /** A unit with several hit points changes only once the last one is gone. */
+    @Test
+    void aMultiHitUnitChangesOnItsLastHit() throws Exception {
+      changesWhenKilled(battleship(gameData), destroyer(gameData), false);
+
+      assertIdenticalSurvivorsUnderAlwaysHits(
+          gameData,
+          americans(gameData),
+          germans,
+          seaZone,
+          destroyer(gameData).create(3, americans(gameData)),
+          battleship(gameData).create(1, germans));
+    }
+
+    @Test
+    void aRuinIsLeftToTheDefenderThatHolds() throws Exception {
+      changesWhenKilled(infantry(gameData), factory(), false);
+
+      assertIdenticalSurvivorsUnderAlwaysHits(
+          gameData,
+          russians,
+          germans,
+          germany,
+          armour(gameData).create(2, russians),
+          infantry(gameData).create(3, germans));
+    }
+
+    /** The two ruins of the first round are captured, but the engine still counts the last one. */
+    @Test
+    void ruinsAreCapturedByTheAttackerUnlessTheyAreNew() throws Exception {
+      infantry(gameData).getUnitAttachment().setDefense(0);
+      changesWhenKilled(infantry(gameData), factory(), false);
+
+      assertIdenticalSurvivorsUnderAlwaysHits(
+          gameData,
+          russians,
+          germans,
+          germany,
+          armour(gameData).create(2, russians),
+          infantry(gameData).create(3, germans));
+    }
+
+    @Test
+    void unitsThatChangeIntoEachOtherEndTheBattleAtTheRoundLimit() throws Exception {
+      gameData.getProperties().set(Constants.LAND_BATTLE_ROUNDS, 4);
+      changesWhenKilled(infantry(gameData), armour(gameData), false);
+      changesWhenKilled(armour(gameData), infantry(gameData), false);
+
+      assertIdenticalSurvivorsUnderAlwaysHits(
+          gameData,
+          russians,
+          germans,
+          germany,
+          fighter(gameData).create(9, russians),
+          infantry(gameData).create(2, germans));
+    }
+
+    private UnitType factory() {
+      return gameData.getUnitTypeList().getUnitTypeOrThrow(Constants.UNIT_TYPE_FACTORY);
+    }
+
+    private static void changesWhenKilled(
+        final UnitType type, final UnitType newType, final boolean translateAttributes)
+        throws Exception {
+      final var attachment = type.getUnitAttachment();
+      attachment
+          .getPropertyOrThrow("whenHitPointsDamagedChangesInto")
+          .setValue(Map.of(attachment.getHitPoints(), Tuple.of(translateAttributes, newType)));
     }
   }
 

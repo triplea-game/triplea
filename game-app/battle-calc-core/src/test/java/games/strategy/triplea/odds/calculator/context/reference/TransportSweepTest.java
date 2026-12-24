@@ -149,6 +149,8 @@ class TransportSweepTest {
             new Force(Map.copyOf(defenders)),
             new Force(Map.of()),
             deps,
+            Map.of(),
+            Map.of(),
             rules,
             List.of(),
             Map.of(),

@@ -86,6 +86,8 @@ class ScenarioFromLiteralsTest {
             defenders,
             new Force(Map.of()),
             new Dependents(Map.of()),
+            Map.of(),
+            Map.of(),
             RulesProfile.standard(),
             List.of(
                 new SupportRule(
