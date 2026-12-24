@@ -38,7 +38,8 @@ Configures testing for all TripleA projects.
 Applies the `jacoco` plugin and configures all `Test` tasks to use the JUnit platform with full exception formatting.
 Test output (stdout/stderr) is captured per-test and printed only when a test fails, to keep successful build output
 clean.
-Also configures Jacoco XML and HTML coverage reports.
+Also configures Jacoco XML and HTML coverage reports. Coverage is off by default because it slows the tests down; run
+`./gradlew test jacocoTestReport -Pcoverage` to get the reports.
 
 ### `triplea-base-project`
 

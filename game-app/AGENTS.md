@@ -22,4 +22,4 @@ All modules use the `triplea-java-library` convention plugin (from `gradle/build
 - Java 25 compilation
 - Google Java Format via Spotless
 - PMD static analysis
-- JaCoCo code coverage
+- JaCoCo code coverage, recorded only with `-Pcoverage`
