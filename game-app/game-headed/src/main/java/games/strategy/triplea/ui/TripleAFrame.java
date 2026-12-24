@@ -719,6 +719,8 @@ public final class TripleAFrame extends JFrame implements QuitHandler {
         historySyncher = null;
       }
       historyPanel = null;
+      // The images cached while browsing history show the techs of the selected history node.
+      clearCachedUnitImages();
       updatePanelsGameDataOffEdt(data);
     }
     // Are we coming from showHistory mode or showMapOnly mode?
@@ -761,6 +763,9 @@ public final class TripleAFrame extends JFrame implements QuitHandler {
         return;
       }
     }
+    // Selecting a history node can add or remove techs that change unit images.
+    clonedGameData.addGameDataEventListener(
+        GameDataEvent.TECH_ATTACHMENT_CHANGED, this::clearCachedUnitImages);
     historySyncher = new HistorySynchronizer(clonedGameData, game);
     updatePanelsGameDataOffEdt(clonedGameData);
     Interruptibles.await(
