@@ -39,6 +39,7 @@ import static games.strategy.triplea.delegate.battle.BattleStepStrings.ATTACKER_
 import static games.strategy.triplea.delegate.battle.BattleStepStrings.REMOVE_CASUALTIES;
 import static games.strategy.triplea.delegate.battle.BattleStepStrings.REMOVE_SNEAK_ATTACK_CASUALTIES;
 import static games.strategy.triplea.delegate.battle.BattleStepStrings.SUBS_SUBMERGE;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -382,9 +383,7 @@ class RevisedTest extends AbstractClientSettingTestCase {
   }
 
   @Test
-  void testOverFlyBombersJoiningBattleDie() {
-    // a bomber flies over aa to join a battle, gets hit,
-    // it should not appear in the battle
+  void bomberShotDownOnTheWayToABattleDoesNotJoinIt() {
     final GamePlayer british = british(gameData);
     final AbstractMoveDelegate moveDelegate = gameData.getMoveDelegate();
     final IDelegateBridge bridge = newDelegateBridge(british);
@@ -392,16 +391,22 @@ class RevisedTest extends AbstractClientSettingTestCase {
     moveDelegate.setDelegateBridgeAndPlayer(bridge);
     moveDelegate.start();
     givenRemotePlayerWillConfirmMoveInFaceOfAa(bridge);
-    whenGetRandom(bridge).thenAnswer(withValues(0));
+    // the aa gun in Western Europe hits one of the two bombers flying over it
+    whenGetRandom(bridge).thenAnswer(withValues(0, 4));
     final Territory uk = territory("United Kingdom", gameData);
     final Territory we = territory("Western Europe", gameData);
     final Territory se = territory("Southern Europe", gameData);
+    addTo(uk, bomber(gameData).create(1, british));
     final Route route = new Route(uk, territory("7 Sea Zone", gameData), we, se);
     move(uk.getUnitCollection().getMatches(Matches.unitIsStrategicBomber()), route);
-    // the aa gun should have fired and hit
-    assertTrue(se.getUnitCollection().getMatches(Matches.unitIsStrategicBomber()).isEmpty());
-    assertTrue(we.getUnitCollection().getMatches(Matches.unitIsStrategicBomber()).isEmpty());
-    assertTrue(uk.getUnitCollection().getMatches(Matches.unitIsStrategicBomber()).isEmpty());
+
+    final List<Unit> survivors = se.getUnitCollection().getMatches(Matches.unitIsStrategicBomber());
+    assertThat(survivors).hasSize(1);
+    assertThat(
+            AbstractMoveDelegate.getBattleTracker(gameData)
+                .getPendingBattle(se, BattleType.NORMAL)
+                .getAttackingUnits())
+        .containsExactlyElementsOf(survivors);
   }
 
   @Test

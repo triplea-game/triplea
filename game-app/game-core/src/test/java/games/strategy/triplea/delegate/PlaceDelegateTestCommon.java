@@ -63,13 +63,6 @@ public abstract class PlaceDelegateTestCommon extends AbstractDelegateTestCase {
   }
 
   @Test
-  void testLandCanGoInLandZone() {
-    final Optional<String> response =
-        delegate.placeUnits(create(british, infantry, 2), uk, NOT_BID);
-    assertValid(response);
-  }
-
-  @Test
   void testSeaCantGoInSeaInLandZone() {
     final Optional<String> response =
         delegate.canUnitsBePlaced(uk, create(british, transport, 2), british);

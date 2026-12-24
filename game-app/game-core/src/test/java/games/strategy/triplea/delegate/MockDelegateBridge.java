@@ -91,7 +91,7 @@ public final class MockDelegateBridge {
         gameData.getSequence().next();
         i++;
       }
-      if ((i > length) && !gameData.getSequence().getStep().getName().contains(stepName)) {
+      if (!gameData.getSequence().getStep().getName().contains(stepName)) {
         throw new IllegalArgumentException("Step not found: " + stepName);
       }
     }
