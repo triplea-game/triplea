@@ -26,12 +26,27 @@ public final class ClientLoginValidator implements ILoginValidator {
 
   private final IServerMessenger serverMessenger;
   @Nullable private String password;
+  private final Runnable wrongPasswordDelay;
 
   @Builder
   public ClientLoginValidator(
       @Nonnull IServerMessenger serverMessenger, @Nullable String password) {
+    this(serverMessenger, password, ClientLoginValidator::sleepTwoSecondsOnAverage);
+  }
+
+  @VisibleForTesting
+  ClientLoginValidator(
+      final IServerMessenger serverMessenger,
+      final @Nullable String password,
+      final Runnable wrongPasswordDelay) {
     this.serverMessenger = serverMessenger;
     this.password = password;
+    this.wrongPasswordDelay = wrongPasswordDelay;
+  }
+
+  /** Slows down guessing the password by flooding the host with logins. */
+  private static void sleepTwoSecondsOnAverage() {
+    Interruptibles.sleep((long) (4000 * Math.random()));
   }
 
   @VisibleForTesting
@@ -85,9 +100,7 @@ public final class ClientLoginValidator implements ILoginValidator {
       final String errorMessage =
           authenticate(propertiesSentToClient, propertiesReadFromClient, password);
       if (!Objects.equals(errorMessage, ErrorMessages.NO_ERROR)) {
-        // sleep on average 2 seconds
-        // try to prevent flooding to guess the password
-        Interruptibles.sleep((long) (4000 * Math.random()));
+        wrongPasswordDelay.run();
         return errorMessage;
       }
     }
