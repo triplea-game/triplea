@@ -1,6 +1,7 @@
 package games.strategy.triplea.odds.calculator.context.seam;
 
 import games.strategy.triplea.odds.calculator.context.model.CombatProfile;
+import games.strategy.triplea.odds.calculator.context.model.Force;
 import games.strategy.triplea.odds.calculator.context.model.ProfileStats;
 import games.strategy.triplea.odds.calculator.context.model.Side;
 import java.util.Set;
@@ -16,5 +17,6 @@ import java.util.Set;
  * Side#DEFENSE}) plus cost when none is supplied.
  */
 public interface CasualtyOrder {
-  CombatProfile next(Set<CombatProfile> eligible, ProfileStats stats, Side side);
+  /** Picks the next casualty among {@code eligible}, given the {@code force} as it stands now. */
+  CombatProfile next(Set<CombatProfile> eligible, Force force, ProfileStats stats, Side side);
 }

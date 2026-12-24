@@ -37,6 +37,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.ConcurrentModificationException;
 import java.util.EnumSet;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -154,8 +155,19 @@ public class GameDataBattleAdapter {
         // The engine never offers a defender a general retreat, only a sub submerge, so the
         // caller's retreat thresholds are the attacker's alone.
         new ReferenceRetreatPolicy(-1, -1, false),
-        new OolCasualtyOrder(options.attackerOol()),
-        new OolCasualtyOrder(options.defenderOol()));
+        casualtyOrder(options.attackerOol(), attackers),
+        casualtyOrder(options.defenderOol(), defenders));
+  }
+
+  private static OolCasualtyOrder casualtyOrder(
+      final List<UnitTypeId> orderOfLosses, final Collection<Unit> units) {
+    final Map<UnitTypeId, Integer> unlisted = new HashMap<>();
+    if (!orderOfLosses.isEmpty()) {
+      units.forEach(
+          unit -> unlisted.merge(new UnitTypeId(unit.getType().getName()), 1, Integer::sum));
+      orderOfLosses.forEach(type -> unlisted.merge(type, -1, Integer::sum));
+    }
+    return new OolCasualtyOrder(orderOfLosses, unlisted);
   }
 
   /**
