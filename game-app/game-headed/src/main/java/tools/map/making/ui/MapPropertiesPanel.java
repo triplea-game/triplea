@@ -20,7 +20,6 @@ import lombok.experimental.UtilityClass;
 import org.triplea.awt.OpenFileUtility;
 import org.triplea.swing.JButtonBuilder;
 import org.triplea.swing.JTextAreaBuilder;
-import org.triplea.swing.SwingAction;
 import org.triplea.swing.jpanel.JPanelBuilder;
 import tools.util.FileSave;
 import tools.util.ToolArguments;
@@ -85,20 +84,17 @@ public class MapPropertiesPanel {
         new JButtonBuilder()
             .title("Select Map Folder")
             .actionListener(
-                () ->
-                    SwingAction.of(
-                        "Select Map Folder",
-                        e -> {
-                          final Path mapFolder =
-                              new FileSave(
-                                      "Where is your map's folder?",
-                                      null,
-                                      ToolArguments.getPropertyMapFolderPath().orElse(null))
-                                  .getFile();
-                          if (mapFolder != null && Files.exists(mapFolder)) {
-                            ToolArguments.MAP_FOLDER.setSystemProperty(mapFolder.toString());
-                          }
-                        }))
+                () -> {
+                  final Path mapFolder =
+                      new FileSave(
+                              "Where is your map's folder?",
+                              null,
+                              ToolArguments.getPropertyMapFolderPath().orElse(null))
+                          .getFile();
+                  if (mapFolder != null && Files.exists(mapFolder)) {
+                    ToolArguments.MAP_FOLDER.setSystemProperty(mapFolder.toString());
+                  }
+                })
             .build());
     addInputFieldToPanel(
         panel,
