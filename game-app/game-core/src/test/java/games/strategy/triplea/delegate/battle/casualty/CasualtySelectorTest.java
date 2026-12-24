@@ -1,8 +1,10 @@
 package games.strategy.triplea.delegate.battle.casualty;
 
+import static games.strategy.triplea.delegate.GameDataTestUtil.armour;
 import static games.strategy.triplea.delegate.GameDataTestUtil.bomber;
 import static games.strategy.triplea.delegate.GameDataTestUtil.british;
 import static games.strategy.triplea.delegate.GameDataTestUtil.fighter;
+import static games.strategy.triplea.delegate.GameDataTestUtil.infantry;
 import static games.strategy.triplea.delegate.GameDataTestUtil.makeGameLowLuck;
 import static games.strategy.triplea.delegate.GameDataTestUtil.setSelectAaCasualties;
 import static games.strategy.triplea.delegate.GameDataTestUtil.territory;
@@ -10,6 +12,7 @@ import static games.strategy.triplea.delegate.MockDelegateBridge.newDelegateBrid
 import static games.strategy.triplea.delegate.MockDelegateBridge.thenGetRandomShouldHaveBeenCalled;
 import static games.strategy.triplea.delegate.MockDelegateBridge.whenGetRandom;
 import static games.strategy.triplea.delegate.MockDelegateBridge.withValues;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
@@ -19,9 +22,11 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.when;
 
 import games.strategy.engine.data.GameData;
+import games.strategy.engine.data.GamePlayer;
 import games.strategy.engine.data.GameState;
 import games.strategy.engine.data.Unit;
 import games.strategy.engine.delegate.IDelegateBridge;
+import games.strategy.triplea.Constants;
 import games.strategy.triplea.Properties;
 import games.strategy.triplea.delegate.DiceRoll;
 import games.strategy.triplea.delegate.Matches;
@@ -616,5 +621,43 @@ class CasualtySelectorTest {
     assertEquals(
         2, CollectionUtils.countMatches(casualties, Matches.unitIsStrategicBomber().negate()));
   }
+
+  @Test
+  void neutralDefenderTakesDefaultCasualtiesInEditMode() {
+    final GameData data = bridge.getData();
+    data.getProperties().set(Constants.EDIT_MODE, true);
+    final GamePlayer neutral = data.getPlayerList().getNullPlayer();
+    final Unit neutralInfantry = infantry(data).createTemp(1, neutral).get(0);
+    final Unit neutralArmour = armour(data).createTemp(1, neutral).get(0);
+    final List<Unit> defenders = List.of(neutralInfantry, neutralArmour);
+    final DiceRoll oneHit = new DiceRoll(new int[] {0}, 1, 1, false, null);
+
+    final CasualtyDetails casualties =
+        CasualtySelector.selectCasualties(
+            neutral,
+            defenders,
+            CombatValueBuilder.mainCombatValue()
+                .enemyUnits(List.of())
+                .friendlyUnits(defenders)
+                .side(BattleState.Side.DEFENSE)
+                .gameSequence(data.getSequence())
+                .supportAttachments(data.getUnitTypeList().getSupportRules())
+                .lhtrHeavyBombers(false)
+                .gameDiceSides(data.getDiceSides())
+                .territoryEffects(List.of())
+                .build(),
+            territory("Germany", data),
+            bridge,
+            "",
+            oneHit,
+            null,
+            false,
+            oneHit.getHits(),
+            true);
+
+    assertThat(casualties.getKilled()).containsExactly(neutralInfantry);
+    assertThat(casualties.getDamaged()).isEmpty();
+  }
+
   // Radar AA tests removed, because "revised" does not have radar tech.
 }

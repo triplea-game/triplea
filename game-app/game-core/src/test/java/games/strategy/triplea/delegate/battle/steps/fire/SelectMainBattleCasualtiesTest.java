@@ -106,6 +106,54 @@ class SelectMainBattleCasualtiesTest {
             eq(0));
   }
 
+  @Test
+  @DisplayName("Edit mode does not let the AI ignore hits when transport casualties are restricted")
+  void aiTakesAllHitsInEditMode() {
+    when(battleState.getPlayer(BattleState.Side.DEFENSE).isAi()).thenReturn(true);
+
+    verifyOneHitIsSelectedInEditMode();
+  }
+
+  @Test
+  @DisplayName(
+      "Edit mode does not let neutrals ignore hits when transport casualties are restricted")
+  void neutralTakesAllHitsInEditMode() {
+    when(battleState.getPlayer(BattleState.Side.DEFENSE).isNull()).thenReturn(true);
+
+    verifyOneHitIsSelectedInEditMode();
+  }
+
+  @SuppressWarnings("unchecked")
+  private void verifyOneHitIsSelectedInEditMode() {
+    when(battleState.getGameData().getProperties().get(TRANSPORT_CASUALTIES_RESTRICTED, false))
+        .thenReturn(true);
+    when(battleState.getGameData().getProperties().get(EDIT_MODE)).thenReturn(true);
+    final List<Unit> targetUnits = List.of(givenAnyUnit(), givenAnyUnit());
+    targetUnits.forEach(
+        unit -> {
+          final UnitAttachment unitAttachment =
+              (UnitAttachment) unit.getType().getAttachment(UNIT_ATTACHMENT_NAME);
+          when(unitAttachment.getHitPoints()).thenReturn(1);
+        });
+    final FireRoundState fireRoundState = new FireRoundState();
+    fireRoundState.setDice(givenDiceRollWithHits(1));
+    final SelectCasualties selectCasualties =
+        new SelectCasualties(
+            battleState,
+            BattleState.Side.OFFENSE,
+            FiringGroup.groupBySuicideOnHit(UNITS, List.of(firingUnit), targetUnits).get(0),
+            fireRoundState,
+            (arg1, arg2) -> new CasualtyDetails());
+    final SelectMainBattleCasualties.Select selectFunction =
+        mock(SelectMainBattleCasualties.Select.class);
+    when(selectFunction.apply(any(), any(), anyCollection(), anyInt()))
+        .thenReturn(new CasualtyDetails());
+
+    new SelectMainBattleCasualties(selectFunction).apply(delegateBridge, selectCasualties);
+
+    verify(selectFunction).apply(eq(delegateBridge), eq(selectCasualties), anyCollection(), eq(1));
+  }
+
   @Nested
   class TransportCasualtiesNotRestricted {
 
