@@ -23,6 +23,7 @@ import games.strategy.engine.data.GamePlayer;
 import games.strategy.engine.data.Territory;
 import games.strategy.engine.data.Unit;
 import games.strategy.engine.data.UnitType;
+import games.strategy.engine.data.changefactory.ChangeFactory;
 import games.strategy.engine.data.gameparser.GameParseException;
 import games.strategy.engine.data.properties.BooleanProperty;
 import games.strategy.engine.data.properties.IEditableProperty;
@@ -30,6 +31,7 @@ import games.strategy.engine.random.PlainRandomSource;
 import games.strategy.engine.random.ScriptedRandomSource;
 import games.strategy.triplea.Constants;
 import games.strategy.triplea.attachments.UnitSupportAttachment;
+import games.strategy.triplea.delegate.TechAdvance;
 import games.strategy.triplea.delegate.TerritoryEffectHelper;
 import games.strategy.triplea.odds.calculator.adapter.EngineRandomSource;
 import games.strategy.triplea.odds.calculator.adapter.GameDataBattleAdapter;
@@ -259,6 +261,65 @@ class BattleCalcDifferentialTest extends AbstractClientSettingTestCase {
         germany,
         attacking,
         infantry(gameData).create(1, germans(gameData)));
+  }
+
+  /** Marines that land from the sea attack with their bonus. */
+  @Test
+  void marinesAttackStrongerWhenAmphibious() {
+    final GameData gameData = TestMapGameData.GLOBAL1940.getGameData();
+    makeGameLowLuck(gameData);
+    final GamePlayer americans = player(gameData, "Americans");
+    final Collection<Unit> marines = units(gameData, "marine", 6, americans);
+    marines.forEach(marine -> marine.setWasAmphibious(true));
+
+    assertIdenticalSurvivorsUnderAlwaysHits(
+        gameData,
+        americans,
+        germans(gameData),
+        territory("Germany", gameData),
+        marines,
+        infantry(gameData).create(4, germans(gameData)));
+  }
+
+  /** Six British fighters with Jet Power score 5 low-luck hits in Russia's defense, not 4. */
+  @Test
+  void alliedDefendersFightWithTheirOwnTech() {
+    final GameData gameData = TestMapGameData.REVISED.getGameData();
+    makeGameLowLuck(gameData);
+    final GamePlayer british = player(gameData, "British");
+    gameData.performChange(
+        ChangeFactory.attachmentPropertyChange(
+            british.getTechAttachment(), true, TechAdvance.TECH_PROPERTY_JET_POWER));
+    final Collection<Unit> defending = infantry(gameData).create(1, russians(gameData));
+    defending.addAll(fighter(gameData).create(6, british));
+
+    assertIdenticalSurvivorsUnderAlwaysHits(
+        gameData,
+        germans(gameData),
+        russians(gameData),
+        territory("Russia", gameData),
+        armour(gameData).create(20, germans(gameData)),
+        defending);
+  }
+
+  /** In Pacific, everyone Japan attacks in the first round defends at 1. */
+  @Test
+  void aDominatingFirstRoundAttackerFacesDefendersAtOne() {
+    final GameData gameData = TestMapGameData.PACIFIC_INCOMPLETE.getGameData();
+    makeGameLowLuck(gameData);
+    final GamePlayer japanese = player(gameData, "Japanese");
+    final GamePlayer americans = player(gameData, "Americans");
+    while (!japanese.equals(gameData.getSequence().getStep().getPlayerId())) {
+      gameData.getSequence().next();
+    }
+
+    assertIdenticalSurvivorsUnderAlwaysHits(
+        gameData,
+        japanese,
+        americans,
+        territory("Hong Kong", gameData),
+        infantry(gameData).create(12, japanese),
+        infantry(gameData).create(6, americans));
   }
 
   /**

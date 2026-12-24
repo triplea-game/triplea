@@ -8,6 +8,7 @@ import games.strategy.engine.data.Attachable;
 import games.strategy.engine.data.BattleRecordsList;
 import games.strategy.engine.data.GameData;
 import games.strategy.engine.data.GamePlayer;
+import games.strategy.engine.data.GameSequence;
 import games.strategy.engine.data.GameState;
 import games.strategy.engine.data.IAttachment;
 import games.strategy.engine.data.MutableProperty;
@@ -99,6 +100,24 @@ public class RulesAttachment extends AbstractPlayerRulesAttachment {
    */
   public static RulesAttachment get(final GamePlayer player, final String nameOfAttachment) {
     return get(player, nameOfAttachment, List.of(), false);
+  }
+
+  /**
+   * Whether {@code defender} defends at 1 at most and without friendly strength support: in the
+   * first round, when the player whose turn it is dominates the first round attack.
+   */
+  public static boolean isFirstTurnLimitedRoll(
+      final GamePlayer defender, final GameSequence sequence) {
+    if (defender.isNull() || sequence.getRound() != 1) {
+      return false;
+    }
+    final RulesAttachment defenderRules = defender.getRulesAttachment();
+    if (defenderRules != null && defenderRules.getNegateDominatingFirstRoundAttack()) {
+      return false;
+    }
+    final GamePlayer attacker = sequence.getStep().getPlayerId();
+    final RulesAttachment attackerRules = attacker == null ? null : attacker.getRulesAttachment();
+    return attackerRules != null && attackerRules.getDominatingFirstRoundAttack();
   }
 
   static RulesAttachment get(
