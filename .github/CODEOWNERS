@@ -1,0 +1,12 @@
+# Files that CI runs on main, where release secrets are available.
+*.gradle.kts                            @triplea-game/committers
+/.build/                                @triplea-game/committers
+/.github/                               @triplea-game/committers
+/game-app/game-headed/build.install4j   @triplea-game/committers
+/game-app/game-headless/Dockerfile      @triplea-game/committers
+/game-app/run/                          @triplea-game/committers
+/gradle/                                @triplea-game/committers
+/gradlew                                @triplea-game/committers
+/gradlew.bat                            @triplea-game/committers
+/scripts/                               @triplea-game/committers
+/verify                                 @triplea-game/committers
