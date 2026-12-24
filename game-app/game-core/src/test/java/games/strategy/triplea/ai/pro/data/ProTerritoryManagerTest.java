@@ -148,14 +148,18 @@ class ProTerritoryManagerTest {
   }
 
   private static boolean japaneseCanLandAmphibiouslyAtPersia(final GameData data) {
-    final Territory persia = territory("Persia", data);
+    return !japaneseLandingAt(territory("Persia", data), data).isEmpty();
+  }
+
+  private static List<Unit> japaneseLandingAt(final Territory target, final GameData data) {
     final ProData proData = new ProData();
     proData.initializeSimulation(null, data, british(data));
     final ProTerritoryManager manager = new ProTerritoryManager(null, proData);
-    manager.populateEnemyAttackOptions(List.of(), List.of(persia));
-    return manager.getEnemyAttackOptions().getAll(persia).stream()
+    manager.populateEnemyAttackOptions(List.of(), List.of(target));
+    return manager.getEnemyAttackOptions().getAll(target).stream()
         .flatMap(options -> options.getMaxAmphibUnits().stream())
-        .anyMatch(unit -> unit.isOwnedBy(japanese(data)));
+        .filter(unit -> unit.isOwnedBy(japanese(data)))
+        .toList();
   }
 
   @Test
@@ -188,6 +192,18 @@ class ProTerritoryManagerTest {
     setUpJapaneseTransportAtSuez(revised);
 
     assertThat(japaneseCanLandAmphibiouslyAtPersia(revised)).isTrue();
+  }
+
+  @Test
+  void transportThatNeedsNoCanalCarriesOneLoadWhenAnAllyCanOpenOne() {
+    final GameData revised = TestMapGameData.REVISED.getGameData();
+    final Territory transJordan = territory("Trans-Jordan", revised);
+    removeFrom(territory("15 Sea Zone", revised), territory("15 Sea Zone", revised).getUnits());
+    addTo(territory("14 Sea Zone", revised), transport(revised).create(1, japanese(revised)));
+    addTo(territory("Southern Europe", revised), infantry(revised).create(6, japanese(revised)));
+    addTo(transJordan, factory(revised).create(1, british(revised)));
+
+    assertThat(japaneseLandingAt(transJordan, revised)).hasSize(2);
   }
 
   @Test

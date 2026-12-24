@@ -453,7 +453,8 @@ public class ProTerritoryManager {
         true,
         isCheckingEnemyAttacks,
         isIgnoringRelationships,
-        Set.of());
+        Set.of(),
+        List.of());
     findBombardOptions(
         proData,
         player,
@@ -577,7 +578,8 @@ public class ProTerritoryManager {
             true,
             true,
             true,
-            canalsOpenedByAllies);
+            canalsOpenedByAllies,
+            transportMapList);
       }
       for (final Territory canalTerritory : canalLandTerritories) {
         if (!enemyPlayer.isAllied(canalTerritory.getOwner())
@@ -689,7 +691,8 @@ public class ProTerritoryManager {
         true,
         false,
         true,
-        Set.of());
+        Set.of(),
+        List.of());
     findBombardOptions(
         proData, player, myUnitTerritories, moveMap, bombardMap, transportMapList, false);
   }
@@ -752,7 +755,8 @@ public class ProTerritoryManager {
         false,
         isCheckingEnemyAttacks,
         false,
-        Set.of());
+        Set.of(),
+        List.of());
   }
 
   private static ProOtherMoveOptions findEnemyDefendOptions(
@@ -1151,7 +1155,8 @@ public class ProTerritoryManager {
       final boolean isCombatMove,
       final boolean isCheckingEnemyAttacks,
       final boolean isIgnoringRelationships,
-      final Set<Territory> assumedControlledCanalTerritories) {
+      final Set<Territory> assumedControlledCanalTerritories,
+      final List<ProTransport> alreadyCountedTransports) {
     final GameData data = proData.getData();
     final GameMap map = data.getMap();
     final Predicate<Unit> isTransport =
@@ -1309,6 +1314,10 @@ public class ProTerritoryManager {
           transportMap.get(t).removeAll(landMoveTerritories);
         }
       }
+      // A transport carries one load, so skip the territories an earlier pass counted it for
+      alreadyCountedTransports.stream()
+          .filter(counted -> counted.getTransport().equals(proTransportData.getTransport()))
+          .forEach(counted -> transportMap.keySet().removeAll(counted.getTransportMap().keySet()));
       transportMap.values().removeIf(Collection::isEmpty);
     }
 
