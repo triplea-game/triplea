@@ -876,7 +876,7 @@ class ProPurchaseAi {
                 proData,
                 t,
                 enemyAttackingUnits,
-                placeTerritory.getDefendingUnits(),
+                defendersIncludingBought(placeTerritory),
                 enemyAttackOptions.getMax(t).getMaxBombardUnits());
         placeTerritory.setMinBattleResult(result);
         double holdValue = 0;
@@ -954,6 +954,18 @@ class ProPurchaseAi {
           placeTerritory.toString() + " defenseValue=" + placeTerritory.getDefenseValue());
     }
     return sortedTerritories;
+  }
+
+  /**
+   * The units on the board plus those already bought for it this turn. A bid counts the board only:
+   * stock Hard buys in several passes there, and counting them would change where its bid goes.
+   */
+  private List<Unit> defendersIncludingBought(final ProPlaceTerritory placeTerritory) {
+    final List<Unit> defenders = new ArrayList<>(placeTerritory.getDefendingUnits());
+    if (!isBid) {
+      defenders.addAll(placeTerritory.getPlaceUnits());
+    }
+    return defenders;
   }
 
   private void purchaseDefenders(
@@ -1127,7 +1139,7 @@ class ProPurchaseAi {
           final Set<Unit> enemyAttackingUnits =
               new HashSet<>(enemyAttackOptions.getMax(t).getMaxUnits());
           enemyAttackingUnits.addAll(enemyAttackOptions.getMax(t).getMaxAmphibUnits());
-          final List<Unit> defenders = new ArrayList<>(placeTerritory.getDefendingUnits());
+          final List<Unit> defenders = defendersIncludingBought(placeTerritory);
           defenders.addAll(unitsToPlace);
           finalResult =
               calc.calculateBattleResults(
