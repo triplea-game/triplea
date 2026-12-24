@@ -12,26 +12,36 @@ final class MapMakingFolderTest {
   @TempDir Path tempDir;
 
   @Test
-  void usesRememberedFolderWhenItExists() throws Exception {
-    final Path remembered = Files.createDirectory(tempDir.resolve("remembered"));
+  void usesMapFolderOverRememberedFolder() throws Exception {
     final Path mapFolder = Files.createDirectory(tempDir.resolve("map"));
+    final Path remembered = Files.createDirectory(tempDir.resolve("remembered"));
 
     assertThat(
             MapMakingFolder.choose(
-                Optional.of(remembered), Optional.of(mapFolder), () -> tempDir.resolve("maps")))
+                Optional.of(mapFolder), Optional.of(remembered), () -> tempDir.resolve("maps")))
+        .isEqualTo(mapFolder);
+  }
+
+  @Test
+  void usesRememberedFolderWhenToolHasNoMapFolder() throws Exception {
+    final Path remembered = Files.createDirectory(tempDir.resolve("remembered"));
+
+    assertThat(
+            MapMakingFolder.choose(
+                Optional.empty(), Optional.of(remembered), () -> tempDir.resolve("maps")))
         .isEqualTo(remembered);
   }
 
   @Test
-  void usesMapFolderWhenRememberedFolderIsGone() throws Exception {
-    final Path mapFolder = Files.createDirectory(tempDir.resolve("map"));
+  void usesRememberedFolderWhenMapFolderIsMissing() throws Exception {
+    final Path remembered = Files.createDirectory(tempDir.resolve("remembered"));
 
     assertThat(
             MapMakingFolder.choose(
-                Optional.of(tempDir.resolve("deleted")),
-                Optional.of(mapFolder),
+                Optional.of(tempDir.resolve("missing")),
+                Optional.of(remembered),
                 () -> tempDir.resolve("maps")))
-        .isEqualTo(mapFolder);
+        .isEqualTo(remembered);
   }
 
   @Test
@@ -40,7 +50,9 @@ final class MapMakingFolderTest {
 
     assertThat(
             MapMakingFolder.choose(
-                Optional.empty(), Optional.of(tempDir.resolve("missing")), () -> downloadedMaps))
+                Optional.of(tempDir.resolve("missing")),
+                Optional.of(tempDir.resolve("deleted")),
+                () -> downloadedMaps))
         .isEqualTo(downloadedMaps);
   }
 

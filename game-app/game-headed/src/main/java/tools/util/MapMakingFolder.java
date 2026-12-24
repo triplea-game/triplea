@@ -12,16 +12,17 @@ import javax.annotation.Nullable;
 import lombok.experimental.UtilityClass;
 
 /**
- * Folder in which map-making file dialogs open: the folder last chosen in one, else the map folder
- * passed by the tool, else the downloaded maps folder. The working directory is not used as it is
- * usually the install folder.
+ * Folder in which map-making file dialogs open: the map folder passed by the tool, else the folder
+ * last chosen in one, else the downloaded maps folder. The tool's folder comes first so a save does
+ * not overwrite a file in another map's folder. The working directory is not used as it is usually
+ * the install folder.
  */
 @UtilityClass
 public class MapMakingFolder {
   public static Path get(@Nullable final Path mapFolder) {
     return choose(
-        ClientSetting.lastMapMakingFolderPath.getValue(),
         Optional.ofNullable(mapFolder),
+        ClientSetting.lastMapMakingFolderPath.getValue(),
         ClientFileSystemHelper::getUserMapsFolder);
   }
 
@@ -32,10 +33,10 @@ public class MapMakingFolder {
 
   @VisibleForTesting
   static Path choose(
-      final Optional<Path> remembered,
       final Optional<Path> mapFolder,
+      final Optional<Path> remembered,
       final Supplier<Path> downloadedMapsFolder) {
-    return Stream.of(remembered, mapFolder)
+    return Stream.of(mapFolder, remembered)
         .flatMap(Optional::stream)
         .filter(Files::isDirectory)
         .findFirst()
