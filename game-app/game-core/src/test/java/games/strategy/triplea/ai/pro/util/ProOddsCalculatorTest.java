@@ -14,6 +14,7 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -138,6 +139,76 @@ class ProOddsCalculatorTest {
         .calculate(any(), any(), any(), any(), any(), any(), any(), anyBoolean(), anyInt());
     assertThat(result.getWinPercentage()).isEqualTo(0);
     assertThat(result.getAverageAttackersRemaining()).isEmpty();
+  }
+
+  @Test
+  void aRepeatedBattleIsSimulatedOnce() {
+    final IBattleCalculator battleCalculator = mockCalculator();
+    final ProOddsCalculator calc = new ProOddsCalculator(battleCalculator);
+    final ProData proData = new ProData();
+    final Territory karelia = territory("Karelia S.S.R.", gameData);
+    final List<Unit> attackers = infantry(gameData).create(2, germans(gameData));
+    final List<Unit> defenders = infantry(gameData).create(1, russians(gameData));
+
+    final ProBattleResult first =
+        calc.callBattleCalc(proData, karelia, attackers, defenders, List.of());
+    final ProBattleResult second =
+        calc.callBattleCalc(proData, karelia, attackers, defenders, List.of());
+
+    assertThat(second).isSameAs(first);
+    verifySimulations(battleCalculator, 1);
+  }
+
+  @Test
+  void aBattleWithADamagedUnitIsNotARepeat() {
+    final IBattleCalculator battleCalculator = mockCalculator();
+    final ProOddsCalculator calc = new ProOddsCalculator(battleCalculator);
+    final ProData proData = new ProData();
+    final Territory karelia = territory("Karelia S.S.R.", gameData);
+    final List<Unit> attackers = infantry(gameData).create(2, germans(gameData));
+    final List<Unit> defenders = infantry(gameData).create(1, russians(gameData));
+
+    calc.callBattleCalc(proData, karelia, attackers, defenders, List.of());
+    attackers.get(0).setHits(1);
+    calc.callBattleCalc(proData, karelia, attackers, defenders, List.of());
+
+    verifySimulations(battleCalculator, 2);
+  }
+
+  @Test
+  void aStrafeIsNotARepeatOfTheFullBattle() {
+    final IBattleCalculator battleCalculator = mockCalculator();
+    final ProOddsCalculator calc = new ProOddsCalculator(battleCalculator);
+    final ProData proData = new ProData();
+    final Territory karelia = territory("Karelia S.S.R.", gameData);
+    final List<Unit> attackers = infantry(gameData).create(2, germans(gameData));
+    final List<Unit> defenders = infantry(gameData).create(1, russians(gameData));
+
+    calc.callBattleCalc(proData, karelia, attackers, defenders, List.of());
+    calc.callBattleCalcRetreatAfterRound(proData, karelia, attackers, defenders, List.of(), 2);
+
+    verifySimulations(battleCalculator, 2);
+  }
+
+  @Test
+  void initializingTheDataForgetsEarlierBattles() {
+    final IBattleCalculator battleCalculator = mockCalculator();
+    final ProOddsCalculator calc = new ProOddsCalculator(battleCalculator);
+    final ProData proData = new ProData();
+    final Territory karelia = territory("Karelia S.S.R.", gameData);
+    final List<Unit> attackers = infantry(gameData).create(2, germans(gameData));
+    final List<Unit> defenders = infantry(gameData).create(1, russians(gameData));
+
+    calc.callBattleCalc(proData, karelia, attackers, defenders, List.of());
+    proData.initializeSimulation(null, gameData, germans(gameData));
+    calc.callBattleCalc(proData, karelia, attackers, defenders, List.of());
+
+    verifySimulations(battleCalculator, 2);
+  }
+
+  private static void verifySimulations(final IBattleCalculator battleCalculator, final int times) {
+    verify(battleCalculator, times(times))
+        .calculate(any(), any(), any(), any(), any(), any(), any(), anyBoolean(), anyInt());
   }
 
   private static IBattleCalculator mockCalculator() {

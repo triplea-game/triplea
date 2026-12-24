@@ -1971,7 +1971,7 @@ public class ProCombatMoveAi {
         ProSeaBlockerUtils.seaZonesInReach(data, player, from, ship.getMovementLeft().intValue())) {
       if (enemyTransports.containsValue(z)
           || z.anyUnitsMatch(Matches.enemyUnit(player))
-          || ProSeaBlockerUtils.enemyCanAttack(data, player, z, attackedTerritories())) {
+          || ProSeaBlockerUtils.enemyCanAttack(player, z, attackedTerritories())) {
         continue;
       }
       final Set<Territory> withZone = new HashSet<>(blocks);

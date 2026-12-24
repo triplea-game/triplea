@@ -414,9 +414,15 @@ public final class ProTerritoryValueUtils {
         ProMatches.noCanalsBetweenTerritories(player);
     final BiPredicate<Territory, Territory> territoryToNeighborCondition =
         (t1, t2) -> canPotentiallyMoveLand.test(t2) && noCanals.test(t1, t2);
+    final Map<Territory, Integer> landDistances = new HashMap<>();
+    new BreadthFirstSearch(List.of(t), territoryToNeighborCondition)
+        .traverse(
+            (territory, distance) -> {
+              landDistances.put(territory, distance);
+              return true;
+            });
     for (final Territory enemyCapitalOrFactory : nearbyEnemyCapitalsAndFactories) {
-      final int distance =
-          data.getMap().getDistance(t, enemyCapitalOrFactory, territoryToNeighborCondition);
+      final int distance = landDistances.getOrDefault(enemyCapitalOrFactory, -1);
       if (distance > 0) {
         values.add(enemyCapitalsAndFactoriesMap.get(enemyCapitalOrFactory) / Math.pow(2, distance));
       }
@@ -438,8 +444,7 @@ public final class ProTerritoryValueUtils {
             ProMatches.territoryIsEnemyOrCantBeHeld(player, territoriesThatCantBeHeld));
     nearbyEnemyTerritories.removeAll(territoriesToAttack);
     for (final Territory nearbyEnemyTerritory : nearbyEnemyTerritories) {
-      final int distance =
-          data.getMap().getDistance(t, nearbyEnemyTerritory, territoryToNeighborCondition);
+      final int distance = landDistances.getOrDefault(nearbyEnemyTerritory, -1);
       if (distance > 0) {
         double value =
             TerritoryAttachment.getProduction(nearbyEnemyTerritory)
