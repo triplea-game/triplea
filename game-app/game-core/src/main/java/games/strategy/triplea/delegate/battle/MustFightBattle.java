@@ -358,9 +358,11 @@ public class MustFightBattle extends DependentBattle
 
   @Override
   public Collection<Unit> filterUnits(final UnitBattleFilter filter, final Side... sides) {
-    return filter.getFilter().stream()
-        .flatMap(status -> getUnits(status, sides).stream())
-        .collect(Collectors.toList());
+    final List<Unit> units = new ArrayList<>();
+    for (final UnitBattleStatus status : filter.getFilter()) {
+      units.addAll(getUnits(status, sides));
+    }
+    return units;
   }
 
   private Collection<Unit> getUnits(final UnitBattleStatus status, final Side... sides) {
@@ -675,7 +677,10 @@ public class MustFightBattle extends DependentBattle
       endBattle(WhoWon.ATTACKER, bridge);
       return;
     }
-    determineStepStrings();
+    // Step names are only for the battle window, and a simulated battle has none
+    if (!headless) {
+      determineStepStrings();
+    }
     final IDisplay display = bridge.getDisplayChannelBroadcaster();
     display.showBattle(
         battleId,
@@ -1340,7 +1345,9 @@ Round 10,000 reached in a battle. Something must be wrong. Please report this to
                             .map(UnitType::getName)
                             .collect(Collectors.joining(",")));
               }
-              determineStepStrings();
+              if (!headless) {
+                determineStepStrings();
+              }
               final IDisplay display = bridge.getDisplayChannelBroadcaster();
               display.listBattleSteps(battleId, stepStrings);
               // continue fighting the recursive steps

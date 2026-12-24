@@ -74,16 +74,15 @@ public class ListBackedAggregateResults extends AggregateResults {
   }
 
   private Optional<BattleResults> getBattleResultsClosestToAverage() {
+    final double averageAttackersLeft = getAverageAttackingUnitsLeft();
+    final double averageDefendersLeft = getAverageDefendingUnitsLeft();
     return results.stream()
         .min(
             Comparator.comparingDouble(
                 result ->
-                    Math.abs(
-                            result.getRemainingAttackingUnits().size()
-                                - getAverageAttackingUnitsLeft())
+                    Math.abs(result.getRemainingAttackingUnits().size() - averageAttackersLeft)
                         + Math.abs(
-                            result.getRemainingDefendingUnits().size()
-                                - getAverageDefendingUnitsLeft())));
+                            result.getRemainingDefendingUnits().size() - averageDefendersLeft)));
   }
 
   @Override

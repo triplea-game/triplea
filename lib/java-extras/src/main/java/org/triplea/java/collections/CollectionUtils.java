@@ -50,7 +50,14 @@ public class CollectionUtils {
     if (collection == null) throw new NullPointerException();
     if (predicate == null) throw new NullPointerException();
 
-    return collection.stream().filter(predicate).collect(toArrayList());
+    // A loop, not a stream: this is a hot path for the AI
+    final List<T> matches = new ArrayList<>();
+    for (final T element : collection) {
+      if (predicate.test(element)) {
+        matches.add(element);
+      }
+    }
+    return matches;
   }
 
   /**
