@@ -259,7 +259,7 @@ public abstract class AbstractTriggerAttachment extends AbstractConditionsAttach
     }
   }
 
-  protected boolean testChance(final IDelegateBridge bridge) {
+  public boolean testChance(final IDelegateBridge bridge) {
     // "chance" should ALWAYS be checked last! (always check all other conditions first)
     final int hitTarget = getChanceToHit();
     final int diceSides = getChanceDiceSides();

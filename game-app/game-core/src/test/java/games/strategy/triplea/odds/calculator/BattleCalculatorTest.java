@@ -116,9 +116,7 @@ class BattleCalculatorTest extends AbstractClientSettingTestCase {
     final Territory germany = territory("Germany", gameData);
     // before each battle of the Russians, infantry always hits when attacking and never when
     // defending
-    givenTriggerBeforeEachBattle(russians, "infantry", "6:attack", "0:defense");
-    russians
-        .getAttachment("triggerAttachmentTest")
+    givenBattleTrigger(russians, "before:eachBattle", "infantry", "6:attack", "0:defense")
         .getPropertyOrEmpty(extraOption)
         .orElseThrow()
         .setValue(extraValue);
@@ -143,9 +141,52 @@ class BattleCalculatorTest extends AbstractClientSettingTestCase {
         .isEqualTo(bonusApplies);
   }
 
+  @ParameterizedTest
+  @DisplayName("A simulated battle that continues a running battle starts with its next round")
+  @CsvSource({
+    "before:eachBattle, any:any:any:any, false",
+    "before:eachBattleRound, any:any:1:any, false",
+    "before:eachBattleRound, any:any:2:any, true",
+  })
+  void battleTriggersOfFoughtRoundsDoNotCountAgain(
+      final String when, final String eachBattle, final boolean bonusApplies) throws Exception {
+    final GameData gameData = TestMapGameData.REVISED.getGameData();
+    final GamePlayer russians = russians(gameData);
+    final GamePlayer germans = germans(gameData);
+    final Territory germany = territory("Germany", gameData);
+    // infantry always hits when attacking and never when defending
+    givenBattleTrigger(russians, when, "infantry", "6:attack", "0:defense")
+        .getPropertyOrEmpty("eachBattle")
+        .orElseThrow()
+        .setValue(eachBattle);
+    final BattleCalculator calculator = new BattleCalculator(gameData);
+    calculator.setRoundsFought(1);
+
+    final AggregateResults results =
+        calculator.calculate(
+            russians,
+            germans,
+            germany,
+            infantry(gameData).create(1, russians),
+            infantry(gameData).create(3, germans),
+            List.of(),
+            TerritoryEffectHelper.getEffects(germany),
+            false,
+            50);
+
+    assertThat(results.getAttackerWinPercent() == 1.0)
+        .as(
+            "after 1 fought round only a trigger for round 2 gives the bonus; win share was %s",
+            results.getAttackerWinPercent())
+        .isEqualTo(bonusApplies);
+  }
+
   /** A trigger needs a condition; a rules attachment without options is always met. */
-  private static void givenTriggerBeforeEachBattle(
-      final GamePlayer player, final String unitType, final String... unitProperties)
+  private static TriggerAttachment givenBattleTrigger(
+      final GamePlayer player,
+      final String when,
+      final String unitType,
+      final String... unitProperties)
       throws Exception {
     final GameData gameData = player.getData();
     gameData.getProperties().set(Constants.USE_TRIGGERS, true);
@@ -155,12 +196,41 @@ class BattleCalculatorTest extends AbstractClientSettingTestCase {
     final TriggerAttachment trigger =
         new TriggerAttachment("triggerAttachmentTest", player, gameData);
     trigger.getPropertyOrEmpty("conditions").orElseThrow().setValue("conditionAttachmentTest");
-    trigger.getPropertyOrEmpty("when").orElseThrow().setValue("before:eachBattle");
+    trigger.getPropertyOrEmpty("when").orElseThrow().setValue(when);
     trigger.getPropertyOrEmpty("unitType").orElseThrow().setValue(unitType);
     for (final String unitProperty : unitProperties) {
       trigger.getPropertyOrEmpty("unitProperty").orElseThrow().setValue(unitProperty);
     }
     player.addAttachment(trigger.getName(), trigger);
+    return trigger;
+  }
+
+  @Test
+  @DisplayName("A simulated battle fights no round after the last allowed round of its battle")
+  void battleThatFoughtItsLastRoundIsADraw() {
+    final GameData gameData = TestMapGameData.REVISED.getGameData();
+    gameData.getProperties().set(Constants.LAND_BATTLE_ROUNDS, 2);
+    final GamePlayer russians = russians(gameData);
+    final GamePlayer germans = germans(gameData);
+    final Territory germany = territory("Germany", gameData);
+    final BattleCalculator calculator = new BattleCalculator(gameData);
+    calculator.setRoundsFought(2);
+
+    final AggregateResults results =
+        calculator.calculate(
+            russians,
+            germans,
+            germany,
+            infantry(gameData).create(3, russians),
+            infantry(gameData).create(1, germans),
+            List.of(),
+            TerritoryEffectHelper.getEffects(germany),
+            false,
+            20);
+
+    assertThat(results.getDrawPercent())
+        .as("3 infantry would beat 1 in most runs if a third round were fought")
+        .isEqualTo(1.0);
   }
 
   @Test
@@ -172,7 +242,7 @@ class BattleCalculatorTest extends AbstractClientSettingTestCase {
     final List<Unit> attackers = new ArrayList<>(infantry(gameData).create(1, russians));
     attackers.addAll(armour(gameData).create(1, russians));
     // in the battle infantry always hits, so armour is the first loss when the defender hits
-    givenTriggerBeforeEachBattle(russians, "infantry", "6:attack", "6:defense");
+    givenBattleTrigger(russians, "before:eachBattle", "infantry", "6:attack", "6:defense");
     CasualtySelector.clearOolCache();
     assertThat(firstLossWhenAttacking(attackers, russians, germany).getType())
         .as("cached before the battle: infantry attacks at 1 and armour at 3")

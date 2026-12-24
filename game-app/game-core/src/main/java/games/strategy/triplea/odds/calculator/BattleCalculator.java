@@ -36,6 +36,7 @@ class BattleCalculator {
   @Setter private boolean keepOneAttackingLandUnit = false;
   @Setter private boolean amphibious = false;
   @Setter private int retreatAfterRound = -1;
+  @Setter private int roundsFought = 0;
   @Setter private int retreatAfterXUnitsLeft = -1;
   @Setter private String attackerOrderOfLosses = null;
   @Setter private String defenderOrderOfLosses = null;
@@ -115,6 +116,7 @@ class BattleCalculator {
         final MustFightBattle battle =
             new MustFightBattle(location2, attacker2, gameData, battleTracker);
         battle.setHeadless(true);
+        battle.setRoundsFought(roundsFought);
         if (amphibious) {
           attackingUnits.forEach(unit -> unit.setWasAmphibious(true));
         }

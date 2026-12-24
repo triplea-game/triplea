@@ -49,9 +49,13 @@ After step 15, if the battle is not over, the round increments and steps 4–15 
 `MustFightBattle` fires battle triggers (`when` = `before:eachBattle`, `before:eachBattleRound`,
 `after:eachBattle`) of its attacker and defender: before the first round, before each round and
 when the battle ends. Each call is a step of its own on the `ExecutionStack` (`FireBattleTriggers`),
-so a failed dice roll for a chance repeats only that step; `after:eachBattle` runs before
-`FinishBattle` removes the battle from the `BattleTracker`. Simulated (headless) battles fire only
-those without a chance that change nothing but attachments
+so a failed dice roll for a chance interrupts only that step. The resumed battle runs the step
+again: it rolls only for the triggers without a result and applies the effects only if it had not
+started to (a second time could apply them twice). `after:eachBattle` runs before `FinishBattle`
+removes the battle from the `BattleTracker`. A simulated battle that continues a running one
+(`setRoundsFought`, used by the Pro AI's retreat and keep-land estimates) starts with the next
+round, skips `before:eachBattle`, and is a draw if the battle's round limit is already reached.
+Simulated (headless) battles fire only those without a chance that change nothing but attachments
 (`TriggerAttachment.onlyChangesAttachmentsMatch`); `DummyDelegateBridge` applies these changes.
 After triggers fired, and after `BattleCalculator` took a run's attachment changes back, the
 `CasualtyOrderOfLosses` cache is cleared: it does not key on unit strength. Map-maker view:

@@ -95,5 +95,10 @@ battle. The second one also fires after a battle that ended earlier, where it ch
   apply a property that is only reset
   (`-reset-` without a new value). The "bounded context" battle calculator ignores battle
   triggers.
+- When the AI estimates the rest of a running battle, the estimate starts with the next battle
+  round. The battle calculator a player opens always starts with round 1.
+- If the dice roll for a `chance` is interrupted (a player loses the connection), the resumed
+  battle rolls again and goes on. If the interruption comes later, while the triggers are being
+  applied, the rest of that one trigger call is left out.
 - In the history, the battle shows a second "Battle in ..." entry after a battle trigger fired.
 - A battle that was already running in a save game from an older version fires none.

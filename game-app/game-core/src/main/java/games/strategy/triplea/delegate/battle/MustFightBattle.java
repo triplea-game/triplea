@@ -32,6 +32,8 @@ import games.strategy.engine.player.Player;
 import games.strategy.triplea.Properties;
 import games.strategy.triplea.UnitUtils;
 import games.strategy.triplea.attachments.AbstractTriggerAttachment;
+import games.strategy.triplea.attachments.FireTriggerParams;
+import games.strategy.triplea.attachments.ICondition;
 import games.strategy.triplea.attachments.TriggerAttachment;
 import games.strategy.triplea.delegate.ExecutionStack;
 import games.strategy.triplea.delegate.IExecutable;
@@ -486,8 +488,8 @@ public class MustFightBattle extends DependentBattle
       return;
     }
     // The triggers run as a step of their own while the battle still exists: when a dice roll for
-    // a chance fails (a player disconnects), the saved game repeats that step and then finishes
-    // the battle.
+    // a chance fails (a player disconnects), the saved game runs that step again and then
+    // finishes the battle.
     clearWaitingToDieAndDamagedChangesInto(bridge, OFFENSE, DEFENSE);
     stack.push(new FinishBattle(whoWon));
     stack.push(new FireBattleTriggers(AbstractTriggerAttachment.AFTER, EACH_BATTLE));
@@ -548,47 +550,80 @@ public class MustFightBattle extends DependentBattle
 
   /**
    * One call of the battle triggers. It is a step of its own because a trigger with a chance rolls
-   * dice: when the roll fails, only this step runs again.
+   * dice, and the roll fails when a player disconnects. The resumed battle runs the step again: it
+   * rolls only for the triggers that have no result yet, and it applies the effects only if it had
+   * not started to, because a second time could apply them twice. A roll whose result could not be
+   * reported to the player counts as not made and is rolled again.
    */
   @RequiredArgsConstructor
   private class FireBattleTriggers implements IExecutable {
     private static final long serialVersionUID = -2090651873364207905L;
     private final String beforeOrAfter;
     private final String stepName;
+    // whether a trigger (owner and name) passed its chance, for those that have rolled
+    private final Map<String, Boolean> chanceResults = new HashMap<>();
+    private boolean effectsStarted;
 
     @Override
     public void execute(final ExecutionStack stack, final IDelegateBridge bridge) {
-      fireBattleTriggers(beforeOrAfter, stepName, bridge);
+      if (!firesBattleTriggers) {
+        return;
+      }
+      if (effectsStarted) {
+        // some effects may have been applied before the interruption
+        CasualtySelector.clearOolCache();
+        return;
+      }
+      final Set<TriggerAttachment> candidates =
+          TriggerAttachment.collectForAllTriggersMatching(
+              new HashSet<>(List.of(attacker, defender)), triggerMatch());
+      if (candidates.isEmpty()) {
+        return;
+      }
+      final Map<ICondition, Boolean> testedConditions =
+          TriggerAttachment.collectTestsForAllTriggers(candidates, bridge);
+      final Collection<TriggerAttachment> satisfied =
+          CollectionUtils.getMatches(
+              candidates, AbstractTriggerAttachment.isSatisfiedMatch(testedConditions));
+      if (satisfied.isEmpty()) {
+        return;
+      }
+      final Set<TriggerAttachment> toFire = new HashSet<>();
+      for (final TriggerAttachment trigger : satisfied) {
+        // attacker and defender may each have a trigger of the same name
+        final String key = trigger.getAttachedTo() + ":" + trigger.getName();
+        // a roll that fails leaves no result
+        if (chanceResults.computeIfAbsent(key, k -> trigger.testChance(bridge))) {
+          toFire.add(trigger);
+        }
+      }
+      effectsStarted = true;
+      // the chances are rolled, so fire without testing them again
+      TriggerAttachment.fireTriggers(
+          toFire,
+          testedConditions,
+          bridge,
+          new FireTriggerParams(beforeOrAfter, stepName, true, true, false, true));
+      // The default casualty order is cached by unit types, not by the strengths a trigger
+      // changes.
+      CasualtySelector.clearOolCache();
+      // Triggers start history events of their own; what the battle writes next belongs to the
+      // battle again.
+      bridge.getHistoryWriter().startEvent("Battle in " + battleSite, battleSite);
     }
-  }
 
-  private void fireBattleTriggers(
-      final String beforeOrAfter, final String stepName, final IDelegateBridge bridge) {
-    if (!firesBattleTriggers) {
-      return;
+    private Predicate<TriggerAttachment> triggerMatch() {
+      final Predicate<TriggerAttachment> simulatedBattleMatch =
+          headless
+              ? TriggerAttachment.onlyChangesAttachmentsMatch()
+                  // conditions never roll: a RulesAttachment rejects 'chance'
+                  .and(t -> t.getChanceToHit() >= t.getChanceDiceSides())
+              : t -> true;
+      return AbstractTriggerAttachment.availableUses
+          .and(AbstractTriggerAttachment.whenOrDefaultMatch(beforeOrAfter, stepName))
+          .and(AbstractTriggerAttachment.eachBattleMatch(attacker, defender, round, battleSite))
+          .and(simulatedBattleMatch);
     }
-    final Predicate<TriggerAttachment> simulatedBattleMatch =
-        headless
-            ? TriggerAttachment.onlyChangesAttachmentsMatch()
-                // conditions never roll: a RulesAttachment rejects 'chance'
-                .and(t -> t.getChanceToHit() >= t.getChanceDiceSides())
-            : t -> true;
-    final Predicate<TriggerAttachment> triggerMatch =
-        AbstractTriggerAttachment.availableUses
-            .and(AbstractTriggerAttachment.whenOrDefaultMatch(beforeOrAfter, stepName))
-            .and(AbstractTriggerAttachment.eachBattleMatch(attacker, defender, round, battleSite))
-            .and(simulatedBattleMatch);
-    final Set<GamePlayer> players = new HashSet<>(List.of(attacker, defender));
-    if (TriggerAttachment.collectForAllTriggersMatching(players, triggerMatch).isEmpty()) {
-      return;
-    }
-    TriggerAttachment.collectAndFireTriggers(
-        players, triggerMatch, bridge, beforeOrAfter, stepName);
-    // The default casualty order is cached by unit types, not by the strengths a trigger changes.
-    CasualtySelector.clearOolCache();
-    // Triggers start history events of their own; what the battle writes next belongs to the
-    // battle again.
-    bridge.getHistoryWriter().startEvent("Battle in " + battleSite, battleSite);
   }
 
   /**
@@ -761,6 +796,11 @@ public class MustFightBattle extends DependentBattle
       endBattle(WhoWon.ATTACKER, bridge);
       return;
     }
+    if (maxRounds > 0 && round > maxRounds) {
+      // a simulated battle continues a battle that has fought its last allowed round
+      endBattle(WhoWon.DRAW, bridge);
+      return;
+    }
     firesBattleTriggers =
         Properties.getTriggers(gameData.getProperties())
             && !TriggerAttachment.collectForAllTriggersMatching(
@@ -770,7 +810,9 @@ public class MustFightBattle extends DependentBattle
     // push on stack in opposite order of execution
     stack.push(new StartFirstRound());
     stack.push(new FireBattleTriggers(AbstractTriggerAttachment.BEFORE, EACH_BATTLE_ROUND));
-    stack.push(new FireBattleTriggers(AbstractTriggerAttachment.BEFORE, EACH_BATTLE));
+    if (round == 1) {
+      stack.push(new FireBattleTriggers(AbstractTriggerAttachment.BEFORE, EACH_BATTLE));
+    }
     stack.execute(bridge);
   }
 
@@ -809,6 +851,14 @@ public class MustFightBattle extends DependentBattle
       }
       pushFightLoopOnStack();
     }
+  }
+
+  /**
+   * Makes a simulated battle continue a battle that has already fought this many rounds: it starts
+   * with the next round and does not fire the 'before:eachBattle' triggers again.
+   */
+  public void setRoundsFought(final int roundsFought) {
+    round = roundsFought + 1;
   }
 
   private String getBattleTitle() {
