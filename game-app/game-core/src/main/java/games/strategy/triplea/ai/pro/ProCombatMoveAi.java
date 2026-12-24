@@ -1836,13 +1836,7 @@ public class ProCombatMoveAi {
     if (enemyTransports.isEmpty()) {
       return;
     }
-    final Set<Unit> attacking = new HashSet<>();
-    for (final ProTerritory patd : attackMap.values()) {
-      attacking.addAll(patd.getUnits());
-      attacking.addAll(patd.getAmphibAttackMap().keySet());
-      patd.getAmphibAttackMap().values().forEach(attacking::addAll);
-      attacking.addAll(patd.getBombers());
-    }
+    final Set<Unit> attacking = findAttackingUnits(attackMap.values());
     final List<Territory> candidates =
         CollectionUtils.getMatches(
             data.getMap().getTerritories(),
@@ -1941,6 +1935,20 @@ public class ProCombatMoveAi {
               + " for "
               + target);
     }
+  }
+
+  /** The units {@code attacks} use, including ships that only bombard. */
+  @VisibleForTesting
+  static Set<Unit> findAttackingUnits(final Collection<ProTerritory> attacks) {
+    final Set<Unit> attacking = new HashSet<>();
+    for (final ProTerritory patd : attacks) {
+      attacking.addAll(patd.getUnits());
+      attacking.addAll(patd.getAmphibAttackMap().keySet());
+      patd.getAmphibAttackMap().values().forEach(attacking::addAll);
+      attacking.addAll(patd.getBombers());
+      attacking.addAll(patd.getBombardTerritoryMap().keySet());
+    }
+    return attacking;
   }
 
   private Set<Territory> attackedTerritories() {
