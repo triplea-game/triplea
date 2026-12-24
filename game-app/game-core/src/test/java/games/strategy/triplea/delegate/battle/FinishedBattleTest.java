@@ -20,7 +20,6 @@ import games.strategy.engine.data.Territory;
 import games.strategy.engine.data.Unit;
 import games.strategy.engine.data.UnitType;
 import games.strategy.engine.delegate.IDelegateBridge;
-import games.strategy.triplea.delegate.AbstractMoveDelegate;
 import games.strategy.triplea.delegate.GameDataTestUtil;
 import games.strategy.triplea.delegate.Matches;
 import games.strategy.triplea.delegate.MoveDelegate;
@@ -42,19 +41,15 @@ public class FinishedBattleTest extends AbstractClientSettingTestCase {
   private IDelegateBridge bridge;
 
   /**
-   * Regression test for #14542: capturing an empty enemy convoy zone must not register a pending
-   * battle. Tests if {@code TRANSPORTED_BY} is immediately cleared on unload.
+   * Regression test for #14542: landing from an empty enemy convoy zone must not depend on the
+   * {@code FinishedBattle} registered for capturing it. Verifies that {@code TRANSPORTED_BY} is
+   * cleared immediately on unload.
    */
   @Test
-  void testEmptyEnemyConvoyIsCapturedWithoutCreatingBattle() {
+  void testTransportedByClearedOnUnloadFromEmptyEnemyConvoy() {
     final Unit tank = moveBritishFleetToSz3AndUnloadTankInNorway();
 
-    final BattleTracker battleTracker = AbstractMoveDelegate.getBattleTracker(pos2GameData);
-    assertNull(
-            battleTracker.getPendingBattle(sz3, IBattle.BattleType.NORMAL),
-            "Expected no battle to be registered in sz3 - an empty enemy convoy - once the tank unloads to Norway.");
-
-    // No battle means TRANSPORTED_BY should be cleared
+    // A FinishedBattle does not block the landing, so TRANSPORTED_BY should be cleared
     assertNull(tank.getTransportedBy());
 
     // sz3 is a German-owned convoy zone; moving an uncontested warship through it
@@ -63,8 +58,9 @@ public class FinishedBattleTest extends AbstractClientSettingTestCase {
   }
 
   /**
-   * Companion to the test above - An enemy convoy zone with enemy units must still register a real
-   * battle, keeping {@code TRANSPORTED_BY} set until that battle resolves.
+   * Companion to the test above: if the enemy convoy zone contains enemy units, the landing depends
+   * on the resulting sea battle, so {@code TRANSPORTED_BY} must stay set until that battle is
+   * resolved.
    */
   @Test
   void testTransportedByClearedAfterDependentBattle() {
@@ -87,7 +83,7 @@ public class FinishedBattleTest extends AbstractClientSettingTestCase {
 
     // Fight the sea battle in sz3; the Norway landing depends on its outcome.
     final IBattle seaBattle =
-            battleDelegate.getBattleTracker().getPendingBattle(sz3, IBattle.BattleType.NORMAL);
+        battleDelegate.getBattleTracker().getPendingBattle(sz3, IBattle.BattleType.NORMAL);
     seaBattle.fight(bridge);
     assertNotNull(seaBattle);
 
@@ -125,7 +121,7 @@ public class FinishedBattleTest extends AbstractClientSettingTestCase {
 
   private static Unit getSingleUnit(final Territory territory, final UnitType type) {
     final Collection<Unit> units =
-            CollectionUtils.getMatches(territory.getUnits(), Matches.unitIsOfType(type));
+        CollectionUtils.getMatches(territory.getUnits(), Matches.unitIsOfType(type));
     assertEquals(1, units.size());
     return CollectionUtils.getAny(units);
   }
