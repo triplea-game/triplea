@@ -116,8 +116,6 @@ public class DownloadMapsWindow extends JFrame {
       SwingComponents.newMessageDialog(this, formatIgnoredPendingMapsMessage(unknownMapNames));
     }
 
-    SwingComponents.addWindowClosingListener(this, progressPanel::cancel);
-
     tabbedPane = newAvailableInstalledTabbedPanel();
     updateTabTitles();
 

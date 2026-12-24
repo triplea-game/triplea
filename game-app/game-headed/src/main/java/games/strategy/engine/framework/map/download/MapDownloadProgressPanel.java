@@ -1,5 +1,6 @@
 package games.strategy.engine.framework.map.download;
 
+import com.google.common.annotations.VisibleForTesting;
 import com.google.common.collect.Maps;
 import java.awt.GridLayout;
 import java.util.ArrayList;
@@ -19,7 +20,7 @@ final class MapDownloadProgressPanel extends JPanel implements DownloadListener 
 
   private static final long serialVersionUID = -7288639737337542689L;
 
-  private final DownloadCoordinator downloadCoordinator = DownloadCoordinator.instance;
+  private final DownloadCoordinator downloadCoordinator;
 
   /*
    * Maintain grids that are placed east and west.
@@ -35,17 +36,21 @@ final class MapDownloadProgressPanel extends JPanel implements DownloadListener 
       Maps.newHashMap();
 
   MapDownloadProgressPanel() {
+    this(DownloadCoordinator.instance);
+  }
+
+  @VisibleForTesting
+  MapDownloadProgressPanel(final DownloadCoordinator downloadCoordinator) {
+    this.downloadCoordinator = downloadCoordinator;
     downloadCoordinator.addDownloadListener(this);
   }
 
+  /// Runs when the window is disposed, whether by its Close button or its title bar.
   @Override
   public void removeNotify() {
+    downloadCoordinator.cancelDownloads();
     downloadCoordinator.removeDownloadListener(this);
     super.removeNotify();
-  }
-
-  void cancel() {
-    downloadCoordinator.cancelDownloads();
   }
 
   void download(final Collection<MapDownloadItem> newDownloads) {
