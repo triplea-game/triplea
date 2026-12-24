@@ -86,7 +86,7 @@ Button: `Configure Annotations ...`
 
 ### Further  Windows + WSL setup steps
 For a Windows + WSL setup the following additional settings seem to be requiered to avoid audio exceptions:
-1. Install alsa-utils and libasound2-plugins via command in WSL `sudo apt install alsa-utils, libasound2-plugins`
+1. Install alsa-utils and libasound2-plugins via command in WSL `sudo apt install alsa-utils libasound2-plugins`
 2. Configure ALSA to use PulseAudio as its default device via command in WSL `nano ~/.asoundrc` and enter
 ```bash
 pcm.!default {
