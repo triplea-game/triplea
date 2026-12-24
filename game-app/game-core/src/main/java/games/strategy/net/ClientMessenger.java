@@ -79,6 +79,7 @@ public class ClientMessenger implements IClientMessenger, NioSocketListener {
     }
     final Socket socket = socketChannel.socket();
     socket.setKeepAlive(true);
+    socket.setTcpNoDelay(true);
     nioSocket = new NioSocket(streamFact, this);
     final ClientQuarantineConversation conversation =
         new ClientQuarantineConversation(login, socketChannel, nioSocket, name, systemId);
