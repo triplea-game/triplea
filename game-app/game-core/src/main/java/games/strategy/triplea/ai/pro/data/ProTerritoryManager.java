@@ -622,7 +622,7 @@ public class ProTerritoryManager {
     }
     final List<Unit> attackers = new ArrayList<>(attackOptions.getMaxUnits());
     attackers.addAll(attackOptions.getMaxAmphibUnits());
-    if (attackers.isEmpty()) {
+    if (attackers.stream().noneMatch(Matches.unitIsLand())) {
       return false;
     }
     final List<Unit> defenders =

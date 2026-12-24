@@ -20,6 +20,7 @@ import games.strategy.engine.data.Unit;
 import games.strategy.triplea.ai.pro.ProData;
 import games.strategy.triplea.attachments.TerritoryEffectAttachment;
 import games.strategy.triplea.delegate.GameDataTestUtil;
+import games.strategy.triplea.delegate.Matches;
 import games.strategy.triplea.delegate.TerritoryEffectHelper;
 import games.strategy.triplea.xml.TestMapGameData;
 import java.util.List;
@@ -164,6 +165,19 @@ class ProTerritoryManagerTest {
     for (final String borderTerritory : List.of("Anglo Egypt", "Trans-Jordan")) {
       addTo(territory(borderTerritory, revised), infantry(revised).create(40, british(revised)));
     }
+
+    assertThat(japaneseCanLandAmphibiouslyAtPersia(revised)).isFalse();
+  }
+
+  @Test
+  void enemyAmphibiousThreatThroughCanalIsMissedWhenOnlyAirCanAttackIt() {
+    final GameData revised = TestMapGameData.REVISED.getGameData();
+    setUpJapaneseTransportAtSuez(revised);
+    for (final Territory t : revised.getMap().getTerritories()) {
+      removeFrom(
+          t, t.getMatches(Matches.unitIsOwnedBy(germans(revised)).and(Matches.unitIsLand())));
+    }
+    addTo(territory("Libya", revised), fighter(revised).create(20, germans(revised)));
 
     assertThat(japaneseCanLandAmphibiouslyAtPersia(revised)).isFalse();
   }
