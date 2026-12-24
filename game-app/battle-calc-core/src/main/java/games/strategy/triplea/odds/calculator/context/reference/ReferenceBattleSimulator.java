@@ -764,11 +764,16 @@ public class ReferenceBattleSimulator implements BattleSimulator {
     working.keySet().removeIf(key -> key.profile().flags().contains(CombatFlag.NON_COMBATANT));
   }
 
-  /** Withdraws a side at round end per its policy; returns whether anything withdrew. */
+  /**
+   * Withdraws a side at round end per its policy; returns whether anything withdrew. Nobody
+   * retreats from a battle that is already decided: the engine checks for a winner before it asks.
+   */
   private static boolean retreat(
       final RetreatPolicy policy, final Map<Key, Integer> side, final BattleView view) {
     final Map<CombatProfile, Integer> cohort = activeProfileCounts(side);
-    if (cohort.isEmpty()) {
+    if (cohort.isEmpty()
+        || activeCount(view.attackers().counts()) == 0
+        || activeCount(view.defenders().counts()) == 0) {
       return false;
     }
     final Map<CombatProfile, Integer> withdrawn =
