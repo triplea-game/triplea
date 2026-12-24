@@ -5,6 +5,7 @@ import static games.strategy.triplea.Constants.RAIDS_MAY_BE_PRECEEDED_BY_AIR_BAT
 import static games.strategy.triplea.delegate.GameDataTestUtil.addTo;
 import static games.strategy.triplea.delegate.GameDataTestUtil.bomber;
 import static games.strategy.triplea.delegate.GameDataTestUtil.fighter;
+import static games.strategy.triplea.delegate.GameDataTestUtil.infantry;
 import static games.strategy.triplea.delegate.GameDataTestUtil.italians;
 import static games.strategy.triplea.delegate.GameDataTestUtil.russians;
 import static games.strategy.triplea.delegate.GameDataTestUtil.territory;
@@ -31,6 +32,7 @@ import games.strategy.triplea.settings.AbstractClientSettingTestCase;
 import games.strategy.triplea.xml.TestMapGameData;
 import java.util.Arrays;
 import java.util.List;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -69,12 +71,12 @@ class AirBattleTest extends AbstractClientSettingTestCase {
     private final Territory battleSite = territory("blue middle 2", gameData);
     private final Unit italianFighter = fighter(gameData).create(1, italians).get(0);
 
-    private IBattle attackWithFighters(final List<Unit> fighters) {
+    private IBattle attackWith(final List<Unit> attackers) {
       addTo(battleSite, List.of(italianFighter));
-      addTo(battleSite, fighters);
+      addTo(battleSite, attackers);
       tracker.addBattle(
           new Route(territory("red middle 2", gameData), battleSite),
-          fighters,
+          attackers,
           russians,
           bridge,
           null,
@@ -89,7 +91,7 @@ class AirBattleTest extends AbstractClientSettingTestCase {
     @Test
     void defenderShotDownIsGoneBeforeTheNormalBattle() {
       final List<Unit> fighters = fighter(gameData).create(2, russians);
-      final IBattle airBattle = attackWithFighters(fighters);
+      final IBattle airBattle = attackWith(fighters);
       assertThat(tracker.getBlocked(airBattle)).containsExactly(normalBattle());
       givenRolls(HIT, MISS);
 
@@ -102,27 +104,52 @@ class AirBattleTest extends AbstractClientSettingTestCase {
     }
 
     @Test
-    void attackerShotDownDoesNotFightInTheNormalBattle() {
+    void normalBattleIsLostWhenAllAttackersAreShotDown() {
       final List<Unit> fighters = fighter(gameData).create(1, russians);
-      final IBattle airBattle = attackWithFighters(fighters);
+      final IBattle airBattle = attackWith(fighters);
       final IBattle normalBattle = normalBattle();
       givenRolls(MISS, HIT);
 
       airBattle.fight(bridge);
-      givenRolls(HIT, HIT);
-      normalBattle.fight(bridge);
 
       assertThat(airBattle.getWhoWon()).isEqualTo(IBattle.WhoWon.DEFENDER);
       assertThat(battleSite.getUnits())
           .contains(italianFighter)
           .doesNotContainAnyElementsOf(fighters);
       assertThat(normalBattle.getWhoWon()).isEqualTo(IBattle.WhoWon.DEFENDER);
+      assertThat(tracker.getPendingBattles(battleSite)).isEmpty();
+    }
+
+    @Test
+    void groundUnitsStillAttackWhenTheirEscortIsShotDown() {
+      final List<Unit> escort = fighter(gameData).create(1, russians);
+      final List<Unit> infantry = infantry(gameData).create(2, russians);
+      final IBattle airBattle =
+          attackWith(Stream.concat(escort.stream(), infantry.stream()).toList());
+      givenRolls(MISS, HIT);
+
+      airBattle.fight(bridge);
+
+      assertThat(normalBattle().getAttackingUnits()).containsExactlyInAnyOrderElementsOf(infantry);
+    }
+
+    @Test
+    void suicideAttackersAreGoneBeforeTheNormalBattle() throws Exception {
+      fighter(gameData).getUnitAttachment().getPropertyOrThrow("isSuicideOnAttack").setValue(true);
+      final List<Unit> fighters = fighter(gameData).create(1, russians);
+      final IBattle airBattle = attackWith(fighters);
+      givenRolls(HIT, MISS);
+
+      airBattle.fight(bridge);
+
+      assertThat(battleSite.getUnits()).doesNotContainAnyElementsOf(fighters);
+      assertThat(tracker.getPendingBattles(battleSite)).isEmpty();
     }
 
     @Test
     void planesFireAtTheSameTimeSoBothSidesCanBeShotDown() {
       final List<Unit> fighters = fighter(gameData).create(1, russians);
-      final IBattle airBattle = attackWithFighters(fighters);
+      final IBattle airBattle = attackWith(fighters);
       givenRolls(HIT, HIT);
 
       airBattle.fight(bridge);
@@ -135,7 +162,7 @@ class AirBattleTest extends AbstractClientSettingTestCase {
     @Test
     void airBattleEndsAfterOneRoundEvenIfNobodyIsHit() {
       final List<Unit> fighters = fighter(gameData).create(2, russians);
-      final IBattle airBattle = attackWithFighters(fighters);
+      final IBattle airBattle = attackWith(fighters);
       givenRolls(MISS, MISS);
 
       airBattle.fight(bridge);
@@ -148,7 +175,7 @@ class AirBattleTest extends AbstractClientSettingTestCase {
     @Test
     void defenderMayKeepItsPlanesOnTheGround() {
       gameData.getProperties().set(AIR_BATTLE_DEFENDERS_CAN_RETREAT, true);
-      final IBattle airBattle = attackWithFighters(fighter(gameData).create(2, russians));
+      final IBattle airBattle = attackWith(fighter(gameData).create(2, russians));
       when(bridge.getRemotePlayer(italians).selectUnitsQuery(any(), any(), anyString()))
           .thenReturn(List.of());
 
