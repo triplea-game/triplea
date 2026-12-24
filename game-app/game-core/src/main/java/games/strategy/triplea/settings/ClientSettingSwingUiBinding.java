@@ -186,6 +186,17 @@ Color blind friendly uses orange/blue; Custom shows a button per color to pick i
     }
   },
 
+  UI_SCALE_PERCENT_BINDING(
+      "UI Font & Size Scale (%)",
+      SettingType.LOOK_AND_FEEL,
+      "Scales the whole UI - fonts and component sizes - by this percentage. "
+          + "100 is the default size; increase it for larger, more readable text.") {
+    @Override
+    public SelectionComponent<JComponent> newSelectionComponent() {
+      return intValueRange(ClientSetting.uiScalePercent, 75, 250);
+    }
+  },
+
   MAP_EDGE_SCROLL_SPEED_BINDING(
       "Map Scroll Speed",
       SettingType.MAP_SCROLLING,
@@ -284,16 +295,6 @@ All players in the same game must have it set to the same value. Restart to full
     }
   },
 
-  USE_WEBSOCKET_NETWORK(
-      "Use Websocket Network (Beta)",
-      SettingType.TESTING,
-      "Toggles whether to use in-development websocket network") {
-    @Override
-    public SelectionComponent<JComponent> newSelectionComponent() {
-      return booleanRadioButtons(ClientSetting.useWebsocketNetwork);
-    }
-  },
-
   USE_BOUNDED_CONTEXT_BATTLE_CALC(
       "Use bounded-context battle calculator (Beta)",
       SettingType.TESTING,
@@ -302,16 +303,6 @@ All players in the same game must have it set to the same value. Restart to full
     @Override
     public SelectionComponent<JComponent> newSelectionComponent() {
       return booleanRadioButtons(ClientSetting.useBoundedContextBattleCalc);
-    }
-  },
-
-  DO_NOT_REDRAW_MAP(
-      "Do Not Redraw Map",
-      SettingType.TESTING,
-      "Toggles whether to completely redraw the map when a technology is discovered. Default is fully redraw. No redraw makes the \"flash\" you see disappear when a tech is added.") {
-    @Override
-    public SelectionComponent<JComponent> newSelectionComponent() {
-      return booleanRadioButtons(ClientSetting.doNotRedrawMap);
     }
   },
 

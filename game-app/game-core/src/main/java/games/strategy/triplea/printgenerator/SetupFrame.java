@@ -2,7 +2,7 @@ package games.strategy.triplea.printgenerator;
 
 import games.strategy.engine.data.GameData;
 import games.strategy.engine.data.GamePlayer;
-import games.strategy.engine.framework.system.SystemProperties;
+import games.strategy.engine.framework.ExportFolder;
 import games.strategy.engine.history.HistoryNode;
 import java.awt.BorderLayout;
 import java.awt.Frame;
@@ -33,7 +33,7 @@ public class SetupFrame extends JPanel {
   public SetupFrame(final Frame frame, final CompletableFuture<GameData> clonedGameData) {
     super(new BorderLayout());
     outField = new JTextField(15);
-    outChooser = new JFileChooser(Path.of(SystemProperties.getUserDir()).toFile());
+    outChooser = new JFileChooser(ExportFolder.get().toFile());
     outChooser.setFileSelectionMode(JFileChooser.DIRECTORIES_ONLY);
     final JButton outDirButton = new JButton("Choose the Output Directory");
     outDirButton.addActionListener(
@@ -41,6 +41,7 @@ public class SetupFrame extends JPanel {
           final int returnVal = outChooser.showDialog(frame, outDirButton.getText());
           if (returnVal == JFileChooser.APPROVE_OPTION && verifySelectedOutIsEmpty(frame)) {
             final Path outDirSelected = outChooser.getSelectedFile().toPath().toAbsolutePath();
+            ExportFolder.remember(outDirSelected);
             outField.setText(outDirSelected.toString());
           }
         });

@@ -5,9 +5,23 @@ on:
   push:
     branches:
       - main
+permissions:
+  contents: read
 jobs:
-  build:
+  checks:
+    name: ${{ matrix.name }}
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      # Together these run everything './verify' does
+      matrix:
+        include:
+          - name: static checks
+            run: ./verify --exclude-task spotlessApply --exclude-task test
+          - name: game-core tests
+            run: ./gradlew :game-core:test
+          - name: other tests
+            run: ./gradlew test --exclude-task :game-core:test
     steps:
       - uses: actions/checkout@v7
         with:
@@ -28,4 +42,12 @@ jobs:
         # We skip 'spotlessApply' such that only 'spotlessCheck' will run to validate formatting.
         # This is a good setup for a CI server, meanwhile if a developer runs 'verify', they
         # will have the 'spotlessApply' task run and it will automatically format the code.
-        run: ./verify --exclude-task spotlessApply
+        run: ${{ matrix.run }}
+  # The check that 'main' requires. It always runs, since GitHub counts a skipped job as passed.
+  build:
+    if: always()
+    needs: checks
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require all checks to pass
+        run: test "${{ needs.checks.result }}" = success
