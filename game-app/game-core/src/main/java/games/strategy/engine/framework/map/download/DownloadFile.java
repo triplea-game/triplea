@@ -8,6 +8,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.Collection;
+import java.util.concurrent.Executor;
 import lombok.extern.slf4j.Slf4j;
 import org.jetbrains.annotations.NonNls;
 import org.triplea.http.client.lobby.maps.listing.MapDownloadItem;
@@ -49,8 +50,13 @@ final class DownloadFile {
    * 'downloadDescription.getInstallLocation()'.
    */
   void startAsyncDownload() {
+    startAsyncDownload(ThreadRunner::runInNewThread);
+  }
+
+  @VisibleForTesting
+  void startAsyncDownload(final Executor executor) {
     state = DownloadState.DOWNLOADING;
-    ThreadRunner.runInNewThread(
+    executor.execute(
         () -> {
           if (state == DownloadState.CANCELLED) {
             return;

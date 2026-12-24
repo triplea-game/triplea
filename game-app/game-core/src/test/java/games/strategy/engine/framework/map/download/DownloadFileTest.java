@@ -2,11 +2,14 @@ package games.strategy.engine.framework.map.download;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verifyNoInteractions;
 
 import games.strategy.engine.framework.map.download.DownloadFile.DownloadState;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -25,14 +28,20 @@ class DownloadFileTest {
             .lastCommitDateEpochMilli(60L)
             .downloadSizeInBytes(100L)
             .build();
-    final DownloadFile testObj = new DownloadFile(mapDownloadItem, mock(DownloadListener.class));
+    final DownloadListener listener = mock(DownloadListener.class);
+    final DownloadFile testObj = new DownloadFile(mapDownloadItem, listener);
     assertThat(testObj.getDownloadState()).isEqualTo(DownloadState.NOT_STARTED);
 
-    testObj.startAsyncDownload();
+    final List<Runnable> startedDownloads = new ArrayList<>();
+    testObj.startAsyncDownload(startedDownloads::add);
     assertThat(testObj.getDownloadState()).isEqualTo(DownloadState.DOWNLOADING);
 
     testObj.cancelDownload();
     assertThat(testObj.getDownloadState()).isEqualTo(DownloadState.CANCELLED);
+
+    startedDownloads.forEach(Runnable::run);
+    assertThat(testObj.getDownloadState()).isEqualTo(DownloadState.CANCELLED);
+    verifyNoInteractions(listener);
   }
 
   @Test
