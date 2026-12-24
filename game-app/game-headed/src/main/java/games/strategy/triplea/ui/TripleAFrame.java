@@ -3,6 +3,7 @@ package games.strategy.triplea.ui;
 import static games.strategy.triplea.image.UnitImageFactory.ImageKey;
 
 import com.formdev.flatlaf.util.UIScale;
+import com.google.common.annotations.VisibleForTesting;
 import com.google.common.base.Preconditions;
 import games.strategy.engine.chat.Chat;
 import games.strategy.engine.chat.ChatMessagePanel.ChatSoundProfile;
@@ -2055,17 +2056,26 @@ public final class TripleAFrame extends JFrame implements QuitHandler {
                   final Optional<Path> f =
                       GameFileSelector.getSaveGameLocation(TripleAFrame.this, clonedGameData);
                   if (f.isPresent()) {
-                    GameData gameDataForSave =
+                    final Optional<GameData> gameDataForSave =
                         getGameDataForSave(clonedGameData, popupHistoryPanel.getCurrentPopupNode());
-                    try (OutputStream fileOutputStream = Files.newOutputStream(f.get())) {
-                      GameDataManager.saveGame(fileOutputStream, gameDataForSave);
+                    if (gameDataForSave.isEmpty()) {
                       JOptionPane.showMessageDialog(
                           TripleAFrame.this,
-                          "Game Saved",
-                          "Game Saved",
-                          JOptionPane.INFORMATION_MESSAGE);
-                    } catch (final IOException e) {
-                      log.error("Failed to save game: {}", f.get().toAbsolutePath(), e);
+                          "Game not saved: the step you picked has ended without any events, "
+                              + "so it is no longer in the history.\nPlease pick another line.",
+                          "Save Game from History",
+                          JOptionPane.WARNING_MESSAGE);
+                    } else {
+                      try (OutputStream fileOutputStream = Files.newOutputStream(f.get())) {
+                        GameDataManager.saveGame(fileOutputStream, gameDataForSave.get());
+                        JOptionPane.showMessageDialog(
+                            TripleAFrame.this,
+                            "Game Saved",
+                            "Game Saved",
+                            JOptionPane.INFORMATION_MESSAGE);
+                      } catch (final IOException e) {
+                        log.error("Failed to save game: {}", f.get().toAbsolutePath(), e);
+                      }
                     }
                   }
                   popupHistoryPanel.clearCurrentPopupNode();
@@ -2076,8 +2086,13 @@ public final class TripleAFrame extends JFrame implements QuitHandler {
     return historyDetailPanel;
   }
 
-  @Nonnull
-  private static GameData getGameDataForSave(GameData clonedGameData, HistoryNode newLastNode) {
+  /// Returns empty if {@code newLastNode} is no longer in the history, as happens to a running step
+  /// that ends without events.
+  @VisibleForTesting
+  static Optional<GameData> getGameDataForSave(GameData clonedGameData, HistoryNode newLastNode) {
+    if (newLastNode.getRoot() != clonedGameData.getHistory().getRoot()) {
+      return Optional.empty();
+    }
     // the game data for saving needs to allow making changes to it to remove
     // later history nodes
     final var cloneOptions =
@@ -2099,22 +2114,26 @@ public final class TripleAFrame extends JFrame implements QuitHandler {
         ((DefaultMutableTreeNode) gameDataForSave.getGameHistory().getRoot()).preorderEnumeration();
     enumeration.nextElement();
     int round = 0;
-    String stepDisplayName = gameDataForSave.getSequence().getStep(0).getDisplayName();
-    GamePlayer currentPlayer = gameDataForSave.getSequence().getStep(0).getPlayerId();
+    final GameStep firstStep = gameDataForSave.getSequence().getStep(0);
+    String stepName = firstStep.getName();
+    String stepDisplayName = firstStep.getDisplayName();
+    GamePlayer currentPlayer = firstStep.getPlayerId();
     int roundOffset = gameDataForSave.getSequence().getRoundOffset();
     while (enumeration.hasMoreElements()) {
       final HistoryNode node = (HistoryNode) enumeration.nextElement();
       if (node instanceof Round nodeRound) {
         round = Math.max(0, nodeRound.getRoundNo() - roundOffset);
-        currentPlayer = null;
-        stepDisplayName = nodeRound.getTitle();
+        currentPlayer = firstStep.getPlayerId();
+        stepName = firstStep.getName();
+        stepDisplayName = firstStep.getDisplayName();
       } else if (node instanceof Step step) {
         currentPlayer = step.getPlayerId().orElse(null);
+        stepName = step.getStepName();
         stepDisplayName = node.getTitle();
       }
     }
-    gameDataForSave.getSequence().setRoundAndStep(round, stepDisplayName, currentPlayer);
-    return gameDataForSave;
+    gameDataForSave.getSequence().setRoundAndStep(round, stepName, stepDisplayName, currentPlayer);
+    return Optional.of(gameDataForSave);
   }
 
   private static class HistoryPanelPopupMenuBuilder {
