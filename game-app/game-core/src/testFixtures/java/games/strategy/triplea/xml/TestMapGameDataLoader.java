@@ -22,8 +22,8 @@ import lombok.experimental.UtilityClass;
  * Utility class containing methods for loading XML map data from disk.
  *
  * <p>This class is meant to load files from a resource on the classpath. The files may exist on the
- * classpath, on in jars on the classpath. If a file is packaged in a jar, it will be extracted to a
- * temporary directory first.
+ * classpath, on in jars on the classpath. If a file is packaged in a jar, it is extracted to a
+ * temporary file that is deleted once loaded.
  */
 @UtilityClass
 public final class TestMapGameDataLoader {
@@ -37,18 +37,23 @@ public final class TestMapGameDataLoader {
    * @throws RuntimeException If an error occurs while loading the map.
    */
   public static GameData loadGameData(String fileName) {
-    final Path dataPath;
     try {
       URI dataURL = TestMapGameDataLoader.class.getClassLoader().getResource(fileName).toURI();
-      if (dataURL.getScheme().equals(JAR_PROTOCOL)) {
-        dataPath = extractJarResourceToTemp(dataURL.toURL());
-      } else {
-        dataPath = Path.of(dataURL);
+      if (!dataURL.getScheme().equals(JAR_PROTOCOL)) {
+        return parse(Path.of(dataURL));
+      }
+      final Path extractedFile = extractJarResourceToTemp(dataURL.toURL());
+      try {
+        return parse(extractedFile);
+      } finally {
+        Files.delete(extractedFile);
       }
     } catch (final URISyntaxException | IOException e) {
       throw new IllegalStateException("Error finding or extracting file: " + fileName, e);
     }
+  }
 
+  private static GameData parse(final Path dataPath) {
     return GameParser.parse(
             dataPath,
             new XmlGameElementMapper(
@@ -70,10 +75,7 @@ public final class TestMapGameDataLoader {
         entryName != null && !entryName.endsWith("/"),
         "URL does not point to a file. URL: " + jarUrl);
 
-    Path tempDir = Files.createTempDirectory("jar-extract-");
-    tempDir.toFile().deleteOnExit();
-
-    Path outputFile = tempDir.resolve(Path.of(entryName).getFileName());
+    Path outputFile = Files.createTempFile("test-map-", "-" + Path.of(entryName).getFileName());
     try (InputStream in = connection.getInputStream()) {
       Files.copy(in, outputFile, StandardCopyOption.REPLACE_EXISTING);
     }
