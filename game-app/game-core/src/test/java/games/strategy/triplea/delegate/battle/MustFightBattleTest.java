@@ -29,13 +29,18 @@ import static games.strategy.triplea.delegate.MockDelegateBridge.whenGetRandom;
 import static games.strategy.triplea.delegate.MockDelegateBridge.withDiceValues;
 import static games.strategy.triplea.delegate.MockDelegateBridge.withValues;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.startsWith;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.when;
 
 import games.strategy.engine.data.GameData;
 import games.strategy.engine.data.GameObjectInputStream;
@@ -49,7 +54,10 @@ import games.strategy.engine.data.properties.IEditableProperty;
 import games.strategy.engine.delegate.IDelegateBridge;
 import games.strategy.engine.display.IDisplay;
 import games.strategy.engine.framework.GameObjectStreamFactory;
+import games.strategy.engine.history.IDelegateHistoryWriter;
 import games.strategy.triplea.Constants;
+import games.strategy.triplea.attachments.RulesAttachment;
+import games.strategy.triplea.attachments.TriggerAttachment;
 import games.strategy.triplea.attachments.UnitSupportAttachment;
 import games.strategy.triplea.delegate.AbstractMoveDelegate;
 import games.strategy.triplea.delegate.GameDataTestUtil;
@@ -64,7 +72,12 @@ import java.lang.reflect.Field;
 import java.util.Collection;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicInteger;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.triplea.io.IoUtils;
 import org.triplea.java.collections.CollectionUtils;
 
@@ -91,6 +104,236 @@ class MustFightBattleTest extends AbstractClientSettingTestCase {
     battle.fight(bridge);
     assertEquals(0, sz40.getUnitCollection().size());
     thenGetRandomShouldHaveBeenCalled(bridge, times(1));
+  }
+
+  @ParameterizedTest
+  @DisplayName("Battle triggers fire for the battles that 'eachBattle' describes")
+  @CsvSource({
+    // once before the battle, before round 1 and round 2, once after the battle
+    "Germany, before:eachBattle;before:eachBattleRound;after:eachBattle, Germany:ExiledAllies:any:Celebes, true, 4",
+    "ExiledAllies, before:eachBattle;before:eachBattleRound;after:eachBattle, any:any:any:any, true, 4",
+    "Usa, before:eachBattle;before:eachBattleRound;after:eachBattle, any:any:any:any, true, 0",
+    "Germany, before:eachBattle;before:eachBattleRound;after:eachBattle, any:any:any:any, false, 0",
+    "Germany, before:eachBattle;before:eachBattleRound;after:eachBattle, ExiledAllies:any:any:any, true, 0",
+    "Germany, before:eachBattle;before:eachBattleRound;after:eachBattle, any:Usa:any:any, true, 0",
+    "Germany, before:eachBattle;before:eachBattleRound;after:eachBattle, any:any:any:Java, true, 0",
+    "Germany, before:eachBattleRound, any:any:2:any, true, 1",
+    "Germany, before:eachBattleRound, any:any:1-2:any, true, 2",
+    "Germany, before:eachBattleRound, any:any:3-9:any, true, 0",
+    "Germany, before:eachBattle, any:any:2:any, true, 0",
+    "Germany, after:eachBattle, any:any:2:any, true, 1",
+  })
+  void battleTriggersFireForTheBattlesTheyDescribe(
+      final String triggerOwner,
+      final String whens,
+      final String eachBattle,
+      final boolean useTriggers,
+      final int timesFired)
+      throws Exception {
+    final GameData gameData = TestMapGameData.TWW.getGameData();
+    gameData.getProperties().set(Constants.USE_TRIGGERS, useTriggers);
+    final GamePlayer germany = GameDataTestUtil.germany(gameData);
+    final Territory celebes = givenGermanInfantryAttacksCelebes(gameData);
+    final GamePlayer owner = gameData.getPlayerList().getPlayerId(triggerOwner);
+    givenBattleTriggerPayingOnePu(owner, List.of(whens.split(";")), eachBattle);
+    final int pusBeforeBattle = owner.getResources().getQuantity(Constants.PUS);
+    final IDelegateBridge bridge = newDelegateBridge(germany);
+    battleDelegate(gameData).setDelegateBridgeAndPlayer(bridge);
+    BattleDelegate.doInitialize(battleDelegate(gameData).getBattleTracker(), bridge);
+    // only the defender rolls (German infantry attacks at 0): it misses in round 1 and hits in
+    // round 2
+    whenGetRandom(bridge).thenAnswer(withValues(11)).thenAnswer(withValues(0));
+
+    AbstractMoveDelegate.getBattleTracker(gameData)
+        .getPendingNonBombingBattle(celebes)
+        .fight(bridge);
+
+    assertThat(owner.getResources().getQuantity(Constants.PUS) - pusBeforeBattle)
+        .as("PUs paid by the trigger, 1 each time it fires in the battle of 2 rounds")
+        .isEqualTo(timesFired);
+  }
+
+  /**
+   * 1 German infantry attacks 1 American infantry in Celebes, without low luck. The defender is
+   * ExiledAllies, the owner of Celebes.
+   */
+  private static Territory givenGermanInfantryAttacksCelebes(final GameData gameData) {
+    setPropertyValue(gameData, Constants.LOW_LUCK, false);
+    final Territory celebes = territory("Celebes", gameData);
+    celebes.getUnitCollection().clear();
+    addTo(
+        celebes, unitType("americanInfantry", gameData).create(1, GameDataTestUtil.usa(gameData)));
+    addTo(
+        celebes,
+        GameDataTestUtil.germanInfantry(gameData).create(1, GameDataTestUtil.germany(gameData)));
+    return celebes;
+  }
+
+  @ParameterizedTest
+  @DisplayName("A battle goes on where it stopped when the dice roll of a trigger failed")
+  // the trigger rolls before the battle, before round 1, before round 2 and after the battle
+  @ValueSource(ints = {1, 2, 3, 4})
+  void battleResumesAfterFailedTriggerRoll(final int failingRoll) throws Exception {
+    final GameData gameData = TestMapGameData.TWW.getGameData();
+    gameData.getProperties().set(Constants.USE_TRIGGERS, true);
+    final GamePlayer germany = GameDataTestUtil.germany(gameData);
+    final Territory celebes = givenGermanInfantryAttacksCelebes(gameData);
+    givenBattleTriggerPayingOnePu(
+        germany,
+        List.of("before:eachBattle", "before:eachBattleRound", "after:eachBattle"),
+        "any:any:any:any");
+    germany
+        .getAttachment("triggerAttachmentBattleTest")
+        .getPropertyOrEmpty("chance")
+        .orElseThrow()
+        .setValue("1:2");
+    final int pusBeforeBattle = germany.getResources().getQuantity(Constants.PUS);
+    final IDelegateBridge bridge = newDelegateBridge(germany);
+    battleDelegate(gameData).setDelegateBridgeAndPlayer(bridge);
+    final BattleTracker battleTracker = battleDelegate(gameData).getBattleTracker();
+    BattleDelegate.doInitialize(battleTracker, bridge);
+    // the defender misses in round 1 and hits in round 2
+    whenGetRandom(bridge).thenAnswer(withValues(11)).thenAnswer(withValues(0));
+    // every roll of the trigger succeeds, but one loses its connection first
+    final AtomicInteger triggerRolls = new AtomicInteger();
+    when(bridge.getRandom(anyInt(), any(), any(), anyString()))
+        .thenAnswer(
+            invocation -> {
+              if (triggerRolls.incrementAndGet() == failingRoll) {
+                throw new IllegalStateException("connection lost");
+              }
+              return 0;
+            });
+    final IBattle battle = battleTracker.getPendingNonBombingBattle(celebes);
+
+    assertThatThrownBy(() -> battle.fight(bridge)).hasMessage("connection lost");
+    assertThat(battleTracker.getPendingNonBombingBattle(celebes))
+        .as("the interrupted battle is still pending")
+        .isSameAs(battle);
+    battle.fight(bridge);
+
+    assertThat(germany.getResources().getQuantity(Constants.PUS) - pusBeforeBattle)
+        .as("PUs paid by the trigger: 1 for each of its 4 calls, the interrupted one included")
+        .isEqualTo(4);
+    assertThat(((MustFightBattle) battle).getStatus().getRound())
+        .as("the step that ran again did not count a round twice")
+        .isEqualTo(2);
+    assertThat(battle.getWhoWon())
+        .as("the defender hit in round 2")
+        .isEqualTo(IBattle.WhoWon.DEFENDER);
+    assertThat(battleTracker.getPendingNonBombingBattle(celebes))
+        .as("the finished battle is no longer pending")
+        .isNull();
+  }
+
+  @Test
+  @DisplayName("A battle that was interrupted after its triggers fired does not fire them again")
+  void battleResumedAfterTriggersFiredDoesNotFireThemAgain() throws Exception {
+    final GameData gameData = TestMapGameData.TWW.getGameData();
+    gameData.getProperties().set(Constants.USE_TRIGGERS, true);
+    final GamePlayer germany = GameDataTestUtil.germany(gameData);
+    final Territory celebes = givenGermanInfantryAttacksCelebes(gameData);
+    givenBattleTriggerPayingOnePu(germany, List.of("before:eachBattle"), "any:any:any:any");
+    final int pusBeforeBattle = germany.getResources().getQuantity(Constants.PUS);
+    final IDelegateBridge bridge = newDelegateBridge(germany);
+    battleDelegate(gameData).setDelegateBridgeAndPlayer(bridge);
+    final BattleTracker battleTracker = battleDelegate(gameData).getBattleTracker();
+    BattleDelegate.doInitialize(battleTracker, bridge);
+    // the defender hits in round 1
+    whenGetRandom(bridge).thenAnswer(withValues(0));
+    // the battle starts a history event when it begins and again after its triggers fired; the
+    // second one loses its connection
+    final IDelegateHistoryWriter historyWriter = mock(IDelegateHistoryWriter.class);
+    when(bridge.getHistoryWriter()).thenReturn(historyWriter);
+    final AtomicInteger battleEvents = new AtomicInteger();
+    doAnswer(
+            invocation -> {
+              if (battleEvents.incrementAndGet() == 2) {
+                throw new IllegalStateException("connection lost");
+              }
+              return null;
+            })
+        .when(historyWriter)
+        .startEvent(startsWith("Battle in"), any());
+    final IBattle battle = battleTracker.getPendingNonBombingBattle(celebes);
+
+    assertThatThrownBy(() -> battle.fight(bridge)).hasMessage("connection lost");
+    battle.fight(bridge);
+
+    assertThat(germany.getResources().getQuantity(Constants.PUS) - pusBeforeBattle)
+        .as("PUs paid by the trigger: once, not again by the repeated step")
+        .isEqualTo(1);
+    assertThat(battle.getWhoWon())
+        .as("the resumed battle was fought to its end")
+        .isEqualTo(IBattle.WhoWon.DEFENDER);
+  }
+
+  @Test
+  @DisplayName("A resumed battle keeps the trigger rolls that were made before the failed one")
+  void battleResumedAfterFailedTriggerRollKeepsTheEarlierRolls() throws Exception {
+    final GameData gameData = TestMapGameData.TWW.getGameData();
+    gameData.getProperties().set(Constants.USE_TRIGGERS, true);
+    final GamePlayer germany = GameDataTestUtil.germany(gameData);
+    final Territory celebes = givenGermanInfantryAttacksCelebes(gameData);
+    for (final String name : List.of("triggerAttachmentFirst", "triggerAttachmentSecond")) {
+      givenBattleTriggerPayingOnePu(germany, name, List.of("before:eachBattle"), "any:any:any:any");
+      germany.getAttachment(name).getPropertyOrEmpty("chance").orElseThrow().setValue("1:2");
+    }
+    final int pusBeforeBattle = germany.getResources().getQuantity(Constants.PUS);
+    final IDelegateBridge bridge = newDelegateBridge(germany);
+    battleDelegate(gameData).setDelegateBridgeAndPlayer(bridge);
+    final BattleTracker battleTracker = battleDelegate(gameData).getBattleTracker();
+    BattleDelegate.doInitialize(battleTracker, bridge);
+    // the defender hits in round 1
+    whenGetRandom(bridge).thenAnswer(withValues(0));
+    // every roll of a trigger succeeds, but the second one loses its connection first
+    final AtomicInteger triggerRolls = new AtomicInteger();
+    when(bridge.getRandom(anyInt(), any(), any(), anyString()))
+        .thenAnswer(
+            invocation -> {
+              if (triggerRolls.incrementAndGet() == 2) {
+                throw new IllegalStateException("connection lost");
+              }
+              return 0;
+            });
+    final IBattle battle = battleTracker.getPendingNonBombingBattle(celebes);
+
+    assertThatThrownBy(() -> battle.fight(bridge)).hasMessage("connection lost");
+    battle.fight(bridge);
+
+    assertThat(triggerRolls.get())
+        .as("1 roll that counted, 1 that failed, and 1 for the trigger that had no result yet")
+        .isEqualTo(3);
+    assertThat(germany.getResources().getQuantity(Constants.PUS) - pusBeforeBattle)
+        .as("PUs paid by the 2 triggers, 1 each")
+        .isEqualTo(2);
+  }
+
+  private static void givenBattleTriggerPayingOnePu(
+      final GamePlayer player, final List<String> whens, final String eachBattle) throws Exception {
+    givenBattleTriggerPayingOnePu(player, "triggerAttachmentBattleTest", whens, eachBattle);
+  }
+
+  /** A trigger needs a condition; a rules attachment without options is always met. */
+  private static void givenBattleTriggerPayingOnePu(
+      final GamePlayer player, final String name, final List<String> whens, final String eachBattle)
+      throws Exception {
+    final GameData gameData = player.getData();
+    player.addAttachment(
+        "conditionAttachmentBattleTest",
+        new RulesAttachment("conditionAttachmentBattleTest", player, gameData));
+    final TriggerAttachment trigger = new TriggerAttachment(name, player, gameData);
+    trigger
+        .getPropertyOrEmpty("conditions")
+        .orElseThrow()
+        .setValue("conditionAttachmentBattleTest");
+    for (final String when : whens) {
+      trigger.getPropertyOrEmpty("when").orElseThrow().setValue(when);
+    }
+    trigger.getPropertyOrEmpty("eachBattle").orElseThrow().setValue(eachBattle);
+    trigger.getPropertyOrEmpty("resource").orElseThrow().setValue(Constants.PUS);
+    trigger.getPropertyOrEmpty("resourceCount").orElseThrow().setValue("1");
+    player.addAttachment(trigger.getName(), trigger);
   }
 
   @Test

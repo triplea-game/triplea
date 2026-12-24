@@ -44,6 +44,12 @@ public interface IBattleCalculator {
    */
   void setRetreatAfterRound(int value);
 
+  /**
+   * Makes the simulated battles continue a battle that has already fought this many rounds; 0 is a
+   * new battle. Calculators that ignore the battle round keep this default.
+   */
+  default void setRoundsFought(final int value) {}
+
   void setRetreatAfterXUnitsLeft(int value);
 
   void setAttackerOrderOfLosses(String value);

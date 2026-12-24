@@ -1,6 +1,7 @@
 package games.strategy.triplea.odds.calculator;
 
 import games.strategy.engine.data.Change;
+import games.strategy.engine.data.ChangeAttachmentChange;
 import games.strategy.engine.data.CompositeChange;
 import games.strategy.engine.data.GameData;
 import games.strategy.engine.data.GamePlayer;
@@ -85,8 +86,8 @@ public class DummyDelegateBridge implements IDelegateBridge {
 
   @Override
   public Optional<ResourceLoader> getResourceLoader() {
-    throw new UnsupportedOperationException(
-        "DummyDelegateBridge#getResourceLoader() should never be called");
+    // Battle triggers ask for it to show their notification; a simulated battle shows none.
+    return Optional.empty();
   }
 
   @Override
@@ -147,7 +148,8 @@ public class DummyDelegateBridge implements IDelegateBridge {
 
   @Override
   public void addChange(final Change change) {
-    if (change instanceof UnitDamageReceivedChange) {
+    // Attachment changes come from battle triggers, for example a bonus for the first round.
+    if (change instanceof UnitDamageReceivedChange || change instanceof ChangeAttachmentChange) {
       allChanges.add(change);
       gameData.performChange(change);
     } else if (change instanceof CompositeChange compositeChange) {

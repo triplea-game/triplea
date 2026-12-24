@@ -249,6 +249,16 @@ public class ConcurrentBattleCalculator implements IBattleCalculator {
     }
   }
 
+  @Override
+  public void setRoundsFought(final int value) {
+    waitForGameDataReady();
+    synchronized (mutexCalcIsRunning) {
+      for (final BattleCalculator worker : workers) {
+        worker.setRoundsFought(value);
+      }
+    }
+  }
+
   public void setRetreatAfterXUnitsLeft(final int value) {
     waitForGameDataReady();
     synchronized (mutexCalcIsRunning) {

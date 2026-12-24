@@ -17,6 +17,7 @@ import games.strategy.triplea.odds.calculator.IBattleCalculator;
 import games.strategy.triplea.util.TuvUtils;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashSet;
 import java.util.List;
 import org.triplea.java.collections.CollectionUtils;
 
@@ -216,6 +217,25 @@ public class ProOddsCalculator {
       return callBattleCalc(proData, t, attackingUnits, defendingUnits, bombardingUnits, true);
     } finally {
       calc.setRetreatAfterRound(-1);
+    }
+  }
+
+  /**
+   * Simulates the rest of a battle that has already fought {@code roundsFought} rounds, without
+   * submerging: the battle round counts for round limits and battle triggers.
+   */
+  public ProBattleResult calculateRunningBattleResults(
+      final ProData proData,
+      final Territory t,
+      final Collection<Unit> attackingUnits,
+      final Collection<Unit> defendingUnits,
+      final int roundsFought) {
+    calc.setRoundsFought(roundsFought);
+    try {
+      return calculateBattleResultsNoSubmerge(
+          proData, t, attackingUnits, defendingUnits, new HashSet<>());
+    } finally {
+      calc.setRoundsFought(0);
     }
   }
 

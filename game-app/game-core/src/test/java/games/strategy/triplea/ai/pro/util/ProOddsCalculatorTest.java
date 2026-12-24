@@ -29,6 +29,7 @@ import games.strategy.triplea.xml.TestMapGameData;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
@@ -56,6 +57,28 @@ class ProOddsCalculatorTest {
         .verify(battleCalculator)
         .calculate(any(), any(), any(), any(), any(), any(), any(), anyBoolean(), anyInt());
     inOrder.verify(battleCalculator).setRetreatAfterRound(-1);
+  }
+
+  @Test
+  @DisplayName("The rounds a running battle has fought are set for the simulation, then cleared")
+  void roundsFoughtAreSetForTheSimulationThenCleared() {
+    final IBattleCalculator battleCalculator = mock(IBattleCalculator.class);
+    when(battleCalculator.calculate(
+            any(), any(), any(), any(), any(), any(), any(), anyBoolean(), anyInt()))
+        .thenReturn(mock(AggregateResults.class));
+    final Territory karelia = territory("Karelia S.S.R.", gameData);
+    final List<Unit> attackers = infantry(gameData).create(2, germans(gameData));
+    final List<Unit> defenders = infantry(gameData).create(1, russians(gameData));
+
+    new ProOddsCalculator(battleCalculator)
+        .calculateRunningBattleResults(new ProData(), karelia, attackers, defenders, 2);
+
+    final InOrder inOrder = inOrder(battleCalculator);
+    inOrder.verify(battleCalculator).setRoundsFought(2);
+    inOrder
+        .verify(battleCalculator)
+        .calculate(any(), any(), any(), any(), any(), any(), any(), anyBoolean(), anyInt());
+    inOrder.verify(battleCalculator).setRoundsFought(0);
   }
 
   @Test
