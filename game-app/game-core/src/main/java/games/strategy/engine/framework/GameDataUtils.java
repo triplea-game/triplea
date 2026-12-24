@@ -42,7 +42,7 @@ public final class GameDataUtils {
       if (options.withHistoryCopyMode == GameDataManager.Options.HistoryCopyMode.DEEP
           && gameDataCopyFromBytes.isPresent()) {
         History originalHistory = data.getGameHistory();
-        gameDataCopyFromBytes.get().getGameHistory().cloneNodesFromHistory(originalHistory);
+        gameDataCopyFromBytes.get().getGameHistory().copyPositionFrom(originalHistory);
       }
       return gameDataCopyFromBytes;
     }
