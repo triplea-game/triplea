@@ -5,17 +5,18 @@ import games.strategy.engine.data.GamePlayer;
 import games.strategy.engine.data.Territory;
 import games.strategy.engine.data.TerritoryEffect;
 import games.strategy.engine.data.Unit;
+import games.strategy.triplea.settings.ClientSetting;
 import java.util.Collection;
 import java.util.concurrent.CompletableFuture;
 import javax.annotation.Nullable;
 
 /**
  * Defers picking the concrete odds calculator until the first call, so holding one costs nothing.
- * The choice reads {@link
- * games.strategy.triplea.settings.ClientSetting#useBoundedContextBattleCalc}, which is not
- * initialized in every context that merely <em>constructs</em> an AI (eg: player-type unit tests);
- * resolving eagerly at construction would make that read explode. Selection therefore happens on
- * the first method call, by which point a running game has initialized the setting.
+ * The choice reads {@link ClientSetting#useBoundedContextBattleCalc}, which is not initialized in
+ * every context that merely <em>constructs</em> an AI (eg: player-type unit tests); resolving
+ * eagerly at construction would make that read explode. Selection therefore happens on the first
+ * method call, by which point a running game has initialized the setting, and again on {@link
+ * #setGameData} when the setting has changed since.
  */
 public class LazyBattleCalculator implements IBattleCalculator {
   @Nullable private volatile IBattleCalculator delegate;
@@ -60,7 +61,20 @@ public class LazyBattleCalculator implements IBattleCalculator {
 
   @Override
   public CompletableFuture<Boolean> setGameData(@Nullable final GameData data) {
+    if (data != null) {
+      discardDelegateIfSettingChanged();
+    }
     return delegate().setGameData(data);
+  }
+
+  private synchronized void discardDelegateIfSettingChanged() {
+    final IBattleCalculator current = delegate;
+    if (current != null
+        && current instanceof BoundedContextBattleCalculator
+            != ClientSetting.useBoundedContextBattleCalc.getSetting()) {
+      current.setGameData(null);
+      delegate = null;
+    }
   }
 
   @Override
