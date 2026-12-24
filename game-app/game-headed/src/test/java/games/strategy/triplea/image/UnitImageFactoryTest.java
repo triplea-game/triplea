@@ -3,6 +3,7 @@ package games.strategy.triplea.image;
 import static games.strategy.triplea.delegate.battle.steps.MockGameData.givenGameData;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import games.strategy.engine.data.GameData;
@@ -12,8 +13,10 @@ import games.strategy.engine.data.TechnologyFrontier;
 import games.strategy.engine.data.UnitType;
 import games.strategy.engine.data.properties.GameProperties;
 import games.strategy.triplea.Constants;
+import games.strategy.triplea.ResourceLoader;
 import games.strategy.triplea.attachments.TechAttachment;
 import games.strategy.triplea.attachments.UnitAttachment;
+import games.strategy.triplea.ui.mapdata.MapData;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
@@ -394,5 +397,26 @@ class UnitImageFactoryTest {
             List.of("canProduceUnits"), List.of("increasedFactoryProduction"), "_it");
       }
     }
+  }
+
+  @Test
+  void unitGroupImageNameKeepsTheDamageButNotTheTechnology() {
+    final UnitType battleship = new UnitType("battleship", gameData);
+    final UnitImageFactory.ImageKey.ImageKeyBuilder key =
+        UnitImageFactory.ImageKey.builder().type(battleship).player(mock(GamePlayer.class));
+
+    assertThat(key.build().getUnitGroupImageName()).isEqualTo("battleship");
+    assertThat(key.damaged(true).build().getUnitGroupImageName()).isEqualTo("battleship_hit");
+    assertThat(key.disabled(true).build().getUnitGroupImageName()).isEqualTo("battleship_disabled");
+  }
+
+  @Test
+  void scaledCopyFollowsAUnitGroupChange() {
+    final var factory = new UnitImageFactory(mock(ResourceLoader.class), 1.0, mock(MapData.class));
+    final var scaledCopy = factory.withScaleFactor(0.5);
+
+    factory.setUnitGroup("Wooden Throwback");
+
+    assertThat(scaledCopy.getUnitGroup()).hasValue("Wooden Throwback");
   }
 }

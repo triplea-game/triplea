@@ -30,7 +30,9 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicReference;
 import javax.annotation.Nullable;
 import javax.imageio.ImageIO;
 import javax.swing.ImageIcon;
@@ -75,12 +77,17 @@ public class UnitImageFactory {
   private final ResourceLoader resourceLoader;
   private final MapData mapData;
 
-  /** Unit group that replaces the map's images, null to use the map's images. */
-  @Nullable private String unitGroup;
+  /**
+   * Unit group that replaces the map's images, null to use the map's images. Shared with the scaled
+   * copies, so panels that hold a copy follow a group change.
+   */
+  private final AtomicReference<String> unitGroup;
+
+  @Nullable private String unitGroupOfCache;
 
   public UnitImageFactory(
       final ResourceLoader resourceLoader, final double unitScale, final MapData mapData) {
-    this(resourceLoader, unitScale, mapData, null);
+    this(resourceLoader, unitScale, mapData, (String) null);
   }
 
   public UnitImageFactory(
@@ -88,6 +95,14 @@ public class UnitImageFactory {
       final double unitScale,
       final MapData mapData,
       @Nullable final String unitGroup) {
+    this(resourceLoader, unitScale, mapData, new AtomicReference<>(unitGroup));
+  }
+
+  private UnitImageFactory(
+      final ResourceLoader resourceLoader,
+      final double unitScale,
+      final MapData mapData,
+      final AtomicReference<String> unitGroup) {
     unitIconWidth = mapData.getDefaultUnitWidth();
     unitIconHeight = mapData.getDefaultUnitHeight();
     unitCounterOffsetWidth = mapData.getDefaultUnitCounterOffsetWidth();
@@ -96,16 +111,24 @@ public class UnitImageFactory {
     this.resourceLoader = resourceLoader;
     this.mapData = mapData;
     this.unitGroup = unitGroup;
+    unitGroupOfCache = unitGroup.get();
   }
 
   public Optional<String> getUnitGroup() {
-    return Optional.ofNullable(unitGroup);
+    return Optional.ofNullable(unitGroup.get());
   }
 
   @Synchronized
   public void setUnitGroup(@Nullable final String unitGroup) {
-    this.unitGroup = unitGroup;
-    clearCache();
+    this.unitGroup.set(unitGroup);
+    clearCacheIfUnitGroupChanged();
+  }
+
+  private void clearCacheIfUnitGroupChanged() {
+    if (!Objects.equals(unitGroupOfCache, unitGroup.get())) {
+      unitGroupOfCache = unitGroup.get();
+      clearCache();
+    }
   }
 
   @Synchronized
@@ -215,12 +238,19 @@ public class UnitImageFactory {
           name.append("_it");
         }
       }
+      return name.append(getStateSuffix()).toString();
+    }
+
+    /** The name a unit group image goes by: the unit type and its damage, without technologies. */
+    public String getUnitGroupImageName() {
+      return type.getName() + getStateSuffix();
+    }
+
+    private String getStateSuffix() {
       if (disabled) {
-        name.append("_disabled");
-      } else if (damaged) {
-        name.append("_hit");
+        return "_disabled";
       }
-      return name.toString();
+      return damaged ? "_hit" : "";
     }
   }
 
@@ -251,6 +281,7 @@ public class UnitImageFactory {
 
   @Synchronized
   public boolean hasImage(final ImageKey imageKey) {
+    clearCacheIfUnitGroupChanged();
     return images.containsKey(imageKey) || getBaseImageUrl(imageKey).isPresent();
   }
 
@@ -260,6 +291,7 @@ public class UnitImageFactory {
    */
   @Synchronized
   public Image getImage(final ImageKey imageKey) {
+    clearCacheIfUnitGroupChanged();
     return Optional.ofNullable(images.get(imageKey))
         .or(() -> getTransformedScaledImage(imageKey))
         .orElseGet(() -> createNoImageImage(imageKey));
@@ -315,7 +347,7 @@ public class UnitImageFactory {
         .flatMap(
             group ->
                 UnitGroups.findImageUrl(
-                    group, imageKey.getPlayer().getName(), imageKey.getType().getName()));
+                    group, imageKey.getPlayer().getName(), imageKey.getUnitGroupImageName()));
   }
 
   private Optional<URL> getMapImageUrl(final ImageKey imageKey) {
@@ -337,6 +369,7 @@ public class UnitImageFactory {
 
   @Synchronized
   public Optional<URL> getPossiblyTransformedImageUrl(final ImageKey imageKey) {
+    clearCacheIfUnitGroupChanged();
     final Optional<URL> url = getBaseImageUrl(imageKey);
     if (url.isEmpty() || !shouldTransformImage(imageKey)) {
       return url;
@@ -433,6 +466,7 @@ public class UnitImageFactory {
   /** Return an _unscaled_ icon image for a unit. */
   @Synchronized
   public ImageIcon getIcon(final ImageKey imageKey) {
+    clearCacheIfUnitGroupChanged();
     final String fullName = imageKey.getFullName();
     ImageIcon icon = icons.get(fullName);
     if (icon == null) {
