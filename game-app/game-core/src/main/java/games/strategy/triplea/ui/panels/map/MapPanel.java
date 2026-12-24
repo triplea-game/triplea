@@ -147,15 +147,7 @@ public class MapPanel extends ImageScrollerLargeView {
                   .getUnitIconProperties()
                   .testIfConditionsHaveChanged(gameData)) {
             tileManager.resetTiles(gameData, uiContext.getMapData());
-            if (ClientSetting.doNotRedrawMap.getValue().orElse(false)) {
-              SwingUtilities.invokeLater(MapPanel.this::repaint);
-            } else {
-              SwingUtilities.invokeLater(
-                  () -> {
-                    recreateTiles(gameData, uiContext);
-                    repaint();
-                  });
-            }
+            SwingUtilities.invokeLater(MapPanel.this::repaint);
           }
         }
 
