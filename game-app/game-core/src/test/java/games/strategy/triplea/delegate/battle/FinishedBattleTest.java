@@ -38,7 +38,6 @@ public class FinishedBattleTest extends AbstractClientSettingTestCase {
   final Territory uk = territory("United Kingdom", pos2GameData);
   private final GamePlayer germans = GameDataTestUtil.germans(pos2GameData);
   private final GamePlayer british = GameDataTestUtil.british(pos2GameData);
-  private IDelegateBridge bridge;
 
   /**
    * Regression test for #14542: landing from an empty enemy convoy zone must not depend on the
@@ -47,7 +46,7 @@ public class FinishedBattleTest extends AbstractClientSettingTestCase {
    */
   @Test
   void testTransportedByClearedOnUnloadFromEmptyEnemyConvoy() {
-    final Unit tank = moveBritishFleetToSz3AndUnloadTankInNorway();
+    final Unit tank = moveBritishFleetToSz3AndUnloadTankInNorway(newDelegateBridge(british));
 
     // A FinishedBattle does not block the landing, so TRANSPORTED_BY should be cleared
     assertNull(tank.getTransportedBy());
@@ -68,7 +67,8 @@ public class FinishedBattleTest extends AbstractClientSettingTestCase {
     // a sea battle, which the Norway landing will then depend on.
     addTo(sz3, battleship(pos2GameData).create(1, germans));
 
-    final Unit tank = moveBritishFleetToSz3AndUnloadTankInNorway();
+    final IDelegateBridge bridge = newDelegateBridge(british);
+    final Unit tank = moveBritishFleetToSz3AndUnloadTankInNorway(bridge);
 
     advanceToStep(bridge, "Combat");
     BattleDelegate battleDelegate = GameDataTestUtil.battleDelegate(pos2GameData);
@@ -84,8 +84,8 @@ public class FinishedBattleTest extends AbstractClientSettingTestCase {
     // Fight the sea battle in sz3; the Norway landing depends on its outcome.
     final IBattle seaBattle =
         battleDelegate.getBattleTracker().getPendingBattle(sz3, IBattle.BattleType.NORMAL);
-    seaBattle.fight(bridge);
     assertNotNull(seaBattle);
+    seaBattle.fight(bridge);
 
     // Now that the dependent sea battle is resolved, TRANSPORTED_BY should be cleared.
     assertNull(tank.getTransportedBy());
@@ -95,7 +95,7 @@ public class FinishedBattleTest extends AbstractClientSettingTestCase {
    * Moves the British battleship into sz3, then loads the tank onto the transport, moves both into
    * sz3, and lands the tank in Norway.
    */
-  private Unit moveBritishFleetToSz3AndUnloadTankInNorway() {
+  private Unit moveBritishFleetToSz3AndUnloadTankInNorway(final IDelegateBridge bridge) {
     assertEquals("Germans", sz3.getOwner().getName());
     // Clear all units in Norway since we just want to land uncontested there.
     norway.getUnitCollection().clear();
@@ -104,7 +104,6 @@ public class FinishedBattleTest extends AbstractClientSettingTestCase {
     Unit transport = getSingleUnit(sz2, transport(pos2GameData));
     final Unit tank = getSingleUnit(uk, armour(pos2GameData));
 
-    bridge = newDelegateBridge(british);
     advanceToStep(bridge, "CombatMove");
     MoveDelegate moveDelegate = GameDataTestUtil.moveDelegate(pos2GameData);
     moveDelegate.setDelegateBridgeAndPlayer(bridge);
