@@ -18,6 +18,22 @@ public class MainDiceRoller
     implements BiFunction<IDelegateBridge, RollDiceStep, DiceRoll>, Serializable {
   private static final long serialVersionUID = 11934707918127558L;
 
+  // false in saves made before this field existed, which is how those battles rolled
+  private final boolean ownSameLuckDie;
+
+  public MainDiceRoller() {
+    this(false);
+  }
+
+  private MainDiceRoller(final boolean ownSameLuckDie) {
+    this.ownSameLuckDie = ownSameLuckDie;
+  }
+
+  /** Rolls that stay out of the die shared under Same Luck, eg: for first strike. */
+  public static MainDiceRoller withOwnSameLuckDie() {
+    return new MainDiceRoller(true);
+  }
+
   @Override
   public DiceRoll apply(final IDelegateBridge bridge, final RollDiceStep step) {
     return RollDiceFactory.rollBattleDice(
@@ -33,9 +49,9 @@ public class MainDiceRoller
         diceGenerator(bridge, step));
   }
 
-  private static RandomDiceGenerator diceGenerator(
-      final IDelegateBridge bridge, final RollDiceStep step) {
-    if (Properties.getSameLuck(step.getBattleState().getGameData().getProperties())) {
+  private RandomDiceGenerator diceGenerator(final IDelegateBridge bridge, final RollDiceStep step) {
+    if (!ownSameLuckDie
+        && Properties.getSameLuck(step.getBattleState().getGameData().getProperties())) {
       // Share the round's single remainder die between attacker and defender fire.
       return new SameLuckDiceGenerator(
           bridge::getRandom, step.getBattleState().getSameLuckDiePool());

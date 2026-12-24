@@ -349,8 +349,9 @@ public final class Properties implements Constants {
 
   /**
    * Same Luck is a stricter Low Luck: the single fractional remainder die is rolled once per battle
-   * round and its value is shared by every firing group on both sides, so attacker and defender get
-   * the same luck. Implies the Low Luck hit calculation.
+   * round and its value is shared by every main-fire group on both sides, so attacker and defender
+   * get the same luck. First strike, AA and bombardment roll their own dice. Implies the Low Luck
+   * hit calculation.
    */
   public static boolean getSameLuck(final GameProperties properties) {
     return properties.get(SAME_LUCK, false);

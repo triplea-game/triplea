@@ -5,9 +5,10 @@ import java.util.OptionalInt;
 
 /**
  * Round-scoped cache of the single Low Luck remainder die that Same Luck shares across a battle
- * round. The first low-luck remainder roll of the round draws and caches a die; every later roll in
- * the same round — the other side's fire and any further firing groups — reuses it, so attacker and
- * defender share the same luck. {@link #reset()} is called at each round boundary.
+ * round. The first low-luck remainder roll of the round's main fire draws and caches a die; every
+ * later one in the same round — the other side's fire and any further firing groups — reuses it, so
+ * attacker and defender share the same luck. First strike, AA and bombardment roll their own dice.
+ * {@link #reset()} is called at each round boundary.
  *
  * <p>Lives on {@link MustFightBattle}, which is serialized into save games and network-synced, so a
  * re-executed or resumed round reuses the same cached value rather than drawing a fresh one.

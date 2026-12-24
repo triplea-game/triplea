@@ -117,7 +117,9 @@ public class OffensiveFirstStrike implements BattleStep {
                 side, FiringGroupSplitterGeneral.Type.FIRST_STRIKE, FIRST_STRIKE_UNITS))
         .side(side)
         .returnFire(returnFire)
-        .diceRoller(new MainDiceRoller())
+        .diceRoller(
+            // negated first strikers fire with the general units, so share their luck too
+            state == State.REGULAR ? new MainDiceRoller() : MainDiceRoller.withOwnSameLuckDie())
         .casualtySelector(new SelectMainBattleCasualties())
         .build()
         .createSteps();
