@@ -111,6 +111,16 @@ enum ClientSettingSwingUiBinding implements GameSettingUiBinding<JComponent> {
     }
   },
 
+  SHOW_BATTLE_TUV_BINDING(
+      "Show TUV in battles",
+      SettingType.COMBAT,
+      "Whether the battle window shows the TUV each side has left and lost, and the TUV swing") {
+    @Override
+    public SelectionComponent<JComponent> newSelectionComponent() {
+      return booleanRadioButtons(ClientSetting.showBattleTuv);
+    }
+  },
+
   DICE_ROLLER_URI("Dice Server URI", SettingType.TESTING, "Dice server for PBEM & PBF games") {
     @Override
     public SelectionComponent<JComponent> newSelectionComponent() {

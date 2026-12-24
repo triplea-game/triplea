@@ -117,6 +117,7 @@ public class BattleDisplay extends JPanel {
   private final JLabel attackerTuvLabel = new JLabel();
   private final JLabel defenderTuvLabel = new JLabel();
   private final JLabel tuvSwingLabel = new JLabel(" ", SwingConstants.CENTER);
+  private final boolean showTuv = ClientSetting.showBattleTuv.getValueOrThrow();
 
   BattleDisplay(
       final GameData data,
@@ -383,11 +384,15 @@ public class BattleDisplay extends JPanel {
     steps.walkToLastStep();
     SwingUtilities.invokeLater(
         () -> {
-          final BattleTuvTracker.Summary tuv =
-              tuvTracker.summarize(attackerModel.getUnits(), defenderModel.getUnits());
+          final String swing =
+              showTuv
+                  ? " : TUV swing "
+                      + swingText(
+                          tuvTracker.summarize(attackerModel.getUnits(), defenderModel.getUnits()))
+                  : "";
           actionButton.setAction(
               SwingAction.of(
-                  message + " : TUV swing " + swingText(tuv) + " : (Press Space to Close)",
+                  message + swing + " : (Press Space to Close)",
                   e -> enclosingFrame.setVisible(false)));
         });
   }
@@ -710,6 +715,9 @@ public class BattleDisplay extends JPanel {
     tuvSwingLabel.setToolTipText(
         "TUV swing so far: the TUV the other side has lost minus the TUV this side has lost");
     updateTuvLabels();
+    attackerTuvLabel.setVisible(showTuv);
+    defenderTuvLabel.setVisible(showTuv);
+    tuvSwingLabel.setVisible(showTuv);
 
     // press space to continue
     SwingKeyBinding.addKeyBinding(

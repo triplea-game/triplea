@@ -152,6 +152,8 @@ public abstract class ClientSetting<T> implements GameSetting<T> {
       new IntegerClientSetting("SERVER_START_GAME_SYNC_WAIT_TIME", 180);
   public static final ClientSetting<Boolean> showBattlesWhenObserving =
       new BooleanClientSetting("SHOW_BATTLES_WHEN_OBSERVING", true);
+  public static final ClientSetting<Boolean> showBattleTuv =
+      new BooleanClientSetting("SHOW_BATTLE_TUV", true);
   public static final ClientSetting<Boolean> showBetaFeatures =
       new BooleanClientSetting("SHOW_BETA_FEATURES");
   public static final ClientSetting<Boolean> useWebsocketNetwork =
