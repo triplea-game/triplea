@@ -1470,9 +1470,10 @@ public final class Matches {
 
   /**
    * Bypassable units consist of: submarines when {@code Constant.IGNORE_SUB_IN_MOVEMENT} is true,
-   * transports when {@code Constant.IGNORE_TRANSPORT_IN_MOVEMENT} is true, air units, and units
-   * with the unit attachment {@code canBeMovedThroughByEnemies}. Returns true if the embattled sea
-   * zone contains at least one defending unit that is not bypassable.
+   * transports when {@code Constant.IGNORE_TRANSPORT_IN_MOVEMENT} is true, land units on
+   * transports, air units, and units with the unit attachment {@code canBeMovedThroughByEnemies}.
+   * Returns true if the embattled sea zone contains at least one defending unit that is not
+   * bypassable.
    */
   public static Predicate<Territory> territoryWasFoughtOverByNonBypassableUnits(
       final BattleTracker tracker, final GameProperties properties) {
@@ -1496,8 +1497,15 @@ public final class Matches {
                 final boolean bypassableAir = Matches.unitIsAir().test(unit);
                 final boolean canBeMovedThroughByEnemies =
                     Matches.unitCanBeMovedThroughByEnemies().test(unit);
+                // territoryWasFoughtOverByNonBypassableUnits is only used for sea zones (callers
+                // also require territoryIsWater), so any land unit here is cargo on a transport and
+                // must not block retreat by itself.
+                final boolean landUnitsOnTransport = Matches.unitIsLand().test(unit);
 
-                return !bypassableTransport && !bypassableAir && !canBeMovedThroughByEnemies;
+                return !bypassableTransport
+                    && !bypassableAir
+                    && !canBeMovedThroughByEnemies
+                    && !landUnitsOnTransport;
               });
     };
   }
