@@ -329,9 +329,10 @@ public class ReferenceBattleSimulator implements BattleSimulator {
 
   /**
    * AA casualties are random, not by casualty order (engine {@code
-   * AaCasualtySelector#findRandomTargets}): each hit takes a distinct plane drawn the way the
-   * engine draws them over the targets in force order. Under low luck the engine first spreads the
-   * guaranteed hits over groups of like planes ({@link #lowLuckAaTargets}).
+   * AaCasualtySelector#findRandomTargets}), unless the map lets their owner choose them. Each
+   * random hit takes a distinct plane drawn the way the engine draws them over the targets in force
+   * order. Under low luck the engine first spreads the guaranteed hits over groups of like planes
+   * ({@link #lowLuckAaTargets}).
    */
   private void applyAaHits(
       final int hits,
@@ -343,6 +344,19 @@ public class ReferenceBattleSimulator implements BattleSimulator {
       final ProfileStats stats,
       final RandomSource rng) {
     if (hits <= 0) {
+      return;
+    }
+    if (scenario.rules().chooseAaCasualties()) {
+      applyHits(
+          hits,
+          step.offense(),
+          step.group().target(),
+          step.group().firingMode(),
+          scenario,
+          attackers,
+          defenders,
+          round,
+          stats);
       return;
     }
     final Map<Key, Integer> targetForce = step.offense() ? defenders : attackers;
@@ -357,7 +371,7 @@ public class ReferenceBattleSimulator implements BattleSimulator {
           }
         });
     final List<CombatProfile> hit =
-        scenario.lowLuck()
+        isLowLuck(scenario, Phase.AA)
             ? lowLuckAaTargets(planes, hits, step, scenario.diceSides(), rng)
             : randomTargets(planes, hits, rng);
     for (final CombatProfile plane : hit) {
@@ -499,8 +513,16 @@ public class ReferenceBattleSimulator implements BattleSimulator {
     }
     final FireContext ctx =
         new FireContext(
-            round, step.phase(), step.offense(), scenario.lowLuck(), scenario.diceSides());
+            round,
+            step.phase(),
+            step.offense(),
+            isLowLuck(scenario, step.phase()),
+            scenario.diceSides());
     return roller.roll(firing, ctx, rng);
+  }
+
+  private static boolean isLowLuck(final BattleScenario scenario, final Phase phase) {
+    return scenario.lowLuck() || (phase == Phase.AA && scenario.rules().lowLuckAaOnly());
   }
 
   /**
