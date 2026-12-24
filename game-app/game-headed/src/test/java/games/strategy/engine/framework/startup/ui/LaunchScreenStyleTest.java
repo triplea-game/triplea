@@ -30,6 +30,20 @@ final class LaunchScreenStyleTest {
     assertThat(button.getFont().getSize()).isEqualTo(28);
   }
 
+  @Test
+  void primaryButtonFontFollowsLookAndFeelFontSizeAndStaysBold() throws Exception {
+    installLookAndFeelWithFontSize(12);
+    final JButton button = new JButton("Play");
+    LaunchScreenStyle.styleAsPrimary(button, 10);
+    assertThat(button.getFont().getSize()).isEqualTo(22);
+
+    installLookAndFeelWithFontSize(18);
+    SwingUtilities.updateComponentTreeUI(button);
+
+    assertThat(button.getFont().getSize()).isEqualTo(28);
+    assertThat(button.getFont().isBold()).isTrue();
+  }
+
   private static void installLookAndFeelWithFontSize(final int size) throws Exception {
     UIManager.put("defaultFont", new Font(Font.DIALOG, Font.PLAIN, size));
     UIManager.setLookAndFeel(FlatLightLaf.class.getName());

@@ -74,15 +74,23 @@ public class LaunchScreenStyle {
   /** Styles a menu entry: enlarged clickable text with markers either side while highlighted. */
   public static void styleAsMenuItem(final JButton button, final float fontIncrease) {
     styleAsText(button);
-    enlargeFont(button, fontIncrease);
-    button.addPropertyChangeListener("UI", e -> enlargeFont(button, fontIncrease));
+    keepFontEnlarged(button, Font.PLAIN, fontIncrease);
     button.setBorder(new HighlightMarkerBorder());
   }
 
-  private static void enlargeFont(final JButton button, final float fontIncrease) {
+  private static void keepFontEnlarged(
+      final JButton button, final int addedStyle, final float fontIncrease) {
+    enlargeFont(button, addedStyle, fontIncrease);
+    button.addPropertyChangeListener("UI", e -> enlargeFont(button, addedStyle, fontIncrease));
+  }
+
+  private static void enlargeFont(
+      final JButton button, final int addedStyle, final float fontIncrease) {
     final Font font = button.getFont();
     // a look and feel only replaces the fonts that are marked as its own
-    button.setFont(new FontUIResource(font.deriveFont(font.getSize2D() + fontIncrease)));
+    button.setFont(
+        new FontUIResource(
+            font.deriveFont(font.getStyle() | addedStyle, font.getSize2D() + fontIncrease)));
   }
 
   /**
@@ -92,8 +100,7 @@ public class LaunchScreenStyle {
   public static void styleAsPrimary(final JButton button, final float fontIncrease) {
     button.putClientProperty(STYLED, true);
     button.putClientProperty("JButton.buttonType", "roundRect");
-    button.setFont(
-        button.getFont().deriveFont(Font.BOLD, button.getFont().getSize2D() + fontIncrease));
+    keepFontEnlarged(button, Font.BOLD, fontIncrease);
     button.setBackground(HIGHLIGHT);
     button.setForeground(Color.WHITE);
     button.setMargin(new Insets(4, 28, 4, 28));
