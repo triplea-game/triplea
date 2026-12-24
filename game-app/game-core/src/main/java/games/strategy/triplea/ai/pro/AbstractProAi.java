@@ -471,17 +471,19 @@ public abstract class AbstractProAi extends AbstractAi {
             CollectionUtils.getMatches(defenders, Matches.unitIsAir().negate()),
             new ArrayList<>(),
             false);
-    if (enemy == null || enemy.getMaxUnits().isEmpty()) {
+    if (enemy == null) {
       return new LandingAssessment(0, 0, groundStrength);
     }
-    final List<Unit> attackers = new ArrayList<>(enemy.getMaxUnits());
+    final Set<Unit> attackers = new HashSet<>(enemy.getMaxUnits());
+    attackers.addAll(enemy.getMaxAmphibUnits());
+    final Set<Unit> bombarding = enemy.getMaxBombardUnits();
     // The landing air may already be in the candidate (eg: the current territory).
     final Set<Unit> defendersWithAir = new HashSet<>(defenders);
     defendersWithAir.addAll(landingAir);
     return new LandingAssessment(
-        calc.calculateBattleResults(proData, t, attackers, defenders, new HashSet<>())
+        calc.calculateBattleResults(proData, t, attackers, defenders, bombarding)
             .getWinPercentage(),
-        calc.calculateBattleResults(proData, t, attackers, defendersWithAir, new HashSet<>())
+        calc.calculateBattleResults(proData, t, attackers, defendersWithAir, bombarding)
             .getWinPercentage(),
         groundStrength);
   }

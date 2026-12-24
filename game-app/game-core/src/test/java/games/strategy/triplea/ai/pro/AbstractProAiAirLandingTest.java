@@ -1,15 +1,29 @@
 package games.strategy.triplea.ai.pro;
 
+import static games.strategy.triplea.delegate.GameDataTestUtil.addTo;
+import static games.strategy.triplea.delegate.GameDataTestUtil.armour;
+import static games.strategy.triplea.delegate.GameDataTestUtil.british;
+import static games.strategy.triplea.delegate.GameDataTestUtil.fighter;
+import static games.strategy.triplea.delegate.GameDataTestUtil.germans;
+import static games.strategy.triplea.delegate.GameDataTestUtil.infantry;
+import static games.strategy.triplea.delegate.GameDataTestUtil.removeFrom;
 import static games.strategy.triplea.delegate.GameDataTestUtil.territory;
+import static games.strategy.triplea.delegate.GameDataTestUtil.transport;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import games.strategy.engine.data.GameData;
 import games.strategy.engine.data.Territory;
+import games.strategy.engine.player.PlayerBridge;
 import games.strategy.triplea.ai.pro.AbstractProAi.LandingAssessment;
+import games.strategy.triplea.delegate.Matches;
+import games.strategy.triplea.settings.ClientSetting;
 import games.strategy.triplea.xml.TestMapGameData;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
+import org.sonatype.goodies.prefs.memory.MemoryPreferences;
 
 class AbstractProAiAirLandingTest {
   private final GameData gameData = TestMapGameData.LHTR.getGameData();
@@ -86,5 +100,35 @@ class AbstractProAiAirLandingTest {
                 unitedKingdom, new LandingAssessment(0, 0, 50)));
 
     assertThat(chosen).isEqualTo(westernEurope);
+  }
+
+  @Test
+  void avoidsATerritoryOnlyALandingFromTheSeaCanTake() {
+    for (final Territory t : gameData.getMap().getTerritories()) {
+      removeFrom(t, t.getMatches(Matches.unitIsNotInfrastructure()));
+    }
+    final Territory gibraltar = territory("Gibraltar", gameData);
+    final Territory seaZone = territory("7 Sea Zone", gameData);
+    addTo(unitedKingdom, infantry(gameData).create(2, british(gameData)));
+    addTo(gibraltar, infantry(gameData).create(1, british(gameData)));
+    addTo(seaZone, fighter(gameData).create(1, british(gameData)));
+    addTo(westernEurope, armour(gameData).create(8, germans(gameData)));
+    addTo(territory("6 Sea Zone", gameData), transport(gameData).create(8, germans(gameData)));
+    final PlayerBridge playerBridge = mock(PlayerBridge.class);
+    when(playerBridge.getGameData()).thenReturn(gameData);
+    ClientSetting.setPreferences(new MemoryPreferences());
+    final ProAi ai = new ProAi("Test Name", "Test Player Label");
+    ai.initialize(playerBridge, british(gameData));
+
+    final Territory chosen;
+    try {
+      chosen =
+          ai.selectTerritoryForAirToLand(
+              List.of(unitedKingdom, gibraltar), seaZone, "Select territory for air units to land");
+    } finally {
+      ai.stopGame();
+    }
+
+    assertThat(chosen).isEqualTo(gibraltar);
   }
 }
