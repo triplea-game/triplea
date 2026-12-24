@@ -602,6 +602,18 @@ class ProNonCombatMoveAi {
         patd.getCantMoveUnits(), Matches.unitIsAaForAnything().negate());
   }
 
+  /** Whether the units assigned so far leave a territory that is worth defending to be taken. */
+  private boolean needsMoreDefenders(final ProTerritory patd) {
+    final Territory t = patd.getTerritory();
+    final ProBattleResult result = patd.getBattleResult();
+    return (t.equals(proData.getMyCapital())
+            && result.getWinPercentage() > (100 - proData.getWinPercentage()))
+        || (ProMatches.territoryHasInfraFactoryAndIsLand().test(t)
+            && result.getWinPercentage() > (100 - proData.getMinWinPercentage()))
+        || result.getTuvSwing() >= 0
+        || fallsToCombinedAttack(patd, patd.getEligibleDefenders(player));
+  }
+
   /**
    * Whether, in Hard Beta, {@code defenders} leave my capital to a combined attack of several enemy
    * armies that are each too weak alone, though every unit that can reach it would hold it. A
@@ -926,13 +938,7 @@ class ProNonCombatMoveAi {
                   calc.estimateDefendBattleResults(
                       proData, proTerritory, proTerritory.getEligibleDefenders(player)));
           final ProBattleResult result = proTerritory.getBattleResult();
-          final boolean hasFactory = ProMatches.territoryHasInfraFactoryAndIsLand().test(t);
-          if (result.getWinPercentage() > maxWinPercentage
-              && ((t.equals(proData.getMyCapital())
-                      && result.getWinPercentage() > (100 - proData.getWinPercentage()))
-                  || (hasFactory
-                      && result.getWinPercentage() > (100 - proData.getMinWinPercentage()))
-                  || result.getTuvSwing() >= 0)) {
+          if (result.getWinPercentage() > maxWinPercentage && needsMoreDefenders(proTerritory)) {
             maxWinTerritory = t;
             maxWinPercentage = result.getWinPercentage();
           }
@@ -971,13 +977,7 @@ class ProNonCombatMoveAi {
                   calc.estimateDefendBattleResults(
                       proData, proTerritory, proTerritory.getEligibleDefenders(player)));
           final ProBattleResult result = proTerritory.getBattleResult();
-          final boolean hasFactory = ProMatches.territoryHasInfraFactoryAndIsLand().test(t);
-          if (result.getWinPercentage() > maxWinPercentage
-              && ((t.equals(proData.getMyCapital())
-                      && result.getWinPercentage() > (100 - proData.getWinPercentage()))
-                  || (hasFactory
-                      && result.getWinPercentage() > (100 - proData.getMinWinPercentage()))
-                  || result.getTuvSwing() >= 0)) {
+          if (result.getWinPercentage() > maxWinPercentage && needsMoreDefenders(proTerritory)) {
             maxWinTerritory = t;
             maxWinPercentage = result.getWinPercentage();
           }
