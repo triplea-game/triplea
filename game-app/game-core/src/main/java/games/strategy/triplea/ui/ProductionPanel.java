@@ -490,17 +490,17 @@ class ProductionPanel extends JPanel {
                 0));
       }
       if (!limitedTypes.isEmpty()) {
-        // Sets dummy text to correctly initialize the size of the buildLimitLabel
         final StringJoiner limitLabels = new StringJoiner("<br>", "<html>", "</html>");
 
         for (final UnitType type : limitedTypes) {
           final int maxBuilt = type.getUnitAttachment().getMaxBuiltPerPlayer();
           final String label =
-              getBuildLimitLabel(type, maxBuilt, maxBuilt, limitedTypes.size() > 1);
+              getBuildLimitLabel(
+                  type, getOwnedUnitCount(type, player, data), maxBuilt, limitedTypes.size() > 1);
           limitLabels.add(label);
         }
         buildLimitLabel.setText(limitLabels.toString());
-        buildLimitLabel.setFont(buildLimitLabel.getFont().deriveFont(12f));
+        buildLimitLabel.setFont(buildLimitLabel.getFont().deriveFont(UIScale.scale(12f)));
         costPanel.add(buildLimitLabel, new GridBagConstraintsBuilder(0, count + 1).build());
       }
       final JPanel label = new JPanel();

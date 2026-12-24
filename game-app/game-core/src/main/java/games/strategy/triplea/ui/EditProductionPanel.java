@@ -19,7 +19,7 @@ import org.triplea.java.collections.IntegerMap;
 class EditProductionPanel extends ProductionPanel {
   private static final long serialVersionUID = 5826523459539469173L;
 
-  private EditProductionPanel(final UiContext uiContext) {
+  EditProductionPanel(final UiContext uiContext) {
     super(uiContext);
   }
 
