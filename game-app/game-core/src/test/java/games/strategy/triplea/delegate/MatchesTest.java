@@ -411,6 +411,10 @@ final class MatchesTest {
       return GameDataTestUtil.destroyer(gameData).create(player);
     }
 
+    private Unit infantry() {
+      return GameDataTestUtil.infantry(gameData).create(player);
+    }
+
     @BeforeEach
     void setUp() {
       gameData = TestMapGameData.REVISED.getGameData();
@@ -453,11 +457,31 @@ final class MatchesTest {
       }
 
       @Test
+      void doesNotMatchWhenIgnoreTransportInMovementIsTrueAndTransportIsCarryingLandUnits() {
+        setProperty(Constants.IGNORE_TRANSPORT_IN_MOVEMENT, true);
+        when(battleTracker.wasBattleFought(territory)).thenReturn(true);
+        when(battleTracker.getDefendingUnitsAtStartOfBattle(territory))
+            .thenReturn(List.of(transport(), infantry()));
+
+        assertThat(newMatch().test(territory)).isFalse();
+      }
+
+      @Test
       void matchesWhenIgnoreTransportInMovementIsFalse() {
         setProperty(Constants.IGNORE_TRANSPORT_IN_MOVEMENT, false);
         when(battleTracker.wasBattleFought(territory)).thenReturn(true);
         when(battleTracker.getDefendingUnitsAtStartOfBattle(territory))
             .thenReturn(List.of(transport()));
+
+        assertThat(newMatch().test(territory)).isTrue();
+      }
+
+      @Test
+      void matchesWhenSeaZoneContainsNonBypassableUnit() {
+        setProperty(Constants.IGNORE_TRANSPORT_IN_MOVEMENT, false);
+        when(battleTracker.wasBattleFought(territory)).thenReturn(true);
+        when(battleTracker.getDefendingUnitsAtStartOfBattle(territory))
+            .thenReturn(List.of(transport(), destroyer(), infantry()));
 
         assertThat(newMatch().test(territory)).isTrue();
       }
