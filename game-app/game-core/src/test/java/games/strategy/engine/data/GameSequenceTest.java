@@ -1,6 +1,7 @@
 package games.strategy.engine.data;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import games.strategy.engine.delegate.IDelegate;
 import games.strategy.triplea.delegate.TestDelegate;
@@ -103,6 +104,65 @@ final class GameSequenceTest {
       gameSequence.setRoundAndStep(1, GAME_STEP_NAME, player);
 
       assertThat(gameSequence.getStepIndex()).isEqualTo(0);
+    }
+  }
+
+  @Nested
+  final class InsertAndMoveStepTest {
+    private final GameData gameData = new GameData();
+    private final GamePlayer player = new GamePlayer("player", gameData);
+    private final GameSequence gameSequence = new GameSequence(gameData);
+    private final GameStep first = newStep("first");
+    private final GameStep second = newStep("second");
+    private final GameStep third = newStep("third");
+
+    private GameStep newStep(final String name) {
+      final GameStep step = createStep(name);
+      gameSequence.addStep(step);
+      return step;
+    }
+
+    private GameStep createStep(final String name) {
+      final IDelegate delegate = new TestDelegate();
+      delegate.initialize("delegateName", "delegateDisplayName");
+      return new GameStep(name, name, player, delegate, gameData, new Properties());
+    }
+
+    @Test
+    void shouldInsertStepRightAfterAnchor() {
+      final GameStep inserted = createStep("inserted");
+
+      gameSequence.insertStepAfter(0, inserted);
+
+      assertThat(gameSequence.getSteps()).containsExactly(first, inserted, second, third);
+    }
+
+    @Test
+    void shouldKeepTheCurrentStepWhenInserting() {
+      gameSequence.setStepIndex(2);
+
+      gameSequence.insertStepAfter(0, createStep("inserted"));
+
+      assertThat(gameSequence.getStep()).isSameAs(third);
+      assertThat(gameSequence.getStepIndex()).isEqualTo(3);
+    }
+
+    @Test
+    void shouldKeepTheCurrentStepWhenRemoving() {
+      gameSequence.setStepIndex(2);
+
+      gameSequence.removeStep(0);
+
+      assertThat(gameSequence.getSteps()).containsExactly(second, third);
+      assertThat(gameSequence.getStep()).isSameAs(third);
+    }
+
+    @Test
+    void shouldNotRemoveTheCurrentStep() {
+      gameSequence.setStepIndex(1);
+
+      assertThatThrownBy(() -> gameSequence.removeStep(1))
+          .isInstanceOf(IllegalArgumentException.class);
     }
   }
 }
