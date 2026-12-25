@@ -34,8 +34,7 @@ import games.strategy.triplea.util.TuvUtils;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
-import java.util.HashMap;
-import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -376,12 +375,14 @@ public class AirBattle extends AbstractBattle {
       final Collection<Unit> bombers =
           CollectionUtils.getMatches(attackingUnits, Matches.unitIsStrategicBomber());
       if (!bombers.isEmpty()) {
-        Map<Unit, Set<Unit>> targets = null;
         final Collection<Unit> enemyTargetsTotal =
             battleSite.getMatches(
                 Matches.enemyUnit(bridge.getGamePlayer())
                     .and(Matches.unitCanBeDamaged())
                     .and(Matches.unitIsBeingTransported().negate()));
+        // A game saved during a question runs this step again when it is loaded, so ask about every
+        // bomber before adding the first one to the raid.
+        final Map<Unit, Unit> targetsByBomber = new LinkedHashMap<>();
         for (final Unit unit : bombers) {
           final Collection<Unit> enemyTargets =
               CollectionUtils.getMatches(
@@ -398,22 +399,21 @@ public class AirBattle extends AbstractBattle {
             } else {
               target = CollectionUtils.getAny(enemyTargets);
             }
-            if (target != null) {
-              targets = new HashMap<>();
-              targets.put(target, new HashSet<>(Set.of(unit)));
-            }
-            battleTracker.addBattle(
-                new RouteScripted(battleSite),
-                Set.of(unit),
-                true,
-                attacker,
-                bridge,
-                null,
-                null,
-                targets,
-                true);
+            targetsByBomber.put(unit, target);
           }
         }
+        targetsByBomber.forEach(
+            (bomber, target) ->
+                battleTracker.addBattle(
+                    new RouteScripted(battleSite),
+                    Set.of(bomber),
+                    true,
+                    attacker,
+                    bridge,
+                    null,
+                    null,
+                    Map.of(target, Set.of(bomber)),
+                    true));
         final IBattle battle = battleTracker.getPendingBombingBattle(battleSite);
         final IBattle dependent = battleTracker.getPendingBattle(battleSite, BattleType.NORMAL);
         if (dependent != null) {

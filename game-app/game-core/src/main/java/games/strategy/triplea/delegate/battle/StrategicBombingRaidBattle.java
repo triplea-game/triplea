@@ -57,6 +57,7 @@ import org.triplea.java.Interruptibles;
 import org.triplea.java.collections.CollectionUtils;
 import org.triplea.java.collections.IntegerMap;
 import org.triplea.sound.SoundPath;
+import org.triplea.util.Tuple;
 
 /**
  * A strategic bombing raid (SBR) battle.
@@ -77,6 +78,8 @@ public class StrategicBombingRaidBattle extends AbstractBattle implements Battle
   private List<Unit> defendingAa;
   private List<String> aaTypes;
   private int bombingRaidTotal;
+  // text and title of the messages that tell the attacker about the damage
+  private List<Tuple<String, String>> damageMessages = new ArrayList<>();
 
   public StrategicBombingRaidBattle(
       final Territory battleSite,
@@ -94,6 +97,10 @@ public class StrategicBombingRaidBattle extends AbstractBattle implements Battle
       targetsForAaFire = targets != null ? targets : new HashMap<>();
     }
     targets = null;
+    // older saves don't have this field
+    if (damageMessages == null) {
+      damageMessages = new ArrayList<>();
+    }
   }
 
   @Override
@@ -296,6 +303,8 @@ public class StrategicBombingRaidBattle extends AbstractBattle implements Battle
       @Override
       public void execute(final ExecutionStack stack, final IDelegateBridge bridge) {
         bridge.getDisplayChannelBroadcaster().gotoBattleStep(battleId, RAID);
+        damageMessages.forEach(
+            message -> getRemote(bridge).reportMessage(message.getFirst(), message.getSecond()));
         addPostBombingToHistory(bridge);
         // TODO remove the reference to the constant.japanese- replace with a rule
         if ((Properties.getPacificTheater(gameData.getProperties())
@@ -855,6 +864,8 @@ public class StrategicBombingRaidBattle extends AbstractBattle implements Battle
       if (attackingUnits.isEmpty()) {
         return;
       }
+      // a game saved during this step runs it again when it is loaded
+      bombingRaidDamage.clear();
       int damageLimit = TerritoryAttachment.getProduction(battleSite);
       int cost = 0;
       final boolean lhtrBombers = Properties.getLhtrHeavyBombers(gameData.getProperties());
@@ -946,7 +957,6 @@ public class StrategicBombingRaidBattle extends AbstractBattle implements Battle
             cost = (cost - currentUnitCost) + damageLimit;
             currentUnitCost = bombingRaidDamage.getInt(current);
           }
-          final int totalDamage = current.getUnitDamage() + currentUnitCost;
           // display the results
           bridge
               .getDisplayChannelBroadcaster()
@@ -957,11 +967,16 @@ public class StrategicBombingRaidBattle extends AbstractBattle implements Battle
                 .getSoundChannelBroadcaster()
                 .playSoundForAll(SoundPath.CLIP_BOMBING_STRATEGIC, attacker);
           }
+        }
+        // The game can be saved whenever this step calls a player's client, and then the step runs
+        // again on loading. So nothing below may call one: the next step sends the messages.
+        for (final Unit current : bombingRaidDamage.keySet()) {
+          final int currentUnitCost = bombingRaidDamage.getInt(current);
           // Record production lost
           gameData.getMoveDelegate().pusLost(battleSite, currentUnitCost);
           // apply the hits to the targets
           final IntegerMap<Unit> damageMap = new IntegerMap<>();
-          damageMap.put(current, totalDamage);
+          damageMap.put(current, current.getUnitDamage() + currentUnitCost);
           bridge.addChange(ChangeFactory.bombingUnitDamage(damageMap, List.of(battleSite)));
           bridge
               .getHistoryWriter()
@@ -972,8 +987,8 @@ public class StrategicBombingRaidBattle extends AbstractBattle implements Battle
                       MyFormatter.asDice(targetToDiceMap.get(current)),
                       currentUnitCost,
                       current.getType().getName()));
-          getRemote(bridge)
-              .reportMessage(
+          damageMessages.add(
+              Tuple.of(
                   MessageFormat.format(
                       "Bombing raid in {0} rolls: {1} and causes: {2} damage to unit: {3}",
                       battleSite.getName(),
@@ -982,7 +997,7 @@ public class StrategicBombingRaidBattle extends AbstractBattle implements Battle
                       current.getType().getName()),
                   MessageFormat.format(
                       "Bombing raid causes {0} damage to {1}",
-                      currentUnitCost, current.getType().getName()));
+                      currentUnitCost, current.getType().getName())));
         }
       } else {
         // Record PUs lost

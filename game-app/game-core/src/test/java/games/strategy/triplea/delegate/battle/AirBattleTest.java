@@ -3,9 +3,11 @@ package games.strategy.triplea.delegate.battle;
 import static games.strategy.triplea.Constants.AIR_BATTLE_ATTACKERS_CAN_RETREAT;
 import static games.strategy.triplea.Constants.AIR_BATTLE_DEFENDERS_CAN_RETREAT;
 import static games.strategy.triplea.Constants.AIR_BATTLE_ROUNDS;
+import static games.strategy.triplea.Constants.DAMAGE_FROM_BOMBING_DONE_TO_UNITS_INSTEAD_OF_TERRITORIES;
 import static games.strategy.triplea.Constants.RAIDS_MAY_BE_PRECEEDED_BY_AIR_BATTLES;
 import static games.strategy.triplea.delegate.GameDataTestUtil.addTo;
 import static games.strategy.triplea.delegate.GameDataTestUtil.bomber;
+import static games.strategy.triplea.delegate.GameDataTestUtil.factory;
 import static games.strategy.triplea.delegate.GameDataTestUtil.fighter;
 import static games.strategy.triplea.delegate.GameDataTestUtil.infantry;
 import static games.strategy.triplea.delegate.GameDataTestUtil.italians;
@@ -30,6 +32,7 @@ import games.strategy.engine.data.Route;
 import games.strategy.engine.data.Territory;
 import games.strategy.engine.data.Unit;
 import games.strategy.engine.delegate.IDelegateBridge;
+import games.strategy.engine.framework.GameDataManager;
 import games.strategy.engine.player.Player;
 import games.strategy.triplea.delegate.AbstractMoveDelegate;
 import games.strategy.triplea.delegate.battle.IBattle.BattleType;
@@ -37,11 +40,13 @@ import games.strategy.triplea.settings.AbstractClientSettingTestCase;
 import games.strategy.triplea.xml.TestMapGameData;
 import java.util.Arrays;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.triplea.io.IoUtils;
 
 /** Russian planes attack the Italians. In the air, fighters attack at 1 and defend at 2. */
 class AirBattleTest extends AbstractClientSettingTestCase {
@@ -256,6 +261,45 @@ class AirBattleTest extends AbstractClientSettingTestCase {
 
       assertThat(tracker.getPendingBattle(battleSite, BattleType.BOMBING_RAID).getAttackingUnits())
           .containsExactly(russianBomber);
+    }
+
+    @Test
+    void bomberBombsOnceWhenGameSavedDuringTheNextBombersTargetQuestionIsLoaded() throws Exception {
+      gameData.getProperties().set(DAMAGE_FROM_BOMBING_DONE_TO_UNITS_INSTEAD_OF_TERRITORIES, true);
+      final Unit target = factory(gameData).create(1, italians).get(0);
+      addTo(battleSite, List.of(target));
+      final Unit secondBomber = bomber(gameData).create(1, russians).get(0);
+      final IBattle airRaid = raid();
+      addTo(battleSite, List.of(secondBomber));
+      airRaid.addAttackChange(
+          new Route(territory("red capitol", gameData), battleSite), List.of(secondBomber), null);
+      givenInterceptors(List.of());
+      final AtomicReference<byte[]> save = new AtomicReference<>();
+      when(bridge.getRemotePlayer().whatShouldBomberBomb(any(), any(), any()))
+          .thenReturn(target)
+          .thenAnswer(
+              invocation -> {
+                save.set(IoUtils.writeToMemory(os -> GameDataManager.saveGame(os, gameData)));
+                return target;
+              });
+
+      airRaid.fight(bridge);
+      final GameData loaded =
+          IoUtils.readFromMemory(save.get(), GameDataManager::loadGame).orElseThrow();
+      final Territory loadedSite = territory("blue capitol", loaded);
+      final BattleTracker loadedTracker = AbstractMoveDelegate.getBattleTracker(loaded);
+      final IDelegateBridge loadedBridge = newDelegateBridge(russians(loaded));
+      when(loadedBridge.getRemotePlayer().whatShouldBomberBomb(any(), any(), any()))
+          .thenReturn(loaded.getUnits().get(target.getId()));
+      loadedTracker.getPendingBattle(loadedSite, BattleType.AIR_RAID).fight(loadedBridge);
+
+      assertThat(
+              loadedTracker
+                  .getPendingBattle(loadedSite, BattleType.BOMBING_RAID)
+                  .getAttackingUnits())
+          .containsExactlyInAnyOrder(
+              loaded.getUnits().get(russianBomber.getId()),
+              loaded.getUnits().get(secondBomber.getId()));
     }
 
     @Test
