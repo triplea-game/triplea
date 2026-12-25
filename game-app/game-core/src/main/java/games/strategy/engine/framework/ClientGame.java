@@ -232,4 +232,10 @@ public class ClientGame extends AbstractGame {
       throw new IllegalStateException(e);
     }
   }
+
+  @Override
+  public void saveGameForOtherPlayers(final Path f) {
+    // the host sends the game in the binary format
+    saveGame(f);
+  }
 }

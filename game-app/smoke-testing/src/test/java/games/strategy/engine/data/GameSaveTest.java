@@ -6,15 +6,20 @@ import games.strategy.engine.data.changefactory.ChangeFactory;
 import games.strategy.engine.framework.GameDataFileUtils;
 import games.strategy.engine.framework.GameDataManager;
 import games.strategy.engine.framework.ServerGame;
+import games.strategy.triplea.settings.ClientSetting;
 import java.io.IOException;
+import java.io.InputStream;
 import java.math.BigDecimal;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
+import java.util.zip.GZIPInputStream;
 import javax.swing.tree.DefaultMutableTreeNode;
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -66,6 +71,25 @@ class GameSaveTest {
     // Need to call stopGame() to ensure ProAI resets its static ConcurrentBattleCalculator, else
     // the next test will use the wrong GameData for simulation.
     game.stopGame();
+  }
+
+  @Test
+  void savePostedToOtherPlayersStaysBinary() throws IOException {
+    ServerGame game = GameTestUtils.setUpGameWithAis("Test1.xml");
+    Path saveFile = saveFolder.resolve("save" + GameDataFileUtils.getExtension());
+
+    ClientSetting.writeTextSaveFormat.setValue(true);
+    try {
+      game.saveGameForOtherPlayers(saveFile);
+    } finally {
+      ClientSetting.writeTextSaveFormat.resetValue();
+    }
+
+    try (InputStream save = new GZIPInputStream(Files.newInputStream(saveFile))) {
+      // the first bytes of any Java serialized stream
+      assertThat(save.readNBytes(2)).isEqualTo(new byte[] {(byte) 0xAC, (byte) 0xED});
+    }
+    assertThat(GameDataManager.loadGame(saveFile)).isPresent();
   }
 
   /** The first steps leave every unit as it started, so change one the way a battle would. */
