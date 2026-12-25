@@ -13,8 +13,12 @@ public interface IRemoteDiceServer {
   String EMAIL_1 = "DICE_SERVER_EMAIL_1";
   String EMAIL_2 = "DICE_SERVER_EMAIL_2";
 
-  /** Post a request to the dice server, and return the resulting response body as a string. */
-  String postRequest(int max, int numDice) throws IOException;
+  /**
+   * Post a request to the dice server, and return the resulting response body as a string.
+   *
+   * @param description What the roll is for, for the server to show in the email it sends.
+   */
+  String postRequest(int max, int numDice, String description) throws IOException;
 
   /**
    * Given the html page returned from postRequest, return the dice [] throw an
