@@ -29,6 +29,7 @@ import games.strategy.engine.history.change.units.TransformDamagedUnitsHistoryCh
 import games.strategy.engine.player.Player;
 import games.strategy.triplea.Properties;
 import games.strategy.triplea.UnitUtils;
+import games.strategy.triplea.attachments.TerritoryAttachment;
 import games.strategy.triplea.delegate.ExecutionStack;
 import games.strategy.triplea.delegate.IExecutable;
 import games.strategy.triplea.delegate.Matches;
@@ -868,6 +869,11 @@ public class MustFightBattle extends DependentBattle
                 Matches.territoryWasFoughtOverByNonBypassableUnits(
                     battleTracker, gameData.getProperties()));
     possible.removeAll(CollectionUtils.getMatches(possible, embattledSeaZone));
+    final Predicate<Territory> capturedSeaZoneWithIncome =
+            Matches.territoryIsWater()
+                    .and(battleTracker::wasConquered)
+                    .and(t -> TerritoryAttachment.getProduction(t) > 0);
+    possible.removeAll(CollectionUtils.getMatches(possible, capturedSeaZoneWithIncome));
 
     // the battle site is in the attacking from if sea units are fighting a submerged sub
     possible.remove(battleSite);
