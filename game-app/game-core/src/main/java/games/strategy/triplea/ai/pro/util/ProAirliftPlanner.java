@@ -126,7 +126,7 @@ public class ProAirliftPlanner {
         patd.addUnit(airTransport);
         patd.setCanHold(true);
         assigned.add(airTransport);
-        assigned.addAll(passengers);
+        assigned.addAll(carried);
         ProLogger.info("Planning paradrop on " + target + " by " + airTransport);
       }
     }
@@ -282,9 +282,12 @@ public class ProAirliftPlanner {
     final long otherLandUnits =
         start
             .getUnitCollection()
-            .getMatches(Matches.unitIsOwnedBy(player).and(Matches.unitIsLand()))
+            .getMatches(
+                Matches.unitIsOwnedBy(player)
+                    .and(Matches.unitIsLand())
+                    .and(Matches.unitIsNotInfrastructure()))
             .stream()
-            .filter(u -> !candidates.contains(u))
+            .filter(u -> !candidates.contains(u) && !assigned.contains(u))
             .count();
     candidates.sort(
         Comparator.comparingInt((Unit u) -> u.getUnitAttachment().getAttack(player)).reversed());

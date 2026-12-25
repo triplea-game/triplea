@@ -151,6 +151,40 @@ class ProAirliftPlannerTest {
   }
 
   @Test
+  void eachIdleBomberIsSentToItsOwnUndefendedEnemyLand() {
+    attackMap.clear();
+    final Territory balticStates = territory("Baltic States", data);
+    removeFrom(balticStates, balticStates.getUnits());
+    final Unit bomber2 = bomber(data).create(germans);
+    addTo(germany, List.of(bomber2));
+
+    planDrops((t, paratroopers) -> true);
+
+    assertThat(attackMap).containsOnlyKeys(eastPoland, balticStates);
+    assertThat(attackMap.values())
+        .flatExtracting(ProTerritory::getUnits)
+        .containsExactlyInAnyOrder(bomber, bomber2);
+    assertThat(plan()).hasSize(2);
+  }
+
+  @Test
+  void secondIdleBomberLeavesTheLastInfantryBehind() {
+    attackMap.clear();
+    final Territory balticStates = territory("Baltic States", data);
+    removeFrom(balticStates, balticStates.getUnits());
+    // the factory and AA gun stay, but don't count as the unit left behind
+    removeFrom(
+        germany, germany.getMatches(Matches.unitIsLand().and(Matches.unitIsNotInfrastructure())));
+    assertThat(germany.getUnits()).anyMatch(Matches.unitIsInfrastructure());
+    addTo(germany, infantry(data).create(2, germans));
+    addTo(germany, List.of(bomber(data).create(germans)));
+
+    planDrops((t, paratroopers) -> true);
+
+    assertThat(attackMap).hasSize(1);
+  }
+
+  @Test
   void idleBomberIsSentToUndefendedEnemyCapitalWithNoProduction() throws Exception {
     attackMap.clear();
     final var attachment = TerritoryAttachment.getOrThrow(eastPoland);
