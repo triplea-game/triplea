@@ -183,10 +183,12 @@ public class AirBattle extends AbstractBattle {
               }
               final IntegerMap<UnitType> defenderCosts = bridge.getCostsForTuv(defender);
               final IntegerMap<UnitType> attackerCosts = bridge.getCostsForTuv(attacker);
-              attackingUnits.removeAll(attackingWaitingToDie);
+              // An air battle without attackers no longer blocks any battles, so tell the blocked
+              // battles about the losses before updating this one.
               remove(attackingWaitingToDie, bridge, battleSite);
-              defendingUnits.removeAll(defendingWaitingToDie);
               remove(defendingWaitingToDie, bridge, battleSite);
+              attackingUnits.removeAll(attackingWaitingToDie);
+              defendingUnits.removeAll(defendingWaitingToDie);
               int tuvLostAttacker =
                   TuvUtils.getTuv(attackingWaitingToDie, attacker, attackerCosts, gameData);
               attackerLostTuv += tuvLostAttacker;
@@ -203,8 +205,8 @@ public class AirBattle extends AbstractBattle {
               if (attackingUnits.stream().anyMatch(attackerSuicide)) {
                 final List<Unit> suicideUnits =
                     CollectionUtils.getMatches(attackingUnits, Matches.unitIsSuicideOnAttack());
-                attackingUnits.removeAll(suicideUnits);
                 remove(suicideUnits, bridge, battleSite);
+                attackingUnits.removeAll(suicideUnits);
                 tuvLostAttacker = TuvUtils.getTuv(suicideUnits, attacker, attackerCosts, gameData);
                 attackerLostTuv += tuvLostAttacker;
               }

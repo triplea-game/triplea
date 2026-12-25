@@ -1,10 +1,12 @@
 package games.strategy.triplea.odds.calculator;
 
 import static games.strategy.triplea.delegate.GameDataTestUtil.armour;
+import static games.strategy.triplea.delegate.GameDataTestUtil.artillery;
 import static games.strategy.triplea.delegate.GameDataTestUtil.germans;
 import static games.strategy.triplea.delegate.GameDataTestUtil.infantry;
 import static games.strategy.triplea.delegate.GameDataTestUtil.russians;
 import static games.strategy.triplea.delegate.GameDataTestUtil.territory;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -20,7 +22,9 @@ import games.strategy.triplea.xml.TestMapGameData;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
+import org.triplea.util.Tuple;
 
 /**
  * Pins the survivor-identity contract (T4): the "average units remaining" the bounded-context calc
@@ -83,6 +87,54 @@ class BoundedContextSurvivorIdentityTest {
         remaining.stream().anyMatch(u -> u.getType().getName().equals("armour")),
         "the surviving mix must include both defender types");
     assertMutableAndEmpty(results.getAverageAttackingUnitsRemaining());
+  }
+
+  /** Two of the infantry die and leave a ruin each, which no longer is the unit it came from. */
+  @Test
+  void aUnitThatLeftARuinIsNotASurvivor() throws Exception {
+    final GameData gameData = TestMapGameData.REVISED.getGameData();
+    final var infantry = infantry(gameData).getUnitAttachment();
+    final var factory = gameData.getUnitTypeList().getUnitTypeOrThrow("factory");
+    infantry
+        .getPropertyOrThrow("whenHitPointsDamagedChangesInto")
+        .setValue(Map.of(1, Tuple.of(false, factory)));
+
+    final AggregateResults results =
+        calculate(
+            gameData,
+            russians(gameData),
+            germans(gameData),
+            territory("Germany", gameData),
+            armour(gameData).create(2, russians(gameData)),
+            infantry(gameData).create(3, germans(gameData)));
+
+    assertThat(results.getAverageDefendingUnitsLeft()).isEqualTo(3);
+    assertThat(results.getAverageDefendingUnitsRemaining()).hasSize(1);
+  }
+
+  /**
+   * The two infantry turn into armour, of which one is left. The default calculator is no oracle
+   * here: its bridge never puts a new unit on the territory, where won attacks count survivors.
+   */
+  @Test
+  void aNewUnitThatWinsTheAttackIsASurvivor() throws Exception {
+    final GameData gameData = TestMapGameData.REVISED.getGameData();
+    infantry(gameData)
+        .getUnitAttachment()
+        .getPropertyOrThrow("whenHitPointsDamagedChangesInto")
+        .setValue(Map.of(1, Tuple.of(false, armour(gameData))));
+
+    final AggregateResults results =
+        calculate(
+            gameData,
+            russians(gameData),
+            germans(gameData),
+            territory("Germany", gameData),
+            infantry(gameData).create(2, russians(gameData)),
+            artillery(gameData).create(3, germans(gameData)));
+
+    assertThat(results.getAttackerWinPercent()).isEqualTo(1);
+    assertThat(results.getAverageAttackingUnitsLeft()).isEqualTo(1);
   }
 
   private static AggregateResults calculate(

@@ -6,6 +6,7 @@ import games.strategy.engine.data.Unit;
 import games.strategy.engine.data.UnitType;
 import games.strategy.triplea.odds.calculator.AggregateResults;
 import games.strategy.triplea.odds.calculator.context.model.BattleResult;
+import games.strategy.triplea.odds.calculator.context.model.Domain;
 import games.strategy.triplea.odds.calculator.context.model.Force;
 import games.strategy.triplea.odds.calculator.context.model.Lifecycle;
 import games.strategy.triplea.odds.calculator.context.model.Outcome;
@@ -103,6 +104,14 @@ public class BoundedContextAggregateResults extends AggregateResults {
   }
 
   @Override
+  public long getAttackerCaptureCount() {
+    return runs.stream()
+        .filter(run -> run.outcome() == Outcome.ATTACKER_WINS)
+        .filter(run -> hasLandSurvivor(run.attackerSurvivors()))
+        .count();
+  }
+
+  @Override
   public Tuple<Double, Double> getAverageTuvOfUnitsLeftOver(
       final IntegerMap<UnitType> attackerCostsForTuv,
       final IntegerMap<UnitType> defenderCostsForTuv) {
@@ -164,6 +173,11 @@ public class BoundedContextAggregateResults extends AggregateResults {
         .filter(entry -> entry.getKey().state() != Lifecycle.DEAD)
         .mapToInt(Map.Entry::getValue)
         .sum();
+  }
+
+  private static boolean hasLandSurvivor(final Force force) {
+    return force.counts().keySet().stream()
+        .anyMatch(key -> key.state() != Lifecycle.DEAD && key.profile().domain() == Domain.LAND);
   }
 
   /** Re-keys an engine {@code UnitType -> cost} schedule onto the calc's {@link UnitTypeId}. */

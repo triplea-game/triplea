@@ -18,7 +18,8 @@ class Encoder {
   private final NioWriter writer;
   private final IObjectStreamFactory objectStreamFactory;
 
-  void write(final SocketChannel to, final MessageHeader header) {
+  /** Serializes the message now and returns an action that queues it for writing. */
+  Runnable prepareWrite(final SocketChannel to, final MessageHeader header) {
     checkNotNull(to);
     if (header.getFrom() == null) {
       throw new IllegalArgumentException("No from node");
@@ -27,10 +28,11 @@ class Encoder {
       final byte[] bytes =
           IoUtils.writeToMemory(os -> write(header, objectStreamFactory.create(os)));
       final SocketWriteData data = new SocketWriteData(bytes);
-      writer.enque(data, to);
+      return () -> writer.enque(data, to);
     } catch (final IOException e) {
       // we aren't doing any I/O, just writing in memory so something is very wrong
       log.error("Error writing object: " + header, e);
+      return () -> {};
     }
   }
 

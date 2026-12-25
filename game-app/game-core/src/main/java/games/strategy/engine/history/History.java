@@ -8,7 +8,6 @@ import games.strategy.engine.data.GamePlayer;
 import java.io.Serial;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.Enumeration;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -16,7 +15,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
-import javax.swing.tree.DefaultMutableTreeNode;
 import javax.swing.tree.DefaultTreeModel;
 import javax.swing.tree.MutableTreeNode;
 import javax.swing.tree.TreeNode;
@@ -40,6 +38,8 @@ public class History extends DefaultTreeModel {
   private HistoryView panel;
   // Index which will come next in history from where we are. Only valid if seekingEnabled is true.
   private int nextChangeIndex;
+  // The node we are looking at. Only valid if seekingEnabled is true.
+  private HistoryNode viewedNode;
   private boolean seekingEnabled = false;
 
   public History(final GameData data) {
@@ -135,7 +135,15 @@ public class History extends DefaultTreeModel {
         gameData.performChange(getDeltaTo(nodeNextChangeIndex));
         nextChangeIndex = nodeNextChangeIndex;
       }
+      viewedNode = node;
     }
+  }
+
+  /// Changes the game state to the start of {@code node} or, if it has no children, to right after
+  /// it. This keeps chronological order when moving through all nodes one by one.
+  public synchronized void gotoStartOfNode(final HistoryNode node) {
+    gotoNode(getNearestLeafAtOrBefore(node).orElse((HistoryNode) getRoot()));
+    viewedNode = node;
   }
 
   /// Changes the game state to reflect the historical state at {@code removeAfterNode}, and then
@@ -167,6 +175,8 @@ public class History extends DefaultTreeModel {
       final List<HistoryNode> nodesToRemove =
           collectNodesFromChange((HistoryNode) getRoot(), nextChangeIndex, nodesToKeep);
       removeNodesFromTheirParents(nodesToRemove);
+      // removeAfterNode can belong to the history this one was copied from
+      viewedNode = getLastChildInternal((HistoryNode) getRoot());
     }
   }
 
@@ -247,23 +257,26 @@ public class History extends DefaultTreeModel {
   /// Returns the current player, accounting for the fact that we may be looking at a previous node
   /// in history, unlike {@code data.getSequence().getStep().getPlayerId()}.
   public Optional<GamePlayer> getCurrentPlayer() {
-    Optional<GamePlayer> optionalCurrentPlayer = Optional.empty();
-    final Enumeration<?> enumeration = ((DefaultMutableTreeNode) getRoot()).preorderEnumeration();
-    while (enumeration.hasMoreElements()) {
-      final HistoryNode node = (HistoryNode) enumeration.nextElement();
-      if (node instanceof Step step) {
-        optionalCurrentPlayer = step.getPlayerId();
-      }
-      if (node.isLeaf()) {
-        // Don't do this logic on non-leaf nodes as getNextChangeIndexAfter() will return
-        // the next change after this non-leaf, skipping all the child nodes.
-        int nodeNextChangeIndex = getNextChangeIndexAfter(node);
-        if (seekingEnabled && nodeNextChangeIndex > nextChangeIndex) {
-          break;
-        }
+    // The game thread adds and removes nodes under the write lock while the UI calls this.
+    try (GameData.Unlocker ignored = gameData.acquireReadLock()) {
+      final HistoryNode node =
+          seekingEnabled ? viewedNode : getLastChildInternal((HistoryNode) getRoot());
+      return getStep(node).flatMap(Step::getPlayerId);
+    }
+  }
+
+  /// Returns the step that {@code node} belongs to. For a round or the root, that is its first
+  /// step, or the step before it if it has none yet.
+  private static Optional<Step> getStep(final HistoryNode node) {
+    for (TreeNode ancestor = node; ancestor != null; ancestor = ancestor.getParent()) {
+      if (ancestor instanceof Step step) {
+        return Optional.of(step);
       }
     }
-    return optionalCurrentPlayer;
+    if (node.isLeaf()) {
+      return Optional.ofNullable((HistoryNode) node.getPreviousLeaf()).flatMap(History::getStep);
+    }
+    return getStep((HistoryNode) node.getFirstChild());
   }
 
   public Optional<HistoryNode> getNearestLeafAtOrBefore(HistoryNode node) {

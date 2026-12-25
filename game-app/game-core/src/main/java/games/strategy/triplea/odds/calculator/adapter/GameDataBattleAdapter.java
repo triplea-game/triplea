@@ -13,6 +13,7 @@ import games.strategy.triplea.attachments.UnitAttachment;
 import games.strategy.triplea.attachments.UnitSupportAttachment;
 import games.strategy.triplea.delegate.TechTracker;
 import games.strategy.triplea.delegate.TerritoryEffectHelper;
+import games.strategy.triplea.odds.calculator.context.model.AntiAir;
 import games.strategy.triplea.odds.calculator.context.model.BattleOptions;
 import games.strategy.triplea.odds.calculator.context.model.BattleScenario;
 import games.strategy.triplea.odds.calculator.context.model.BonusTypeId;
@@ -43,6 +44,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 import org.triplea.java.collections.IntegerMap;
 import org.triplea.util.Tuple;
 
@@ -113,6 +115,8 @@ public class GameDataBattleAdapter {
     final SupportModel support = supportModel(data, attacker, defender);
     final boolean seaBattle = location.isWater();
     final boolean alliedAirIndependent = Properties.getAlliedAirIndependent(data.getProperties());
+    final Map<CombatProfile, CombatProfile> attackerReplacements = new HashMap<>();
+    final Map<CombatProfile, CombatProfile> defenderReplacements = new HashMap<>();
     return new BattleScenario(
         toForce(
             attackers,
@@ -124,7 +128,8 @@ public class GameDataBattleAdapter {
             rules.lhtrHeavyBombers(),
             options.amphibious(),
             true,
-            alliedAirIndependent),
+            alliedAirIndependent,
+            attackerReplacements),
         toForce(
             defenders,
             defender,
@@ -135,11 +140,14 @@ public class GameDataBattleAdapter {
             rules.lhtrHeavyBombers(),
             false,
             false,
-            true),
+            true,
+            defenderReplacements),
         seaBattle
             ? new Force(Map.of())
             : toBombardForce(bombarders, effects, support, rules.lhtrHeavyBombers()),
         dependents(attackers, defenders, seaBattle, effects, support, rules.lhtrHeavyBombers()),
+        Map.copyOf(attackerReplacements),
+        Map.copyOf(defenderReplacements),
         rules,
         support.rules(),
         costs(attacker, defender),
@@ -187,6 +195,8 @@ public class GameDataBattleAdapter {
    * <p>On the attacking side a combatant {@code player} does not own is marked {@link
    * CombatFlag#ALLIED_ATTACKER}, and also {@link CombatFlag#CANNOT_FIRE} unless {@code
    * alliedAirIndependent}.
+   *
+   * <p>What the units change into when killed is added to {@code replacements}.
    */
   private static Force toForce(
       final Collection<Unit> units,
@@ -198,7 +208,8 @@ public class GameDataBattleAdapter {
       final boolean lhtrHeavyBombers,
       final boolean amphibious,
       final boolean attacking,
-      final boolean alliedAirIndependent) {
+      final boolean alliedAirIndependent,
+      final Map<CombatProfile, CombatProfile> replacements) {
     final boolean hasCarrier = seaBattle && anyCarrier(units);
     final Map<Key, Integer> counts = new LinkedHashMap<>();
     for (final Unit unit : List.copyOf(units).reversed()) {
@@ -229,9 +240,60 @@ public class GameDataBattleAdapter {
                       : EnumSet.of(CombatFlag.ALLIED_ATTACKER, CombatFlag.CANNOT_FIRE))
               : baked;
       final Key key = new Key(profile, Lifecycle.ACTIVE);
-      counts.merge(key, 1, Integer::sum);
+      if (counts.merge(key, 1, Integer::sum) == 1) {
+        addReplacements(
+            replacements, profile, unit.getOwner(), side, effects, support, lhtrHeavyBombers);
+      }
     }
     return new Force(counts);
+  }
+
+  /**
+   * Adds what {@code profile}, or any damaged form of it, changes into when killed: the engine
+   * looks up {@code whenHitPointsDamagedChangesInto} at the unit's full hit points ({@code
+   * RemoveUnitsHistoryChange}). The new unit has the same owner and is not amphibious. It arrives
+   * undamaged, unless the map translates attributes: then it has taken the hits that killed the old
+   * one, but keeps a last hit point ({@code UnitUtils#translateAttributesToOtherUnits}). Cargo lost
+   * with its transport never changes.
+   */
+  private static void addReplacements(
+      final Map<CombatProfile, CombatProfile> replacements,
+      final CombatProfile profile,
+      final GamePlayer owner,
+      final Side side,
+      final Collection<TerritoryEffect> effects,
+      final SupportModel support,
+      final boolean lhtrHeavyBombers) {
+    if (profile.flags().contains(CombatFlag.IS_DEPENDENT)) {
+      return;
+    }
+    final var alliedFlags = EnumSet.of(CombatFlag.ALLIED_ATTACKER, CombatFlag.CANNOT_FIRE);
+    alliedFlags.retainAll(profile.flags());
+    for (CombatProfile form = profile; form != null; form = form.next()) {
+      final UnitAttachment ua =
+          owner
+              .getData()
+              .getUnitTypeList()
+              .getUnitTypeOrThrow(form.type().name())
+              .getUnitAttachment();
+      final Tuple<Boolean, UnitType> change =
+          ua.getWhenHitPointsDamagedChangesInto().get(ua.getHitPoints());
+      if (change == null || replacements.containsKey(form)) {
+        continue;
+      }
+      final UnitType newType = change.getSecond();
+      final int hits =
+          change.getFirst()
+              ? Math.min(ua.getHitPoints(), newType.getUnitAttachment().getHitPoints() - 1)
+              : 0;
+      final CombatProfile replacement =
+          withFlags(
+              profileFor(
+                  newType, owner, side, effects, hits, support, false, lhtrHeavyBombers, false),
+              alliedFlags);
+      replacements.put(form, replacement);
+      addReplacements(replacements, replacement, owner, side, effects, support, lhtrHeavyBombers);
+    }
   }
 
   /**
@@ -267,8 +329,7 @@ public class GameDataBattleAdapter {
               bombard,
               base.defense(),
               base.rolls(),
-              base.maxRoundsAa(),
-              base.maxAaAttacks(),
+              base.antiAir(),
               base.hitPoints(),
               base.domain(),
               base.damage(),
@@ -291,8 +352,7 @@ public class GameDataBattleAdapter {
         profile.attack(),
         profile.defense(),
         profile.rolls(),
-        profile.maxRoundsAa(),
-        profile.maxAaAttacks(),
+        profile.antiAir(),
         profile.hitPoints(),
         profile.domain(),
         profile.damage(),
@@ -338,62 +398,24 @@ public class GameDataBattleAdapter {
       final boolean amphibious) {
     final UnitAttachment ua = type.getUnitAttachment();
     final int remaining = ua.getHitPoints() - hits;
-    // AA fire draws from a stat family disjoint from normal combat: offensive AA from
-    // 'getOffensiveAttackAa', defensive AA from 'getAttackAa', dice from 'getMaxAaAttacks' — never
-    // the 'getAttack'/'getAttackRolls' family a pure gun would read as near-zero. Both AA strength
-    // getters already fold the tech bonus and clamp to the AA die-sides, and no AA territory-combat
-    // bonus exists, so the normal territory bonus is omitted. Standard AA leaves *AaMaxDieSides at
-    // the game diceSides the single-scalar roller divides by, so strength/diceSides matches the
-    // engine's probability; a map-set denominator that divides diceSides is rescaled to it, and one
-    // that does not stays an unrepresentable, deferred gap.
-    // A unit is modeled as an anti-air gun only when its combat AA can reach an air unit, since the
-    // AA phase fires exclusively at air. A combat-AA unit whose targetsAa names no air type keeps
-    // its ordinary combat profile and fires through the normal first-strike and main phases — a TWW
-    // Substrike submarine, whose "AA" strikes enemy destroyers, is a first-strike combatant first.
-    // Its destroyer-targeting AA is a deferred gap: the AA phase has no sea-target mode, so that
-    // strike is unmodeled (unobserved in survivors — the engine does not clear the destroyer before
-    // the sub trades with it in general combat).
     final boolean firstTurnLimited =
         side == Side.DEFENSE
             && RulesAttachment.isFirstTurnLimitedRoll(owner, type.getData().getSequence());
     final boolean aa = isAntiAirGun(ua, type.getData().getUnitTypeList());
     final int attack =
-        aa
-            ? scaleToGameDice(
-                ua.getOffensiveAttackAa(owner),
-                ua.getOffensiveAttackAaMaxDieSides(),
-                type.getData().getDiceSides())
-            : ua.getAttack(owner)
-                + (amphibious ? ua.getIsMarine() : 0)
-                + TerritoryEffectHelper.getTerritoryCombatBonus(type, effects, false);
+        ua.getAttack(owner)
+            + (amphibious ? ua.getIsMarine() : 0)
+            + TerritoryEffectHelper.getTerritoryCombatBonus(type, effects, false);
     final int defense =
-        aa
-            ? scaleToGameDice(
-                ua.getAttackAa(owner), ua.getAttackAaMaxDieSides(), type.getData().getDiceSides())
-            : (firstTurnLimited ? Math.min(1, ua.getDefense(owner)) : ua.getDefense(owner))
-                + TerritoryEffectHelper.getTerritoryCombatBonus(type, effects, true);
-    // 'maxAaAttacks' defaults to -1 (infinite), not a representable static die count, so both -1
-    // and
-    // 0 collapse to 1; a map-set finite value (eg 3) is preserved.
-    final int rolls =
-        aa
-            ? Math.max(1, ua.getMaxAaAttacks())
-            : side == Side.OFFENSE ? ua.getAttackRolls(owner) : ua.getDefenseRolls(owner);
+        (firstTurnLimited ? Math.min(1, ua.getDefense(owner)) : ua.getDefense(owner))
+            + TerritoryEffectHelper.getTerritoryCombatBonus(type, effects, true);
+    final int rolls = side == Side.OFFENSE ? ua.getAttackRolls(owner) : ua.getDefenseRolls(owner);
     return new CombatProfile(
         new UnitTypeId(type.getName()),
         attack,
         defense,
         rolls,
-        // AA fires only through 'maxRoundsAa' (default 1 = round 1 only); -1 for non-AA units,
-        // which
-        // the resolver never reads. Gates the temporal AA re-fire the engine bounds per round.
-        aa ? ua.getMaxRoundsAa() : -1,
-        // Raw per-gun AA dice cap (-1 = infinite); the per-round cap against the live air count is
-        // applied at fire time. Static per unit-type so identical guns still merge; non-AA units
-        // bake
-        // a constant -1, matching maxRoundsAa so no fungible profiles split on this merge-key
-        // field.
-        aa ? ua.getMaxAaAttacks() : -1,
+        aa ? antiAirOf(type, owner, side) : AntiAir.NONE,
         remaining,
         domainOf(ua),
         new DamageState(hits),
@@ -411,6 +433,34 @@ public class GameDataBattleAdapter {
             dependent,
             lhtrHeavyBombers,
             amphibious));
+  }
+
+  /**
+   * The unit's anti-air fire. Both AA strength getters already fold the tech bonus and clamp to the
+   * AA die-sides, and no territory bonus applies to AA. {@code targetsAa} matters for a unit whose
+   * AA reaches only some aircraft, eg: a TWW fighter's, which shoots only at rockets.
+   */
+  private static AntiAir antiAirOf(final UnitType type, final GamePlayer owner, final Side side) {
+    final UnitAttachment ua = type.getUnitAttachment();
+    final int diceSides = type.getData().getDiceSides();
+    final UnitTypeList unitTypes = type.getData().getUnitTypeList();
+    final Set<UnitTypeId> targets =
+        ua.getTargetsAa(unitTypes).stream()
+            .filter(target -> target.getUnitAttachment().isAir())
+            .map(target -> new UnitTypeId(target.getName()))
+            .collect(Collectors.toUnmodifiableSet());
+    final long airTypes =
+        unitTypes.stream().filter(unitType -> unitType.getUnitAttachment().isAir()).count();
+    return new AntiAir(
+        side == Side.OFFENSE
+            ? scaleToGameDice(
+                ua.getOffensiveAttackAa(owner), ua.getOffensiveAttackAaMaxDieSides(), diceSides)
+            : scaleToGameDice(ua.getAttackAa(owner), ua.getAttackAaMaxDieSides(), diceSides),
+        ua.getMaxRoundsAa(),
+        ua.getMaxAaAttacks(),
+        targets.size() == airTypes ? Set.of() : targets,
+        ua.getTypeAa(),
+        ua.getDamageableAa());
   }
 
   /**
@@ -500,12 +550,8 @@ public class GameDataBattleAdapter {
     // LHTR heavy bombers make a multi-roll unit take its best die, so the flag rides the map
     // property as well as the unit's own attribute — mirroring
     // MainOffenseCombatValue#chooseBestRoll.
-    // Only AA fire is exempt: AaOffenseCombatValue and AaDefenseCombatValue force chooseBestRoll
-    // off, while MainOffenseCombatValue and MainDefenseCombatValue honor it regardless of
-    // isAaForCombatOnly. The exemption therefore keys on 'antiAir' (the air-reaching AA gate), not
-    // isAaForCombatOnly: a combat-AA unit whose targetsAa names no air type is baked as an ordinary
-    // combatant firing through the main phase, so it honors chooseBestRoll like the engine does.
-    if ((lhtrHeavyBombers || ua.getChooseBestRoll()) && !antiAir) {
+    // It applies to main combat only; AA fire ignores the flag.
+    if (lhtrHeavyBombers || ua.getChooseBestRoll()) {
       flags.add(CombatFlag.CHOOSE_BEST_ROLL);
     }
     if (ua.getCanEvade()) {

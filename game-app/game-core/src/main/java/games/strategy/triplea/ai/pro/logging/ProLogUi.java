@@ -1,8 +1,12 @@
 package games.strategy.triplea.ai.pro.logging;
 
+import com.google.common.annotations.VisibleForTesting;
+import games.strategy.engine.data.GamePlayer;
+import games.strategy.engine.data.GameState;
 import java.util.function.Consumer;
 import javax.annotation.Nullable;
 import lombok.experimental.UtilityClass;
+import org.triplea.config.product.ProductVersionReader;
 
 /** Routes Pro AI log output to a log sink or to the attached {@link ProLogDisplay}, if any. */
 @UtilityClass
@@ -38,15 +42,31 @@ public final class ProLogUi {
     }
   }
 
-  public static void notifyStartOfRound(final int round, final String name) {
+  /** Starts the log of a round, with a header line, when {@code player} has none for it yet. */
+  public static void notifyStartOfRound(final GameState data, final GamePlayer player) {
     final ProLogDisplay display = logDisplay;
     if (display == null) {
       return;
     }
+    final int round = data.getSequence().getRound();
+    final String name = player.getName();
     if (round != currentRound || !name.equals(currentName)) {
       currentRound = round;
       currentName = name;
       display.notifyNewRound(round, name);
+      display.addMessage(buildLogHeader(data, player));
     }
+  }
+
+  /** Says where a log comes from, so that it still makes sense when pasted into a bug report. */
+  @VisibleForTesting
+  static String buildLogHeader(final GameState data, final GamePlayer player) {
+    return String.format(
+        "TripleA %s, Map: %s, Game: %s, Player: %s, Round: %s",
+        ProductVersionReader.getCurrentVersion(),
+        data.getMapName(),
+        data.getGameName(),
+        player.getName(),
+        data.getSequence().getRound());
   }
 }

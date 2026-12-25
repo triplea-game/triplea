@@ -61,6 +61,9 @@ public abstract class AggregateResults {
 
   public abstract int getRollCount();
 
+  /** Number of runs the attacker won with a land unit left to take the territory. */
+  public abstract long getAttackerCaptureCount();
+
   public abstract Collection<Unit> getAverageAttackingUnitsRemaining();
 
   public abstract Collection<Unit> getAverageDefendingUnitsRemaining();

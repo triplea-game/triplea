@@ -7,16 +7,21 @@ import static games.strategy.triplea.delegate.GameDataTestUtil.removeFrom;
 import static games.strategy.triplea.delegate.GameDataTestUtil.russians;
 import static games.strategy.triplea.delegate.GameDataTestUtil.territory;
 import static games.strategy.triplea.delegate.GameDataTestUtil.unitType;
+import static games.strategy.triplea.delegate.MockDelegateBridge.advanceToStep;
+import static games.strategy.triplea.delegate.MockDelegateBridge.newDelegateBridge;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import games.strategy.engine.data.GameData;
+import games.strategy.engine.data.GamePlayer;
 import games.strategy.engine.data.MoveDescription;
 import games.strategy.engine.data.MutableProperty;
 import games.strategy.engine.data.Territory;
 import games.strategy.engine.data.Unit;
+import games.strategy.engine.delegate.IDelegateBridge;
+import games.strategy.engine.player.PlayerBridge;
 import games.strategy.triplea.Constants;
 import games.strategy.triplea.ai.pro.data.ProBattleResult;
 import games.strategy.triplea.ai.pro.data.ProTerritory;
@@ -24,6 +29,7 @@ import games.strategy.triplea.ai.pro.simulate.ProSimulateTurnUtils;
 import games.strategy.triplea.attachments.PlayerAttachment;
 import games.strategy.triplea.delegate.Matches;
 import games.strategy.triplea.delegate.remote.IMoveDelegate;
+import games.strategy.triplea.settings.ClientSetting;
 import games.strategy.triplea.xml.TestMapGameData;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -31,6 +37,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
+import org.sonatype.goodies.prefs.memory.MemoryPreferences;
 
 class ProCombatMoveAiTest {
   private final GameData gameData = TestMapGameData.LHTR.getGameData();
@@ -216,6 +223,37 @@ class ProCombatMoveAiTest {
 
     assertThat(prioritized).containsExactly(retake);
     assertThat(retake.getUnits()).hasSize(6);
+  }
+
+  @Test
+  void hardBetaRetakesItsCapitalWithALanding() {
+    ClientSetting.setPreferences(new MemoryPreferences());
+    gameData.getMap().getTerritories().forEach(t -> removeFrom(t, t.getUnits()));
+    final GamePlayer british = british(gameData);
+    final Territory unitedKingdom = territory("United Kingdom", gameData);
+    final Territory norway = territory("Norway", gameData);
+    unitedKingdom.setOwner(germans(gameData));
+    norway.setOwner(british);
+    addTo(unitedKingdom, unitType("infantry", gameData).create(1, germans(gameData)));
+    addTo(norway, unitType("armour", gameData).create(4, british));
+    addTo(territory("3 Sea Zone", gameData), unitType("transport", gameData).create(4, british));
+    final IDelegateBridge bridge = newDelegateBridge(british);
+    advanceToStep(bridge, "britishCombatMove");
+    final IMoveDelegate moveDelegate = gameData.getMoveDelegate();
+    moveDelegate.setDelegateBridgeAndPlayer(bridge);
+    final PlayerBridge playerBridge = mock(PlayerBridge.class);
+    when(playerBridge.getGameData()).thenReturn(gameData);
+    final ProAi ai = new ProAi("British", "Hard Beta (AI)", true);
+    ai.initialize(playerBridge, british);
+
+    try {
+      ai.move(false, moveDelegate, gameData, british);
+    } finally {
+      // The battle calculator is shared by every ProAi; leave no game data behind for other tests.
+      ai.stopGame();
+    }
+
+    assertThat(unitedKingdom.getMatches(Matches.unitIsOwnedBy(british))).isNotEmpty();
   }
 
   private Optional<Territory> findAttackNearCapital(

@@ -5,6 +5,7 @@ import static games.strategy.triplea.delegate.GameDataTestUtil.addTo;
 import static games.strategy.triplea.delegate.GameDataTestUtil.armour;
 import static games.strategy.triplea.delegate.GameDataTestUtil.battleship;
 import static games.strategy.triplea.delegate.GameDataTestUtil.british;
+import static games.strategy.triplea.delegate.GameDataTestUtil.carrier;
 import static games.strategy.triplea.delegate.GameDataTestUtil.chinese;
 import static games.strategy.triplea.delegate.GameDataTestUtil.factory;
 import static games.strategy.triplea.delegate.GameDataTestUtil.fighter;
@@ -21,6 +22,7 @@ import static org.mockito.Mockito.when;
 
 import games.strategy.engine.data.GameData;
 import games.strategy.engine.data.GamePlayer;
+import games.strategy.engine.data.ProductionRule;
 import games.strategy.engine.data.Resource;
 import games.strategy.engine.data.Territory;
 import games.strategy.engine.data.Unit;
@@ -28,6 +30,7 @@ import games.strategy.engine.data.changefactory.ChangeFactory;
 import games.strategy.engine.delegate.IDelegateBridge;
 import games.strategy.engine.player.PlayerBridge;
 import games.strategy.triplea.Constants;
+import games.strategy.triplea.ai.AiRandom;
 import games.strategy.triplea.ai.pro.data.ProPurchaseOption;
 import games.strategy.triplea.ai.pro.data.ProPurchaseOptionMap;
 import games.strategy.triplea.ai.pro.data.ProPurchaseTerritory;
@@ -37,9 +40,13 @@ import games.strategy.triplea.delegate.PlaceDelegate;
 import games.strategy.triplea.delegate.PurchaseDelegate;
 import games.strategy.triplea.settings.ClientSetting;
 import games.strategy.triplea.xml.TestMapGameData;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Random;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 import org.sonatype.goodies.prefs.memory.MemoryPreferences;
@@ -49,6 +56,17 @@ public class ProPurchaseAiTest {
   private GameData gameData;
   private PurchaseDelegate purchaseDelegate;
   private GamePlayer gamePlayer;
+
+  @BeforeEach
+  void seedAiRandom() {
+    final Random random = new Random(1);
+    AiRandom.setSource(() -> random);
+  }
+
+  @AfterEach
+  void restoreAiRandom() {
+    AiRandom.setSource(null);
+  }
 
   @Test
   public void testShouldSaveUpForAFleet() {
@@ -92,6 +110,27 @@ public class ProPurchaseAiTest {
     assertThat(ProPurchaseAi.isSlotConstrained(500, 3L * Integer.MAX_VALUE, 5)).isFalse();
   }
 
+  /// Germany captures Russia's factory in the Caucasus (production 4) and buys one in France (6).
+  /// Neither can place this turn, but both can next turn.
+  @Test
+  void nextTurnSlotsCountCapturedAndBoughtFactories() {
+    final GameData ww2v3 = TestMapGameData.WW2V3_1941.getGameData();
+    final GamePlayer germans = germans(ww2v3);
+    final Territory germany = territory("Germany", ww2v3);
+    final Territory caucasus = territory("Caucasus", ww2v3);
+    final Territory france = territory("France", ww2v3);
+    removeFrom(caucasus, caucasus.getMatches(Matches.unitCanProduceUnits().negate()));
+    ww2v3.performChange(ChangeFactory.changeOwner(caucasus, germans));
+    ww2v3.performChange(ChangeFactory.changeOwner(caucasus.getUnits(), germans, caucasus));
+
+    assertThat(ProPurchaseAi.nextTurnSlots(List.of(germany), List.of(), ww2v3, germans))
+        .isEqualTo(10);
+    assertThat(
+            ProPurchaseAi.nextTurnSlots(
+                List.of(germany, caucasus), List.of(france), ww2v3, germans))
+        .isEqualTo(20);
+  }
+
   /// Pact of Steel 2 Chinese gain `placementAnySeaZone` once an ally holds Japan, letting them
   /// place ships next to any land they own; Kwangtung has no factory.
   @Test
@@ -123,34 +162,43 @@ public class ProPurchaseAiTest {
   }
 
   @Test
-  void airIsNotAtCapWhenThereIsNoAir() {
-    assertThat(ProPurchaseAi.isAirAtCap(0, 100)).isFalse();
+  void mostHitPointsPerPuPicksInfantryOverArmourAndFighters() {
+    final List<ProPurchaseOption> options = germanLandAndAirOptions();
+
+    assertThat(ProPurchaseAi.mostHitPointsPerPu(options))
+        .hasValueSatisfying(o -> assertThat(o.getUnitType().getName()).isEqualTo("infantry"));
+  }
+
+  /// Infantry is 1/2 for 3 PUs: artillery adds 1 firepower for 1 PU, armour 3 for 2 and a fighter
+  /// 4 for 7, so armour is the best upgrade per PU.
+  @Test
+  void firepowerGainPerPuRanksArmourAboveArtilleryAndFighterForInfantry() {
+    final List<ProPurchaseOption> options = germanLandAndAirOptions();
+    final ProPurchaseOption infantry = option(options, "infantry");
+
+    final double armour = ProPurchaseAi.firepowerGainPerPu(option(options, "armour"), infantry);
+    final double artillery =
+        ProPurchaseAi.firepowerGainPerPu(option(options, "artillery"), infantry);
+    final double fighter = ProPurchaseAi.firepowerGainPerPu(option(options, "fighter"), infantry);
+
+    assertThat(armour).isEqualTo(1.5);
+    assertThat(artillery).isEqualTo(1.0);
+    assertThat(fighter).isEqualTo(4.0 / 7);
   }
 
   @Test
-  void airIsNotAtCapWhenThereIsNoForceAtAll() {
-    assertThat(ProPurchaseAi.isAirAtCap(0, 0)).isFalse();
+  void firepowerGainPerPuIsZeroForADowngrade() {
+    final List<ProPurchaseOption> options = germanLandAndAirOptions();
+
+    assertThat(
+            ProPurchaseAi.firepowerGainPerPu(
+                option(options, "infantry"), option(options, "armour")))
+        .isZero();
   }
 
+  /// Italy already has 20 fighters; with no air preference Beta's leftover PUs buy land units.
   @Test
-  void airIsNotAtCapBelowHalfOfForceValue() {
-    assertThat(ProPurchaseAi.isAirAtCap(49, 100)).isFalse();
-  }
-
-  @Test
-  void airIsAtCapAtExactlyHalfOfForceValue() {
-    assertThat(ProPurchaseAi.isAirAtCap(50, 100)).isTrue();
-  }
-
-  @Test
-  void airIsAtCapAboveHalfOfForceValue() {
-    assertThat(ProPurchaseAi.isAirAtCap(60, 100)).isTrue();
-  }
-
-  /// Italy owns far more air than the rest of its force is worth, so Hard Beta's leftover PUs must
-  /// go to something else. Without the cap the fallbacks prefer air 10 times over any other unit.
-  @Test
-  void betaDoesNotSpendLeftoverPusOnAirWhenAirIsAlreadyHalfTheForce() {
+  void betaDoesNotSpendLeftoverPusOnAir() {
     setupShouldSaveUpForAFleetTest(new ProAi("Test Name", "Test Player Label", true));
     final Territory italy = territory("Italy", gameData);
     final List<Unit> fighters =
@@ -207,6 +255,22 @@ public class ProPurchaseAiTest {
 
     assertThat(bought.get(caucasus).getCanPlaceTerritories().getFirst().getPlaceUnits())
         .hasSizeGreaterThanOrEqualTo(3);
+  }
+
+  private static List<ProPurchaseOption> germanLandAndAirOptions() {
+    final GameData ww2v3 = TestMapGameData.WW2V3_1941.getGameData();
+    final ProPurchaseOptionMap optionMap = new ProPurchaseOptionMap(germans(ww2v3), ww2v3);
+    final List<ProPurchaseOption> options = new ArrayList<>(optionMap.getLandOptions());
+    options.addAll(optionMap.getAirOptions());
+    return options;
+  }
+
+  private static ProPurchaseOption option(
+      final List<ProPurchaseOption> options, final String unitType) {
+    return options.stream()
+        .filter(o -> o.getUnitType().getName().equals(unitType))
+        .findFirst()
+        .orElseThrow();
   }
 
   @Test
@@ -310,24 +374,99 @@ public class ProPurchaseAiTest {
         .hasSizeLessThanOrEqualTo(1);
   }
 
+  /// The German infantry next to Russia and behind it makes Beta need 6 infantry there up front.
+  /// Infantry comes in pairs, so that takes 3 purchases.
+  @Test
+  void betaBuysItsCapitalsWholeDefenceFromRulesThatGiveSeveralUnits() {
+    final GameData ww2v3 = TestMapGameData.WW2V3_1941.getGameData();
+    final GamePlayer russians = russians(ww2v3);
+    final GamePlayer germans = germans(ww2v3);
+    final Territory russia = territory("Russia", ww2v3);
+    final Territory caucasus = territory("Caucasus", ww2v3);
+    for (final Territory t : ww2v3.getMap().getTerritories()) {
+      removeFrom(t, t.getUnits());
+      if (t.isOwnedBy(russians) && !t.equals(russia) && !t.equals(caucasus)) {
+        t.setOwner(germans);
+      }
+    }
+    addTo(russia, factory(ww2v3).create(1, russians));
+    addTo(russia, infantry(ww2v3).create(2, russians));
+    addTo(caucasus, factory(ww2v3).create(1, russians));
+    addTo(territory("Eastern Ukraine", ww2v3), infantry(ww2v3).create(5, germans));
+    addTo(territory("East Poland", ww2v3), infantry(ww2v3).create(14, germans));
+    final Resource pus = ww2v3.getResourceList().getResourceOrThrow(Constants.PUS);
+    ww2v3.performChange(ChangeFactory.changeResourcesChange(russians, pus, -6));
+    final ProductionRule infantryPair =
+        ww2v3.getProductionRuleList().getProductionRule("buyInfantry");
+    infantryPair.addResult(infantry(ww2v3), 2);
+    infantryPair.addCost(pus, 6);
+    final IDelegateBridge bridge = newDelegateBridge(russians);
+    advanceToStep(bridge, "russianPurchase");
+    final PurchaseDelegate purchase = (PurchaseDelegate) ww2v3.getDelegate("purchase");
+    purchase.setDelegateBridgeAndPlayer(bridge);
+    ClientSetting.setPreferences(new MemoryPreferences());
+    final ProAi beta = new ProAi("Test Name", "Test Player Label", true);
+    beta.prepareData(ww2v3);
+    beta.getProData().initializeSimulation(beta, ww2v3, russians);
+
+    final Map<Territory, ProPurchaseTerritory> bought;
+    try {
+      bought = new ProPurchaseAi(beta).purchase(purchase, ww2v3);
+    } finally {
+      beta.stopGame();
+    }
+
+    assertThat(bought.get(russia).getCanPlaceTerritories().getFirst().getPlaceUnits())
+        .hasSizeGreaterThanOrEqualTo(6);
+  }
+
   @Test
   void stockHardBanksPusWhileSavingUpForAFleet() {
-    final GamePlayer british = purchaseForBritainBlockadedByGermanFleet(false);
+    final GamePlayer british = purchaseForBritainBlockadedByGermanFleet(false, 0);
 
     assertThat(british.getResources().getQuantity(Constants.PUS)).isGreaterThan(50);
   }
 
   @Test
   void betaSpendsPusWhileSavingUpForAFleet() {
-    final GamePlayer british = purchaseForBritainBlockadedByGermanFleet(true);
+    final GamePlayer british = purchaseForBritainBlockadedByGermanFleet(true, 0);
 
     assertThat(british.getResources().getQuantity(Constants.PUS)).isLessThan(50);
+  }
+
+  @Test
+  void betaBuysFightersForItsCarriersWhereTroopsCannotLeaveByLand() {
+    final GamePlayer british = purchaseForBritainBlockadedByGermanFleet(true, 20);
+
+    assertThat(british.getUnits())
+        .filteredOn(Matches.unitIsAir())
+        .hasSizeGreaterThanOrEqualTo(6)
+        .allMatch(u -> u.getType().getName().equals("fighter"));
+  }
+
+  @Test
+  void fighterRoomIsTwiceTheCarrierCapacityLessTheFightersOwnedAndBought() {
+    final GameData ww2v3 = TestMapGameData.WW2V3_1941.getGameData();
+    final GamePlayer british = british(ww2v3);
+    final int before = ProPurchaseAi.carrierFighterRoom(ww2v3, british, List.of());
+
+    ww2v3.performChange(
+        ChangeFactory.addUnits(territory("1 Sea Zone", ww2v3), carrier(ww2v3).create(1, british)));
+    ww2v3.performChange(
+        ChangeFactory.addUnits(
+            territory("United Kingdom", ww2v3), fighter(ww2v3).create(1, british)));
+
+    assertThat(ProPurchaseAi.carrierFighterRoom(ww2v3, british, List.of())).isEqualTo(before + 3);
+    assertThat(
+            ProPurchaseAi.carrierFighterRoom(ww2v3, british, fighter(ww2v3).createTemp(2, british)))
+        .isEqualTo(before + 1);
   }
 
   /// German battleships ring the United Kingdom and Eire is British, so Britain can reach the enemy
   /// only by sea, can't defend new ships and saves up for a fleet. It has 100 PUs, more than the
   /// United Kingdom's 8 slots can spend.
-  private static GamePlayer purchaseForBritainBlockadedByGermanFleet(final boolean beta) {
+  private static GamePlayer purchaseForBritainBlockadedByGermanFleet(
+      final boolean beta, final int carriers) {
     final GameData ww2v3 = TestMapGameData.WW2V3_1941.getGameData();
     final GamePlayer british = british(ww2v3);
     for (final String seaZone :
@@ -336,6 +475,9 @@ public class ProPurchaseAiTest {
           ChangeFactory.addUnits(
               territory(seaZone, ww2v3), battleship(ww2v3).create(4, germans(ww2v3))));
     }
+    ww2v3.performChange(
+        ChangeFactory.addUnits(
+            territory("1 Sea Zone", ww2v3), carrier(ww2v3).create(carriers, british)));
     ww2v3.performChange(ChangeFactory.changeOwner(territory("Eire", ww2v3), british));
     purchaseForBritain(ww2v3, beta);
     return british;

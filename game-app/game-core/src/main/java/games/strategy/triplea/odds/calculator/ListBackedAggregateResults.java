@@ -4,6 +4,7 @@ import games.strategy.engine.data.GameData;
 import games.strategy.engine.data.GamePlayer;
 import games.strategy.engine.data.Unit;
 import games.strategy.engine.data.UnitType;
+import games.strategy.triplea.delegate.Matches;
 import games.strategy.triplea.delegate.battle.BattleResults;
 import games.strategy.triplea.util.TuvCostsCalculator;
 import games.strategy.triplea.util.TuvUtils;
@@ -218,5 +219,13 @@ public class ListBackedAggregateResults extends AggregateResults {
   @Override
   public int getRollCount() {
     return results.size();
+  }
+
+  @Override
+  public long getAttackerCaptureCount() {
+    return results.stream()
+        .filter(BattleResults::attackerWon)
+        .filter(r -> r.getRemainingAttackingUnits().stream().anyMatch(Matches.unitIsLand()))
+        .count();
   }
 }

@@ -1,9 +1,28 @@
 package games.strategy.engine.random;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.after;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
+import games.strategy.engine.data.GamePlayer;
+import games.strategy.engine.framework.IGame;
+import games.strategy.engine.vault.Vault;
+import games.strategy.net.Messengers;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 
 class CryptoRandomSourceTest {
 
@@ -67,6 +86,51 @@ class CryptoRandomSourceTest {
     final int[] thereAndBack = CryptoRandomSource.bytesToInts(CryptoRandomSource.intsToBytes(ints));
     for (int i = 0; i < ints.length; i++) {
       assertEquals(ints[i], thereAndBack[i], "at " + i);
+    }
+  }
+
+  @Nested
+  class Roll {
+    private final IRemoteRandom remotePlayer = mock(IRemoteRandom.class);
+    private final CryptoRandomSource randomSource =
+        new CryptoRandomSource(mock(GamePlayer.class), newGame());
+
+    private IGame newGame() {
+      when(remotePlayer.generate(anyInt(), anyInt(), any(), any())).thenReturn(new int[] {0});
+      final Messengers messengers = mock(Messengers.class);
+      when(messengers.getRemote(any())).thenReturn(remotePlayer);
+      final IGame game = mock(IGame.class);
+      when(game.getMessengers()).thenReturn(messengers);
+      when(game.getVault()).thenReturn(mock(Vault.class));
+      return game;
+    }
+
+    @Test
+    @Timeout(10)
+    void returnsBeforeVerificationButTheNextRollWaitsForIt() {
+      final CountDownLatch allowVerification = new CountDownLatch(1);
+      doAnswer(invocation -> allowVerification.await(10, TimeUnit.SECONDS))
+          .when(remotePlayer)
+          .verifyNumbers();
+
+      randomSource.getRandom(6, 1, "first roll");
+      final CompletableFuture<int[]> secondRoll =
+          CompletableFuture.supplyAsync(() -> randomSource.getRandom(6, 1, "second roll"));
+
+      verify(remotePlayer, after(200).never())
+          .generate(anyInt(), anyInt(), eq("second roll"), any());
+      allowVerification.countDown();
+      assertThat(secondRoll.join()).hasSize(1);
+    }
+
+    @Test
+    void failedVerificationFailsTheNextRoll() {
+      final RuntimeException failure = new IllegalStateException("cheating is suspected");
+      doThrow(failure).when(remotePlayer).verifyNumbers();
+
+      randomSource.getRandom(6, 1, "first roll");
+
+      assertThatThrownBy(() -> randomSource.getRandom(6, 1, "second roll")).isSameAs(failure);
     }
   }
 }

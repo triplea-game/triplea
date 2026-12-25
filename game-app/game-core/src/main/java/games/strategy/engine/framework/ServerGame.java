@@ -206,11 +206,16 @@ public class ServerGame extends AbstractGame {
     }
   }
 
-  /** Adds a new observer (non-participant) node to this server game. */
+  /**
+   * Adds a new observer (non-participant) node to this server game. The game only stops while its
+   * state is copied. Changes made while the observer downloads and loads that copy are held, and
+   * sent once the observer is ready for them.
+   */
   public void addObserver(
       final IObserverWaitingToJoin blockingObserver,
       final IObserverWaitingToJoin nonBlockingObserver,
       final INode newNode) {
+    final byte[] bytes;
     try {
       if (!delegateExecutionManager.blockDelegateExecution(2000)) {
         nonBlockingObserver.cannotJoinGame("Could not block delegate execution");
@@ -222,39 +227,49 @@ public class ServerGame extends AbstractGame {
       return;
     }
     try {
-      final CountDownLatch waitOnObserver = new CountDownLatch(1);
-      final byte[] bytes = GameDataWriter.writeToBytes(gameData, delegateExecutionManager);
-      ThreadRunner.runInNewThread(
-          () -> {
-            try {
-              blockingObserver.joinGame(bytes, playerManager.getPlayerMapping());
-            } catch (final Exception e) {
-              if (e.getCause() instanceof ConnectionLostException) {
-                log.error("Connection lost to observer while joining: " + newNode.getName(), e);
-              } else {
-                log.error("Failed to join game", e);
-              }
-            } finally {
-              // Always release the awaiter so the host doesn't sit on the delegate
-              // write lock for serverObserverJoinWaitTime (default 180s) when a join
-              // aborts mid-flight.
-              waitOnObserver.countDown();
-            }
-          });
-      try {
-        if (!waitOnObserver.await(
-            ClientSetting.serverObserverJoinWaitTime.getValueOrThrow(), TimeUnit.SECONDS)) {
-          nonBlockingObserver.cannotJoinGame("Taking too long to join.");
-        }
-      } catch (final InterruptedException e) {
-        Thread.currentThread().interrupt();
-        nonBlockingObserver.cannotJoinGame(e.getMessage());
-      }
+      messengers.holdBroadcasts(IGame.GAME_MODIFICATION_CHANNEL, newNode);
+      bytes = GameDataWriter.writeToBytes(gameData, delegateExecutionManager);
     } catch (final Exception e) {
       log.error("Failed to join game", e);
+      messengers.discardHeldBroadcasts(IGame.GAME_MODIFICATION_CHANNEL, newNode);
       nonBlockingObserver.cannotJoinGame(e.getMessage());
+      return;
     } finally {
       delegateExecutionManager.resumeDelegateExecution();
+    }
+    sendGameToObserver(bytes, blockingObserver, nonBlockingObserver, newNode);
+  }
+
+  private void sendGameToObserver(
+      final byte[] bytes,
+      final IObserverWaitingToJoin blockingObserver,
+      final IObserverWaitingToJoin nonBlockingObserver,
+      final INode newNode) {
+    final CountDownLatch waitOnObserver = new CountDownLatch(1);
+    ThreadRunner.runInNewThread(
+        () -> {
+          try {
+            blockingObserver.joinGame(bytes, playerManager.getPlayerMapping());
+          } catch (final Exception e) {
+            if (e.getCause() instanceof ConnectionLostException) {
+              log.error("Connection lost to observer while joining: " + newNode.getName(), e);
+            } else {
+              log.error("Failed to join game", e);
+            }
+          } finally {
+            // An observer that loaded the game has subscribed by now
+            messengers.discardHeldBroadcasts(IGame.GAME_MODIFICATION_CHANNEL, newNode);
+            waitOnObserver.countDown();
+          }
+        });
+    try {
+      if (!waitOnObserver.await(
+          ClientSetting.serverObserverJoinWaitTime.getValueOrThrow(), TimeUnit.SECONDS)) {
+        nonBlockingObserver.cannotJoinGame("Taking too long to join.");
+      }
+    } catch (final InterruptedException e) {
+      Thread.currentThread().interrupt();
+      nonBlockingObserver.cannotJoinGame(e.getMessage());
     }
   }
 
@@ -619,8 +634,14 @@ public class ServerGame extends AbstractGame {
     final int round = gameData.getSequence().getRound();
     final GamePlayer gamePlayer = currentStep.getPlayerId();
     gameData.fireGameDataEvent(GameDataEvent.GAME_STEP_CHANGED);
-    getGameModifiedBroadcaster()
-        .stepChanged(stepName, delegateName, gamePlayer, round, displayName, loadedFromSavedGame);
+    // A joining observer's copy of the game must have all of a step change or none of it
+    delegateExecutionManager.enterDelegateExecution();
+    try {
+      getGameModifiedBroadcaster()
+          .stepChanged(stepName, delegateName, gamePlayer, round, displayName, loadedFromSavedGame);
+    } finally {
+      delegateExecutionManager.leaveDelegateExecution();
+    }
   }
 
   private String isOrAre(String playerName) {

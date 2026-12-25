@@ -490,13 +490,6 @@ public class ProOddsCalculator {
 
   /** Percent of simulated battles the attacker won with a land unit left. */
   private static double capturePercentage(final AggregateResults results) {
-    final long captures =
-        results.getResults().stream()
-            .filter(
-                r ->
-                    r.attackerWon()
-                        && r.getRemainingAttackingUnits().stream().anyMatch(Matches.unitIsLand()))
-            .count();
-    return 100.0 * captures / results.getResults().size();
+    return 100.0 * results.getAttackerCaptureCount() / results.getRollCount();
   }
 }
