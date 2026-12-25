@@ -26,6 +26,14 @@ number. `startAndAwaitBind()` starts it and throws if the port cannot be opened;
 plain `start()` returns before that is known. Call `shutdown()` to stop the
 server (handles `InterruptedException`).
 
+A connection that sends a message over 16 MiB is closed. That is the most our
+OkHttp client can send, so do not lower it.
+
+Connections survive transfers that take longer than the keep-alive timeouts. Both
+ends expect a pong in time, but a pong waits behind data that is already queued,
+so `PacedSender` sends in fragments, the socket's send buffer is capped, and any
+received data counts as proof that a client is alive.
+
 ### GenericWebSocket
 Central lifecycle handler. Two modes of construction:
 
@@ -66,6 +74,8 @@ provides two factory methods:
 - `fromWebSocket(WebSocket)` — for `org.java_websocket` (standalone server).
   Generates a random UUID as the session ID. The session is cached as the
   connection's attachment, so open/message/close events share one instance.
+  `sendText` queues the message on the connection's `PacedSender`; do not send on
+  the `WebSocket` directly, or the message lands between another one's fragments.
 - `fromSession(Session)` — for `javax.websocket` (JSR 356 / container-managed).
   Uses `InetExtractor` to parse the IP from session user properties.
 

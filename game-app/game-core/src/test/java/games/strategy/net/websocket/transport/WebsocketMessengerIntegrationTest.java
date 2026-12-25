@@ -176,6 +176,20 @@ class WebsocketMessengerIntegrationTest {
     assertThat(received).isNotSameAs(sent);
   }
 
+  /** The host holds game changes for an observer that is still loading the game. */
+  @Test
+  @DisplayName("A message that is sent later arrives as it was when it was prepared")
+  void preparedMessageKeepsItsContent() {
+    final ArrayList<String> message = new ArrayList<>(List.of("before"));
+    final Runnable send = server.prepareSend(message, client1.getLocalNode());
+    message.set(0, "after");
+
+    send.run();
+
+    client1Listener.await(1);
+    assertThat(client1Listener.messages()).containsExactly(new ArrayList<>(List.of("before")));
+  }
+
   @Test
   @DisplayName("A client disconnect drops node count and fires connectionRemoved on others")
   void disconnectDropsNodeCountAndFiresConnectionChange() throws Exception {
@@ -296,6 +310,46 @@ class WebsocketMessengerIntegrationTest {
     assertThat(client.isConnected()).isFalse();
   }
 
+  /** The host's game saves and ends when a player drops; without this it would wait forever. */
+  @Test
+  @DisplayName("A host that loses the relay is told once that each other player is gone")
+  void hostLosingRelayReportsEveryPlayerAsRemoved() throws Exception {
+    final WebsocketServerMessenger host = hostGame("host-loses-relay");
+    final WebsocketClientMessenger clientA = joinGame("host-loses-relay", "clientA");
+    final WebsocketClientMessenger clientB = joinGame("host-loses-relay", "clientB");
+    try {
+      await().atMost(TIMEOUT).until(() -> host.getNodes().size() == 3);
+      final List<INode> removed = collectRemovedNodes(host);
+
+      // A message that is over OkHttp's queue limit makes it close the host's connection.
+      host.send(new byte[13 * 1024 * 1024], null);
+
+      await().atMost(TIMEOUT).until(() -> removed.size() >= 2);
+      assertThat(removed).containsExactlyInAnyOrder(clientA.getLocalNode(), clientB.getLocalNode());
+      assertThat(host.getNodes()).containsExactly(host.getLocalNode());
+    } finally {
+      clientA.shutDown();
+      clientB.shutDown();
+      host.shutDown();
+    }
+  }
+
+  @Test
+  @DisplayName("A host that shuts down on purpose does not report players as gone")
+  void hostShuttingDownReportsNobodyAsRemoved() throws Exception {
+    final WebsocketServerMessenger host = hostGame("host-shuts-down");
+    final WebsocketClientMessenger client = joinGame("host-shuts-down", "client");
+    await().atMost(TIMEOUT).until(() -> host.getNodes().size() == 2);
+    final List<INode> removed = collectRemovedNodes(host);
+    final AtomicBoolean clientErrored = new AtomicBoolean(false);
+    client.addErrorListener(cause -> clientErrored.set(true));
+
+    host.shutDown();
+
+    await().atMost(TIMEOUT).untilTrue(clientErrored);
+    assertThat(removed).isEmpty();
+  }
+
   @Test
   @DisplayName("Joining a game that nobody hosts fails, rather than making the client its host")
   void joiningGameWithoutHostFails() {
@@ -375,6 +429,21 @@ class WebsocketMessengerIntegrationTest {
       client.shutDown();
       host.shutDown();
     }
+  }
+
+  private static List<INode> collectRemovedNodes(final RelayMessenger messenger) {
+    final List<INode> removed = new CopyOnWriteArrayList<>();
+    messenger.addConnectionChangeListener(
+        new IConnectionChangeListener() {
+          @Override
+          public void connectionAdded(final INode to) {}
+
+          @Override
+          public void connectionRemoved(final INode to) {
+            removed.add(to);
+          }
+        });
+    return removed;
   }
 
   private static WebsocketServerMessenger hostGame(final String gameId) throws IOException {

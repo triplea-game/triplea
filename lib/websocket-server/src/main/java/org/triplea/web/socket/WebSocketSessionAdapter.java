@@ -7,16 +7,13 @@ import java.util.concurrent.ExecutionException;
 import javax.websocket.CloseReason;
 import javax.websocket.Session;
 import lombok.experimental.UtilityClass;
-import lombok.extern.slf4j.Slf4j;
 import org.java_websocket.WebSocket;
-import org.java_websocket.exceptions.WebsocketNotConnectedException;
 import org.slf4j.LoggerFactory;
 
 /**
  * Converts 'session' objects that we receive as parameters to websocket servers to implementations
  * of the unified interface 'WebSocketSession'.
  */
-@Slf4j
 @UtilityClass
 public class WebSocketSessionAdapter {
   static WebSocketSession fromSession(final Session session) {
@@ -75,6 +72,7 @@ public class WebSocketSessionAdapter {
   private static WebSocketSession newSession(final WebSocket webSocket) {
     return new WebSocketSession() {
       private final String id = UUID.randomUUID().toString();
+      private final PacedSender sender = new PacedSender(webSocket);
 
       @Override
       public boolean isOpen() {
@@ -88,16 +86,12 @@ public class WebSocketSessionAdapter {
 
       @Override
       public void close(final CloseReason closeReason) {
-        webSocket.close(closeReason.getCloseCode().getCode(), closeReason.getReasonPhrase());
+        sender.close(closeReason.getCloseCode().getCode(), closeReason.getReasonPhrase());
       }
 
       @Override
       public void sendText(final String text) {
-        try {
-          webSocket.send(text);
-        } catch (final WebsocketNotConnectedException e) {
-          log.debug("Dropping message to a connection that has closed", e);
-        }
+        sender.send(text);
       }
 
       @Override

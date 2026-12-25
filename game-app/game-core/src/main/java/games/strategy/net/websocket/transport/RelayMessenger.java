@@ -155,6 +155,11 @@ abstract class RelayMessenger implements IMessenger {
     }
     final IOException cause = new IOException(reason);
     errorListeners.forEach(listener -> listener.messengerInvalid(cause));
+    // Every other node was reachable only through the relay. The host saves and ends its game when
+    // it hears that a player is gone, and stops waiting for that player's replies.
+    nodeIdToNode.keySet().stream()
+        .filter(nodeId -> !nodeId.equals(localNodeId))
+        .forEach(this::removeNode);
     // Last, because it interrupts the websocket's reconnect thread, which may be this one.
     releaseResources();
   }
@@ -199,7 +204,11 @@ abstract class RelayMessenger implements IMessenger {
 
   private void onMemberLeft(final GameRelayEnvelope envelope) {
     final MemberLeftPayload left = GSON.fromJson(envelope.payload(), MemberLeftPayload.class);
-    final INode node = nodeIdToNode.remove(left.nodeId());
+    removeNode(left.nodeId());
+  }
+
+  private void removeNode(final String nodeId) {
+    final INode node = nodeIdToNode.remove(nodeId);
     if (node != null) {
       nodeToNodeId.remove(node);
       notifyConnectionChanged(listener -> listener.connectionRemoved(node));
@@ -227,15 +236,21 @@ abstract class RelayMessenger implements IMessenger {
 
   @Override
   public void send(final Serializable msg, @Nullable final INode to) {
+    prepareSend(msg, to).run();
+  }
+
+  @Override
+  public Runnable prepareSend(final Serializable msg, @Nullable final INode to) {
     final String toNodeId = to == null ? null : nodeToNodeId.get(to);
     // Fail silently if the target is unknown, matching the socket messengers' contract.
     if (to != null && toNodeId == null) {
-      return;
+      return () -> {};
     }
     final String payload = serialize(new MessageHeader(to, localNode, msg));
-    if (payload != null) {
-      sendToRelay(toNodeId, GameRelayEnvelope.TYPE_GAME, payload);
+    if (payload == null) {
+      return () -> {};
     }
+    return () -> sendToRelay(toNodeId, GameRelayEnvelope.TYPE_GAME, payload);
   }
 
   private void sendToRelay(
