@@ -1365,7 +1365,7 @@ Round 10,000 reached in a battle. Something must be wrong. Please report this to
   private void defenderWins(final IDelegateBridge bridge) {
     endBattle(bridge);
     whoWon = WhoWon.DEFENDER;
-    bridge.getDisplayChannelBroadcaster().battleEnd(battleId, defender.getName() + " win");
+    Runnable playCaptureSound = () -> {};
     if (Properties.getAbandonedTerritoriesMayBeTakenOverImmediately(gameData.getProperties())) {
       if (defendingUnits.stream().noneMatch(Matches.unitIsNotInfrastructure())) {
         final List<Unit> allyOfAttackerUnits =
@@ -1383,12 +1383,15 @@ Round 10,000 reached in a battle. Something must be wrong. Please report this to
                   allyOfAttackerUnits);
           // should we create a new battle records to show the ally capturing the territory (in the
           // case where they didn't already own/allied it)?
-          battleTracker.takeOver(battleSite, abandonedToPlayer, bridge, null, allyOfAttackerUnits);
+          playCaptureSound =
+              battleTracker.takeOverBeforeSound(
+                  battleSite, abandonedToPlayer, bridge, null, allyOfAttackerUnits);
         }
       } else {
         // should we create a new battle records to show the defender capturing the territory (in
         // the case where they didn't already own/allied it)?
-        battleTracker.takeOver(battleSite, defender, bridge, null, defendingUnits);
+        playCaptureSound =
+            battleTracker.takeOverBeforeSound(battleSite, defender, bridge, null, defendingUnits);
       }
     }
     bridge
@@ -1410,6 +1413,8 @@ Round 10,000 reached in a battle. Something must be wrong. Please report this to
     }
     checkDefendingPlanesCanLand();
     BattleTracker.captureOrDestroyUnits(battleSite, defender, defender, bridge, null);
+    showBattleEnd(bridge, defender.getName() + " win");
+    playCaptureSound.run();
     if (!headless) {
       bridge.getSoundChannelBroadcaster().playSoundForAll(SoundPath.CLIP_BATTLE_FAILURE, attacker);
     }
@@ -1418,7 +1423,6 @@ Round 10,000 reached in a battle. Something must be wrong. Please report this to
   private void nobodyWins(final IDelegateBridge bridge) {
     endBattle(bridge);
     whoWon = WhoWon.DRAW;
-    bridge.getDisplayChannelBroadcaster().battleEnd(battleId, "Stalemate");
     bridge
         .getHistoryWriter()
         .addChildToEvent(defender.getName() + " and " + attacker.getName() + " reach a stalemate");
@@ -1435,29 +1439,34 @@ Round 10,000 reached in a battle. Something must be wrong. Please report this to
               defenderLostTuv,
               battleResultDescription,
               new BattleResults(this, gameData));
+    }
+    checkDefendingPlanesCanLand();
+    showBattleEnd(bridge, "Stalemate");
+    if (!headless) {
       bridge
           .getSoundChannelBroadcaster()
           .playSoundForAll(SoundPath.CLIP_BATTLE_STALEMATE, attacker);
     }
-    checkDefendingPlanesCanLand();
   }
 
   private void attackerWins(final IDelegateBridge bridge) {
     endBattle(bridge);
     whoWon = WhoWon.ATTACKER;
-    bridge.getDisplayChannelBroadcaster().battleEnd(battleId, attacker.getName() + " win");
     if (headless) {
       return;
     }
 
+    final Runnable playCaptureSound;
     // do we need to change ownership
     if (attackingUnits.stream().anyMatch(Matches.unitIsNotAir())) {
       if (Matches.isTerritoryEnemyAndNotUnownedWater(attacker).test(battleSite)) {
         battleTracker.addToConquered(battleSite);
       }
-      battleTracker.takeOver(battleSite, attacker, bridge, null, attackingUnits);
+      playCaptureSound =
+          battleTracker.takeOverBeforeSound(battleSite, attacker, bridge, null, attackingUnits);
       battleResultDescription = BattleRecord.BattleResultDescription.CONQUERED;
     } else {
+      playCaptureSound = () -> {};
       battleResultDescription = BattleRecord.BattleResultDescription.WON_WITHOUT_CONQUERING;
     }
 
@@ -1476,7 +1485,17 @@ Round 10,000 reached in a battle. Something must be wrong. Please report this to
             defenderLostTuv,
             battleResultDescription,
             new BattleResults(this, gameData));
+    showBattleEnd(bridge, attacker.getName() + " win");
+    playCaptureSound.run();
     SoundUtils.playAttackerWinsAirOrSea(attacker, attackingUnits, battleSite.isWater(), bridge);
+  }
+
+  /**
+   * Has to come after everything that the end of the battle changes. The game can be saved from
+   * here on, and does not go on with this battle when it is loaded.
+   */
+  private void showBattleEnd(final IDelegateBridge bridge, final String message) {
+    bridge.getDisplayChannelBroadcaster().battleEnd(battleId, message);
   }
 
   /**
