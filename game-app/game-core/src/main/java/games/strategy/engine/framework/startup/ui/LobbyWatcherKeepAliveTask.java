@@ -16,8 +16,8 @@ import org.triplea.http.client.lobby.game.lobby.watcher.GamePostingResponse;
  * -- if we get a 'false', it means the server is alive but does not have our game, we need to
  * re-post.<br>
  * - After re-post, attempt a keep-alive again, if it succeeds, we are reconnected.<br>
- * - If we get an exception after sending keep alive, report a lobby disconnect to user (just once)
- * and keep attempting 'keep-alive' requests until the server responds.
+ * - If we get an exception after sending keep alive, log it and keep attempting 'keep-alive'
+ * requests until the server responds.
  *
  * <p>In other words, sending a keep alive (which takes a game ID parameter) is similar to asking
  * the server "do you have this game?"

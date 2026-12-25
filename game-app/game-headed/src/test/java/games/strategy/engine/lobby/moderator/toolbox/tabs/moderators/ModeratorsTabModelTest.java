@@ -127,10 +127,10 @@ class ModeratorsTabModelTest {
   class CheckUserExistsTest {
     @Test
     void checkUserExistsPositiveCase() {
-      when(toolboxModeratorManagementClient.checkUserExists(USERNAME)).thenReturn(false);
+      when(toolboxModeratorManagementClient.checkUserExists(USERNAME)).thenReturn(true);
 
       assertThat(new ModeratorsTabModel(toolboxModeratorManagementClient).checkUserExists(USERNAME))
-          .isFalse();
+          .isTrue();
     }
 
     @Test

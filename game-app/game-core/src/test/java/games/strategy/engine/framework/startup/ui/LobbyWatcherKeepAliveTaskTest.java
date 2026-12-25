@@ -114,36 +114,8 @@ class LobbyWatcherKeepAliveTaskTest {
   }
 
   /**
-   * If we lose connection, then report connection lost.<br>
-   * Run #1: id0 fails<br>
-   * -> report connection lost<br>
-   */
-  @Test
-  void connectionLostIsReported() {
-    when(keepAliveSender.test(ID_0)).thenThrow(feignException);
-
-    lobbyWatcherKeepAliveTask.run();
-  }
-
-  /**
-   * Make sure we only report the connection lost the first time. <br>
-   * Run #1: id0 fails<br>
-   * -> report connection lost<br>
-   * Run #2: id0 fails again<br>
-   * -> nothing reported
-   */
-  @Test
-  void connectionLostIsOnlyReportedOnce() {
-    when(keepAliveSender.test(ID_0)).thenThrow(feignException).thenThrow(feignException);
-
-    lobbyWatcherKeepAliveTask.run();
-    lobbyWatcherKeepAliveTask.run();
-  }
-
-  /**
    * Lose connection, then get a new ID, it is alive, should report re-established. <br>
    * Run #1: Id_0 fails<br>
-   * -> connection lost reported<br>
    * Run #2: Id_0 does not keep alive, repost for Id_1, id 1 keeps alive<br>
    * -> re-establish reported
    */
@@ -164,11 +136,10 @@ class LobbyWatcherKeepAliveTaskTest {
   /**
    * Connection lost, then next keep alive we are alive (this is likely a client network error
    * maybe, or server could not process the keep-alive but did not evict the game). On next attempt,
-   * keep alive is true, we should not re-post, but we should report the connection lost and the
-   * connection re-established.<br>
+   * keep alive is true, we should not re-post.<br>
    * Run #1: id0 fails<br>
    * Run #2: id0 keeps-alive<br>
-   * -> no re-posting expected, but lost and reconnected messaging expected
+   * -> no re-posting expected
    */
   // same game id not alive, then alive again
   @Test

@@ -268,7 +268,7 @@ class UnitImageFactoryTest {
         @Test
         void jetFighterButNoAttackOrDefense() throws MutableProperty.InvalidValueException {
           givenUnitTypeAndTechnologyAssertThatImageHasSuffix(
-              List.of("isAir", "attack"), List.of("jetPower"), "_jp");
+              List.of("isAir"), List.of("jetPower"), "");
         }
       }
 

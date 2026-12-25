@@ -285,30 +285,39 @@ class PacificTest {
   }
 
   @Test
-  void testCanLand2Airfields() {
+  void fighterFliesSixTerritoriesWhenItStartsAndEndsAtAnAirfield() {
     advanceToStep(bridge, "americanCombatMove");
     final Route route = new Route(unitedStates, sz5, sz4, sz10, sz16, sz27, newBritain);
-    final IntegerMap<UnitType> map = new IntegerMap<>();
-    map.put(fighter, 1);
-    move(GameDataTestUtil.getUnits(map, route.getStart()), route);
+    final Unit flyer = fighter.create(1, americans).get(0);
+    addTo(unitedStates, List.of(flyer));
+
+    move(List.of(flyer), route);
+
+    assertThat(newBritain.getUnits()).contains(flyer);
   }
 
   @Test
-  void testCanLand1AirfieldStart() {
+  void fighterFliesFiveTerritoriesWhenItOnlyStartsAtAnAirfield() {
     advanceToStep(bridge, "americanCombatMove");
     final Route route = new Route(unitedStates, sz5, sz7, sz8, sz20, midway);
-    final IntegerMap<UnitType> map = new IntegerMap<>();
-    map.put(fighter, 1);
-    move(GameDataTestUtil.getUnits(map, route.getStart()), route);
+    final Unit flyer = fighter.create(1, americans).get(0);
+    addTo(unitedStates, List.of(flyer));
+
+    move(List.of(flyer), route);
+
+    assertThat(midway.getUnits()).contains(flyer);
   }
 
   @Test
-  void testCanLand1AirfieldEnd() {
+  void fighterFliesFiveTerritoriesWhenItOnlyEndsAtAnAirfield() {
     advanceToStep(bridge, "americanCombatMove");
-    final Route route = new Route(unitedStates, sz5, sz7, sz8, sz20, midway);
-    final IntegerMap<UnitType> map = new IntegerMap<>();
-    map.put(fighter, 1);
-    move(GameDataTestUtil.getUnits(map, route.getStart()), route);
+    final Route route = new Route(midway, sz20, sz8, sz7, sz5, unitedStates);
+    final Unit flyer = fighter.create(1, americans).get(0);
+    addTo(midway, List.of(flyer));
+
+    move(List.of(flyer), route);
+
+    assertThat(unitedStates.getUnits()).contains(flyer);
   }
 
   @Test

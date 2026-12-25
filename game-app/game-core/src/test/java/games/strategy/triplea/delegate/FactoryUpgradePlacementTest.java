@@ -7,6 +7,7 @@ import static games.strategy.triplea.delegate.GameDataTestUtil.territory;
 import static games.strategy.triplea.delegate.GameDataTestUtil.unitType;
 import static games.strategy.triplea.delegate.MockDelegateBridge.advanceToStep;
 import static games.strategy.triplea.delegate.MockDelegateBridge.newDelegateBridge;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import games.strategy.engine.data.GameData;
@@ -51,7 +52,7 @@ class FactoryUpgradePlacementTest {
     // which is required for factory_upgrade placement.
     bridge.addChange(OriginalOwnerTracker.addOriginalOwnerChange(target, americans));
 
-    advanceToStep(bridge, "PlaceUnits");
+    advanceToStep(bridge, "americansPlace");
 
     final PlaceDelegate placeDelegate = placeDelegate(gameData);
     placeDelegate.setDelegateBridgeAndPlayer(bridge);
@@ -67,10 +68,9 @@ class FactoryUpgradePlacementTest {
         placeResult.isEmpty(),
         () -> "Expected placeUnits to succeed but got error: " + placeResult.get());
 
-    assertTrue(
-        !target.getUnits().contains("factory_minor"),
-        () ->
-            "Expected consumed unit factory_minor to be removed from the territory after placement");
+    assertThat(target.getUnits())
+        .as("the consumed factory_minor is removed from the territory")
+        .noneMatch(unit -> unit.getType().getName().equals("factory_minor"));
     assertTrue(
         target.getUnits().stream()
                 .filter(
