@@ -1,5 +1,7 @@
 package games.strategy.triplea.image;
 
+import static games.strategy.triplea.delegate.GameDataTestUtil.americans;
+import static games.strategy.triplea.delegate.GameDataTestUtil.fighter;
 import static games.strategy.triplea.delegate.battle.steps.MockGameData.givenGameData;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.lenient;
@@ -12,18 +14,67 @@ import games.strategy.engine.data.TechnologyFrontier;
 import games.strategy.engine.data.UnitType;
 import games.strategy.engine.data.properties.GameProperties;
 import games.strategy.triplea.Constants;
+import games.strategy.triplea.ResourceLoader;
 import games.strategy.triplea.attachments.TechAttachment;
 import games.strategy.triplea.attachments.UnitAttachment;
+import games.strategy.triplea.image.UnitImageFactory.ImageKey;
+import games.strategy.triplea.ui.mapdata.MapData;
+import games.strategy.triplea.xml.TestMapGameData;
+import java.awt.image.BufferedImage;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
+import javax.imageio.ImageIO;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.api.io.TempDir;
+import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 @ExtendWith(MockitoExtension.class)
 class UnitImageFactoryTest {
   GameData gameData = givenGameData().build();
+
+  @Nested
+  class GetImage {
+    private static final int BASIC_WIDTH = 10;
+    private static final int JET_WIDTH = 20;
+
+    private final GameData gameData = TestMapGameData.REVISED.getGameData();
+    private final ImageKey fighterKey =
+        ImageKey.builder().type(fighter(gameData)).player(americans(gameData)).build();
+
+    @TempDir private Path mapFolder;
+    @Mock private MapData mapData;
+
+    @Test
+    void techChangeReplacesImageInFactoryWithItsOwnScale() throws Exception {
+      writeUnitImage("fighter.png", BASIC_WIDTH);
+      writeUnitImage("fighter_jp.png", JET_WIDTH);
+      try (ResourceLoader resourceLoader = new ResourceLoader(mapFolder)) {
+        final UnitImageFactory unscaledFactory =
+            new UnitImageFactory(resourceLoader, 0.5, mapData).withScaleFactor(1.0);
+        assertThat(unscaledFactory.getImage(fighterKey).getWidth(null)).isEqualTo(BASIC_WIDTH);
+
+        americans(gameData).getTechAttachment().getPropertyOrThrow("jetPower").setValue(true);
+
+        assertThat(unscaledFactory.getImage(fighterKey).getWidth(null)).isEqualTo(JET_WIDTH);
+      }
+    }
+
+    private void writeUnitImage(final String fileName, final int width) throws IOException {
+      final Path unitsFolder =
+          Files.createDirectories(
+              mapFolder.resolve("units").resolve(americans(gameData).getName()));
+      ImageIO.write(
+          new BufferedImage(width, 10, BufferedImage.TYPE_INT_ARGB),
+          "png",
+          unitsFolder.resolve(fileName).toFile());
+    }
+  }
 
   @Nested
   class GetBaseImageName {
