@@ -44,4 +44,19 @@ class SaverSupportTest {
         .isInstanceOf(IllegalStateException.class)
         .hasMessageContaining(unit.getId().toString());
   }
+
+  @Test
+  void typeWithoutSaverIsRefused() {
+    final GameRefResolver refs = new GameRefResolver(TestMapGameData.REVISED.getGameData());
+    final JsonObject json = new JsonObject();
+    json.addProperty("encoding", "text");
+    // a class that exists, but the label of its saver is the short name
+    json.addProperty("type", "games.strategy.triplea.delegate.BaseDelegateState");
+    json.add("state", new JsonObject());
+
+    assertThatThrownBy(() -> SaverSupport.readNested(json, refs))
+        .isInstanceOf(IllegalStateException.class)
+        .hasMessage(
+            "Save contains an unknown type: games.strategy.triplea.delegate.BaseDelegateState");
+  }
 }

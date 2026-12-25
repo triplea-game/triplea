@@ -22,6 +22,14 @@ public interface TextSaver<T> {
   /** The exact runtime type this saver handles; used as the registry key. */
   Class<T> type();
 
+  /**
+   * The name that stands for {@link #type()} in a save. It must never change once released, so
+   * override this with the old name when renaming the class.
+   */
+  default String label() {
+    return type().getSimpleName();
+  }
+
   /** Writes the persisted state of {@code value} to a fresh JSON object. */
   JsonObject write(T value, GameRefResolver refs);
 
