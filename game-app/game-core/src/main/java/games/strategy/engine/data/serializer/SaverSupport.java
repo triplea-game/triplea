@@ -14,6 +14,7 @@ import java.io.ObjectOutputStream;
 import java.io.OutputStream;
 import java.io.Serializable;
 import java.io.UncheckedIOException;
+import java.lang.reflect.Constructor;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.Collection;
@@ -78,11 +79,38 @@ public final class SaverSupport {
             SaverRegistry.forLabel(label)
                 .orElseThrow(
                     () -> new IllegalStateException("Save contains an unknown type: " + label));
-        return (Serializable) saver.read(json.getAsJsonObject(STATE), refs);
+        return (Serializable)
+            saver.read(withMissingFields(json.getAsJsonObject(STATE), saver, refs), refs);
       case ENCODING_JAVA:
         return (Serializable) fromBlob(json.get(BYTES).getAsString(), refs);
       default:
         throw new IllegalArgumentException("Unknown nested encoding: " + encoding);
+    }
+  }
+
+  private static JsonObject withMissingFields(
+      final JsonObject state, final TextSaver<Object> saver, final GameRefResolver refs) {
+    final JsonObject complete = defaultFields(saver, refs);
+    state.entrySet().forEach(field -> complete.add(field.getKey(), field.getValue()));
+    return complete;
+  }
+
+  /**
+   * What {@code saver} writes for a new object, or nothing if its type has no no-argument
+   * constructor.
+   */
+  static <T> JsonObject defaultFields(final TextSaver<T> saver, final GameRefResolver refs) {
+    final Constructor<T> constructor;
+    try {
+      constructor = saver.type().getDeclaredConstructor();
+    } catch (final NoSuchMethodException e) {
+      return new JsonObject();
+    }
+    try {
+      constructor.setAccessible(true);
+      return saver.write(constructor.newInstance(), refs);
+    } catch (final ReflectiveOperationException e) {
+      throw new IllegalStateException("Cannot create a new " + saver.label(), e);
     }
   }
 
