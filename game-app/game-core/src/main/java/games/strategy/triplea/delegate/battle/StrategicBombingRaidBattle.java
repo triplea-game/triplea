@@ -1000,8 +1000,7 @@ public class StrategicBombingRaidBattle extends AbstractBattle implements Battle
                       currentUnitCost, current.getType().getName())));
         }
       } else {
-        // Record PUs lost
-        gameData.getMoveDelegate().pusLost(battleSite, cost);
+        final int lostProduction = cost;
         cost *= Properties.getPuMultiplier(gameData.getProperties());
         bridge.getDisplayChannelBroadcaster().bombingResults(battleId, bombingDice, cost);
         if (cost > 0) {
@@ -1009,6 +1008,8 @@ public class StrategicBombingRaidBattle extends AbstractBattle implements Battle
               .getSoundChannelBroadcaster()
               .playSoundForAll(SoundPath.CLIP_BOMBING_STRATEGIC, attacker);
         }
+        // Record PUs lost. As above, nothing from here on may call a player's client.
+        gameData.getMoveDelegate().pusLost(battleSite, lostProduction);
         // get resources
         final Resource pus = gameData.getResourceList().getResourceOrThrow(Constants.PUS);
         final int have = defender.getResources().getQuantity(pus);

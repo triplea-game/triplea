@@ -1,7 +1,11 @@
 package games.strategy.triplea.delegate.battle;
 
+import static games.strategy.triplea.Constants.DAMAGE_FROM_BOMBING_DONE_TO_UNITS_INSTEAD_OF_TERRITORIES;
+import static games.strategy.triplea.Constants.PUS;
+import static games.strategy.triplea.Constants.PU_CAP;
 import static games.strategy.triplea.delegate.GameDataTestUtil.addTo;
 import static games.strategy.triplea.delegate.GameDataTestUtil.bomber;
+import static games.strategy.triplea.delegate.GameDataTestUtil.british;
 import static games.strategy.triplea.delegate.GameDataTestUtil.germans;
 import static games.strategy.triplea.delegate.GameDataTestUtil.territory;
 import static games.strategy.triplea.delegate.MockDelegateBridge.advanceToStep;
@@ -125,6 +129,23 @@ class StrategicBombingRaidBattleTest extends AbstractClientSettingTestCase {
 
     assertThat(loaded.getUnits().get(factory.getId()).getUnitDamage()).isEqualTo(3);
     assertThat(loaded.getUnits().get(airfield.getId()).getUnitDamage()).isEqualTo(3);
+  }
+
+  @Test
+  void raidCostsAllItsPusWhenGameSavedAsTheDiceAreShownIsLoaded() throws Exception {
+    gameData.getProperties().set(DAMAGE_FROM_BOMBING_DONE_TO_UNITS_INSTEAD_OF_TERRITORIES, false);
+    // raids can cost the United Kingdom at most its production of 6 PUs per turn
+    gameData.getProperties().set(PU_CAP, true);
+    final int pusBefore = british(gameData).getResources().getQuantity(PUS);
+    final IDisplay display = bridge.getDisplayChannelBroadcaster();
+    doAnswer(saveGame).when(display).bombingResults(any(), any(), anyInt());
+
+    fightRaid(gameData, bridge);
+    final GameData loaded = loadSaveAndFinishRaid();
+
+    assertThat(british(loaded).getResources().getQuantity(PUS)).isEqualTo(pusBefore - 6);
+    assertThat(loaded.getMoveDelegate().pusAlreadyLost(territory("United Kingdom", loaded)))
+        .isEqualTo(6);
   }
 
   @Test
