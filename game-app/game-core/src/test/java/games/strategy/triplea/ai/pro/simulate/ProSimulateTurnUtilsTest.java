@@ -13,6 +13,7 @@ import static games.strategy.triplea.delegate.GameDataTestUtil.submarine;
 import static games.strategy.triplea.delegate.MockDelegateBridge.newDelegateBridge;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -26,6 +27,7 @@ import games.strategy.triplea.ai.pro.data.ProBattleResult;
 import games.strategy.triplea.ai.pro.util.ProOddsCalculator;
 import games.strategy.triplea.delegate.battle.BattleTracker;
 import games.strategy.triplea.xml.TestMapGameData;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -56,7 +58,7 @@ class ProSimulateTurnUtilsTest {
     when(calc.callBattleCalc(any(), any(), any(), any(), any()))
         .thenReturn(new ProBattleResult(100, 10, false, bombers, List.of(), 1));
 
-    ProSimulateTurnUtils.simulateBattles(new ProData(), gameData, british, bridge, calc);
+    ProSimulateTurnUtils.simulateBattles(new ProData(), gameData, british, bridge, calc, Map.of());
 
     assertThat(germany.getOwner()).isEqualTo(germans(gameData));
     assertThat(battleTracker.wasConquered(germany)).isFalse();
@@ -82,7 +84,7 @@ class ProSimulateTurnUtilsTest {
     when(calc.callBattleCalc(any(), any(), any(), any(), any()))
         .thenReturn(new ProBattleResult(100, 10, false, fighters, List.of(), 2));
 
-    ProSimulateTurnUtils.simulateBattles(new ProData(), gameData, russians, bridge, calc);
+    ProSimulateTurnUtils.simulateBattles(new ProData(), gameData, russians, bridge, calc, Map.of());
 
     assertThat(belorussia.getOwner()).isEqualTo(germans(gameData));
     assertThat(battleTracker.wasConquered(belorussia)).isFalse();
@@ -117,7 +119,7 @@ class ProSimulateTurnUtilsTest {
         List.of());
     when(calc.callBattleCalc(any(), any(), any(), any(), any())).thenReturn(new ProBattleResult());
 
-    ProSimulateTurnUtils.simulateBattles(new ProData(), gameData, british, bridge, calc);
+    ProSimulateTurnUtils.simulateBattles(new ProData(), gameData, british, bridge, calc, Map.of());
 
     assertThat(algeria.getOwner()).isEqualTo(british);
     assertThat(battleTracker.wasConquered(algeria)).isTrue();
@@ -152,7 +154,7 @@ class ProSimulateTurnUtilsTest {
         List.of());
     when(calc.callBattleCalc(any(), any(), any(), any(), any())).thenReturn(new ProBattleResult());
 
-    ProSimulateTurnUtils.simulateBattles(new ProData(), gameData, british, bridge, calc);
+    ProSimulateTurnUtils.simulateBattles(new ProData(), gameData, british, bridge, calc, Map.of());
 
     assertThat(algeria.getUnits()).containsExactlyElementsOf(infantry);
   }
@@ -177,9 +179,69 @@ class ProSimulateTurnUtilsTest {
     when(calc.callBattleCalc(any(), any(), any(), any(), any()))
         .thenReturn(new ProBattleResult(100, 10, true, attackers, List.of(), 2));
 
-    ProSimulateTurnUtils.simulateBattles(new ProData(), gameData, russians, bridge, calc);
+    ProSimulateTurnUtils.simulateBattles(new ProData(), gameData, russians, bridge, calc, Map.of());
 
     assertThat(belorussia.getOwner()).isEqualTo(russians);
     assertThat(battleTracker.wasConquered(belorussia)).isTrue();
+  }
+
+  @Test
+  void strafeThatDoesNotWinRetreatsAndLeavesItsAirToLand() {
+    final GamePlayer russians = russians(gameData);
+    final Territory karelia = gameData.getMap().getTerritoryOrThrow("Karelia S.S.R.");
+    final Territory belorussia = gameData.getMap().getTerritoryOrThrow("Belorussia");
+    final List<Unit> fighters = fighter(gameData).create(1, russians);
+    final List<Unit> infantry = infantry(gameData).create(2, russians);
+    final List<Unit> defenders = List.copyOf(belorussia.getUnits());
+    final IDelegateBridge bridge = attackBelorussia(karelia, fighters, infantry);
+    final List<Unit> survivors = List.of(fighters.getFirst(), infantry.getFirst());
+    when(calc.callBattleCalcRetreatAfterRound(any(), any(), any(), any(), any(), eq(1)))
+        .thenReturn(new ProBattleResult(0, 3, true, survivors, List.of(defenders.getLast()), 1));
+    when(calc.callBattleCalc(any(), any(), any(), any(), any()))
+        .thenReturn(new ProBattleResult(100, 5, true, survivors, List.of(), 3));
+
+    ProSimulateTurnUtils.simulateBattles(
+        new ProData(), gameData, russians, bridge, calc, Map.of("Belorussia", 1));
+
+    assertThat(belorussia.getOwner()).isEqualTo(germans(gameData));
+    assertThat(battleTracker.wasConquered(belorussia)).isFalse();
+    assertThat(belorussia.getUnits())
+        .containsExactlyInAnyOrder(defenders.getLast(), fighters.getFirst());
+    assertThat(karelia.getUnits()).contains(infantry.getFirst()).doesNotContain(infantry.getLast());
+  }
+
+  @Test
+  void strafeThatWinsOutrightTakesTerritory() {
+    final GamePlayer russians = russians(gameData);
+    final Territory karelia = gameData.getMap().getTerritoryOrThrow("Karelia S.S.R.");
+    final Territory belorussia = gameData.getMap().getTerritoryOrThrow("Belorussia");
+    final List<Unit> infantry = infantry(gameData).create(2, russians);
+    final IDelegateBridge bridge = attackBelorussia(karelia, List.of(), infantry);
+    when(calc.callBattleCalcRetreatAfterRound(any(), any(), any(), any(), any(), eq(1)))
+        .thenReturn(new ProBattleResult(100, 9, true, infantry, List.of(), 1));
+
+    ProSimulateTurnUtils.simulateBattles(
+        new ProData(), gameData, russians, bridge, calc, Map.of("Belorussia", 1));
+
+    assertThat(belorussia.getOwner()).isEqualTo(russians);
+    assertThat(belorussia.getUnits()).containsExactlyInAnyOrderElementsOf(infantry);
+  }
+
+  private IDelegateBridge attackBelorussia(
+      final Territory from, final List<Unit> fighters, final List<Unit> infantry) {
+    final GamePlayer russians = russians(gameData);
+    final Territory belorussia = gameData.getMap().getTerritoryOrThrow("Belorussia");
+    final List<Unit> attackers = new ArrayList<>(fighters);
+    attackers.addAll(infantry);
+    addTo(belorussia, attackers);
+    final IDelegateBridge bridge = newDelegateBridge(russians);
+    battleTracker.addBattle(
+        gameData.getMap().getRouteOrElseThrow(from, belorussia, it -> true),
+        attackers,
+        russians,
+        bridge,
+        null,
+        List.of());
+    return bridge;
   }
 }
