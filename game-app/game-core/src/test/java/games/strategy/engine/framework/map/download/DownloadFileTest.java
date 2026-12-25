@@ -69,6 +69,25 @@ class DownloadFileTest {
   }
 
   @Test
+  void flattenDuplicateNestedFolderWithSiblingFiles(@TempDir final Path installedMap)
+      throws IOException {
+    final Path outerFolder = installedMap.resolve("map-master");
+    final Path nestedFolder = outerFolder.resolve("map-master");
+    Files.createDirectories(nestedFolder);
+    Files.writeString(nestedFolder.resolve("map.yml"), "map: test");
+    // several siblings, because the listing order of the folder is up to the file system
+    for (int i = 0; i < 20; i++) {
+      Files.writeString(outerFolder.resolve("sibling" + i), "");
+    }
+
+    assertThat(DownloadFile.moveUpSubfolderFilesHasErrors(installedMap)).isFalse();
+
+    assertThat(installedMap.resolve("map.yml")).exists();
+    assertThat(installedMap.resolve("sibling0")).exists();
+    assertThat(installedMap.resolve("map-master")).doesNotExist();
+  }
+
+  @Test
   void normalizeMapName() {
     assertThat(DownloadFile.normalizeMapName("valid-name")).isEqualTo("valid-name");
     assertThat(DownloadFile.normalizeMapName("also_valid")).isEqualTo("also_valid");

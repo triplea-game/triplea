@@ -117,17 +117,23 @@ final class DownloadFile {
     if (extractedFiles.size() == 1 && Files.isDirectory(CollectionUtils.getAny(extractedFiles))) {
       // unzipped file contains a single folder that contains all the map files
       final Path uniqueSubFolder = CollectionUtils.getAny(extractedFiles);
+      final Path nestedFolder = uniqueSubFolder.resolve(uniqueSubFolder.getFileName());
+      if (Files.isDirectory(nestedFolder)) {
+        // moving it up would collide with the folder it is in, so merge it into that folder first
+        try {
+          for (Path nestedFile : FileUtils.listFiles(nestedFolder)) {
+            Files.move(nestedFile, uniqueSubFolder.resolve(nestedFile.getFileName()));
+          }
+          Files.delete(nestedFolder);
+        } catch (IOException e) {
+          log.error("Failed to merge folder: {} into {}", nestedFolder, uniqueSubFolder, e);
+          return true;
+        }
+      }
       for (Path containedFile : FileUtils.listFiles(uniqueSubFolder)) {
         final Path levelUpFilePath =
             Paths.get(installedMap.toString() + File.separator + containedFile.getFileName());
         try {
-          if (levelUpFilePath.equals(uniqueSubFolder)) {
-            for (Path nestedFile : FileUtils.listFiles(containedFile)) {
-              Files.move(nestedFile, uniqueSubFolder.resolve(nestedFile.getFileName()));
-            }
-            Files.delete(containedFile);
-            return moveUpSubfolderFilesHasErrors(installedMap);
-          }
           Files.move(containedFile, levelUpFilePath);
         } catch (IOException e) {
           log.error("Failed to move file: {} to {}", containedFile, levelUpFilePath, e);
