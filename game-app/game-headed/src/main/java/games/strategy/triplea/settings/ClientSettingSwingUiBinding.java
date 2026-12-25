@@ -317,6 +317,18 @@ All players in the same game must have it set to the same value. Restart to full
     }
   },
 
+  USE_WEBSOCKET_TRANSPORT(
+      "Use Websocket Transport (Beta)",
+      SettingType.TESTING,
+      "Connects network games over websockets, through a relay that the host runs. Every player in "
+          + "the game must have it set to the same value. Not supported yet: lobby games and game "
+          + "passwords; anyone who can reach the host can join.") {
+    @Override
+    public SelectionComponent<JComponent> newSelectionComponent() {
+      return booleanRadioButtons(ClientSetting.useWebsocketTransport);
+    }
+  },
+
   LOBBY_URI_OVERRIDE_BINDING("Lobby URI Override", SettingType.TESTING, "Overrides the lobby URI") {
     @Override
     public SelectionComponent<JComponent> newSelectionComponent() {

@@ -31,6 +31,9 @@ import games.strategy.net.INode;
 import games.strategy.net.IServerMessenger;
 import games.strategy.net.Messengers;
 import games.strategy.net.ServerMessenger;
+import games.strategy.net.websocket.transport.WebsocketServerMessenger;
+import games.strategy.net.websocket.transport.WebsocketTransport;
+import games.strategy.triplea.settings.ClientSetting;
 import java.io.IOException;
 import java.net.BindException;
 import java.net.URI;
@@ -55,6 +58,7 @@ import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
 import org.jetbrains.annotations.NonNls;
 import org.triplea.game.chat.ChatModel;
+import org.triplea.game.server.GameRelayServer;
 import org.triplea.http.client.lobby.game.hosting.request.GameHostingClient;
 import org.triplea.http.client.lobby.game.hosting.request.GameHostingResponse;
 import org.triplea.http.client.lobby.web.socket.messages.envelopes.remote.actions.PlayerBannedMessage;
@@ -78,7 +82,11 @@ public class ServerModel extends Observable implements IConnectionChangeListener
   static final String CHAT_NAME = "games.strategy.engine.framework.ui.ServerStartup.CHAT_NAME";
 
   private final GameObjectStreamFactory objectStreamFactory = new GameObjectStreamFactory(null);
-  private ServerMessenger serverMessenger;
+  private IServerMessenger serverMessenger;
+
+  /** Set only when hosting with the websocket transport. */
+  @Nullable private GameRelayServer gameRelayServer;
+
   private Messengers messengers;
   private GameData data;
   private Map<String, String> playersToNodeListing = new HashMap<>();
@@ -126,6 +134,7 @@ public class ServerModel extends Observable implements IConnectionChangeListener
     Optional.ofNullable(chatController).ifPresent(ChatController::deactivate);
     Optional.ofNullable(messengers).ifPresent(Messengers::shutDown);
     Optional.ofNullable(chatModel).ifPresent(ChatModel::cancel);
+    Optional.ofNullable(gameRelayServer).ifPresent(GameRelayServer::stop);
   }
 
   public void setRemoteModelListener(final @Nullable IRemoteModelListener listener) {
@@ -215,31 +224,36 @@ public class ServerModel extends Observable implements IConnectionChangeListener
   private boolean createServerMessenger(final ServerConnectionProps props) {
     try {
       this.serverMessenger =
-          new ServerMessenger(props.getName(), props.getPort(), objectStreamFactory);
+          ClientSetting.useWebsocketTransport.getValue().orElse(false)
+              ? createRelayMessenger(props)
+              : new ServerMessenger(props.getName(), props.getPort(), objectStreamFactory);
       serverMessenger.addConnectionChangeListener(this);
 
-      // add moderator action handlers (eg: ban/disconnect)
-      serverMessenger.addMessageListener(
-          (msg, from) -> {
-            // check that message is from a moderator
-            if (msg instanceof ModeratorMessage moderatorMessage) {
-              if (!serverMessenger.isModerator(from)) {
-                return;
-              }
+      // add moderator action handlers (eg: ban/disconnect); on a relay only the host is moderator
+      if (serverMessenger instanceof ServerMessenger socketMessenger) {
+        socketMessenger.addMessageListener(
+            (msg, from) -> {
+              // check that message is from a moderator
+              if (msg instanceof ModeratorMessage moderatorMessage) {
+                if (!socketMessenger.isModerator(from)) {
+                  return;
+                }
 
-              if (moderatorMessage.isBan()) {
-                serverMessenger.banPlayer(moderatorMessage.getPlayerName());
-              } else if (moderatorMessage.isDisconnect()) {
-                serverMessenger.removeConnection(moderatorMessage.getPlayerName());
+                if (moderatorMessage.isBan()) {
+                  socketMessenger.banPlayer(moderatorMessage.getPlayerName());
+                } else if (moderatorMessage.isDisconnect()) {
+                  socketMessenger.removeConnection(moderatorMessage.getPlayerName());
+                }
               }
-            }
-          });
+            });
+      }
 
       messengers = new Messengers(serverMessenger);
       messengers.registerRemote(
           launchAction.getStartupRemote(new DefaultServerModelView()), SERVER_REMOTE_NAME);
 
-      if (System.getProperty(LOBBY_URI) != null) {
+      if (serverMessenger instanceof ServerMessenger socketMessenger
+          && System.getProperty(LOBBY_URI) != null) {
         final URI lobbyUri = URI.create(System.getProperty(LOBBY_URI));
         final GameHostingResponse gameHostingResponse =
             GameHostingClient.newClient(lobbyUri).sendGameHostingRequest();
@@ -251,7 +265,7 @@ public class ServerModel extends Observable implements IConnectionChangeListener
         gameToLobbyConnection =
             new GameToLobbyConnection(lobbyUri, gameHostingResponse, launchAction::handleError);
 
-        serverMessenger.setGameToLobbyConnection(gameToLobbyConnection);
+        socketMessenger.setGameToLobbyConnection(gameToLobbyConnection);
 
         gameToLobbyConnection.addMessageListener(
             PlayerBannedMessage.TYPE,
@@ -298,6 +312,24 @@ then check your firewall rules.""",
       }
     }
     return false;
+  }
+
+  /** Hosts through a relay in this process, on the port that sockets would use. */
+  private IServerMessenger createRelayMessenger(final ServerConnectionProps props)
+      throws IOException {
+    if (System.getProperty(LOBBY_URI) != null) {
+      log.warn(
+          "Games hosted with the websocket transport are not listed in the lobby. Turn off the "
+              + "setting 'Use Websocket Transport (Beta)' to host a lobby game.");
+    }
+    // The messenger joins the relay as it is constructed, so the relay must be running first.
+    gameRelayServer = new GameRelayServer(props.getPort());
+    gameRelayServer.start();
+    return new WebsocketServerMessenger(
+        GameRelayServer.createLocalhostConnectionUri(gameRelayServer.getPort()),
+        WebsocketTransport.GAME_ID,
+        props.getName(),
+        objectStreamFactory);
   }
 
   private PlayerListing getPlayerListingInternal() {

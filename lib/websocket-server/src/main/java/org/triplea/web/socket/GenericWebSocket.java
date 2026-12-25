@@ -5,7 +5,7 @@ import com.github.benmanes.caffeine.cache.Caffeine;
 import com.google.common.annotations.VisibleForTesting;
 import com.google.common.base.Preconditions;
 import com.google.gson.Gson;
-import com.google.gson.JsonSyntaxException;
+import com.google.gson.JsonParseException;
 import java.net.InetAddress;
 import java.time.Duration;
 import java.util.HashMap;
@@ -47,6 +47,12 @@ public class GenericWebSocket {
 
   public GenericWebSocket(@Nonnull final WebSocketMessagingBus webSocketMessagingBus) {
     this(webSocketMessagingBus, ip -> false, new MessageSender());
+  }
+
+  public GenericWebSocket(
+      @Nonnull final WebSocketMessagingBus webSocketMessagingBus,
+      @Nonnull final Predicate<InetAddress> banCheck) {
+    this(webSocketMessagingBus, banCheck, new MessageSender());
   }
 
   public static void init(
@@ -105,7 +111,14 @@ public class GenericWebSocket {
       final String message,
       final Cache<InetAddress, AtomicInteger> badMessageCache) {
     readJsonMessage(session, message, badMessageCache)
-        .ifPresent(envelope -> webSocketMessagingBus.onMessage(session, envelope));
+        .ifPresent(
+            envelope -> {
+              try {
+                webSocketMessagingBus.onMessage(session, envelope);
+              } catch (final JsonParseException e) {
+                handleBadMessage(session, message, badMessageCache);
+              }
+            });
   }
 
   /**
@@ -126,14 +139,24 @@ public class GenericWebSocket {
     }
 
     try {
-      return Optional.of(GSON.fromJson(message, MessageEnvelope.class));
-    } catch (final JsonSyntaxException e) {
-      final InetAddress inetAddress = session.getRemoteAddress();
-      incrementBadMessageCount(session, badMessageCache);
-      logBadMessage(inetAddress, message);
-      respondWithServerError(messageSender, session);
-      return Optional.empty();
+      final MessageEnvelope envelope = GSON.fromJson(message, MessageEnvelope.class);
+      if (envelope != null) {
+        return Optional.of(envelope);
+      }
+    } catch (final JsonParseException e) {
+      // Handled below, together with a message that is empty or a JSON 'null'.
     }
+    handleBadMessage(session, message, badMessageCache);
+    return Optional.empty();
+  }
+
+  private void handleBadMessage(
+      final WebSocketSession session,
+      final String message,
+      final Cache<InetAddress, AtomicInteger> badMessageCache) {
+    incrementBadMessageCount(session, badMessageCache);
+    logBadMessage(session.getRemoteAddress(), message);
+    respondWithServerError(messageSender, session);
   }
 
   private static boolean burnMessagesFromThisSession(

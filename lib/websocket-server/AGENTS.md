@@ -1,7 +1,7 @@
 # lib/websocket-server
 
 WebSocket server library providing message routing, session management, and
-broadcast support. Used by `game-relay-server` to host game lobbies.
+broadcast support. Used by `game-relay-server`.
 
 ## Architecture
 
@@ -22,7 +22,9 @@ StandaloneWebsocketServer (extends org.java_websocket.server.WebSocketServer)
 Thin adapter over `org.java_websocket.server.WebSocketServer`. Delegates all
 lifecycle events (`onOpen`, `onClose`, `onMessage`, `onError`) to a
 `GenericWebSocket`. Constructor takes a `WebSocketMessagingBus` and a port
-number. Call `shutdown()` to stop the server (handles `InterruptedException`).
+number. `startAndAwaitBind()` starts it and throws if the port cannot be opened;
+plain `start()` returns before that is known. Call `shutdown()` to stop the
+server (handles `InterruptedException`).
 
 ### GenericWebSocket
 Central lifecycle handler. Two modes of construction:
@@ -34,7 +36,7 @@ Central lifecycle handler. Two modes of construction:
    Currently unused externally but the registry exists for JSR 356 endpoint
    support.
 
-Handles incoming JSON with Gson. Malformed messages increment a per-IP bad
+Handles incoming JSON with Gson. Malformed messages and payloads increment a per-IP bad
 message counter (Caffeine cache, 30 s TTL). When the bad message count
 **exceeds** `MAX_BAD_MESSAGES` (2) — i.e., after 3 bad messages from an IP —
 all subsequent messages from that IP are silently dropped.
@@ -48,7 +50,7 @@ The core message routing hub. Provides:
 - **Typed listeners** — `addMessageListener(MessageType<T>, Consumer<WebSocketMessageContext<T>>)`
   dispatches only matching message types by comparing `messageTypeId` strings.
 - **Catch-all listeners** — `addMessageListener(Consumer<MessageEnvelope>)` receives
-  every inbound envelope (used by game-relay-server to rebroadcast all messages).
+  every inbound envelope.
 - **Disconnect listeners** — `addSessionDisconnectListener(BiConsumer<..>)` fires
   when a session closes.
 - **Send API** — `sendResponse(session, message)` for unicast,
@@ -91,8 +93,9 @@ Handles the `/127.0.0.1:port` format the websocket library produces.
 
 - Messages use the envelope system in `lib/websocket-client`. See that
   module's AGENTS.md for `MessageEnvelope` / `MessageType` details.
-- `MessageSender` spawns a new thread per send. Keep this in mind for
-  high-throughput scenarios.
+- `MessageSender` spawns a new thread per send, so messages can overtake each
+  other. Where order matters, call `WebSocketSession.sendText()` directly, as
+  `GameRelayRouter` does.
 - `SessionSet` relies on `ConcurrentHashMap.newKeySet()` — do not replace with
   a non-concurrent collection.
 - The bad-message cache in `GenericWebSocket` is a `static` field shared across
