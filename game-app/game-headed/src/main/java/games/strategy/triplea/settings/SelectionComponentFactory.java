@@ -46,6 +46,7 @@ import javax.swing.SpinnerNumberModel;
 import javax.swing.SwingUtilities;
 import javax.swing.colorchooser.AbstractColorChooserPanel;
 import javax.swing.colorchooser.ColorChooserComponentFactory;
+import org.triplea.java.ThreadRunner;
 import org.triplea.swing.JButtonBuilder;
 import org.triplea.swing.JComboBoxBuilder;
 import org.triplea.swing.JTextFieldBuilder;
@@ -853,41 +854,52 @@ final class SelectionComponentFactory {
 
       @Override
       public void save(final SaveContext context) {
+        final String username = usernameField.getText();
         // Only save when value changed
-        if (usernameField
-            .getText()
-            .equals(usernameSetting.getValue().map(String::new).orElse(""))) {
+        if (username.equals(usernameSetting.getValue().map(String::new).orElse(""))) {
           return;
         }
-        BackgroundTaskRunner.runInBackground(
-            "Fetching Login Token...",
-            () -> {
-              final NodeBbTokenGenerator tokenGenerator = new NodeBbTokenGenerator(forumUrl);
-              final Optional<Integer> oldUserId = uidSetting.getValue();
-              final Optional<char[]> oldToken = tokenSetting.getValue();
-              if (!usernameField.getText().isBlank()) {
-                final TokenInfo tokenInfo =
-                    tokenGenerator.generateToken(
-                        usernameField.getText(),
-                        new String(passwordField.getPassword()),
-                        Strings.emptyToNull(otpField.getText()));
-                context.setValue(uidSetting, tokenInfo.getUserId());
+        final NodeBbTokenGenerator tokenGenerator = new NodeBbTokenGenerator(forumUrl);
+        final Optional<Integer> oldUserId = uidSetting.getValue();
+        final Optional<char[]> oldToken = tokenSetting.getValue();
+        if (username.isBlank()) {
+          context.setValue(usernameSetting, null);
+          context.setValue(uidSetting, null);
+          context.setValue(tokenSetting, null);
+        } else {
+          final Optional<TokenInfo> tokenInfo = fetchToken(tokenGenerator, username);
+          if (tokenInfo.isEmpty()) {
+            return;
+          }
+          context.setValue(uidSetting, tokenInfo.get().getUserId());
+          context.setValue(tokenSetting, tokenInfo.get().getToken().toCharArray());
+          context.setValue(usernameSetting, username.toCharArray());
+          // TODO error reporting
+        }
 
-                context.setValue(tokenSetting, tokenInfo.getToken().toCharArray());
+        oldUserId.ifPresent(
+            userId ->
+                oldToken.ifPresent(
+                    token ->
+                        ThreadRunner.runInNewThread(
+                            () -> tokenGenerator.revokeToken(new String(token), userId))));
+      }
 
-                context.setValue(usernameSetting, usernameField.getText().toCharArray());
-                // TODO error reporting
-              } else {
-                context.setValue(usernameSetting, null);
-                context.setValue(uidSetting, null);
-                context.setValue(tokenSetting, null);
-              }
-
-              oldUserId.ifPresent(
-                  userId ->
-                      oldToken.ifPresent(
-                          token -> tokenGenerator.revokeToken(new String(token), userId)));
-            });
+      /** Returns the new token, or empty if the user cancels. */
+      private Optional<TokenInfo> fetchToken(
+          final NodeBbTokenGenerator tokenGenerator, final String username) {
+        final String password = new String(passwordField.getPassword());
+        final String otp = Strings.emptyToNull(otpField.getText());
+        try {
+          return Optional.of(
+              BackgroundTaskRunner.runInBackgroundAndReturn(
+                  "Fetching Login Token...",
+                  () -> tokenGenerator.generateToken(username, password, otp)));
+        } catch (final InterruptedException e) {
+          // The thread's interrupt flag stays off: with it on, the message that lists the saved
+          // settings would close at once.
+          return Optional.empty();
+        }
       }
 
       @Override
