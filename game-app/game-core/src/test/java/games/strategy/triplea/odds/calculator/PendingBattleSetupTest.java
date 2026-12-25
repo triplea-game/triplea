@@ -2,6 +2,7 @@ package games.strategy.triplea.odds.calculator;
 
 import static games.strategy.triplea.delegate.GameDataTestUtil.addTo;
 import static games.strategy.triplea.delegate.GameDataTestUtil.armour;
+import static games.strategy.triplea.delegate.GameDataTestUtil.battleship;
 import static games.strategy.triplea.delegate.GameDataTestUtil.bomber;
 import static games.strategy.triplea.delegate.GameDataTestUtil.british;
 import static games.strategy.triplea.delegate.GameDataTestUtil.destroyer;
@@ -95,6 +96,7 @@ class PendingBattleSetupTest {
             battle.defender(),
             battle.attackingUnits().reversed(),
             battle.defendingUnits(),
+            battle.bombardingUnits(),
             battle.territoryEffects(),
             battle.amphibious());
 
@@ -204,6 +206,53 @@ class PendingBattleSetupTest {
     addTo(karelia, attackers);
 
     assertThat(PendingBattleSetup.findAll(gameData, germans)).isEmpty();
+  }
+
+  @Test
+  void shipsBesideAnAmphibiousLandingBombard() {
+    final Unit battleship = landFromSeaZoneWithBattleship();
+
+    final PendingBattleSetup battle = battleIn(karelia);
+
+    assertThat(battle.amphibious()).isTrue();
+    assertThat(battle.bombardingUnits()).contains(battleship);
+  }
+
+  @Test
+  void shipsBesideALandingFromAnAlliedTransportBombard() {
+    final Unit battleship = landFromSeaZoneWithBattleship();
+    seaZone.getUnitCollection().stream()
+        .filter(Matches.unitIsSeaTransport())
+        .findFirst()
+        .orElseThrow()
+        .setOwner(japanese(gameData));
+
+    assertThat(battleIn(karelia).bombardingUnits()).contains(battleship);
+  }
+
+  @Test
+  void shipsInASeaZoneWithItsOwnBattleDoNotBombard() {
+    final Unit battleship = landFromSeaZoneWithBattleship();
+    battleship.setAlreadyMoved(BigDecimal.ONE);
+    addTo(seaZone, destroyer(gameData).create(1, russians));
+
+    final PendingBattleSetup battle = battleIn(karelia);
+
+    assertThat(battle.amphibious()).isTrue();
+    assertThat(battle.bombardingUnits()).isEmpty();
+  }
+
+  private Unit landFromSeaZoneWithBattleship() {
+    // the map starts with a Russian sub here, which would be a sea battle of its own
+    removeFrom(seaZone, List.copyOf(seaZone.getUnits()));
+    final List<Unit> landed = infantry(gameData).create(2, germans);
+    landed.forEach(unit -> unit.setWasAmphibious(true).setAlreadyMoved(BigDecimal.ONE));
+    addTo(karelia, landed);
+    final Unit carrier = transport(gameData).create(germans);
+    carrier.setUnloaded(landed);
+    final Unit battleship = battleship(gameData).create(germans);
+    addTo(seaZone, List.of(carrier, battleship));
+    return battleship;
   }
 
   private void declareRaid(final List<Unit> raiders) {
