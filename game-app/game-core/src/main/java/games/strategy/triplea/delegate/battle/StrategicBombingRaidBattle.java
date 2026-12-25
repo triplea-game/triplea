@@ -493,7 +493,6 @@ public class StrategicBombingRaidBattle extends AbstractBattle implements Battle
       for (final String currentTypeAa : aaTypes) {
         final Collection<Unit> currentPossibleAa =
             CollectionUtils.getMatches(defendingAa, Matches.unitIsAaOfTypeAa(currentTypeAa));
-        prepareValidAttackingUnitsForThisRoll(currentTypeAa, currentPossibleAa);
 
         final IExecutable roll =
             new IExecutable() {
@@ -501,6 +500,8 @@ public class StrategicBombingRaidBattle extends AbstractBattle implements Battle
 
               @Override
               public void execute(final ExecutionStack stack, final IDelegateBridge bridge) {
+                // the steps of all AA types share this field, so set it when it is this type's turn
+                prepareValidAttackingUnitsForThisRoll(currentTypeAa, currentPossibleAa);
                 validAttackingUnitsForThisRoll.removeAll(casualtiesSoFar);
                 if (!validAttackingUnitsForThisRoll.isEmpty()) {
                   // SBR AA currently doesn't take into account support so don't pass in
