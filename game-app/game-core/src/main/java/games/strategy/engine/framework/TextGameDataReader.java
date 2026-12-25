@@ -34,10 +34,7 @@ final class TextGameDataReader {
     final BufferedReader reader =
         new BufferedReader(new InputStreamReader(source, StandardCharsets.UTF_8));
 
-    final String sentinel = reader.readLine();
-    if (!TextGameDataFormat.SENTINEL.equals(sentinel)) {
-      throw new IOException("Not a text-format save; unexpected sentinel: " + sentinel);
-    }
+    TextGameDataFormat.checkSentinel(reader.readLine());
 
     GameData data = null;
     GameRefResolver refs = null;
