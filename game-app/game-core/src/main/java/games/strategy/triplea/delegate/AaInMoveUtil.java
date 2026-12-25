@@ -34,7 +34,11 @@ import javax.annotation.Nullable;
 import org.triplea.java.collections.CollectionUtils;
 import org.triplea.sound.SoundPath;
 
-/** Code to fire AA guns while in combat and non combat move. */
+/**
+ * Code to fire AA guns while in combat and non combat move.
+ *
+ * <p>A save made while they fire holds the steps still to run, see {@link MovePerformer}.
+ */
 class AaInMoveUtil implements Serializable {
   private static final long serialVersionUID = 1787497998642717678L;
 
@@ -111,96 +115,119 @@ class AaInMoveUtil implements Serializable {
       // otherwise you could keep undoing and redoing until you got the roll you wanted
       currentMove.setCantUndo("Move cannot be undone after " + currentTypeAa + " has fired.");
       final AtomicReference<DiceRoll> dice = new AtomicReference<>();
-      final IExecutable rollDice =
-          new IExecutable() {
-            private static final long serialVersionUID = 4714364489659654758L;
-
-            @Override
-            public void execute(final ExecutionStack stack, final IDelegateBridge bridge) {
-              // get rid of units already killed, so we don't target them twice
-              validTargetedUnitsForThisRoll.removeAll(casualties);
-              if (!validTargetedUnitsForThisRoll.isEmpty()) {
-                // Fly over AA currently doesn't take into account support so don't pass in
-                // the enemyUnits or friendlyUnits
-                dice.set(
-                    RollDiceFactory.rollAaDice(
-                        validTargetedUnitsForThisRoll,
-                        currentPossibleAa,
-                        AaInMoveUtil.this.bridge,
-                        territory,
-                        CombatValueBuilder.aaCombatValue()
-                            .enemyUnits(List.of())
-                            .friendlyUnits(List.of())
-                            .side(BattleState.Side.DEFENSE)
-                            .supportAttachments(
-                                bridge.getData().getUnitTypeList().getSupportAaRules())
-                            .build()));
-              }
-            }
-          };
-      final IExecutable selectCasualties =
-          new IExecutable() {
-            private static final long serialVersionUID = -8633263235214834617L;
-
-            @Override
-            public void execute(final ExecutionStack stack, final IDelegateBridge bridge) {
-              if (!validTargetedUnitsForThisRoll.isEmpty()) {
-                final int hitCount = dice.get().getHits();
-                GamePlayer defender = findDefender(getData(), currentPossibleAa, territory);
-                if (hitCount == 0) {
-                  if (currentTypeAa.equals("AA")) {
-                    AaInMoveUtil.this
-                        .bridge
-                        .getSoundChannelBroadcaster()
-                        .playSoundForAll(SoundPath.CLIP_BATTLE_AA_MISS, defender);
-                  } else {
-                    AaInMoveUtil.this
-                        .bridge
-                        .getSoundChannelBroadcaster()
-                        .playSoundForAll(
-                            SoundPath.CLIP_BATTLE_X_PREFIX
-                                + currentTypeAa.toLowerCase(Locale.ROOT)
-                                + SoundPath.CLIP_BATTLE_X_MISS,
-                            defender);
-                  }
-                  AaInMoveUtil.this
-                      .bridge
-                      .getRemotePlayer(player)
-                      .reportMessage(
-                          "No " + currentTypeAa + " hits in " + territory.getName(),
-                          "No " + currentTypeAa + " hits in " + territory.getName());
-                } else {
-                  if (currentTypeAa.equals("AA")) {
-                    AaInMoveUtil.this
-                        .bridge
-                        .getSoundChannelBroadcaster()
-                        .playSoundForAll(SoundPath.CLIP_BATTLE_AA_HIT, defender);
-                  } else {
-                    AaInMoveUtil.this
-                        .bridge
-                        .getSoundChannelBroadcaster()
-                        .playSoundForAll(
-                            SoundPath.CLIP_BATTLE_X_PREFIX
-                                + currentTypeAa.toLowerCase(Locale.ROOT)
-                                + SoundPath.CLIP_BATTLE_X_HIT,
-                            defender);
-                  }
-                  selectCasualties(
-                      dice.get(),
-                      units,
-                      validTargetedUnitsForThisRoll,
-                      currentPossibleAa,
-                      defendingAa,
-                      territory,
-                      currentTypeAa);
-                }
-              }
-            }
-          };
       // push in reverse order of execution
-      executionStack.push(selectCasualties);
-      executionStack.push(rollDice);
+      executionStack.push(
+          selectCasualtiesStep(
+              territory,
+              currentPossibleAa,
+              validTargetedUnitsForThisRoll,
+              dice,
+              defendingAa,
+              units,
+              currentTypeAa));
+      executionStack.push(
+          rollDiceStep(territory, currentPossibleAa, validTargetedUnitsForThisRoll, dice));
     }
+  }
+
+  private IExecutable rollDiceStep(
+      final Territory territory,
+      final Collection<Unit> currentPossibleAa,
+      final Collection<Unit> validTargetedUnitsForThisRoll,
+      final AtomicReference<DiceRoll> dice) {
+    return new IExecutable() {
+      private static final long serialVersionUID = 4714364489659654758L;
+
+      @Override
+      public void execute(final ExecutionStack stack, final IDelegateBridge bridge) {
+        // get rid of units already killed, so we don't target them twice
+        validTargetedUnitsForThisRoll.removeAll(casualties);
+        if (!validTargetedUnitsForThisRoll.isEmpty()) {
+          // Fly over AA currently doesn't take into account support so don't pass in
+          // the enemyUnits or friendlyUnits
+          dice.set(
+              RollDiceFactory.rollAaDice(
+                  validTargetedUnitsForThisRoll,
+                  currentPossibleAa,
+                  AaInMoveUtil.this.bridge,
+                  territory,
+                  CombatValueBuilder.aaCombatValue()
+                      .enemyUnits(List.of())
+                      .friendlyUnits(List.of())
+                      .side(BattleState.Side.DEFENSE)
+                      .supportAttachments(bridge.getData().getUnitTypeList().getSupportAaRules())
+                      .build()));
+        }
+      }
+    };
+  }
+
+  private IExecutable selectCasualtiesStep(
+      final Territory territory,
+      final Collection<Unit> currentPossibleAa,
+      final Collection<Unit> validTargetedUnitsForThisRoll,
+      final AtomicReference<DiceRoll> dice,
+      final List<Unit> defendingAa,
+      final Collection<Unit> units,
+      final String currentTypeAa) {
+    return new IExecutable() {
+      private static final long serialVersionUID = -8633263235214834617L;
+
+      @Override
+      public void execute(final ExecutionStack stack, final IDelegateBridge bridge) {
+        if (!validTargetedUnitsForThisRoll.isEmpty()) {
+          final int hitCount = dice.get().getHits();
+          GamePlayer defender = findDefender(getData(), currentPossibleAa, territory);
+          if (hitCount == 0) {
+            if (currentTypeAa.equals("AA")) {
+              AaInMoveUtil.this
+                  .bridge
+                  .getSoundChannelBroadcaster()
+                  .playSoundForAll(SoundPath.CLIP_BATTLE_AA_MISS, defender);
+            } else {
+              AaInMoveUtil.this
+                  .bridge
+                  .getSoundChannelBroadcaster()
+                  .playSoundForAll(
+                      SoundPath.CLIP_BATTLE_X_PREFIX
+                          + currentTypeAa.toLowerCase(Locale.ROOT)
+                          + SoundPath.CLIP_BATTLE_X_MISS,
+                      defender);
+            }
+            AaInMoveUtil.this
+                .bridge
+                .getRemotePlayer(player)
+                .reportMessage(
+                    "No " + currentTypeAa + " hits in " + territory.getName(),
+                    "No " + currentTypeAa + " hits in " + territory.getName());
+          } else {
+            if (currentTypeAa.equals("AA")) {
+              AaInMoveUtil.this
+                  .bridge
+                  .getSoundChannelBroadcaster()
+                  .playSoundForAll(SoundPath.CLIP_BATTLE_AA_HIT, defender);
+            } else {
+              AaInMoveUtil.this
+                  .bridge
+                  .getSoundChannelBroadcaster()
+                  .playSoundForAll(
+                      SoundPath.CLIP_BATTLE_X_PREFIX
+                          + currentTypeAa.toLowerCase(Locale.ROOT)
+                          + SoundPath.CLIP_BATTLE_X_HIT,
+                      defender);
+            }
+            selectCasualties(
+                dice.get(),
+                units,
+                validTargetedUnitsForThisRoll,
+                currentPossibleAa,
+                defendingAa,
+                territory,
+                currentTypeAa);
+          }
+        }
+      }
+    };
   }
 
   private void populateExecutionStack(
@@ -213,18 +240,22 @@ class AaInMoveUtil implements Serializable {
     targets.sort(decreasingMovement);
     final List<IExecutable> executables = new ArrayList<>();
     for (final Territory location : getTerritoriesWhereAaWillFire(route, units)) {
-      executables.add(
-          new IExecutable() {
-            private static final long serialVersionUID = -1545771595683434276L;
-
-            @Override
-            public void execute(final ExecutionStack stack, final IDelegateBridge bridge) {
-              fireAa(location, targets, currentMove);
-            }
-          });
+      executables.add(fireInTerritoryStep(location, targets, currentMove));
     }
     Collections.reverse(executables);
     executionStack.push(executables);
+  }
+
+  private IExecutable fireInTerritoryStep(
+      final Territory location, final List<Unit> targets, final UndoableMove currentMove) {
+    return new IExecutable() {
+      private static final long serialVersionUID = -1545771595683434276L;
+
+      @Override
+      public void execute(final ExecutionStack stack, final IDelegateBridge bridge) {
+        fireAa(location, targets, currentMove);
+      }
+    };
   }
 
   Collection<Territory> getTerritoriesWhereAaWillFire(
