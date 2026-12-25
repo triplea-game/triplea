@@ -1,5 +1,7 @@
 package games.strategy.triplea.settings.lobby;
 
+import games.strategy.triplea.settings.SelectionComponent;
+import javax.swing.JComponent;
 import lombok.experimental.UtilityClass;
 
 @UtilityClass
@@ -8,7 +10,7 @@ public class LobbySelectionViewFactory {
   /**
    * @see LobbySelectionView
    */
-  public static LobbySelectionView build() {
+  public static SelectionComponent<JComponent> build() {
     final LobbySelectionSwingEventQueue lobbySelectionEventQueue =
         new LobbySelectionSwingEventQueue();
 

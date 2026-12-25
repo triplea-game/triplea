@@ -1,5 +1,6 @@
 package games.strategy.triplea.settings;
 
+import java.util.Collection;
 import java.util.function.Consumer;
 
 /**
@@ -10,6 +11,16 @@ import java.util.function.Consumer;
  */
 public interface SelectionComponent<T> {
   T getUiComponent();
+
+  /** The settings that this component shows and edits. */
+  Collection<GameSetting<?>> getSettings();
+
+  /**
+   * Whether the component needs the full width of the page, rather than a spot next to the title.
+   */
+  default boolean isWide() {
+    return false;
+  }
 
   /**
    * Sets who stores what the player enters. The listener gets each edit as it is finished, on the

@@ -318,10 +318,14 @@ public final class BattlePanel extends ActionPanel {
           if (ClientSetting.showBattlesWhenObserving.getValueOrThrow()
               || localPlayers.playing(attacker)
               || localPlayers.playing(defender)) {
+            final boolean bringToFront = ClientSetting.bringBattleWindowToFront.getValueOrThrow();
+            battleWindow.setAutoRequestFocus(bringToFront);
             battleWindow.setLocationRelativeTo(battleWindow);
             battleWindow.setVisible(true);
             SwingComponents.redraw(battleWindow);
-            battleWindow.toFront();
+            if (bringToFront) {
+              battleWindow.toFront();
+            }
           } else {
             battleWindow.setVisible(false);
           }

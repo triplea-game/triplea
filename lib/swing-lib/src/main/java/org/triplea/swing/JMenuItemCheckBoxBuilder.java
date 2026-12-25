@@ -5,6 +5,8 @@ import java.util.Optional;
 import java.util.function.Consumer;
 import javax.swing.JCheckBoxMenuItem;
 import javax.swing.KeyStroke;
+import javax.swing.event.AncestorEvent;
+import javax.swing.event.AncestorListener;
 import org.triplea.swing.key.binding.KeyCode;
 
 /**
@@ -58,10 +60,17 @@ public class JMenuItemCheckBoxBuilder {
             .map(SettingPersistence::getSetting)
             .orElse(selected));
 
+    if (settingPersistence != null) {
+      showStoredValueWhenMenuOpens(checkBox, settingPersistence);
+    }
     checkBox.addActionListener(
         e -> {
-          Optional.ofNullable(settingPersistence)
-              .ifPresent(s -> s.saveSetting(checkBox.isSelected()));
+          if (settingPersistence != null) {
+            // not the check box's own state, which is out of date if the setting changed elsewhere
+            // and a hotkey triggers this while the menu is closed
+            checkBox.setSelected(!settingPersistence.getSetting());
+            settingPersistence.saveSetting(checkBox.isSelected());
+          }
           Optional.ofNullable(action).ifPresent(a -> a.accept(checkBox.isSelected()));
         });
 
@@ -73,6 +82,23 @@ public class JMenuItemCheckBoxBuilder {
                     Toolkit.getDefaultToolkit().getMenuShortcutKeyMaskEx()))
         .ifPresent(checkBox::setAccelerator);
     return checkBox;
+  }
+
+  private static void showStoredValueWhenMenuOpens(
+      final JCheckBoxMenuItem checkBox, final SettingPersistence settingPersistence) {
+    checkBox.addAncestorListener(
+        new AncestorListener() {
+          @Override
+          public void ancestorAdded(final AncestorEvent event) {
+            checkBox.setSelected(settingPersistence.getSetting());
+          }
+
+          @Override
+          public void ancestorRemoved(final AncestorEvent event) {}
+
+          @Override
+          public void ancestorMoved(final AncestorEvent event) {}
+        });
   }
 
   public JMenuItemCheckBoxBuilder selected(final boolean selected) {

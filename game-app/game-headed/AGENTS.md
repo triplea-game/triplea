@@ -124,12 +124,20 @@ Manages the set of `ActionPanel` instances using `CardLayout`, showing the appro
 - **`FindTerritoryDialog`** / **`FindTerritoryAction`** — Search for territories by name.
 - **`TerritoryDetailPanel`** — Displays detailed territory information (units, production, owner).
 
+### Settings Window (`triplea/settings/`)
+
+`SettingsWindow` is the one place for lasting preferences. Its pages (`SettingsPage`) map to places in the UI, eg: the
+battle window. To add a setting, add an element to `ClientSettingSwingUiBinding`; each row stores its own edits as they are
+made. Values that live outside `ClientSetting` are bound through `ExternalSetting`. UI that shows a setting listens to it, so
+that a change takes effect at once.
+
 ### Menu Bar (`ui/menubar/`, 8 files)
 
 - **`TripleAMenuBar`** — Main menu bar builder, assembles all submenus.
 - **`FileMenu`** — Save, load, post PBEM/PBF turns.
-- **`ViewMenu`** — Map display options (zoom, unit display flags, map skin selection).
-- **`GameMenu`** — Game options and settings.
+- **`ViewMenu`** — What a player flips during a game (zoom, unit size and flags, map lock, map skin). Lasting preferences
+  belong in the settings window.
+- **`GameMenu`** — Game rules, politics, dice, the battle calculator, and the way into the settings window.
 - **`ExportMenu`** — Export setup/stats/unit stats as text or images.
 - **`NetworkMenu`** — Network game management (change map, password, boot/ban players).
 - **`LobbyMenu`** — Lobby connection options.

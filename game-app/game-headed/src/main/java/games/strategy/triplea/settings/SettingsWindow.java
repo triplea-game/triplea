@@ -1,244 +1,211 @@
 package games.strategy.triplea.settings;
 
+import com.formdev.flatlaf.util.UIScale;
 import com.google.common.base.Preconditions;
+import java.awt.BorderLayout;
+import java.awt.CardLayout;
 import java.awt.Dimension;
-import java.awt.Frame;
-import java.awt.GridBagConstraints;
-import java.awt.Insets;
+import java.awt.Font;
+import java.awt.GraphicsEnvironment;
+import java.awt.Window;
+import java.awt.event.KeyEvent;
 import java.util.Arrays;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.stream.Collectors;
 import javax.annotation.Nullable;
+import javax.swing.BorderFactory;
 import javax.swing.Box;
 import javax.swing.JComponent;
 import javax.swing.JDialog;
 import javax.swing.JPanel;
-import javax.swing.JTabbedPane;
+import javax.swing.JScrollPane;
+import javax.swing.JSeparator;
+import javax.swing.KeyStroke;
 import javax.swing.SwingUtilities;
-import javax.swing.UIManager;
-import javax.swing.border.Border;
+import javax.swing.Timer;
 import org.triplea.java.ThreadRunner;
 import org.triplea.swing.JButtonBuilder;
-import org.triplea.swing.JLabelBuilder;
-import org.triplea.swing.JScrollPaneBuilder;
-import org.triplea.swing.JTextAreaBuilder;
 import org.triplea.swing.ScreenShareSize;
+import org.triplea.swing.ScrollableJPanel;
 import org.triplea.swing.SwingComponents;
 import org.triplea.swing.jpanel.JPanelBuilder;
-import org.triplea.swing.key.binding.KeyCode;
-import org.triplea.swing.key.binding.SwingKeyBinding;
 
 /**
- * UI window with controls to update game settings and preferences. Settings are grouped by type,
- * the window consists of a TabbedPane and in it, we load one tab per non-hidden {@code
- * SettingType}. All data needed to render the settings UI is pulled from the {@code ClientSetting}
- * enum.
- *
- * @see ClientSetting
+ * The window for all lasting preferences. A side list leads to one page per {@link SettingsPage},
+ * whose rows come from {@link ClientSettingSwingUiBinding}. Each row stores its own edits.
  */
 @SuppressWarnings("ImmutableEnumChecker") // Enum singleton pattern
 public enum SettingsWindow {
   INSTANCE;
 
+  private static final int WIDTH = 860;
+  private static final int HEIGHT = 680;
+
+  /** Bundles the edits of a moment, eg: turning off all sounds, into one write to disk. */
+  private static final int FLUSH_DELAY_MS = 300;
+
   private @Nullable JDialog dialog;
-  private @Nullable JTabbedPane tabbedPane;
+  private @Nullable SettingsSidebar sidebar;
   private final Map<ClientSettingSwingUiBinding, SettingRow> rowsBySetting =
       new EnumMap<>(ClientSettingSwingUiBinding.class);
+  private final Timer flushTimer = newFlushTimer();
+
+  private static Timer newFlushTimer() {
+    final Timer timer = new Timer(FLUSH_DELAY_MS, e -> flushSettings());
+    timer.setRepeats(false);
+    return timer;
+  }
+
+  private static void flushSettings() {
+    // on its own thread, because writing to disk can be slow
+    ThreadRunner.runInNewThread(
+        () -> {
+          ClientSetting.flush();
+          ExternalSetting.flush();
+        });
+  }
 
   public static void updateLookAndFeel() {
     Optional.ofNullable(INSTANCE.dialog).ifPresent(SwingUtilities::updateComponentTreeUI);
-    Optional.ofNullable(INSTANCE.tabbedPane).ifPresent(SwingUtilities::updateComponentTreeUI);
   }
 
   /** Stores an edit that is still being typed, disposes window and nulls out references. */
   public void close() {
     rowsBySetting.values().forEach(SettingRow::finishEdit);
+    rowsBySetting.values().forEach(SettingRow::dispose);
+    rowsBySetting.clear();
+    if (flushTimer.isRunning()) {
+      flushTimer.stop();
+      flushSettings();
+    }
     if (dialog != null) {
       dialog.dispose();
       dialog = null;
     }
-
-    rowsBySetting.clear();
   }
 
-  /** Opens the settings Swing window. */
-  public void open(final Frame owner) {
+  /** Opens the window on the first page, or brings it to the front as it is. */
+  public void open(final Window owner) {
     Preconditions.checkState(SwingUtilities.isEventDispatchThread());
-    if (dialog == null) {
-      dialog = new JDialog(owner, "Engine Preferences");
-      dialog.setContentPane(newContentPane());
-      dialog.setMinimumSize(new Dimension(400, 50));
-      dialog.pack();
-      // tall enough that the longest settings tab fits without scrolling on common screens
-      ScreenShareSize.apply(dialog, 0.5, 0.65);
-      dialog.setVisible(true);
-      SwingComponents.addWindowClosingListener(dialog, this::close);
-      SwingKeyBinding.addKeyBinding(dialog, KeyCode.ESCAPE, this::close);
-    } else {
-      // window is already visible, bring it to the front
+    if (dialog != null && dialog.isDisplayable() && dialog.getOwner() == owner) {
       dialog.toFront();
+      return;
     }
+    // a window that belongs to another one would show up on top of that one, or not at all if the
+    // other one is gone
+    close();
+    dialog = new JDialog(owner, "Settings");
+    dialog.setContentPane(newContentPane());
+    dialog.setMinimumSize(UIScale.scale(new Dimension(WIDTH, 300)));
+    dialog.setSize(
+        ScreenShareSize.fitToScreen(
+            UIScale.scale(new Dimension(WIDTH, HEIGHT)),
+            GraphicsEnvironment.getLocalGraphicsEnvironment().getMaximumWindowBounds()));
+    dialog.setLocationRelativeTo(owner);
+    SwingComponents.addWindowClosingListener(dialog, this::close);
+    // also while a text field has the focus, where the usual key bindings are off
+    dialog
+        .getRootPane()
+        .registerKeyboardAction(
+            e -> close(),
+            KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0),
+            JComponent.WHEN_IN_FOCUSED_WINDOW);
+    dialog.setVisible(true);
   }
 
   private JComponent newContentPane() {
-    tabbedPane = SwingComponents.newJTabbedPane(1000, 400);
-    Arrays.stream(SettingType.values())
-        .forEach(
-            settingType ->
-                tabbedPane.add(
-                    settingType.tabTitle, buildTabPanel(getSettingsByType(settingType))));
+    final CardLayout pages = new CardLayout();
+    final JPanel pagePanel = new JPanel(pages);
+    Arrays.stream(SettingsPage.values())
+        .forEach(page -> pagePanel.add(newPagePanel(page), page.name()));
+    sidebar = new SettingsSidebar(page -> pages.show(pagePanel, page.name()));
 
-    return new JPanelBuilder()
-        .border(10)
-        .borderLayout()
-        .addCenter(tabbedPane)
-        .addSouth(buildButtonPanel())
-        .build();
+    final JPanel content = new JPanel(new BorderLayout());
+    content.add(sidebar.getComponent(), BorderLayout.WEST);
+    content.add(
+        new JPanelBuilder().borderLayout().addCenter(pagePanel).addSouth(newButtonPanel()).build(),
+        BorderLayout.CENTER);
+    sidebar.select(SettingsPage.values()[0]);
+    return content;
   }
 
-  private static List<ClientSettingSwingUiBinding> getSettingsByType(final SettingType type) {
-    return Arrays.stream(ClientSettingSwingUiBinding.values())
-        .filter(setting -> setting.getType().equals(type))
-        .collect(Collectors.toList());
-  }
-
-  private JComponent buildTabPanel(final Iterable<ClientSettingSwingUiBinding> settings) {
-    final JPanel panel = new JPanelBuilder().border(10).gridBagLayout().build();
-
-    // Hack to ensure scroll panes have a border when using a Substance L&F. The default Substance
-    // scroll pane border is
-    // invisible, which makes it difficult to visualize the different setting descriptions. Using
-    // the text field border
-    // provides a satisfactory display. Most non-Substance L&Fs use a {@code null} default text
-    // field border, and so the
-    // default scroll pane border in those cases is not changed.
-    @Nullable final Border descriptionScrollPaneBorder = UIManager.getBorder("TextField.border");
-
-    int row = 0;
-    for (final ClientSettingSwingUiBinding setting : settings) {
-      final SettingRow settingRow =
-          rowsBySetting.computeIfAbsent(
-              setting,
-              key ->
-                  new SettingRow(
-                      key.newSelectionComponent(),
-                      // on its own thread, because writing to disk can be slow
-                      () -> ThreadRunner.runInNewThread(ClientSetting::flush)));
-      final int topInset = (row == 0) ? 0 : 10;
-      panel.add(
-          JLabelBuilder.builder().text(setting.getTitle()).build(),
-          new GridBagConstraints(
-              0,
-              row,
-              1,
-              1,
-              0.0,
-              0.0,
-              GridBagConstraints.WEST,
-              GridBagConstraints.NONE,
-              new Insets(topInset, 0, 0, 0),
-              0,
-              0));
-      panel.add(
-          settingRow.getControl(),
-          new GridBagConstraints(
-              1,
-              row,
-              1,
-              1,
-              0.0,
-              0.0,
-              GridBagConstraints.WEST,
-              GridBagConstraints.NONE,
-              new Insets(topInset, 10, 0, 0),
-              0,
-              0));
-      panel.add(
-          new JScrollPaneBuilder(
-                  JTextAreaBuilder.builder()
-                      .text(setting.getDescription())
-                      .rows(2)
-                      .readOnly()
-                      .build())
-              .border(descriptionScrollPaneBorder)
-              .build(),
-          new GridBagConstraints(
-              2,
-              row,
-              1,
-              1,
-              1.0,
-              0.0,
-              GridBagConstraints.WEST,
-              GridBagConstraints.BOTH,
-              new Insets(topInset, 10, 0, 0),
-              0,
-              0));
-      ++row;
-      panel.add(
-          settingRow.getStatusPanel(),
-          new GridBagConstraints(
-              1,
-              row,
-              2,
-              1,
-              1.0,
-              0.0,
-              GridBagConstraints.WEST,
-              GridBagConstraints.HORIZONTAL,
-              new Insets(2, 5, 0, 0),
-              0,
-              0));
-      ++row;
+  private JComponent newPagePanel(final SettingsPage page) {
+    final JPanel panel = new JPanelBuilder().boxLayoutVertical().build();
+    panel.setBorder(BorderFactory.createEmptyBorder(16, 26, 10, 26));
+    addRow(
+        panel,
+        SettingsStyle.label(
+            page.getTitle(), label -> label.setFont(SettingsStyle.font(Font.BOLD, 1.7f))));
+    for (final SettingsSection section : SettingsSection.values()) {
+      if (section.getPage() == page) {
+        addSection(panel, section);
+      }
     }
-
-    // Use some glue having weighty != 0 and all other components having weighty == 0 to ensure all
-    // setting components are pushed to the top of the panel rather than being centered
-    panel.add(
-        Box.createGlue(),
-        new GridBagConstraints(
-            0,
-            row,
-            3,
-            1,
-            1.0,
-            1.0,
-            GridBagConstraints.CENTER,
-            GridBagConstraints.BOTH,
-            new Insets(0, 0, 0, 0),
-            0,
-            0));
-
-    return SwingComponents.newJScrollPane(panel);
+    final JPanel asWideAsThePage = new ScrollableJPanel();
+    asWideAsThePage.setLayout(new BorderLayout());
+    asWideAsThePage.add(panel, BorderLayout.NORTH);
+    final JScrollPane scroll = SwingComponents.newJScrollPane(asWideAsThePage);
+    scroll.getVerticalScrollBar().setUnitIncrement(UIScale.scale(16));
+    return scroll;
   }
 
-  private JComponent buildButtonPanel() {
+  private void addSection(final JPanel panel, final SettingsSection section) {
+    if (!section.getHeading().isBlank()) {
+      panel.add(Box.createVerticalStrut(UIScale.scale(14)));
+      addRow(
+          panel,
+          SettingsStyle.label(
+              section.getHeading(),
+              label -> {
+                label.setFont(SettingsStyle.font(Font.BOLD, 1.2f));
+                label.setForeground(SettingsStyle.mutedForeground());
+              }));
+    }
+    getSettings(section)
+        .forEach(
+            setting -> {
+              final SettingRow row =
+                  new SettingRow(setting.newSelectionComponent(), flushTimer::restart);
+              rowsBySetting.put(setting, row);
+              addRow(panel, row.newPanel(setting.getTitle(), setting.getDescription()));
+              addRow(panel, new JSeparator());
+            });
+  }
+
+  private static void addRow(final JPanel panel, final JComponent row) {
+    row.setAlignmentX(0);
+    panel.add(row);
+  }
+
+  private static List<ClientSettingSwingUiBinding> getSettings(final SettingsSection section) {
+    return Arrays.stream(ClientSettingSwingUiBinding.values())
+        .filter(setting -> setting.getSection() == section)
+        .toList();
+  }
+
+  private JComponent newButtonPanel() {
     return new JPanelBuilder()
-        .border(20, 0, 0, 0)
-        .horizontalAlignmentCenter()
+        .border(10, 26, 12, 26)
         .boxLayoutHorizontal()
-        .addHorizontalGlue()
-        .add(new JButtonBuilder().title("Close").actionListener(this::close).build())
-        .addHorizontalStrut(5)
         .add(
             new JButtonBuilder()
-                .title("Reset to Default")
-                .actionListener(this::resetSettingsToDefault)
+                .title("Reset This Page to Defaults")
+                .actionListener(this::resetPageToDefault)
                 .build())
         .addHorizontalGlue()
+        .add(new JButtonBuilder().title("Close").actionListener(this::close).build())
         .build();
   }
 
-  private void resetSettingsToDefault() {
-    assert tabbedPane != null;
-
-    final int selectedTabIndex = tabbedPane.getSelectedIndex();
-    assert selectedTabIndex != -1 : "you called this method before adding any tabs";
-    getSettingsByType(SettingType.values()[selectedTabIndex]).stream()
-        .map(rowsBySetting::get)
-        .forEach(SettingRow::resetToDefault);
+  private void resetPageToDefault() {
+    final SettingsPage page = Preconditions.checkNotNull(sidebar).getSelected();
+    rowsBySetting.forEach(
+        (setting, row) -> {
+          if (setting.getSection().getPage() == page) {
+            row.resetToDefault();
+          }
+        });
   }
 }

@@ -14,6 +14,7 @@ import games.strategy.engine.posted.game.pbf.NodeBbTokenGenerator.TokenInfo;
 import games.strategy.triplea.UrlConstants;
 import java.awt.Color;
 import java.awt.Component;
+import java.awt.GridLayout;
 import java.net.URI;
 import java.nio.file.Path;
 import java.text.ParseException;
@@ -150,6 +151,19 @@ final class SelectionComponentFactory {
         return radioPanel;
       }
 
+      /**
+       * Only the choice: host and port also change by themselves when the system's proxy is used.
+       */
+      @Override
+      public Collection<GameSetting<?>> getSettings() {
+        return List.of(proxyChoiceClientSetting);
+      }
+
+      @Override
+      public boolean isWide() {
+        return true;
+      }
+
       private SettingEdit readEdit() {
         if (!userButton.isSelected()) {
           return SettingEdit.of(
@@ -227,24 +241,45 @@ final class SelectionComponentFactory {
     return radioButton.getPreferredSize().width - radioButton.getInsets().right;
   }
 
-  /** Text field that only accepts numbers between a certain range. */
+  /**
+   * Text field that only accepts numbers between a certain range.
+   *
+   * @param unit What the number counts, or blank.
+   */
   static SelectionComponent<JComponent> intValueRange(
-      final ClientSetting<Integer> clientSetting, final int lo, final int hi) {
+      final GameSetting<Integer> setting, final int lo, final int hi, final String unit) {
     return new EditableComponent() {
       private final TrackedSetting<Integer> tracked =
-          TrackedSetting.of(clientSetting, String::valueOf);
-      private final JSpinner component =
-          new JSpinner(new SpinnerNumberModel((int) clientSetting.getValueOrThrow(), lo, hi, 1));
+          TrackedSetting.of(setting, number -> (number + " " + unit).trim().replace(" %", "%"));
+      private final JSpinner spinner =
+          new JSpinner(
+              new SpinnerNumberModel(
+                  // a number that an older version stored can be out of range
+                  Math.clamp(setting.getValueOrThrow(), lo, hi), lo, hi, 1));
+      private final JComponent component =
+          unit.isBlank()
+              ? spinner
+              : new JPanelBuilder()
+                  .boxLayoutHorizontal()
+                  .add(spinner)
+                  .addHorizontalStrut(6)
+                  .add(new JLabel(unit))
+                  .build();
       private final Runnable finishEdit =
-          EditTriggers.onNumberEntered(component, () -> publish(readEdit()));
+          EditTriggers.onNumberEntered(spinner, () -> publish(readEdit()));
 
       @Override
       public JComponent getUiComponent() {
         return component;
       }
 
+      @Override
+      public Collection<GameSetting<?>> getSettings() {
+        return List.of(setting);
+      }
+
       private SettingEdit readEdit() {
-        return readTypedNumber(component)
+        return readTypedNumber(spinner)
             .map(number -> SettingEdit.of(tracked.enter(number)))
             .orElseGet(
                 () ->
@@ -259,13 +294,13 @@ final class SelectionComponentFactory {
 
       @Override
       public void resetToDefault() {
-        component.setValue(clientSetting.getDefaultValue().orElseThrow());
+        spinner.setValue(setting.getDefaultValue().orElseThrow());
         publish(readEdit());
       }
 
       @Override
       public void reset() {
-        component.setValue(clientSetting.getValueOrThrow());
+        spinner.setValue(setting.getValueOrThrow());
       }
     };
   }
@@ -284,60 +319,102 @@ final class SelectionComponentFactory {
     }
   }
 
-  /** yes/no radio buttons. */
-  static SelectionComponent<JComponent> booleanRadioButtons(
-      final ClientSetting<Boolean> clientSetting) {
+  /** An on/off switch. */
+  static SelectionComponent<JComponent> toggle(final GameSetting<Boolean> setting) {
+    final JCheckBox checkBox = new JCheckBox();
+    checkBox.setIcon(new SwitchIcon());
+    return toggle(setting, checkBox, value -> value ? "on" : "off");
+  }
+
+  private static SelectionComponent<JComponent> toggle(
+      final GameSetting<Boolean> setting,
+      final JCheckBox checkBox,
+      final Function<Boolean, String> display) {
     return new EditableComponent() {
-      final TrackedSetting<Boolean> tracked =
-          TrackedSetting.of(clientSetting, value -> value ? "True" : "False");
-      final JRadioButton yesButton = new JRadioButton("True");
-      final JRadioButton noButton = new JRadioButton("False");
-      final JPanel buttonPanel =
-          new JPanelBuilder().boxLayoutHorizontal().add(yesButton).add(noButton).build();
+      private final TrackedSetting<Boolean> tracked = TrackedSetting.of(setting, display);
 
       {
-        SwingComponents.assignToButtonGroup(yesButton, noButton);
         reset();
-        yesButton.addActionListener(e -> publish(readEdit()));
-        noButton.addActionListener(e -> publish(readEdit()));
+        checkBox.addActionListener(e -> publish(readEdit()));
       }
 
       @Override
       public JComponent getUiComponent() {
-        return buttonPanel;
+        return checkBox;
+      }
+
+      @Override
+      public Collection<GameSetting<?>> getSettings() {
+        return List.of(setting);
       }
 
       private SettingEdit readEdit() {
-        return SettingEdit.of(tracked.enter(yesButton.isSelected()));
+        return SettingEdit.of(tracked.enter(checkBox.isSelected()));
       }
 
       @Override
       public void resetToDefault() {
-        show(clientSetting.getDefaultValue().orElse(false));
+        checkBox.setSelected(setting.getDefaultValue().orElse(false));
         publish(readEdit());
       }
 
       @Override
       public void reset() {
-        show(clientSetting.getValueOrThrow());
-      }
-
-      private void show(final boolean value) {
-        yesButton.setSelected(value);
-        noButton.setSelected(!value);
+        checkBox.setSelected(setting.getValueOrThrow());
       }
     };
   }
 
+  /** One check box per setting, with buttons to turn them all on or off. */
+  static SelectionComponent<JComponent> toggles(
+      final Map<String, ? extends GameSetting<Boolean>> settingsByTitle) {
+    final Map<JCheckBox, SelectionComponent<JComponent>> toggles = new LinkedHashMap<>();
+    settingsByTitle.forEach(
+        (title, setting) -> {
+          final JCheckBox checkBox = new JCheckBox(title);
+          toggles.put(
+              checkBox, toggle(setting, checkBox, value -> title + (value ? " on" : " off")));
+        });
+    final JPanel checkBoxes = new JPanel(new GridLayout(0, 2, 15, 3));
+    toggles.keySet().forEach(checkBoxes::add);
+    final JPanel panel =
+        new JPanelBuilder()
+            .boxLayoutVertical()
+            .addLeftJustified(
+                new JPanelBuilder()
+                    .boxLayoutHorizontal()
+                    .add(newSelectAllButton("All", toggles.keySet(), true))
+                    .addHorizontalStrut(5)
+                    .add(newSelectAllButton("None", toggles.keySet(), false))
+                    .build())
+            .addVerticalStrut(5)
+            .addLeftJustified(checkBoxes)
+            .build();
+    return combine(panel, List.copyOf(toggles.values()));
+  }
+
+  private static JButton newSelectAllButton(
+      final String title, final Collection<JCheckBox> checkBoxes, final boolean select) {
+    return new JButtonBuilder()
+        .title(title)
+        .actionListener(
+            () ->
+                checkBoxes.stream()
+                    .filter(checkBox -> checkBox.isSelected() != select)
+                    // without the pause that shows the click, which adds up to seconds
+                    .forEach(checkBox -> checkBox.doClick(0)))
+        .build();
+  }
+
   private static SelectionComponent<JComponent> selectFile(
-      final ClientSetting<Path> clientSetting,
+      final GameSetting<Path> clientSetting,
       final SwingComponents.FolderSelectionMode folderSelectionMode) {
     return new EditableComponent() {
       final TrackedSetting<Path> tracked =
           TrackedSetting.of(
               clientSetting, path -> SelectionComponentUiUtils.toString(Optional.of(path)));
       final JTextField field =
-          new JTextField(SelectionComponentUiUtils.toString(clientSetting.getValue()), 20);
+          new JTextField(SelectionComponentUiUtils.toString(clientSetting.getValue()), 35);
       final JButton button =
           new JButtonBuilder()
               .title("Select")
@@ -371,6 +448,16 @@ final class SelectionComponentFactory {
       @Override
       public JComponent getUiComponent() {
         return panel;
+      }
+
+      @Override
+      public Collection<GameSetting<?>> getSettings() {
+        return List.of(clientSetting);
+      }
+
+      @Override
+      public boolean isWide() {
+        return true;
       }
 
       private SettingEdit readEdit() {
@@ -483,6 +570,11 @@ final class SelectionComponentFactory {
         return comboBox;
       }
 
+      @Override
+      public Collection<GameSetting<?>> getSettings() {
+        return List.of(clientSetting);
+      }
+
       private SettingEdit readEdit() {
         final @Nullable T value =
             Optional.ofNullable(comboBox.getSelectedItem())
@@ -516,6 +608,16 @@ final class SelectionComponentFactory {
       @Override
       public JComponent getUiComponent() {
         return component.getUiComponent();
+      }
+
+      @Override
+      public Collection<GameSetting<?>> getSettings() {
+        return component.getSettings();
+      }
+
+      @Override
+      public boolean isWide() {
+        return component.isWide();
       }
 
       @Override
@@ -562,13 +664,30 @@ final class SelectionComponentFactory {
             Function.identity(),
             RelationshipColorScheme::getDisplayName,
             scheme -> buttonPanel.setVisible(scheme == RelationshipColorScheme.CUSTOM));
-    final List<SelectionComponent<JComponent>> parts = List.of(schemeBox, war, allied, neutral);
     final JPanel panel =
         new JPanelBuilder()
             .boxLayoutVertical()
             .addLeftJustified(schemeBox.getUiComponent())
             .addLeftJustified(buttonPanel)
             .build();
+    return combine(panel, List.of(schemeBox, war, allied, neutral));
+  }
+
+  /** One button per color that shows the color and opens a color chooser when clicked. */
+  static SelectionComponent<JComponent> colorButtons(
+      final Map<String, GameSetting<Integer>> colorsByTitle) {
+    final List<SelectionComponent<JComponent>> buttons =
+        colorsByTitle.entrySet().stream()
+            .map(entry -> colorButton(entry.getKey(), entry.getValue()))
+            .toList();
+    final JPanel panel = new JPanel(new GridLayout(0, 3, 5, 5));
+    buttons.forEach(button -> panel.add(button.getUiComponent()));
+    return combine(panel, buttons);
+  }
+
+  /** Several components that share a row, and with it one status and one Undo. */
+  private static SelectionComponent<JComponent> combine(
+      final JComponent panel, final List<SelectionComponent<JComponent>> parts) {
     return new EditableComponent() {
       // the last edit of each part, so that the row's status and Undo cover all of them
       private final Map<SelectionComponent<JComponent>, SettingEdit> edits = new LinkedHashMap<>();
@@ -589,6 +708,16 @@ final class SelectionComponentFactory {
       }
 
       @Override
+      public Collection<GameSetting<?>> getSettings() {
+        return parts.stream().<GameSetting<?>>flatMap(part -> part.getSettings().stream()).toList();
+      }
+
+      @Override
+      public boolean isWide() {
+        return true;
+      }
+
+      @Override
       public void resetToDefault() {
         parts.forEach(SelectionComponent::resetToDefault);
       }
@@ -602,7 +731,7 @@ final class SelectionComponentFactory {
   }
 
   private static SelectionComponent<JComponent> colorButton(
-      final String title, final ClientSetting<Integer> colorSetting) {
+      final String title, final GameSetting<Integer> colorSetting) {
     return new EditableComponent() {
       private final TrackedSetting<Integer> tracked =
           TrackedSetting.of(
@@ -643,6 +772,11 @@ final class SelectionComponentFactory {
       @Override
       public JComponent getUiComponent() {
         return button;
+      }
+
+      @Override
+      public Collection<GameSetting<?>> getSettings() {
+        return List.of(colorSetting);
       }
 
       private SettingEdit readEdit() {
@@ -730,6 +864,16 @@ final class SelectionComponentFactory {
       @Override
       public JComponent getUiComponent() {
         return selectionPanel;
+      }
+
+      @Override
+      public Collection<GameSetting<?>> getSettings() {
+        return List.of(ClientSetting.diceRollerUri);
+      }
+
+      @Override
+      public boolean isWide() {
+        return true;
       }
 
       private SettingEdit readEdit() {
@@ -875,6 +1019,22 @@ final class SelectionComponentFactory {
         return panel;
       }
 
+      @Override
+      public Collection<GameSetting<?>> getSettings() {
+        return List.of(
+            ClientSetting.emailProvider,
+            hostSetting,
+            portSetting,
+            tlsSetting,
+            usernameSetting,
+            passwordSetting);
+      }
+
+      @Override
+      public boolean isWide() {
+        return true;
+      }
+
       private void saveCredentials() {
         withSensitiveArray(passwordField::getPassword, password -> publish(readEdit(password)));
       }
@@ -900,10 +1060,17 @@ final class SelectionComponentFactory {
         return SettingEdit.of(
             trackedProvider.enter(provider),
             trackedHost.enter(Strings.emptyToNull(serverField.getText())),
-            trackedPort.enter(port.get()),
+            trackedPort.enter(isUntouched(port.get()) ? null : port.get()),
             trackedTls.enter(tlsCheckBox.isSelected()),
             trackedUsername.enter(username.isEmpty() ? null : username.toCharArray()),
             trackedPassword.enter((password.length == 0) ? null : password));
+      }
+
+      /** Whether the field only suggests the usual port, because no server was ever set up. */
+      private boolean isUntouched(final int port) {
+        return port == DEFAULT_EMAIL_PORT
+            && !portSetting.isSet()
+            && serverField.getText().isEmpty();
       }
 
       /** Fills in the defaults; like any edit of the credentials they wait for the Save button. */
@@ -991,6 +1158,16 @@ final class SelectionComponentFactory {
       @Override
       public JComponent getUiComponent() {
         return mainPanel;
+      }
+
+      @Override
+      public Collection<GameSetting<?>> getSettings() {
+        return List.of(uidSetting, usernameSetting, tokenSetting);
+      }
+
+      @Override
+      public boolean isWide() {
+        return true;
       }
 
       private void checkForUnsaved() {

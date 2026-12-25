@@ -152,22 +152,16 @@ final class UiContextTest {
   }
 
   @Test
-  @DisplayName("A new skin context keeps what the player chose to show on the map")
+  @DisplayName("A new skin context keeps units hidden if the player hid them")
   void shouldInheritDisplayOptions() {
     final UiContext previous = mock(UiContext.class, CALLS_REAL_METHODS);
     previous.setShowUnits(false);
-    previous.setShowTerritoryEffects(true);
-    previous.setShowUnitsInStatusBar(false);
     final UiContext skinned = mock(UiContext.class, CALLS_REAL_METHODS);
     skinned.setShowUnits(true);
-    skinned.setShowTerritoryEffects(false);
-    skinned.setShowUnitsInStatusBar(true);
 
     skinned.inheritDisplayOptions(previous);
 
     assertThat(skinned.getShowUnits()).isFalse();
-    assertThat(skinned.getShowTerritoryEffects()).isTrue();
-    assertThat(skinned.isShowUnitsInStatusBar()).isFalse();
   }
 
   @Test

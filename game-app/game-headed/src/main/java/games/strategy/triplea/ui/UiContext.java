@@ -19,6 +19,8 @@ import games.strategy.triplea.image.TileImageFactory;
 import games.strategy.triplea.image.UnitIconImageFactory;
 import games.strategy.triplea.image.UnitImageFactory;
 import games.strategy.triplea.image.UnitImageFactory.ImageKey;
+import games.strategy.triplea.settings.ClientSetting;
+import games.strategy.triplea.settings.ExternalSetting;
 import games.strategy.triplea.ui.mapdata.MapData;
 import java.awt.Cursor;
 import java.awt.Image;
@@ -59,10 +61,16 @@ public class UiContext {
   private static final String ORIGINAL_SKIN_NAME = "Original";
 
   private static final String MAP_SKIN_PREF = "MapSkin";
-  private static final String SHOW_END_OF_TURN_REPORT = "ShowEndOfTurnReport";
-  private static final String SHOW_TRIGGERED_NOTIFICATIONS = "ShowTriggeredNotifications";
-  private static final String SHOW_TRIGGERED_CHANCE_SUCCESSFUL = "ShowTriggeredChanceSuccessful";
-  private static final String SHOW_TRIGGERED_CHANCE_FAILURE = "ShowTriggeredChanceFailure";
+
+  public static final ExternalSetting<Boolean> showEndOfTurnReport =
+      ExternalSetting.ofBoolean(UiContext.class, "ShowEndOfTurnReport", true);
+  public static final ExternalSetting<Boolean> showTriggeredNotifications =
+      ExternalSetting.ofBoolean(UiContext.class, "ShowTriggeredNotifications", true);
+  public static final ExternalSetting<Boolean> showTriggerChanceSuccessful =
+      ExternalSetting.ofBoolean(UiContext.class, "ShowTriggeredChanceSuccessful", true);
+  public static final ExternalSetting<Boolean> showTriggerChanceFailure =
+      ExternalSetting.ofBoolean(UiContext.class, "ShowTriggeredChanceFailure", true);
+
   @Getter private final ClipPlayer clipPlayer;
 
   @Getter protected MapData mapData;
@@ -88,8 +96,6 @@ public class UiContext {
   @Getter private final DiceImageFactory diceImageFactory;
   @Getter private final PuImageFactory puImageFactory = new PuImageFactory();
   private boolean drawUnits = true;
-  @Getter @Setter private boolean showUnitsInStatusBar = true;
-  private boolean drawTerritoryEffects;
 
   @Getter private Cursor cursor;
 
@@ -154,7 +160,6 @@ public class UiContext {
     puImageFactory.setResourceLoader(resourceLoader);
     tileImageFactory.setResourceLoader(resourceLoader);
     mapImage = new MapImage(resourceLoader);
-    drawTerritoryEffects = mapData.useTerritoryEffectMarkers();
     // set the resource loader
     // this allows us to play sounds the map folder, rather than just default sounds
     clipPlayer = new ClipPlayer(resourceLoader);
@@ -233,12 +238,9 @@ public class UiContext {
     drawUnits = showUnits;
   }
 
-  public void setShowTerritoryEffects(final boolean showTerritoryEffects) {
-    drawTerritoryEffects = showTerritoryEffects;
-  }
-
   public boolean getShowTerritoryEffects() {
-    return drawTerritoryEffects;
+    return mapData.useTerritoryEffectMarkers()
+        && ClientSetting.showTerritoryEffects.getValueOrThrow();
   }
 
   public void setUnitScaleFactor(final double scaleFactor) {
@@ -325,12 +327,10 @@ public class UiContext {
     setCurrentPlayer(previous.getCurrentPlayer());
   }
 
-  /** Carries over the display options the player picked, which would otherwise reset. */
+  /** Carries over the display option that is not a stored setting and would otherwise reset. */
   @VisibleForTesting
   void inheritDisplayOptions(final UiContext previous) {
     setShowUnits(previous.getShowUnits());
-    setShowTerritoryEffects(previous.getShowTerritoryEffects());
-    setShowUnitsInStatusBar(previous.isShowUnitsInStatusBar());
   }
 
   /** Stores a map skin name, or clears it when the player selects the original art. */
@@ -469,49 +469,5 @@ public class UiContext {
     } catch (final RuntimeException e) {
       log.error("Failed to deactivate actor", e);
     }
-  }
-
-  public boolean getShowEndOfTurnReport() {
-    final Preferences prefs = Preferences.userNodeForPackage(UiContext.class);
-    return prefs.getBoolean(SHOW_END_OF_TURN_REPORT, true);
-  }
-
-  public void setShowEndOfTurnReport(final boolean value) {
-    final Preferences prefs = Preferences.userNodeForPackage(UiContext.class);
-    prefs.putBoolean(SHOW_END_OF_TURN_REPORT, value);
-    flushPreferences(prefs);
-  }
-
-  public boolean getShowTriggeredNotifications() {
-    final Preferences prefs = Preferences.userNodeForPackage(UiContext.class);
-    return prefs.getBoolean(SHOW_TRIGGERED_NOTIFICATIONS, true);
-  }
-
-  public void setShowTriggeredNotifications(final boolean value) {
-    final Preferences prefs = Preferences.userNodeForPackage(UiContext.class);
-    prefs.putBoolean(SHOW_TRIGGERED_NOTIFICATIONS, value);
-    flushPreferences(prefs);
-  }
-
-  public boolean getShowTriggerChanceSuccessful() {
-    final Preferences prefs = Preferences.userNodeForPackage(UiContext.class);
-    return prefs.getBoolean(SHOW_TRIGGERED_CHANCE_SUCCESSFUL, true);
-  }
-
-  public void setShowTriggerChanceSuccessful(final boolean value) {
-    final Preferences prefs = Preferences.userNodeForPackage(UiContext.class);
-    prefs.putBoolean(SHOW_TRIGGERED_CHANCE_SUCCESSFUL, value);
-    flushPreferences(prefs);
-  }
-
-  public boolean getShowTriggerChanceFailure() {
-    final Preferences prefs = Preferences.userNodeForPackage(UiContext.class);
-    return prefs.getBoolean(SHOW_TRIGGERED_CHANCE_FAILURE, true);
-  }
-
-  public void setShowTriggerChanceFailure(final boolean value) {
-    final Preferences prefs = Preferences.userNodeForPackage(UiContext.class);
-    prefs.putBoolean(SHOW_TRIGGERED_CHANCE_FAILURE, value);
-    flushPreferences(prefs);
   }
 }
