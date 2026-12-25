@@ -7,6 +7,8 @@ import games.strategy.engine.data.Unit;
 import games.strategy.engine.delegate.IDelegateBridge;
 import games.strategy.triplea.delegate.data.PlacementDescription;
 import games.strategy.triplea.formatter.MyFormatter;
+import java.io.IOException;
+import java.io.ObjectInputStream;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -25,9 +27,9 @@ public class UndoablePlacement extends AbstractUndoableMove {
 
   // placements this one depends on (must remain undone-able only after these are undone first;
   // these can't be undone while we're around)
-  private final Set<UndoablePlacement> dependencies = new HashSet<>();
+  private Set<UndoablePlacement> dependencies = new HashSet<>();
   // placements that depend on this one — they must be undone before us
-  private final Set<UndoablePlacement> dependents = new HashSet<>();
+  private Set<UndoablePlacement> dependents = new HashSet<>();
 
   public UndoablePlacement(
       final CompositeChange change,
@@ -37,6 +39,17 @@ public class UndoablePlacement extends AbstractUndoableMove {
     super(change, units);
     this.placeTerritory = placeTerritory;
     this.producerTerritory = producerTerritory;
+  }
+
+  private void readObject(final ObjectInputStream in) throws IOException, ClassNotFoundException {
+    in.defaultReadObject();
+    // older saves don't have these fields
+    if (dependencies == null) {
+      dependencies = new HashSet<>();
+    }
+    if (dependents == null) {
+      dependents = new HashSet<>();
+    }
   }
 
   public void setProducerTerritory(final Territory producerTerritory) {
