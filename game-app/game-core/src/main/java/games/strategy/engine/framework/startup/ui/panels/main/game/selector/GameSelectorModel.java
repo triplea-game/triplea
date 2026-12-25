@@ -57,16 +57,24 @@ public class GameSelectorModel extends Observable implements GameSelector {
 
   public GameSelectorModel() {}
 
-  public boolean loadMap(Path xmlFile) {
+  public boolean loadMap(final Path xmlFile) {
+    final Optional<GameData> gameData = parseMap(xmlFile);
+    selectMap(xmlFile, gameData.orElse(null));
+    return gameData.isPresent();
+  }
+
+  /** Reads a map without selecting it. Returns empty if it has errors, which are logged. */
+  public static Optional<GameData> parseMap(final Path xmlFile) {
     ensureExists(xmlFile);
+    return Optional.ofNullable(parseAndValidate(xmlFile))
+        .filter(gameData -> gameData.getGameName() != null);
+  }
+
+  /** Selects the result of {@link #parseMap}, where null leaves no game selected. */
+  public void selectMap(final Path xmlFile, @Nullable final GameData gameData) {
     fileName = null;
-    GameData gameData = parseAndValidate(xmlFile);
-    if (gameData != null && gameData.getGameName() == null) {
-      gameData = null;
-    }
     setGameData(gameData);
-    this.setDefaultGame(xmlFile, gameData);
-    return gameData != null;
+    setDefaultGame(xmlFile, gameData);
   }
 
   public boolean loadSave(Path saveFile) {
@@ -92,7 +100,7 @@ public class GameSelectorModel extends Observable implements GameSelector {
     readyForSaveLoad.countDown();
   }
 
-  private void ensureExists(Path file) {
+  private static void ensureExists(Path file) {
     Preconditions.checkArgument(
         Files.exists(file),
         "Programming error, expected file to have already been checked to exist: "
@@ -116,7 +124,7 @@ public class GameSelectorModel extends Observable implements GameSelector {
   }
 
   @Nullable
-  private GameData parseAndValidate(final Path file) {
+  private static GameData parseAndValidate(final Path file) {
     final GameData gameData = GameParser.parse(file, false).orElse(null);
     if (gameData == null) {
       return null;
