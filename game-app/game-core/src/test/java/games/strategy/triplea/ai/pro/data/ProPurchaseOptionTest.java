@@ -3,6 +3,7 @@ package games.strategy.triplea.ai.pro.data;
 import static games.strategy.triplea.delegate.GameDataTestUtil.armour;
 import static games.strategy.triplea.delegate.GameDataTestUtil.artillery;
 import static games.strategy.triplea.delegate.GameDataTestUtil.battleship;
+import static games.strategy.triplea.delegate.GameDataTestUtil.bomber;
 import static games.strategy.triplea.delegate.GameDataTestUtil.infantry;
 import static games.strategy.triplea.delegate.GameDataTestUtil.russians;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -15,6 +16,7 @@ import games.strategy.engine.data.Unit;
 import games.strategy.engine.data.UnitType;
 import games.strategy.engine.data.gameparser.GameParseException;
 import games.strategy.triplea.Constants;
+import games.strategy.triplea.Properties;
 import games.strategy.triplea.attachments.UnitSupportAttachment;
 import games.strategy.triplea.xml.TestMapGameData;
 import java.util.List;
@@ -48,8 +50,16 @@ class ProPurchaseOptionTest {
         .isCloseTo(infantry.getDefenseEfficiency(1, data, localInfantry, List.of()), within(1e-9));
   }
 
+  private void givenLhtrHeavyBombersIsOff() {
+    data.getProperties()
+        .getEditablePropertiesByName()
+        .get(Constants.LHTR_HEAVY_BOMBERS)
+        .validateAndSet(false);
+  }
+
   @Test
   void attackAndDefenseCountEveryRoll() {
+    givenLhtrHeavyBombersIsOff();
     final UnitType infantry = infantry(data);
     final ProPurchaseOption oneRoll = option("buyInfantry", infantry);
     infantry.getUnitAttachment().setAttackRolls(2);
@@ -58,6 +68,33 @@ class ProPurchaseOptionTest {
 
     assertThat(manyRolls.getAttack()).isCloseTo(oneRoll.getAttack() * 2, within(1e-9));
     assertThat(manyRolls.getDefense()).isCloseTo(oneRoll.getDefense() * 3, within(1e-9));
+  }
+
+  @Test
+  void keepingTheBestRollAddsOnePowerPerExtraRoll() {
+    givenLhtrHeavyBombersIsOff();
+    final var tank = armour(data).getUnitAttachment();
+    tank.setAttackRolls(2);
+    tank.setDefenseRolls(3);
+    tank.setChooseBestRoll(true);
+
+    final ProPurchaseOption option = option("buyArmour", armour(data));
+
+    assertThat(tank.getAttack(russia)).isEqualTo(3);
+    assertThat(option.getAttack()).isEqualTo(4);
+    assertThat(tank.getDefense(russia)).isEqualTo(3);
+    assertThat(option.getDefense()).isEqualTo(5);
+  }
+
+  @Test
+  void lhtrHeavyBomberCountsOnlyItsBestRoll() throws Exception {
+    assertThat(Properties.getLhtrHeavyBombers(data.getProperties())).isTrue();
+    russia.getTechAttachment().getPropertyOrThrow("heavyBomber").setValue(true);
+    final var bomber = bomber(data).getUnitAttachment();
+    assertThat(bomber.getAttackRolls(russia)).isEqualTo(2);
+    assertThat(bomber.getAttack(russia)).isEqualTo(4);
+
+    assertThat(option("buyBomber", bomber(data)).getAttack()).isEqualTo(5);
   }
 
   @Test
