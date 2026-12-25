@@ -106,8 +106,10 @@ class WebSocketConnection {
     this.headers = headers;
   }
 
-  private static OkHttpClient defaultHttpClient() {
+  @VisibleForTesting
+  static OkHttpClient defaultHttpClient() {
     return new OkHttpClient.Builder()
+        .socketFactory(new NoDelaySocketFactory())
         .connectTimeout(Duration.ofMillis(DEFAULT_CONNECT_TIMEOUT_MILLIS))
         .pingInterval(PING_INTERVAL)
         .build();

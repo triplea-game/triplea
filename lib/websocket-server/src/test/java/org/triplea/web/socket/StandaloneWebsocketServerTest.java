@@ -5,11 +5,14 @@ import static org.awaitility.Awaitility.await;
 
 import com.google.gson.Gson;
 import java.net.Socket;
+import java.net.StandardSocketOptions;
 import java.net.URI;
+import java.nio.channels.SocketChannel;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
+import org.java_websocket.WebSocketImpl;
 import org.java_websocket.enums.Opcode;
 import org.java_websocket.framing.CloseFrame;
 import org.java_websocket.framing.Framedata;
@@ -31,6 +34,19 @@ class StandaloneWebsocketServerTest {
   @AfterEach
   void stopServer() {
     server.shutdown();
+  }
+
+  @Test
+  @DisplayName("Small messages are sent without waiting for the client to confirm the last one")
+  void noDelay() throws Exception {
+    try (RawWebsocketClient client = new RawWebsocketClient(server.getPort())) {
+      client.sendFrame(Opcode.PING, true, new byte[0]);
+      assertThat(client.readFrame().getOpcode()).isEqualTo(Opcode.PONG);
+
+      final WebSocketImpl connection = (WebSocketImpl) server.getConnections().iterator().next();
+      final SocketChannel channel = (SocketChannel) connection.getSelectionKey().channel();
+      assertThat(channel.getOption(StandardSocketOptions.TCP_NODELAY)).isTrue();
+    }
   }
 
   /** A game client that has the websocket setting off does this, and would wait forever. */
