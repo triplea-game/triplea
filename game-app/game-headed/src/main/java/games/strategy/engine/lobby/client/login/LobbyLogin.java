@@ -109,6 +109,11 @@ Use the account menu to reset your password."""
         showMessage("Login Failed", loginResponse.getFailReason());
         return loginToServer(loginMode);
       }
+    } catch (final FeignException.Unauthorized e) {
+      // The lobby answers a banned user this way; a wrong password arrives as a fail reason above.
+      log.info("Lobby refused the login", e);
+      showMessage("Login Refused", "The lobby refused your login. You may be banned.");
+      return Optional.empty();
     } catch (final FeignException e) {
       log.error("Could Not Connect To Lobby", e);
       return Optional.empty();
