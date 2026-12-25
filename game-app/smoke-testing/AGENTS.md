@@ -13,6 +13,7 @@ source — this module is tests only.
 | `ParseGameXmlsTest` | Parameterized test that parses every XML in `src/test/resources/map-xmls/` (~95 maps) via `GameParser.parse()` |
 | `GameSaveCompatibilityTest` | Deserializes old `.tsvg` save files, some downloaded (listed in `save-game-list.txt`) and some in `src/test/resources/save-games/`, asserting all major `GameData` accessors return non-null |
 | `GameSaveTest` | Starts all-AI games on selected maps, damages and moves a unit, saves them, and verifies that the loaded game matches |
+| `TextSaveJavaPartsTest` | Writes every save file as a text save and pins, by name, which parts are still Java-serialized |
 | `AiGameTest` | Runs all-AI games (Pro AI) to completion on `Test1.xml` and `imperialism_1974_board_game.xml`, asserting victory conditions and unit counts |
 | `GameTestUtils` | Shared setup: configures headless mode, creates `ServerGame` with all Pro AI players, provides helpers for running game steps and counting units |
 | `TestDataFileLister` | Lists files from a classpath directory for parameterized test providers |
