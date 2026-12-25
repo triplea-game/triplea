@@ -11,6 +11,7 @@ import games.strategy.engine.data.UnitType;
 import games.strategy.triplea.Constants;
 import games.strategy.triplea.Properties;
 import games.strategy.triplea.attachments.TechAbilityAttachment;
+import games.strategy.triplea.delegate.CombatMovePurchase;
 import games.strategy.triplea.delegate.GameStepPropertiesHelper;
 import games.strategy.triplea.delegate.Matches;
 import games.strategy.triplea.delegate.TechTracker;
@@ -25,7 +26,11 @@ import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.function.Predicate;
+import java.util.function.Supplier;
+import java.util.stream.Collectors;
+import javax.annotation.Nullable;
 import javax.swing.Action;
 import javax.swing.ImageIcon;
 import javax.swing.JButton;
@@ -54,8 +59,18 @@ class ProductionRepairPanel extends JPanel {
   private boolean bid;
   private Collection<GamePlayer> allowedPlayersToRepair;
   private GameData data;
+
+  private Supplier<IntegerMap<Resource>> spentOnUnits = IntegerMap::new;
+  private @Nullable Runnable onChange;
+
   final Action doneAction = SwingAction.of("Done", e -> dialog.setVisible(false));
-  private final ScrollableTextFieldListener listener = stf -> calculateLimits();
+  private final ScrollableTextFieldListener listener =
+      stf -> {
+        calculateLimits();
+        if (onChange != null) {
+          onChange.run();
+        }
+      };
 
   ProductionRepairPanel(final UiContext uiContext) {
     this.uiContext = uiContext;
@@ -69,11 +84,67 @@ class ProductionRepairPanel extends JPanel {
       final boolean bid,
       final Map<Unit, IntegerMap<RepairRule>> initialPurchase,
       final UiContext uiContext) {
-    return new ProductionRepairPanel(uiContext)
-        .show(gamePlayer, allowedPlayersToRepair, parent, data, bid, initialPurchase);
+    return getProduction(
+        gamePlayer,
+        allowedPlayersToRepair,
+        parent,
+        data,
+        bid,
+        initialPurchase,
+        new IntegerMap<>(),
+        uiContext);
   }
 
-  private Map<Unit, IntegerMap<RepairRule>> getProduction() {
+  /** {@code spentOnUnits} is left out of what repairs can use. */
+  static Map<Unit, IntegerMap<RepairRule>> getProduction(
+      final GamePlayer gamePlayer,
+      final Collection<GamePlayer> allowedPlayersToRepair,
+      final JFrame parent,
+      final GameData data,
+      final boolean bid,
+      final Map<Unit, IntegerMap<RepairRule>> initialPurchase,
+      final IntegerMap<Resource> spentOnUnits,
+      final UiContext uiContext) {
+    final ProductionRepairPanel panel = new ProductionRepairPanel(uiContext);
+    final IntegerMap<Resource> units = new IntegerMap<>(spentOnUnits);
+    panel.spentOnUnits = () -> units;
+    return panel.show(gamePlayer, allowedPlayersToRepair, parent, data, bid, initialPurchase);
+  }
+
+  /**
+   * Returns the repair panel for a tab of the purchase window, or nothing if no unit can be
+   * repaired. Repairs share the budget with the units picked in that window.
+   */
+  static Optional<ProductionRepairPanel> forPurchaseTab(
+      final GamePlayer gamePlayer,
+      final Collection<GamePlayer> allowedPlayersToRepair,
+      final GameData data,
+      final Map<Unit, IntegerMap<RepairRule>> initialRepair,
+      final Supplier<IntegerMap<Resource>> spentOnUnits,
+      final Runnable onChange,
+      final UiContext uiContext) {
+    if (gamePlayer.getRepairFrontier() == null || allowedPlayersToRepair.isEmpty()) {
+      return Optional.empty();
+    }
+    final ProductionRepairPanel panel = new ProductionRepairPanel(uiContext);
+    panel.data = data;
+    panel.spentOnUnits = spentOnUnits;
+    panel.initRules(gamePlayer, allowedPlayersToRepair, data, initialRepair);
+    if (panel.rules.isEmpty()) {
+      return Optional.empty();
+    }
+    panel.initRulesLayout(
+        "Repair damaged "
+            + panel.rules.stream()
+                .map(rule -> rule.getUnit().getType().getName())
+                .distinct()
+                .collect(Collectors.joining(", ")));
+    panel.calculateLimits();
+    panel.onChange = onChange;
+    return Optional.of(panel);
+  }
+
+  Map<Unit, IntegerMap<RepairRule>> getProduction() {
     final Map<Unit, IntegerMap<RepairRule>> prod = new HashMap<>();
     for (final Rule rule : rules) {
       final int quantity = rule.getQuantity();
@@ -163,41 +234,7 @@ class ProductionRepairPanel extends JPanel {
   }
 
   private void initLayout() {
-    final Insets nullInsets = new Insets(0, 0, 0, 0);
-    this.removeAll();
-    this.setLayout(new GridBagLayout());
-    final JLabel legendLabel = new JLabel("Repair Units");
-    add(
-        legendLabel,
-        new GridBagConstraints(
-            0,
-            0,
-            30,
-            1,
-            1,
-            1,
-            GridBagConstraints.EAST,
-            GridBagConstraints.HORIZONTAL,
-            new Insets(8, 8, 8, 0),
-            0,
-            0));
-    for (int x = 0; x < rules.size(); x++) {
-      final boolean even = (x / 2) * 2 == x;
-      add(
-          rules.get(x),
-          new GridBagConstraints(
-              x / 2,
-              even ? 1 : 2,
-              1,
-              1,
-              1,
-              1,
-              GridBagConstraints.EAST,
-              GridBagConstraints.HORIZONTAL,
-              nullInsets,
-              0,
-              0));
-    }
+    initRulesLayout("Repair Units");
     add(
         left,
         new GridBagConstraints(
@@ -229,9 +266,53 @@ class ProductionRepairPanel extends JPanel {
             0));
   }
 
+  private void initRulesLayout(final String legend) {
+    final Insets nullInsets = new Insets(0, 0, 0, 0);
+    this.removeAll();
+    this.setLayout(new GridBagLayout());
+    final JLabel legendLabel = new JLabel(legend);
+    add(
+        legendLabel,
+        new GridBagConstraints(
+            0,
+            0,
+            30,
+            1,
+            1,
+            1,
+            GridBagConstraints.EAST,
+            GridBagConstraints.HORIZONTAL,
+            new Insets(8, 8, 8, 0),
+            0,
+            0));
+    for (int x = 0; x < rules.size(); x++) {
+      final boolean even = (x / 2) * 2 == x;
+      add(
+          rules.get(x),
+          new GridBagConstraints(
+              x / 2,
+              even ? 1 : 2,
+              1,
+              1,
+              1,
+              1,
+              GridBagConstraints.EAST,
+              GridBagConstraints.HORIZONTAL,
+              nullInsets,
+              0,
+              0));
+    }
+  }
+
   protected void setLeft(final ResourceCollection left) {
     final ResourceCollection total = getResources();
-    this.left.setText("<html>You have " + left + " left.<br>Out of " + total + "</html>");
+    final String units =
+        spentOnUnits.get().totalValues() > 0
+            ? "<br>("
+                + new ResourceCollection(data, spentOnUnits.get())
+                + " already spent on units)"
+            : "";
+    this.left.setText("<html>You have " + left + " left.<br>Out of " + total + units + "</html>");
   }
 
   protected void calculateLimits() {
@@ -274,7 +355,10 @@ class ProductionRepairPanel extends JPanel {
       return bidCollection;
     }
 
-    return gamePlayer.getResources();
+    return new ResourceCollection(
+        data,
+        CombatMovePurchase.leftAfter(
+            gamePlayer.getResources().getResourcesCopy(), spentOnUnits.get()));
   }
 
   private class Rule extends JPanel {
