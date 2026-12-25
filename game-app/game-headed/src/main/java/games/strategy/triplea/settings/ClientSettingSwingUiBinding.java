@@ -7,6 +7,7 @@ import static games.strategy.triplea.settings.SelectionComponentFactory.intValue
 import static games.strategy.triplea.settings.SelectionComponentFactory.proxySettings;
 import static games.strategy.triplea.settings.SelectionComponentFactory.relationshipColors;
 import static games.strategy.triplea.settings.SelectionComponentFactory.selectionBox;
+import static games.strategy.triplea.settings.SelectionComponentFactory.withNote;
 
 import games.strategy.engine.framework.I18n;
 import games.strategy.engine.framework.Language;
@@ -144,16 +145,6 @@ enum ClientSettingSwingUiBinding implements GameSettingUiBinding<JComponent> {
     }
   },
 
-  SPACE_BAR_CONFIRMS_CASUALTIES_BINDING(
-      "settings.ClientSettingSwingUiBinding.spaceBarConfirmsCasualties.title",
-      SettingType.COMBAT,
-      "settings.ClientSettingSwingUiBinding.spaceBarConfirmsCasualties.description") {
-    @Override
-    public SelectionComponent<JComponent> newSelectionComponent() {
-      return booleanRadioButtons(ClientSetting.spaceBarConfirmsCasualties);
-    }
-  },
-
   SHOW_AA_FLYOVER_WARNING(
       "settings.ClientSettingSwingUiBinding.showAaFlyoverWarning.title",
       SettingType.COMBAT,
@@ -198,16 +189,19 @@ enum ClientSettingSwingUiBinding implements GameSettingUiBinding<JComponent> {
     public SelectionComponent<JComponent> newSelectionComponent() {
       final Collection<UIManager.LookAndFeelInfo> lookAndFeels =
           LookAndFeel.getAvailableLookAndFeels();
-      return selectionBox(
-          ClientSetting.lookAndFeel,
-          UIManager.LookAndFeelInfo.class,
-          lookAndFeels,
-          lookAndFeelClassName ->
-              lookAndFeels.stream()
-                  .filter(lookAndFeel -> lookAndFeel.getClassName().equals(lookAndFeelClassName))
-                  .findAny(),
-          UIManager.LookAndFeelInfo::getClassName,
-          UIManager.LookAndFeelInfo::getName);
+      return withNote(
+          selectionBox(
+              ClientSetting.lookAndFeel,
+              UIManager.LookAndFeelInfo.class,
+              lookAndFeels,
+              lookAndFeelClassName ->
+                  lookAndFeels.stream()
+                      .filter(
+                          lookAndFeel -> lookAndFeel.getClassName().equals(lookAndFeelClassName))
+                      .findAny(),
+              UIManager.LookAndFeelInfo::getClassName,
+              UIManager.LookAndFeelInfo::getName),
+          I18n.text("settings.ClientSettingSwingUiBinding.lookAndFeel.note"));
     }
   },
 
