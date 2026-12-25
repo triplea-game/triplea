@@ -45,6 +45,8 @@ Main classes (`org.triplea.game.server`):
 - Clients are untrusted. The relay sets `gameId` and `from` itself, forwards only
   `GAME`, and makes player names unique within a game.
 - When the host leaves, the relay disconnects the game's other members.
+- A client that is refused or removed gets the reason in the close frame, which holds
+  at most 123 bytes. Players see it, so write it for them.
 
 ### Limits
 

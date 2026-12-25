@@ -25,6 +25,7 @@ import games.strategy.net.IClientMessenger;
 import games.strategy.net.IMessengerErrorListener;
 import games.strategy.net.INode;
 import games.strategy.net.Messengers;
+import games.strategy.net.websocket.transport.WebsocketClientMessenger;
 import games.strategy.triplea.settings.ClientSetting;
 import java.io.ByteArrayInputStream;
 import java.util.Collection;
@@ -343,7 +344,8 @@ public class ClientModel implements IMessengerErrorListener {
       Optional.ofNullable(chatModel.getChat())
           .ifPresent(chat -> chat.sendMessage("*** Was Disconnected ***"));
     }
-    ui.showConnectionLost();
+    // Only a relay says why, in words for players.
+    ui.showConnectionLost(messenger instanceof WebsocketClientMessenger ? reason.getMessage() : "");
   }
 
   private boolean getIsServerHeadlessTest() {

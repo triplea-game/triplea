@@ -310,6 +310,22 @@ class WebsocketMessengerIntegrationTest {
     assertThat(client.isConnected()).isFalse();
   }
 
+  @Test
+  @DisplayName("A player whom the host removes is told so")
+  void removedPlayerIsToldWhy() throws Exception {
+    final WebsocketServerMessenger host = hostGame("removed-player");
+    final WebsocketClientMessenger client = joinGame("removed-player", "client");
+    final List<String> reasons = new CopyOnWriteArrayList<>();
+    client.addErrorListener(cause -> reasons.add(cause.getMessage()));
+    await().atMost(TIMEOUT).until(() -> host.getNodes().size() == 2);
+
+    host.removeConnection(client.getLocalNode());
+
+    await().atMost(TIMEOUT).until(() -> !reasons.isEmpty());
+    assertThat(reasons).containsExactly("Removed by host");
+    host.shutDown();
+  }
+
   /** The host's game saves and ends when a player drops; without this it would wait forever. */
   @Test
   @DisplayName("A host that loses the relay is told once that each other player is gone")
@@ -393,7 +409,8 @@ class WebsocketMessengerIntegrationTest {
                       () ->
                           new WebsocketClientMessenger(
                               uri, "ban", "victim", new DefaultObjectStreamFactory()))
-                  .isInstanceOf(IOException.class));
+                  .isInstanceOf(IOException.class)
+                  .hasMessageEndingWith("You have been banned"));
     } finally {
       host.shutDown();
       banRelay.stop();

@@ -60,20 +60,27 @@ public class GenericWebSocketClient implements WebSocket, WebSocketConnectionLis
     @Nonnull Consumer<T> originalHandler;
   }
 
+  /**
+   * @param terminateWhenLost For a server that keeps nothing about a client it lost, so that a new
+   *     connection could not go on where the old one ended. A connection that ends without us
+   *     asking for it is then reported to the listeners for terminated connections. By default, the
+   *     client connects again.
+   */
   @Builder
   public GenericWebSocketClient(
       @Nonnull URI websocketUri,
       @Nonnull Consumer<String> errorHandler,
-      @Nonnull Map<String, String> headers) {
+      @Nonnull Map<String, String> headers,
+      boolean terminateWhenLost) {
     this(
         new WebSocketProtocolSwapper().apply(websocketUri),
         errorHandler,
-        uri -> new WebSocketConnection(uri, headers));
+        uri -> new WebSocketConnection(uri, headers, terminateWhenLost));
   }
 
   @VisibleForTesting
   public GenericWebSocketClient(final URI websocketUri, Map<String, String> headers) {
-    this(websocketUri, log::warn, headers);
+    this(websocketUri, log::warn, headers, false);
   }
 
   GenericWebSocketClient(
