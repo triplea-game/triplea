@@ -67,7 +67,7 @@ public class GameSequence extends GameDataComponent implements Iterable<GameStep
     return currentIndex;
   }
 
-  void setStepIndex(final int newIndex) {
+  public void setStepIndex(final int newIndex) {
     if ((newIndex < 0) || (newIndex >= steps.size())) {
       throw new IllegalArgumentException("New index out of range: " + newIndex);
     }

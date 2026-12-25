@@ -100,8 +100,19 @@ class ProBidPlannerTest {
 
   @Test
   void simulationIdentifiesEachOfTwoIdenticalBidUnits() {
-    ClientSetting.setPreferences(new MemoryPreferences());
+    assertThat(simulateBidOfTwoInfantry(TestMapGameData.LHTR.getGameData()).ids()).hasSize(2);
+  }
+
+  @Test
+  void simulatesTheCombatMoveWhenAllStepsHaveTheSameDisplayName() {
     final GameData data = TestMapGameData.LHTR.getGameData();
+    AbstractProAiReplayTest.giveAllStepsTheSameDisplayName(data);
+
+    assertThat(simulateBidOfTwoInfantry(data).ids()).hasSize(2);
+  }
+
+  private static ProBidPlanner.SimResult simulateBidOfTwoInfantry(final GameData data) {
+    ClientSetting.setPreferences(new MemoryPreferences());
     final PlayerBridge playerBridge = mock(PlayerBridge.class);
     when(playerBridge.getGameData()).thenReturn(data);
     final ProAi ai = new ProAi("Russians", "Hard Beta (AI)", true);
@@ -119,16 +130,12 @@ class ProBidPlannerTest {
             territory("Ukraine S.S.R.", data),
             true);
 
-    final ProBidPlanner.SimResult result;
     try {
-      result =
-          new ProBidPlanner(ai, ai.getProData(), ai.getCalc(), new ProCombatMoveAi(ai))
-              .simulate(data, russians(data), combatMove, List.of(infantry, infantry));
+      return new ProBidPlanner(ai, ai.getProData(), ai.getCalc(), new ProCombatMoveAi(ai))
+          .simulate(data, russians(data), combatMove, List.of(infantry, infantry));
     } finally {
       // The battle calculator is shared by every ProAi; leave no game data behind for other tests.
       ai.stopGame();
     }
-
-    assertThat(result.ids()).hasSize(2);
   }
 }

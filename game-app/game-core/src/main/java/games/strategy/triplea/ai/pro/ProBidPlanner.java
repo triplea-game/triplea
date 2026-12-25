@@ -551,8 +551,7 @@ final class ProBidPlanner {
       copy.performChange(ChangeFactory.addUnits(t, units));
       ids.add(units.get(0).getId());
     }
-    copy.getSequence()
-        .setRoundAndStep(data.getSequence().getRound(), combatStep.getDisplayName(), playerCopy);
+    copy.getSequence().setStepIndex(data.getSequence().getSteps().indexOf(combatStep));
     final IMoveDelegate moveDel = copy.getMoveDelegate();
     moveDel.setDelegateBridgeAndPlayer(new ProDummyDelegateBridge(ai, playerCopy, copy));
     proData.initializeSimulation(ai, copy, playerCopy);
