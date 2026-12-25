@@ -9,6 +9,7 @@ import static org.mockito.Mockito.when;
 
 import games.strategy.engine.data.GameData;
 import games.strategy.engine.data.GamePlayer;
+import games.strategy.engine.data.GameStep;
 import games.strategy.engine.data.Unit;
 import games.strategy.engine.delegate.IDelegateBridge;
 import games.strategy.engine.player.PlayerBridge;
@@ -23,6 +24,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
 import java.util.UUID;
+import java.util.function.Consumer;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.sonatype.goodies.prefs.memory.MemoryPreferences;
@@ -46,6 +48,30 @@ class AbstractProAiReplayTest {
     assertThat(second).isEqualTo(first);
   }
 
+  /** On eg: Peninsula Campaign all steps of a player are displayed as 'Non Combat Move'. */
+  @Test
+  void stepsWithTheSameDisplayNameAreSimulatedAsThemselves() {
+    final Run distinctNames = playGermanPurchase(42);
+    final Run sameName =
+        playGermanPurchase(42, AbstractProAiReplayTest::giveAllStepsTheSameDisplayName);
+
+    assertThat(sameName.purchased()).isNotEmpty().isEqualTo(distinctNames.purchased());
+  }
+
+  static void giveAllStepsTheSameDisplayName(final GameData data) {
+    data.getSequence()
+        .getSteps()
+        .replaceAll(
+            step ->
+                new GameStep(
+                    step.getName(),
+                    "Non Combat Move",
+                    step.getPlayerId(),
+                    step.getDelegate(),
+                    data,
+                    step.getProperties()));
+  }
+
   private record Run(List<String> purchased, List<String> log) {}
 
   /**
@@ -53,6 +79,10 @@ class AbstractProAiReplayTest {
    * calculator's simulated dice are not among the seams.
    */
   private static Run playGermanPurchase(final long seed) {
+    return playGermanPurchase(seed, data -> {});
+  }
+
+  private static Run playGermanPurchase(final long seed, final Consumer<GameData> changeGame) {
     final Random unitIds = new Random(seed);
     Unit.setIdSource(() -> new UUID(unitIds.nextLong(), unitIds.nextLong()));
     final Random aiRandom = new Random(seed + 1);
@@ -61,6 +91,7 @@ class AbstractProAiReplayTest {
     ProLogUi.setLogSink(log::add);
     ClientSetting.setPreferences(new MemoryPreferences());
     final GameData data = TestMapGameData.WW2V3_1941.getGameData();
+    changeGame.accept(data);
     final GamePlayer germans = data.getPlayerList().getPlayerId("Germans");
     final IDelegateBridge bridge = newDelegateBridge(germans);
     advanceToStep(bridge, "germanPurchase");

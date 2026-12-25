@@ -251,7 +251,7 @@ public abstract class AbstractProAi extends AbstractAi {
       final int nextStepIndex = sequence.getStepIndex() + 1;
       final List<GameStep> gameSteps = getGameStepsForPlayer(dataCopy, playerCopy, nextStepIndex);
       for (final GameStep step : gameSteps) {
-        sequence.setRoundAndStep(sequence.getRound(), step.getDisplayName(), step.getPlayerId());
+        sequence.setStepIndex(sequence.getSteps().indexOf(step));
         final String stepName = step.getName();
         ProLogger.info("Simulating phase: " + stepName);
         if (GameStep.isNonCombatMoveStepName(stepName)) {
