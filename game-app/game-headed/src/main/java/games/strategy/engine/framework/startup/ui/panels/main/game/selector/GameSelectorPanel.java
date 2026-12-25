@@ -242,8 +242,9 @@ public final class GameSelectorPanel extends JPanel implements Observer {
 
           final boolean canChangeHostBotGameData = canChangeHostBotGameData();
           final boolean canChangeGame = canSelectLocalGameData() || canChangeHostBotGameData;
-          // network clients can't change the game, so they don't get the controls for it
-          toolbar.setVisible(canChangeGame);
+          // network clients can't change the game, but may need to download its map
+          loadNewGame.setVisible(canChangeGame);
+          loadSavedGame.setVisible(canChangeGame);
           hostBotGameOptions.setVisible(canChangeHostBotGameData);
           setChangeGameTargetEnabled(canChangeGame);
         });
