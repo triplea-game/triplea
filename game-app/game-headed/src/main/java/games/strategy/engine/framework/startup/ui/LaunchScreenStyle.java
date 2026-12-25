@@ -174,11 +174,15 @@ public class LaunchScreenStyle {
     button.setForeground(isHighlighted(button) ? HIGHLIGHT : null);
     // red text alone is too faint a focus cue on dark themes, so keyboard focus also underlines
     final boolean keyboardFocus = Boolean.TRUE.equals(button.getClientProperty(KEYBOARD_FOCUS));
+    // a look and feel only replaces the fonts that are marked as its own
     button.setFont(
-        button
-            .getFont()
-            .deriveFont(
-                Map.of(TextAttribute.UNDERLINE, keyboardFocus ? TextAttribute.UNDERLINE_ON : -1)));
+        new FontUIResource(
+            button
+                .getFont()
+                .deriveFont(
+                    Map.of(
+                        TextAttribute.UNDERLINE,
+                        keyboardFocus ? TextAttribute.UNDERLINE_ON : -1))));
   }
 
   private static boolean isHighlighted(final AbstractButton button) {

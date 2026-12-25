@@ -31,6 +31,24 @@ final class LaunchScreenStyleTest {
   }
 
   @Test
+  void hoveredButtonFontsFollowLookAndFeelFontSize() throws Exception {
+    installLookAndFeelWithFontSize(12);
+    final JButton menuItem = new JButton("Engine Preferences");
+    LaunchScreenStyle.styleAsMenuItem(menuItem, 10);
+    final JButton textButton = new JButton("Select Game");
+    LaunchScreenStyle.install(textButton);
+    menuItem.getModel().setRollover(true);
+    textButton.getModel().setRollover(true);
+
+    installLookAndFeelWithFontSize(18);
+    SwingUtilities.updateComponentTreeUI(menuItem);
+    SwingUtilities.updateComponentTreeUI(textButton);
+
+    assertThat(menuItem.getFont().getSize()).isEqualTo(28);
+    assertThat(textButton.getFont().getSize()).isEqualTo(18);
+  }
+
+  @Test
   void primaryButtonFontFollowsLookAndFeelFontSizeAndStaysBold() throws Exception {
     installLookAndFeelWithFontSize(12);
     final JButton button = new JButton("Play");

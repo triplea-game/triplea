@@ -218,9 +218,13 @@ public class GameSelectorModel extends Observable implements GameSelector {
 
   /**
    * Runs the load default game logic in same thread. Default game is the one that we loaded on
-   * startup.
+   * startup. Does nothing while joined to a host, who picks the game: the game from before joining
+   * comes back on leaving.
    */
   public void loadDefaultGameSameThread() {
+    if (!canSelect) {
+      return;
+    }
     if (GameRunner.headless()
         && loadHeadlessAutoSave(new HeadlessAutoSaveFileUtils().getHeadlessAutoSaveFile())) {
       return;

@@ -105,6 +105,16 @@ class GameSelectorModelTest extends AbstractClientSettingTestCase {
   }
 
   @Test
+  void defaultGameIsNotLoadedWhileJoinedToHost() {
+    this.testObjectSetMockGameData();
+    testObj.setCanSelect(false);
+
+    testObj.loadDefaultGameSameThread();
+
+    assertThat(testObj.getGameData()).isSameAs(mockGameData);
+  }
+
+  @Test
   void testClearDataButKeepGameInfo() {
     this.testObjectSetMockGameData();
 
