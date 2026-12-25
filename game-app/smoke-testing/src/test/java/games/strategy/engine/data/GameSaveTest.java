@@ -49,7 +49,7 @@ class GameSaveTest {
         "Pacific_Theater_Solo_Challenge.xml",
         "imperialism_1974_board_game.xml"
       })
-  void loadedGameMatchesTheSavedGame(String mapXmlPath) {
+  void loadedGameMatchesTheSavedGame(String mapXmlPath) throws IOException {
     ServerGame game = GameTestUtils.setUpGameWithAis(mapXmlPath);
     game.setStopGameOnDelegateExecutionStop(true);
     for (int step = 0; step < 2; step++) {

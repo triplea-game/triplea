@@ -34,6 +34,7 @@ import games.strategy.engine.framework.IGame;
 import games.strategy.engine.framework.LocalPlayers;
 import games.strategy.engine.framework.ServerGame;
 import games.strategy.engine.framework.lookandfeel.LookAndFeelSwingFrameListener;
+import games.strategy.engine.framework.save.game.GameDataWriter;
 import games.strategy.engine.framework.startup.ui.InGameLobbyWatcherWrapper;
 import games.strategy.engine.framework.startup.ui.panels.main.game.selector.GameFileSelector;
 import games.strategy.engine.history.HistoryNode;
@@ -104,9 +105,7 @@ import java.awt.event.KeyEvent;
 import java.awt.event.KeyListener;
 import java.awt.event.WindowAdapter;
 import java.io.IOException;
-import java.io.OutputStream;
 import java.io.Serial;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -2078,8 +2077,10 @@ public final class TripleAFrame extends JFrame implements QuitHandler {
                           "Save Game from History",
                           JOptionPane.WARNING_MESSAGE);
                     } else {
-                      try (OutputStream fileOutputStream = Files.newOutputStream(f.get())) {
-                        GameDataManager.saveGameForFile(fileOutputStream, gameDataForSave.get());
+                      try {
+                        GameDataWriter.writeToFile(
+                            f.get(),
+                            out -> GameDataManager.saveGameForFile(out, gameDataForSave.get()));
                         JOptionPane.showMessageDialog(
                             TripleAFrame.this,
                             "Game Saved",

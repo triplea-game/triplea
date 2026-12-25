@@ -50,8 +50,12 @@ public interface IGame {
   /** Returns a listing of who is playing who. */
   PlayerManager getPlayerManager();
 
-  /** Save the game to the given directory. The file should exist and be writeable. */
-  void saveGame(Path f);
+  /**
+   * Saves the game to the given file. An existing file is only replaced once the game is saved.
+   *
+   * @throws IOException If the game could not be saved.
+   */
+  void saveGame(Path f) throws IOException;
 
   /**
    * Like {@link #saveGame}, for a file that goes to other players, eg: attached to a forum post. It

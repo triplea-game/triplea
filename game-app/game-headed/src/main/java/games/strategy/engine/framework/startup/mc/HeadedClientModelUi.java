@@ -9,6 +9,7 @@ import games.strategy.engine.framework.ui.background.WaitWindow;
 import games.strategy.triplea.UrlConstants;
 import java.awt.Component;
 import java.awt.Frame;
+import java.io.IOException;
 import java.util.Optional;
 import javax.swing.JOptionPane;
 import javax.swing.JPasswordField;
@@ -208,7 +209,7 @@ You can open the copy as a local game, or host it for the other players,
   private static boolean trySave(final IGame game) {
     try {
       return GameFileSelector.saveGame(null, game);
-    } catch (final RuntimeException e) {
+    } catch (final IOException | RuntimeException e) {
       log.info("Could not save the game", e);
       EventThreadJOptionPane.showMessageDialog(
           null, "Could not save the game: " + e.getMessage(), "Error", JOptionPane.ERROR_MESSAGE);

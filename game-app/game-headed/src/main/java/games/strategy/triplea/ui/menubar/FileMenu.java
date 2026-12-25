@@ -11,16 +11,19 @@ import games.strategy.triplea.delegate.GameStepPropertiesHelper;
 import games.strategy.triplea.ui.MacOsIntegration;
 import games.strategy.triplea.ui.TripleAFrame;
 import games.strategy.triplea.ui.history.HistoryLog;
+import java.io.IOException;
 import javax.swing.JMenu;
 import javax.swing.JMenuItem;
 import lombok.AccessLevel;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
 import lombok.experimental.UtilityClass;
+import lombok.extern.slf4j.Slf4j;
 import org.triplea.swing.JMenuBuilder;
 import org.triplea.swing.JMenuItemBuilder;
 import org.triplea.swing.key.binding.KeyCode;
 
+@Slf4j
 @UtilityClass
 final class FileMenu {
 
@@ -65,7 +68,14 @@ final class FileMenu {
   private JMenuItem newSaveMenuItem(final TripleAFrame frame) {
     return new JMenuItemBuilder("Save", Mnemonic.SAVE.getMnemonicCode())
         .accelerator(KeyCode.S)
-        .actionListener(() -> GameFileSelector.saveGame(frame, frame.getGame()))
+        .actionListener(
+            () -> {
+              try {
+                GameFileSelector.saveGame(frame, frame.getGame());
+              } catch (final IOException | RuntimeException e) {
+                log.error("Game not saved", e);
+              }
+            })
         .build();
   }
 

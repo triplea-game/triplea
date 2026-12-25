@@ -290,21 +290,18 @@ public class ServerLauncher implements ILauncher {
     // a hack, if headless save to the auto save to avoid polluting our save games folder with a
     // million saves
     final Path f = launchAction.getAutoSaveFile();
+    String saveResult = "Game saved to:" + f.getFileName();
     try {
       serverGame.saveGame(f);
       ClientSetting.defaultGameUri.setValueAndFlush(f.toUri().toString());
     } catch (final Exception e) {
       log.error("Failed to save game: " + f.toAbsolutePath(), e);
+      saveResult = "The game could not be saved.";
     }
 
     stopGame();
 
-    final String message =
-        "Connection lost to:"
-            + node.getName()
-            + " game is over.  Game saved to:"
-            + f.getFileName().toString();
-    launchAction.onEnd(message);
+    launchAction.onEnd("Connection lost to:" + node.getName() + " game is over.  " + saveResult);
   }
 
   static class ServerReady implements IServerReady {
