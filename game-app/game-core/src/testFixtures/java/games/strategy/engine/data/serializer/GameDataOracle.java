@@ -122,7 +122,7 @@ public final class GameDataOracle {
    * round trip even when the data is identical. Normalizing both sides removes that incidental
    * difference while still exposing any real change (a dropped field, a changed value).
    */
-  private static JsonObject normalizeBlobs(final JsonObject json, final GameRefResolver refs) {
+  static JsonObject normalizeBlobs(final JsonObject json, final GameRefResolver refs) {
     return normalizeElement(json, refs).getAsJsonObject();
   }
 

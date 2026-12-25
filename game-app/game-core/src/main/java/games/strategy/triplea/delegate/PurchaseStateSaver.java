@@ -46,7 +46,7 @@ public final class PurchaseStateSaver implements TextSaver<PurchaseExtendedDeleg
     state.needToInitialize = json.get("needToInitialize").getAsBoolean();
     final JsonElement rules = json.get("pendingProductionRules");
     state.pendingProductionRules =
-        rules == null || rules.isJsonNull()
+        rules.isJsonNull()
             ? null
             : SaverSupport.readEntityIntegerMap(rules.getAsJsonArray(), refs, ProductionRule.class);
     return state;
