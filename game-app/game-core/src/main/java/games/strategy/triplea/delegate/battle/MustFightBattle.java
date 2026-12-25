@@ -926,7 +926,7 @@ public class MustFightBattle extends DependentBattle
             .sorted(Comparator.comparing(BattleStep::getOrder))
             .collect(Collectors.toList());
 
-    addRoundResetStep(steps);
+    steps.add(finishRoundStep());
     return steps;
   }
 
@@ -1301,65 +1301,67 @@ public class MustFightBattle extends DependentBattle
             attacking, attacker, battleSite, battleRound, enemyUnits));
   }
 
-  private void addRoundResetStep(final List<IExecutable> steps) {
-    final IExecutable loop =
-        new IExecutable() {
-          private static final long serialVersionUID = 3118458517320468680L;
+  private IExecutable nextRoundStep() {
+    return new IExecutable() {
+      private static final long serialVersionUID = 3118458517320468680L;
 
-          @Override
-          public void execute(final ExecutionStack stack, final IDelegateBridge bridge) {
-            pushFightLoopOnStack();
-          }
-        };
-    steps.add(
-        new IExecutable() {
-          private static final long serialVersionUID = -3993599528368570254L;
+      @Override
+      public void execute(final ExecutionStack stack, final IDelegateBridge bridge) {
+        pushFightLoopOnStack();
+      }
+    };
+  }
 
-          @Override
-          public void execute(final ExecutionStack stack, final IDelegateBridge bridge) {
-            if (!isOver) {
-              round++;
-              // A new round rolls a fresh shared Same Luck die.
-              sameLuckDiePool.reset();
-              if (round > MAX_ROUNDS) {
-                // the battle appears to be in an infinite loop
-                throw new IllegalStateException(
+  private IExecutable finishRoundStep() {
+    final IExecutable loop = nextRoundStep();
+    return new IExecutable() {
+      private static final long serialVersionUID = -3993599528368570254L;
+
+      @Override
+      public void execute(final ExecutionStack stack, final IDelegateBridge bridge) {
+        if (!isOver) {
+          round++;
+          // A new round rolls a fresh shared Same Luck die.
+          sameLuckDiePool.reset();
+          if (round > MAX_ROUNDS) {
+            // the battle appears to be in an infinite loop
+            throw new IllegalStateException(
 """
 Round 10,000 reached in a battle. Something must be wrong. Please report this to TripleA.
  Territory: """
-                        + battleSite
-                        + " Attacker: "
-                        + attacker.getName()
-                        + " Attacking unit types: "
-                        + attackingUnits.stream()
-                            .map(Unit::getType)
-                            .collect(Collectors.toSet())
-                            .stream()
-                            .map(UnitType::getName)
-                            .collect(Collectors.joining(","))
-                        + ", Defending unit types: "
-                        + defendingUnits.stream()
-                            .map(Unit::getType)
-                            .collect(Collectors.toSet())
-                            .stream()
-                            .map(UnitType::getName)
-                            .collect(Collectors.joining(",")));
-              }
-              if (!headless) {
-                determineStepStrings();
-              }
-              final IDisplay display = bridge.getDisplayChannelBroadcaster();
-              display.listBattleSteps(battleId, stepStrings);
-              // continue fighting the recursive steps
-              // this should always be the base of the stack
-              // when we execute the loop, it will populate the stack with the battle steps
-              if (!MustFightBattle.this.stack.isEmpty()) {
-                throw new IllegalStateException("Stack not empty: " + MustFightBattle.this.stack);
-              }
-              MustFightBattle.this.stack.push(loop);
-            }
+                    + battleSite
+                    + " Attacker: "
+                    + attacker.getName()
+                    + " Attacking unit types: "
+                    + attackingUnits.stream()
+                        .map(Unit::getType)
+                        .collect(Collectors.toSet())
+                        .stream()
+                        .map(UnitType::getName)
+                        .collect(Collectors.joining(","))
+                    + ", Defending unit types: "
+                    + defendingUnits.stream()
+                        .map(Unit::getType)
+                        .collect(Collectors.toSet())
+                        .stream()
+                        .map(UnitType::getName)
+                        .collect(Collectors.joining(",")));
           }
-        });
+          if (!headless) {
+            determineStepStrings();
+          }
+          final IDisplay display = bridge.getDisplayChannelBroadcaster();
+          display.listBattleSteps(battleId, stepStrings);
+          // continue fighting the recursive steps
+          // this should always be the base of the stack
+          // when we execute the loop, it will populate the stack with the battle steps
+          if (!MustFightBattle.this.stack.isEmpty()) {
+            throw new IllegalStateException("Stack not empty: " + MustFightBattle.this.stack);
+          }
+          MustFightBattle.this.stack.push(loop);
+        }
+      }
+    };
   }
 
   private void defenderWins(final IDelegateBridge bridge) {
