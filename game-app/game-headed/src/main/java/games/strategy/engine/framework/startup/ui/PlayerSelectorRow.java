@@ -111,7 +111,7 @@ public class PlayerSelectorRow implements PlayerCountrySelection {
     puIncomeBonus =
         PropertyEditorFactory.newEditorComponent(
             gameProperties.ensurePropertyPuIncomeBonusFor(player));
-    puIncomeBonusLabel = new JLabel("PUs");
+    puIncomeBonusLabel = new JLabel(I18n.text("startup.PlayerSelectorRow.puIncomeBonus.Lbl"));
 
     setWidgetActivation();
   }

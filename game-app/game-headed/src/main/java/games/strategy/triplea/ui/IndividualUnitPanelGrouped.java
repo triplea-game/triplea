@@ -103,7 +103,7 @@ public class IndividualUnitPanelGrouped extends JPanel {
     this.setLayout(new GridBagLayout());
     final Insets nullInsets = new Insets(0, 0, 0, 0);
     final Dimension buttonSize = new Dimension(80, 20);
-    final JButton selectNoneButton = new JButton("None");
+    final JButton selectNoneButton = new JButton(I18n.text("actions.IndividualUnitPanel.none"));
     selectNoneButton.setPreferredSize(buttonSize);
     final JButton autoSelectButton = new JButton(I18n.text("actions.IndividualUnitPanel.max"));
     autoSelectButton.setPreferredSize(buttonSize);

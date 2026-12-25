@@ -179,6 +179,7 @@ final class ExportMenu {
               try (Writer writer = Files.newBufferedWriter(path, StandardCharsets.UTF_8)) {
                 writer.write(
                     UnitStatsTable.getUnitStatsTable(gameData, frame.getUiContext())
+                        .replace("<head>", "<head><meta charset=\"utf-8\">")
                         .replaceAll("</?p>|</tr>", "$0\r\n")
                         .replaceAll("(?i)<img[^>]+/>", ""));
               } catch (final IOException e1) {

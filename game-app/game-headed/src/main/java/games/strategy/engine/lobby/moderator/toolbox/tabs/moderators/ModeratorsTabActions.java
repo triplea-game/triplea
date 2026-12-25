@@ -16,10 +16,6 @@ import org.triplea.swing.SwingComponents;
 /** Tab with a table showing list of moderators. */
 @Builder
 final class ModeratorsTabActions {
-  private static final String GENERATE_KEY_LABEL =
-      "<html>Copy/Paste the key below and provide it to the moderator. "
-          + "This is the only time the key will be shown.";
-
   @Nonnull private final JFrame parentFrame;
   @Nonnull private final ModeratorsTabModel moderatorsTabModel;
 

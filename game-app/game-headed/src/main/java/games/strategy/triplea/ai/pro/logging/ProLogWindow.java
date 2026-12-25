@@ -1,6 +1,7 @@
 package games.strategy.triplea.ai.pro.logging;
 
 import com.formdev.flatlaf.util.UIScale;
+import games.strategy.engine.framework.I18n;
 import java.awt.BorderLayout;
 import java.awt.Dimension;
 import java.awt.Font;
@@ -61,7 +62,7 @@ class ProLogWindow extends JDialog {
     final JLabel label15 = new JLabel();
     final JLabel label46 = new JLabel();
     final JPanel pauseAIs = new JPanel();
-    setTitle("Hard AI Settings");
+    setTitle(I18n.text("game.ProLogWindow.title"));
     setMinimumSize(new Dimension(775, 400));
     addWindowListener(
         WindowAdapterFactory.openedAndClosing(this::formWindowOpened, this::formWindowClosing));
@@ -69,10 +70,8 @@ class ProLogWindow extends JDialog {
     panel7.setName("panel7");
     panel7.setPreferredSize(new Dimension(600, 45));
     panel7.setLayout(new GridBagLayout());
-    restoreDefaultsButton.setText("Restore Defaults");
-    restoreDefaultsButton.setMinimumSize(new Dimension(118, 23));
+    restoreDefaultsButton.setText(I18n.text("game.ProLogWindow.restoreDefaults"));
     restoreDefaultsButton.setName("restoreDefaultsButton");
-    restoreDefaultsButton.setPreferredSize(new Dimension(118, 23));
     restoreDefaultsButton.addActionListener(evt -> restoreDefaultsButtonActionPerformed());
     GridBagConstraints gridBagConstraints = new GridBagConstraints();
     gridBagConstraints.gridx = 0;
@@ -80,10 +79,8 @@ class ProLogWindow extends JDialog {
     gridBagConstraints.anchor = GridBagConstraints.WEST;
     gridBagConstraints.insets = new Insets(11, 0, 11, 0);
     panel7.add(restoreDefaultsButton, gridBagConstraints);
-    settingsDetailsButton.setText("Settings Details");
-    settingsDetailsButton.setMinimumSize(new Dimension(115, 23));
+    settingsDetailsButton.setText(I18n.text("game.ProLogWindow.settingsDetails"));
     settingsDetailsButton.setName("settingsDetailsButton");
-    settingsDetailsButton.setPreferredSize(new Dimension(115, 23));
     settingsDetailsButton.addActionListener(evt -> settingsDetailsButtonActionPerformed());
     gridBagConstraints = new GridBagConstraints();
     gridBagConstraints.gridx = 2;
@@ -95,7 +92,7 @@ class ProLogWindow extends JDialog {
     panel14.setLayout(new GridBagLayout());
     panel13.setName("panel13");
     panel13.setLayout(new GridBagLayout());
-    cancelButton.setText("Cancel");
+    cancelButton.setText(I18n.text("game.ProLogWindow.cancel"));
     cancelButton.setName("cancelButton");
     cancelButton.addActionListener(evt -> cancelButtonActionPerformed());
     gridBagConstraints = new GridBagConstraints();
@@ -103,7 +100,7 @@ class ProLogWindow extends JDialog {
     gridBagConstraints.gridy = 0;
     gridBagConstraints.insets = new Insets(0, 10, 0, 0);
     panel13.add(cancelButton, gridBagConstraints);
-    okButton.setText("OK");
+    okButton.setText(I18n.text("game.ProLogWindow.ok"));
     okButton.setName("okButton");
     okButton.addActionListener(evt -> okButtonActionPerformed());
     gridBagConstraints = new GridBagConstraints();
@@ -147,7 +144,7 @@ class ProLogWindow extends JDialog {
     aiOutputLogArea.setName("aiOutputLogArea");
     aiOutputLogAreaScrollPane.setViewportView(aiOutputLogArea);
     panel9.add(aiOutputLogAreaScrollPane);
-    logHolderTabbedPane.addTab("Pre-Game", panel9);
+    logHolderTabbedPane.addTab(I18n.text("game.ProLogWindow.preGame"), panel9);
     gridBagConstraints = new GridBagConstraints();
     gridBagConstraints.gridx = 0;
     gridBagConstraints.gridy = 1;
@@ -159,7 +156,7 @@ class ProLogWindow extends JDialog {
     gridBagConstraints.insets = new Insets(7, 7, 7, 7);
     panel8.add(logHolderTabbedPane, gridBagConstraints);
     enableAiLogging.setSelected(true);
-    enableAiLogging.setText("Enable AI Logging");
+    enableAiLogging.setText(I18n.text("game.ProLogWindow.enableLogging"));
     enableAiLogging.setName("enableAiLogging");
     enableAiLogging.addChangeListener(evt -> enableAiLoggingStateChanged());
     gridBagConstraints = new GridBagConstraints();
@@ -167,14 +164,20 @@ class ProLogWindow extends JDialog {
     gridBagConstraints.gridy = 0;
     gridBagConstraints.insets = new Insets(7, 7, 0, 0);
     panel8.add(enableAiLogging, gridBagConstraints);
-    label15.setText("Log Depth:");
+    label15.setText(I18n.text("game.ProLogWindow.logDepth"));
     label15.setName("label15");
     gridBagConstraints = new GridBagConstraints();
     gridBagConstraints.gridx = 1;
     gridBagConstraints.gridy = 0;
     gridBagConstraints.insets = new Insets(7, 12, 0, 0);
     panel8.add(label15, gridBagConstraints);
-    logDepth.setModel(new DefaultComboBoxModel<>(new String[] {"Fine", "Finer", "Finest"}));
+    logDepth.setModel(
+        new DefaultComboBoxModel<>(
+            new String[] {
+              I18n.text("game.ProLogWindow.logDepth.fine"),
+              I18n.text("game.ProLogWindow.logDepth.finer"),
+              I18n.text("game.ProLogWindow.logDepth.finest")
+            }));
     logDepth.setSelectedItem(logDepth.getItemAt(2));
     logDepth.setName("logDepth");
     gridBagConstraints = new GridBagConstraints();
@@ -193,7 +196,7 @@ class ProLogWindow extends JDialog {
     gridBagConstraints.insets = new Insets(7, 0, 0, 0);
     panel8.add(limitLogHistoryToSpinner, gridBagConstraints);
     limitLogHistoryCheckBox.setSelected(true);
-    limitLogHistoryCheckBox.setText("Limit Log History To:");
+    limitLogHistoryCheckBox.setText(I18n.text("game.ProLogWindow.limitHistory"));
     limitLogHistoryCheckBox.setName("limitLogHistoryCheckBox");
     limitLogHistoryCheckBox.addChangeListener(evt -> limitLogHistoryCbStateChanged());
     gridBagConstraints = new GridBagConstraints();
@@ -201,7 +204,7 @@ class ProLogWindow extends JDialog {
     gridBagConstraints.gridy = 0;
     gridBagConstraints.insets = new Insets(7, 0, 0, 12);
     panel8.add(limitLogHistoryCheckBox, gridBagConstraints);
-    label46.setText("rounds");
+    label46.setText(I18n.text("game.ProLogWindow.rounds"));
     label46.setName("label46");
     gridBagConstraints = new GridBagConstraints();
     gridBagConstraints.gridx = 6;
@@ -214,7 +217,7 @@ class ProLogWindow extends JDialog {
     gridBagConstraints.weightx = 99.0;
     gridBagConstraints.insets = new Insets(7, 0, 0, 0);
     panel8.add(pauseAIs, gridBagConstraints);
-    tabPaneMain.addTab("Debugging", panel8);
+    tabPaneMain.addTab(I18n.text("game.ProLogWindow.debugging"), panel8);
     gridBagConstraints = new GridBagConstraints();
     gridBagConstraints.gridx = 0;
     gridBagConstraints.gridy = 0;
@@ -264,8 +267,8 @@ class ProLogWindow extends JDialog {
     final int result =
         JOptionPane.showConfirmDialog(
             rootPane,
-            "Are you sure you want to reset all AI settings?",
-            "Reset Default Settings",
+            I18n.text("game.ProLogWindow.restoreDefaults.confirm"),
+            I18n.text("game.ProLogWindow.restoreDefaults.confirm.title"),
             JOptionPane.OK_CANCEL_OPTION,
             JOptionPane.QUESTION_MESSAGE);
     if (result == JOptionPane.OK_OPTION) {
@@ -274,9 +277,8 @@ class ProLogWindow extends JDialog {
       loadSettings(defaultSettings);
       JOptionPane.showMessageDialog(
           rootPane,
-          "Default settings restored.\r\n\r\n"
-              + "(If you don't want to keep these default settings, just hit cancel)",
-          "Default Settings Restored",
+          I18n.text("game.ProLogWindow.restoreDefaults.done"),
+          I18n.text("game.ProLogWindow.restoreDefaults.done.title"),
           JOptionPane.INFORMATION_MESSAGE);
     }
   }
@@ -308,28 +310,10 @@ class ProLogWindow extends JDialog {
   }
 
   private void settingsDetailsButtonActionPerformed() {
-    final JDialog dialog = new JDialog(this, "Pro AI - Settings Details");
+    final JDialog dialog = new JDialog(this, I18n.text("game.ProLogWindow.settingsDetails.title"));
     String message = "";
     if (tabPaneMain.getSelectedIndex() == 0) { // Debugging
-      message =
-          "Debugging\r\n"
-              + "\r\n"
-              + "AI Logging: When this is checked, the AI's will output their logs, as they come "
-              + "in, so you can see exactly what the AI is thinking.\r\n"
-              + "Note that if you check this on, you still have to press OK then reopen the "
-              + "settings window for the logs to actually start displaying.\r\n"
-              + "\r\n"
-              + "Log Depth: This setting lets you choose how deep you want the AI logging to be. "
-              + "Fine only displays the high-level events, like the start of a phase, etc.\r\n"
-              + "Finer displays medium-level events, such as attacks, reinforcements, etc.\r\n"
-              + "Finest displays all the AI logging available. Can be used for detailed analysis, "
-              + "but is a lot harder to read through it.\r\n"
-              + "\r\n"
-              + "Pause AI's: This checkbox pauses all the AI's while it's checked, so you can look "
-              + "at the logs without the AI's outputting floods of information.\r\n"
-              + "\r\n"
-              + "Limit Log History To X Rounds: If this is checked, the AI log information will "
-              + "be limited to X rounds of information.\r\n";
+      message = I18n.text("game.ProLogWindow.settingsDetails.text");
     }
     final JTextArea label = new JTextArea(message);
     label.setFont(new Font("Segoe UI", Font.PLAIN, UIScale.scale(12)));
@@ -346,7 +330,7 @@ class ProLogWindow extends JDialog {
     pane.setVerticalScrollBarPolicy(ScrollPaneConstants.VERTICAL_SCROLLBAR_AS_NEEDED);
     pane.setViewportView(label);
     dialog.add(pane, BorderLayout.CENTER);
-    final JButton button = new JButton("Close");
+    final JButton button = new JButton(I18n.text("game.ProLogWindow.close"));
     button.setMinimumSize(new Dimension(100, 30));
     button.addActionListener(e -> dialog.dispose());
     dialog.add(button, BorderLayout.SOUTH);
