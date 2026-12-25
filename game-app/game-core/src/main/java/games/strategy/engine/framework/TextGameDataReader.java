@@ -88,25 +88,12 @@ final class TextGameDataReader {
   }
 
   private static void readDelegate(
-      final JsonObject record, final GameData data, final GameRefResolver refs)
-      throws IOException, ClassNotFoundException {
+      final JsonObject record, final GameData data, final GameRefResolver refs) throws IOException {
     final String name = record.get("name").getAsString();
     final String displayName = record.get("displayName").getAsString();
-    final String className = record.get("className").getAsString();
-
-    final IDelegate instance;
-    try {
-      instance =
-          Class.forName(className)
-              .asSubclass(IDelegate.class)
-              .getDeclaredConstructor()
-              .newInstance();
-      instance.initialize(name, displayName);
-      data.addDelegate(instance);
-    } catch (final ReflectiveOperationException e) {
-      throw new IOException("Failed to construct delegate " + className, e);
-    }
-
+    final IDelegate instance = TextGameDataDelegates.newDelegate(record.get("type").getAsString());
+    instance.initialize(name, displayName);
+    data.addDelegate(instance);
     instance.loadState(SaverSupport.readNested(record.getAsJsonObject("state"), refs));
   }
 }

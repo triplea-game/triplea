@@ -14,17 +14,20 @@ import java.nio.charset.StandardCharsets;
  *   TRIPLEA-JSONL v1                                     &lt;- sentinel (not JSON)
  *   {"section":"header","gameName":..,"engineVersion":..}
  *   {"section":"gameData","encoding":"java","bytes":..}  &lt;- whole GameData graph, Java blob
- *   {"section":"delegate","name":..,"displayName":..,"className":..,"state":STATE}
+ *   {"section":"delegate","name":..,"displayName":..,"type":..,"state":STATE}
  *   {"section":"end"}
  * </pre>
  *
  * <p>STATE, for a delegate and for any state nested inside it, is one of:
  *
  * <pre>
- *   {"encoding":"text","stateClass":..,"state":{..}}  &lt;- written by a TextSaver
+ *   {"encoding":"text","type":..,"state":{..}}        &lt;- written by a TextSaver
  *   {"encoding":"java","bytes":..}                    &lt;- Java blob; game entities are references
  *   {"encoding":"none"}                               &lt;- null
  * </pre>
+ *
+ * <p>Each {@code type} is a label, looked up in {@link TextGameDataDelegates} for a delegate and in
+ * {@code SaverRegistry} for a state. A label that is not there is refused.
  *
  * <p>Both text and legacy saves are GZIP-wrapped. A legacy save's first decompressed bytes are the
  * Java serialization magic {@code 0xAC 0xED}; a text save begins with the ASCII sentinel. {@link
