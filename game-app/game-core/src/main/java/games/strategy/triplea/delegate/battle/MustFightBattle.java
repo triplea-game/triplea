@@ -870,9 +870,9 @@ public class MustFightBattle extends DependentBattle
                     battleTracker, gameData.getProperties()));
     possible.removeAll(CollectionUtils.getMatches(possible, embattledSeaZone));
     final Predicate<Territory> capturedSeaZoneWithIncome =
-            Matches.territoryIsWater()
-                    .and(battleTracker::wasConquered)
-                    .and(t -> TerritoryAttachment.getProduction(t) > 0);
+        Matches.territoryIsWater()
+            .and(battleTracker::wasConquered)
+            .and(t -> TerritoryAttachment.getProduction(t) > 0);
     possible.removeAll(CollectionUtils.getMatches(possible, capturedSeaZoneWithIncome));
 
     // the battle site is in the attacking from if sea units are fighting a submerged sub

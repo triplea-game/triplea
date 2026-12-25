@@ -3,6 +3,7 @@ package games.strategy.triplea.delegate.battle;
 import static games.strategy.triplea.delegate.GameDataTestUtil.addTo;
 import static games.strategy.triplea.delegate.GameDataTestUtil.british;
 import static games.strategy.triplea.delegate.GameDataTestUtil.destroyer;
+import static games.strategy.triplea.delegate.GameDataTestUtil.germans;
 import static games.strategy.triplea.delegate.GameDataTestUtil.italians;
 import static games.strategy.triplea.delegate.GameDataTestUtil.move;
 import static games.strategy.triplea.delegate.GameDataTestUtil.moveDelegate;
@@ -63,6 +64,35 @@ class NavalRetreatThroughCapturedSeaZoneTest {
     assertThat(battle.getAttackerRetreatTerritories())
         .as("the empty sea zone the fleet sailed through must still be a retreat option")
         .containsExactly(sz93);
+  }
+
+  @Test
+  void fleetCannotRetreatIntoCapturedConvoyZoneWithIncome() {
+    final GameData data = TestMapGameData.PACT_OF_STEEL_2.getGameData();
+    final Territory sz2 = territory("2 Sea Zone", data);
+    final Territory sz3 = territory("3 Sea Zone", data);
+    final Territory sz6 = territory("6 Sea Zone", data);
+    removeFrom(sz2, sz2.getUnits());
+    removeFrom(sz3, sz3.getUnits());
+    removeFrom(sz6, sz6.getUnits());
+    addTo(sz6, destroyer(data).create(1, germans(data)));
+    final List<Unit> fleet = destroyer(data).create(2, british(data));
+    addTo(sz2, fleet);
+
+    final IDelegateBridge delegateBridge = newDelegateBridge(british(data));
+    advanceToStep(delegateBridge, "britishCombatMove");
+    final MoveDelegate moveDelegate = moveDelegate(data);
+    moveDelegate.setDelegateBridgeAndPlayer(delegateBridge);
+    moveDelegate.start();
+    move(fleet, new Route(sz2, sz3, sz6));
+    moveDelegate.end();
+    advanceToStep(delegateBridge, "britishBattle");
+    final BattleTracker battleTracker = AbstractMoveDelegate.getBattleTracker(data);
+    BattleDelegate.doInitialize(battleTracker, delegateBridge);
+    final MustFightBattle battle = (MustFightBattle) battleTracker.getPendingNonBombingBattle(sz6);
+
+    assertThat(sz3.getOwner()).isEqualTo(british(data));
+    assertThat(battle.getAttackerRetreatTerritories()).isEmpty();
   }
 
   private MustFightBattle attackSz95ThroughSz93() {
