@@ -2068,7 +2068,7 @@ public final class TripleAFrame extends JFrame implements QuitHandler {
                           JOptionPane.WARNING_MESSAGE);
                     } else {
                       try (OutputStream fileOutputStream = Files.newOutputStream(f.get())) {
-                        GameDataManager.saveGame(fileOutputStream, gameDataForSave.get());
+                        GameDataManager.saveGameForFile(fileOutputStream, gameDataForSave.get());
                         JOptionPane.showMessageDialog(
                             TripleAFrame.this,
                             "Game Saved",

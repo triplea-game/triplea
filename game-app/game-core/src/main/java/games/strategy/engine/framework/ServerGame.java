@@ -446,6 +446,11 @@ public class ServerGame extends AbstractGame {
     GameDataWriter.writeToFile(gameData, delegateExecutionManager, file);
   }
 
+  @Override
+  public void saveGameForOtherPlayers(final Path file) throws IOException {
+    Files.write(file, GameDataWriter.writeToBytes(gameData, delegateExecutionManager));
+  }
+
   private void runStep(final boolean stepIsRestoredFromSavedGame) {
     if (getCurrentStep().hasReachedMaxRunCount()) {
       gameData.getSequence().next();

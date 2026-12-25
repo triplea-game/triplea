@@ -1,0 +1,47 @@
+package games.strategy.engine.data.serializer;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import com.google.gson.JsonObject;
+import games.strategy.engine.data.GameData;
+import games.strategy.engine.data.Territory;
+import games.strategy.engine.data.Unit;
+import games.strategy.triplea.xml.TestMapGameData;
+import java.util.ArrayList;
+import java.util.List;
+import org.junit.jupiter.api.Test;
+
+class SaverSupportTest {
+
+  @Test
+  void blobReloadsTheGamesOwnEntitiesAndNotCopies() {
+    final GameData data = TestMapGameData.REVISED.getGameData();
+    final Territory germany = data.getMap().getTerritoryOrThrow("Germany");
+    final Unit unit = germany.getUnits().iterator().next();
+    final GameRefResolver refs = new GameRefResolver(data);
+
+    final JsonObject json =
+        SaverSupport.writeNested(new ArrayList<>(List.of(data, germany, unit)), refs);
+    final List<?> reloaded = (List<?>) SaverSupport.readNested(json, refs);
+
+    assertThat(reloaded.get(0)).isSameAs(data);
+    assertThat(reloaded.get(1)).isSameAs(germany);
+    assertThat(reloaded.get(2)).isSameAs(unit);
+  }
+
+  @Test
+  void blobWithUnitMissingFromTheGameFailsToLoad() {
+    final GameData data = TestMapGameData.REVISED.getGameData();
+    final Unit unit = data.getUnits().iterator().next();
+    final JsonObject json =
+        SaverSupport.writeNested(new ArrayList<>(List.of(unit)), new GameRefResolver(data));
+
+    // unit ids are random, so another copy of the map has none of these units
+    final GameRefResolver otherGame = new GameRefResolver(TestMapGameData.REVISED.getGameData());
+
+    assertThatThrownBy(() -> SaverSupport.readNested(json, otherGame))
+        .isInstanceOf(IllegalStateException.class)
+        .hasMessageContaining(unit.getId().toString());
+  }
+}

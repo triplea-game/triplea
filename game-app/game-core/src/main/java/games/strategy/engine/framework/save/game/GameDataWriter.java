@@ -48,7 +48,7 @@ public class GameDataWriter {
       try {
         tempFile = Files.createTempFile(file.getParent(), file.getFileName().toString(), ".tmp");
         try (OutputStream out = Files.newOutputStream(tempFile)) {
-          GameDataManager.saveGame(out, gameData);
+          GameDataManager.saveGameForFile(out, gameData);
         }
         Files.move(tempFile, file, StandardCopyOption.REPLACE_EXISTING);
         tempFile = null;
