@@ -53,6 +53,7 @@ import java.util.Map.Entry;
 import java.util.Set;
 import java.util.function.Predicate;
 import javax.annotation.Nonnull;
+import javax.annotation.Nullable;
 import org.triplea.java.Interruptibles;
 import org.triplea.java.collections.CollectionUtils;
 import org.triplea.java.collections.IntegerMap;
@@ -477,17 +478,21 @@ public class StrategicBombingRaidBattle extends AbstractBattle implements Battle
     private static final long serialVersionUID = -4667856856747597406L;
     final Collection<Unit> casualtiesSoFar = new ArrayList<>();
     final boolean determineAttackers;
+    // the units that bomb one of the targets, or null to fire at the whole raid
+    final @Nullable Collection<Unit> attackersOfTarget;
     DiceRoll dice;
     CasualtyDetails casualties;
     Collection<Unit> validAttackingUnitsForThisRoll;
 
     FireAa(final Collection<Unit> attackers) {
       validAttackingUnitsForThisRoll = attackers;
+      attackersOfTarget = attackers;
       determineAttackers = false;
     }
 
     FireAa() {
       validAttackingUnitsForThisRoll = List.of();
+      attackersOfTarget = null;
       determineAttackers = true;
     }
 
@@ -612,10 +617,12 @@ public class StrategicBombingRaidBattle extends AbstractBattle implements Battle
           TechAbilityAttachment.getAirborneTargettedByAa(
                   TechTracker.getCurrentTechAdvances(attacker, gameData.getTechnologyFrontier()))
               .get(currentTypeAa);
-      if (determineAttackers) {
+      final Collection<Unit> attackers = determineAttackers ? attackingUnits : attackersOfTarget;
+      // attackersOfTarget is missing in older saves, where validAttackingUnitsForThisRoll has them
+      if (attackers != null) {
         validAttackingUnitsForThisRoll =
             CollectionUtils.getMatches(
-                attackingUnits,
+                attackers,
                 Matches.unitIsOfTypes(targetUnitTypesForThisTypeAa)
                     .or(
                         Matches.unitIsAirborne()
