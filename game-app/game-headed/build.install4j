@@ -264,6 +264,26 @@ return console.askOkCancel(message, true);
           </screen>
           <screen id="8" beanClass="com.install4j.runtime.beans.screens.InstallationScreen" rollbackBarrier="true">
             <actions>
+              <action name="Remove the old game" id="600" beanClass="com.install4j.runtime.beans.actions.control.RunScriptAction" actionElevationType="elevated" rollbackBarrierExitCode="0" failureStrategy="quit" errorMessage="TripleA is still running. Close all of its windows, then install again.">
+                <serializedBean>
+                  <property name="script">
+                    <object class="com.install4j.api.beans.ScriptProperty">
+                      <property name="value" type="string">// The name of the game's jar contains its version. The launcher uses every jar in the folder,
+// so an old one that stays, eg because 'Uninstall previous' failed, can start instead of the new one.
+File[] oldJars = new File(context.getInstallationDirectory(), "bin").listFiles(
+    (folder, name) -&gt; name.contains("game-headed-") &amp;&amp; name.endsWith(".jar"));
+if (oldJars != null) {
+    for (File oldJar : oldJars) {
+        if (!oldJar.delete()) {
+            return false;
+        }
+    }
+}
+return true;</property>
+                    </object>
+                  </property>
+                </serializedBean>
+              </action>
               <action id="96" beanClass="com.install4j.runtime.beans.actions.UninstallPreviousAction" actionElevationType="none" />
               <action id="9" beanClass="com.install4j.runtime.beans.actions.InstallFilesAction" actionElevationType="elevated" failureStrategy="quit" errorMessage="${i18n:FileCorrupted}">
                 <serializedBean>
