@@ -222,12 +222,16 @@ public final class GameDataManager {
         if (!options.withAttachmentXmlData) {
           data.setAttachmentOrderAndValues(null);
         }
-        outStream.writeObject(data);
-        if (!options.withAttachmentXmlData) {
-          data.setAttachmentOrderAndValues(attachments);
-        }
-        if (clearHistoryForUncompressing) {
-          data.setHistory(history); // restore history again after previous reset
+        try {
+          outStream.writeObject(data);
+        } finally {
+          // The game goes on with this data, even if writing it failed
+          if (!options.withAttachmentXmlData) {
+            data.setAttachmentOrderAndValues(attachments);
+          }
+          if (clearHistoryForUncompressing) {
+            data.setHistory(history);
+          }
         }
         if (options.withDelegates) {
           writeDelegates(data, outStream);

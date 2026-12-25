@@ -3,9 +3,13 @@ package games.strategy.engine.framework;
 import com.google.common.base.Preconditions;
 import games.strategy.engine.data.GameData;
 import games.strategy.engine.data.GamePlayer;
+import games.strategy.engine.data.GameSequence;
+import games.strategy.engine.data.GameStep;
 import games.strategy.engine.data.PlayerList;
 import games.strategy.engine.data.PlayerManager;
+import games.strategy.engine.data.properties.GameProperties;
 import games.strategy.engine.display.IDisplay;
+import games.strategy.engine.history.HistoryWriter;
 import games.strategy.engine.message.RemoteName;
 import games.strategy.engine.player.Player;
 import games.strategy.engine.player.PlayerBridge;
@@ -34,6 +38,13 @@ public abstract class AbstractGame implements IGame {
       "games.strategy.engine.framework.AbstractGame.SOUND_CHANNEL";
 
   protected final GameData gameData;
+
+  /**
+   * Kept because the game data has another history for a moment whenever it is copied for the
+   * battle calculator, and whatever is written to that one is lost.
+   */
+  protected final HistoryWriter historyWriter;
+
   protected final Messengers messengers;
   protected volatile boolean isGameOver = false;
   protected final Vault vault;
@@ -55,6 +66,7 @@ public abstract class AbstractGame implements IGame {
       final Map<String, INode> remotePlayerMapping,
       final Messengers messengers) {
     gameData = data;
+    historyWriter = data.getHistory().getHistoryWriter();
     GameData.setCurrent(data);
     this.messengers = messengers;
     vault = new Vault(messengers);
@@ -77,6 +89,40 @@ public abstract class AbstractGame implements IGame {
   public ResourceLoader getResourceLoader() {
     return Preconditions.checkNotNull(
         resourceLoader, "ResourceLoader has been accessed before setting it");
+  }
+
+  /**
+   * Makes a save of this game resume it instead of starting it. Clients do this too, because the
+   * host does so after it has sent them the game.
+   *
+   * @return false if the game was already started, eg: it comes from a save.
+   */
+  boolean markGameAsStarted() {
+    final GameProperties properties = gameData.getProperties();
+    if (properties.get(ServerGame.GAME_HAS_BEEN_SAVED_PROPERTY, false)) {
+      return false;
+    }
+    properties.set(ServerGame.GAME_HAS_BEEN_SAVED_PROPERTY, true);
+    return true;
+  }
+
+  /**
+   * Leaves the current step for the one after it. The host does this when a step has ended, and a
+   * client when the host has started another step, so that both count steps and rounds alike.
+   *
+   * @return whether a new round has begun.
+   */
+  boolean goToNextStep() {
+    final GameSequence sequence = gameData.getSequence();
+    final GameStep finishedStep = sequence.getStep();
+    if (!finishedStep.hasReachedMaxRunCount()) {
+      finishedStep.incrementRunCount();
+    }
+    final boolean isNewRound = sequence.next();
+    if (isNewRound) {
+      historyWriter.startNextRound(sequence.getRound());
+    }
+    return isNewRound;
   }
 
   private void setupLocalPlayers(final Set<Player> localPlayers) {
