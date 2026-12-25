@@ -13,6 +13,7 @@ import games.strategy.triplea.UnitUtils;
 import games.strategy.triplea.attachments.PlayerAttachment;
 import games.strategy.triplea.attachments.PoliticalActionAttachment;
 import games.strategy.triplea.attachments.TerritoryAttachment;
+import games.strategy.triplea.delegate.CombatMovePurchase;
 import games.strategy.triplea.delegate.DiceRoll;
 import games.strategy.triplea.delegate.GameStepPropertiesHelper;
 import games.strategy.triplea.delegate.Matches;
@@ -596,6 +597,11 @@ public abstract class AbstractAi extends AbstractBasePlayer {
       final int bidAmount = getGameData().getProperties().get(propertyName, 0);
       purchase(true, bidAmount, purchaseDelegate, getGameData(), gamePlayer);
     } else if (GameStep.isPurchaseStepName(name)) {
+      if (CombatMovePurchase.isInCombatMovePurchaseStep(getGameData())
+          && !CombatMovePurchase.isPurchaseLeftForCombatMove(getGameData(), gamePlayer)) {
+        // The AI buys in the normal purchase step, unless a person skipped it this turn.
+        return;
+      }
       final IPurchaseDelegate purchaseDelegate =
           (IPurchaseDelegate) getPlayerBridge().getRemoteDelegate();
       final Resource pus = getGameData().getResourceList().getResourceOrThrow(Constants.PUS);

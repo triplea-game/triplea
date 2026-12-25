@@ -134,6 +134,10 @@ public abstract class ClientSetting<T> implements GameSetting<T> {
       new PathClientSetting("LAST_EXPORT_FOLDER_PATH");
   public static final ClientSetting<Path> mapFolderOverride =
       new PathClientSetting("MAP_FOLDER_OVERRIDE");
+
+  public static final ClientSetting<Boolean> buyUnitsDuringCombatMove =
+      new BooleanClientSetting("BUY_UNITS_DURING_COMBAT_MOVE", false);
+
   public static final ClientSetting<Boolean> notifyAllUnitsMoved =
       new BooleanClientSetting("NOTIFY_ALL_UNITS_MOVED", true);
   public static final ClientSetting<HttpProxy.ProxyChoice> proxyChoice =

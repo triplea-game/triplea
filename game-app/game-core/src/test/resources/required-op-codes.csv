@@ -187,6 +187,7 @@
 1,games.strategy.triplea.delegate.remote.IPoliticsDelegate,delegateCurrentlyRequiresUserInput
 10,games.strategy.triplea.delegate.remote.IPurchaseDelegate,purchase,org.triplea.java.collections.IntegerMap
 11,games.strategy.triplea.delegate.remote.IPurchaseDelegate,purchaseRepair,java.util.Map
+16,games.strategy.triplea.delegate.remote.IPurchaseDelegate,leavePurchaseForCombatMove
 4,games.strategy.triplea.delegate.remote.IPurchaseDelegate,getHasPostedTurnSummary
 14,games.strategy.triplea.delegate.remote.IPurchaseDelegate,setHasPostedTurnSummary,boolean
 9,games.strategy.triplea.delegate.remote.IPurchaseDelegate,postTurnSummary,games.strategy.engine.posted.game.pbem.PbemMessagePoster,java.lang.String
