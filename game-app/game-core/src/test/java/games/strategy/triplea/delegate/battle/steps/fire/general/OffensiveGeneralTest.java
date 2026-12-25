@@ -38,7 +38,6 @@ class OffensiveGeneralTest {
     void hasNoNamesIfStandardUnitIsNotAvailable() {
       final BattleState battleState =
           givenBattleStateBuilder()
-              .gameData(givenGameData().withAlliedAirIndependent(true).build())
               .attackingUnits(List.of(givenUnitFirstStrike()))
               .defendingUnits(List.of(givenAnyUnit()))
               .build();

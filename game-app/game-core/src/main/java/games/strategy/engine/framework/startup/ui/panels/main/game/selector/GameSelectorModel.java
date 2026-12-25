@@ -1,5 +1,6 @@
 package games.strategy.engine.framework.startup.ui.panels.main.game.selector;
 
+import com.google.common.annotations.VisibleForTesting;
 import com.google.common.base.Preconditions;
 import games.strategy.engine.ClientFileSystemHelper;
 import games.strategy.engine.data.GameData;
@@ -12,11 +13,13 @@ import games.strategy.engine.framework.HeadlessAutoSaveFileUtils;
 import games.strategy.engine.framework.startup.mc.ClientModel;
 import games.strategy.engine.framework.startup.mc.GameSelector;
 import games.strategy.triplea.settings.ClientSetting;
+import java.io.IOException;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.List;
 import java.util.Locale;
 import java.util.Observable;
@@ -191,19 +194,12 @@ public class GameSelectorModel extends Observable implements GameSelector {
    * startup.
    */
   public void loadDefaultGameSameThread() {
-    final Optional<String> gameUri;
     if (GameRunner.headless()
-        && Files.exists(new HeadlessAutoSaveFileUtils().getHeadlessAutoSaveFile())) {
-      gameUri =
-          Optional.of(
-              new HeadlessAutoSaveFileUtils()
-                  .getHeadlessAutoSaveFile()
-                  .toAbsolutePath()
-                  .toString());
-    } else {
-      gameUri = ClientSetting.defaultGameUri.getValue();
+        && loadHeadlessAutoSave(new HeadlessAutoSaveFileUtils().getHeadlessAutoSaveFile())) {
+      return;
     }
-    gameUri
+    ClientSetting.defaultGameUri
+        .getValue()
         .filter(Predicate.not(String::isBlank))
         .filter(GameSelectorModel::gameUriExistsOnFileSystem)
         .map(GameSelectorModel::pathFromGameUri)
@@ -219,6 +215,34 @@ public class GameSelectorModel extends Observable implements GameSelector {
               }
             },
             this::resetDefaultGame);
+  }
+
+  /**
+   * Loads a bot's autosave, moving it to the 'unloadable' folder for the duration of the load. An
+   * autosave too large for the heap can kill the JVM mid-load; the restarted bot then starts
+   * without it instead of dying on it again.
+   *
+   * @return True if the autosave was loaded, false if there is none or it could not be loaded.
+   */
+  @VisibleForTesting
+  boolean loadHeadlessAutoSave(final Path autoSave) {
+    if (!Files.exists(autoSave)) {
+      return false;
+    }
+    final Path setAside = autoSave.resolveSibling("unloadable").resolve(autoSave.getFileName());
+    try {
+      Files.createDirectories(setAside.getParent());
+      Files.move(autoSave, setAside, StandardCopyOption.REPLACE_EXISTING);
+      if (!loadSave(setAside)) {
+        log.warn("Could not load autosave, moved it to: {}", setAside);
+        return false;
+      }
+      Files.move(setAside, autoSave);
+      return true;
+    } catch (final IOException e) {
+      log.error("Failed to move autosave between {} and {}", autoSave, setAside, e);
+      return false;
+    }
   }
 
   private static Path pathFromGameUri(final String gameUri) {

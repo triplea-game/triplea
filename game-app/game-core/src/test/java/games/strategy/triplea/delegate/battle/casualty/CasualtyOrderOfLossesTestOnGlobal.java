@@ -11,7 +11,9 @@ import games.strategy.engine.data.Territory;
 import games.strategy.engine.data.Unit;
 import games.strategy.engine.data.UnitType;
 import games.strategy.engine.data.changefactory.ChangeFactory;
+import games.strategy.engine.data.gameparser.GameParseException;
 import games.strategy.triplea.Properties;
+import games.strategy.triplea.attachments.UnitSupportAttachment;
 import games.strategy.triplea.delegate.HeavyBomberAdvance;
 import games.strategy.triplea.delegate.ImprovedArtillerySupportAdvance;
 import games.strategy.triplea.delegate.TechAdvance;
@@ -22,6 +24,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import lombok.experimental.UtilityClass;
@@ -131,6 +134,11 @@ class CasualtyOrderOfLossesTestOnGlobal {
   }
 
   private CasualtyOrderOfLosses.Parameters attackingWith(final Collection<Unit> units) {
+    return attackingWith(units, data.getUnitTypeList().getSupportRules());
+  }
+
+  private CasualtyOrderOfLosses.Parameters attackingWith(
+      final Collection<Unit> units, final Collection<UnitSupportAttachment> supportRules) {
     return CasualtyOrderOfLosses.Parameters.builder()
         .targetsToPickFrom(units)
         .player(BRITISH)
@@ -140,7 +148,7 @@ class CasualtyOrderOfLossesTestOnGlobal {
                 .friendlyUnits(units)
                 .side(BattleState.Side.OFFENSE)
                 .gameSequence(data.getSequence())
-                .supportAttachments(data.getUnitTypeList().getSupportRules())
+                .supportAttachments(supportRules)
                 .lhtrHeavyBombers(Properties.getLhtrHeavyBombers(data.getProperties()))
                 .gameDiceSides(data.getDiceSides())
                 .territoryEffects(List.of())
@@ -391,5 +399,44 @@ class CasualtyOrderOfLossesTestOnGlobal {
     assertThat(result.get(1).getType()).isEqualTo(MARINE);
     assertThat(result.get(2).getType()).isEqualTo(ARTILLERY);
     assertThat(result.get(3).getType()).isEqualTo(TANK); // attack at 3
+  }
+
+  @Test
+  void cachedOrderKeepsUnitsThatSupportEachOtherInterleaved() throws GameParseException {
+    final Collection<Unit> attackingUnits = new ArrayList<>();
+    attackingUnits.addAll(DataFactory.britishInfantry(3));
+    attackingUnits.addAll(DataFactory.britishMarine(3));
+    final CasualtyOrderOfLosses.Parameters parameters =
+        attackingWith(
+            attackingUnits, Set.of(givenSupport(INFANTRY, MARINE), givenSupport(MARINE, INFANTRY)));
+
+    final List<UnitType> computed = typesInOrderOfLoss(parameters);
+    final List<UnitType> cached = typesInOrderOfLoss(parameters);
+
+    assertThat(computed)
+        .as("losing one unit of a pair makes its partner the weakest unit")
+        .containsExactly(INFANTRY, MARINE, INFANTRY, MARINE, INFANTRY, MARINE);
+    assertThat(cached).isEqualTo(computed);
+  }
+
+  private static UnitSupportAttachment givenSupport(
+      final UnitType supporter, final UnitType supported) throws GameParseException {
+    final String name = supporter.getName() + "Supports" + supported.getName();
+    return new UnitSupportAttachment(name, supporter, data)
+        .setBonus(1)
+        .setBonusType(name)
+        .setDice("strength")
+        .setNumber(1)
+        .setSide("offence")
+        .setFaction("allied")
+        .setPlayers(List.of(BRITISH))
+        .setUnitType(Set.of(supported));
+  }
+
+  private static List<UnitType> typesInOrderOfLoss(
+      final CasualtyOrderOfLosses.Parameters parameters) {
+    return CasualtyOrderOfLosses.sortUnitsForCasualtiesWithSupport(parameters).stream()
+        .map(Unit::getType)
+        .toList();
   }
 }

@@ -45,8 +45,13 @@ public class SelectMainBattleCasualties
     final int hitCount = step.getFireRoundState().getDice().getHits();
     final int hitsLeftForRestrictedTransports = hitCount - totalHitPointsAvailable;
 
+    final GamePlayer hitPlayer = step.getBattleState().getPlayer(step.getSide().getOpposite());
     final CasualtyDetails casualtyDetails;
-    if (EditDelegate.getEditMode(step.getBattleState().getGameData().getProperties())) {
+    // Only humans pick freely in edit mode. An AI also plays the null player (neutrals), although
+    // isAi() is false for it.
+    if (EditDelegate.getEditMode(step.getBattleState().getGameData().getProperties())
+        && !hitPlayer.isAi()
+        && !hitPlayer.isNull()) {
       final CasualtyDetails message =
           selectFunction.apply(bridge, step, step.getFiringGroup().getTargetUnits(), 0);
       casualtyDetails = new CasualtyDetails(message, true);

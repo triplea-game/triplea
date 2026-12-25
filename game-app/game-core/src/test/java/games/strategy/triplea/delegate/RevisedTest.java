@@ -480,9 +480,7 @@ class RevisedTest extends AbstractClientSettingTestCase {
   }
 
   @Test
-  void testOverFlyBombersJoiningBattleDie() {
-    // a bomber flies over aa to join a battle, gets hit,
-    // it should not appear in the battle
+  void bomberShotDownOnTheWayToABattleDoesNotJoinIt() {
     final GamePlayer british = british(gameData);
     final AbstractMoveDelegate moveDelegate = gameData.getMoveDelegate();
     final IDelegateBridge bridge = newDelegateBridge(british);
@@ -490,16 +488,22 @@ class RevisedTest extends AbstractClientSettingTestCase {
     moveDelegate.setDelegateBridgeAndPlayer(bridge);
     moveDelegate.start();
     givenRemotePlayerWillConfirmMoveInFaceOfAa(bridge);
-    whenGetRandom(bridge).thenAnswer(withValues(0));
+    // the aa gun in Western Europe hits one of the two bombers flying over it
+    whenGetRandom(bridge).thenAnswer(withValues(0, 4));
     final Territory uk = territory("United Kingdom", gameData);
     final Territory we = territory("Western Europe", gameData);
     final Territory se = territory("Southern Europe", gameData);
+    addTo(uk, bomber(gameData).create(1, british));
     final Route route = new Route(uk, territory("7 Sea Zone", gameData), we, se);
     move(uk.getUnitCollection().getMatches(Matches.unitIsStrategicBomber()), route);
-    // the aa gun should have fired and hit
-    assertTrue(se.getUnitCollection().getMatches(Matches.unitIsStrategicBomber()).isEmpty());
-    assertTrue(we.getUnitCollection().getMatches(Matches.unitIsStrategicBomber()).isEmpty());
-    assertTrue(uk.getUnitCollection().getMatches(Matches.unitIsStrategicBomber()).isEmpty());
+
+    final List<Unit> survivors = se.getUnitCollection().getMatches(Matches.unitIsStrategicBomber());
+    assertThat(survivors).hasSize(1);
+    assertThat(
+            AbstractMoveDelegate.getBattleTracker(gameData)
+                .getPendingBattle(se, BattleType.NORMAL)
+                .getAttackingUnits())
+        .containsExactlyElementsOf(survivors);
   }
 
   @Test
@@ -1661,6 +1665,21 @@ class RevisedTest extends AbstractClientSettingTestCase {
     moveDelegate.start();
     final Optional<String> error = moveDelegate.move(sz14.getUnits(), new Route(sz14, sz15, sz34));
     assertError(error);
+  }
+
+  @Test
+  void testCanalPassesWhenBorderTerritoriesAreAssumedControlled() {
+    final Territory sz14 = territory("14 Sea Zone", gameData);
+    final Territory sz15 = territory("15 Sea Zone", gameData);
+    final Territory sz34 = territory("34 Sea Zone", gameData);
+    final Route route = new Route(sz14, sz15, sz34);
+    final Set<Territory> suezBorderTerritories =
+        Set.of(territory("Anglo Egypt", gameData), territory("Trans-Jordan", gameData));
+    final MoveValidator withoutAssumption = new MoveValidator(gameData, false);
+    final MoveValidator withAssumption = new MoveValidator(gameData, false, suezBorderTerritories);
+
+    assertNotNull(withoutAssumption.validateCanal(route, sz14.getUnits(), germans(gameData)));
+    assertNull(withAssumption.validateCanal(route, sz14.getUnits(), germans(gameData)));
   }
 
   @Test

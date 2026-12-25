@@ -40,6 +40,16 @@ public class ChannelMessenger implements IChannelMessenger {
   }
 
   @Override
+  public void holdBroadcasts(final RemoteName channelName, final INode node) {
+    unifiedMessenger.getHub().holdMessages(channelName.getName(), node);
+  }
+
+  @Override
+  public void discardHeldBroadcasts(final RemoteName channelName, final INode node) {
+    unifiedMessenger.getHub().discardHeldMessages(channelName.getName(), node);
+  }
+
+  @Override
   public INode getLocalNode() {
     return unifiedMessenger.getLocalNode();
   }

@@ -2,9 +2,16 @@ package games.strategy.engine.framework.map.download;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verifyNoInteractions;
 
 import games.strategy.engine.framework.map.download.DownloadFile.DownloadState;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.triplea.http.client.lobby.maps.listing.MapDownloadItem;
@@ -21,14 +28,63 @@ class DownloadFileTest {
             .lastCommitDateEpochMilli(60L)
             .downloadSizeInBytes(100L)
             .build();
-    final DownloadFile testObj = new DownloadFile(mapDownloadItem, mock(DownloadListener.class));
+    final DownloadListener listener = mock(DownloadListener.class);
+    final DownloadFile testObj = new DownloadFile(mapDownloadItem, listener);
     assertThat(testObj.getDownloadState()).isEqualTo(DownloadState.NOT_STARTED);
 
-    testObj.startAsyncDownload();
+    final List<Runnable> startedDownloads = new ArrayList<>();
+    testObj.startAsyncDownload(startedDownloads::add);
     assertThat(testObj.getDownloadState()).isEqualTo(DownloadState.DOWNLOADING);
 
     testObj.cancelDownload();
     assertThat(testObj.getDownloadState()).isEqualTo(DownloadState.CANCELLED);
+
+    startedDownloads.forEach(Runnable::run);
+    assertThat(testObj.getDownloadState()).isEqualTo(DownloadState.CANCELLED);
+    verifyNoInteractions(listener);
+  }
+
+  @Test
+  void flattenSingleSubfolder(@TempDir final Path installedMap) throws IOException {
+    final Path subfolder = installedMap.resolve("map-master");
+    Files.createDirectories(subfolder);
+    Files.writeString(subfolder.resolve("map.yml"), "map: test");
+
+    assertThat(DownloadFile.moveUpSubfolderFilesHasErrors(installedMap)).isFalse();
+
+    assertThat(installedMap.resolve("map.yml")).exists();
+    assertThat(subfolder).doesNotExist();
+  }
+
+  @Test
+  void flattenDuplicateNestedFolder(@TempDir final Path installedMap) throws IOException {
+    final Path nestedFolder = installedMap.resolve("map-master").resolve("map-master");
+    Files.createDirectories(nestedFolder);
+    Files.writeString(nestedFolder.resolve("map.yml"), "map: test");
+
+    assertThat(DownloadFile.moveUpSubfolderFilesHasErrors(installedMap)).isFalse();
+
+    assertThat(installedMap.resolve("map.yml")).exists();
+    assertThat(installedMap.resolve("map-master")).doesNotExist();
+  }
+
+  @Test
+  void flattenDuplicateNestedFolderWithSiblingFiles(@TempDir final Path installedMap)
+      throws IOException {
+    final Path outerFolder = installedMap.resolve("map-master");
+    final Path nestedFolder = outerFolder.resolve("map-master");
+    Files.createDirectories(nestedFolder);
+    Files.writeString(nestedFolder.resolve("map.yml"), "map: test");
+    // several siblings, because the listing order of the folder is up to the file system
+    for (int i = 0; i < 20; i++) {
+      Files.writeString(outerFolder.resolve("sibling" + i), "");
+    }
+
+    assertThat(DownloadFile.moveUpSubfolderFilesHasErrors(installedMap)).isFalse();
+
+    assertThat(installedMap.resolve("map.yml")).exists();
+    assertThat(installedMap.resolve("sibling0")).exists();
+    assertThat(installedMap.resolve("map-master")).doesNotExist();
   }
 
   @Test

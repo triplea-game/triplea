@@ -30,7 +30,6 @@ import games.strategy.triplea.delegate.data.CasualtyDetails;
 import games.strategy.triplea.delegate.dice.RollDiceFactory;
 import games.strategy.triplea.delegate.power.calculator.CombatValueBuilder;
 import games.strategy.triplea.formatter.MyFormatter;
-import games.strategy.triplea.settings.ClientSetting;
 import games.strategy.triplea.util.TuvUtils;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -184,10 +183,12 @@ public class AirBattle extends AbstractBattle {
               }
               final IntegerMap<UnitType> defenderCosts = bridge.getCostsForTuv(defender);
               final IntegerMap<UnitType> attackerCosts = bridge.getCostsForTuv(attacker);
-              attackingUnits.removeAll(attackingWaitingToDie);
+              // An air battle without attackers no longer blocks any battles, so tell the blocked
+              // battles about the losses before updating this one.
               remove(attackingWaitingToDie, bridge, battleSite);
-              defendingUnits.removeAll(defendingWaitingToDie);
               remove(defendingWaitingToDie, bridge, battleSite);
+              attackingUnits.removeAll(attackingWaitingToDie);
+              defendingUnits.removeAll(defendingWaitingToDie);
               int tuvLostAttacker =
                   TuvUtils.getTuv(attackingWaitingToDie, attacker, attackerCosts, gameData);
               attackerLostTuv += tuvLostAttacker;
@@ -204,8 +205,8 @@ public class AirBattle extends AbstractBattle {
               if (attackingUnits.stream().anyMatch(attackerSuicide)) {
                 final List<Unit> suicideUnits =
                     CollectionUtils.getMatches(attackingUnits, Matches.unitIsSuicideOnAttack());
-                attackingUnits.removeAll(suicideUnits);
                 remove(suicideUnits, bridge, battleSite);
+                attackingUnits.removeAll(suicideUnits);
                 tuvLostAttacker = TuvUtils.getTuv(suicideUnits, attacker, attackerCosts, gameData);
                 attackerLostTuv += tuvLostAttacker;
               }
@@ -481,11 +482,7 @@ public class AirBattle extends AbstractBattle {
       return;
     }
     final String step = defender ? DEFENDERS_WITHDRAW : ATTACKERS_WITHDRAW;
-    if (ClientSetting.useWebsocketNetwork.getValue().orElse(false)) {
-      bridge.sendMessage(new IDisplay.GoToBattleStepMessage(battleId.toString(), step));
-    } else {
-      bridge.getDisplayChannelBroadcaster().gotoBattleStep(battleId, step);
-    }
+    bridge.getDisplayChannelBroadcaster().gotoBattleStep(battleId, step);
 
     final GamePlayer retreatingPlayer = defender ? this.defender : attacker;
     final String text = retreatingPlayer.getName() + " retreat?";
@@ -509,19 +506,9 @@ public class AirBattle extends AbstractBattle {
     final String messageShort = retreatingPlayer.getName() + " retreats";
     final String messageLong =
         retreatingPlayer.getName() + " retreats all units to " + retreatTo.getName();
-    if (ClientSetting.useWebsocketNetwork.getValue().orElse(false)) {
-      bridge.sendMessage(
-          IDisplay.NotifyRetreatMessage.builder()
-              .shortMessage(messageShort)
-              .message(messageLong)
-              .step(step)
-              .retreatingPlayerName(retreatingPlayer.getName())
-              .build());
-    } else {
-      bridge
-          .getDisplayChannelBroadcaster()
-          .notifyRetreat(messageShort, messageLong, step, retreatingPlayer);
-    }
+    bridge
+        .getDisplayChannelBroadcaster()
+        .notifyRetreat(messageShort, messageLong, step, retreatingPlayer);
   }
 
   private void retreat(

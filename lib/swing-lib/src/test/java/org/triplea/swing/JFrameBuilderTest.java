@@ -5,7 +5,6 @@ import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.mockito.Mockito.verify;
 
 import java.awt.Dimension;
-import java.awt.Point;
 import javax.swing.JFrame;
 import javax.swing.JLabel;
 import org.jetbrains.annotations.NonNls;
@@ -57,16 +56,13 @@ class JFrameBuilderTest {
   @Test
   void locationRelativeTo() {
     final JLabel label = new JLabel();
-    label.setLocation(new Point(10, 10));
 
-    final Point defaultLocation =
-        JFrameBuilder.builder().locateRelativeTo(label).build().getLocation();
+    final JFrame frame = JFrameBuilder.builder().locateRelativeTo(label).build();
 
-    final Point relativeLocation = JFrameBuilder.builder().build().getLocation();
-
-    assertThat(defaultLocation)
-        .as("location should change when setting position relative to another component")
-        .isNotEqualTo(relativeLocation);
+    final JFrame expected = new JFrame();
+    expected.setMinimumSize(frame.getMinimumSize());
+    expected.setLocationRelativeTo(label);
+    assertThat(frame.getLocation()).isEqualTo(expected.getLocation());
   }
 
   @Test

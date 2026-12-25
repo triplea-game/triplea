@@ -11,11 +11,15 @@ import java.io.ObjectOutputStream;
 import org.junit.jupiter.api.Test;
 import org.triplea.io.IoUtils;
 
+/**
+ * Game objects are sent to other players by name: reading one back must return the receiving game's
+ * own instance, never a copy or the sender's object.
+ */
 class SerializationTest {
   private final GameData gameDataSource = TestMapGameData.TEST.getGameData();
-  private final GameState gameDataSink = TestMapGameData.TEST.getGameData();
+  private final GameData gameDataSink = TestMapGameData.TEST.getGameData();
 
-  private Object serialize(final Object anObject) throws Exception {
+  private Object sendToSink(final Object anObject) throws Exception {
     final byte[] bytes =
         IoUtils.writeToMemory(
             os -> {
@@ -27,7 +31,7 @@ class SerializationTest {
         bytes,
         is -> {
           try (ObjectInputStream input =
-              new GameObjectInputStream(new GameObjectStreamFactory(gameDataSource), is)) {
+              new GameObjectInputStream(new GameObjectStreamFactory(gameDataSink), is)) {
             return input.readObject();
           } catch (final ClassNotFoundException e) {
             throw new IOException(e);
@@ -36,35 +40,38 @@ class SerializationTest {
   }
 
   @Test
-  void testWritePlayerId() throws Exception {
-    final GamePlayer gamePlayer = gameDataSource.getPlayerList().getPlayerId("chretian");
-    final GamePlayer readId = (GamePlayer) serialize(gamePlayer);
-    final GamePlayer localId = gameDataSink.getPlayerList().getPlayerId("chretian");
-    assertThat(localId).isNotSameAs(readId);
+  void playerIsReadAsTheReceivingGamesPlayer() throws Exception {
+    final GamePlayer sent = gameDataSource.getPlayerList().getPlayerId("chretian");
+    final GamePlayer local = gameDataSink.getPlayerList().getPlayerId("chretian");
+
+    assertThat(sendToSink(sent)).isNotNull().isSameAs(local);
   }
 
   @Test
-  void testWriteUnitType() throws Exception {
-    final Object orig =
+  void unitTypeIsReadAsTheReceivingGamesUnitType() throws Exception {
+    final UnitType sent =
         gameDataSource.getUnitTypeList().getUnitTypeOrThrow(Constants.UNIT_TYPE_INF);
-    final Object read = serialize(orig);
-    final Object local = gameDataSink.getUnitTypeList().getUnitTypeOrThrow(Constants.UNIT_TYPE_INF);
-    assertThat(local).isNotSameAs(read);
+    final UnitType local =
+        gameDataSink.getUnitTypeList().getUnitTypeOrThrow(Constants.UNIT_TYPE_INF);
+
+    assertThat(sendToSink(sent)).isSameAs(local);
   }
 
   @Test
-  void testWriteTerritory() throws Exception {
-    final Object orig = gameDataSource.getMap().getTerritoryOrNull("canada");
-    final Object read = serialize(orig);
-    final Object local = gameDataSink.getMap().getTerritoryOrNull("canada");
-    assertThat(local).isNotSameAs(read);
+  void territoryIsReadAsTheReceivingGamesTerritory() throws Exception {
+    final Territory sent = gameDataSource.getMap().getTerritoryOrNull("canada");
+    final Territory local = gameDataSink.getMap().getTerritoryOrNull("canada");
+
+    assertThat(sendToSink(sent)).isNotNull().isSameAs(local);
   }
 
   @Test
-  void testWriteProductionRule() throws Exception {
-    final Object orig = gameDataSource.getProductionRuleList().getProductionRule("infForSilver");
-    final Object read = serialize(orig);
-    final Object local = gameDataSink.getProductionRuleList().getProductionRule("infForSilver");
-    assertThat(local).isNotSameAs(read);
+  void productionRuleIsReadAsTheReceivingGamesRule() throws Exception {
+    final ProductionRule sent =
+        gameDataSource.getProductionRuleList().getProductionRule("infForSilver");
+    final ProductionRule local =
+        gameDataSink.getProductionRuleList().getProductionRule("infForSilver");
+
+    assertThat(sendToSink(sent)).isNotNull().isSameAs(local);
   }
 }

@@ -3,6 +3,7 @@ package games.strategy.triplea.ai.pro.util;
 import games.strategy.engine.data.GameData;
 import games.strategy.engine.data.GamePlayer;
 import games.strategy.engine.data.GameState;
+import games.strategy.engine.data.GameStep;
 import games.strategy.engine.data.Territory;
 import games.strategy.engine.data.Unit;
 import games.strategy.engine.data.UnitType;
@@ -71,8 +72,7 @@ public final class ProPurchaseValidationUtils {
       final Territory factoryTerritory,
       final boolean isBid) {
     final GameData data = player.getData();
-    final var placeDelegate =
-        (AbstractPlaceDelegate) data.getDelegateOptional(isBid ? "placeBid" : "place").orElse(null);
+    final var placeDelegate = findPlaceDelegate(data, player, isBid).orElse(null);
     if (placeDelegate == null) {
       return false;
     }
@@ -97,6 +97,25 @@ public final class ProPurchaseValidationUtils {
       return false;
     }
     return unitsToConsumeAreAllPresent(proData, player, t, units);
+  }
+
+  /**
+   * Returns the delegate with the usual name if the map has one, otherwise the one of the player's
+   * own place step, since maps are free to name their delegates.
+   */
+  private static Optional<AbstractPlaceDelegate> findPlaceDelegate(
+      final GameData data, final GamePlayer player, final boolean isBid) {
+    return data.getDelegateOptional(isBid ? "placeBid" : "place")
+        .or(
+            () ->
+                data.getSequence().getSteps().stream()
+                    .filter(step -> player.equals(step.getPlayerId()))
+                    .filter(step -> GameStep.isPlaceStepName(step.getName()))
+                    .filter(step -> GameStep.isBidPlaceStepName(step.getName()) == isBid)
+                    .flatMap(step -> step.getDelegateOptional().stream())
+                    .filter(AbstractPlaceDelegate.class::isInstance)
+                    .findFirst())
+        .map(AbstractPlaceDelegate.class::cast);
   }
 
   private boolean unitsToConsumeAreAllPresent(

@@ -7,9 +7,12 @@ import games.strategy.engine.data.Territory;
 import games.strategy.engine.data.Unit;
 import games.strategy.engine.data.UnitType;
 import games.strategy.triplea.Properties;
+import games.strategy.triplea.ai.pro.data.ProBattleResult;
 import games.strategy.triplea.ai.pro.data.ProPurchaseOption;
 import games.strategy.triplea.ai.pro.data.ProPurchaseOptionMap;
 import games.strategy.triplea.ai.pro.data.ProTerritory;
+import games.strategy.triplea.ai.pro.util.ProNationalObjectiveUtils;
+import games.strategy.triplea.ai.pro.util.ProOddsCalculator;
 import games.strategy.triplea.attachments.TerritoryAttachment;
 import games.strategy.triplea.delegate.Matches;
 import games.strategy.triplea.util.TuvCostsCalculator;
@@ -27,6 +30,9 @@ import org.triplea.java.collections.IntegerMap;
 /** Pro AI data. */
 @Getter
 public final class ProData {
+  /** Turns on behavior still under evaluation; only the "Hard Beta" AI sets it. */
+  private final boolean beta;
+
   // Default values
   private boolean isSimulation = false;
   private double winPercentage = 95;
@@ -41,10 +47,23 @@ public final class ProData {
   // future, we could add logic about moving such units to factory territories from elsewhere.
   private final Set<Unit> unitsToBeConsumed = new HashSet<>();
   private double minCostPerHitPoint = Double.MAX_VALUE;
+  private final ProNationalObjectiveUtils.Cache objectiveCache =
+      new ProNationalObjectiveUtils.Cache();
+
+  /** Battles already simulated on this data, kept for {@link ProOddsCalculator}. */
+  private final Map<Object, ProBattleResult> battleResults = new HashMap<>();
 
   private AbstractProAi proAi;
   private GameData data;
   private GamePlayer player;
+
+  public ProData() {
+    this(false);
+  }
+
+  public ProData(final boolean beta) {
+    this.beta = beta;
+  }
 
   public void initialize(final AbstractProAi proAi) {
     hiddenInitialize(proAi, proAi.getGameData(), proAi.getGamePlayer(), false);
@@ -53,6 +72,14 @@ public final class ProData {
   public void initializeSimulation(
       final AbstractProAi proAi, final GameData data, final GamePlayer player) {
     hiddenInitialize(proAi, data, player, true);
+  }
+
+  /**
+   * Whether combat move may land behind a sea battle it fights in the same turn. Only Hard Beta
+   * does this, for every player.
+   */
+  public boolean canLandBehindSeaBattle() {
+    return beta;
   }
 
   public Territory getUnitTerritory(final Unit unit) {
@@ -72,6 +99,8 @@ public final class ProData {
     this.data = data;
     this.player = player;
     this.isSimulation = isSimulation;
+    objectiveCache.clear();
+    battleResults.clear();
 
     if (!Properties.getLowLuck(data.getProperties())) {
       winPercentage = 90;
@@ -85,7 +114,7 @@ public final class ProData {
             data.getMap().getTerritories(), Matches.territoryHasUnitsOwnedBy(player));
     unitTerritoryMap = newUnitTerritoryMap(data);
     unitValueMap = new TuvCostsCalculator().getCostsForTuv(player);
-    purchaseOptions = new ProPurchaseOptionMap(player, data);
+    purchaseOptions = new ProPurchaseOptionMap(player, data, beta);
     minCostPerHitPoint = getMinCostPerHitPoint(purchaseOptions.getLandOptions());
   }
 

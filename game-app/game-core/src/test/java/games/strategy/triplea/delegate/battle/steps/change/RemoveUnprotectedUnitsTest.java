@@ -21,6 +21,7 @@ import games.strategy.engine.data.GamePlayer;
 import games.strategy.engine.data.Territory;
 import games.strategy.engine.data.Unit;
 import games.strategy.engine.delegate.IDelegateBridge;
+import games.strategy.engine.display.IDisplay;
 import games.strategy.triplea.attachments.UnitAttachment;
 import games.strategy.triplea.delegate.ExecutionStack;
 import games.strategy.triplea.delegate.battle.BattleActions;
@@ -42,6 +43,7 @@ class RemoveUnprotectedUnitsTest {
   @Mock GamePlayer attacker;
   @Mock GamePlayer defender;
   @Mock Territory battleSite;
+  @Mock IDisplay display;
 
   @Nested
   class GetNames {
@@ -258,7 +260,10 @@ class RemoveUnprotectedUnitsTest {
               .build();
       final RemoveUnprotectedUnits removeUnprotectedUnits =
           new RemoveUnprotectedUnits(battleState, battleActions);
+      when(delegateBridge.getDisplayChannelBroadcaster()).thenReturn(display);
       removeUnprotectedUnits.execute(executionStack, delegateBridge);
+      verify(display)
+          .deadUnitNotification(any(), eq(attacker), argThat(units -> !units.isEmpty()), any());
       verify(delegateBridge).addChange(any());
       verify(battleActions)
           .removeUnits(anyCollection(), eq(delegateBridge), any(), eq(BattleState.Side.OFFENSE));
@@ -297,7 +302,10 @@ class RemoveUnprotectedUnitsTest {
               .build();
       final RemoveUnprotectedUnits removeUnprotectedUnits =
           new RemoveUnprotectedUnits(battleState, battleActions);
+      when(delegateBridge.getDisplayChannelBroadcaster()).thenReturn(display);
       removeUnprotectedUnits.execute(executionStack, delegateBridge);
+      verify(display)
+          .deadUnitNotification(any(), eq(defender), argThat(units -> !units.isEmpty()), any());
       verify(delegateBridge).addChange(any());
       verify(battleActions)
           .removeUnits(anyCollection(), eq(delegateBridge), any(), eq(BattleState.Side.DEFENSE));
@@ -440,7 +448,10 @@ class RemoveUnprotectedUnitsTest {
               .build();
       final RemoveUnprotectedUnits removeUnprotectedUnits =
           new RemoveUnprotectedUnits(battleState, battleActions);
+      when(delegateBridge.getDisplayChannelBroadcaster()).thenReturn(display);
       removeUnprotectedUnits.execute(executionStack, delegateBridge);
+      verify(display)
+          .deadUnitNotification(any(), eq(attacker), argThat(units -> !units.isEmpty()), any());
       verify(battleActions)
           .removeUnits(
               argThat(arg -> arg.contains(unitToDie)),
@@ -469,7 +480,10 @@ class RemoveUnprotectedUnitsTest {
               .build();
       final RemoveUnprotectedUnits removeUnprotectedUnits =
           new RemoveUnprotectedUnits(battleState, battleActions);
+      when(delegateBridge.getDisplayChannelBroadcaster()).thenReturn(display);
       removeUnprotectedUnits.execute(executionStack, delegateBridge);
+      verify(display)
+          .deadUnitNotification(any(), eq(defender), argThat(units -> !units.isEmpty()), any());
       verify(battleActions)
           .removeUnits(
               argThat(arg -> arg.contains(unitToDie)),

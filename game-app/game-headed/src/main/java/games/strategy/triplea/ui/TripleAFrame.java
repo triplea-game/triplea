@@ -2,6 +2,8 @@ package games.strategy.triplea.ui;
 
 import static games.strategy.triplea.image.UnitImageFactory.ImageKey;
 
+import com.formdev.flatlaf.util.UIScale;
+import com.google.common.annotations.VisibleForTesting;
 import com.google.common.base.Preconditions;
 import games.strategy.engine.chat.Chat;
 import games.strategy.engine.chat.ChatMessagePanel.ChatSoundProfile;
@@ -77,7 +79,6 @@ import games.strategy.triplea.ui.panels.map.MapPanel;
 import games.strategy.triplea.util.TuvCostsCalculator;
 import games.strategy.ui.ImageScrollModel;
 import games.strategy.ui.ImageScrollerSmallView;
-import games.strategy.ui.Util;
 import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Component;
@@ -166,6 +167,7 @@ import org.triplea.swing.WindowAdapterFactory;
 import org.triplea.swing.jpanel.JPanelBuilder;
 import org.triplea.swing.key.binding.KeyCode;
 import org.triplea.swing.key.binding.SwingKeyBinding;
+import org.triplea.thread.EventThreadChecks;
 import org.triplea.thread.ThreadPool;
 import org.triplea.util.ExitStatus;
 import org.triplea.util.LocalizeHtml;
@@ -305,7 +307,6 @@ public final class TripleAFrame extends JFrame implements QuitHandler {
     editModeButtonModel = new JToggleButton.ToggleButtonModel();
     editModeButtonModel.setEnabled(false);
 
-    this.setJMenuBar(TripleAMenuBar.get(this));
     final ImageScrollModel model = new ImageScrollModel();
     model.setMaxBounds(
         uiContext.getMapData().getMapDimensions().width,
@@ -479,6 +480,8 @@ public final class TripleAFrame extends JFrame implements QuitHandler {
         GameDataEvent.TECH_ATTACHMENT_CHANGED, this::clearCachedUnitImages);
     uiContext.addShutdownWindow(this);
     mapPanel.addZoomMapListener(bottomBar);
+    // last, because the menus are built from the frame's chat and map panels
+    setJMenuBar(TripleAMenuBar.get(this));
   }
 
   private void clearCachedUnitImages() {
@@ -718,6 +721,8 @@ public final class TripleAFrame extends JFrame implements QuitHandler {
         historySyncher = null;
       }
       historyPanel = null;
+      // The images cached while browsing history show the techs of the selected history node.
+      clearCachedUnitImages();
       updatePanelsGameDataOffEdt(data);
     }
     // Are we coming from showHistory mode or showMapOnly mode?
@@ -760,6 +765,9 @@ public final class TripleAFrame extends JFrame implements QuitHandler {
         return;
       }
     }
+    // Selecting a history node can add or remove techs that change unit images.
+    clonedGameData.addGameDataEventListener(
+        GameDataEvent.TECH_ATTACHMENT_CHANGED, this::clearCachedUnitImages);
     historySyncher = new HistorySynchronizer(clonedGameData, game);
     updatePanelsGameDataOffEdt(clonedGameData);
     Interruptibles.await(
@@ -1185,7 +1193,7 @@ public final class TripleAFrame extends JFrame implements QuitHandler {
       final Map<Territory, Collection<Unit>> possibleUnitsToAttack,
       final Resource attackResourceToken,
       final int maxNumberOfAttacksAllowed) {
-    Util.ensureNotOnEventDispatchThread();
+    EventThreadChecks.ensureNotOnEventDispatchThread();
     final Map<Territory, IntegerMap<Unit>> selection = new HashMap<>();
     if (possibleUnitsToAttack == null
         || possibleUnitsToAttack.isEmpty()
@@ -1318,7 +1326,7 @@ public final class TripleAFrame extends JFrame implements QuitHandler {
       final Territory scrambleTo,
       final Map<Territory, Tuple<Collection<Unit>, Collection<Unit>>> possibleScramblers) {
     messageAndDialogThreadPool.waitForAll();
-    Util.ensureNotOnEventDispatchThread();
+    EventThreadChecks.ensureNotOnEventDispatchThread();
     final CountDownLatch continueLatch = new CountDownLatch(1);
     final Map<Territory, Collection<Unit>> selection = new HashMap<>();
     final Collection<Tuple<Territory, UnitChooser>> choosers = new ArrayList<>();
@@ -1345,7 +1353,7 @@ public final class TripleAFrame extends JFrame implements QuitHandler {
                   options,
                   options[1]);
           final JLabel whereTo = new JLabel("Scramble To: " + scrambleTo.getName());
-          whereTo.setFont(new Font(MapImage.FONT_FAMILY_DEFAULT, Font.ITALIC, 12));
+          whereTo.setFont(new Font(MapImage.FONT_FAMILY_DEFAULT, Font.ITALIC, UIScale.scale(12)));
           panel.add(whereTo, BorderLayout.NORTH);
           final JPanel panel2 = new JPanel();
           panel2.setBorder(BorderFactory.createEmptyBorder());
@@ -1358,7 +1366,7 @@ public final class TripleAFrame extends JFrame implements QuitHandler {
             panelChooser.setBorder(BorderFactory.createLineBorder(getBackground()));
             final JLabel whereFrom = new JLabel("From: " + from.getName());
             whereFrom.setHorizontalAlignment(SwingConstants.LEFT);
-            whereFrom.setFont(new Font(MapImage.FONT_FAMILY_DEFAULT, Font.BOLD, 12));
+            whereFrom.setFont(new Font(MapImage.FONT_FAMILY_DEFAULT, Font.BOLD, UIScale.scale(12)));
             panelChooser.add(whereFrom);
             panelChooser.add(new JLabel(" "));
             final Collection<Unit> possible = possibleScramblers.get(from).getSecond();
@@ -1490,7 +1498,7 @@ public final class TripleAFrame extends JFrame implements QuitHandler {
   public Collection<Unit> selectUnitsQuery(
       final Territory current, final Collection<Unit> possible, final String message) {
     messageAndDialogThreadPool.waitForAll();
-    Util.ensureNotOnEventDispatchThread();
+    EventThreadChecks.ensureNotOnEventDispatchThread();
     final CountDownLatch continueLatch = new CountDownLatch(1);
     final Collection<Unit> selection = new ArrayList<>();
     SwingUtilities.invokeLater(
@@ -1499,14 +1507,15 @@ public final class TripleAFrame extends JFrame implements QuitHandler {
           final JPanel panel = new JPanel();
           panel.setLayout(new BorderLayout());
           final JLabel messageLabel = new JLabel(message);
-          messageLabel.setFont(new Font(MapImage.FONT_FAMILY_DEFAULT, Font.ITALIC, 12));
+          messageLabel.setFont(
+              new Font(MapImage.FONT_FAMILY_DEFAULT, Font.ITALIC, UIScale.scale(12)));
           panel.add(messageLabel, BorderLayout.NORTH);
           final JPanel panelChooser = new JPanel();
           panelChooser.setLayout(new BoxLayout(panelChooser, BoxLayout.Y_AXIS));
           panelChooser.setBorder(BorderFactory.createLineBorder(getBackground()));
           final JLabel whereFrom = new JLabel("From: " + current.getName());
           whereFrom.setHorizontalAlignment(SwingConstants.LEFT);
-          whereFrom.setFont(new Font(MapImage.FONT_FAMILY_DEFAULT, Font.BOLD, 12));
+          whereFrom.setFont(new Font(MapImage.FONT_FAMILY_DEFAULT, Font.BOLD, UIScale.scale(12)));
           panelChooser.add(whereFrom);
           panelChooser.add(new JLabel(" "));
           final int maxAllowed =
@@ -2048,17 +2057,26 @@ public final class TripleAFrame extends JFrame implements QuitHandler {
                   final Optional<Path> f =
                       GameFileSelector.getSaveGameLocation(TripleAFrame.this, clonedGameData);
                   if (f.isPresent()) {
-                    GameData gameDataForSave =
+                    final Optional<GameData> gameDataForSave =
                         getGameDataForSave(clonedGameData, popupHistoryPanel.getCurrentPopupNode());
-                    try (OutputStream fileOutputStream = Files.newOutputStream(f.get())) {
-                      GameDataManager.saveGame(fileOutputStream, gameDataForSave);
+                    if (gameDataForSave.isEmpty()) {
                       JOptionPane.showMessageDialog(
                           TripleAFrame.this,
-                          "Game Saved",
-                          "Game Saved",
-                          JOptionPane.INFORMATION_MESSAGE);
-                    } catch (final IOException e) {
-                      log.error("Failed to save game: {}", f.get().toAbsolutePath(), e);
+                          "Game not saved: the step you picked has ended without any events, "
+                              + "so it is no longer in the history.\nPlease pick another line.",
+                          "Save Game from History",
+                          JOptionPane.WARNING_MESSAGE);
+                    } else {
+                      try (OutputStream fileOutputStream = Files.newOutputStream(f.get())) {
+                        GameDataManager.saveGame(fileOutputStream, gameDataForSave.get());
+                        JOptionPane.showMessageDialog(
+                            TripleAFrame.this,
+                            "Game Saved",
+                            "Game Saved",
+                            JOptionPane.INFORMATION_MESSAGE);
+                      } catch (final IOException e) {
+                        log.error("Failed to save game: {}", f.get().toAbsolutePath(), e);
+                      }
                     }
                   }
                   popupHistoryPanel.clearCurrentPopupNode();
@@ -2069,8 +2087,13 @@ public final class TripleAFrame extends JFrame implements QuitHandler {
     return historyDetailPanel;
   }
 
-  @Nonnull
-  private static GameData getGameDataForSave(GameData clonedGameData, HistoryNode newLastNode) {
+  /// Returns empty if {@code newLastNode} is no longer in the history, as happens to a running step
+  /// that ends without events.
+  @VisibleForTesting
+  static Optional<GameData> getGameDataForSave(GameData clonedGameData, HistoryNode newLastNode) {
+    if (newLastNode.getRoot() != clonedGameData.getHistory().getRoot()) {
+      return Optional.empty();
+    }
     // the game data for saving needs to allow making changes to it to remove
     // later history nodes
     final var cloneOptions =
@@ -2087,27 +2110,31 @@ public final class TripleAFrame extends JFrame implements QuitHandler {
     // the history popup node
     // TODO: this could be solved easily if rounds/steps were changes,
     // but that could greatly increase the file size :(
-    // TODO: this also does not undo the run count of each delegate step
     final Enumeration<?> enumeration =
         ((DefaultMutableTreeNode) gameDataForSave.getGameHistory().getRoot()).preorderEnumeration();
     enumeration.nextElement();
     int round = 0;
-    String stepDisplayName = gameDataForSave.getSequence().getStep(0).getDisplayName();
-    GamePlayer currentPlayer = gameDataForSave.getSequence().getStep(0).getPlayerId();
+    final GameStep firstStep = gameDataForSave.getSequence().getStep(0);
+    String stepName = firstStep.getName();
+    String stepDisplayName = firstStep.getDisplayName();
+    GamePlayer currentPlayer = firstStep.getPlayerId();
     int roundOffset = gameDataForSave.getSequence().getRoundOffset();
     while (enumeration.hasMoreElements()) {
       final HistoryNode node = (HistoryNode) enumeration.nextElement();
       if (node instanceof Round nodeRound) {
         round = Math.max(0, nodeRound.getRoundNo() - roundOffset);
-        currentPlayer = null;
-        stepDisplayName = nodeRound.getTitle();
+        currentPlayer = firstStep.getPlayerId();
+        stepName = firstStep.getName();
+        stepDisplayName = firstStep.getDisplayName();
       } else if (node instanceof Step step) {
         currentPlayer = step.getPlayerId().orElse(null);
+        stepName = step.getStepName();
         stepDisplayName = node.getTitle();
       }
     }
-    gameDataForSave.getSequence().setRoundAndStep(round, stepDisplayName, currentPlayer);
-    return gameDataForSave;
+    gameDataForSave.getSequence().setRoundAndStep(round, stepName, stepDisplayName, currentPlayer);
+    gameDataForSave.resetStepRunCounts();
+    return Optional.of(gameDataForSave);
   }
 
   private static class HistoryPanelPopupMenuBuilder {
@@ -2262,13 +2289,14 @@ public final class TripleAFrame extends JFrame implements QuitHandler {
 
   /** Displays the map located in the directory/archive {@code mapdir}. */
   public void changeMapSkin(final String skinName) {
-    uiContext = UiContext.changeMapSkin(data, skinName);
+    uiContext = UiContext.changeMapSkin(uiContext, data, skinName);
     game.setResourceLoader(uiContext.getResourceLoader());
     // when changing skins, always show relief images
     if (uiContext.getMapData().getHasRelief()) {
       TileImageFactory.setShowReliefImages(true);
     }
 
+    mapPanel.setUiContext(uiContext);
     mapPanel.setGameData(data);
     // update map panels to use new image
     mapPanel.changeImage(uiContext.getMapData().getMapDimensions());

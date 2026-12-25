@@ -115,16 +115,21 @@ public class ServerMessenger implements IServerMessenger, NioSocketListener {
 
   @Override
   public void send(final Serializable msg, final INode to) {
+    prepareSend(msg, to).run();
+  }
+
+  @Override
+  public Runnable prepareSend(final Serializable msg, final INode to) {
     if (shutdown) {
-      return;
+      return () -> {};
     }
     final SocketChannel socketChannel = nodeToChannel.get(to);
     // the socket was removed
     if (socketChannel == null) {
       // the socket has not been added yet
-      return;
+      return () -> {};
     }
-    nioSocket.send(socketChannel, new MessageHeader(to, node, msg));
+    return nioSocket.prepareSend(socketChannel, new MessageHeader(to, node, msg));
   }
 
   @Override
@@ -284,6 +289,7 @@ public class ServerMessenger implements IServerMessenger, NioSocketListener {
               }
               socketChannel.configureBlocking(false);
               socketChannel.socket().setKeepAlive(true);
+              socketChannel.socket().setTcpNoDelay(true);
             } catch (final IOException e) {
               log.error("Could not accept channel", e);
               try {
@@ -321,6 +327,7 @@ public class ServerMessenger implements IServerMessenger, NioSocketListener {
     return true;
   }
 
+  @Override
   public boolean isModerator(INode node) {
     return getModerators().stream()
         .anyMatch(

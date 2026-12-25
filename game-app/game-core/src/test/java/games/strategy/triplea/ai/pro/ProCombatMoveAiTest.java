@@ -1,0 +1,535 @@
+package games.strategy.triplea.ai.pro;
+
+import static games.strategy.triplea.delegate.GameDataTestUtil.addTo;
+import static games.strategy.triplea.delegate.GameDataTestUtil.british;
+import static games.strategy.triplea.delegate.GameDataTestUtil.germans;
+import static games.strategy.triplea.delegate.GameDataTestUtil.removeFrom;
+import static games.strategy.triplea.delegate.GameDataTestUtil.russians;
+import static games.strategy.triplea.delegate.GameDataTestUtil.territory;
+import static games.strategy.triplea.delegate.GameDataTestUtil.unitType;
+import static games.strategy.triplea.delegate.MockDelegateBridge.advanceToStep;
+import static games.strategy.triplea.delegate.MockDelegateBridge.newDelegateBridge;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+import games.strategy.engine.data.GameData;
+import games.strategy.engine.data.GamePlayer;
+import games.strategy.engine.data.MoveDescription;
+import games.strategy.engine.data.MutableProperty;
+import games.strategy.engine.data.Territory;
+import games.strategy.engine.data.Unit;
+import games.strategy.engine.delegate.IDelegateBridge;
+import games.strategy.engine.player.PlayerBridge;
+import games.strategy.triplea.Constants;
+import games.strategy.triplea.ai.pro.data.ProBattleResult;
+import games.strategy.triplea.ai.pro.data.ProTerritory;
+import games.strategy.triplea.ai.pro.simulate.ProSimulateTurnUtils;
+import games.strategy.triplea.attachments.PlayerAttachment;
+import games.strategy.triplea.delegate.Matches;
+import games.strategy.triplea.delegate.remote.IMoveDelegate;
+import games.strategy.triplea.settings.ClientSetting;
+import games.strategy.triplea.xml.TestMapGameData;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import org.junit.jupiter.api.Test;
+import org.sonatype.goodies.prefs.memory.MemoryPreferences;
+
+class ProCombatMoveAiTest {
+  private final GameData gameData = TestMapGameData.LHTR.getGameData();
+
+  @Test
+  void smallLandingThatCantBeHeldIsNotValuable() {
+    final ProTerritory newGuinea =
+        new ProTerritory(territory("New Guinea", gameData), new ProData());
+    newGuinea.setCanHold(false);
+
+    assertThat(ProCombatMoveAi.isValuableLanding(newGuinea, true)).isFalse();
+  }
+
+  @Test
+  void smallLandingThatCanBeHeldIsValuable() {
+    final ProTerritory newGuinea =
+        new ProTerritory(territory("New Guinea", gameData), new ProData());
+    newGuinea.setCanHold(true);
+
+    assertThat(ProCombatMoveAi.isValuableLanding(newGuinea, true)).isTrue();
+  }
+
+  @Test
+  void factoryThatCantBeHeldAndLosesTuvIsValuableOnHard() {
+    final ProTerritory southernEurope =
+        new ProTerritory(territory("Southern Europe", gameData), new ProData());
+    southernEurope.setCanHold(false);
+    southernEurope.setBattleResult(battleResult(99, -5, true));
+
+    assertThat(ProCombatMoveAi.isValuableLanding(southernEurope, false)).isTrue();
+  }
+
+  @Test
+  void factoryThatCantBeHeldAndLosesTuvIsNotValuableOnBeta() {
+    final ProTerritory southernEurope =
+        new ProTerritory(territory("Southern Europe", gameData), new ProData());
+    southernEurope.setCanHold(false);
+    southernEurope.setBattleResult(battleResult(99, -5, true));
+
+    assertThat(ProCombatMoveAi.isValuableLanding(southernEurope, true)).isFalse();
+  }
+
+  @Test
+  void factoryThatCantBeHeldButGainsTuvIsValuable() {
+    final ProTerritory southernEurope =
+        new ProTerritory(territory("Southern Europe", gameData), new ProData());
+    southernEurope.setCanHold(false);
+    southernEurope.setBattleResult(battleResult(99, 5, true));
+
+    assertThat(ProCombatMoveAi.isValuableLanding(southernEurope, true)).isTrue();
+  }
+
+  @Test
+  void factoryThatCanBeHeldIsValuable() {
+    final ProTerritory southernEurope =
+        new ProTerritory(territory("Southern Europe", gameData), new ProData());
+    southernEurope.setCanHold(true);
+
+    assertThat(ProCombatMoveAi.isValuableLanding(southernEurope, true)).isTrue();
+  }
+
+  @Test
+  void bomberIsSparedWhenAttackStillWinsAndRaidOutweighsLostSwing() {
+    final ProBattleResult withBomber = battleResult(99, 10, true);
+    final ProBattleResult withoutBomber = battleResult(97, 8, true);
+
+    assertThat(ProCombatMoveAi.canSpareBomberForRaid(withBomber, withoutBomber, 95, 3)).isTrue();
+  }
+
+  @Test
+  void bomberIsKeptWhenAttackNoLongerWins() {
+    final ProBattleResult withBomber = battleResult(96, 10, true);
+    final ProBattleResult withoutBomber = battleResult(90, 9, true);
+
+    assertThat(ProCombatMoveAi.canSpareBomberForRaid(withBomber, withoutBomber, 95, 3)).isFalse();
+  }
+
+  @Test
+  void bomberIsKeptWhenNoLandUnitWouldSurviveToCapture() {
+    final ProBattleResult withBomber = battleResult(99, 10, true);
+    final ProBattleResult withoutBomber = battleResult(99, 10, false);
+
+    assertThat(ProCombatMoveAi.canSpareBomberForRaid(withBomber, withoutBomber, 95, 3)).isFalse();
+  }
+
+  @Test
+  void bomberIsKeptWhenLostSwingExceedsRaidDamage() {
+    final ProBattleResult withBomber = battleResult(99, 10, true);
+    final ProBattleResult withoutBomber = battleResult(99, 6, true);
+
+    assertThat(ProCombatMoveAi.canSpareBomberForRaid(withBomber, withoutBomber, 95, 3)).isFalse();
+  }
+
+  @Test
+  void planeGoesToTheMostValuableAttackThatIsNotYetSure() {
+    final ProTerritory ukraine = attack("Ukraine S.S.R.", 21, 70);
+    final ProTerritory karelia = attack("Karelia S.S.R.", 10, 50);
+    final ProTerritory westRussia = attack("West Russia", 58, 97);
+
+    assertThat(ProCombatMoveAi.mostValuableUnsureAttack(List.of(karelia, westRussia, ukraine), 90))
+        .contains(ukraine);
+  }
+
+  @Test
+  void noPickWhenEveryAttackIsSure() {
+    final ProTerritory westRussia = attack("West Russia", 58, 97);
+
+    assertThat(ProCombatMoveAi.mostValuableUnsureAttack(List.of(westRussia), 90)).isEmpty();
+  }
+
+  @Test
+  void capitalDefenseDropsTheAttackDrawingTheMostUnitsFromAroundIt() {
+    final Territory russia = territory("Russia", gameData);
+    final Territory karelia = territory("Karelia S.S.R.", gameData);
+    final Territory westRussia = territory("West Russia", gameData);
+    final Map<Territory, ProTerritory> attackMap =
+        Map.of(
+            karelia, attackWithUnits(karelia, 2, 10, russia),
+            westRussia, attackWithUnits(westRussia, 4, 10, russia));
+
+    assertThat(findAttackNearCapital(russia, attackMap, null)).contains(westRussia);
+  }
+
+  @Test
+  void capitalDefenseSparesTheRetakeOfTheCapitalItself() {
+    final Territory russia = territory("Russia", gameData);
+    final Territory karelia = territory("Karelia S.S.R.", gameData);
+    final Map<Territory, ProTerritory> attackMap =
+        Map.of(
+            russia, attackWithUnits(russia, 6, 10, russia),
+            karelia, attackWithUnits(karelia, 1, 10, russia));
+
+    assertThat(findAttackNearCapital(russia, attackMap, russia)).contains(karelia);
+  }
+
+  @Test
+  void capitalDefenseDropsNothingWhenNoAttackUsesUnitsFromAroundIt() {
+    final Territory russia = territory("Russia", gameData);
+    final Territory germany = territory("Germany", gameData);
+    final Territory karelia = territory("Karelia S.S.R.", gameData);
+    final Map<Territory, ProTerritory> attackMap =
+        Map.of(karelia, attackWithUnits(karelia, 3, 10, germany));
+
+    assertThat(findAttackNearCapital(russia, attackMap, null)).isEmpty();
+  }
+
+  @Test
+  void retakenCapitalDropsAttacksDrawingFromAroundItUntilItHolds() {
+    final Territory russia = territory("Russia", gameData);
+    final Territory karelia = territory("Karelia S.S.R.", gameData);
+    final Territory westRussia = territory("West Russia", gameData);
+    final ProTerritory retake = attackWithUnits(russia, 6, 10, russia);
+    final ProTerritory kareliaAttack = attackWithUnits(karelia, 2, 10, russia);
+    final ProTerritory westRussiaAttack = attackWithUnits(westRussia, 4, 10, russia);
+    final List<ProTerritory> prioritized =
+        new ArrayList<>(List.of(retake, kareliaAttack, westRussiaAttack));
+
+    ProCombatMoveAi.dropAttacksUntilCapitalHolds(
+        russia,
+        Map.of(russia, retake, karelia, kareliaAttack, westRussia, westRussiaAttack),
+        prioritized,
+        unitOrigins::get,
+        attacks -> !attacks.contains(westRussiaAttack));
+
+    assertThat(prioritized).containsExactly(retake, kareliaAttack);
+    assertThat(westRussiaAttack.getUnits()).isEmpty();
+  }
+
+  @Test
+  void retakenCapitalKeepsTheRetakeWhenItNeverHolds() {
+    final Territory russia = territory("Russia", gameData);
+    final Territory karelia = territory("Karelia S.S.R.", gameData);
+    final ProTerritory retake = attackWithUnits(russia, 6, 10, russia);
+    final ProTerritory kareliaAttack = attackWithUnits(karelia, 2, 10, russia);
+    final List<ProTerritory> prioritized = new ArrayList<>(List.of(retake, kareliaAttack));
+
+    ProCombatMoveAi.dropAttacksUntilCapitalHolds(
+        russia,
+        Map.of(russia, retake, karelia, kareliaAttack),
+        prioritized,
+        unitOrigins::get,
+        attacks -> false);
+
+    assertThat(prioritized).containsExactly(retake);
+    assertThat(retake.getUnits()).hasSize(6);
+  }
+
+  @Test
+  void hardBetaRetakesItsCapitalWithALanding() {
+    ClientSetting.setPreferences(new MemoryPreferences());
+    gameData.getMap().getTerritories().forEach(t -> removeFrom(t, t.getUnits()));
+    final GamePlayer british = british(gameData);
+    final Territory unitedKingdom = territory("United Kingdom", gameData);
+    final Territory norway = territory("Norway", gameData);
+    unitedKingdom.setOwner(germans(gameData));
+    norway.setOwner(british);
+    addTo(unitedKingdom, unitType("infantry", gameData).create(1, germans(gameData)));
+    addTo(norway, unitType("armour", gameData).create(4, british));
+    addTo(territory("3 Sea Zone", gameData), unitType("transport", gameData).create(4, british));
+    final IDelegateBridge bridge = newDelegateBridge(british);
+    advanceToStep(bridge, "britishCombatMove");
+    final IMoveDelegate moveDelegate = gameData.getMoveDelegate();
+    moveDelegate.setDelegateBridgeAndPlayer(bridge);
+    final PlayerBridge playerBridge = mock(PlayerBridge.class);
+    when(playerBridge.getGameData()).thenReturn(gameData);
+    final ProAi ai = new ProAi("British", "Hard Beta (AI)", true);
+    ai.initialize(playerBridge, british);
+
+    try {
+      ai.move(false, moveDelegate, gameData, british);
+    } finally {
+      // The battle calculator is shared by every ProAi; leave no game data behind for other tests.
+      ai.stopGame();
+    }
+
+    assertThat(unitedKingdom.getMatches(Matches.unitIsOwnedBy(british))).isNotEmpty();
+  }
+
+  private Optional<Territory> findAttackNearCapital(
+      final Territory capital,
+      final Map<Territory, ProTerritory> attackMap,
+      final Territory spared) {
+    return ProCombatMoveAi.findAttackDrawingMostUnitsNear(
+        capital, attackMap, unitOrigins::get, spared);
+  }
+
+  private final Map<Unit, Territory> unitOrigins = new HashMap<>();
+
+  private ProTerritory attackWithUnits(
+      final Territory target, final int units, final double value, final Territory from) {
+    final ProTerritory attack = new ProTerritory(target, new ProData());
+    attack.setValue(value);
+    for (final Unit u : unitType("infantry", gameData).create(units, russians(gameData))) {
+      attack.addUnit(u);
+      unitOrigins.put(u, from);
+    }
+    return attack;
+  }
+
+  private ProTerritory attack(
+      final String name, final double value, final double capturePercentage) {
+    final ProTerritory attack = new ProTerritory(territory(name, gameData), new ProData());
+    attack.setValue(value);
+    attack.setBattleResult(
+        new ProBattleResult(
+            capturePercentage, 1, true, List.of(), List.of(), 1, capturePercentage));
+    return attack;
+  }
+
+  private static ProBattleResult battleResult(
+      final double winPercentage, final double tuvSwing, final boolean hasLandUnitRemaining) {
+    return new ProBattleResult(
+        winPercentage, tuvSwing, hasLandUnitRemaining, List.of(), List.of(), 1);
+  }
+
+  @Test
+  void tradingACapitalHeldByItsCaptorIsWorthNoCaptorIncome() {
+    territory("Russia", gameData).setOwner(germans(gameData));
+
+    assertThat(ProCombatMoveAi.tradedTerritoryWorth(territory("Russia", gameData), gameData))
+        .isEqualTo((2 + 1) * 8);
+  }
+
+  @Test
+  void tradingAnOwnerHeldCapitalIsWorthItsIncomeAndTreasury() {
+    // Germany produces 10 with a factory; the Germans make 40 a turn and hold 40 PUs.
+    assertThat(ProCombatMoveAi.tradedTerritoryWorth(territory("Germany", gameData), gameData))
+        .isEqualTo((2 + 1) * 10 + 40 + 40);
+  }
+
+  @Test
+  void enemyCapitalWhoseCaptureStopsItsIncomeIsBoosted() {
+    assertThat(
+            ProCombatMoveAi.isCapitalWorthBoosting(
+                territory("Germany", gameData), british(gameData), gameData))
+        .isTrue();
+  }
+
+  @Test
+  void enemyCapitalWhoseCaptureKeepsItsIncomeIsNotBoosted()
+      throws MutableProperty.InvalidValueException {
+    final PlayerAttachment pa =
+        new PlayerAttachment(Constants.PLAYER_ATTACHMENT_NAME, germans(gameData), gameData);
+    pa.getPropertyOrThrow("retainCapitalProduceNumber").setValue(0);
+    germans(gameData).addAttachment(Constants.PLAYER_ATTACHMENT_NAME, pa);
+
+    assertThat(
+            ProCombatMoveAi.isCapitalWorthBoosting(
+                territory("Germany", gameData), british(gameData), gameData))
+        .isFalse();
+  }
+
+  @Test
+  void alliedCapitalHeldByTheEnemyIsBoosted() {
+    territory("Russia", gameData).setOwner(germans(gameData));
+
+    assertThat(
+            ProCombatMoveAi.isCapitalWorthBoosting(
+                territory("Russia", gameData), british(gameData), gameData))
+        .isTrue();
+  }
+
+  @Test
+  void ownCapitalWhoseLossKeepsItsIncomeIsNotDefendedAsCapital()
+      throws MutableProperty.InvalidValueException {
+    final PlayerAttachment pa =
+        new PlayerAttachment(Constants.PLAYER_ATTACHMENT_NAME, british(gameData), gameData);
+    pa.getPropertyOrThrow("retainCapitalProduceNumber").setValue(0);
+    british(gameData).addAttachment(Constants.PLAYER_ATTACHMENT_NAME, pa);
+
+    assertThat(
+            ProCombatMoveAi.isCapitalWorthDefending(
+                territory("United Kingdom", gameData), british(gameData), gameData))
+        .isFalse();
+  }
+
+  @Test
+  void enemyCapitalHeldByUsIsDefendedAsCapital() {
+    territory("Germany", gameData).setOwner(british(gameData));
+
+    assertThat(
+            ProCombatMoveAi.isCapitalWorthDefending(
+                territory("Germany", gameData), british(gameData), gameData))
+        .isTrue();
+  }
+
+  @Test
+  void alliedCapitalHeldByTheEnemyThatCanBeHeldIsBoostedAsATarget() {
+    territory("Russia", gameData).setOwner(germans(gameData));
+    final ProTerritory russia = new ProTerritory(territory("Russia", gameData), new ProData());
+    russia.setCanHold(true);
+
+    assertThat(ProCombatMoveAi.isCapitalWorthTargeting(russia, british(gameData), gameData))
+        .isTrue();
+  }
+
+  @Test
+  void alliedCapitalHeldByTheEnemyThatCantBeHeldIsNotBoostedAsATarget() {
+    territory("Russia", gameData).setOwner(germans(gameData));
+    final ProTerritory russia = new ProTerritory(territory("Russia", gameData), new ProData());
+    russia.setCanHold(false);
+
+    assertThat(ProCombatMoveAi.isCapitalWorthTargeting(russia, british(gameData), gameData))
+        .isFalse();
+  }
+
+  @Test
+  void bombardingShipIsNotFreeToBlockASeaZone() {
+    final Unit battleship = unitType("battleship", gameData).create(1, british(gameData)).get(0);
+    final ProTerritory landing =
+        new ProTerritory(territory("Western Europe", gameData), new ProData());
+    landing.getBombardTerritoryMap().put(battleship, territory("7 Sea Zone", gameData));
+
+    assertThat(ProCombatMoveAi.findAttackingUnits(List.of(landing))).containsExactly(battleship);
+  }
+
+  @Test
+  void unloadNextToEnemySubWithoutEscortIsBlocked() {
+    final GameData g40 = TestMapGameData.GLOBAL1940.getGameData();
+    final Territory germany = territory("Germany", g40);
+    final Territory zone = seaZoneNextTo(germany, g40);
+    removeFrom(zone, zone.getUnits());
+    addTo(zone, unitType("submarine", g40).create(1, germans(g40)));
+
+    assertThat(ProCombatMoveAi.isUnloadBlockedByEnemySubs(british(g40), germany, zone, List.of()))
+        .isTrue();
+  }
+
+  @Test
+  void unloadNextToEnemySubIsAllowedWithAWarshipPresentOrMovingIn() {
+    final GameData g40 = TestMapGameData.GLOBAL1940.getGameData();
+    final Territory germany = territory("Germany", g40);
+    final Territory zone = seaZoneNextTo(germany, g40);
+    removeFrom(zone, zone.getUnits());
+    addTo(zone, unitType("submarine", g40).create(1, germans(g40)));
+    final var destroyer = unitType("destroyer", g40).create(1, british(g40));
+
+    assertThat(ProCombatMoveAi.isUnloadBlockedByEnemySubs(british(g40), germany, zone, destroyer))
+        .isFalse();
+    addTo(zone, destroyer);
+    assertThat(ProCombatMoveAi.isUnloadBlockedByEnemySubs(british(g40), germany, zone, List.of()))
+        .isFalse();
+  }
+
+  @Test
+  void unloadIsNotBlockedWithoutSubsOrOntoAFriendlyTerritory() {
+    final GameData g40 = TestMapGameData.GLOBAL1940.getGameData();
+    final Territory germany = territory("Germany", g40);
+    final Territory zone = seaZoneNextTo(germany, g40);
+    removeFrom(zone, zone.getUnits());
+
+    assertThat(ProCombatMoveAi.isUnloadBlockedByEnemySubs(british(g40), germany, zone, List.of()))
+        .isFalse();
+
+    addTo(zone, unitType("submarine", g40).create(1, germans(g40)));
+    final Territory ownLand = territory("United Kingdom", g40);
+    assertThat(ProCombatMoveAi.isUnloadBlockedByEnemySubs(british(g40), ownLand, zone, List.of()))
+        .isFalse();
+  }
+
+  @Test
+  void findsOnlyTheLandingsWhoseUnloadZoneHoldsUnescortedEnemySubs() {
+    final GameData g40 = TestMapGameData.GLOBAL1940.getGameData();
+    final Territory germany = territory("Germany", g40);
+    final Territory zone = seaZoneNextTo(germany, g40);
+    removeFrom(zone, zone.getUnits());
+    addTo(zone, unitType("submarine", g40).create(1, germans(g40)));
+    final Unit transport = unitType("transport", g40).create(1, british(g40)).iterator().next();
+    final Unit infantry = unitType("infantry", g40).create(1, british(g40)).iterator().next();
+    final ProTerritory blocked = new ProTerritory(germany, new ProData());
+    blocked.getAmphibAttackMap().put(transport, List.of(infantry));
+    blocked.getTransportTerritoryMap().put(transport, zone);
+    final ProTerritory noAmphib = new ProTerritory(territory("France", g40), new ProData());
+
+    final var attackMap = Map.of(germany, blocked, territory("France", g40), noAmphib);
+
+    assertThat(ProCombatMoveAi.findLandingsBlockedByEnemySubs(british(g40), attackMap))
+        .containsExactly(blocked);
+  }
+
+  @Test
+  void raidTargetStateFollowsFactoryDamage() {
+    final GameData ww2v3 = TestMapGameData.WW2V3_1941.getGameData();
+    final Territory germany = territory("Germany", ww2v3);
+    final List<Unit> factories = germany.getMatches(Matches.unitCanProduceUnitsAndCanBeDamaged());
+    final Unit factory = factories.get(0);
+
+    assertThat(ProCombatMoveAi.raidTargetState(factories, germany))
+        .isEqualTo(ProCombatMoveAi.RaidTargetState.PRODUCING);
+    factory.setUnitDamage(10);
+    assertThat(ProCombatMoveAi.raidTargetState(factories, germany))
+        .isEqualTo(ProCombatMoveAi.RaidTargetState.IDLE_FACTORY);
+    factory.setUnitDamage(20);
+    assertThat(ProCombatMoveAi.raidTargetState(factories, germany))
+        .isEqualTo(ProCombatMoveAi.RaidTargetState.MAX_DAMAGE);
+    assertThat(ProCombatMoveAi.raidTargetState(List.of(), germany))
+        .isEqualTo(ProCombatMoveAi.RaidTargetState.NO_TARGET);
+  }
+
+  /**
+   * The purchase phase plans the attacks on a copy of the game and stores them for the real turn.
+   */
+  @Test
+  void bomberPlannedToAirliftStillAirliftsOnceWhenTheStoredPlanIsReplayed() {
+    final Map<Territory, ProTerritory> simulatedPlan = new HashMap<>();
+    final GameData simulated = germanBomberFacingUndefendedEastPoland();
+    final ProData proData = new ProData();
+    proData.initializeSimulation(null, simulated, germans(simulated));
+    final Unit bomber =
+        territory("Germany", simulated).getMatches(Matches.unitIsStrategicBomber()).get(0);
+    proData.getProTerritory(simulatedPlan, territory("East Poland", simulated)).addUnit(bomber);
+    assertThat(movesMadeFor(simulatedPlan, simulated, proData)).hasSize(1);
+
+    final GameData real = germanBomberFacingUndefendedEastPoland();
+    final Map<Territory, ProTerritory> storedPlan =
+        ProSimulateTurnUtils.transferMoveMap(proData, simulatedPlan, real, germans(real));
+    proData.initializeSimulation(null, real, germans(real));
+    final List<MoveDescription> moves = movesMadeFor(storedPlan, real, proData);
+
+    assertThat(moves).hasSize(1);
+    assertThat(moves.get(0).getRoute().getEnd()).isEqualTo(territory("East Poland", real));
+    assertThat(moves.get(0).getUnits())
+        .hasSize(2)
+        .anyMatch(Matches.unitIsAirTransport())
+        .anyMatch(Matches.unitIsAirTransportable());
+  }
+
+  private static GameData germanBomberFacingUndefendedEastPoland() {
+    final GameData data = TestMapGameData.WW2V3_1941.getGameData();
+    germans(data).getTechAttachment().setParatroopers("true");
+    final Territory eastPoland = territory("East Poland", data);
+    removeFrom(eastPoland, eastPoland.getUnits());
+    return data;
+  }
+
+  private static List<MoveDescription> movesMadeFor(
+      final Map<Territory, ProTerritory> plan, final GameData data, final ProData proData) {
+    final AbstractProAi ai = mock(AbstractProAi.class);
+    when(ai.getProData()).thenReturn(proData);
+    final List<MoveDescription> moves = new ArrayList<>();
+    final IMoveDelegate moveDelegate = mock(IMoveDelegate.class);
+    when(moveDelegate.performMove(any()))
+        .thenAnswer(
+            invocation -> {
+              moves.add(invocation.getArgument(0));
+              return Optional.empty();
+            });
+    new ProCombatMoveAi(ai).doMove(plan, moveDelegate, data, germans(data));
+    return moves;
+  }
+
+  private static Territory seaZoneNextTo(final Territory land, final GameData data) {
+    return data.getMap().getNeighbors(land, Matches.territoryIsWater()).iterator().next();
+  }
+}

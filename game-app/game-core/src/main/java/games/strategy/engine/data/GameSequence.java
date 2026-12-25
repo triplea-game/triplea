@@ -51,6 +51,24 @@ public class GameSequence extends GameDataComponent implements Iterable<GameStep
     }
   }
 
+  /// Goes to the step named {@code stepName}. A player can have several steps with the same display
+  /// name, eg: a combat and a non-combat 'Combat Move', so that is used only if no step has the
+  /// name.
+  public synchronized void setRoundAndStep(
+      final int currentRound,
+      final String stepName,
+      final String stepDisplayName,
+      final @Nullable GamePlayer player) {
+    for (int i = 0; i < steps.size(); i++) {
+      if (stepName.equals(steps.get(i).getName())) {
+        round = currentRound;
+        currentIndex = i;
+        return;
+      }
+    }
+    setRoundAndStep(currentRound, stepDisplayName, player);
+  }
+
   public void addStep(final GameStep step) {
     steps.add(step);
   }
@@ -67,7 +85,7 @@ public class GameSequence extends GameDataComponent implements Iterable<GameStep
     return currentIndex;
   }
 
-  void setStepIndex(final int newIndex) {
+  public void setStepIndex(final int newIndex) {
     if ((newIndex < 0) || (newIndex >= steps.size())) {
       throw new IllegalArgumentException("New index out of range: " + newIndex);
     }

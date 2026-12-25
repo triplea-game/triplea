@@ -236,7 +236,7 @@ public final class SwingComponents {
 
   public static void newMessageDialog(final Component parent, final String msg) {
     showDialog(
-        parent, msg, UIManager.getString("OptionPane.messageDialogTitle", parent.getLocale()));
+        parent, UIManager.getString("OptionPane.messageDialogTitle", parent.getLocale()), msg);
   }
 
   public static void showDialog(final Component parent, final String title, final String message) {
@@ -245,8 +245,8 @@ public final class SwingComponents {
 
   private static void showMessage(
       final Component parentWindow,
+      final Object message,
       final String title,
-      final String message,
       @MagicConstant(
               intValues = {
                 JOptionPane.ERROR_MESSAGE,
@@ -279,7 +279,7 @@ public final class SwingComponents {
     // parentComponent == null to avoid pop-up from appearing behind other windows
     showMessage(
         null,
-        messageToShow.toString(),
+        messageToShow,
         params.title,
         Optional.ofNullable(params.dialogType).orElse(DialogWithLinksTypes.INFO).optionPaneFlag);
   }

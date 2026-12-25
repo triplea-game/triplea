@@ -23,6 +23,7 @@ import games.strategy.triplea.delegate.power.calculator.CombatValueBuilder;
 import games.strategy.triplea.delegate.power.calculator.PowerStrengthAndRolls;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -248,21 +249,24 @@ public final class ProBattleUtils {
       enemyUnits.addAll(nearbyTerritory.getMatches(ProMatches.unitIsEnemyNotNeutral(player)));
     }
 
-    // Find allied strength
-    final Set<Territory> nearbyTerritoriesForAllied =
-        data.getMap()
-            .getNeighbors(t, distance - 1, ProMatches.territoryCanMoveLandUnits(player, false));
-    nearbyTerritoriesForAllied.add(t);
+    // Find allied strength. Only units that end up in t count: units in neighboring territories
+    // can't defend t against the enemy's attack.
     final Set<Unit> alliedUnits = new HashSet<>();
-    for (final Territory nearbyTerritory : nearbyTerritoriesForAllied) {
-      if (moveMap.get(nearbyTerritory) != null) {
-        alliedUnits.addAll(moveMap.get(nearbyTerritory).getMaxDefenders());
+    final ProTerritory proTerritory = moveMap.get(t);
+    if (proTerritory != null) {
+      final Collection<Unit> assignedToT = proTerritory.getAllDefenders();
+      final Set<Unit> assignedElsewhere = new HashSet<>();
+      for (final Entry<Territory, ProTerritory> entry : moveMap.entrySet()) {
+        if (!entry.getKey().equals(t)) {
+          assignedElsewhere.addAll(entry.getValue().getUnits());
+          assignedElsewhere.addAll(entry.getValue().getTempUnits());
+        }
       }
-    }
-    for (final Entry<Territory, ProTerritory> entry : moveMap.entrySet()) {
-      if (!nearbyTerritoriesForAllied.contains(entry.getKey())) {
-        alliedUnits.removeAll(entry.getValue().getUnits());
-        alliedUnits.removeAll(entry.getValue().getTempUnits());
+      for (final Unit unit : proTerritory.getMaxDefenders()) {
+        if (assignedToT.contains(unit)
+            || (t.getUnitCollection().contains(unit) && !assignedElsewhere.contains(unit))) {
+          alliedUnits.add(unit);
+        }
       }
     }
 
@@ -428,5 +432,15 @@ public final class ProBattleUtils {
     }
 
     return hasSuperiority;
+  }
+
+  /** Where {@code player} retreats to from a planned strafe: the site with most of its units. */
+  public static Territory strafeRetreatTerritory(
+      final Collection<Territory> possibleTerritories, final GamePlayer player) {
+    return possibleTerritories.stream()
+        .max(
+            Comparator.comparingInt(
+                t -> t.getUnitCollection().countMatches(Matches.unitIsOwnedBy(player))))
+        .orElseThrow();
   }
 }

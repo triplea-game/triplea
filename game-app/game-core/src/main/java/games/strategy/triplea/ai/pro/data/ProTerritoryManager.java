@@ -1,5 +1,6 @@
 package games.strategy.triplea.ai.pro.data;
 
+import com.google.common.annotations.VisibleForTesting;
 import games.strategy.engine.data.GameData;
 import games.strategy.engine.data.GameMap;
 import games.strategy.engine.data.GamePlayer;
@@ -7,6 +8,7 @@ import games.strategy.engine.data.GameState;
 import games.strategy.engine.data.Route;
 import games.strategy.engine.data.Territory;
 import games.strategy.engine.data.Unit;
+import games.strategy.engine.data.UnitType;
 import games.strategy.engine.data.util.BreadthFirstSearch;
 import games.strategy.triplea.Properties;
 import games.strategy.triplea.ai.pro.ProData;
@@ -16,6 +18,7 @@ import games.strategy.triplea.ai.pro.util.ProMatches;
 import games.strategy.triplea.ai.pro.util.ProOddsCalculator;
 import games.strategy.triplea.ai.pro.util.ProTransportUtils;
 import games.strategy.triplea.ai.pro.util.ProUtils;
+import games.strategy.triplea.attachments.CanalAttachment;
 import games.strategy.triplea.attachments.TerritoryAttachment;
 import games.strategy.triplea.delegate.Matches;
 import games.strategy.triplea.delegate.TerritoryEffectHelper;
@@ -33,6 +36,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Predicate;
+import java.util.stream.Collectors;
 import lombok.Getter;
 import org.apache.commons.lang3.mutable.MutableObject;
 import org.triplea.java.collections.CollectionUtils;
@@ -40,6 +44,13 @@ import org.triplea.util.Tuple;
 
 /** Manages info about territories. */
 public class ProTerritoryManager {
+
+  /**
+   * Strength difference above which an attack is expected to win. Matches the cutoff in {@link
+   * ProOddsCalculator} at which the defender is deemed to have no chance, and the lower of the 55
+   * and 60 AbstractProAi requires when picking attacks.
+   */
+  private static final double LIKELY_WIN_STRENGTH_DIFFERENCE = 55;
 
   private final ProOddsCalculator calc;
   private final ProData proData;
@@ -362,25 +373,21 @@ public class ProTerritoryManager {
       final Territory to = territoryToScramblersEntry.getKey();
       for (final Tuple<Collection<Unit>, Collection<Unit>> airbasesAndScramblers :
           territoryToScramblersEntry.getValue().values()) {
-        final Collection<Unit> airbases = airbasesAndScramblers.getFirst();
-        final Collection<Unit> scramblers = airbasesAndScramblers.getSecond();
-        final int maxCanScramble = ScrambleLogic.getMaxScrambleCount(airbases);
-
-        final List<Unit> addTo = moveMap.get(to).getMaxScrambleUnits();
-        if (scramblers.size() <= maxCanScramble) {
-          addTo.addAll(scramblers);
-        } else {
-          scramblers.stream()
-              .sorted(
-                  Comparator.<Unit>comparingDouble(
-                          unit ->
-                              ProBattleUtils.estimateStrength(to, List.of(unit), List.of(), false))
-                      .reversed())
-              .limit(maxCanScramble)
-              .forEachOrdered(addTo::add);
-        }
+        moveMap.get(to).getMaxScrambleUnits().addAll(maxScramblers(to, airbasesAndScramblers));
       }
     }
+  }
+
+  /** The strongest scramblers to {@code to} that their airbases let take off. */
+  public static List<Unit> maxScramblers(
+      final Territory to, final Tuple<Collection<Unit>, Collection<Unit>> airbasesAndScramblers) {
+    return airbasesAndScramblers.getSecond().stream()
+        .sorted(
+            Comparator.<Unit>comparingDouble(
+                    unit -> ProBattleUtils.estimateStrength(to, List.of(unit), List.of(), false))
+                .reversed())
+        .limit(ScrambleLogic.getMaxScrambleCount(airbasesAndScramblers.getFirst()))
+        .toList();
   }
 
   private static void findAttackOptions(
@@ -446,7 +453,9 @@ public class ProTerritoryManager {
         ProMatches.territoryIsEnemyOrCantBeHeld(player, territoriesThatCantBeHeld),
         true,
         isCheckingEnemyAttacks,
-        isIgnoringRelationships);
+        isIgnoringRelationships,
+        Set.of(),
+        List.of());
     findBombardOptions(
         proData,
         player,
@@ -517,6 +526,9 @@ public class ProTerritoryManager {
     final Set<Territory> alliedTerritories = new HashSet<>();
     final List<Territory> enemyTerritories = new ArrayList<>(clearedTerritories);
 
+    final Set<Territory> canalLandTerritories = getCanalLandTerritories(data.getMap());
+    final Map<GamePlayer, Set<Territory>> likelyCapturedCanalTerritories = new HashMap<>();
+
     // Loop through each enemy to determine the maximum number of enemy units that can attack each
     // territory
     for (final GamePlayer enemyPlayer : enemyPlayers) {
@@ -544,11 +556,82 @@ public class ProTerritoryManager {
           territoriesToCheck,
           true,
           true);
+      // An earlier ally may capture a canal's border territory and open the canal for this enemy
+      final Set<Territory> canalsOpenedByAllies = new HashSet<>();
+      likelyCapturedCanalTerritories.forEach(
+          (earlierEnemy, captured) -> {
+            if (enemyPlayer.isAllied(earlierEnemy)) {
+              canalsOpenedByAllies.addAll(captured);
+            }
+          });
+      if (!canalsOpenedByAllies.isEmpty()) {
+        final List<Territory> territoriesThatCantBeHeld = new ArrayList<>(enemyTerritories);
+        territoriesThatCantBeHeld.addAll(territoriesToCheck);
+        findAmphibMoveOptions(
+            proData,
+            enemyPlayer,
+            enemyUnitTerritories,
+            attackMap,
+            new ArrayList<>(),
+            new HashMap<>(),
+            ProMatches.territoryIsEnemyOrCantBeHeld(enemyPlayer, territoriesThatCantBeHeld)
+                .and(ProTerritoryManager::isCapitalOrFactory),
+            true,
+            true,
+            true,
+            canalsOpenedByAllies,
+            transportMapList);
+      }
+      for (final Territory canalTerritory : canalLandTerritories) {
+        if (!enemyPlayer.isAllied(canalTerritory.getOwner())
+            && isLikelyToBeCaptured(
+                enemyPlayer, canalTerritory, attackMap.get(canalTerritory), clearedTerritories)) {
+          likelyCapturedCanalTerritories
+              .computeIfAbsent(enemyPlayer, k -> new HashSet<>())
+              .add(canalTerritory);
+        }
+      }
       alliedTerritories.addAll(
           CollectionUtils.getMatches(attackMap.keySet(), Matches.territoryIsLand()));
       enemyTerritories.removeAll(alliedTerritories);
     }
     return new ProOtherMoveOptions(enemyAttackMaps, player, true);
+  }
+
+  private static boolean isCapitalOrFactory(final Territory t) {
+    return TerritoryAttachment.get(t).map(TerritoryAttachment::isCapital).orElse(false)
+        || ProMatches.territoryHasInfraFactoryAndIsLand().test(t);
+  }
+
+  /** Returns the land territories that border a canal, which decide who may pass through it. */
+  @VisibleForTesting
+  static Set<Territory> getCanalLandTerritories(final GameMap map) {
+    final Set<Territory> result = new HashSet<>();
+    for (final Territory t : map.getTerritories()) {
+      for (final CanalAttachment canal : CanalAttachment.get(t)) {
+        result.addAll(canal.getLandTerritories());
+      }
+    }
+    return result;
+  }
+
+  private static boolean isLikelyToBeCaptured(
+      final GamePlayer attacker,
+      final Territory t,
+      final ProTerritory attackOptions,
+      final Collection<Territory> clearedTerritories) {
+    if (attackOptions == null) {
+      return false;
+    }
+    final List<Unit> attackers = new ArrayList<>(attackOptions.getMaxUnits());
+    attackers.addAll(attackOptions.getMaxAmphibUnits());
+    if (attackers.stream().noneMatch(Matches.unitIsLand())) {
+      return false;
+    }
+    final List<Unit> defenders =
+        clearedTerritories.contains(t) ? List.of() : t.getMatches(Matches.enemyUnit(attacker));
+    return ProBattleUtils.estimateStrengthDifference(t, attackers, defenders)
+        > LIKELY_WIN_STRENGTH_DIFFERENCE;
   }
 
   private static void findPotentialAttackOptions(
@@ -608,7 +691,9 @@ public class ProTerritoryManager {
         ProMatches.territoryIsPotentialEnemy(player, otherPlayers),
         true,
         false,
-        true);
+        true,
+        Set.of(),
+        List.of());
     findBombardOptions(
         proData, player, myUnitTerritories, moveMap, bombardMap, transportMapList, false);
   }
@@ -670,7 +755,9 @@ public class ProTerritoryManager {
         Matches.isTerritoryAllied(player),
         false,
         isCheckingEnemyAttacks,
-        false);
+        false,
+        Set.of(),
+        List.of());
   }
 
   private static ProOtherMoveOptions findEnemyDefendOptions(
@@ -775,7 +862,10 @@ public class ProTerritoryManager {
           final Optional<Route> optionalRoute =
               gameMap.getRouteForUnit(
                   myUnitTerritory, potentialTerritory, canMove, mySeaUnit, player);
-          if (optionalRoute.isEmpty()) {
+          if (optionalRoute.isEmpty()
+              || !ProMatches.routeAllowsUnit(optionalRoute.get(), mySeaUnit)
+              || (!isCheckingEnemyAttacks
+                  && !ProMatches.routeHasRequiredUnitsToMove(optionalRoute.get(), mySeaUnit))) {
             continue;
           }
           final BigDecimal myRouteLength = optionalRoute.get().getMovementCost(mySeaUnit);
@@ -854,7 +944,19 @@ public class ProTerritoryManager {
                     player, u, startTerritory, isCombatMove, enemyTerritories);
         for (final Territory t : potentialTerritories) {
           // Find route over land checking whether unit can blitz
-          if (!isLandMoveOption(isCombatMove, player, u, myUnitTerritory, t, range, canMove)) {
+          final Optional<Route> landRoute =
+              getLandMoveRoute(
+                  isCombatMove,
+                  isCheckingEnemyAttacks,
+                  player,
+                  u,
+                  myUnitTerritory,
+                  t,
+                  range,
+                  canMove);
+          if (landRoute.isEmpty()
+              || (!isCheckingEnemyAttacks
+                  && !ProMatches.routeHasRequiredUnitsToMove(landRoute.get(), u))) {
             continue;
           }
 
@@ -875,8 +977,9 @@ public class ProTerritoryManager {
     }
   }
 
-  private static boolean isLandMoveOption(
+  private static Optional<Route> getLandMoveRoute(
       final boolean isCombatMove,
+      final boolean isCheckingEnemyAttacks,
       final GamePlayer player,
       final Unit u,
       final Territory from,
@@ -886,7 +989,7 @@ public class ProTerritoryManager {
     final Optional<Route> optionalRoute =
         player.getData().getMap().getRouteForUnit(from, to, canMove, u, player);
     if (optionalRoute.isEmpty()) {
-      return false;
+      return Optional.empty();
     }
     final Route route = optionalRoute.get();
     if (route.hasMoreThanOneStep()
@@ -895,19 +998,26 @@ public class ProTerritoryManager {
                 TerritoryEffectHelper.getUnitTypesThatLostBlitz(route.getAllTerritories()))
             .test(u)) {
       // If blitzing then make sure none of the territories cause blitz ability to be lost
-      return false;
+      return Optional.empty();
     }
     if (route.getMovementCost(u).compareTo(range) > 0) {
-      return false;
+      return Optional.empty();
+    }
+    if (isCombatMove
+        && !isCheckingEnemyAttacks
+        && !ProMatches.landUnitCanLeaveContestedTerritory(player, u, route)) {
+      return Optional.empty();
     }
 
     // Skip units that can't participate in combat during combat moves except for land transports.
     if (isCombatMove && !Matches.unitIsLandTransport().test(u)) {
       Collection<Unit> enemyUnits =
           CollectionUtils.getMatches(to.getUnits(), Matches.unitIsEnemyOf(player));
-      return Matches.unitCanParticipateInCombat(true, player, to, 1, enemyUnits).test(u);
+      return Matches.unitCanParticipateInCombat(true, player, to, 1, enemyUnits).test(u)
+          ? optionalRoute
+          : Optional.empty();
     }
-    return true;
+    return optionalRoute;
   }
 
   private static void findAirMoveOptions(
@@ -967,6 +1077,8 @@ public class ProTerritoryManager {
     for (final Territory myUnitTerritory : myUnitTerritories) {
       // Find my air units that have movement left
       final List<Unit> myAirUnits = myUnitTerritory.getMatches(unitMatch);
+      // Units of one type share routes, since canals and movement costs only look at the type
+      final Map<UnitType, Map<Territory, Optional<Route>>> routes = new HashMap<>();
 
       // Check each air unit individually since they can have different ranges
       for (final Unit myAirUnit : myAirUnits) {
@@ -989,9 +1101,17 @@ public class ProTerritoryManager {
 
         for (final Territory potentialTerritory : potentialTerritories) {
           final Optional<Route> optionalRoute =
-              gameMap.getRouteForUnit(
-                  myUnitTerritory, potentialTerritory, canFlyOverMatch, myAirUnit, player);
-          if (optionalRoute.isEmpty()) {
+              routes
+                  .computeIfAbsent(myAirUnit.getType(), type -> new HashMap<>())
+                  .computeIfAbsent(
+                      potentialTerritory,
+                      to ->
+                          gameMap.getRouteForUnit(
+                              myUnitTerritory, to, canFlyOverMatch, myAirUnit, player));
+          if (optionalRoute.isEmpty()
+              || !ProMatches.routeAllowsUnit(optionalRoute.get(), myAirUnit)
+              || (!isCheckingEnemyAttacks
+                  && !ProMatches.routeHasRequiredUnitsToMove(optionalRoute.get(), myAirUnit))) {
             continue;
           }
           final BigDecimal myRouteLength = optionalRoute.get().getMovementCost(myAirUnit);
@@ -1042,7 +1162,9 @@ public class ProTerritoryManager {
       final Predicate<Territory> moveAmphibToTerritoryMatch,
       final boolean isCombatMove,
       final boolean isCheckingEnemyAttacks,
-      final boolean isIgnoringRelationships) {
+      final boolean isIgnoringRelationships,
+      final Set<Territory> assumedControlledCanalTerritories,
+      final List<ProTransport> alreadyCountedTransports) {
     final GameData data = proData.getData();
     final GameMap map = data.getMap();
     final Predicate<Unit> isTransport =
@@ -1078,14 +1200,16 @@ public class ProTerritoryManager {
         // Get remaining moves
         int movesLeft =
             getUnitRange(transport, transportTerritory, player, isCheckingEnemyAttacks).intValue();
-        MoveValidator moveValidator = new MoveValidator(data, !isCombatMove);
+        final MoveValidator moveValidator =
+            new MoveValidator(data, !isCombatMove, assumedControlledCanalTerritories);
         while (movesLeft >= 0) {
           final Set<Territory> nextTerritories = new HashSet<>();
           for (final Territory from : currentTerritories) {
             // Find neighbors I can move to
             for (final Territory neighbor : map.getNeighbors(from, canMoveSeaThrough)) {
               final Route route = new Route(from, neighbor);
-              if (moveValidator.validateCanal(route, List.of(transport), player) == null) {
+              if (moveValidator.validateCanal(route, List.of(transport), player) == null
+                  && ProMatches.routeAllowsUnit(route, transport)) {
                 nextTerritories.add(neighbor);
               }
             }
@@ -1096,7 +1220,8 @@ public class ProTerritoryManager {
             final Set<Territory> loadFromTerritories = new HashSet<>();
             if (!transport.getTransporting(transportTerritory).isEmpty()) {
               haveUnitsToTransport = true;
-            } else if (Matches.territoryHasEnemySeaUnits(player).negate().test(from)) {
+            } else if (Matches.territoryHasEnemySeaUnits(player).negate().test(from)
+                && (isCheckingEnemyAttacks || ProMatches.transportCanLoad().test(transport))) {
               int capacity = transport.getUnitAttachment().getTransportCapacity();
               Predicate<Unit> canFitOnTransport =
                   canBeTransported.and(u -> u.getUnitAttachment().getTransportCost() <= capacity);
@@ -1119,7 +1244,9 @@ public class ProTerritoryManager {
               final Predicate<Territory> canMove =
                   isCheckingEnemyAttacks ? canMoveSea : canMoveSeaThrough;
               for (final Territory to : map.getNeighbors(from, movesLeft, canMove)) {
-                if (map.getRouteForUnit(from, to, canMoveSeaThrough, transport, player)
+                if (map.getRouteForUnit(
+                        from, to, canMoveSeaThrough, transport, player, moveValidator)
+                    .filter(route -> ProMatches.routeAllowsUnit(route, transport))
                     .isPresent()) {
                   seaMoveTerritories.add(to);
                 }
@@ -1130,10 +1257,55 @@ public class ProTerritoryManager {
             for (final Territory to : seaMoveTerritories) {
               unloadTerritories.addAll(map.getNeighbors(to, unloadAmphibTerritoryMatch));
             }
+            // A transport that already unloaded this turn is barred from some territories.
+            if (!isCheckingEnemyAttacks) {
+              unloadTerritories.removeIf(t -> Matches.transportCannotUnload(t).test(transport));
+            }
 
             // Add to transport map
             proTransportData.addTerritories(unloadTerritories, loadFromTerritories);
             proTransportData.addSeaTerritories(seaMoveTerritories, loadFromTerritories);
+
+            // A zone with enemy units, one step past an enemy-free route, can be the unload zone
+            // if the combat move also attacks it (checked when planning). Only capitals and
+            // factories: a blocked zone's options change the attack estimates (max attackers,
+            // amphib priority) even when no landing uses it.
+            if (isCombatMove
+                && !isCheckingEnemyAttacks
+                && !isIgnoringRelationships
+                && movesLeft > 0
+                && proData.canLandBehindSeaBattle()) {
+              final Predicate<Territory> canEnterForBattle =
+                  canMoveSea.and(canMoveSeaThrough.negate());
+              for (final Territory to : seaMoveTerritories) {
+                final int stepsToZone =
+                    to.equals(from)
+                        ? 0
+                        : map.getRouteForUnit(from, to, canMoveSeaThrough, transport, player)
+                            .map(Route::numberOfSteps)
+                            .orElse(Integer.MAX_VALUE);
+                if (stepsToZone >= movesLeft) {
+                  continue;
+                }
+                for (final Territory blocked : map.getNeighbors(to, canEnterForBattle)) {
+                  final Route blockedRoute = new Route(to, blocked);
+                  if (!blocked.isWater()
+                      || moveValidator.validateCanal(blockedRoute, List.of(transport), player)
+                          != null
+                      || !ProMatches.routeAllowsUnit(blockedRoute, transport)) {
+                    continue;
+                  }
+                  final Set<Territory> blockedUnloads =
+                      map.getNeighbors(blocked, unloadAmphibTerritoryMatch).stream()
+                          .filter(ProTerritoryManager::isCapitalOrFactory)
+                          .collect(Collectors.toSet());
+                  if (!blockedUnloads.isEmpty()) {
+                    proTransportData.addBlockedSeaTerritory(
+                        blocked, blockedUnloads, loadFromTerritories);
+                  }
+                }
+              }
+            }
           }
           currentTerritories.clear();
           currentTerritories.addAll(nextTerritories);
@@ -1152,6 +1324,10 @@ public class ProTerritoryManager {
           transportMap.get(t).removeAll(landMoveTerritories);
         }
       }
+      // A transport carries one load, so skip the territories an earlier pass counted it for
+      alreadyCountedTransports.stream()
+          .filter(counted -> counted.getTransport().equals(proTransportData.getTransport()))
+          .forEach(counted -> transportMap.keySet().removeAll(counted.getTransportMap().keySet()));
       transportMap.values().removeIf(Collection::isEmpty);
     }
 
@@ -1231,7 +1407,8 @@ public class ProTerritoryManager {
           final Optional<Route> optionalRoute =
               gameMap.getRouteForUnit(
                   myUnitTerritory, bombardFromTerritory, canMove, mySeaUnit, player);
-          if (optionalRoute.isEmpty()) {
+          if (optionalRoute.isEmpty()
+              || !ProMatches.routeAllowsUnit(optionalRoute.get(), mySeaUnit)) {
             continue;
           }
           final BigDecimal myRouteLength = optionalRoute.get().getMovementCost(mySeaUnit);
