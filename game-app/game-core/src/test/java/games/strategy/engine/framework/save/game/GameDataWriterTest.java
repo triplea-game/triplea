@@ -1,0 +1,67 @@
+package games.strategy.engine.framework.save.game;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+import games.strategy.engine.data.GameData;
+import games.strategy.engine.delegate.DelegateExecutionManager;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+class GameDataWriterTest {
+  @TempDir private Path folder;
+  private Path existingSave;
+
+  @BeforeEach
+  void createExistingSave() throws IOException {
+    existingSave = Files.writeString(folder.resolve("existing.tsvg"), "earlier save");
+  }
+
+  private static DelegateExecutionManager givenABusyGame() throws InterruptedException {
+    final DelegateExecutionManager busy = mock(DelegateExecutionManager.class);
+    when(busy.blockDelegateExecution(anyInt())).thenReturn(false);
+    return busy;
+  }
+
+  @Test
+  void savingABusyGameFailsAndKeepsTheExistingFile() throws Exception {
+    final DelegateExecutionManager busy = givenABusyGame();
+
+    assertThatThrownBy(() -> GameDataWriter.writeToFile(new GameData(), busy, existingSave))
+        .isInstanceOf(IOException.class);
+
+    assertThat(folder).isDirectoryContaining(existingSave::equals);
+    assertThat(existingSave).hasContent("earlier save");
+  }
+
+  @Test
+  void savingABusyGameForAClientFailsInsteadOfSendingNothing() throws Exception {
+    final DelegateExecutionManager busy = givenABusyGame();
+
+    assertThatThrownBy(() -> GameDataWriter.writeToBytes(new GameData(), busy))
+        .isInstanceOf(IllegalStateException.class);
+  }
+
+  @Test
+  void writingFailsHalfwayAndKeepsTheExistingFile() {
+    assertThatThrownBy(
+            () ->
+                GameDataWriter.writeToFile(
+                    existingSave,
+                    out -> {
+                      out.write(1);
+                      throw new IOException("disk full");
+                    }))
+        .hasMessage("disk full");
+
+    assertThat(folder).isDirectoryNotContaining(file -> !file.equals(existingSave));
+    assertThat(existingSave).hasContent("earlier save");
+  }
+}

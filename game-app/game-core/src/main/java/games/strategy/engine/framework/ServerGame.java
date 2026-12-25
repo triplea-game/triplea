@@ -425,11 +425,20 @@ public class ServerGame extends AbstractGame {
   }
 
   private void autoSaveBefore(final IDelegate delegate) {
-    saveGame(launchAction.getAutoSaveFileUtils().getBeforeStepAutoSaveFile(delegate.getName()));
+    autoSave(launchAction.getAutoSaveFileUtils().getBeforeStepAutoSaveFile(delegate.getName()));
+  }
+
+  /** Saves the game. The game goes on if that fails. */
+  private void autoSave(final Path file) {
+    try {
+      saveGame(file);
+    } catch (final IOException e) {
+      log.error("Failed to save game to file: " + file.toAbsolutePath(), e);
+    }
   }
 
   @Override
-  public void saveGame(final Path file) {
+  public void saveGame(final Path file) throws IOException {
     checkNotNull(file);
 
     final Path parentDir = file.getParent();
@@ -487,7 +496,7 @@ public class ServerGame extends AbstractGame {
     }
     if (gameData.getSequence().next()) {
       gameData.getHistory().getHistoryWriter().startNextRound(gameData.getSequence().getRound());
-      saveGame(
+      autoSave(
           gameData.getSequence().getRound() % 2 == 0
               ? launchAction.getAutoSaveFileUtils().getEvenRoundAutoSaveFile()
               : launchAction.getAutoSaveFileUtils().getOddRoundAutoSaveFile());
@@ -526,14 +535,14 @@ public class ServerGame extends AbstractGame {
 
   private void autoSaveAfter(final String stepName) {
     final var saveUtils = launchAction.getAutoSaveFileUtils();
-    saveGame(saveUtils.getAfterStepAutoSaveFile(saveUtils.getAutoSaveStepName(stepName)));
+    autoSave(saveUtils.getAfterStepAutoSaveFile(saveUtils.getAutoSaveStepName(stepName)));
   }
 
   private void autoSaveAfter(final IDelegate delegate) {
     final String typeName = delegate.getClass().getTypeName();
     final String stepName =
         typeName.substring(typeName.lastIndexOf('.') + 1).replaceFirst("Delegate$", "");
-    saveGame(launchAction.getAutoSaveFileUtils().getAfterStepAutoSaveFile(stepName));
+    autoSave(launchAction.getAutoSaveFileUtils().getAfterStepAutoSaveFile(stepName));
   }
 
   private void endStep() {
