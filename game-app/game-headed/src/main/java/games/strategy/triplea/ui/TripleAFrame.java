@@ -68,6 +68,7 @@ import games.strategy.triplea.delegate.remote.IUserActionDelegate;
 import games.strategy.triplea.formatter.MyFormatter;
 import games.strategy.triplea.image.MapImage;
 import games.strategy.triplea.image.TileImageFactory;
+import games.strategy.triplea.image.UnitGroups;
 import games.strategy.triplea.settings.ClientSetting;
 import games.strategy.triplea.ui.export.ScreenshotExporter;
 import games.strategy.triplea.ui.history.HistoryDetailsPanel;
@@ -2285,6 +2286,29 @@ public final class TripleAFrame extends JFrame implements QuitHandler {
 
   public BattlePanel getBattlePanel() {
     return actionButtonsPanel.getBattlePanel();
+  }
+
+  /**
+   * Returns true if the unit group covers the whole map, or the player chose to use it after seeing
+   * what it leaves out.
+   */
+  public boolean confirmUnitGroup(final String unitGroup, final int percent) {
+    return percent >= 100
+        || UnitGroupCoverageDialog.confirm(this, uiContext, data, unitGroup, percent);
+  }
+
+  /** Changes the unit group used on this map, null to use the map's own unit images. */
+  public void changeUnitGroup(@Nullable final String unitGroup) {
+    uiContext.setUnitGroup(unitGroup);
+    mapPanel.resetMap();
+    repaint();
+    if (unitGroup != null) {
+      // The menu shows how much a group covers; the log names what it lacks, for group makers.
+      UnitGroups.getMissingImages(unitGroup, data)
+          .forEach(
+              (player, units) ->
+                  log.info("Unit group {} has no image for {}: {}", unitGroup, player, units));
+    }
   }
 
   /** Displays the map located in the directory/archive {@code mapdir}. */

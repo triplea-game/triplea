@@ -1,11 +1,13 @@
 package games.strategy.triplea.ui.menubar;
 
+import games.strategy.engine.data.GameData;
 import games.strategy.engine.data.properties.ColorProperty;
 import games.strategy.engine.data.properties.IEditableProperty;
 import games.strategy.engine.data.properties.NumberProperty;
 import games.strategy.engine.data.properties.PropertiesUi;
 import games.strategy.triplea.image.MapImage;
 import games.strategy.triplea.image.TileImageFactory;
+import games.strategy.triplea.image.UnitGroups;
 import games.strategy.triplea.settings.BooleanClientSettingPersistence;
 import games.strategy.triplea.settings.ClientSetting;
 import games.strategy.triplea.settings.UnitFlagDrawMode;
@@ -23,6 +25,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Enumeration;
 import java.util.List;
+import java.util.Optional;
 import javax.swing.AbstractAction;
 import javax.swing.AbstractButton;
 import javax.swing.ButtonGroup;
@@ -59,6 +62,7 @@ final class ViewMenu {
     return new JMenuBuilder("View", TripleAMenuBar.Mnemonic.VIEW.getMnemonicCode())
         .addMenuItem(getZoomMenu(frame))
         .addMenuItem(getUnitSizeMenu(frame))
+        .addMenuItem(getUnitGroupMenu(frame))
         .addMenuItem(getLockMap())
         .addMenuItem(getShowUnitsMenu(frame))
         .addMenuItem(getShowUnitsInStatusBarMenu(frame))
@@ -212,6 +216,40 @@ final class ViewMenu {
     unitSizeMenu.add(radioItem56);
     unitSizeMenu.add(radioItem50);
     return unitSizeMenu;
+  }
+
+  private static JMenu getUnitGroupMenu(final TripleAFrame frame) {
+    final JMenu unitGroupMenu =
+        new JMenuBuilder("Unit Group", Mnemonic.UNIT_GROUP_SUBMENU.getMnemonicCode()).build();
+    final ButtonGroup buttonGroup = new ButtonGroup();
+    final Optional<String> currentGroup = frame.getUiContext().getUnitImageFactory().getUnitGroup();
+
+    final JMenuItem mapDefault = new JRadioButtonMenuItem("Map Default", currentGroup.isEmpty());
+    mapDefault.addActionListener(e -> frame.changeUnitGroup(null));
+    buttonGroup.add(mapDefault);
+    unitGroupMenu.add(mapDefault);
+
+    final GameData data = frame.getGame().getData();
+    for (final String unitGroup : UnitGroups.getGroupNames()) {
+      final int percent = UnitGroups.getSupportedPercent(unitGroup, data);
+      final JMenuItem menuItem =
+          new JRadioButtonMenuItem(
+              unitGroup + " [" + percent + "%]",
+              currentGroup.filter(unitGroup::equals).isPresent());
+      menuItem.setEnabled(percent > 0);
+      menuItem.addActionListener(
+          e -> {
+            if (frame.confirmUnitGroup(unitGroup, percent)) {
+              frame.changeUnitGroup(unitGroup);
+            } else {
+              mapDefault.setSelected(true);
+              frame.changeUnitGroup(null);
+            }
+          });
+      buttonGroup.add(menuItem);
+      unitGroupMenu.add(menuItem);
+    }
+    return unitGroupMenu;
   }
 
   private static JCheckBoxMenuItem getShowMapBlends(final TripleAFrame frame) {
@@ -536,6 +574,7 @@ final class ViewMenu {
     UNIT_SIZE_66(KeyCode.NR_6),
     UNIT_SIZE_5(KeyCode.NR_5),
     MAP_SKINS_SUBMENU(KeyCode.K),
+    UNIT_GROUP_SUBMENU(KeyCode.G),
     LOCK_MAP(KeyCode.M),
     ZOOM(KeyCode.Z),
     SHOW_CHAT_TIME(KeyCode.T),

@@ -16,6 +16,7 @@ import games.strategy.triplea.image.PuImageFactory;
 import games.strategy.triplea.image.ResourceImageFactory;
 import games.strategy.triplea.image.TerritoryEffectImageFactory;
 import games.strategy.triplea.image.TileImageFactory;
+import games.strategy.triplea.image.UnitGroups;
 import games.strategy.triplea.image.UnitIconImageFactory;
 import games.strategy.triplea.image.UnitImageFactory;
 import games.strategy.triplea.image.UnitImageFactory.ImageKey;
@@ -59,6 +60,7 @@ public class UiContext {
   private static final String ORIGINAL_SKIN_NAME = "Original";
 
   private static final String MAP_SKIN_PREF = "MapSkin";
+  private static final String UNIT_GROUP_PREF = "UnitGroup";
   private static final String SHOW_END_OF_TURN_REPORT = "ShowEndOfTurnReport";
   private static final String SHOW_TRIGGERED_NOTIFICATIONS = "ShowTriggeredNotifications";
   private static final String SHOW_TRIGGERED_CHANCE_SUCCESSFUL = "ShowTriggeredChanceSuccessful";
@@ -146,7 +148,8 @@ public class UiContext {
     final Preferences prefs = scalePreferences(mapName, skinName);
     final double unitScale = prefs.getDouble(UNIT_SCALE_PREF, mapData.getDefaultUnitScale());
     scale = prefs.getDouble(MAP_SCALE_PREF, 1.0);
-    unitImageFactory = new UnitImageFactory(resourceLoader, unitScale, mapData);
+    unitImageFactory =
+        new UnitImageFactory(resourceLoader, unitScale, mapData, getUnitGroupPreference(mapName));
     resourceImageFactory.setResourceLoader(resourceLoader);
     territoryEffectImageFactory.setResourceLoader(resourceLoader);
     unitIconImageFactory = new UnitIconImageFactory(data, resourceLoader);
@@ -244,6 +247,23 @@ public class UiContext {
   public void setUnitScaleFactor(final double scaleFactor) {
     unitImageFactory = unitImageFactory.withScaleFactor(scaleFactor);
     putDoubleToPreferences(UNIT_SCALE_PREF, scaleFactor);
+  }
+
+  /** Changes the unit group for this map, null to use the map's own unit images. */
+  public void setUnitGroup(@Nullable final String unitGroup) {
+    unitImageFactory.setUnitGroup(unitGroup);
+    final Preferences prefs = getPreferencesForMap(mapName);
+    if (unitGroup == null) {
+      prefs.remove(UNIT_GROUP_PREF);
+    } else {
+      prefs.put(UNIT_GROUP_PREF, unitGroup);
+    }
+    flushPreferences(prefs);
+  }
+
+  private static @Nullable String getUnitGroupPreference(final String mapName) {
+    final String unitGroup = getPreferencesForMap(mapName).get(UNIT_GROUP_PREF, "");
+    return UnitGroups.getGroupNames().contains(unitGroup) ? unitGroup : null;
   }
 
   public void setScale(final double scale) {
