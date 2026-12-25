@@ -1,5 +1,6 @@
 package org.triplea.web.socket;
 
+import com.google.gson.Gson;
 import java.io.Closeable;
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
@@ -12,6 +13,7 @@ import org.java_websocket.enums.Opcode;
 import org.java_websocket.framing.CloseFrame;
 import org.java_websocket.framing.Framedata;
 import org.java_websocket.framing.FramedataImpl1;
+import org.triplea.http.client.web.socket.messages.WebSocketMessage;
 
 /** Speaks websocket one frame at a time, to misbehave in ways that a client library does not. */
 class RawWebsocketClient implements Closeable {
@@ -20,6 +22,8 @@ class RawWebsocketClient implements Closeable {
   private final DataOutputStream out;
 
   RawWebsocketClient(final int port) throws IOException {
+    // Small, so that a large message from the server cannot vanish into the network's buffers.
+    socket.setReceiveBufferSize(64 * 1024);
     socket.setSoTimeout(10_000);
     socket.connect(new InetSocketAddress("localhost", port));
     in = new DataInputStream(socket.getInputStream());
@@ -46,6 +50,11 @@ class RawWebsocketClient implements Closeable {
     out.write(payload);
   }
 
+  void sendMessage(final WebSocketMessage message) throws IOException {
+    final String json = new Gson().toJson(message.toEnvelope());
+    sendFrame(Opcode.TEXT, true, json.getBytes(StandardCharsets.UTF_8));
+  }
+
   /** Announces a payload without sending it. */
   void sendFrameHeader(final Opcode opcode, final boolean fin, final int payloadLength)
       throws IOException {
@@ -60,6 +69,11 @@ class RawWebsocketClient implements Closeable {
     // A mask of zeros leaves the payload as it is.
     header.putInt(0);
     out.write(header.array(), 0, header.position());
+  }
+
+  /** Sends a byte of the payload that the last frame header announced. */
+  void sendPayloadByte() throws IOException {
+    out.write('x');
   }
 
   Framedata readFrame() throws IOException {

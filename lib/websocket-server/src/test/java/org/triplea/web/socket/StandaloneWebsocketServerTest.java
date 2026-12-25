@@ -1,19 +1,27 @@
 package org.triplea.web.socket;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 
+import com.google.gson.Gson;
 import java.net.Socket;
+import java.net.URI;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.CopyOnWriteArrayList;
 import org.java_websocket.enums.Opcode;
 import org.java_websocket.framing.CloseFrame;
+import org.java_websocket.framing.Framedata;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.triplea.http.client.web.socket.GenericWebSocketClient;
 
 class StandaloneWebsocketServerTest {
-  private final StandaloneWebsocketServer server =
-      new StandaloneWebsocketServer(new WebSocketMessagingBus(), 0);
+  private final WebSocketMessagingBus messagingBus = new WebSocketMessagingBus();
+  private final StandaloneWebsocketServer server = new StandaloneWebsocketServer(messagingBus, 0);
 
   @BeforeEach
   void startServer() throws Exception {
@@ -80,6 +88,103 @@ class StandaloneWebsocketServerTest {
 
       client.sendFrame(Opcode.PING, true, new byte[0]);
       assertThat(client.readFrame().getOpcode()).isEqualTo(Opcode.PONG);
+    }
+  }
+
+  /** A client drops the connection if the reply to its ping is late, eg: on a slow network. */
+  @Test
+  @DisplayName("Little of a large message is queued ahead of the reply to a ping")
+  void pingIsAnsweredDuringLargeMessage() throws Exception {
+    messagingBus.addMessageListener(
+        ExampleMessage.TYPE,
+        context -> context.getSenderSession().sendText("x".repeat(16 * 1024 * 1024)));
+    try (RawWebsocketClient client = new RawWebsocketClient(server.getPort())) {
+      client.sendMessage(new ExampleMessage("request"));
+      client.readFrame();
+      // While nothing is read, the server queues all that it is going to queue ahead of the reply.
+      Thread.sleep(300);
+      client.sendFrame(Opcode.PING, true, new byte[0]);
+
+      int bytesBeforeReply = 0;
+      Framedata frame = client.readFrame();
+      while (frame.getOpcode() != Opcode.PONG) {
+        bytesBeforeReply += frame.getPayloadData().remaining();
+        frame = client.readFrame();
+      }
+      assertThat(bytesBeforeReply).isLessThan(1_500_000);
+    }
+  }
+
+  @Test
+  @DisplayName("Large and small messages arrive intact and in the order they were sent")
+  void messagesArriveIntactAndInOrder() {
+    // Repeats every 3 characters, so that some fragments end between the two halves of an emoji.
+    final String large = "\uD83D\uDE00\u00E9".repeat(500_000);
+    messagingBus.addMessageListener(
+        ExampleMessage.TYPE,
+        context -> {
+          final WebSocketSession session = context.getSenderSession();
+          for (final String text : List.of("first", large, "", "last")) {
+            session.sendText(new Gson().toJson(new ExampleMessage(text).toEnvelope()));
+          }
+        });
+    final List<String> received = new CopyOnWriteArrayList<>();
+    final GenericWebSocketClient client =
+        new GenericWebSocketClient(URI.create("ws://localhost:" + server.getPort()), Map.of());
+    client.addListener(ExampleMessage.TYPE, message -> received.add(message.getMessageData()));
+    client.connect();
+    try {
+      client.sendMessage(new ExampleMessage("request"));
+
+      await().until(() -> received.size() >= 4);
+      assertThat(received).containsExactly("first", large, "", "last");
+    } finally {
+      client.shutdown();
+    }
+  }
+
+  @Test
+  @DisplayName("Closing a session first sends the messages that are waiting")
+  void closeSendsWaitingMessagesFirst() throws Exception {
+    messagingBus.addMessageListener(
+        ExampleMessage.TYPE,
+        context -> {
+          context.getSenderSession().sendText("x".repeat(16 * 1024 * 1024));
+          context.getSenderSession().sendText("last");
+          context.getSenderSession().close();
+        });
+    try (RawWebsocketClient client = new RawWebsocketClient(server.getPort())) {
+      client.sendMessage(new ExampleMessage("request"));
+
+      boolean lastArrived = false;
+      Framedata frame = client.readFrame();
+      while (frame.getOpcode() != Opcode.CLOSING) {
+        lastArrived |= frame.getPayloadData().equals(StandardCharsets.UTF_8.encode("last"));
+        frame = client.readFrame();
+      }
+      assertThat(lastArrived).isTrue();
+    }
+  }
+
+  @Test
+  @DisplayName("A client that is busy sending a message is not taken for dead")
+  void connectionStaysOpenWhileReceivingSlowMessage() throws Exception {
+    server.setConnectionLostTimeout(1);
+    try (RawWebsocketClient client = new RawWebsocketClient(server.getPort())) {
+      // Without answering the server's pings, for longer than the 1.5 seconds it allows.
+      final int payloadLength = 25;
+      client.sendFrameHeader(Opcode.BINARY, true, payloadLength);
+      for (int i = 0; i < payloadLength; i++) {
+        Thread.sleep(100);
+        client.sendPayloadByte();
+      }
+
+      client.sendFrame(Opcode.PING, true, new byte[0]);
+      Framedata frame = client.readFrame();
+      while (frame.getOpcode() == Opcode.PING) {
+        frame = client.readFrame();
+      }
+      assertThat(frame.getOpcode()).isEqualTo(Opcode.PONG);
     }
   }
 }
