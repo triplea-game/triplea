@@ -9,14 +9,17 @@ import games.strategy.triplea.Properties;
 import games.strategy.triplea.delegate.AbstractMoveDelegate;
 import games.strategy.triplea.delegate.Matches;
 import games.strategy.triplea.delegate.TerritoryEffectHelper;
+import games.strategy.triplea.delegate.battle.BattleDelegate;
 import games.strategy.triplea.delegate.battle.BattleTracker;
 import games.strategy.triplea.delegate.battle.IBattle;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.function.Predicate;
+import java.util.stream.Collectors;
 import org.triplea.java.collections.CollectionUtils;
 
 /** A battle the attacker has set up during combat move, with the units each side would field. */
@@ -26,6 +29,7 @@ public record PendingBattleSetup(
     GamePlayer defender,
     List<Unit> attackingUnits,
     List<Unit> defendingUnits,
+    List<Unit> bombardingUnits,
     Collection<TerritoryEffect> territoryEffects,
     boolean amphibious) {
 
@@ -102,10 +106,11 @@ public record PendingBattleSetup(
               sides.getDefender().orElseThrow(),
               attacking,
               defending,
+              List.of(),
               TerritoryEffectHelper.getEffects(territory),
               isLand && attacking.stream().anyMatch(Unit::getWasAmphibious)));
     }
-    return battles;
+    return withBombardment(data, battles);
   }
 
   // mirrors the stand-offs BattleDelegate cancels when it sets up battles
@@ -149,11 +154,74 @@ public record PendingBattleSetup(
     return markedAir.negate();
   }
 
+  /**
+   * Assumes every ship that may bombard does, as the battle delegate would offer: ships in a sea
+   * zone that units were unloaded from into the battle, unless that sea zone has its own battle.
+   */
+  private static List<PendingBattleSetup> withBombardment(
+      final GameData data, final List<PendingBattleSetup> battles) {
+    final Set<Territory> seaBattles =
+        battles.stream()
+            .map(PendingBattleSetup::territory)
+            .filter(Territory::isWater)
+            .collect(Collectors.toSet());
+    final boolean onePerLandedUnit =
+        Properties.getShoreBombardPerGroundUnitRestricted(data.getProperties());
+    final Set<Unit> assigned = new HashSet<>();
+    final List<PendingBattleSetup> result = new ArrayList<>();
+    for (final PendingBattleSetup battle : battles) {
+      if (!battle.amphibious()) {
+        result.add(battle);
+        continue;
+      }
+      final long landed = battle.attackingUnits.stream().filter(Unit::getWasAmphibious).count();
+      final List<Unit> bombarding = new ArrayList<>();
+      for (final Territory seaZone :
+          data.getMap().getNeighbors(battle.territory, Matches.territoryIsWater())) {
+        if (seaBattles.contains(seaZone) || !unloadedFrom(seaZone, battle)) {
+          continue;
+        }
+        final List<Unit> ships =
+            seaZone
+                .getUnitCollection()
+                .getMatches(
+                    Matches.unitIsOwnedBy(battle.attacker)
+                        .and(Matches.unitCanBombard(battle.attacker))
+                        .and(unit -> !assigned.contains(unit)));
+        BattleDelegate.sortUnitsToBombard(ships);
+        for (final Unit ship : ships) {
+          if (onePerLandedUnit && bombarding.size() >= landed) {
+            break;
+          }
+          bombarding.add(ship);
+          assigned.add(ship);
+        }
+      }
+      result.add(
+          new PendingBattleSetup(
+              battle.territory,
+              battle.attacker,
+              battle.defender,
+              battle.attackingUnits,
+              battle.defendingUnits,
+              List.copyOf(bombarding),
+              battle.territoryEffects,
+              true));
+    }
+    return result;
+  }
+
+  private static boolean unloadedFrom(final Territory seaZone, final PendingBattleSetup battle) {
+    return seaZone.anyUnitsMatch(
+        unit -> unit.getUnloaded().stream().anyMatch(battle.attackingUnits::contains));
+  }
+
   /** True when both setups would simulate the same fight, whatever order the units are in. */
   public boolean isSameBattleAs(final PendingBattleSetup other) {
     return territory.equals(other.territory)
         && defender.equals(other.defender)
         && amphibious == other.amphibious
+        && Set.copyOf(bombardingUnits).equals(Set.copyOf(other.bombardingUnits))
         && Set.copyOf(attackingUnits).equals(Set.copyOf(other.attackingUnits))
         && Set.copyOf(defendingUnits).equals(Set.copyOf(other.defendingUnits));
   }
