@@ -1,5 +1,6 @@
 package games.strategy.engine.framework.startup.login;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
@@ -11,6 +12,7 @@ import games.strategy.net.IConnectionLogin;
 import games.strategy.net.ILoginValidator;
 import games.strategy.net.IServerMessenger;
 import games.strategy.net.TestServerMessenger;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.jetbrains.annotations.NonNls;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -24,6 +26,7 @@ final class ClientLoginIntegrationTest {
 
   private IServerMessenger serverMessenger;
   private int serverPort;
+  private final AtomicInteger wrongPasswordDelays = new AtomicInteger();
 
   @BeforeEach
   void setUp() throws Exception {
@@ -31,18 +34,16 @@ final class ClientLoginIntegrationTest {
     serverPort = serverMessenger.getLocalNode().getSocketAddress().getPort();
   }
 
-  private static IServerMessenger newServerMessenger() throws Exception {
+  private IServerMessenger newServerMessenger() throws Exception {
     final IServerMessenger serverMessenger = new TestServerMessenger();
     serverMessenger.setAcceptNewConnections(true);
     serverMessenger.setLoginValidator(newLoginValidator(serverMessenger));
     return serverMessenger;
   }
 
-  private static ILoginValidator newLoginValidator(final IServerMessenger serverMessenger) {
-    return ClientLoginValidator.builder()
-        .serverMessenger(serverMessenger)
-        .password(PASSWORD)
-        .build();
+  private ILoginValidator newLoginValidator(final IServerMessenger serverMessenger) {
+    return new ClientLoginValidator(
+        serverMessenger, PASSWORD, wrongPasswordDelays::incrementAndGet);
   }
 
   @AfterEach
@@ -81,6 +82,7 @@ final class ClientLoginIntegrationTest {
       final IConnectionLogin connectionLogin = newClientLogin(PASSWORD);
 
       assertDoesNotThrow(() -> newClientMessenger(connectionLogin).shutDown());
+      assertThat(wrongPasswordDelays).hasValue(0);
     }
 
     @Test
@@ -89,6 +91,7 @@ final class ClientLoginIntegrationTest {
 
       assertThrows(
           CouldNotLogInException.class, () -> newClientMessenger(connectionLogin).shutDown());
+      assertThat(wrongPasswordDelays).hasValue(1);
     }
   }
 }
