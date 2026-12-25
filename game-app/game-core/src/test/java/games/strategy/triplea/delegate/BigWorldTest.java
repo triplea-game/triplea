@@ -14,6 +14,8 @@ import games.strategy.engine.data.Resource;
 import games.strategy.engine.data.Route;
 import games.strategy.engine.data.Territory;
 import games.strategy.engine.data.Unit;
+import games.strategy.engine.data.changefactory.ChangeFactory;
+import games.strategy.engine.data.properties.BooleanProperty;
 import games.strategy.engine.delegate.IDelegateBridge;
 import games.strategy.triplea.Constants;
 import games.strategy.triplea.delegate.move.validation.MoveValidator;
@@ -61,6 +63,28 @@ class BigWorldTest {
 
     assertThat(attack("France", "Spain", Matches.unitIsLand())).isEmpty();
     assertThat(attack("Balkans", "Western Turkey", Matches.unitIsLand()))
+        .contains(MoveValidator.TOO_POOR_TO_VIOLATE_NEUTRALITY);
+  }
+
+  @Test
+  void blitzThroughEmptyNeutralNeedsPusForItAndTheNeutralUnderAttack() {
+    startGermanCombatMoveWithNeutralCharge(3, 5);
+    ((BooleanProperty)
+            gameData
+                .getProperties()
+                .getEditablePropertiesByName()
+                .get(Constants.NEUTRALS_ARE_BLITZABLE))
+        .setValue(true);
+    final Territory westernTurkey = territory("Western Turkey", gameData);
+    gameData.performChange(ChangeFactory.removeUnits(westernTurkey, westernTurkey.getUnits()));
+    final Territory balkans = territory("Balkans", gameData);
+    final Collection<Unit> armour =
+        balkans.getMatches(Matches.unitCanBlitz().and(Matches.unitIsOwnedBy(germans(gameData))));
+    assertThat(armour).isNotEmpty();
+    final Route blitz = new Route(balkans, westernTurkey, territory("Syria", gameData));
+
+    assertThat(attack("France", "Spain", Matches.unitIsLand())).isEmpty();
+    assertThat(moveDelegate(gameData).move(armour, blitz))
         .contains(MoveValidator.TOO_POOR_TO_VIOLATE_NEUTRALITY);
   }
 

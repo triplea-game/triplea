@@ -1172,12 +1172,14 @@ public class MoveValidator {
       final MoveValidationResult result) {
     // neutrals we will overfly in the first place
     final Set<Territory> neutrals = new HashSet<>(MoveDelegate.getEmptyNeutral(route));
-    if (!getEditMode(data.getProperties())
-        && units.stream().anyMatch(Matches.unitIsLand())
-        && Matches.territoryIsNeutralButNotWater().test(route.getEnd())) {
-      // Defended neutrals are paid for when captured, so the PUs must cover all of this turn's.
-      neutrals.add(route.getEnd());
-      neutrals.addAll(getNeutralsUnderLandAttack());
+    if (!getEditMode(data.getProperties()) && units.stream().anyMatch(Matches.unitIsLand())) {
+      if (Matches.territoryIsNeutralButNotWater().test(route.getEnd())) {
+        neutrals.add(route.getEnd());
+      }
+      if (!neutrals.isEmpty()) {
+        // Defended neutrals are paid for when captured, so the PUs must cover all of this turn's.
+        neutrals.addAll(getNeutralsUnderLandAttack());
+      }
     }
     final int pus = player.isNull() ? 0 : player.getResources().getQuantity(Constants.PUS);
     if (pus < getNeutralCharge(data.getProperties(), neutrals.size())) {
