@@ -7,6 +7,7 @@ import static games.strategy.triplea.odds.calculator.context.CombatProfileFixtur
 import static games.strategy.triplea.odds.calculator.context.CombatProfileFixtures.land;
 import static games.strategy.triplea.odds.calculator.context.CombatProfileFixtures.sea;
 import static games.strategy.triplea.odds.calculator.context.CombatProfileFixtures.submarine;
+import static games.strategy.triplea.odds.calculator.context.CombatProfileFixtures.withAntiAir;
 import static games.strategy.triplea.odds.calculator.context.CombatProfileFixtures.withMaxRoundsAa;
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -16,6 +17,7 @@ import games.strategy.triplea.odds.calculator.context.model.FiringMode;
 import games.strategy.triplea.odds.calculator.context.model.Force;
 import games.strategy.triplea.odds.calculator.context.model.Key;
 import games.strategy.triplea.odds.calculator.context.model.Lifecycle;
+import games.strategy.triplea.odds.calculator.context.model.Phase;
 import games.strategy.triplea.odds.calculator.context.model.RollGroup;
 import games.strategy.triplea.odds.calculator.context.model.RulesProfile;
 import games.strategy.triplea.odds.calculator.context.model.Side;
@@ -91,7 +93,7 @@ class ReferenceRollGroupResolverTest {
    */
   @Test
   void firingSequenceOrdersAaBeforeFirstStrikeBeforeMainCombat() {
-    final CombatProfile aaGun = aa("aaGun", 0, 1, 1);
+    final CombatProfile aaGun = aa("aaGun", 1);
     final CombatProfile sub = firstStrikeSea("sub", 2, 1, 1);
     final CombatProfile infantry = land("infantry", 1, 2, 1);
 
@@ -240,13 +242,12 @@ class ReferenceRollGroupResolverTest {
    * The engine fires AA only through its {@code maxRoundsAa} round (default 1), so a standard gun
    * fires round 1 and never again — mirroring {@code Matches.unitIsAaThatCanFireOnRound}. Because
    * {@code plan} is per-round, the resolver must gate the AA partition on the round: an AA gun past
-   * its firing rounds drops out of every group (a pure gun has no main fire to fall through to),
-   * while a non-AA unit beside it still fires. This is what stops the newly-real AA strength from
-   * re-firing every round.
+   * its firing rounds drops out of the AA phase, while a unit beside it still fires in main combat.
+   * This is what stops the AA strength from re-firing every round.
    */
   @Test
   void aaFiresThroughItsMaxRoundsAaRoundThenNeverAgain() {
-    final CombatProfile aaGun = withMaxRoundsAa(aa("aaGun", 0, 1, 1), 1);
+    final CombatProfile aaGun = withMaxRoundsAa(aa("aaGun", 1), 1);
     final CombatProfile infantry = land("infantry", 1, 2, 1);
     final Force firing = forceOf(aaGun, 1, infantry, 2);
     final Force enemyAir = forceOf(air("fighter", 3, 4, 1), 2);
@@ -256,19 +257,41 @@ class ReferenceRollGroupResolverTest {
 
     final BattleRound round1 =
         resolver.plan(Side.DEFENSE, firing, enemyAir, RulesProfile.standard(), List.of(), 1);
-    assertThat(fires(round1, aaGun)).as("AA fires on round 1").isTrue();
+    assertThat(fires(round1, Phase.AA, aaGun)).as("AA fires on round 1").isTrue();
 
     final BattleRound round2 =
         resolver.plan(Side.DEFENSE, firing, enemyAir, RulesProfile.standard(), List.of(), 2);
-    assertThat(fires(round2, aaGun)).as("AA does not re-fire past maxRoundsAa").isFalse();
-    assertThat(fires(round2, infantry))
+    assertThat(fires(round2, Phase.AA, aaGun)).as("AA does not re-fire past maxRoundsAa").isFalse();
+    assertThat(fires(round2, Phase.GENERAL, infantry))
         .as("the round gate is AA-specific: the infantry still fires")
         .isTrue();
   }
 
-  private static boolean fires(final BattleRound round, final CombatProfile profile) {
+  /** A unit with both AA and a normal attack, eg: a cruiser, fires its AA and then in main. */
+  @Test
+  void aUnitWithAaAndANormalAttackFiresInBothPhases() {
+    final CombatProfile cruiser = withAntiAir(sea("cruiser", 5, 5, 1), aa("aaGun", 1).antiAir());
+    final RollGroupResolver resolver =
+        new ReferenceRollGroupResolver(
+            (force, enemy, side, rules, round) -> rawCounts(force), new FakeCombatRelations(false));
+
+    final BattleRound plan =
+        resolver.plan(
+            Side.DEFENSE,
+            forceOf(cruiser, 1),
+            forceOf(air("fighter", 3, 4, 1), 2),
+            RulesProfile.standard(),
+            List.of(),
+            1);
+
+    assertThat(fires(plan, Phase.AA, cruiser)).isTrue();
+    assertThat(fires(plan, Phase.GENERAL, cruiser)).isTrue();
+  }
+
+  private static boolean fires(
+      final BattleRound round, final Phase phase, final CombatProfile profile) {
     return round.firing().sequencedKeySet().stream()
-        .anyMatch(group -> group.firing().containsKey(profile));
+        .anyMatch(group -> group.phase() == phase && group.firing().containsKey(profile));
   }
 
   /**
@@ -378,6 +401,11 @@ class ReferenceRollGroupResolverTest {
       final Set<CombatProfile> allEnemies = new LinkedHashSet<>();
       enemy.counts().forEach((key, count) -> allEnemies.add(key.profile()));
       return new TargetFilter(allEnemies);
+    }
+
+    @Override
+    public TargetFilter antiAirTargets(final CombatProfile gun, final Force enemy) {
+      return eligibleTargets(gun, enemy, enemy);
     }
 
     @Override

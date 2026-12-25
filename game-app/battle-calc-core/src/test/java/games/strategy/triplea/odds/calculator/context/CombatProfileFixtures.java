@@ -1,5 +1,6 @@
 package games.strategy.triplea.odds.calculator.context;
 
+import games.strategy.triplea.odds.calculator.context.model.AntiAir;
 import games.strategy.triplea.odds.calculator.context.model.CombatFlag;
 import games.strategy.triplea.odds.calculator.context.model.CombatProfile;
 import games.strategy.triplea.odds.calculator.context.model.DamageState;
@@ -57,10 +58,28 @@ public final class CombatProfileFixtures {
     return withFlags(sea(name, attack, defense, hitPoints), CombatFlag.FIRST_STRIKE);
   }
 
-  /** An AA gun (fires only at air), IS_AA flag set. */
-  public static CombatProfile aa(
-      final String name, final int attack, final int defense, final int hitPoints) {
-    return withFlags(land(name, attack, defense, hitPoints), CombatFlag.IS_AA);
+  /** A pure AA gun: IS_AA flag set, no normal attack or defense, one die per plane each round. */
+  public static CombatProfile aa(final String name, final int strength) {
+    return withAntiAir(land(name, 0, 0, 1), new AntiAir(strength, -1, -1, Set.of(), "AA", false));
+  }
+
+  /** Copies {@code profile} with {@code antiAir} fire, IS_AA flag set. */
+  public static CombatProfile withAntiAir(final CombatProfile profile, final AntiAir antiAir) {
+    final EnumSet<CombatFlag> flags = EnumSet.copyOf(profile.flags());
+    flags.add(CombatFlag.IS_AA);
+    return new CombatProfile(
+        profile.type(),
+        profile.attack(),
+        profile.defense(),
+        profile.rolls(),
+        antiAir,
+        profile.hitPoints(),
+        profile.domain(),
+        profile.damage(),
+        profile.gives(),
+        profile.receives(),
+        flags,
+        profile.next());
   }
 
   /** A non-combatant cargo profile (eg a land unit riding a transport), IS_DEPENDENT flag set. */
@@ -95,8 +114,7 @@ public final class CombatProfileFixtures {
         profile.attack(),
         profile.defense(),
         rolls,
-        profile.maxRoundsAa(),
-        profile.maxAaAttacks(),
+        profile.antiAir(),
         profile.hitPoints(),
         profile.domain(),
         profile.damage(),
@@ -108,39 +126,21 @@ public final class CombatProfileFixtures {
 
   /** Copies {@code profile} firing AA only through {@code maxRoundsAa} (-1 = every round). */
   public static CombatProfile withMaxRoundsAa(final CombatProfile profile, final int maxRoundsAa) {
-    return new CombatProfile(
-        profile.type(),
-        profile.attack(),
-        profile.defense(),
-        profile.rolls(),
-        maxRoundsAa,
-        profile.maxAaAttacks(),
-        profile.hitPoints(),
-        profile.domain(),
-        profile.damage(),
-        profile.gives(),
-        profile.receives(),
-        profile.flags(),
-        profile.next());
+    final AntiAir aa = profile.antiAir();
+    return withAntiAir(
+        profile,
+        new AntiAir(
+            aa.strength(), maxRoundsAa, aa.maxAttacks(), aa.targets(), aa.type(), aa.damageable()));
   }
 
   /** Copies {@code profile} with a raw per-gun AA dice cap (-1 = infinite, else the finite cap). */
   public static CombatProfile withMaxAaAttacks(
       final CombatProfile profile, final int maxAaAttacks) {
-    return new CombatProfile(
-        profile.type(),
-        profile.attack(),
-        profile.defense(),
-        profile.rolls(),
-        profile.maxRoundsAa(),
-        maxAaAttacks,
-        profile.hitPoints(),
-        profile.domain(),
-        profile.damage(),
-        profile.gives(),
-        profile.receives(),
-        profile.flags(),
-        profile.next());
+    final AntiAir aa = profile.antiAir();
+    return withAntiAir(
+        profile,
+        new AntiAir(
+            aa.strength(), aa.maxRounds(), maxAaAttacks, aa.targets(), aa.type(), aa.damageable()));
   }
 
   /** Copies {@code profile} carrying exactly {@code flags}. */
@@ -152,8 +152,7 @@ public final class CombatProfileFixtures {
         profile.attack(),
         profile.defense(),
         profile.rolls(),
-        profile.maxRoundsAa(),
-        profile.maxAaAttacks(),
+        profile.antiAir(),
         profile.hitPoints(),
         profile.domain(),
         profile.damage(),
@@ -170,8 +169,7 @@ public final class CombatProfileFixtures {
         profile.attack(),
         profile.defense(),
         profile.rolls(),
-        profile.maxRoundsAa(),
-        profile.maxAaAttacks(),
+        profile.antiAir(),
         profile.hitPoints(),
         profile.domain(),
         profile.damage(),
@@ -189,8 +187,7 @@ public final class CombatProfileFixtures {
         profile.attack(),
         profile.defense(),
         profile.rolls(),
-        profile.maxRoundsAa(),
-        profile.maxAaAttacks(),
+        profile.antiAir(),
         profile.hitPoints(),
         profile.domain(),
         profile.damage(),
@@ -212,8 +209,7 @@ public final class CombatProfileFixtures {
         attack,
         defense,
         1,
-        -1,
-        -1,
+        AntiAir.NONE,
         hitPoints,
         domain,
         new DamageState(0),

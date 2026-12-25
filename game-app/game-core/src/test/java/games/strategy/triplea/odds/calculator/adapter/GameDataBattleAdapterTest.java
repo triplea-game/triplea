@@ -309,8 +309,8 @@ class GameDataBattleAdapterTest {
         adapter.toScenario(
             russians, germans, germany, attacking, defending, List.of(), List.of(), options);
 
-    assertThat(profileOf(dividing.defenders(), "aaGun").defense()).isEqualTo(2);
-    assertThat(profileOf(nonDividing.defenders(), "aaGun").defense()).isEqualTo(1);
+    assertThat(profileOf(dividing.defenders(), "aaGun").antiAir().strength()).isEqualTo(2);
+    assertThat(profileOf(nonDividing.defenders(), "aaGun").antiAir().strength()).isEqualTo(1);
   }
 
   private static void setImprovedArtilleryTech(
@@ -453,21 +453,18 @@ class GameDataBattleAdapterTest {
 
   /**
    * The LHTR heavy-bombers property is a map-level rule, not a unit attribute, so the adapter bakes
-   * {@code CHOOSE_BEST_ROLL} onto a non-AA profile from the property — mirroring {@code
-   * MainOffenseCombatValue#chooseBestRoll}. An AA gun is exempt: {@code AaOffenseCombatValue} and
-   * {@code AaDefenseCombatValue} force chooseBestRoll off, so it must not receive the flag even
-   * under LHTR. Pinned on plain infantry (no own {@code chooseBestRoll}) so the flag's only source
-   * is the property.
+   * {@code CHOOSE_BEST_ROLL} onto a profile from the property — mirroring {@code
+   * MainOffenseCombatValue#chooseBestRoll}. Pinned on plain infantry (no own {@code
+   * chooseBestRoll}) so the flag's only source is the property.
    */
   @Test
-  void lhtrHeavyBombersBakesChooseBestRollOntoNonAaProfilesButNotAaGuns() {
+  void lhtrHeavyBombersBakesChooseBestRollFromTheMapProperty() {
     final GameData revised = TestMapGameData.REVISED.getGameData();
     final GamePlayer russians = GameDataTestUtil.russians(revised);
     final GamePlayer germans = GameDataTestUtil.germans(revised);
     final Territory germany = GameDataTestUtil.territory("Germany", revised);
     final Collection<Unit> attacking = GameDataTestUtil.infantry(revised).create(1, russians);
     final Collection<Unit> defending = GameDataTestUtil.infantry(revised).create(1, germans);
-    defending.addAll(GameDataTestUtil.aaGun(revised).create(1, germans));
 
     final CombatProfile infantryWithoutLhtr =
         profileOf(
@@ -478,23 +475,12 @@ class GameDataBattleAdapterTest {
     final BattleScenario withLhtr = scenarioFor(russians, germans, germany, attacking, defending);
     assertThat(profileOf(withLhtr.attackers(), "infantry").flags())
         .contains(CombatFlag.CHOOSE_BEST_ROLL);
-    assertThat(profileOf(withLhtr.defenders(), "aaGun").flags())
-        .as("AA fire never takes its best roll, so it stays off even under LHTR")
-        .doesNotContain(CombatFlag.CHOOSE_BEST_ROLL);
   }
 
   /**
-   * Bug 1 of the AA stat-source gap (scope §2a): {@code profileFor} bakes every unit's offensive
-   * strength from the normal {@code getAttack} family, so an {@code isAaForCombatOnly} gun gets its
-   * near-zero normal attack rather than its AA firepower. The engine draws offensive AA from a
-   * disjoint getter, {@code getOffensiveAttackAa}. A pure aaGun has {@code offensiveAttackAa == 0},
-   * indistinguishable from its {@code attack == 0}, so the fixture raises the AA value to 2 — the
-   * two sources then disagree and the baked {@code attack()} must track the AA source, not the
-   * normal one.
-   *
-   * <p>{@link CombatProfile} carries no die-sides field, so the {@code *MaxDieSides} half of the AA
-   * stat family is not representable today and is not asserted here — only the strength source is
-   * pinned.
+   * The engine draws offensive AA from its own getter, {@code getOffensiveAttackAa}, not from
+   * {@code getAttack}. A pure aaGun has 0 for both, so the fixture raises the AA value to 2 to tell
+   * which one the adapter read.
    */
   @Test
   void aaUnitProfileUsesAaAttackNotNormalAttack() {
@@ -524,16 +510,14 @@ class GameDataBattleAdapterTest {
     assertThat(aa.getAttack(russians))
         .as("fixture guard: the normal attack is 0, distinct from the AA value")
         .isEqualTo(0);
-    assertThat(profileOf(scenario.attackers(), "aaGun").attack())
+    assertThat(profileOf(scenario.attackers(), "aaGun").antiAir().strength())
         .as("offensive AA firepower from getOffensiveAttackAa, not the 0 normal attack")
         .isEqualTo(aa.getOffensiveAttackAa(russians));
   }
 
   /**
-   * The defensive half of scope §2a bug 1: a defending aaGun's baked {@code defense()} must come
-   * from {@code getAttackAa} (its value against attacking air, 1 for a standard gun), not its 0
-   * normal defense. {@link CombatProfile} carries no die-sides field, so only the strength source
-   * is pinned; the AA-specific {@code maxDieSides} denominator is unrepresentable and out of scope.
+   * A defending aaGun's AA strength must come from {@code getAttackAa} (its value against attacking
+   * air, 1 for a standard gun), not its 0 normal defense.
    */
   @Test
   void aaUnitDefenseProfileUsesAttackAaNotNormalDefense() {
@@ -560,56 +544,15 @@ class GameDataBattleAdapterTest {
     assertThat(aa.getDefense(germans))
         .as("fixture guard: the normal defense is 0, distinct from the AA value")
         .isEqualTo(0);
-    assertThat(profileOf(scenario.defenders(), "aaGun").defense())
+    assertThat(profileOf(scenario.defenders(), "aaGun").antiAir().strength())
         .as("defensive AA firepower from getAttackAa, not the 0 normal defense")
         .isEqualTo(aa.getAttackAa(germans));
   }
 
   /**
-   * The roll-family twin of bug 1: an AA profile's {@code rolls()} must come from {@code
-   * getMaxAaAttacks}, not the normal {@code getAttackRolls} family. A default gun's {@code
-   * maxAaAttacks} is {@code -1} (infinite), which is not a representable static die count and so
-   * collapses to 1; a map-set finite value is preserved verbatim. Only strength is pinned by the
-   * two reds above — this pins the roll source, which coincides with normal {@code attackRolls} at
-   * 1 for a stock gun and would otherwise go uncovered.
-   */
-  @Test
-  void aaUnitProfileRollsComeFromMaxAaAttacksNotAttackRolls() {
-    final GameData revised = TestMapGameData.REVISED.getGameData();
-    final GamePlayer russians = GameDataTestUtil.russians(revised);
-    final GamePlayer germans = GameDataTestUtil.germans(revised);
-    final Territory germany = GameDataTestUtil.territory("Germany", revised);
-    final UnitType aaGun = GameDataTestUtil.aaGun(revised);
-    final UnitAttachment aa = aaGun.getUnitAttachment();
-    final Collection<Unit> defending = GameDataTestUtil.infantry(revised).create(1, germans);
-
-    assertThat(aa.getMaxAaAttacks())
-        .as("fixture guard: a stock gun's maxAaAttacks is -1 (infinite)")
-        .isEqualTo(-1);
-    assertThat(
-            profileOf(
-                    scenarioFor(russians, germans, germany, aaGun.create(1, russians), defending)
-                        .attackers(),
-                    "aaGun")
-                .rolls())
-        .as("infinite maxAaAttacks collapses to a single static die")
-        .isEqualTo(1);
-
-    aa.setMaxAaAttacks(3);
-    assertThat(
-            profileOf(
-                    scenarioFor(russians, germans, germany, aaGun.create(1, russians), defending)
-                        .attackers(),
-                    "aaGun")
-                .rolls())
-        .as("a map-set finite maxAaAttacks is baked verbatim as the AA roll count")
-        .isEqualTo(3);
-  }
-
-  /**
-   * The per-round AA dice cap needs the raw per-gun {@code getMaxAaAttacks} (-1 = infinite), which
-   * {@code rolls} discards by collapsing -1 to 1; the profile carries it verbatim so the fire-time
-   * cap can distinguish an infinite gun from a one-shot gun. A map-set finite value is baked as-is.
+   * The per-round AA dice cap needs the raw per-gun {@code getMaxAaAttacks}, so the fire-time cap
+   * can distinguish an infinite gun (-1) from a one-shot gun. A map-set finite value is baked
+   * as-is.
    */
   @Test
   void aaUnitProfileCarriesRawMaxAaAttacksForThePerRoundCap() {
@@ -626,8 +569,9 @@ class GameDataBattleAdapterTest {
                     scenarioFor(russians, germans, germany, aaGun.create(1, russians), defending)
                         .attackers(),
                     "aaGun")
-                .maxAaAttacks())
-        .as("a stock infinite gun keeps its raw -1, not the roll-count's collapsed 1")
+                .antiAir()
+                .maxAttacks())
+        .as("a stock infinite gun keeps its raw -1")
         .isEqualTo(-1);
 
     aa.setMaxAaAttacks(3);
@@ -636,7 +580,8 @@ class GameDataBattleAdapterTest {
                     scenarioFor(russians, germans, germany, aaGun.create(1, russians), defending)
                         .attackers(),
                     "aaGun")
-                .maxAaAttacks())
+                .antiAir()
+                .maxAttacks())
         .as("a map-set finite per-gun cap is baked verbatim")
         .isEqualTo(3);
   }

@@ -22,10 +22,10 @@ import java.util.Set;
 public class ReferenceCombatRelations implements CombatRelations {
 
   /**
-   * The raw enemy profiles a single {@code firer}'s hits may kill: an AA gun reaches only air; a
-   * submarine reaches only non-air (it cannot target planes); otherwise every active enemy profile,
-   * minus an evading submarine that air cannot touch unless a destroyer stands with the firing side
-   * to strip its evade.
+   * The raw enemy profiles a single {@code firer}'s first-strike or main hits may kill: a submarine
+   * reaches only non-air (it cannot target planes); otherwise every active enemy profile, minus an
+   * evading submarine that air cannot touch unless a destroyer stands with the firing side to strip
+   * its evade.
    *
    * <p>Eligibility is computed off the one firer, mirroring the engine's per-{@code unitType}
    * {@code TargetGroup.findTargets} — a lone air firer no longer denies a surface unit beside it
@@ -37,14 +37,6 @@ public class ReferenceCombatRelations implements CombatRelations {
       final CombatProfile firer, final Force friendly, final Force enemy) {
     final Set<CombatProfile> enemyProfiles = activeProfiles(enemy);
     final Set<CombatProfile> eligible = new LinkedHashSet<>();
-    if (firer.flags().contains(CombatFlag.IS_AA)) {
-      for (final CombatProfile candidate : enemyProfiles) {
-        if (candidate.domain() == Domain.AIR) {
-          eligible.add(candidate);
-        }
-      }
-      return new TargetFilter(eligible);
-    }
     // Mutual sub/air non-targeting: a submarine cannot fire on aircraft, and aircraft cannot fire
     // on a sub that canNotBeTargetedByAll unless a destroyer on the firing side strips the
     // immunity. The two are asymmetric — a Revised sub still gets hit by air (it lacks the immunity
@@ -70,6 +62,13 @@ public class ReferenceCombatRelations implements CombatRelations {
       }
       eligible.add(candidate);
     }
+    return new TargetFilter(eligible);
+  }
+
+  @Override
+  public TargetFilter antiAirTargets(final CombatProfile gun, final Force enemy) {
+    final Set<CombatProfile> eligible = activeProfiles(enemy);
+    eligible.removeIf(target -> !gun.antiAir().canTarget(target));
     return new TargetFilter(eligible);
   }
 

@@ -13,6 +13,7 @@ import games.strategy.triplea.attachments.UnitAttachment;
 import games.strategy.triplea.attachments.UnitSupportAttachment;
 import games.strategy.triplea.delegate.TechTracker;
 import games.strategy.triplea.delegate.TerritoryEffectHelper;
+import games.strategy.triplea.odds.calculator.context.model.AntiAir;
 import games.strategy.triplea.odds.calculator.context.model.BattleOptions;
 import games.strategy.triplea.odds.calculator.context.model.BattleScenario;
 import games.strategy.triplea.odds.calculator.context.model.BonusTypeId;
@@ -43,6 +44,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 import org.triplea.java.collections.IntegerMap;
 import org.triplea.util.Tuple;
 
@@ -327,8 +329,7 @@ public class GameDataBattleAdapter {
               bombard,
               base.defense(),
               base.rolls(),
-              base.maxRoundsAa(),
-              base.maxAaAttacks(),
+              base.antiAir(),
               base.hitPoints(),
               base.domain(),
               base.damage(),
@@ -351,8 +352,7 @@ public class GameDataBattleAdapter {
         profile.attack(),
         profile.defense(),
         profile.rolls(),
-        profile.maxRoundsAa(),
-        profile.maxAaAttacks(),
+        profile.antiAir(),
         profile.hitPoints(),
         profile.domain(),
         profile.damage(),
@@ -398,62 +398,24 @@ public class GameDataBattleAdapter {
       final boolean amphibious) {
     final UnitAttachment ua = type.getUnitAttachment();
     final int remaining = ua.getHitPoints() - hits;
-    // AA fire draws from a stat family disjoint from normal combat: offensive AA from
-    // 'getOffensiveAttackAa', defensive AA from 'getAttackAa', dice from 'getMaxAaAttacks' — never
-    // the 'getAttack'/'getAttackRolls' family a pure gun would read as near-zero. Both AA strength
-    // getters already fold the tech bonus and clamp to the AA die-sides, and no AA territory-combat
-    // bonus exists, so the normal territory bonus is omitted. Standard AA leaves *AaMaxDieSides at
-    // the game diceSides the single-scalar roller divides by, so strength/diceSides matches the
-    // engine's probability; a map-set denominator that divides diceSides is rescaled to it, and one
-    // that does not stays an unrepresentable, deferred gap.
-    // A unit is modeled as an anti-air gun only when its combat AA can reach an air unit, since the
-    // AA phase fires exclusively at air. A combat-AA unit whose targetsAa names no air type keeps
-    // its ordinary combat profile and fires through the normal first-strike and main phases — a TWW
-    // Substrike submarine, whose "AA" strikes enemy destroyers, is a first-strike combatant first.
-    // Its destroyer-targeting AA is a deferred gap: the AA phase has no sea-target mode, so that
-    // strike is unmodeled (unobserved in survivors — the engine does not clear the destroyer before
-    // the sub trades with it in general combat).
     final boolean firstTurnLimited =
         side == Side.DEFENSE
             && RulesAttachment.isFirstTurnLimitedRoll(owner, type.getData().getSequence());
     final boolean aa = isAntiAirGun(ua, type.getData().getUnitTypeList());
     final int attack =
-        aa
-            ? scaleToGameDice(
-                ua.getOffensiveAttackAa(owner),
-                ua.getOffensiveAttackAaMaxDieSides(),
-                type.getData().getDiceSides())
-            : ua.getAttack(owner)
-                + (amphibious ? ua.getIsMarine() : 0)
-                + TerritoryEffectHelper.getTerritoryCombatBonus(type, effects, false);
+        ua.getAttack(owner)
+            + (amphibious ? ua.getIsMarine() : 0)
+            + TerritoryEffectHelper.getTerritoryCombatBonus(type, effects, false);
     final int defense =
-        aa
-            ? scaleToGameDice(
-                ua.getAttackAa(owner), ua.getAttackAaMaxDieSides(), type.getData().getDiceSides())
-            : (firstTurnLimited ? Math.min(1, ua.getDefense(owner)) : ua.getDefense(owner))
-                + TerritoryEffectHelper.getTerritoryCombatBonus(type, effects, true);
-    // 'maxAaAttacks' defaults to -1 (infinite), not a representable static die count, so both -1
-    // and
-    // 0 collapse to 1; a map-set finite value (eg 3) is preserved.
-    final int rolls =
-        aa
-            ? Math.max(1, ua.getMaxAaAttacks())
-            : side == Side.OFFENSE ? ua.getAttackRolls(owner) : ua.getDefenseRolls(owner);
+        (firstTurnLimited ? Math.min(1, ua.getDefense(owner)) : ua.getDefense(owner))
+            + TerritoryEffectHelper.getTerritoryCombatBonus(type, effects, true);
+    final int rolls = side == Side.OFFENSE ? ua.getAttackRolls(owner) : ua.getDefenseRolls(owner);
     return new CombatProfile(
         new UnitTypeId(type.getName()),
         attack,
         defense,
         rolls,
-        // AA fires only through 'maxRoundsAa' (default 1 = round 1 only); -1 for non-AA units,
-        // which
-        // the resolver never reads. Gates the temporal AA re-fire the engine bounds per round.
-        aa ? ua.getMaxRoundsAa() : -1,
-        // Raw per-gun AA dice cap (-1 = infinite); the per-round cap against the live air count is
-        // applied at fire time. Static per unit-type so identical guns still merge; non-AA units
-        // bake
-        // a constant -1, matching maxRoundsAa so no fungible profiles split on this merge-key
-        // field.
-        aa ? ua.getMaxAaAttacks() : -1,
+        aa ? antiAirOf(type, owner, side) : AntiAir.NONE,
         remaining,
         domainOf(ua),
         new DamageState(hits),
@@ -471,6 +433,34 @@ public class GameDataBattleAdapter {
             dependent,
             lhtrHeavyBombers,
             amphibious));
+  }
+
+  /**
+   * The unit's anti-air fire. Both AA strength getters already fold the tech bonus and clamp to the
+   * AA die-sides, and no territory bonus applies to AA. {@code targetsAa} matters for a unit whose
+   * AA reaches only some aircraft, eg: a TWW fighter's, which shoots only at rockets.
+   */
+  private static AntiAir antiAirOf(final UnitType type, final GamePlayer owner, final Side side) {
+    final UnitAttachment ua = type.getUnitAttachment();
+    final int diceSides = type.getData().getDiceSides();
+    final UnitTypeList unitTypes = type.getData().getUnitTypeList();
+    final Set<UnitTypeId> targets =
+        ua.getTargetsAa(unitTypes).stream()
+            .filter(target -> target.getUnitAttachment().isAir())
+            .map(target -> new UnitTypeId(target.getName()))
+            .collect(Collectors.toUnmodifiableSet());
+    final long airTypes =
+        unitTypes.stream().filter(unitType -> unitType.getUnitAttachment().isAir()).count();
+    return new AntiAir(
+        side == Side.OFFENSE
+            ? scaleToGameDice(
+                ua.getOffensiveAttackAa(owner), ua.getOffensiveAttackAaMaxDieSides(), diceSides)
+            : scaleToGameDice(ua.getAttackAa(owner), ua.getAttackAaMaxDieSides(), diceSides),
+        ua.getMaxRoundsAa(),
+        ua.getMaxAaAttacks(),
+        targets.size() == airTypes ? Set.of() : targets,
+        ua.getTypeAa(),
+        ua.getDamageableAa());
   }
 
   /**
@@ -560,12 +550,8 @@ public class GameDataBattleAdapter {
     // LHTR heavy bombers make a multi-roll unit take its best die, so the flag rides the map
     // property as well as the unit's own attribute — mirroring
     // MainOffenseCombatValue#chooseBestRoll.
-    // Only AA fire is exempt: AaOffenseCombatValue and AaDefenseCombatValue force chooseBestRoll
-    // off, while MainOffenseCombatValue and MainDefenseCombatValue honor it regardless of
-    // isAaForCombatOnly. The exemption therefore keys on 'antiAir' (the air-reaching AA gate), not
-    // isAaForCombatOnly: a combat-AA unit whose targetsAa names no air type is baked as an ordinary
-    // combatant firing through the main phase, so it honors chooseBestRoll like the engine does.
-    if ((lhtrHeavyBombers || ua.getChooseBestRoll()) && !antiAir) {
+    // It applies to main combat only; AA fire ignores the flag.
+    if (lhtrHeavyBombers || ua.getChooseBestRoll()) {
       flags.add(CombatFlag.CHOOSE_BEST_ROLL);
     }
     if (ua.getCanEvade()) {

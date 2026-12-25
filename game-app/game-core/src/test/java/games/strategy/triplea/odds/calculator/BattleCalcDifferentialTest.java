@@ -249,6 +249,142 @@ class BattleCalcDifferentialTest extends AbstractClientSettingTestCase {
         gameData, british, germans(gameData), territory("Germany", gameData), attacking, defending);
   }
 
+  /**
+   * An AA hit destroys a fighter with two hit points, unless the gun is {@code damageableAA}. Only
+   * damaged, it would outlive the infantry in main combat.
+   */
+  @Test
+  void anAaHitKillsAMultiHitPlaneOutright() {
+    final GameData gameData = TestMapGameData.REVISED.getGameData();
+    fighter(gameData).getUnitAttachment().setHitPoints(2);
+    final Collection<Unit> attacking = infantry(gameData).create(2, russians(gameData));
+    attacking.addAll(fighter(gameData).create(1, russians(gameData)));
+    final Collection<Unit> defending = infantry(gameData).create(2, germans(gameData));
+    defending.addAll(aaGun(gameData).create(1, germans(gameData)));
+
+    assertIdenticalSurvivorsUnderAlwaysHits(
+        gameData,
+        russians(gameData),
+        germans(gameData),
+        territory("Germany", gameData),
+        attacking,
+        defending);
+  }
+
+  @Test
+  void aChosenAaHitKillsAMultiHitPlaneOutright() {
+    final GameData gameData = TestMapGameData.REVISED.getGameData();
+    setBooleanProperty(gameData, Constants.CHOOSE_AA, true);
+    fighter(gameData).getUnitAttachment().setHitPoints(2);
+    final Collection<Unit> attacking = fighter(gameData).create(1, russians(gameData));
+    attacking.addAll(bomber(gameData).create(1, russians(gameData)));
+    final Collection<Unit> defending = infantry(gameData).create(1, germans(gameData));
+    defending.addAll(aaGun(gameData).create(1, germans(gameData)));
+
+    assertIdenticalSurvivorsUnderAlwaysHits(
+        gameData,
+        russians(gameData),
+        germans(gameData),
+        territory("Germany", gameData),
+        attacking,
+        defending);
+  }
+
+  /**
+   * Each hit point is a target of its own for {@code damageableAA}, so with all zeros drawn two of
+   * the three hits take the first fighter down.
+   */
+  @Test
+  void damageableAaHitsTakeSingleHitPoints() {
+    final GameData gameData = TestMapGameData.REVISED.getGameData();
+    fighter(gameData).getUnitAttachment().setHitPoints(2);
+    aaGun(gameData).getUnitAttachment().setDamageableAa(true);
+    infantry(gameData).getUnitAttachment().setDefense(0);
+    final Collection<Unit> defending = infantry(gameData).create(1, germans(gameData));
+    defending.addAll(aaGun(gameData).create(1, germans(gameData)));
+
+    assertIdenticalSurvivorsUnderAlwaysHits(
+        gameData,
+        russians(gameData),
+        germans(gameData),
+        territory("Germany", gameData),
+        fighter(gameData).create(3, russians(gameData)),
+        defending);
+  }
+
+  /** The two hits go to the fighter as a whole, not to the bomber, whose loss would cost more. */
+  @Test
+  void chosenDamageableAaHitsTakeSingleHitPoints() {
+    final GameData gameData = TestMapGameData.REVISED.getGameData();
+    setBooleanProperty(gameData, Constants.CHOOSE_AA, true);
+    fighter(gameData).getUnitAttachment().setHitPoints(2);
+    aaGun(gameData).getUnitAttachment().setDamageableAa(true);
+    infantry(gameData).getUnitAttachment().setDefense(0);
+    final Collection<Unit> attacking = fighter(gameData).create(1, russians(gameData));
+    attacking.addAll(bomber(gameData).create(1, russians(gameData)));
+    final Collection<Unit> defending = infantry(gameData).create(1, germans(gameData));
+    defending.addAll(aaGun(gameData).create(1, germans(gameData)));
+
+    assertIdenticalSurvivorsUnderAlwaysHits(
+        gameData,
+        russians(gameData),
+        germans(gameData),
+        territory("Germany", gameData),
+        attacking,
+        defending);
+  }
+
+  /**
+   * Guns of another {@code typeAA} fire on their own. The damageable artillery only damages a
+   * fighter; the ordinary gun then destroys one. As one group, they would destroy both.
+   */
+  @Test
+  void aaGunsOfDifferentKindsFireSeparately() {
+    final GameData gameData = TestMapGameData.REVISED.getGameData();
+    fighter(gameData).getUnitAttachment().setHitPoints(2);
+    infantry(gameData).getUnitAttachment().setDefense(0);
+    aaGun(gameData).getUnitAttachment().setMaxAaAttacks(1);
+    final var flak = artillery(gameData).getUnitAttachment();
+    flak.setIsAaForCombatOnly(true).setAttackAa(1).setMaxAaAttacks(1).setDefense(0);
+    flak.setTypeAa("A first");
+    flak.setDamageableAa(true);
+    final Collection<Unit> defending = infantry(gameData).create(1, germans(gameData));
+    defending.addAll(artillery(gameData).create(1, germans(gameData)));
+    defending.addAll(aaGun(gameData).create(1, germans(gameData)));
+
+    assertIdenticalSurvivorsUnderAlwaysHits(
+        gameData,
+        russians(gameData),
+        germans(gameData),
+        territory("Germany", gameData),
+        fighter(gameData).create(2, russians(gameData)),
+        defending);
+  }
+
+  /** Two kinds of gun roll a die each at a lone fighter, enough to shoot down both hit points. */
+  @Test
+  void eachKindOfAaGunHasItsOwnDice() {
+    final GameData gameData = TestMapGameData.REVISED.getGameData();
+    fighter(gameData).getUnitAttachment().setHitPoints(2);
+    aaGun(gameData).getUnitAttachment().setDamageableAa(true);
+    infantry(gameData).getUnitAttachment().setDefense(0);
+    final var flak = artillery(gameData).getUnitAttachment();
+    flak.setIsAaForCombatOnly(true).setAttackAa(1).setMaxAaAttacks(1).setDefense(0);
+    flak.setTypeAa("A first");
+    flak.setDamageableAa(true);
+    final Collection<Unit> defending = infantry(gameData).create(1, germans(gameData));
+    defending.addAll(artillery(gameData).create(1, germans(gameData)));
+    defending.addAll(aaGun(gameData).create(1, germans(gameData)));
+
+    assertIdenticalSurvivorsUnderAlwaysHits(
+        gameData,
+        russians(gameData),
+        germans(gameData),
+        territory("Germany", gameData),
+        fighter(gameData).create(1, russians(gameData)),
+        defending);
+  }
+
   /** "Low Luck for AntiAircraft" makes AA fire low luck while the rest of the battle rolls dice. */
   @Test
   void aaFireIsLowLuckWhenOnlyAaIsSetTo() {
@@ -1244,6 +1380,90 @@ class BattleCalcDifferentialTest extends AbstractClientSettingTestCase {
           seaZone,
           units(gameData, "russianFighter", 1, player(gameData, "Turkey")),
           units(gameData, "americanSubmarine", 1, player(gameData, "Canada")));
+    }
+  }
+
+  /**
+   * Units whose anti-air fire is only part of what they do. Every TWW fighter carries combat AA
+   * against rockets, and the Global 1940 AA gun is a unit that can be lost, with no defense.
+   */
+  @Nested
+  class AaBesideMainCombat {
+
+    @Test
+    void twwFightersFightInMainCombat() {
+      final GameData gameData = TestMapGameData.TWW.getGameData();
+      final GamePlayer germany = player(gameData, "Germany");
+      final GamePlayer britain = player(gameData, "Britain");
+
+      assertIdenticalSurvivorsUnderAlwaysHits(
+          gameData,
+          germany,
+          britain,
+          territory("Central Britain", gameData),
+          units(gameData, "germanFighter", 3, germany),
+          units(gameData, "britishInfantry", 2, britain));
+    }
+
+    /** The AA of a TWW fighter does not reach other fighters, so both sides fire once and die. */
+    @Test
+    void twwFightersDoNotFireAaAtFighters() {
+      final GameData gameData = TestMapGameData.TWW.getGameData();
+      final GamePlayer germany = player(gameData, "Germany");
+      final GamePlayer britain = player(gameData, "Britain");
+
+      assertIdenticalSurvivorsUnderAlwaysHits(
+          gameData,
+          germany,
+          britain,
+          territory("Central Britain", gameData),
+          units(gameData, "germanFighter", 2, germany),
+          units(gameData, "britishFighter", 2, britain));
+    }
+
+    /**
+     * The artillery fires first and only at the fighter, whose second hit point the AA gun then
+     * takes. Both are {@code damageableAA}, so one hit does not kill the fighter.
+     */
+    @Test
+    void aPlaneDamagedByOneAaGroupIsATargetOfTheNext() {
+      final GameData gameData = TestMapGameData.REVISED.getGameData();
+      fighter(gameData).getUnitAttachment().setHitPoints(2);
+      aaGun(gameData).getUnitAttachment().setDamageableAa(true);
+      final var flak = artillery(gameData).getUnitAttachment();
+      flak.setIsAaForCombatOnly(true).setAttackAa(1).setMaxAaAttacks(1);
+      flak.setTargetsAa(Set.of(fighter(gameData)));
+      flak.setTypeAa("A first");
+      flak.setDamageableAa(true);
+      final Collection<Unit> attacking = fighter(gameData).create(1, russians(gameData));
+      attacking.addAll(bomber(gameData).create(1, russians(gameData)));
+      final Collection<Unit> defending = infantry(gameData).create(1, germans(gameData));
+      defending.addAll(artillery(gameData).create(1, germans(gameData)));
+      defending.addAll(aaGun(gameData).create(1, germans(gameData)));
+
+      assertIdenticalSurvivorsUnderAlwaysHits(
+          gameData,
+          russians(gameData),
+          germans(gameData),
+          territory("Germany", gameData),
+          attacking,
+          defending);
+    }
+
+    /** One hit on two infantry and a gun: the gun adds nothing to main combat, so it goes first. */
+    @Test
+    void anAaGunWithoutDefenseIsLostBeforeInfantry() {
+      final GameData gameData = TestMapGameData.GLOBAL1940.getGameData();
+      final Collection<Unit> defending = infantry(gameData).create(2, germans(gameData));
+      defending.addAll(aaGun(gameData).create(1, germans(gameData)));
+
+      assertIdenticalSurvivorsUnderAlwaysHits(
+          gameData,
+          russians(gameData),
+          germans(gameData),
+          territory("Germany", gameData),
+          infantry(gameData).create(1, russians(gameData)),
+          defending);
     }
   }
 
