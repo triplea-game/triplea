@@ -7,7 +7,6 @@ import java.net.Inet4Address;
 import java.net.InetAddress;
 import java.net.NetworkInterface;
 import java.net.SocketException;
-import java.net.UnknownHostException;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
@@ -37,17 +36,16 @@ public final class IpFinder {
    * null network interface (patched below).
    *
    * @exception java.net.SocketException required by InetAddress
-   * @exception java.net.UnknownHostException required for getLocalHost()
    * @return java.net.InetAddress the ip address to use
    */
-  public static InetAddress findInetAddress() throws SocketException, UnknownHostException {
+  public static InetAddress findInetAddress() throws SocketException {
     return NetworkInterface.networkInterfaces()
         .map(NetworkInterface::getInetAddresses)
         .map(Collections::list)
         .flatMap(Collection::stream)
         .filter(not(InetAddress::isLoopbackAddress))
         .min(getInetAddressComparator())
-        .orElse(Node.getLocalHost());
+        .orElseGet(Node::getLocalHost);
   }
 
   @VisibleForTesting

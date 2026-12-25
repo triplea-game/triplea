@@ -1,6 +1,9 @@
 package games.strategy.net;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.CALLS_REAL_METHODS;
+import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.withSettings;
 
 import java.net.InetAddress;
 import java.net.UnknownHostException;
@@ -8,6 +11,8 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.mockito.MockMakers;
+import org.mockito.MockedStatic;
 
 final class IpFinderTest {
   // 172.217.3.132
@@ -71,6 +76,18 @@ final class IpFinderTest {
     assertThat(INET6_PUBLIC_ADDRESS.isLinkLocalAddress()).isFalse();
     assertThat(INET6_PUBLIC_ADDRESS.isSiteLocalAddress()).isFalse();
     assertThat(INET6_SITE_LOCAL_ADDRESS.isSiteLocalAddress()).isTrue();
+  }
+
+  @Test
+  void findInetAddressShouldNotNeedResolvableHostName() throws Exception {
+    try (MockedStatic<InetAddress> inetAddress =
+        mockStatic(
+            InetAddress.class,
+            withSettings().mockMaker(MockMakers.INLINE).defaultAnswer(CALLS_REAL_METHODS))) {
+      inetAddress.when(InetAddress::getLocalHost).thenThrow(new UnknownHostException("host"));
+
+      assertThat(IpFinder.findInetAddress()).isNotNull();
+    }
   }
 
   @Nested
