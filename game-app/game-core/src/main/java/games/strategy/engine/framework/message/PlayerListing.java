@@ -5,6 +5,7 @@ import com.google.common.collect.Sets;
 import games.strategy.engine.data.GameData;
 import games.strategy.engine.framework.startup.ui.PlayerTypes;
 import games.strategy.triplea.NetworkData;
+import games.strategy.triplea.delegate.InitializationDelegate;
 import java.io.Serializable;
 import java.util.Collection;
 import java.util.HashMap;
@@ -115,5 +116,6 @@ public class PlayerListing implements Serializable {
 
   public void doPreGameStartDataModifications(final GameData gameData) {
     gameData.preGameDisablePlayers(p -> !playersEnabledListing.get(p.getName()));
+    InitializationDelegate.skipUnusedBids(gameData);
   }
 }
