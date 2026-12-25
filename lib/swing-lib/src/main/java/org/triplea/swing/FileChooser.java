@@ -1,5 +1,6 @@
 package org.triplea.swing;
 
+import com.formdev.flatlaf.ui.FlatNativeWindowsLibrary;
 import com.formdev.flatlaf.util.SystemFileChooser;
 import com.google.common.annotations.VisibleForTesting;
 import games.strategy.engine.framework.system.SystemProperties;
@@ -15,13 +16,12 @@ import java.util.Optional;
 import javax.annotation.Nullable;
 import javax.swing.JFrame;
 import javax.swing.JOptionPane;
+import javax.swing.SwingUtilities;
 import lombok.Builder;
-import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.io.FilenameUtils;
 import org.jetbrains.annotations.NonNls;
 
 @Builder
-@Slf4j
 public class FileChooser {
   @NonNls private static final String PERIOD = ".";
 
@@ -53,14 +53,15 @@ public class FileChooser {
   }
 
   public Optional<Path> chooseFile() {
-    if (SystemProperties.isWindows()) {
-      try {
-        return chooseFileWithWindowsDialog();
-      } catch (final RuntimeException | LinkageError e) {
-        log.warn("Modern Windows file dialog failed, falling back to the classic one", e);
-      }
-    }
-    return chooseFileWithFileDialog();
+    return canUseWindowsDialog() ? chooseFileWithWindowsDialog() : chooseFileWithFileDialog();
+  }
+
+  // Checked up front because SystemFileChooser throws off the event dispatch thread and silently
+  // swaps in a Swing JFileChooser when its native library is missing.
+  private static boolean canUseWindowsDialog() {
+    return SystemProperties.isWindows()
+        && SwingUtilities.isEventDispatchThread()
+        && FlatNativeWindowsLibrary.isLoaded();
   }
 
   // On Windows, AWT's FileDialog is the old-style dialog; SystemFileChooser is the modern one.
