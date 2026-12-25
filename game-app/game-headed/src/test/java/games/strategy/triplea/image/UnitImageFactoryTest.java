@@ -17,6 +17,7 @@ import games.strategy.triplea.ResourceLoader;
 import games.strategy.triplea.attachments.TechAttachment;
 import games.strategy.triplea.attachments.UnitAttachment;
 import games.strategy.triplea.ui.mapdata.MapData;
+import java.awt.Image;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
@@ -418,5 +419,26 @@ class UnitImageFactoryTest {
     factory.setUnitGroup("Wooden Throwback");
 
     assertThat(scaledCopy.getUnitGroup()).hasValue("Wooden Throwback");
+  }
+
+  @Test
+  void unitGroupImageTakesTheMapUnitSize() {
+    final MapData mapData = mock(MapData.class);
+    when(mapData.getDefaultUnitWidth()).thenReturn(32);
+    when(mapData.getDefaultUnitHeight()).thenReturn(32);
+    final GamePlayer germans = mock(GamePlayer.class);
+    when(germans.getName()).thenReturn("Germans");
+    final var factory =
+        new UnitImageFactory(mock(ResourceLoader.class), 1.0, mapData, "Wooden Throwback");
+
+    final Image image =
+        factory.getImage(
+            UnitImageFactory.ImageKey.builder()
+                .type(new UnitType("infantry", gameData))
+                .player(germans)
+                .build());
+
+    assertThat(image.getWidth(null)).isEqualTo(32);
+    assertThat(image.getHeight(null)).isEqualTo(32);
   }
 }

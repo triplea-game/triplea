@@ -7,8 +7,9 @@ import games.strategy.engine.data.GamePlayer;
 import games.strategy.engine.data.Territory;
 import games.strategy.engine.data.Unit;
 import games.strategy.engine.data.UnitType;
-import games.strategy.triplea.attachments.UnitAttachment;
+import games.strategy.triplea.delegate.Matches;
 import java.io.File;
+import java.io.UncheckedIOException;
 import java.net.MalformedURLException;
 import java.net.URL;
 import java.nio.file.Path;
@@ -18,7 +19,6 @@ import java.util.Optional;
 import java.util.TreeMap;
 import java.util.stream.Stream;
 import lombok.experimental.UtilityClass;
-import lombok.extern.slf4j.Slf4j;
 import org.jetbrains.annotations.NonNls;
 
 /**
@@ -28,7 +28,6 @@ import org.jetbrains.annotations.NonNls;
  * the map's image.
  */
 @UtilityClass
-@Slf4j
 public class UnitGroups {
   @NonNls private static final String UNIT_GROUPS_FOLDER = "unit-groups";
 
@@ -182,11 +181,11 @@ public class UnitGroups {
 
   // Buildings are drawn in the map's style, so a group doesn't need images for them.
   private static boolean isBuilding(final UnitType type, final GamePlayer player) {
-    final UnitAttachment ua = type.getUnitAttachment();
-    return ua.isInfrastructure()
-        || ua.isConstruction()
-        || ua.canProduceUnits()
-        || ua.getMovement(player) == 0;
+    return Matches.unitTypeIsInfrastructure()
+        .or(Matches.unitTypeIsConstruction())
+        .or(Matches.unitTypeCanProduceUnits())
+        .or(Matches.unitTypeIsStatic(player))
+        .test(type);
   }
 
   private static Optional<URL> findImageFile(final Path userGroupsFolder, final String path) {
@@ -196,7 +195,7 @@ public class UnitGroups {
       try {
         return Optional.of(userFile.toURI().toURL());
       } catch (final MalformedURLException e) {
-        log.warn("Ignoring unit image with invalid path: {}", userFile, e);
+        throw new UncheckedIOException(e);
       }
     }
     return Optional.ofNullable(

@@ -405,6 +405,9 @@ public class UnitImageFactory {
   }
 
   private Image transformImageIfNeeded(Image image, ImageKey imageKey) {
+    if (getUnitGroupImageUrl(imageKey).isPresent()) {
+      return fitToMapUnitSize(image);
+    }
     if (!shouldTransformImage(imageKey)) {
       return image;
     }
@@ -420,6 +423,16 @@ public class UnitImageFactory {
       ImageTransformer.flipHorizontally(image);
     }
     return image;
+  }
+
+  // The map spaces and hit-tests units by its own unit size, whatever size a group's art is.
+  private Image fitToMapUnitSize(final Image image) {
+    if (image.getWidth(null) == unitIconWidth && image.getHeight(null) == unitIconHeight) {
+      return image;
+    }
+    final Image fitted = image.getScaledInstance(unitIconWidth, unitIconHeight, Image.SCALE_SMOOTH);
+    Util.ensureImageLoaded(fitted);
+    return fitted;
   }
 
   private boolean shouldTransformImage(ImageKey imageKey) {
