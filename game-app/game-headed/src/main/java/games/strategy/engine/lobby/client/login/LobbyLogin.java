@@ -112,7 +112,9 @@ public class LobbyLogin {
     } catch (final FeignException.Unauthorized e) {
       // The lobby answers a banned user this way; a wrong password arrives as a fail reason above.
       log.info("Lobby refused the login", e);
-      showMessage("Login Refused", "The lobby refused your login. You may be banned.");
+      showMessage(
+          I18n.text("lobby.LobbyLogin.loginRefused.title"),
+          I18n.text("lobby.LobbyLogin.loginRefused.message"));
       return Optional.empty();
     } catch (final FeignException e) {
       log.error("Could Not Connect To Lobby", e);

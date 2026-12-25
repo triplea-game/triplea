@@ -208,8 +208,7 @@ public abstract class AbstractMovePanel extends ActionPanel {
         moveDelegate -> {
           final Set<UndoableMove> movesToUndo = getMovesToUndo(units, moveDelegate.getMovesMade());
           return movesToUndo.isEmpty()
-              ? List.of(
-                  I18n.text("actions.AbstractMovePanel.undoFailed"))
+              ? List.of(I18n.text("actions.AbstractMovePanel.undoFailed"))
               : undoInReverseOrder(
                   moveDelegate,
                   movesToUndo.stream().map(UndoableMove::getIndex).collect(Collectors.toList()));
