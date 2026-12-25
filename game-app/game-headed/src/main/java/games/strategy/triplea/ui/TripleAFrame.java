@@ -2288,6 +2288,15 @@ public final class TripleAFrame extends JFrame implements QuitHandler {
     return actionButtonsPanel.getBattlePanel();
   }
 
+  /**
+   * Returns true if the unit group covers the whole map, or the player chose to use it after seeing
+   * what it leaves out.
+   */
+  public boolean confirmUnitGroup(final String unitGroup, final int percent) {
+    return percent >= 100
+        || UnitGroupCoverageDialog.confirm(this, uiContext, data, unitGroup, percent);
+  }
+
   /** Changes the unit group used on this map, null to use the map's own unit images. */
   public void changeUnitGroup(@Nullable final String unitGroup) {
     uiContext.setUnitGroup(unitGroup);

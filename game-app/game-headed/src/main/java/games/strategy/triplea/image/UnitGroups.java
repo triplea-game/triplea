@@ -4,6 +4,7 @@ import com.google.common.annotations.VisibleForTesting;
 import games.strategy.engine.ClientFileSystemHelper;
 import games.strategy.engine.data.GameData;
 import games.strategy.engine.data.GamePlayer;
+import games.strategy.engine.data.ProductionFrontier;
 import games.strategy.engine.data.Territory;
 import games.strategy.engine.data.Unit;
 import games.strategy.engine.data.UnitType;
@@ -16,7 +17,9 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.TreeMap;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import lombok.experimental.UtilityClass;
 import org.jetbrains.annotations.NonNls;
@@ -161,22 +164,43 @@ public class UnitGroups {
     return missing;
   }
 
-  private static Map<String, List<String>> getPieces(final GameData data) {
+  /**
+   * Returns, for each nation on the map, the units other than buildings that it can buy or has on
+   * the board. Nations with neither are left out.
+   */
+  public static Map<String, List<String>> getPieces(final GameData data) {
     try (GameData.Unlocker ignored = data.acquireReadLock()) {
-      final List<GamePlayer> players =
-          data.getPlayerList().stream().filter(p -> !p.isNull()).toList();
-      if (players.isEmpty()) {
-        return Map.of();
-      }
-      final List<String> pieces =
-          data.getUnitTypeList().stream()
-              .filter(type -> !isBuilding(type, players.get(0)))
-              .map(UnitType::getName)
-              .toList();
       final Map<String, List<String>> result = new TreeMap<>();
-      players.forEach(p -> result.put(p.getName(), pieces));
+      for (final GamePlayer player : data.getPlayerList()) {
+        final Set<UnitType> owned =
+            Stream.concat(getBuyableUnitTypes(player), getUnitTypesOnBoard(data, player))
+                .collect(Collectors.toSet());
+        // In the map's order, which usually groups land, air and sea units.
+        final List<String> pieces =
+            data.getUnitTypeList().stream()
+                .filter(owned::contains)
+                .filter(type -> !isBuilding(type, player))
+                .map(UnitType::getName)
+                .toList();
+        if (!player.isNull() && !pieces.isEmpty()) {
+          result.put(player.getName(), pieces);
+        }
+      }
       return result;
     }
+  }
+
+  private static Stream<UnitType> getBuyableUnitTypes(final GamePlayer player) {
+    final ProductionFrontier frontier = player.getProductionFrontier();
+    return frontier == null ? Stream.empty() : frontier.getProducibleUnitTypes().stream();
+  }
+
+  private static Stream<UnitType> getUnitTypesOnBoard(
+      final GameData data, final GamePlayer player) {
+    return data.getMap().getTerritories().stream()
+        .flatMap(t -> t.getUnits().stream())
+        .filter(unit -> unit.isOwnedBy(player))
+        .map(Unit::getType);
   }
 
   // Buildings are drawn in the map's style, so a group doesn't need images for them.

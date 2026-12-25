@@ -129,4 +129,12 @@ class UnitGroupsTest {
                 userGroups, WOODEN, TestMapGameData.PACT_OF_STEEL_2.getGameData()))
         .isEmpty();
   }
+
+  @Test
+  void piecesAreTheUnitsANationCanBuyOrHasButNotBuildings() {
+    final var pieces = UnitGroups.getPieces(TestMapGameData.PACT_OF_STEEL_2.getGameData());
+
+    assertThat(pieces.get("Japanese")).contains("jp_fighter", "infantry").doesNotContain("factory");
+    assertThat(pieces.get("Germans")).contains("fighter").doesNotContain("jp_fighter");
+  }
 }

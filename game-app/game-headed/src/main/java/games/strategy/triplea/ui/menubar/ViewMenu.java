@@ -237,7 +237,15 @@ final class ViewMenu {
               unitGroup + " [" + percent + "%]",
               currentGroup.filter(unitGroup::equals).isPresent());
       menuItem.setEnabled(percent > 0);
-      menuItem.addActionListener(e -> frame.changeUnitGroup(unitGroup));
+      menuItem.addActionListener(
+          e -> {
+            if (frame.confirmUnitGroup(unitGroup, percent)) {
+              frame.changeUnitGroup(unitGroup);
+            } else {
+              mapDefault.setSelected(true);
+              frame.changeUnitGroup(null);
+            }
+          });
       buttonGroup.add(menuItem);
       unitGroupMenu.add(menuItem);
     }
