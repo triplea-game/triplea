@@ -2,6 +2,7 @@ package games.strategy.engine.data.changefactory;
 
 import games.strategy.engine.data.Attachable;
 import games.strategy.engine.data.Change;
+import games.strategy.engine.data.DefaultAttachment;
 import games.strategy.engine.data.GameState;
 import games.strategy.engine.data.IAttachment;
 import games.strategy.engine.data.MutableProperty;
@@ -29,7 +30,10 @@ class AttachmentPropertyResetUndo extends Change {
   public void perform(final GameState data) {
     final IAttachment attachment = attachedTo.getAttachment(attachmentName);
     try {
-      attachment.getPropertyOrThrow(property).setValue(newValue);
+      // The attachment may add to this value later, and the change must stay as it is.
+      attachment
+          .getPropertyOrThrow(property)
+          .setValue(DefaultAttachment.copyPropertyValue(newValue));
     } catch (final MutableProperty.InvalidValueException e) {
       throw new IllegalStateException(
           String.format(

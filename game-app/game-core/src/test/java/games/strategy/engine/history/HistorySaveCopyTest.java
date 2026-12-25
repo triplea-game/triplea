@@ -1,5 +1,6 @@
 package games.strategy.engine.history;
 
+import static games.strategy.triplea.delegate.GameDataTestUtil.armour;
 import static games.strategy.triplea.delegate.GameDataTestUtil.germans;
 import static games.strategy.triplea.delegate.GameDataTestUtil.territory;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -10,6 +11,7 @@ import games.strategy.engine.data.Unit;
 import games.strategy.engine.data.changefactory.ChangeFactory;
 import games.strategy.engine.framework.GameDataManager;
 import games.strategy.engine.framework.GameDataUtils;
+import games.strategy.triplea.attachments.UnitAttachment;
 import games.strategy.triplea.xml.TestMapGameData;
 import java.math.BigDecimal;
 import java.util.Collections;
@@ -183,6 +185,31 @@ final class HistorySaveCopyTest {
             "dice of the miss",
             "hit",
             "dice of the hit");
+  }
+
+  @Test
+  void saveCopyHasTheAttachmentValuesOfThePickedNodeAfterGoingBackAndForth() throws Exception {
+    final UnitAttachment armour = armour(viewed).getUnitAttachment();
+    armour.getPropertyOrThrow("receivesAbilityWhenWith").setValue("canBlitz:infantry");
+    startRound(1);
+    startStep("Combat Move");
+    final HistoryNode picked = startEvent("no change yet");
+    final HistoryNode changed = startEvent("trigger");
+    final Change change =
+        ChangeFactory.attachmentPropertyChange(
+            armour, "canBlitz:artillery", "receivesAbilityWhenWith");
+    viewed.performChange(change);
+    writer().addChange(change);
+    viewed.getHistory().enableSeeking(null);
+    viewed.getHistory().gotoNode(picked);
+    viewed.getHistory().gotoNode(changed);
+    viewed.getHistory().gotoNode(picked);
+
+    final GameData saveCopy = saveCopyCutAt(picked);
+
+    assertThat(armour.getReceivesAbilityWhenWith()).containsExactly("canBlitz:infantry");
+    assertThat(armour(saveCopy).getUnitAttachment().getReceivesAbilityWhenWith())
+        .containsExactly("canBlitz:infantry");
   }
 
   private HistoryWriter writer() {
