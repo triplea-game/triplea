@@ -28,6 +28,7 @@ import games.strategy.engine.data.changefactory.ChangeFactory;
 import games.strategy.engine.delegate.IDelegateBridge;
 import games.strategy.engine.player.PlayerBridge;
 import games.strategy.triplea.Constants;
+import games.strategy.triplea.ai.AiRandom;
 import games.strategy.triplea.ai.pro.data.ProPurchaseOption;
 import games.strategy.triplea.ai.pro.data.ProPurchaseOptionMap;
 import games.strategy.triplea.ai.pro.data.ProPurchaseTerritory;
@@ -39,7 +40,10 @@ import games.strategy.triplea.settings.ClientSetting;
 import games.strategy.triplea.xml.TestMapGameData;
 import java.util.List;
 import java.util.Map;
+import java.util.Random;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 import org.sonatype.goodies.prefs.memory.MemoryPreferences;
@@ -49,6 +53,17 @@ public class ProPurchaseAiTest {
   private GameData gameData;
   private PurchaseDelegate purchaseDelegate;
   private GamePlayer gamePlayer;
+
+  @BeforeEach
+  void seedAiRandom() {
+    final Random random = new Random(1);
+    AiRandom.setSource(() -> random);
+  }
+
+  @AfterEach
+  void restoreAiRandom() {
+    AiRandom.setSource(null);
+  }
 
   @Test
   public void testShouldSaveUpForAFleet() {
