@@ -19,7 +19,7 @@ import org.java_websocket.drafts.Draft;
 import org.java_websocket.framing.CloseFrame;
 import org.java_websocket.server.DefaultWebSocketServerFactory;
 
-/** Refuses connections beyond the {@link ConnectionLimits}, and closes those that are overdue. */
+/** Refuses connections beyond the {@link ConnectionLimits}. */
 @Slf4j
 @RequiredArgsConstructor
 class ConnectionAcceptor extends DefaultWebSocketServerFactory {
@@ -42,13 +42,9 @@ class ConnectionAcceptor extends DefaultWebSocketServerFactory {
     connections.remove(connection);
   }
 
-  void closeOverdueConnections() {
-    final List<ServerConnection> current;
-    synchronized (this) {
-      current = List.copyOf(connections);
-    }
-    // Without our lock, which a connection that closes takes after its own
-    current.forEach(ServerConnection::closeIfOverdue);
+  /** Returns those that are open now. Closing one takes its own lock first, and then ours. */
+  synchronized List<ServerConnection> getConnections() {
+    return List.copyOf(connections);
   }
 
   /** Called once for each connection, as soon as it is accepted. */

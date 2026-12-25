@@ -31,7 +31,7 @@ public class StandaloneWebsocketServer extends WebSocketServer {
   /** More than are ever queued for a client that reads. */
   private static final int MAX_WAITING_PONGS = 16;
 
-  private static final Duration OVERDUE_CHECK_INTERVAL = Duration.ofMillis(500);
+  private static final Duration CHECK_INTERVAL = Duration.ofMillis(50);
 
   private final LimitedLog clientLog = new LimitedLog(StandaloneWebsocketServer.class);
   private final GenericWebSocket genericWebSocket;
@@ -90,22 +90,36 @@ public class StandaloneWebsocketServer extends WebSocketServer {
 
   @Override
   public void run() {
-    final Thread overdueCheck = Thread.startVirtualThread(this::closeOverdueConnections);
+    final Thread connectionCheck = Thread.startVirtualThread(this::checkConnections);
     try {
       super.run();
     } finally {
-      overdueCheck.interrupt();
+      connectionCheck.interrupt();
     }
   }
 
-  private void closeOverdueConnections() {
-    while (Interruptibles.sleep(OVERDUE_CHECK_INTERVAL.toMillis())) {
+  private void checkConnections() {
+    while (Interruptibles.sleep(CHECK_INTERVAL.toMillis())) {
       try {
-        connectionAcceptor.closeOverdueConnections();
+        for (final ServerConnection connection : connectionAcceptor.getConnections()) {
+          connection.closeIfOverdue();
+          resumeWriting(connection);
+        }
       } catch (final RuntimeException e) {
         // This thread is the only one to check.
-        log.error("Failed to close an overdue connection", e);
+        log.error("Failed to check the connections", e);
       }
+    }
+  }
+
+  /**
+   * The library can miss that there is something to send: once a connection has sent everything, it
+   * stops watching it, even if more was queued at that very moment. That would then wait until
+   * something else is sent, which can take until the client's next ping.
+   */
+  private void resumeWriting(final ServerConnection connection) {
+    if (connection.hasBufferedData()) {
+      onWriteDemand(connection);
     }
   }
 
