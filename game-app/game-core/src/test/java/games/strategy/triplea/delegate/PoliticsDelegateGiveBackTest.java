@@ -36,29 +36,29 @@ class PoliticsDelegateGiveBackTest {
   }
 
   @Test
-  void givingBackTerritoryHandsOverItsInfrastructure() {
+  void givingBackTerritoryHandsOverItsImmobileInfrastructure() {
     final Unit factory = factory(gameData).create(1, americans).get(0);
-    final Unit aaGun = aaGun(gameData).create(1, americans).get(0);
-    addTo(india, List.of(factory, aaGun));
+    addTo(india, List.of(factory));
 
     endPoliticsStep();
 
     assertThat(india.getOwner()).isEqualTo(british);
     assertThat(factory.getOwner()).isEqualTo(british);
-    assertThat(aaGun.getOwner()).isEqualTo(british);
   }
 
   @Test
   void givingBackTerritoryLeavesOtherUnitsWithTheirOwner() {
     final Unit americanInfantry = infantry(gameData).create(1, americans).get(0);
-    final Unit chineseAaGun = aaGun(gameData).create(1, chinese(gameData)).get(0);
-    addTo(india, List.of(americanInfantry, chineseAaGun));
+    final Unit americanAaGun = aaGun(gameData).create(1, americans).get(0);
+    final Unit chineseFactory = factory(gameData).create(1, chinese(gameData)).get(0);
+    addTo(india, List.of(americanInfantry, americanAaGun, chineseFactory));
 
     endPoliticsStep();
 
     assertThat(india.getOwner()).isEqualTo(british);
     assertThat(americanInfantry.getOwner()).isEqualTo(americans);
-    assertThat(chineseAaGun.getOwner()).isEqualTo(chinese(gameData));
+    assertThat(americanAaGun.getOwner()).isEqualTo(americans);
+    assertThat(chineseFactory.getOwner()).isEqualTo(chinese(gameData));
   }
 
   private void endPoliticsStep() {
