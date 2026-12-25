@@ -9,6 +9,7 @@ import games.strategy.engine.data.CompositeChange;
 import games.strategy.engine.data.GameData;
 import games.strategy.engine.data.GameDataEvent;
 import games.strategy.engine.data.GamePlayer;
+import games.strategy.engine.data.GameSequence;
 import games.strategy.engine.data.GameStep;
 import games.strategy.engine.data.PlayerManager;
 import games.strategy.engine.data.changefactory.ChangeFactory;
@@ -485,21 +486,13 @@ public class ServerGame extends AbstractGame {
     if (isGameOver) {
       return;
     }
+    turnOffEditModeBeforeAiTurn();
     if (gameData.getSequence().next()) {
       gameData.getHistory().getHistoryWriter().startNextRound(gameData.getSequence().getRound());
       saveGame(
           gameData.getSequence().getRound() % 2 == 0
               ? launchAction.getAutoSaveFileUtils().getEvenRoundAutoSaveFile()
               : launchAction.getAutoSaveFileUtils().getOddRoundAutoSaveFile());
-    }
-    // Turn off Edit Mode if we're transitioning to an AI player to prevent infinite round combats.
-    if (EditDelegate.getEditMode(gameData.getProperties())) {
-      GamePlayer newPlayer = gameData.getSequence().getStep().getPlayerId();
-      if (newPlayer != null && newPlayer.isAi() && !newPlayer.equals(currentStep.getPlayerId())) {
-        String text = "Turning off Edit Mode when switching to AI player";
-        gameData.getHistory().getHistoryWriter().startEvent(text);
-        gameData.getProperties().set(EDIT_MODE, false);
-      }
     }
     if (!isMoveStep && shouldAutoSaveAfterEnd(currentDelegate)) {
       autoSaveAfter(currentDelegate);
@@ -544,6 +537,30 @@ public class ServerGame extends AbstractGame {
       delegateExecutionManager.leaveDelegateExecution();
     }
     getCurrentStep().incrementRunCount();
+  }
+
+  /** Prevents infinite round combats, which an AI would fight in edit mode. */
+  private void turnOffEditModeBeforeAiTurn() {
+    if (!EditDelegate.getEditMode(gameData.getProperties())) {
+      return;
+    }
+    final GameSequence sequence = gameData.getSequence();
+    final GamePlayer nextPlayer =
+        sequence.getStep((sequence.getStepIndex() + 1) % sequence.size()).getPlayerId();
+    if (nextPlayer == null
+        || !nextPlayer.isAi()
+        || nextPlayer.equals(getCurrentStep().getPlayerId())) {
+      return;
+    }
+    // A joining observer's copy of the game must have all of this or none of it
+    delegateExecutionManager.enterDelegateExecution();
+    try {
+      getGameModifiedBroadcaster()
+          .startHistoryEvent("Turning off Edit Mode when switching to AI player");
+      addChange(ChangeFactory.setProperty(EDIT_MODE, false, gameData));
+    } finally {
+      delegateExecutionManager.leaveDelegateExecution();
+    }
   }
 
   private void startPersistentDelegates() {
