@@ -305,6 +305,102 @@ class BattleCalcDifferentialTest extends AbstractClientSettingTestCase {
   }
 
   /**
+   * Suicide units, eg: gas or a V2 rocket, fire once and are gone, and no enemy hit is spent on
+   * them. The other attackers win the battle or take the return fire.
+   */
+  @Test
+  void attackingSuicideUnitsFireOnceAndAreGone() {
+    final GameData gameData = TestMapGameData.REVISED.getGameData();
+    armour(gameData).getUnitAttachment().setIsSuicideOnAttack(true);
+    final Collection<Unit> attacking = infantry(gameData).create(4, russians(gameData));
+    attacking.addAll(armour(gameData).create(2, russians(gameData)));
+
+    assertIdenticalSurvivorsUnderAlwaysHits(
+        gameData,
+        russians(gameData),
+        germans(gameData),
+        territory("Germany", gameData),
+        attacking,
+        infantry(gameData).create(3, germans(gameData)));
+  }
+
+  @Test
+  void defendingSuicideUnitsFireOnceAndAreGone() {
+    final GameData gameData = TestMapGameData.REVISED.getGameData();
+    artillery(gameData).getUnitAttachment().setIsSuicideOnDefense(true);
+    final Collection<Unit> defending = infantry(gameData).create(2, germans(gameData));
+    defending.addAll(artillery(gameData).create(2, germans(gameData)));
+
+    assertIdenticalSurvivorsUnderAlwaysHits(
+        gameData,
+        russians(gameData),
+        germans(gameData),
+        territory("Germany", gameData),
+        infantry(gameData).create(3, russians(gameData)),
+        defending);
+  }
+
+  /** A first-strike suicide unit, eg: a midget submarine, is gone before main combat. */
+  @Test
+  void firstStrikeSuicideUnitsAreGoneBeforeMainCombat() {
+    final GameData gameData = TestMapGameData.REVISED.getGameData();
+    submarine(gameData).getUnitAttachment().setIsSuicideOnAttack(true);
+    final Collection<Unit> attacking = submarine(gameData).create(2, americans(gameData));
+    attacking.addAll(battleship(gameData).create(1, americans(gameData)));
+
+    assertIdenticalSurvivorsUnderAlwaysHits(
+        gameData,
+        americans(gameData),
+        germans(gameData),
+        territory("1 Sea Zone", gameData),
+        attacking,
+        carrier(gameData).create(4, germans(gameData)));
+  }
+
+  /** A suicide land unit, eg: a Fallen Empire hellrider, takes no part in a sea battle. */
+  @Test
+  void suicideUnitsCarriedAtSeaSurvive() {
+    final GameData gameData = TestMapGameData.REVISED.getGameData();
+    infantry(gameData).getUnitAttachment().setIsSuicideOnAttack(true);
+    // The defender hits nothing, so only the suicide rule could cost the attacker a unit.
+    destroyer(gameData).getUnitAttachment().setDefense(0);
+    final List<Unit> transports = transport(gameData).create(1, americans(gameData));
+    final Collection<Unit> cargo = infantry(gameData).create(2, americans(gameData));
+    cargo.forEach(unit -> unit.setTransportedBy(transports.get(0)));
+    final Collection<Unit> attacking = destroyer(gameData).create(2, americans(gameData));
+    attacking.addAll(transports);
+    attacking.addAll(cargo);
+
+    assertIdenticalSurvivorsUnderAlwaysHits(
+        gameData,
+        americans(gameData),
+        germans(gameData),
+        territory("1 Sea Zone", gameData),
+        attacking,
+        destroyer(gameData).create(1, germans(gameData)));
+  }
+
+  @Test
+  void aSuicideTransportTakesItsCargoWithIt() {
+    final GameData gameData = TestMapGameData.REVISED.getGameData();
+    transport(gameData).getUnitAttachment().setIsSuicideOnAttack(true);
+    final List<Unit> transports = transport(gameData).create(1, americans(gameData));
+    final Collection<Unit> cargo = infantry(gameData).create(2, americans(gameData));
+    cargo.forEach(unit -> unit.setTransportedBy(transports.get(0)));
+    final Collection<Unit> attacking = destroyer(gameData).create(2, americans(gameData));
+    attacking.addAll(transports);
+    attacking.addAll(cargo);
+
+    assertIdenticalSurvivorsUnderAlwaysHits(
+        gameData,
+        americans(gameData),
+        germans(gameData),
+        territory("1 Sea Zone", gameData),
+        attacking,
+        transport(gameData).create(1, germans(gameData)));
+  }
+
+  /**
    * §5.7 probe — support-adjusted casualty ordering. The engine ranks casualties by
    * support-adjusted power ({@code CasualtyOrderOfLosses}): a heavily supported infantry outranks
    * an armour, so the engine sheds the armour first, whereas the bounded calc ranks by base attack

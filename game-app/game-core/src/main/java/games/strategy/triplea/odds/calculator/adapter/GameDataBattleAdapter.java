@@ -399,7 +399,7 @@ public class GameDataBattleAdapter {
         new DamageState(hits),
         Set.copyOf(support.gives().getOrDefault(type.getName(), Set.of())),
         support.receivedBy(type, firstTurnLimited),
-        flagsOf(ua, aa, dependent, lhtrHeavyBombers, nonCombatant(type, owner, side)),
+        flagsOf(ua, side, aa, dependent, lhtrHeavyBombers, nonCombatant(type, owner, side)),
         successor(
             type,
             owner,
@@ -485,6 +485,7 @@ public class GameDataBattleAdapter {
    */
   private static EnumSet<CombatFlag> flagsOf(
       final UnitAttachment ua,
+      final Side side,
       final boolean antiAir,
       final boolean dependent,
       final boolean lhtrHeavyBombers,
@@ -535,6 +536,9 @@ public class GameDataBattleAdapter {
     }
     if (nonCombatant) {
       flags.add(CombatFlag.NON_COMBATANT);
+    }
+    if (side == Side.OFFENSE ? ua.getIsSuicideOnAttack() : ua.getIsSuicideOnDefense()) {
+      flags.add(CombatFlag.SUICIDE);
     }
     return flags;
   }
