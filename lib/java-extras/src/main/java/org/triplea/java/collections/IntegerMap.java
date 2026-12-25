@@ -46,7 +46,7 @@ public final class IntegerMap<T> implements Serializable {
     collection.stream()
         .map(countingFunction)
         .filter(Objects::nonNull)
-        .forEach(value -> mapValues.put(value, mapValues.getOrDefault(value, 0)));
+        .forEach(value -> add(value, 1));
   }
 
   /** Creates a shallow clone of the provided IntegerMap. */
