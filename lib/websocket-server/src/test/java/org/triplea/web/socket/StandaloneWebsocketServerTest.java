@@ -13,6 +13,7 @@ import java.net.InetSocketAddress;
 import java.net.Socket;
 import java.net.StandardSocketOptions;
 import java.net.URI;
+import java.nio.ByteBuffer;
 import java.nio.channels.SocketChannel;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
@@ -62,6 +63,22 @@ class StandaloneWebsocketServerTest {
       final WebSocketImpl connection = (WebSocketImpl) server.getConnections().iterator().next();
       final SocketChannel channel = (SocketChannel) connection.getSelectionKey().channel();
       assertThat(channel.getOption(StandardSocketOptions.TCP_NODELAY)).isTrue();
+    }
+  }
+
+  /** Now and then, the library loses the signal that there is something to send. */
+  @Test
+  @DisplayName("What waits to be sent is sent, even if the library has not noticed it")
+  void missedWrite() throws Exception {
+    try (RawWebsocketClient client = new RawWebsocketClient(server.getPort())) {
+      client.sendFrame(Opcode.PING, true, new byte[0]);
+      assertThat(client.readFrame().getOpcode()).isEqualTo(Opcode.PONG);
+      final WebSocketImpl connection = (WebSocketImpl) server.getConnections().iterator().next();
+
+      final byte[] emptyTextFrame = {(byte) 0x81, 0};
+      connection.outQueue.add(ByteBuffer.wrap(emptyTextFrame));
+
+      assertThat(client.readFrame().getOpcode()).isEqualTo(Opcode.TEXT);
     }
   }
 
