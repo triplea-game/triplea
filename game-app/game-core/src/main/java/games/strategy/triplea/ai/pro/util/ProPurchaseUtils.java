@@ -237,7 +237,8 @@ public final class ProPurchaseUtils {
   }
 
   /** Approximates {@code AbstractPlaceDelegate#getMaxUnitsToBePlacedFrom} for a whole turn. */
-  private static int getUnitProduction(
+  /** How many units {@code player} can place from {@code territory} in a turn. */
+  public static int getUnitProduction(
       final GameState data, final Territory territory, final GamePlayer player) {
     final Predicate<Unit> factoryMatch =
         Matches.unitIsOwnedAndIsFactoryOrCanProduceUnits(player)
