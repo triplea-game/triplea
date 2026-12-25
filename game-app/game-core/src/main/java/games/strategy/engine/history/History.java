@@ -40,7 +40,8 @@ public class History extends DefaultTreeModel {
   private int nextChangeIndex;
   // The node we are looking at. Only valid if seekingEnabled is true.
   private HistoryNode viewedNode;
-  private boolean seekingEnabled = false;
+  // Volatile, and set after viewedNode: the thread that draws the map reads both at any time.
+  private volatile boolean seekingEnabled = false;
 
   public History(final GameData data) {
     super(new RootHistoryNode("Game History"));
@@ -68,10 +69,10 @@ public class History extends DefaultTreeModel {
     Preconditions.checkState(!seekingEnabled);
     this.panel = panel;
     nextChangeIndex = changes.size();
+    viewedNode = getLastNode();
     seekingEnabled = true;
-    HistoryNode lastNode = getLastNode();
-    gotoNode(lastNode);
-    return lastNode;
+    gotoNode(viewedNode);
+    return viewedNode;
   }
 
   public void goToEnd() {
@@ -154,9 +155,6 @@ public class History extends DefaultTreeModel {
   /// may belong to the history this one was copied from.
   public synchronized void removeAllHistoryAfterNode(final HistoryNode removeAfterNode) {
     assertCorrectThread();
-    if (!seekingEnabled) {
-      seekingEnabled = true;
-    }
     final HistoryNode lastNode =
         removeAfterNode.isRoot() && !removeAfterNode.isLeaf()
             ? (HistoryNode) removeAfterNode.getFirstChild()
@@ -177,6 +175,7 @@ public class History extends DefaultTreeModel {
       removeNodesFromTheirParents(nodesToRemove);
       // removeAfterNode can belong to the history this one was copied from
       viewedNode = getLastChildInternal((HistoryNode) getRoot());
+      seekingEnabled = true;
     }
   }
 
