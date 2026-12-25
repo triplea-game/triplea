@@ -2,7 +2,6 @@ package games.strategy.triplea.delegate.battle;
 
 import games.strategy.engine.data.GamePlayer;
 import games.strategy.engine.data.GameState;
-import games.strategy.engine.data.Route;
 import games.strategy.engine.data.Territory;
 import games.strategy.engine.data.Unit;
 import games.strategy.engine.data.UnitCollection;
@@ -180,14 +179,8 @@ public class ScrambleLogic {
         if (getMaxScrambleCount(airbases) == 0) {
           continue;
         }
-        // TODO: consider movement cost and canals by checking each air unit separately
-        final Route toBattleRoute =
-            data.getMap()
-                .getRoute(from, to, Matches.territoryIsNotImpassable())
-                .orElseThrow(() -> new IllegalStateException("Route object should be found"));
         final Collection<Unit> canScrambleAir =
-            fromUnits.getMatches(
-                unitCanScramble.and(Matches.unitCanScrambleOnRouteDistance(toBattleRoute)));
+            fromUnits.getMatches(unitCanScramble.and(unitCanReachByScramble(from, to)));
         if (!canScrambleAir.isEmpty()) {
           scramblers.put(from, Tuple.of(airbases, canScrambleAir));
         }
@@ -198,6 +191,23 @@ public class ScrambleLogic {
       scramblersByTerritory.put(to, scramblers);
     }
     return scramblersByTerritory;
+  }
+
+  private Predicate<Unit> unitCanReachByScramble(final Territory from, final Territory to) {
+    // Same rule as the private AirMovementValidator.areNeutralsPassableByAir
+    final boolean neutralsPassable =
+        Properties.getNeutralFlyoverAllowed(data.getProperties())
+            && !Properties.getNeutralsImpassable(data.getProperties());
+    return unit ->
+        data.getMap()
+            .getRouteForUnit(
+                from,
+                to,
+                Matches.airCanFlyOver(unit.getOwner(), neutralsPassable),
+                unit,
+                unit.getOwner())
+            .filter(route -> Matches.unitCanScrambleOnRouteDistance(route).test(unit))
+            .isPresent();
   }
 
   private Collection<Territory> getCanScrambleFromTerritories(final Territory battleTerr) {
