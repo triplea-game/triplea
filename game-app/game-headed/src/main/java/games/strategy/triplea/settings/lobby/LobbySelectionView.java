@@ -3,6 +3,7 @@ package games.strategy.triplea.settings.lobby;
 import games.strategy.engine.framework.I18n;
 import games.strategy.triplea.settings.ClientSetting;
 import games.strategy.triplea.settings.EditableComponent;
+import games.strategy.triplea.settings.GameSetting;
 import games.strategy.triplea.settings.SettingEdit;
 import games.strategy.triplea.settings.TrackedSetting;
 import java.awt.event.FocusAdapter;
@@ -10,6 +11,7 @@ import java.awt.event.FocusEvent;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
@@ -141,6 +143,16 @@ class LobbySelectionView extends EditableComponent
   @Override
   public JComponent getUiComponent() {
     return uiComponent;
+  }
+
+  @Override
+  public Collection<GameSetting<?>> getSettings() {
+    return List.of(trackedUri.setting());
+  }
+
+  @Override
+  public boolean isWide() {
+    return true;
   }
 
   private SettingEdit readEdit() {

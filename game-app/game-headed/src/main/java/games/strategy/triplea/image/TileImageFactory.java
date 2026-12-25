@@ -2,10 +2,10 @@ package games.strategy.triplea.image;
 
 import games.strategy.triplea.ResourceLoader;
 import games.strategy.triplea.image.BlendComposite.BlendingMode;
+import games.strategy.triplea.settings.ExternalSetting;
 import games.strategy.ui.Util;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
-import java.awt.GraphicsConfiguration;
 import java.awt.GraphicsEnvironment;
 import java.awt.Image;
 import java.awt.Transparency;
@@ -22,34 +22,28 @@ import lombok.extern.slf4j.Slf4j;
 /** A factory for creating the base tile images used to render a map. */
 @Slf4j
 public final class TileImageFactory {
-  private static final String SHOW_RELIEF_IMAGES_PREFERENCE = "ShowRelief2";
-  private static boolean showReliefImages;
-  private static final String SHOW_MAP_BLENDS_PREFERENCE = "ShowBlends";
-  private static boolean showMapBlends;
+  public static final ExternalSetting<Boolean> showReliefImages =
+      ExternalSetting.ofBoolean(TileImageFactory.class, "ShowRelief2", true);
+  public static final ExternalSetting<Boolean> showMapBlends =
+      ExternalSetting.ofBoolean(TileImageFactory.class, "ShowBlends", false);
   private static final String SHOW_MAP_BLEND_MODE = "BlendMode";
   private static String showMapBlendMode;
   private static final String SHOW_MAP_BLEND_ALPHA = "BlendAlpha";
   private static float showMapBlendAlpha;
-  private static final GraphicsConfiguration configuration =
-      GraphicsEnvironment.getLocalGraphicsEnvironment()
-          .getDefaultScreenDevice()
-          .getDefaultConfiguration();
   private ResourceLoader resourceLoader;
 
   static {
     final Preferences prefs = Preferences.userNodeForPackage(TileImageFactory.class);
-    showReliefImages = prefs.getBoolean(SHOW_RELIEF_IMAGES_PREFERENCE, true);
-    showMapBlends = prefs.getBoolean(SHOW_MAP_BLENDS_PREFERENCE, false);
     showMapBlendMode = prefs.get(SHOW_MAP_BLEND_MODE, "normal");
     showMapBlendAlpha = prefs.getFloat(SHOW_MAP_BLEND_ALPHA, 1.0f);
   }
 
   public static boolean getShowReliefImages() {
-    return showReliefImages;
+    return showReliefImages.getValueOrThrow();
   }
 
   public static boolean getShowMapBlends() {
-    return showMapBlends;
+    return showMapBlends.getValueOrThrow();
   }
 
   private static String getShowMapBlendMode() {
@@ -58,28 +52,6 @@ public final class TileImageFactory {
 
   private static float getShowMapBlendAlpha() {
     return showMapBlendAlpha;
-  }
-
-  public static void setShowReliefImages(final boolean showReliefImages) {
-    TileImageFactory.showReliefImages = showReliefImages;
-    final Preferences prefs = Preferences.userNodeForPackage(TileImageFactory.class);
-    prefs.putBoolean(SHOW_RELIEF_IMAGES_PREFERENCE, TileImageFactory.showReliefImages);
-    try {
-      prefs.flush();
-    } catch (final BackingStoreException ex) {
-      log.error("Failed to save value: " + showReliefImages, ex);
-    }
-  }
-
-  public static void setShowMapBlends(final boolean showMapBlends) {
-    TileImageFactory.showMapBlends = showMapBlends;
-    final Preferences prefs = Preferences.userNodeForPackage(TileImageFactory.class);
-    prefs.putBoolean(SHOW_MAP_BLENDS_PREFERENCE, TileImageFactory.showMapBlends);
-    try {
-      prefs.flush();
-    } catch (final BackingStoreException ex) {
-      log.error("failed to save value: " + showMapBlends, ex);
-    }
   }
 
   public static void setShowMapBlendMode(final String showMapBlendMode) {
@@ -124,10 +96,10 @@ public final class TileImageFactory {
   private @Nullable Image getImage(final String fileName, final boolean transparent) {
     final URL url = resourceLoader.getResource(fileName);
 
-    if ((!showMapBlends || !showReliefImages || !transparent) && url == null) {
+    if ((!getShowMapBlends() || !getShowReliefImages() || !transparent) && url == null) {
       return null;
     }
-    return (showMapBlends && showReliefImages && transparent)
+    return (getShowMapBlends() && getShowReliefImages() && transparent)
         ? loadBlendedImage(fileName)
         : loadUnblendedImage(url, transparent);
   }
@@ -145,8 +117,7 @@ public final class TileImageFactory {
   /** This method produces a blank white tile for use in blending. */
   private static BufferedImage makeMissingBaseTile(final BufferedImage input) {
     final BufferedImage compatibleImage =
-        configuration.createCompatibleImage(
-            input.getWidth(null), input.getHeight(null), Transparency.TRANSLUCENT);
+        newCompatibleImage(input.getWidth(null), input.getHeight(null));
     final Graphics2D g2 = compatibleImage.createGraphics();
     g2.fillRect(0, 0, input.getWidth(null), input.getHeight(null));
     g2.drawImage(compatibleImage, 0, 0, null);
@@ -234,10 +205,15 @@ public final class TileImageFactory {
     return toCompatibleImage(image);
   }
 
+  private static BufferedImage newCompatibleImage(final int width, final int height) {
+    return GraphicsEnvironment.getLocalGraphicsEnvironment()
+        .getDefaultScreenDevice()
+        .getDefaultConfiguration()
+        .createCompatibleImage(width, height, Transparency.TRANSLUCENT);
+  }
+
   private static BufferedImage toCompatibleImage(final BufferedImage image) {
-    final BufferedImage compatibleImage =
-        configuration.createCompatibleImage(
-            image.getWidth(), image.getHeight(), Transparency.TRANSLUCENT);
+    final BufferedImage compatibleImage = newCompatibleImage(image.getWidth(), image.getHeight());
     final Graphics g = compatibleImage.getGraphics();
     g.drawImage(image, 0, 0, null);
     g.dispose();

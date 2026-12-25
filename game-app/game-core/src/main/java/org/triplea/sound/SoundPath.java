@@ -1,11 +1,8 @@
 package org.triplea.sound;
 
-import games.strategy.engine.framework.I18n;
 import java.util.HashMap;
-import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.stream.Collectors;
 import org.jetbrains.annotations.NonNls;
 
 /** Contains the sound file names and the directory of all sound files. */
@@ -76,8 +73,8 @@ public final class SoundPath {
     return getAllSoundOptionsWithDescription().keySet();
   }
 
-  /** Maps each clip name to the key of its description. */
-  private static Map<String, String> getAllSoundOptionsWithDescription() {
+  /** The key of the title of each sound that players can turn off, by clip name. */
+  public static Map<String, String> getAllSoundOptionsWithDescription() {
     final Map<String, String> soundOptions = new HashMap<>();
 
     soundOptions.put(SoundPath.CLIP_CHAT_MESSAGE, "calc.SoundPath.chatMessage");
@@ -139,11 +136,5 @@ public final class SoundPath {
     soundOptions.put(SoundPath.CLIP_USER_ACTION_FAILURE, "calc.SoundPath.userActionFailure");
     soundOptions.put(SoundPath.CLIP_USER_ACTION_SUCCESSFUL, "calc.SoundPath.userActionSuccessful");
     return soundOptions;
-  }
-
-  public static List<SoundOptionCheckBox> getSoundOptions() {
-    return getAllSoundOptionsWithDescription().entrySet().stream()
-        .map(e -> new SoundOptionCheckBox(e.getKey(), I18n.text(e.getValue())))
-        .collect(Collectors.toList());
   }
 }
