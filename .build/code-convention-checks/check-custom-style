@@ -246,12 +246,32 @@ function keepSwingOutOfGameCore() {
 }
 export -f keepSwingOutOfGameCore
 
+# Prints the added lines with each statement on one line, so that a pattern finds a text that is
+# wrapped onto the next line. The keys of I18n.text are not texts, so they lose their quotes; HTML
+# tags are not texts either.
+function addedStatements() {
+  awk '{ match($0, /^[^:]+:[0-9]+:/); split(substr($0, 1, RLENGTH), place, ":")
+         text = substr($0, RLENGTH + 1); gsub(/^[ \t]+|[ \t\r]+$/, "", text)
+         if (statement != "" && (place[1] != file || place[2] != line + 1)) flush()
+         file = place[1]; line = place[2]
+         if (text ~ /^(\/\/|\/?\*)/) next
+         if (statement == "") start = file ":" line ":"
+         statement = statement (statement ~ /[^(]$/ ? " " : "") text
+         if (text ~ /[;{}]$/) flush() }
+       END { flush() }
+       function flush() { if (statement != "") print start statement; statement = "" }' "$addedLines" \
+    | sed -E 's/I18n\.text\( ?"([^"]*)"/I18n.text(\1/g; s/<[^<>"]*>//g'
+}
+export -f addedStatements
+
 # The map maker tools stay English, see docs/development/i18n_languages.md.
 function translatableUiTexts() {
   title "Get the texts of the UI from I18n (added lines)"
   example "new JLabel(I18n.text(\"startup.SetupPanel.name.Lbl\")), not new JLabel(\"Name\")"
   local found=0
-  grepAddedLines "$(includePattern hardcoded-ui-texts)" | grep -v "/tools/" && status=1 && found=1
+  addedStatements | grep -vE "^[^:]*/tools/" \
+    | grep --color=auto -E "^[^:]+:[0-9]+:.*($(includePattern hardcoded-ui-texts))" \
+    && status=1 && found=1
 
   displayResult "$found"
 }

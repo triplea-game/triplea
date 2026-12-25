@@ -8,7 +8,7 @@ set -eu
 cd "$(dirname "$0")/../game-app/game-core/src/main/resources/i18n"
 
 function keys() {
-  { grep -ohE '^[A-Za-z0-9]+\.[A-Za-z0-9_.]+=' "$@" || true; } | tr -d '=' | sort
+  { grep -ohE '^[A-Za-z0-9]+\.[A-Za-z0-9_.]+=' "$@" < /dev/null || true; } | tr -d '=' | sort
 }
 
 shopt -s nullglob extglob
