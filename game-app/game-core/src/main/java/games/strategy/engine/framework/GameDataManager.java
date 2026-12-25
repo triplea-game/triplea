@@ -26,6 +26,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.io.IOUtils;
 import org.jetbrains.annotations.NonNls;
 import org.triplea.config.product.ProductVersionReader;
+import org.triplea.java.function.ThrowingConsumer;
 
 /** Responsible for loading saved games, new games from xml, and saving games. */
 @Slf4j
@@ -129,7 +130,8 @@ public final class GameDataManager {
   }
 
   /**
-   * Saves the specified game data to the specified stream.
+   * Saves the game in the binary format, which players on older versions can load too: use this for
+   * a game that is sent to other players, and {@link #saveGameForFile} for a save file.
    *
    * @param out The stream to which the game data will be saved. Note that this stream will be
    *     closed if this method returns successfully.
@@ -139,7 +141,33 @@ public final class GameDataManager {
   public static void saveGame(final OutputStream out, final GameData gameData) throws IOException {
     checkNotNull(out);
     checkNotNull(gameData);
+    writeZipped(out, zipped -> saveGameUncompressed(zipped, gameData, Options.forSaveGame()));
+  }
 
+  /**
+   * Like {@link #saveGame}, but in the experimental text (JSONL) format when the {@code
+   * writeTextSaveFormat} setting is on. {@link #loadGame} detects the format.
+   */
+  public static void saveGameForFile(final OutputStream out, final GameData gameData)
+      throws IOException {
+    if (isTextSaveFormatEnabled()) {
+      saveGameText(out, gameData);
+    } else {
+      saveGame(out, gameData);
+    }
+  }
+
+  /** Like {@link #saveGame}, but always in the experimental text (JSONL) format. */
+  public static void saveGameText(final OutputStream out, final GameData gameData)
+      throws IOException {
+    checkNotNull(out);
+    checkNotNull(gameData);
+    writeZipped(out, zipped -> TextGameDataWriter.save(zipped, gameData));
+  }
+
+  private static void writeZipped(
+      final OutputStream out, final ThrowingConsumer<OutputStream, IOException> writer)
+      throws IOException {
     final Path tempFile =
         Files.createTempFile(
             GameDataManager.class.getSimpleName(), GameDataFileUtils.getExtension());
@@ -148,11 +176,7 @@ public final class GameDataManager {
       try (OutputStream os = Files.newOutputStream(tempFile);
           OutputStream bufferedOutStream = new BufferedOutputStream(os);
           OutputStream zippedOutStream = new GZIPOutputStream(bufferedOutStream)) {
-        if (isTextSaveFormatEnabled()) {
-          TextGameDataWriter.save(zippedOutStream, gameData);
-        } else {
-          saveGameUncompressed(zippedOutStream, gameData, Options.forSaveGame());
-        }
+        writer.accept(zippedOutStream);
       }
 
       // now write to sink (ensure sink is closed per method contract)
@@ -162,22 +186,6 @@ public final class GameDataManager {
       }
     } finally {
       Files.delete(tempFile);
-    }
-  }
-
-  /**
-   * Saves {@code gameData} to {@code out} in the experimental text (JSONL) format, regardless of
-   * the {@code writeTextSaveFormat} setting. Reading is auto-detecting, so a game written here
-   * loads through {@link #loadGame}. Intended for tests and tooling; normal saves route through
-   * {@link #saveGame} under the feature flag.
-   */
-  public static void saveGameText(final OutputStream out, final GameData gameData)
-      throws IOException {
-    checkNotNull(out);
-    checkNotNull(gameData);
-    try (OutputStream bufferedOutStream = new BufferedOutputStream(out);
-        OutputStream zippedOutStream = new GZIPOutputStream(bufferedOutStream)) {
-      TextGameDataWriter.save(zippedOutStream, gameData);
     }
   }
 

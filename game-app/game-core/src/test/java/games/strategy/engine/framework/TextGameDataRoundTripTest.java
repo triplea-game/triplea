@@ -36,14 +36,15 @@ class TextGameDataRoundTripTest extends AbstractClientSettingTestCase {
   }
 
   @Test
-  void writeFlagRoutesSaveGameToTextFormatAndReadAutoDetects() throws Exception {
+  void writeFlagRoutesSaveFilesToTextFormatAndReadAutoDetects() throws Exception {
     final byte[] legacyBytes = IoUtils.writeToMemory(os -> GameDataManager.saveGame(os, gameData));
 
     ClientSetting.writeTextSaveFormat.setValue(true);
-    final byte[] textBytes = IoUtils.writeToMemory(os -> GameDataManager.saveGame(os, gameData));
+    final byte[] textBytes =
+        IoUtils.writeToMemory(os -> GameDataManager.saveGameForFile(os, gameData));
 
     assertThat(decompressHead(textBytes))
-        .as("flag should route saveGame to the text format")
+        .as("flag should route save files to the text format")
         .startsWith("TRIPLEA-JSONL");
 
     final GameData reloaded =
@@ -54,6 +55,14 @@ class TextGameDataRoundTripTest extends AbstractClientSettingTestCase {
     final GameData reloadedLegacy =
         IoUtils.readFromMemory(legacyBytes, GameDataManager::loadGame).orElseThrow();
     assertThat(reloadedLegacy.getGameName()).isEqualTo(gameData.getGameName());
+  }
+
+  /** A player on an older version could not open a text save, which would stop the launch. */
+  @Test
+  void gameSentToOtherPlayersStaysBinary() throws Exception {
+    ClientSetting.writeTextSaveFormat.setValue(true);
+
+    assertThat(decompressHead(gameData.toBytes())).doesNotStartWith("TRIPLEA-JSONL");
   }
 
   @Test
