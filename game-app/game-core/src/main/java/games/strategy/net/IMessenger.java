@@ -15,6 +15,15 @@ public interface IMessenger {
    */
   void send(Serializable msg, INode to);
 
+  /**
+   * Captures a message now, to be sent when the returned action runs. A messenger that serializes
+   * its messages does so before this method returns, so later changes to the message's objects are
+   * not sent.
+   */
+  default Runnable prepareSend(final Serializable msg, final INode to) {
+    return () -> send(msg, to);
+  }
+
   /** Listen for messages. */
   void addMessageListener(IMessageListener listener);
 

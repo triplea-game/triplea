@@ -11,6 +11,7 @@ import java.io.Serializable;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -23,7 +24,10 @@ public class UnifiedMessengerHub implements IMessageListener, IConnectionChangeL
   private final IMessenger messenger;
   // maps end points to a list of nodes with implementors
   private final Map<String, Collection<INode>> endPoints = new HashMap<>();
-  // changes to the list of end points, or reads to it, should be made only while holding this lock
+  // maps end points to the messages held for nodes that have yet to add an implementor
+  private final Map<String, Map<INode, List<Runnable>>> heldMessages = new HashMap<>();
+  // changes to the end points or held messages, or reads to them, should be made only while holding
+  // this lock
   private final Object endPointMutex = new Object();
   // the invocations that are currently in progress
   private final Map<UUID, InvocationInProgress> invocations = new ConcurrentHashMap<>();
@@ -33,6 +37,32 @@ public class UnifiedMessengerHub implements IMessageListener, IConnectionChangeL
     this.localUnified = localUnified;
     this.messenger.addMessageListener(this);
     this.messenger.addConnectionChangeListener(this);
+  }
+
+  /**
+   * Keeps every later broadcast to the end point for the node, and sends them all, in order, once
+   * the node adds an implementor. Without this, a node misses what is broadcast before then.
+   */
+  public void holdMessages(final String endPointName, final INode node) {
+    synchronized (endPointMutex) {
+      heldMessages.computeIfAbsent(endPointName, k -> new HashMap<>()).put(node, new ArrayList<>());
+    }
+  }
+
+  /** Discards the messages held for the node, if it has not added an implementor by now. */
+  public void discardHeldMessages(final String endPointName, final INode node) {
+    synchronized (endPointMutex) {
+      takeHeldMessages(endPointName, node);
+    }
+  }
+
+  private List<Runnable> takeHeldMessages(final String endPointName, final INode node) {
+    final Map<INode, List<Runnable>> held = heldMessages.getOrDefault(endPointName, Map.of());
+    final List<Runnable> messages = held.containsKey(node) ? held.remove(node) : List.of();
+    if (held.isEmpty()) {
+      heldMessages.remove(endPointName);
+    }
+    return messages;
   }
 
   private void send(final Serializable msg, final INode to) {
@@ -59,6 +89,8 @@ public class UnifiedMessengerHub implements IMessageListener, IConnectionChangeL
                   + " name "
                   + hasEndPoint.endPointName);
         }
+        // send these before any other thread can see the node and send it something newer
+        takeHeldMessages(hasEndPoint.endPointName, from).forEach(Runnable::run);
         nodes.add(from);
       }
     } else if (msg instanceof NoLongerHasEndPointImplementor) {
@@ -81,6 +113,11 @@ public class UnifiedMessengerHub implements IMessageListener, IConnectionChangeL
         if (endPoints.containsKey(invoke.call.getRemoteName())) {
           endPointCols.addAll(endPoints.get(invoke.call.getRemoteName()));
         }
+        heldMessages
+            .getOrDefault(invoke.call.getRemoteName(), Map.of())
+            .forEach(
+                (node, messages) ->
+                    messages.add(messenger.prepareSend(toSpokeInvoke(invoke, from), node)));
       }
       // the node will already have routed messages to local invokers
       endPointCols.remove(from);
@@ -134,11 +171,15 @@ public class UnifiedMessengerHub implements IMessageListener, IConnectionChangeL
       invocations.put(hubInvoke.methodCallId, invocationInProgress);
     }
     // invoke remotely
-    final SpokeInvoke invoke =
-        new SpokeInvoke(hubInvoke.methodCallId, hubInvoke.needReturnValues, hubInvoke.call, from);
+    final SpokeInvoke invoke = toSpokeInvoke(hubInvoke, from);
     for (final INode node : remote) {
       send(invoke, node);
     }
+  }
+
+  private static SpokeInvoke toSpokeInvoke(final HubInvoke hubInvoke, final INode from) {
+    return new SpokeInvoke(
+        hubInvoke.methodCallId, hubInvoke.needReturnValues, hubInvoke.call, from);
   }
 
   public boolean hasImplementors(final String endPointName) {
@@ -158,6 +199,7 @@ public class UnifiedMessengerHub implements IMessageListener, IConnectionChangeL
       for (final Collection<INode> nodes : endPoints.values()) {
         nodes.remove(to);
       }
+      List.copyOf(heldMessages.keySet()).forEach(name -> takeHeldMessages(name, to));
     }
     for (final InvocationInProgress invocation : invocations.values()) {
       if (invocation.isWaitingOn(to)) {

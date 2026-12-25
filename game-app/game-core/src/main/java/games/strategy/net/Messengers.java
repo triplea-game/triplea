@@ -72,6 +72,16 @@ public class Messengers implements IMessenger, IRemoteMessenger, IChannelMesseng
   }
 
   @Override
+  public void holdBroadcasts(final RemoteName channelName, final INode node) {
+    channelMessenger.holdBroadcasts(channelName, node);
+  }
+
+  @Override
+  public void discardHeldBroadcasts(final RemoteName channelName, final INode node) {
+    channelMessenger.discardHeldBroadcasts(channelName, node);
+  }
+
+  @Override
   public IRemote getRemote(final RemoteName name) {
     return remoteMessenger.getRemote(name);
   }
