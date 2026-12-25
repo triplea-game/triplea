@@ -156,7 +156,10 @@ Check:
   public void showConnectionLost() {
     EventThreadJOptionPane.showMessageDialog(
         ui,
-        "Connection to game host lost.\nPlease save and restart.",
+"""
+Connection to game host lost.
+Only the host can save the game, and has its autosaves.
+Please leave the game and join again.""",
         "Connection Lost!",
         JOptionPane.ERROR_MESSAGE);
   }
