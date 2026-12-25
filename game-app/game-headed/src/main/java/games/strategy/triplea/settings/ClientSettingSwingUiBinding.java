@@ -210,7 +210,7 @@ enum ClientSettingSwingUiBinding {
   BATTLE_CALC_SIMULATION_COUNT_DICE(
       SettingsSection.BATTLE_CALCULATOR,
       "Simulations in dice games",
-      "How many battles a new calculator window runs. More take longer and are more exact.",
+      "How many battles the calculator plays through. More take longer and are more exact.",
       () -> intValueRange(ClientSetting.battleCalcSimulationCountDice, 10, 100_000, "")),
 
   BATTLE_CALC_SIMULATION_COUNT_LOW_LUCK(
@@ -245,8 +245,8 @@ enum ClientSettingSwingUiBinding {
 
   END_OF_TURN_REPORT(
       SettingsSection.TURN_REPORTS,
-      "End of turn report",
-      "Shows what a turn earned and cost when it ends.",
+      "Income summary",
+      "Shows what a player collected when their turn ends.",
       () -> toggle(UiContext.showEndOfTurnReport)),
 
   TRIGGERED_NOTIFICATIONS(

@@ -11,12 +11,12 @@ import lombok.Getter;
 @Getter(AccessLevel.PACKAGE)
 @AllArgsConstructor(access = AccessLevel.PRIVATE)
 public enum SettingsPage {
-  MAP("Map", Group.IN_THE_GAME),
-  MOVING_UNITS("Moving Units", Group.IN_THE_GAME),
-  BATTLES("Battles", Group.IN_THE_GAME),
-  BATTLE_CALCULATOR("Battle Calculator", Group.IN_THE_GAME),
-  CHAT("Chat", Group.IN_THE_GAME),
-  TURN_REPORTS("Turn Reports", Group.IN_THE_GAME),
+  MAP("Map", Group.IN_THE_GAME, "the bar below the map"),
+  MOVING_UNITS("Moving Units", Group.IN_THE_GAME, "the units panel"),
+  BATTLES("Battles", Group.IN_THE_GAME, "the battle window"),
+  BATTLE_CALCULATOR("Battle Calculator", Group.IN_THE_GAME, "the battle calculator"),
+  CHAT("Chat", Group.IN_THE_GAME, "the chat"),
+  TURN_REPORTS("Turn Reports", Group.IN_THE_GAME, "each report"),
   APPEARANCE("Appearance", Group.EVERYWHERE),
   SOUND("Sound", Group.EVERYWHERE),
   FORUM_AND_EMAIL("Forum & Email", Group.EVERYWHERE),
@@ -25,6 +25,13 @@ public enum SettingsPage {
 
   private final String title;
   private final Group group;
+
+  /** Where the {@link SettingsGear} of this page sits, or blank if it has none. */
+  private final String gearPlace;
+
+  SettingsPage(final String title, final Group group) {
+    this(title, group, "");
+  }
 
   /** The headings of the side list. */
   @Getter(AccessLevel.PACKAGE)

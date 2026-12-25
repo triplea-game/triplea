@@ -2,6 +2,8 @@ package games.strategy.engine.chat;
 
 import games.strategy.engine.framework.startup.mc.messages.ModeratorPromoted;
 import games.strategy.triplea.settings.ClientSetting;
+import games.strategy.triplea.settings.SettingsGear;
+import games.strategy.triplea.settings.SettingsPage;
 import java.awt.BorderLayout;
 import java.awt.Container;
 import java.awt.Insets;
@@ -32,6 +34,7 @@ import org.triplea.java.StringUtils;
 import org.triplea.sound.ClipPlayer;
 import org.triplea.sound.SoundPath;
 import org.triplea.swing.SwingAction;
+import org.triplea.swing.jpanel.JPanelBuilder;
 import org.triplea.swing.key.binding.KeyCode;
 import org.triplea.swing.key.binding.SwingKeyBinding;
 
@@ -136,7 +139,13 @@ public class ChatMessagePanel extends JPanel implements ChatMessageListener {
     sendPanel.setLayout(new BorderLayout());
     sendPanel.add(nextMessage, BorderLayout.CENTER);
     sendPanel.add(send, BorderLayout.WEST);
-    sendPanel.add(setStatus, BorderLayout.EAST);
+    sendPanel.add(
+        new JPanelBuilder()
+            .borderLayout()
+            .addCenter(setStatus)
+            .addEast(SettingsGear.newButton(SettingsPage.CHAT))
+            .build(),
+        BorderLayout.EAST);
     content.add(sendPanel, BorderLayout.SOUTH);
   }
 

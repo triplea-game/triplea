@@ -13,6 +13,7 @@ import games.strategy.triplea.delegate.data.CasualtyList;
 import games.strategy.triplea.delegate.data.FightBattleDetails;
 import games.strategy.triplea.image.UnitImageFactory;
 import games.strategy.triplea.settings.ClientSetting;
+import games.strategy.triplea.settings.SettingsWindow;
 import games.strategy.triplea.ui.panels.map.MapPanel;
 import games.strategy.ui.Util;
 import java.awt.BorderLayout;
@@ -325,6 +326,7 @@ public final class BattlePanel extends ActionPanel {
             SwingComponents.redraw(battleWindow);
             if (bringToFront) {
               battleWindow.toFront();
+              SettingsWindow.INSTANCE.keepInFront();
             }
           } else {
             battleWindow.setVisible(false);

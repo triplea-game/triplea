@@ -4,6 +4,7 @@ import com.formdev.flatlaf.util.UIScale;
 import com.google.common.base.Preconditions;
 import java.awt.BorderLayout;
 import java.awt.CardLayout;
+import java.awt.Dialog;
 import java.awt.Dimension;
 import java.awt.Font;
 import java.awt.GraphicsEnvironment;
@@ -40,8 +41,8 @@ import org.triplea.swing.jpanel.JPanelBuilder;
 public enum SettingsWindow {
   INSTANCE;
 
-  private static final int WIDTH = 860;
-  private static final int HEIGHT = 680;
+  private static final int WIDTH = 920;
+  private static final int HEIGHT = 700;
 
   /** Bundles the edits of a moment, eg: turning off all sounds, into one write to disk. */
   private static final int FLUSH_DELAY_MS = 300;
@@ -81,14 +82,47 @@ public enum SettingsWindow {
       flushSettings();
     }
     if (dialog != null) {
-      dialog.dispose();
+      final JDialog closing = dialog;
       dialog = null;
+      closing.dispose();
     }
   }
 
   /** Opens the window on the first page, or brings it to the front as it is. */
   public void open(final Window owner) {
+    open(owner, null);
+  }
+
+  /** Opens the window on the given page, or on the first one if there is none given. */
+  void open(final Window owner, final @Nullable SettingsPage page) {
     Preconditions.checkState(SwingUtilities.isEventDispatchThread());
+    show(findLastingOwner(owner));
+    if (page != null) {
+      Preconditions.checkNotNull(sidebar).select(page);
+    }
+  }
+
+  /** Puts the window in front of one that just opened, but leaves the focus to that one. */
+  public void keepInFront() {
+    if (dialog != null) {
+      dialog.setAutoRequestFocus(false);
+      dialog.toFront();
+      dialog.setAutoRequestFocus(true);
+    }
+  }
+
+  /**
+   * The game or lobby window behind a dialog such as the battle window. That one hides after each
+   * battle, and would hide the settings with it. A modal dialog has to be the owner itself, because
+   * it blocks all windows but its own.
+   */
+  private static Window findLastingOwner(final Window window) {
+    return window instanceof Dialog parent && !parent.isModal() && parent.getOwner() != null
+        ? findLastingOwner(parent.getOwner())
+        : window;
+  }
+
+  private void show(final Window owner) {
     if (dialog != null && dialog.isDisplayable() && dialog.getOwner() == owner) {
       dialog.toFront();
       return;
@@ -105,6 +139,15 @@ public enum SettingsWindow {
             GraphicsEnvironment.getLocalGraphicsEnvironment().getMaximumWindowBounds()));
     dialog.setLocationRelativeTo(owner);
     SwingComponents.addWindowClosingListener(dialog, this::close);
+    // the window also goes when its owner does, eg: at the end of the game
+    final JDialog opened = dialog;
+    SwingComponents.addWindowClosedListener(
+        opened,
+        () -> {
+          if (dialog == opened) {
+            close();
+          }
+        });
     // also while a text field has the focus, where the usual key bindings are off
     dialog
         .getRootPane()
@@ -138,6 +181,14 @@ public enum SettingsWindow {
         panel,
         SettingsStyle.label(
             page.getTitle(), label -> label.setFont(SettingsStyle.font(Font.BOLD, 1.7f))));
+    if (!page.getGearPlace().isBlank()) {
+      addRow(
+          panel,
+          SettingsStyle.label(
+              "Also opens from the gear in " + page.getGearPlace() + ".",
+              label -> label.setForeground(SettingsStyle.mutedForeground())));
+      panel.add(Box.createVerticalStrut(UIScale.scale(6)));
+    }
     for (final SettingsSection section : SettingsSection.values()) {
       if (section.getPage() == page) {
         addSection(panel, section);
@@ -147,6 +198,8 @@ public enum SettingsWindow {
     asWideAsThePage.setLayout(new BorderLayout());
     asWideAsThePage.add(panel, BorderLayout.NORTH);
     final JScrollPane scroll = SwingComponents.newJScrollPane(asWideAsThePage);
+    // unlike no border at all, this one stays when the theme or the UI scale changes
+    scroll.setBorder(BorderFactory.createEmptyBorder());
     scroll.getVerticalScrollBar().setUnitIncrement(UIScale.scale(16));
     return scroll;
   }

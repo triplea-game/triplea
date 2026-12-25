@@ -129,7 +129,7 @@ Manages the set of `ActionPanel` instances using `CardLayout`, showing the appro
 `SettingsWindow` is the one place for lasting preferences. Its pages (`SettingsPage`) map to places in the UI, eg: the
 battle window. To add a setting, add an element to `ClientSettingSwingUiBinding`; each row stores its own edits as they are
 made. Values that live outside `ClientSetting` are bound through `ExternalSetting`. UI that shows a setting listens to it, so
-that a change takes effect at once.
+that a change takes effect at once. A place with two or more settings of its own gets a `SettingsGear`, which opens its page.
 
 ### Menu Bar (`ui/menubar/`, 8 files)
 

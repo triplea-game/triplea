@@ -21,6 +21,8 @@ import games.strategy.triplea.delegate.battle.casualty.CasualtyUtil;
 import games.strategy.triplea.delegate.data.CasualtyDetails;
 import games.strategy.triplea.delegate.data.CasualtyList;
 import games.strategy.triplea.settings.ClientSetting;
+import games.strategy.triplea.settings.SettingsGear;
+import games.strategy.triplea.settings.SettingsPage;
 import games.strategy.triplea.ui.panels.map.MapPanel;
 import games.strategy.triplea.util.TuvCostsCalculator;
 import games.strategy.triplea.util.UnitCategory;
@@ -77,6 +79,7 @@ import org.triplea.java.Interruptibles;
 import org.triplea.java.collections.CollectionUtils;
 import org.triplea.swing.ScrollableJPanel;
 import org.triplea.swing.SwingAction;
+import org.triplea.swing.jpanel.JPanelBuilder;
 import org.triplea.swing.key.binding.KeyCode;
 import org.triplea.swing.key.binding.SwingKeyBinding;
 import org.triplea.thread.EventThreadChecks;
@@ -722,7 +725,13 @@ public class BattleDisplay extends JPanel {
     setLayout(new BorderLayout());
     add(north, BorderLayout.NORTH);
     add(diceAndSteps, BorderLayout.CENTER);
-    add(actionButton, BorderLayout.SOUTH);
+    add(
+        new JPanelBuilder()
+            .borderLayout()
+            .addCenter(actionButton)
+            .addEast(SettingsGear.newButton(SettingsPage.BATTLES))
+            .build(),
+        BorderLayout.SOUTH);
     actionButton.setEnabled(false);
     setDefaultWidths(defenderTable);
     setDefaultWidths(attackerTable);

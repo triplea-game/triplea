@@ -70,6 +70,8 @@ import games.strategy.triplea.image.MapImage;
 import games.strategy.triplea.image.TileImageFactory;
 import games.strategy.triplea.settings.ClientSetting;
 import games.strategy.triplea.settings.GameSetting;
+import games.strategy.triplea.settings.SettingsGear;
+import games.strategy.triplea.settings.SettingsPage;
 import games.strategy.triplea.ui.export.ScreenshotExporter;
 import games.strategy.triplea.ui.history.HistoryDetailsPanel;
 import games.strategy.triplea.ui.history.HistoryLog;
@@ -975,15 +977,19 @@ public final class TripleAFrame extends JFrame implements QuitHandler {
   }
 
   private void showMessageDialogOffEdt(String displayMessage, String title, int type) {
+    showOffEdt(
+        () ->
+            EventThreadJOptionPane.showMessageDialogWithScrollPane(
+                TripleAFrame.this,
+                displayMessage,
+                title,
+                type,
+                getUiContext().getCountDownLatchHandler()));
+  }
+
+  private void showOffEdt(final Runnable showDialog) {
     try {
-      messageAndDialogThreadPool.submit(
-          () ->
-              EventThreadJOptionPane.showMessageDialogWithScrollPane(
-                  TripleAFrame.this,
-                  displayMessage,
-                  title,
-                  type,
-                  getUiContext().getCountDownLatchHandler()));
+      messageAndDialogThreadPool.submit(showDialog);
     } catch (RejectedExecutionException e) {
       // The thread pool may have been shutdown. Nothing to do.
     }
@@ -1230,7 +1236,15 @@ public final class TripleAFrame extends JFrame implements QuitHandler {
     }
     final String displayMessage =
         LocalizeHtml.localizeImgLinksInHtml(message, uiContext.getMapLocation());
-    showMessageDialogOffEdt(displayMessage, title, JOptionPane.INFORMATION_MESSAGE);
+    showOffEdt(
+        () ->
+            EventThreadJOptionPane.showMessageDialogWithScrollPane(
+                TripleAFrame.this,
+                displayMessage,
+                title,
+                JOptionPane.INFORMATION_MESSAGE,
+                getUiContext().getCountDownLatchHandler(),
+                () -> SettingsGear.newButton(SettingsPage.TURN_REPORTS)));
   }
 
   /**
