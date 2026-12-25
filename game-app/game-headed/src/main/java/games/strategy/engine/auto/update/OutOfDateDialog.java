@@ -11,16 +11,19 @@ import org.triplea.swing.JEditorPaneWithClickableLinks;
 class OutOfDateDialog {
   static void showOutOfDateComponent(
       final Component parentComponent, final LatestVersionResponse serverResponse) {
-    JOptionPane.showOptionDialog(
-        parentComponent,
-        new JEditorPaneWithClickableLinks(String.format(serverResponse.getUpgradeMessageHtml())),
-        "Update TripleA",
-        JOptionPane.DEFAULT_OPTION,
-        JOptionPane.PLAIN_MESSAGE,
-        null,
-        new Object[] {"Open Download Page"},
-        null);
+    final int selectedOption =
+        JOptionPane.showOptionDialog(
+            parentComponent,
+            new JEditorPaneWithClickableLinks(serverResponse.getUpgradeMessageHtml()),
+            "Update TripleA",
+            JOptionPane.DEFAULT_OPTION,
+            JOptionPane.PLAIN_MESSAGE,
+            null,
+            new Object[] {"Open Download Page"},
+            null);
 
-    OpenFileUtility.openUrl(parentComponent, serverResponse.getDownloadPageUrl());
+    if (selectedOption == 0) {
+      OpenFileUtility.openUrl(parentComponent, serverResponse.getDownloadPageUrl());
+    }
   }
 }
