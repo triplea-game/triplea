@@ -78,8 +78,8 @@ public abstract class AbstractPlaceDelegate extends BaseTripleADelegate
 
   private void doAfterEnd() {
     final GamePlayer player = bridge.getGamePlayer();
-    // clear all units not placed
-    final Collection<Unit> units = player.getUnits();
+    // clear all units not placed; a copy, because the history keeps it
+    final Collection<Unit> units = List.copyOf(player.getUnits());
     final GameData data = getData();
     if (!Properties.getUnplacedUnitsLive(data.getProperties()) && !units.isEmpty()) {
       bridge
