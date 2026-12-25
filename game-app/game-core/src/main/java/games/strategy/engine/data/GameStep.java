@@ -124,6 +124,14 @@ public class GameStep extends GameDataComponent {
     runCount++;
   }
 
+  void setRunCount(final int count) {
+    runCount = count;
+  }
+
+  boolean hasRun() {
+    return runCount > 0;
+  }
+
   public void setMaxRunCount(final int count) {
     maxRunCount = count;
   }
