@@ -9,6 +9,7 @@ import games.strategy.engine.data.UnitType;
 import games.strategy.triplea.Properties;
 import games.strategy.triplea.attachments.UnitAttachment;
 import games.strategy.triplea.delegate.Matches;
+import games.strategy.triplea.delegate.TerritoryEffectHelper;
 import games.strategy.triplea.delegate.battle.IBattle.BattleType;
 import java.util.Collection;
 import java.util.HashMap;
@@ -194,20 +195,22 @@ public class ScrambleLogic {
   }
 
   private Predicate<Unit> unitCanReachByScramble(final Territory from, final Territory to) {
-    // Same rule as the private AirMovementValidator.areNeutralsPassableByAir
     final boolean neutralsPassable =
         Properties.getNeutralFlyoverAllowed(data.getProperties())
             && !Properties.getNeutralsImpassable(data.getProperties());
-    return unit ->
-        data.getMap()
-            .getRouteForUnit(
-                from,
-                to,
-                Matches.airCanFlyOver(unit.getOwner(), neutralsPassable),
-                unit,
-                unit.getOwner())
-            .filter(route -> Matches.unitCanScrambleOnRouteDistance(route).test(unit))
-            .isPresent();
+    return unit -> {
+      final GamePlayer owner = unit.getOwner();
+      // getRouteForUnit doesn't apply its condition to the destination, so check it here
+      if (!Matches.territoryIsPassableAndNotRestricted(owner).test(to)
+          || TerritoryEffectHelper.getUnitTypesForUnitsNotAllowedIntoTerritory(to)
+              .contains(unit.getType())) {
+        return false;
+      }
+      return data.getMap()
+          .getRouteForUnit(from, to, Matches.airCanFlyOver(owner, neutralsPassable), unit, owner)
+          .filter(route -> Matches.unitCanScrambleOnRouteDistance(route).test(unit))
+          .isPresent();
+    };
   }
 
   private Collection<Territory> getCanScrambleFromTerritories(final Territory battleTerr) {
