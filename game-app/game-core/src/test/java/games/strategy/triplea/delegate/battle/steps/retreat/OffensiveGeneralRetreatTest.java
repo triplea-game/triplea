@@ -29,6 +29,7 @@ import games.strategy.engine.data.Territory;
 import games.strategy.engine.data.TerritoryEffect;
 import games.strategy.engine.data.Unit;
 import games.strategy.engine.data.UnitCollection;
+import games.strategy.engine.data.UnitHolderType;
 import games.strategy.engine.delegate.IDelegateBridge;
 import games.strategy.engine.display.IDisplay;
 import games.strategy.engine.history.IDelegateHistoryWriter;
@@ -66,6 +67,7 @@ class OffensiveGeneralRetreatTest extends AbstractClientSettingTestCase {
     final UnitCollection collection = mock(UnitCollection.class);
     when(retreatSite.getUnitCollection()).thenReturn(collection);
     when(collection.getHolder()).thenReturn(retreatSite);
+    when(retreatSite.getType()).thenReturn(UnitHolderType.TERRITORY);
     final TerritoryAttachment territoryAttachment = mock(TerritoryAttachment.class);
     when(territoryAttachment.getTerritoryEffect()).thenReturn(List.of());
     when(retreatSite.getAttachment(TERRITORY_ATTACHMENT_NAME)).thenReturn(territoryAttachment);
@@ -466,6 +468,7 @@ class OffensiveGeneralRetreatTest extends AbstractClientSettingTestCase {
         when(attacker.getName()).thenReturn("attacker");
         when(battleSite.getUnitCollection()).thenReturn(battleSiteCollection);
         when(battleSiteCollection.getHolder()).thenReturn(battleSite);
+        when(battleSite.getType()).thenReturn(UnitHolderType.TERRITORY);
       }
 
       @Test
@@ -594,6 +597,7 @@ class OffensiveGeneralRetreatTest extends AbstractClientSettingTestCase {
         when(attacker.getName()).thenReturn("attacker");
         when(battleSite.getUnitCollection()).thenReturn(battleSiteCollection);
         when(battleSiteCollection.getHolder()).thenReturn(battleSite);
+        when(battleSite.getType()).thenReturn(UnitHolderType.TERRITORY);
       }
 
       @Test

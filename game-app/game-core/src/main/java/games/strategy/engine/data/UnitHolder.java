@@ -6,9 +6,6 @@ import java.util.function.Predicate;
 
 /** An object that contains a collection of {@link Unit}s. */
 public interface UnitHolder {
-  @Deprecated String TERRITORY = UnitHolderType.TERRITORY.id();
-  @Deprecated String PLAYER = UnitHolderType.PLAYER.id();
-
   UnitCollection getUnitCollection();
 
   void notifyChanged();
