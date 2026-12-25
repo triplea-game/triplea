@@ -1,0 +1,33 @@
+# Labels PRs by area, type and size; see 'Labels' in docs/project/pull-requests.md.
+name: Label PRs
+on:
+  # Unlike 'pull_request', this gets a token that can label PRs from forks. That is safe only as
+  # long as nothing from the PR is executed: the checkout below is the target branch.
+  pull_request_target:
+    branches:
+      - main
+    types: [opened, reopened, synchronize, edited, labeled]
+  workflow_dispatch:
+    inputs:
+      since:
+        description: Label all open PRs, and those merged since this date (YYYY-MM-DD)
+        required: true
+permissions:
+  contents: read
+  issues: write
+  pull-requests: write
+concurrency:
+  group: label-prs-${{ github.event.number || 'all' }}
+jobs:
+  label:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+          persist-credentials: false
+      - name: Update labels
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SELECTION: ${{ github.event.number || format('--since={0}', inputs.since) }}
+        run: python3 .github/pr-labeler/label_prs.py --repo "$GITHUB_REPOSITORY" "$SELECTION"
