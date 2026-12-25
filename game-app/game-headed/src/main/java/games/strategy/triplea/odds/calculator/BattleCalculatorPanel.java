@@ -886,9 +886,7 @@ class BattleCalculatorPanel extends JPanel {
 
   static boolean hasMaxRounds(final boolean isLand, final GameData data) {
     try (GameData.Unlocker ignored = data.acquireReadLock()) {
-      return isLand
-          ? Properties.getLandBattleRounds(data.getProperties()) > 0
-          : Properties.getSeaBattleRounds(data.getProperties()) > 0;
+      return PendingBattleSetup.hasMaxRounds(isLand, data);
     }
   }
 }
