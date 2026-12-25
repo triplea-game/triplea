@@ -160,7 +160,13 @@ public class DownloadMapsWindow extends JFrame {
           updateTabTitleNewMaps();
         }
       }
-      case ManagedMapStatus.UPDATE_AVAILABLE, ManagedMapStatus.ERROR -> {}
+      case ManagedMapStatus.UPDATE_AVAILABLE -> {
+        updateTabTitleUpdatesAvailable();
+        updateTabTitleInstalled();
+        outOfDateMapTab.refreshFromStore();
+        installedMapTab.setDirty();
+      }
+      case ManagedMapStatus.ERROR -> {}
     }
   }
 

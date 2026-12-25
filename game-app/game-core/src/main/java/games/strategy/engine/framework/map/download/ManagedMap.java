@@ -17,21 +17,23 @@ enum ManagedMapStatus {
 /// Data model entity for individual map information
 final class ManagedMap {
   @Getter private ManagedMapStatus mapStatus;
+  /// The status to go back to if a download fails.
+  @Getter private ManagedMapStatus statusBeforeDownload;
   @Getter private final MapDownloadItem mapDownloadItem;
   @Getter private InstalledMap installedMap = null; // already downloaded
 
   ManagedMap(final MapDownloadItem mapDownloadItem) {
-    this.mapStatus = ManagedMapStatus.AVAILABLE;
+    setMapStatus(ManagedMapStatus.AVAILABLE);
     this.mapDownloadItem = Objects.requireNonNull(mapDownloadItem);
   }
 
   public ManagedMap(final MapDownloadItem mapDownloadItem, final InstalledMap installedMap) {
     this(mapDownloadItem);
     this.installedMap = Objects.requireNonNull(installedMap);
-    this.mapStatus =
+    setMapStatus(
         installedMap.isOutOfDate(mapDownloadItem)
             ? ManagedMapStatus.UPDATE_AVAILABLE
-            : ManagedMapStatus.INSTALLED;
+            : ManagedMapStatus.INSTALLED);
   }
 
   String getMapName() {
@@ -40,6 +42,9 @@ final class ManagedMap {
 
   void setMapStatus(final ManagedMapStatus newStatus) {
     this.mapStatus = Objects.requireNonNull(newStatus);
+    if (newStatus != ManagedMapStatus.DOWNLOADING) {
+      statusBeforeDownload = newStatus;
+    }
   }
 
   @Override

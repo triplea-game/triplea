@@ -8,6 +8,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.Collection;
+import java.util.Optional;
 import java.util.concurrent.Executor;
 import lombok.extern.slf4j.Slf4j;
 import org.jetbrains.annotations.NonNls;
@@ -28,7 +29,8 @@ final class DownloadFile {
     NOT_STARTED,
     DOWNLOADING,
     CANCELLED,
-    DONE
+    DONE,
+    FAILED
   }
 
   private final MapDownloadItem download;
@@ -58,49 +60,63 @@ final class DownloadFile {
     state = DownloadState.DOWNLOADING;
     executor.execute(
         () -> {
+          final boolean isInstalled = downloadAndInstall();
           if (state == DownloadState.CANCELLED) {
             return;
           }
-
-          @NonNls final String fileNameToWrite = normalizeMapName(download.getMapName()) + ".zip";
-
-          final Path targetTempFileToDownloadTo =
-              FileUtils.newTempFolder().resolve(fileNameToWrite);
-
-          final FileSizeWatcher watcher =
-              new FileSizeWatcher(
-                  targetTempFileToDownloadTo,
-                  bytesReceived -> downloadListener.downloadUpdated(download, bytesReceived));
-
-          try {
-            DownloadConfiguration.contentReader()
-                .downloadToFile(download.getDownloadUrl(), targetTempFileToDownloadTo);
-          } catch (final IOException e) {
-            log.error("Failed to download: {}", download.getDownloadUrl(), e);
-            return;
-          } finally {
-            watcher.stop();
+          if (isInstalled) {
+            state = DownloadState.DONE;
+            downloadListener.downloadComplete(download);
+          } else {
+            state = DownloadState.FAILED;
+            downloadListener.downloadFailed(download);
           }
-
-          if (state == DownloadState.CANCELLED) {
-            return;
-          }
-
-          state = DownloadState.DONE;
-
-          // extract map, if successful and does not have a 'map.yml' file, generate one.
-          ZippedMapsExtractor.unzipMap(targetTempFileToDownloadTo)
-              .ifPresent(
-                  installedMap -> {
-                    if (moveUpSubfolderFilesHasErrors(installedMap)) return;
-                    // create a map description YAML file for the map if it does not contain one
-                    if (MapDescriptionYaml.fromMap(installedMap).isEmpty()) {
-                      MapDescriptionYaml.generateForMap(installedMap);
-                    }
-                  });
-
-          downloadListener.downloadComplete(download);
         });
+  }
+
+  /** Returns whether the map is now installed. It is not if the download failed or is cancelled. */
+  private boolean downloadAndInstall() {
+    if (state == DownloadState.CANCELLED) {
+      return false;
+    }
+
+    @NonNls final String fileNameToWrite = normalizeMapName(download.getMapName()) + ".zip";
+
+    final Path targetTempFileToDownloadTo = FileUtils.newTempFolder().resolve(fileNameToWrite);
+
+    final FileSizeWatcher watcher =
+        new FileSizeWatcher(
+            targetTempFileToDownloadTo,
+            bytesReceived -> downloadListener.downloadUpdated(download, bytesReceived));
+
+    try {
+      DownloadConfiguration.contentReader()
+          .downloadToFile(download.getDownloadUrl(), targetTempFileToDownloadTo);
+    } catch (final IOException e) {
+      log.error("Failed to download: {}", download.getDownloadUrl(), e);
+      return false;
+    } finally {
+      watcher.stop();
+    }
+
+    return state != DownloadState.CANCELLED && install(targetTempFileToDownloadTo);
+  }
+
+  /** Extracts the map, and generates a 'map.yml' file if it does not have one. */
+  private static boolean install(final Path mapZip) {
+    try {
+      final Optional<Path> installedMap = ZippedMapsExtractor.unzipMap(mapZip);
+      if (installedMap.isEmpty() || moveUpSubfolderFilesHasErrors(installedMap.get())) {
+        return false;
+      }
+      if (MapDescriptionYaml.fromMap(installedMap.get()).isEmpty()) {
+        MapDescriptionYaml.generateForMap(installedMap.get());
+      }
+      return true;
+    } catch (final RuntimeException e) {
+      log.error("Failed to extract: {}", mapZip.getFileName(), e);
+      return false;
+    }
   }
 
   /**
@@ -179,6 +195,8 @@ final class DownloadFile {
   }
 
   boolean isDone() {
-    return state == DownloadState.CANCELLED || state == DownloadState.DONE;
+    return state == DownloadState.CANCELLED
+        || state == DownloadState.DONE
+        || state == DownloadState.FAILED;
   }
 }
