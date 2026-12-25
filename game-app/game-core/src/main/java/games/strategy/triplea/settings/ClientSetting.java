@@ -80,8 +80,6 @@ public abstract class ClientSetting<T> implements GameSetting<T> {
       new UriClientSetting("DICE_ROLLER_URI", URI.create(UrlConstants.PROD_DICE_SERVER));
   public static final ClientSetting<Integer> fasterArrowKeyScrollMultiplier =
       new IntegerClientSetting("FASTER_ARROW_KEY_SCROLL_MULTIPLIER", 2);
-  public static final ClientSetting<Boolean> spaceBarConfirmsCasualties =
-      new BooleanClientSetting("SPACE_BAR_CONFIRMS_CASUALTIES", true);
   public static final ClientSetting<Boolean> showAaFlyoverWarning =
       new BooleanClientSetting("SHOW_AA_FLYOVER_WARNING", true);
   public static final ClientSetting<Boolean> showPotentialScrambleWarning =

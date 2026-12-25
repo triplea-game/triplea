@@ -7,6 +7,7 @@ import static games.strategy.triplea.settings.SelectionComponentFactory.intValue
 import static games.strategy.triplea.settings.SelectionComponentFactory.proxySettings;
 import static games.strategy.triplea.settings.SelectionComponentFactory.relationshipColors;
 import static games.strategy.triplea.settings.SelectionComponentFactory.selectionBox;
+import static games.strategy.triplea.settings.SelectionComponentFactory.withNote;
 
 import games.strategy.engine.framework.lookandfeel.LookAndFeel;
 import games.strategy.triplea.UrlConstants;
@@ -125,18 +126,6 @@ enum ClientSettingSwingUiBinding implements GameSettingUiBinding<JComponent> {
     }
   },
 
-  SPACE_BAR_CONFIRMS_CASUALTIES_BINDING(
-      "Space bar confirms casualties",
-      SettingType.COMBAT,
-"""
-When set to true casualty confirmation can be accepted by pressing space bar.
-When set to false, the confirm casualty button has to always be clicked.""") {
-    @Override
-    public SelectionComponent<JComponent> newSelectionComponent() {
-      return booleanRadioButtons(ClientSetting.spaceBarConfirmsCasualties);
-    }
-  },
-
   SHOW_AA_FLYOVER_WARNING(
       "AA flyover warning",
       SettingType.COMBAT,
@@ -158,25 +147,24 @@ When set to false, the confirm casualty button has to always be clicked.""") {
   },
 
   LOOK_AND_FEEL_PREF_BINDING(
-      "Look and Feel",
-      SettingType.LOOK_AND_FEEL,
-"""
-Updates UI theme for TripleA.
-WARNING: restart all running TripleA instances after changing this setting to avoid system instability.""") {
+      "Look and Feel", SettingType.LOOK_AND_FEEL, "Updates UI theme for TripleA") {
     @Override
     public SelectionComponent<JComponent> newSelectionComponent() {
       final Collection<UIManager.LookAndFeelInfo> lookAndFeels =
           LookAndFeel.getAvailableLookAndFeels();
-      return selectionBox(
-          ClientSetting.lookAndFeel,
-          UIManager.LookAndFeelInfo.class,
-          lookAndFeels,
-          lookAndFeelClassName ->
-              lookAndFeels.stream()
-                  .filter(lookAndFeel -> lookAndFeel.getClassName().equals(lookAndFeelClassName))
-                  .findAny(),
-          UIManager.LookAndFeelInfo::getClassName,
-          UIManager.LookAndFeelInfo::getName);
+      return withNote(
+          selectionBox(
+              ClientSetting.lookAndFeel,
+              UIManager.LookAndFeelInfo.class,
+              lookAndFeels,
+              lookAndFeelClassName ->
+                  lookAndFeels.stream()
+                      .filter(
+                          lookAndFeel -> lookAndFeel.getClassName().equals(lookAndFeelClassName))
+                      .findAny(),
+              UIManager.LookAndFeelInfo::getClassName,
+              UIManager.LookAndFeelInfo::getName),
+          "Restart all running TripleA instances; until then the new theme can cause problems.");
     }
   },
 

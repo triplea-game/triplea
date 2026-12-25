@@ -2,6 +2,9 @@ package games.strategy.triplea.settings;
 
 import static com.google.common.base.Preconditions.checkNotNull;
 
+import com.google.common.base.Strings;
+import java.net.URI;
+import java.net.URISyntaxException;
 import java.nio.file.Path;
 import java.util.Optional;
 
@@ -16,5 +19,23 @@ public final class SelectionComponentUiUtils {
     checkNotNull(path);
 
     return path.map(it -> it.toAbsolutePath().toString()).orElse("");
+  }
+
+  /** Reads an address such as {@code https://host/path}; empty if it isn't one. */
+  static Optional<URI> parseAbsoluteUri(final String text) {
+    try {
+      return Optional.of(new URI(text.trim())).filter(URI::isAbsolute);
+    } catch (final URISyntaxException e) {
+      return Optional.empty();
+    }
+  }
+
+  /** The first line of why a sign-in failed, without the username the forum may quote back. */
+  static String toSignInProblem(final RuntimeException failure, final String username) {
+    return Strings.nullToEmpty(failure.getMessage())
+        .lines()
+        .findFirst()
+        .map(line -> line.replace(username, "you entered"))
+        .orElse("unknown error");
   }
 }

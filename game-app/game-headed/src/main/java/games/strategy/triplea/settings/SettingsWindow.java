@@ -6,7 +6,6 @@ import java.awt.Frame;
 import java.awt.GridBagConstraints;
 import java.awt.Insets;
 import java.util.Arrays;
-import java.util.Collection;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
@@ -16,12 +15,12 @@ import javax.annotation.Nullable;
 import javax.swing.Box;
 import javax.swing.JComponent;
 import javax.swing.JDialog;
-import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JTabbedPane;
 import javax.swing.SwingUtilities;
 import javax.swing.UIManager;
 import javax.swing.border.Border;
+import org.triplea.java.ThreadRunner;
 import org.triplea.swing.JButtonBuilder;
 import org.triplea.swing.JLabelBuilder;
 import org.triplea.swing.JScrollPaneBuilder;
@@ -46,22 +45,23 @@ public enum SettingsWindow {
 
   private @Nullable JDialog dialog;
   private @Nullable JTabbedPane tabbedPane;
-  private final Map<ClientSettingSwingUiBinding, SelectionComponent<JComponent>>
-      selectionComponentsBySetting = new EnumMap<>(ClientSettingSwingUiBinding.class);
+  private final Map<ClientSettingSwingUiBinding, SettingRow> rowsBySetting =
+      new EnumMap<>(ClientSettingSwingUiBinding.class);
 
   public static void updateLookAndFeel() {
     Optional.ofNullable(INSTANCE.dialog).ifPresent(SwingUtilities::updateComponentTreeUI);
     Optional.ofNullable(INSTANCE.tabbedPane).ifPresent(SwingUtilities::updateComponentTreeUI);
   }
 
-  /** Disposes window and nulls out references. */
+  /** Stores an edit that is still being typed, disposes window and nulls out references. */
   public void close() {
+    rowsBySetting.values().forEach(SettingRow::finishEdit);
     if (dialog != null) {
       dialog.dispose();
       dialog = null;
     }
 
-    selectionComponentsBySetting.clear();
+    rowsBySetting.clear();
   }
 
   /** Opens the settings Swing window. */
@@ -119,9 +119,14 @@ public enum SettingsWindow {
 
     int row = 0;
     for (final ClientSettingSwingUiBinding setting : settings) {
-      final SelectionComponent<JComponent> selectionComponent =
-          selectionComponentsBySetting.computeIfAbsent(
-              setting, ClientSettingSwingUiBinding::newSelectionComponent);
+      final SettingRow settingRow =
+          rowsBySetting.computeIfAbsent(
+              setting,
+              key ->
+                  new SettingRow(
+                      key.newSelectionComponent(),
+                      // on its own thread, because writing to disk can be slow
+                      () -> ThreadRunner.runInNewThread(ClientSetting::flush)));
       final int topInset = (row == 0) ? 0 : 10;
       panel.add(
           JLabelBuilder.builder().text(setting.getTitle()).build(),
@@ -138,7 +143,7 @@ public enum SettingsWindow {
               0,
               0));
       panel.add(
-          selectionComponent.getUiComponent(),
+          settingRow.getControl(),
           new GridBagConstraints(
               1,
               row,
@@ -173,6 +178,21 @@ public enum SettingsWindow {
               0,
               0));
       ++row;
+      panel.add(
+          settingRow.getStatusPanel(),
+          new GridBagConstraints(
+              1,
+              row,
+              2,
+              1,
+              1.0,
+              0.0,
+              GridBagConstraints.WEST,
+              GridBagConstraints.HORIZONTAL,
+              new Insets(2, 5, 0, 0),
+              0,
+              0));
+      ++row;
     }
 
     // Use some glue having weighty != 0 and all other components having weighty == 0 to ensure all
@@ -201,15 +221,7 @@ public enum SettingsWindow {
         .horizontalAlignmentCenter()
         .boxLayoutHorizontal()
         .addHorizontalGlue()
-        .add(new JButtonBuilder().title("Save").actionListener(this::saveSettings).build())
-        .addHorizontalStrut(5)
         .add(new JButtonBuilder().title("Close").actionListener(this::close).build())
-        .addHorizontalStrut(5)
-        .add(
-            new JButtonBuilder()
-                .title("Reset to Saved")
-                .actionListener(this::resetSettings)
-                .build())
         .addHorizontalStrut(5)
         .add(
             new JButtonBuilder()
@@ -220,27 +232,13 @@ public enum SettingsWindow {
         .build();
   }
 
-  private void saveSettings() {
-    final SaveFunction.SaveResult saveResult =
-        SaveFunction.saveSettings(getSelectedSelectionComponents(), ClientSetting::flush);
-    JOptionPane.showMessageDialog(dialog, saveResult.message, "Results", saveResult.dialogType);
-  }
-
-  private void resetSettings() {
-    getSelectedSelectionComponents().forEach(SelectionComponent::reset);
-  }
-
   private void resetSettingsToDefault() {
-    getSelectedSelectionComponents().forEach(SelectionComponent::resetToDefault);
-  }
-
-  private Collection<SelectionComponent<JComponent>> getSelectedSelectionComponents() {
     assert tabbedPane != null;
 
     final int selectedTabIndex = tabbedPane.getSelectedIndex();
     assert selectedTabIndex != -1 : "you called this method before adding any tabs";
-    return getSettingsByType(SettingType.values()[selectedTabIndex]).stream()
-        .map(selectionComponentsBySetting::get)
-        .collect(Collectors.toList());
+    getSettingsByType(SettingType.values()[selectedTabIndex]).stream()
+        .map(rowsBySetting::get)
+        .forEach(SettingRow::resetToDefault);
   }
 }
