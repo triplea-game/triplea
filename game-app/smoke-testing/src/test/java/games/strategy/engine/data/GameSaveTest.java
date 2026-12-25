@@ -112,7 +112,7 @@ class GameSaveTest {
   }
 
   /** Owner and units, with each unit's id, type, owner, damage and movement, by territory. */
-  private static Map<String, String> describeTerritories(GameData data) {
+  static Map<String, String> describeTerritories(GameData data) {
     return data.getMap().getTerritories().stream()
         .collect(
             Collectors.toMap(
@@ -134,7 +134,7 @@ class GameSaveTest {
   }
 
   /** Resources, unplaced units and relationships by player. */
-  private static Map<String, String> describePlayers(GameData data) {
+  static Map<String, String> describePlayers(GameData data) {
     return data.getPlayerList().getPlayers().stream()
         .collect(
             Collectors.toMap(

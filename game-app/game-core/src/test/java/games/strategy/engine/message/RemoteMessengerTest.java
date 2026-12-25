@@ -290,6 +290,41 @@ class RemoteMessengerTest {
     }
   }
 
+  /** {@code ClientGame} saves its own copy of the game if there is no connection at that point. */
+  @Test
+  void clientIsDisconnectedOnceACallUnderWayFails() throws Exception {
+    final RemoteName test = new RemoteName("test", IFoo.class);
+    final CountDownLatch callStarted = new CountDownLatch(1);
+    final CountDownLatch testDone = new CountDownLatch(1);
+    IServerMessenger server = null;
+    ClientMessenger client = null;
+    try {
+      server = new TestServerMessenger();
+      server.setAcceptNewConnections(true);
+      final int serverPort = server.getLocalNode().getSocketAddress().getPort();
+      client = new ClientMessenger("localhost", serverPort, "client", SystemId.of("system-id"));
+      final IFoo neverAnswers =
+          () -> {
+            callStarted.countDown();
+            Interruptibles.await(testDone);
+          };
+      new RemoteMessenger(new UnifiedMessenger(server)).registerRemote(neverAnswers, test);
+      final IFoo remote = (IFoo) new RemoteMessenger(new UnifiedMessenger(client)).getRemote(test);
+      // The message about the lost connection holds up its listener like this until it is closed
+      client.addErrorListener(cause -> Interruptibles.await(testDone));
+      final CompletableFuture<Void> call = CompletableFuture.runAsync(remote::foo);
+      assertThat(callStarted.await(10, TimeUnit.SECONDS)).isTrue();
+
+      server.removeConnection(client.getLocalNode());
+
+      assertThat(call).failsWithin(Duration.ofSeconds(10));
+      assertThat(client.isConnected()).isFalse();
+    } finally {
+      testDone.countDown();
+      shutdownServerAndClient(server, client);
+    }
+  }
+
   private interface IFoo extends IRemote {
     @RemoteActionCode(0)
     void foo();

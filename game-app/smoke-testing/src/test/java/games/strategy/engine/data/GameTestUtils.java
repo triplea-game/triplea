@@ -47,15 +47,21 @@ public class GameTestUtils {
   }
 
   public static ServerGame setUpGameWithAis(String xmlName) {
+    return setUpGameWithAis(loadGameData(xmlName));
+  }
+
+  static GameData loadGameData(String xmlName) {
     Path xmlFilePath = Path.of("src", "test", "resources", "map-xmls", xmlName);
     if (!Files.exists(xmlFilePath)) {
       throw new IllegalStateException(
           "Error, expected test file to exist: " + xmlFilePath.toAbsolutePath());
     }
 
-    GameData gameData =
-        GameParser.parse(xmlFilePath, false)
-            .orElseThrow(() -> new RuntimeException("Error parsing file: " + xmlFilePath));
+    return GameParser.parse(xmlFilePath, false)
+        .orElseThrow(() -> new RuntimeException("Error parsing file: " + xmlFilePath));
+  }
+
+  static ServerGame setUpGameWithAis(GameData gameData) {
     Map<String, PlayerTypes.Type> playerTypes = new HashMap<>();
     for (var player : gameData.getPlayerList().getPlayers()) {
       playerTypes.put(player.getName(), PlayerTypes.PRO_AI);

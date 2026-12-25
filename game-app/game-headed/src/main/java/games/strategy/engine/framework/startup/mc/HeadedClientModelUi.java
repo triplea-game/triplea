@@ -158,8 +158,11 @@ Check:
         ui,
 """
 Connection to game host lost.
-Only the host can save the game, and has its autosaves.
-Please leave the game and join again.""",
+
+If the game has started, you can still save your copy of it with File > Save, and play on from that.
+The current step then starts over, and some of what was done this turn may be missing. For example,
+a battle under way starts again with the units that are left, and its attackers can't retreat.
+You can fix mistakes in edit mode. If the host still has a save, use that one: it is complete.""",
         "Connection Lost!",
         JOptionPane.ERROR_MESSAGE);
   }
