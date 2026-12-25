@@ -76,6 +76,7 @@ class CasualtyOrderOfLosses {
           if (amphibType.matches(unit)) {
             result.add(unit);
             it.remove();
+            break;
           }
         }
       }
