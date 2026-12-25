@@ -58,6 +58,11 @@ public class FiringGroupSplitterGeneral
   @Override
   public List<FiringGroup> apply(final BattleState battleState) {
     final Collection<Unit> ourUnits = battleState.filterUnits(ACTIVE, side);
+    // Most battles have no first strike units, so skip working out who could be their target
+    final Predicate<Unit> isFiringType = getFiringUnitPredicate(battleState);
+    if (ourUnits.stream().noneMatch(isFiringType)) {
+      return new ArrayList<>();
+    }
     final Collection<Unit> enemyUnits = battleState.filterUnits(ALIVE, side.getOpposite());
     final Collection<Unit> enemyCombatants =
         CollectionUtils.getMatches(
@@ -69,7 +74,7 @@ public class FiringGroupSplitterGeneral
     final Collection<Unit> canFire =
         CollectionUtils.getMatches(
             getCombatParticipants(battleState, side, ourUnits, enemyUnits),
-            PredicateBuilder.of(getFiringUnitPredicate(battleState))
+            PredicateBuilder.of(isFiringType)
                 // Remove offense allied units if allied air can not participate
                 .andIf(
                     side == OFFENSE

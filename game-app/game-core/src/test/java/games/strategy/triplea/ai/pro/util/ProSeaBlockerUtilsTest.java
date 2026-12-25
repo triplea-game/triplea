@@ -1,6 +1,9 @@
 package games.strategy.triplea.ai.pro.util;
 
+import static games.strategy.triplea.delegate.GameDataTestUtil.addTo;
 import static games.strategy.triplea.delegate.GameDataTestUtil.british;
+import static games.strategy.triplea.delegate.GameDataTestUtil.fighter;
+import static games.strategy.triplea.delegate.GameDataTestUtil.germans;
 import static games.strategy.triplea.delegate.GameDataTestUtil.removeFrom;
 import static games.strategy.triplea.delegate.GameDataTestUtil.territory;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -35,5 +38,27 @@ class ProSeaBlockerUtilsTest {
     assertThat(
             ProSeaBlockerUtils.canUnloadAt(data, balticTransports, unitedKingdom, Set.of(northSea)))
         .isFalse();
+  }
+
+  @Test
+  void aPlaneCanAttackZonesWithinItsMovementUnlessItsTerritoryIsAttacked() {
+    final GameData data = TestMapGameData.WW2V3_1941.getGameData();
+    for (final Territory t : data.getMap().getTerritories()) {
+      removeFrom(t, t.getUnits());
+    }
+    final Territory germany = territory("Germany", data);
+    addTo(germany, fighter(data).create(1, germans(data)));
+    final int movement = 4;
+
+    for (final Territory zone : data.getMap().getTerritories()) {
+      if (zone.isWater()) {
+        assertThat(ProSeaBlockerUtils.enemyCanAttack(british(data), zone, Set.of()))
+            .as(zone.getName())
+            .isEqualTo(data.getMap().getDistance(germany, zone) <= movement);
+        assertThat(ProSeaBlockerUtils.enemyCanAttack(british(data), zone, Set.of(germany)))
+            .as(zone.getName())
+            .isFalse();
+      }
+    }
   }
 }

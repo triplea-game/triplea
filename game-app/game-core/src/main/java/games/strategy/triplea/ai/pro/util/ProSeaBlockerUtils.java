@@ -6,6 +6,7 @@ import games.strategy.engine.data.GameData;
 import games.strategy.engine.data.GamePlayer;
 import games.strategy.engine.data.Territory;
 import games.strategy.engine.data.Unit;
+import games.strategy.engine.data.util.BreadthFirstSearch;
 import games.strategy.triplea.ai.pro.ProData;
 import games.strategy.triplea.ai.pro.data.ProBattleResult;
 import games.strategy.triplea.ai.pro.data.ProOtherMoveOptions;
@@ -19,6 +20,8 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.BiPredicate;
 import java.util.function.Function;
 import java.util.function.Predicate;
 
@@ -166,31 +169,28 @@ public final class ProSeaBlockerUtils {
    * clear) is within its movement of {@code zone} (map distance, so it errs towards "can attack").
    */
   public static boolean enemyCanAttack(
-      final GameData data,
-      final GamePlayer player,
-      final Territory zone,
-      final Set<Territory> attacked) {
+      final GamePlayer player, final Territory zone, final Set<Territory> attacked) {
     final Predicate<Unit> attacker =
         Matches.enemyUnit(player)
             .and(
                 Matches.unitIsAir()
                     .or(Matches.unitIsSea().and(Matches.unitIsSeaTransport().negate())));
-    for (final Territory t : data.getMap().getTerritories()) {
-      final Collection<Unit> units = t.getMatches(attacker);
-      if (units.isEmpty() || attacked.contains(t)) {
-        continue;
-      }
-      final int distance = t.equals(zone) ? 0 : data.getMap().getDistance(t, zone);
-      if (distance < 0) {
-        continue;
-      }
-      for (final Unit u : units) {
-        if (u.getUnitAttachment().getMovement(u.getOwner()) >= distance) {
-          return true;
-        }
-      }
+    final BiPredicate<Territory, Integer> canAttackFrom =
+        (t, distance) ->
+            !attacked.contains(t)
+                && t.anyUnitsMatch(
+                    attacker.and(u -> u.getUnitAttachment().getMovement(u.getOwner()) >= distance));
+    if (canAttackFrom.test(zone, 0)) {
+      return true;
     }
-    return false;
+    final AtomicBoolean canAttack = new AtomicBoolean();
+    new BreadthFirstSearch(zone)
+        .traverse(
+            (t, distance) -> {
+              canAttack.set(canAttackFrom.test(t, distance));
+              return !canAttack.get();
+            });
+    return canAttack.get();
   }
 
   /** Sea zones a ship of {@code player} in {@code from} can end in this turn (no enemy zones). */

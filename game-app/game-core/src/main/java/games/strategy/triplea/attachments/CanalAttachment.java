@@ -4,6 +4,7 @@ import games.strategy.engine.data.Attachable;
 import games.strategy.engine.data.DefaultAttachment;
 import games.strategy.engine.data.GameData;
 import games.strategy.engine.data.GameState;
+import games.strategy.engine.data.IAttachment;
 import games.strategy.engine.data.MutableProperty;
 import games.strategy.engine.data.Route;
 import games.strategy.engine.data.Territory;
@@ -12,12 +13,12 @@ import games.strategy.engine.data.gameparser.GameParseException;
 import games.strategy.triplea.Constants;
 import games.strategy.triplea.delegate.Matches;
 import java.text.MessageFormat;
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Predicate;
-import java.util.stream.Collectors;
 import javax.annotation.Nullable;
 import lombok.Getter;
 import org.jetbrains.annotations.NonNls;
@@ -49,16 +50,31 @@ public class CanalAttachment extends DefaultAttachment {
     return get(t, attachment -> true);
   }
 
+  /** A cheap check that lets route finding skip canal rules for most territories. */
+  public static boolean hasAnyCanal(final Territory t) {
+    for (final IAttachment attachment : t.getAttachments().values()) {
+      if (attachment.getName().startsWith(Constants.CANAL_ATTACHMENT_PREFIX)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   public static List<CanalAttachment> get(final Territory t, final Route onRoute) {
     return get(t, attachment -> isCanalOnRoute(attachment.getCanalName(), onRoute));
   }
 
   private static List<CanalAttachment> get(final Territory t, Predicate<CanalAttachment> cond) {
-    return t.getAttachments().values().stream()
-        .filter(attachment -> attachment.getName().startsWith(Constants.CANAL_ATTACHMENT_PREFIX))
-        .map(CanalAttachment.class::cast)
-        .filter(cond)
-        .collect(Collectors.toList());
+    final List<CanalAttachment> canals = new ArrayList<>();
+    for (final IAttachment attachment : t.getAttachments().values()) {
+      if (attachment.getName().startsWith(Constants.CANAL_ATTACHMENT_PREFIX)) {
+        final CanalAttachment canal = (CanalAttachment) attachment;
+        if (cond.test(canal)) {
+          canals.add(canal);
+        }
+      }
+    }
+    return canals;
   }
 
   static CanalAttachment get(final Territory t, final String nameOfAttachment) {

@@ -18,6 +18,7 @@ import games.strategy.triplea.util.TuvUtils;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
+import java.util.stream.Stream;
 import org.triplea.java.collections.CollectionUtils;
 
 /** Pro AI odds calculator. */
@@ -27,6 +28,22 @@ public class ProOddsCalculator {
 
   private final IBattleCalculator calc;
   private boolean stopped = false;
+  private int retreatAfterRound = -1;
+
+  /**
+   * What tells two simulated battles apart. Everything else a simulation reads stays the same until
+   * {@link ProData} is initialized again, which drops the remembered results. The units are lists
+   * because their order can change the result.
+   */
+  private record Battle(
+      Territory territory,
+      List<Unit> attackingUnits,
+      List<Unit> defendingUnits,
+      List<Unit> bombardingUnits,
+      List<Integer> hits,
+      boolean checkSubmerge,
+      boolean retreatWhenOnlyAirLeft,
+      int retreatAfterRound) {}
 
   public ProOddsCalculator(final IBattleCalculator calc) {
     this.calc = calc;
@@ -212,10 +229,12 @@ public class ProOddsCalculator {
       final Collection<Unit> bombardingUnits,
       final int rounds) {
     calc.setRetreatAfterRound(rounds);
+    retreatAfterRound = rounds;
     try {
       return callBattleCalc(proData, t, attackingUnits, defendingUnits, bombardingUnits, true);
     } finally {
       calc.setRetreatAfterRound(-1);
+      retreatAfterRound = -1;
     }
   }
 
@@ -248,7 +267,7 @@ public class ProOddsCalculator {
         proData, t, attackingUnits, defendingUnits, bombardingUnits, checkSubmerge, false);
   }
 
-  /** Simulates the specified battle. */
+  /** Simulates the specified battle, or returns the result of an earlier identical simulation. */
   private ProBattleResult callBattleCalc(
       final ProData proData,
       final Territory t,
@@ -257,11 +276,51 @@ public class ProOddsCalculator {
       final Collection<Unit> bombardingUnits,
       final boolean checkSubmerge,
       final boolean retreatWhenOnlyAirLeft) {
-    final GameData data = t.getData();
-
     if (stopped || attackingUnits.isEmpty() || defendingUnits.isEmpty()) {
       return new ProBattleResult();
     }
+    final Battle battle =
+        new Battle(
+            t,
+            List.copyOf(attackingUnits),
+            List.copyOf(defendingUnits),
+            List.copyOf(bombardingUnits),
+            Stream.of(attackingUnits, defendingUnits, bombardingUnits)
+                .flatMap(Collection::stream)
+                .map(Unit::getHits)
+                .toList(),
+            checkSubmerge,
+            retreatWhenOnlyAirLeft,
+            retreatAfterRound);
+    final ProBattleResult known = proData.getBattleResults().get(battle);
+    if (known != null) {
+      return known;
+    }
+    final ProBattleResult result =
+        simulateBattle(
+            proData,
+            t,
+            attackingUnits,
+            defendingUnits,
+            bombardingUnits,
+            checkSubmerge,
+            retreatWhenOnlyAirLeft);
+    // NaN if the calculator has no data yet
+    if (!Double.isNaN(result.getWinPercentage())) {
+      proData.getBattleResults().put(battle, result);
+    }
+    return result;
+  }
+
+  private ProBattleResult simulateBattle(
+      final ProData proData,
+      final Territory t,
+      final Collection<Unit> attackingUnits,
+      final Collection<Unit> defendingUnits,
+      final Collection<Unit> bombardingUnits,
+      final boolean checkSubmerge,
+      final boolean retreatWhenOnlyAirLeft) {
+    final GameData data = t.getData();
 
     final GamePlayer attacker = CollectionUtils.getAny(attackingUnits).getOwner();
     final GamePlayer defender = CollectionUtils.getAny(defendingUnits).getOwner();

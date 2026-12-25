@@ -326,6 +326,16 @@ public class MoveValidator {
       @Nullable final Collection<Unit> units,
       final Map<Unit, Collection<Unit>> airTransportDependents,
       final GamePlayer player) {
+    // A canal needs two territories on the route, and most routes have none
+    int withCanal = 0;
+    for (final Territory t : route.getAllTerritories()) {
+      if (CanalAttachment.hasAnyCanal(t)) {
+        withCanal++;
+      }
+    }
+    if (withCanal < 2) {
+      return null;
+    }
     Map<Territory, Collection<CanalAttachment>> territoryCanals = new HashMap<>();
     int numCanals = 0;
     for (Territory t : route.getAllTerritories()) {
@@ -398,6 +408,10 @@ public class MoveValidator {
       final Territory end,
       final Collection<Unit> units,
       final GamePlayer player) {
+    // A canal needs both ends, and most territories have none
+    if (!CanalAttachment.hasAnyCanal(start) || !CanalAttachment.hasAnyCanal(end)) {
+      return true;
+    }
     boolean canPass = true;
     final Route route = new Route(start, end);
     for (final CanalAttachment canalAttachment : CanalAttachment.get(start, route)) {

@@ -8,6 +8,7 @@ import games.strategy.engine.data.GameState;
 import games.strategy.engine.data.Route;
 import games.strategy.engine.data.Territory;
 import games.strategy.engine.data.Unit;
+import games.strategy.engine.data.UnitType;
 import games.strategy.engine.data.util.BreadthFirstSearch;
 import games.strategy.triplea.Properties;
 import games.strategy.triplea.ai.pro.ProData;
@@ -1076,6 +1077,8 @@ public class ProTerritoryManager {
     for (final Territory myUnitTerritory : myUnitTerritories) {
       // Find my air units that have movement left
       final List<Unit> myAirUnits = myUnitTerritory.getMatches(unitMatch);
+      // Units of one type share routes, since canals and movement costs only look at the type
+      final Map<UnitType, Map<Territory, Optional<Route>>> routes = new HashMap<>();
 
       // Check each air unit individually since they can have different ranges
       for (final Unit myAirUnit : myAirUnits) {
@@ -1098,8 +1101,13 @@ public class ProTerritoryManager {
 
         for (final Territory potentialTerritory : potentialTerritories) {
           final Optional<Route> optionalRoute =
-              gameMap.getRouteForUnit(
-                  myUnitTerritory, potentialTerritory, canFlyOverMatch, myAirUnit, player);
+              routes
+                  .computeIfAbsent(myAirUnit.getType(), type -> new HashMap<>())
+                  .computeIfAbsent(
+                      potentialTerritory,
+                      to ->
+                          gameMap.getRouteForUnit(
+                              myUnitTerritory, to, canFlyOverMatch, myAirUnit, player));
           if (optionalRoute.isEmpty()
               || !ProMatches.routeAllowsUnit(optionalRoute.get(), myAirUnit)
               || (!isCheckingEnemyAttacks

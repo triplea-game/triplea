@@ -56,10 +56,12 @@ public class SelectCasualties implements BattleStep {
   @Override
   public void execute(final ExecutionStack stack, final IDelegateBridge bridge) {
     final DiceRoll diceRoll = fireRoundState.getDice();
-    final String stepName =
-        MarkCasualties.getPossibleOldNameForNotifyingBattleDisplay(
-            battleState, firingGroup, side, getName(), bridge);
-    bridge.getDisplayChannelBroadcaster().notifyDice(diceRoll, stepName);
+    if (!battleState.getStatus().isHeadless()) {
+      final String stepName =
+          MarkCasualties.getPossibleOldNameForNotifyingBattleDisplay(
+              battleState, firingGroup, side, getName(), bridge);
+      bridge.getDisplayChannelBroadcaster().notifyDice(diceRoll, stepName);
+    }
 
     final CasualtyDetails details = selectCasualties.apply(bridge, this);
     fireRoundState.setCasualties(details);
