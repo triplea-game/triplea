@@ -2,7 +2,6 @@ package tools.util;
 
 import com.google.common.annotations.VisibleForTesting;
 import games.strategy.engine.ClientFileSystemHelper;
-import games.strategy.triplea.settings.ClientSetting;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Optional;
@@ -12,42 +11,28 @@ import javax.annotation.Nullable;
 import lombok.experimental.UtilityClass;
 
 /**
- * Folder in which map-making file dialogs open: the map folder passed by the tool, else the folder
- * last chosen in one, else the downloaded maps folder. The tool's folder comes first so a save does
- * not overwrite a file in another map's folder. The working directory is not used as it is usually
- * the install folder.
+ * Folder in which map-making file dialogs open: the folder passed by the tool, else the map folder
+ * chosen with "Select Map Folder", else the downloaded maps folder. The working directory is not
+ * used as it is usually the install folder.
  */
 @UtilityClass
 public class MapMakingFolder {
-  public static Path get(@Nullable final Path mapFolder) {
+  public static Path get(@Nullable final Path folder) {
     return choose(
-        Optional.ofNullable(mapFolder),
-        ClientSetting.lastMapMakingFolderPath.getValue(),
+        Optional.ofNullable(folder),
+        ToolArguments.getPropertyMapFolderPath(),
         ClientFileSystemHelper::getUserMapsFolder);
-  }
-
-  /** Remembers {@code chosen} if it is a folder, else the folder containing it. */
-  public static void remember(final Path chosen) {
-    folderOf(chosen).ifPresent(ClientSetting.lastMapMakingFolderPath::setValueAndFlush);
   }
 
   @VisibleForTesting
   static Path choose(
-      final Optional<Path> mapFolder,
-      final Optional<Path> remembered,
+      final Optional<Path> folder,
+      final Optional<Path> selectedMapFolder,
       final Supplier<Path> downloadedMapsFolder) {
-    return Stream.of(mapFolder, remembered)
+    return Stream.of(folder, selectedMapFolder)
         .flatMap(Optional::stream)
         .filter(Files::isDirectory)
         .findFirst()
         .orElseGet(downloadedMapsFolder);
-  }
-
-  @VisibleForTesting
-  static Optional<Path> folderOf(final Path chosen) {
-    final Path absolute = chosen.toAbsolutePath();
-    return Files.isDirectory(absolute)
-        ? Optional.of(absolute)
-        : Optional.ofNullable(absolute.getParent());
   }
 }

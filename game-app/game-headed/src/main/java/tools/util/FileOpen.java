@@ -63,7 +63,6 @@ public class FileOpen {
     try {
       // get the file
       file = chooser.getSelectedFile().toPath();
-      MapMakingFolder.remember(file);
     } catch (final Exception ex) {
       JOptionPane.showMessageDialog(
           null, "Warning! Could not load the file!", "Warning!", JOptionPane.WARNING_MESSAGE);

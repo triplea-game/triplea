@@ -74,12 +74,9 @@ public class FileSave {
     if (fileFilter != null) {
       chooser.setFileFilter(fileFilter);
     }
-    if (chooser.showSaveDialog(null) == JFileChooser.APPROVE_OPTION) {
-      final Path selected = chooser.getSelectedFile().toPath();
-      MapMakingFolder.remember(selected);
-      file = selected.resolve(Strings.nullToEmpty(name));
-    } else {
-      file = null;
-    }
+    file =
+        chooser.showSaveDialog(null) == JFileChooser.APPROVE_OPTION
+            ? chooser.getSelectedFile().toPath().resolve(Strings.nullToEmpty(name))
+            : null;
   }
 }
