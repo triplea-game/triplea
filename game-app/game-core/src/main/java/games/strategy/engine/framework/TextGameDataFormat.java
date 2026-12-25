@@ -1,9 +1,14 @@
 package games.strategy.engine.framework;
 
+import com.google.common.base.Strings;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonObject;
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import javax.annotation.Nullable;
 
 /**
  * Shared constants and detection for the experimental text (JSONL) save format.
@@ -39,7 +44,15 @@ final class TextGameDataFormat {
   // the round-trip instead of being dropped from the record.
   static final Gson GSON = new GsonBuilder().serializeNulls().create();
 
-  static final String SENTINEL = "TRIPLEA-JSONL v1";
+  /**
+   * Increase this only for a change that older versions must not try to read. A new field needs no
+   * increase: readers ignore fields they don't know, and use a default for missing ones.
+   */
+  private static final int MAJOR_VERSION = 1;
+
+  static final String SENTINEL = "TRIPLEA-JSONL v" + MAJOR_VERSION;
+
+  private static final Pattern SENTINEL_PATTERN = Pattern.compile("TRIPLEA-JSONL v(\\d{1,9})");
 
   static final String SECTION_HEADER = "header";
   static final String SECTION_GAME_DATA = "gameData";
@@ -64,6 +77,17 @@ final class TextGameDataFormat {
       }
     }
     return true;
+  }
+
+  /** Fails unless {@code firstLine} is the sentinel of a version that this reader supports. */
+  static void checkSentinel(final @Nullable String firstLine) throws IOException {
+    final Matcher matcher = SENTINEL_PATTERN.matcher(Strings.nullToEmpty(firstLine));
+    if (!matcher.matches()) {
+      throw new IOException("Not a text-format save; unexpected sentinel: " + firstLine);
+    }
+    if (Integer.parseInt(matcher.group(1)) > MAJOR_VERSION) {
+      throw new NewerSaveFormatException();
+    }
   }
 
   static JsonObject endMarker() {

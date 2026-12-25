@@ -78,6 +78,8 @@ public final class GameDataManager {
       return loadGameUncompressed(input);
     } catch (final EOFException e) {
       log.warn("Bad save game file (corrupted or truncated) try redownloading the save file.", e);
+    } catch (final NewerSaveFormatException e) {
+      log.warn(e.getMessage());
     } catch (final ZipException e) {
       log.error("Unzipping the file has failed. Check that the correct file was selected.", e);
     } catch (final Exception e) {
