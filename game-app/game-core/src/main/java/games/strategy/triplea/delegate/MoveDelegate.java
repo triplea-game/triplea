@@ -211,7 +211,7 @@ public class MoveDelegate extends AbstractMoveDelegate {
     // WW2V1, fires at end of non combat move.
     // Other versions fire Rockets in BattleDelegate
     if (needToDoRockets && GameStepPropertiesHelper.isNonCombatMove(data, true)) {
-      RocketsFireHelper.fireWW2V1IfNeeded(bridge);
+      RocketsFireHelper.fireWW2V1IfNeeded(bridge, () -> needToDoRockets = false);
       needToDoRockets = false;
     }
 
