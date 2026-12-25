@@ -3,6 +3,7 @@ package games.strategy.triplea.delegate.battle;
 import static games.strategy.triplea.Constants.KAMIKAZE_SUICIDE_ATTACKS_ONLY_WHERE_BATTLES_ARE;
 import static games.strategy.triplea.delegate.GameDataTestUtil.addTo;
 import static games.strategy.triplea.delegate.GameDataTestUtil.battleDelegate;
+import static games.strategy.triplea.delegate.GameDataTestUtil.battleship;
 import static games.strategy.triplea.delegate.GameDataTestUtil.british;
 import static games.strategy.triplea.delegate.GameDataTestUtil.destroyer;
 import static games.strategy.triplea.delegate.GameDataTestUtil.germans;
@@ -10,6 +11,7 @@ import static games.strategy.triplea.delegate.GameDataTestUtil.territory;
 import static games.strategy.triplea.delegate.MockDelegateBridge.advanceToStep;
 import static games.strategy.triplea.delegate.MockDelegateBridge.newDelegateBridge;
 import static games.strategy.triplea.delegate.MockDelegateBridge.whenGetRandom;
+import static games.strategy.triplea.delegate.MockDelegateBridge.withValues;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
@@ -28,6 +30,7 @@ import games.strategy.engine.framework.GameDataManager;
 import games.strategy.engine.player.Player;
 import games.strategy.triplea.attachments.PlayerAttachment;
 import games.strategy.triplea.attachments.TerritoryAttachment;
+import games.strategy.triplea.delegate.Matches;
 import games.strategy.triplea.settings.AbstractClientSettingTestCase;
 import games.strategy.triplea.xml.TestMapGameData;
 import java.util.Arrays;
@@ -191,5 +194,26 @@ class KamikazeSuicideAttacksTest extends AbstractClientSettingTestCase {
     assertThat(tokensLeft(ukPacific(gameData))).isEqualTo(5);
     assertThat(tokensLeft(british(loaded))).isEqualTo(5);
     assertThat(tokensLeft(ukPacific(loaded))).isEqualTo(5);
+  }
+
+  @Test
+  void hitsSinkADestroyerAndDamageABattleship() throws Exception {
+    final Territory seaZone = territory("22 Sea Zone", gameData);
+    makeKamikazeZone(seaZone, british(gameData));
+    addGermanDestroyer(seaZone);
+    addTo(seaZone, battleship(gameData).create(1, germans(gameData)));
+    final IDelegateBridge bridge = newBridge(gameData);
+    whenGetRandom(bridge).thenAnswer(withValues(0));
+
+    startBattles(bridge);
+
+    assertThat(seaZone.getMatches(Matches.unitIsOwnedBy(germans(gameData))))
+        .singleElement()
+        .matches(Matches.unitIsOfType(battleship(gameData)))
+        .extracting(Unit::getHits)
+        .isEqualTo(1);
+    assertThat(tokensLeft(british(gameData))).isEqualTo(4);
+    assertThat(battleDelegate(gameData).getBattleTracker().noBombardAllowedFromHere(seaZone))
+        .isTrue();
   }
 }
