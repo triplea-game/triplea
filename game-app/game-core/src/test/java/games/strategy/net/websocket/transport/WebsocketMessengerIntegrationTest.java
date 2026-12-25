@@ -176,6 +176,20 @@ class WebsocketMessengerIntegrationTest {
     assertThat(received).isNotSameAs(sent);
   }
 
+  /** The host holds game changes for an observer that is still loading the game. */
+  @Test
+  @DisplayName("A message that is sent later arrives as it was when it was prepared")
+  void preparedMessageKeepsItsContent() {
+    final ArrayList<String> message = new ArrayList<>(List.of("before"));
+    final Runnable send = server.prepareSend(message, client1.getLocalNode());
+    message.set(0, "after");
+
+    send.run();
+
+    client1Listener.await(1);
+    assertThat(client1Listener.messages()).containsExactly(new ArrayList<>(List.of("before")));
+  }
+
   @Test
   @DisplayName("A client disconnect drops node count and fires connectionRemoved on others")
   void disconnectDropsNodeCountAndFiresConnectionChange() throws Exception {

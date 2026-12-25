@@ -236,15 +236,21 @@ abstract class RelayMessenger implements IMessenger {
 
   @Override
   public void send(final Serializable msg, @Nullable final INode to) {
+    prepareSend(msg, to).run();
+  }
+
+  @Override
+  public Runnable prepareSend(final Serializable msg, @Nullable final INode to) {
     final String toNodeId = to == null ? null : nodeToNodeId.get(to);
     // Fail silently if the target is unknown, matching the socket messengers' contract.
     if (to != null && toNodeId == null) {
-      return;
+      return () -> {};
     }
     final String payload = serialize(new MessageHeader(to, localNode, msg));
-    if (payload != null) {
-      sendToRelay(toNodeId, GameRelayEnvelope.TYPE_GAME, payload);
+    if (payload == null) {
+      return () -> {};
     }
+    return () -> sendToRelay(toNodeId, GameRelayEnvelope.TYPE_GAME, payload);
   }
 
   private void sendToRelay(
