@@ -2,13 +2,17 @@ package games.strategy.engine.data;
 
 import java.io.Serializable;
 import java.util.Collection;
-import java.util.Collections;
 import java.util.HashMap;
 import java.util.Iterator;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
-/** A keyed collection of {@link Unit}s. */
+/**
+ * A keyed collection of {@link Unit}s. It has a lock of its own, because the lock of the {@link
+ * GameData} doesn't guard it: delegates create units without holding that one, while messages from
+ * other nodes name units on other threads.
+ */
 public class UnitsList implements Serializable, Iterable<Unit> {
   private static final long serialVersionUID = -3134052492257867416L;
 
@@ -17,17 +21,17 @@ public class UnitsList implements Serializable, Iterable<Unit> {
 
   UnitsList() {}
 
-  public Unit get(final UUID id) {
+  public synchronized Unit get(final UUID id) {
     return allUnits.get(id);
   }
 
-  public void put(final Unit unit) {
+  public synchronized void put(final Unit unit) {
     allUnits.put(unit.getId(), unit);
   }
 
-  /** Gets all units currently in the game. */
-  public Collection<Unit> getUnits() {
-    return Collections.unmodifiableCollection(allUnits.values());
+  /** Gets a copy of all units currently in the game. */
+  public synchronized Collection<Unit> getUnits() {
+    return List.copyOf(allUnits.values());
   }
 
   @Override
