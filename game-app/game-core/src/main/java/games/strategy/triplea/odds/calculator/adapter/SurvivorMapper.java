@@ -3,6 +3,7 @@ package games.strategy.triplea.odds.calculator.adapter;
 import games.strategy.engine.data.Unit;
 import games.strategy.engine.data.UnitType;
 import games.strategy.triplea.odds.calculator.context.model.BattleResult;
+import games.strategy.triplea.odds.calculator.context.model.CombatFlag;
 import games.strategy.triplea.odds.calculator.context.model.CombatProfile;
 import games.strategy.triplea.odds.calculator.context.model.Force;
 import games.strategy.triplea.odds.calculator.context.model.Key;
@@ -117,7 +118,8 @@ class SurvivorMapper {
    * <p>A survivor whose profile transformed to a different {@code UnitType} via {@code
    * whenHitPointsDamagedChangesInto} has no original of its own type name. Once every same-type
    * bucket has claimed its units, it takes a still-unclaimed original whose transform chain reaches
-   * its type, so the unit is not dropped from the returned survivors.
+   * its type, so the unit is not dropped from the returned survivors. Infrastructure a combat unit
+   * left behind, eg: loot or a ruin, is dropped: its original no longer fights.
    */
   private static Collection<Unit> selectOriginals(
       final Force survivors, final List<Unit> originals) {
@@ -140,8 +142,7 @@ class SurvivorMapper {
       }
     }
     for (final Map.Entry<Key, Integer> entry : unmatched.entrySet()) {
-      claimTransformed(
-          selected, claimed, originals, entry.getKey().profile().type().name(), entry.getValue());
+      claimTransformed(selected, claimed, originals, entry.getKey().profile(), entry.getValue());
     }
     return selected;
   }
@@ -153,14 +154,18 @@ class SurvivorMapper {
       final List<Unit> selected,
       final Set<Unit> claimed,
       final List<Unit> originals,
-      final String typeName,
+      final CombatProfile survivor,
       final int wanted) {
+    final String typeName = survivor.type().name();
+    final boolean infrastructure = survivor.flags().contains(CombatFlag.IS_INFRASTRUCTURE);
     int remaining = wanted;
     for (final Unit unit : originals) {
       if (remaining <= 0) {
         break;
       }
-      if (!claimed.contains(unit) && transformsInto(unit.getType(), typeName, new HashSet<>())) {
+      if (!claimed.contains(unit)
+          && infrastructure == unit.getUnitAttachment().isInfrastructure()
+          && transformsInto(unit.getType(), typeName, new HashSet<>())) {
         claimed.add(unit);
         selected.add(unit);
         remaining--;

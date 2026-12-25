@@ -113,6 +113,8 @@ public class GameDataBattleAdapter {
     final SupportModel support = supportModel(data, attacker, defender);
     final boolean seaBattle = location.isWater();
     final boolean alliedAirIndependent = Properties.getAlliedAirIndependent(data.getProperties());
+    final Map<CombatProfile, CombatProfile> attackerReplacements = new HashMap<>();
+    final Map<CombatProfile, CombatProfile> defenderReplacements = new HashMap<>();
     return new BattleScenario(
         toForce(
             attackers,
@@ -124,7 +126,8 @@ public class GameDataBattleAdapter {
             rules.lhtrHeavyBombers(),
             options.amphibious(),
             true,
-            alliedAirIndependent),
+            alliedAirIndependent,
+            attackerReplacements),
         toForce(
             defenders,
             defender,
@@ -135,11 +138,14 @@ public class GameDataBattleAdapter {
             rules.lhtrHeavyBombers(),
             false,
             false,
-            true),
+            true,
+            defenderReplacements),
         seaBattle
             ? new Force(Map.of())
             : toBombardForce(bombarders, effects, support, rules.lhtrHeavyBombers()),
         dependents(attackers, defenders, seaBattle, effects, support, rules.lhtrHeavyBombers()),
+        Map.copyOf(attackerReplacements),
+        Map.copyOf(defenderReplacements),
         rules,
         support.rules(),
         costs(attacker, defender),
@@ -187,6 +193,8 @@ public class GameDataBattleAdapter {
    * <p>On the attacking side a combatant {@code player} does not own is marked {@link
    * CombatFlag#ALLIED_ATTACKER}, and also {@link CombatFlag#CANNOT_FIRE} unless {@code
    * alliedAirIndependent}.
+   *
+   * <p>What the units change into when killed is added to {@code replacements}.
    */
   private static Force toForce(
       final Collection<Unit> units,
@@ -198,7 +206,8 @@ public class GameDataBattleAdapter {
       final boolean lhtrHeavyBombers,
       final boolean amphibious,
       final boolean attacking,
-      final boolean alliedAirIndependent) {
+      final boolean alliedAirIndependent,
+      final Map<CombatProfile, CombatProfile> replacements) {
     final boolean hasCarrier = seaBattle && anyCarrier(units);
     final Map<Key, Integer> counts = new LinkedHashMap<>();
     for (final Unit unit : List.copyOf(units).reversed()) {
@@ -229,9 +238,60 @@ public class GameDataBattleAdapter {
                       : EnumSet.of(CombatFlag.ALLIED_ATTACKER, CombatFlag.CANNOT_FIRE))
               : baked;
       final Key key = new Key(profile, Lifecycle.ACTIVE);
-      counts.merge(key, 1, Integer::sum);
+      if (counts.merge(key, 1, Integer::sum) == 1) {
+        addReplacements(
+            replacements, profile, unit.getOwner(), side, effects, support, lhtrHeavyBombers);
+      }
     }
     return new Force(counts);
+  }
+
+  /**
+   * Adds what {@code profile}, or any damaged form of it, changes into when killed: the engine
+   * looks up {@code whenHitPointsDamagedChangesInto} at the unit's full hit points ({@code
+   * RemoveUnitsHistoryChange}). The new unit has the same owner and is not amphibious. It arrives
+   * undamaged, unless the map translates attributes: then it has taken the hits that killed the old
+   * one, but keeps a last hit point ({@code UnitUtils#translateAttributesToOtherUnits}). Cargo lost
+   * with its transport never changes.
+   */
+  private static void addReplacements(
+      final Map<CombatProfile, CombatProfile> replacements,
+      final CombatProfile profile,
+      final GamePlayer owner,
+      final Side side,
+      final Collection<TerritoryEffect> effects,
+      final SupportModel support,
+      final boolean lhtrHeavyBombers) {
+    if (profile.flags().contains(CombatFlag.IS_DEPENDENT)) {
+      return;
+    }
+    final var alliedFlags = EnumSet.of(CombatFlag.ALLIED_ATTACKER, CombatFlag.CANNOT_FIRE);
+    alliedFlags.retainAll(profile.flags());
+    for (CombatProfile form = profile; form != null; form = form.next()) {
+      final UnitAttachment ua =
+          owner
+              .getData()
+              .getUnitTypeList()
+              .getUnitTypeOrThrow(form.type().name())
+              .getUnitAttachment();
+      final Tuple<Boolean, UnitType> change =
+          ua.getWhenHitPointsDamagedChangesInto().get(ua.getHitPoints());
+      if (change == null || replacements.containsKey(form)) {
+        continue;
+      }
+      final UnitType newType = change.getSecond();
+      final int hits =
+          change.getFirst()
+              ? Math.min(ua.getHitPoints(), newType.getUnitAttachment().getHitPoints() - 1)
+              : 0;
+      final CombatProfile replacement =
+          withFlags(
+              profileFor(
+                  newType, owner, side, effects, hits, support, false, lhtrHeavyBombers, false),
+              alliedFlags);
+      replacements.put(form, replacement);
+      addReplacements(replacements, replacement, owner, side, effects, support, lhtrHeavyBombers);
+    }
   }
 
   /**

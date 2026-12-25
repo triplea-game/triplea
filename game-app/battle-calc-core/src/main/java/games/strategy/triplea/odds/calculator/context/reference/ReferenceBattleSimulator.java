@@ -180,12 +180,14 @@ public class ReferenceBattleSimulator implements BattleSimulator {
     for (final FireStep step : aa) {
       fire(step, scenario, attackers, defenders, round, stats, rng);
     }
+    replaceKilled(scenario, attackers, defenders);
     // Bombard rolls in round 1 after AA. Its casualties are removed at once, unless the rules let
     // them return fire, in which case they land only after main combat is planned, as the pinned
     // sub phase's do.
     final Volley bombard = round == 1 ? rollBombard(scenario, defenders, rng) : null;
     if (bombard != null && !scenario.rules().navalBombardCasualtiesReturnFire()) {
       applyBombard(bombard, scenario, attackers, defenders, stats);
+      replaceKilled(scenario, attackers, defenders);
     }
     // Engine RemoveNonCombatants runs after AA, before first strike: idle infrastructure leaves the
     // battle so no later fire can land on it.
@@ -218,14 +220,15 @@ public class ReferenceBattleSimulator implements BattleSimulator {
     // Re-plan main off the post-first-strike forces: the fresh evaluated vectors are the shared
     // exchange-start snapshot both sides' main groups roll from, now free of first-strike
     // casualties.
+    replaceKilled(scenario, attackers, defenders);
     final List<FireStep> main = new ArrayList<>();
     collectPhases(
-        plan(scenario, Side.OFFENSE, attackers, defenders, round),
+        plan(scenario, Side.OFFENSE, notYetFired(attackers, true, firstStrike), defenders, round),
         true,
         EnumSet.of(Phase.GENERAL),
         main);
     collectPhases(
-        plan(scenario, Side.DEFENSE, defenders, attackers, round),
+        plan(scenario, Side.DEFENSE, notYetFired(defenders, false, firstStrike), attackers, round),
         false,
         EnumSet.of(Phase.GENERAL),
         main);
@@ -254,6 +257,7 @@ public class ReferenceBattleSimulator implements BattleSimulator {
     // RemoveUnprotectedUnitsGeneral), before the DEAD reconcile so their cargo cascades into the
     // same drop, and before the end checks and retreat.
     sweepUnescortedTransports(scenario, attackers, defenders);
+    replaceKilled(scenario, attackers, defenders);
     if (isLastRound(scenario, round) || stalemate(attackers, defenders)) {
       return true;
     }
@@ -261,6 +265,32 @@ public class ReferenceBattleSimulator implements BattleSimulator {
     final boolean attackerWithdrew = retreat(scenario.attackerRetreat(), attackers, view);
     final boolean defenderWithdrew = retreat(scenario.defenderRetreat(), defenders, view);
     return attackerWithdrew || defenderWithdrew;
+  }
+
+  /**
+   * Puts the replacement of every killed unit that has one into the battle, as the engine does each
+   * time it removes casualties ({@code RemoveUnitsHistoryChange}): it can fight and be hit from the
+   * next phase on.
+   */
+  private static void replaceKilled(
+      final BattleScenario scenario,
+      final Map<Key, Integer> attackers,
+      final Map<Key, Integer> defenders) {
+    replaceKilled(attackers, scenario.attackerReplacements());
+    replaceKilled(defenders, scenario.defenderReplacements());
+  }
+
+  private static void replaceKilled(
+      final Map<Key, Integer> working, final Map<CombatProfile, CombatProfile> replacements) {
+    if (replacements.isEmpty()) {
+      return;
+    }
+    for (final Key key : List.copyOf(working.keySet())) {
+      final CombatProfile replacement = replacements.get(key.profile());
+      if (key.state() == Lifecycle.DEAD && replacement != null) {
+        working.merge(new Key(replacement, Lifecycle.ACTIVE), working.remove(key), Integer::sum);
+      }
+    }
   }
 
   /**
@@ -278,6 +308,19 @@ public class ReferenceBattleSimulator implements BattleSimulator {
       final int round) {
     return resolver.plan(
         side, new Force(firing), new Force(enemy), scenario.rules(), scenario.support(), round);
+  }
+
+  /**
+   * A side without the first strikers that have fired this round. An enemy casualty may since have
+   * changed into a destroyer, which would otherwise send them into main combat as well.
+   */
+  private static Map<Key, Integer> notYetFired(
+      final Map<Key, Integer> working, final boolean offense, final List<FireStep> firstStrike) {
+    final Map<Key, Integer> units = new LinkedHashMap<>(working);
+    if (firstStrike.stream().anyMatch(step -> step.offense() == offense)) {
+      units.keySet().removeIf(key -> key.profile().flags().contains(CombatFlag.FIRST_STRIKE));
+    }
+    return units;
   }
 
   /** Bins the planned groups whose phase is in {@code wanted} into the matching output lists. */
@@ -751,12 +794,19 @@ public class ReferenceBattleSimulator implements BattleSimulator {
    * End-of-battle survivor accounting for non-combatant infrastructure, mirroring {@code
    * MustFightBattle#getRemainingDefendingUnits}/{@code getRemainingAttackingUnits}: an attacker
    * that wins with a non-air unit captures the defender's, so it is no longer a defender survivor;
-   * a defender win likewise drops the attacker's. Otherwise it stays with its owner.
+   * a defender win likewise drops the attacker's. Otherwise it stays with its owner. The engine
+   * still counts a non-combatant that joined the battle too late to be taken out of it, such as the
+   * ruin a killed defender left in the last round.
    */
   private static void captureNonCombatants(
       final Outcome outcome, final Map<Key, Integer> attackers, final Map<Key, Integer> defenders) {
     if (outcome == Outcome.ATTACKER_WINS && hasActiveNonAirCombatant(attackers)) {
-      dropNonCombatants(defenders);
+      defenders
+          .keySet()
+          .removeIf(
+              key ->
+                  key.state() == Lifecycle.WITHDRAWN
+                      && key.profile().flags().contains(CombatFlag.NON_COMBATANT));
     } else if (outcome == Outcome.DEFENDER_WINS) {
       dropNonCombatants(attackers);
     }
@@ -1048,13 +1098,17 @@ public class ReferenceBattleSimulator implements BattleSimulator {
    * Cost keyed by profile for the casualty order, walking each damage chain to its DEAD sentinel.
    */
   private static Map<CombatProfile, Integer> costByProfile(final BattleScenario scenario) {
-    final Map<CombatProfile, Integer> byProfile = new LinkedHashMap<>();
+    final Set<CombatProfile> profiles = new LinkedHashSet<>();
     for (final Force force :
         List.of(scenario.attackers(), scenario.defenders(), scenario.bombarding())) {
-      for (final Key key : force.counts().keySet()) {
-        for (CombatProfile profile = key.profile(); profile != null; profile = profile.next()) {
-          byProfile.putIfAbsent(profile, scenario.cost().getOrDefault(profile.type(), 0));
-        }
+      force.counts().keySet().forEach(key -> profiles.add(key.profile()));
+    }
+    profiles.addAll(scenario.attackerReplacements().values());
+    profiles.addAll(scenario.defenderReplacements().values());
+    final Map<CombatProfile, Integer> byProfile = new LinkedHashMap<>();
+    for (final CombatProfile undamaged : profiles) {
+      for (CombatProfile profile = undamaged; profile != null; profile = profile.next()) {
+        byProfile.putIfAbsent(profile, scenario.cost().getOrDefault(profile.type(), 0));
       }
     }
     return byProfile;
