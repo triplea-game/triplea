@@ -379,8 +379,7 @@ class ProPurchaseAi {
     if (best.isEmpty()) {
       return;
     }
-    final double strength =
-        (2.0 * best.get().getHitPoints() + best.get().getDefense()) * best.get().getQuantity();
+    final double strength = 2.0 * best.get().getHitPoints() + best.get().getDefense();
     int bought = 0;
     while (deficit > 0
         && best.equals(findCheapestDefence(ppt, purchaseTerritories, purchaseOptions))) {
