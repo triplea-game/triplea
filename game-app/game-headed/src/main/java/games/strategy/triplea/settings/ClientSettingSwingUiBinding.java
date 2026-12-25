@@ -94,6 +94,16 @@ enum ClientSettingSwingUiBinding implements GameSettingUiBinding<JComponent> {
     }
   },
 
+  POPUP_BATTLE_CALC_SIMULATION_COUNT_BINDING(
+      "settings.ClientSettingSwingUiBinding.popupBattleCalcSimulationCount.title",
+      SettingType.BATTLE_SIMULATOR,
+      "settings.ClientSettingSwingUiBinding.popupBattleCalcSimulationCount.description") {
+    @Override
+    public SelectionComponent<JComponent> newSelectionComponent() {
+      return intValueRange(ClientSetting.popupBattleCalcSimulationCount, 0, 100_000);
+    }
+  },
+
   CONFIRM_DEFENSIVE_ROLLS_BINDING(
       "settings.ClientSettingSwingUiBinding.confirmDefensiveRolls.title",
       SettingType.COMBAT,
