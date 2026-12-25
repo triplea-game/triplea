@@ -6,7 +6,6 @@ import games.strategy.engine.data.GamePlayer;
 import games.strategy.engine.data.Resource;
 import games.strategy.engine.data.ResourceCollection;
 import games.strategy.engine.data.changefactory.ChangeFactory;
-import games.strategy.engine.random.IRandomStats.DiceType;
 import games.strategy.triplea.attachments.AbstractConditionsAttachment;
 import games.strategy.triplea.attachments.ICondition;
 import games.strategy.triplea.attachments.UserActionAttachment;
@@ -73,20 +72,22 @@ public class UserActionDelegate extends BaseTripleADelegate implements IUserActi
     if (actionChoice.canPerform(getTestedConditions())) {
       if (checkEnoughMoney(
           actionChoice)) { // See if the player has got enough money to pay for the action
-        // Charge for attempting the action
-        chargeForAction(actionChoice);
-        // take one of the uses this round
-        actionChoice.useAttempt(getBridge());
-        if (actionRollSucceeds(actionChoice)) { // See if the action is successful
-          if (actionIsAccepted(actionChoice)) {
-            // activate the triggers
-            activateTriggers(actionChoice);
-            // notify the players
-            notifySuccess(actionChoice);
-          } else {
-            // notify the players of the failed attempt
-            notifyFailure(actionChoice);
-          }
+        final ActionRoll roll =
+            ActionRoll.roll(
+                actionChoice,
+                bridge,
+                "Attempting the User Action: "
+                    + MyFormatter.attachmentNameToText(actionChoice.getName()));
+        roll.message().ifPresent(this::sendNotification);
+        final boolean success = roll.success() && actionIsAccepted(actionChoice);
+        // Paid only now: a game saved during the roll or a question offers the action again when it
+        // is loaded.
+        payForAttempt(actionChoice, roll);
+        if (success) {
+          // activate the triggers
+          activateTriggers(actionChoice);
+          // notify the players
+          notifySuccess(actionChoice);
         } else {
           // notify the players of the failed attempt
           notifyFailure(actionChoice);
@@ -103,6 +104,22 @@ public class UserActionDelegate extends BaseTripleADelegate implements IUserActi
 
   private boolean checkEnoughMoney(final UserActionAttachment userActionAttachment) {
     return bridge.getGamePlayer().getResources().has(userActionAttachment.getCostResources());
+  }
+
+  /** Charges for the attempt, takes one of the uses this round and records the roll. */
+  private void payForAttempt(final UserActionAttachment actionChoice, final ActionRoll roll) {
+    chargeForAction(actionChoice);
+    actionChoice.useAttempt(getBridge());
+    roll.message()
+        .ifPresent(
+            message ->
+                bridge
+                    .getHistoryWriter()
+                    .addChildToEvent(
+                        MyFormatter.attachmentNameToText(actionChoice.getName())
+                            + " : "
+                            + message));
+    actionChoice.changeChanceDecrementOrIncrementOnSuccessOrFailure(bridge, roll.success(), true);
   }
 
   /**
@@ -132,51 +149,6 @@ public class UserActionDelegate extends BaseTripleADelegate implements IUserActi
       // we must start an event anyway
       bridge.getHistoryWriter().startEvent(transcriptText);
     }
-  }
-
-  /**
-   * Executes the specified action.
-   *
-   * @param userActionAttachment the action to check if it succeeds
-   * @return true if the action succeeds, usually because the die-roll succeeded.
-   */
-  private boolean actionRollSucceeds(final UserActionAttachment userActionAttachment) {
-    final int hitTarget = userActionAttachment.getChanceToHit();
-    final int diceSides = userActionAttachment.getChanceDiceSides();
-    if (diceSides <= 0 || hitTarget >= diceSides) {
-      userActionAttachment.changeChanceDecrementOrIncrementOnSuccessOrFailure(bridge, true, true);
-      return true;
-    } else if (hitTarget <= 0) {
-      userActionAttachment.changeChanceDecrementOrIncrementOnSuccessOrFailure(bridge, false, true);
-      return false;
-    }
-    final int rollResult =
-        bridge.getRandom(
-                diceSides,
-                player,
-                DiceType.NONCOMBAT,
-                "Attempting the User Action: "
-                    + MyFormatter.attachmentNameToText(userActionAttachment.getName()))
-            + 1;
-    final boolean success = rollResult <= hitTarget;
-    final String notificationMessage =
-        "rolling ("
-            + hitTarget
-            + " out of "
-            + diceSides
-            + ") result: "
-            + rollResult
-            + " = "
-            + (success ? "Success!" : "Failure!");
-    bridge
-        .getHistoryWriter()
-        .addChildToEvent(
-            MyFormatter.attachmentNameToText(userActionAttachment.getName())
-                + " : "
-                + notificationMessage);
-    userActionAttachment.changeChanceDecrementOrIncrementOnSuccessOrFailure(bridge, success, true);
-    sendNotification(notificationMessage);
-    return success;
   }
 
   /**

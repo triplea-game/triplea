@@ -11,7 +11,6 @@ import games.strategy.engine.data.ResourceCollection;
 import games.strategy.engine.data.Territory;
 import games.strategy.engine.data.changefactory.ChangeFactory;
 import games.strategy.engine.delegate.IDelegateBridge;
-import games.strategy.engine.random.IRandomStats.DiceType;
 import games.strategy.triplea.Properties;
 import games.strategy.triplea.attachments.FireTriggerParams;
 import games.strategy.triplea.attachments.ICondition;
@@ -129,20 +128,22 @@ public class PoliticsDelegate extends BaseTripleADelegate implements IPoliticsDe
     }
     if (paa.canPerform(getTestedConditions())) {
       if (checkEnoughMoney(paa)) { // See if the player has got enough money to pay for the action
-        // Charge for attempting the action
-        chargeForAction(paa);
-        // take one of the uses this round
-        paa.useAttempt(getBridge());
-        if (actionRollSucceeds(paa)) { // See if the action is successful
-          if (actionIsAccepted(paa)) {
-            // change the relationships
-            changeRelationships(paa);
-            // notify the players
-            notifySuccess(paa);
-          } else {
-            // notify the players of the failed attempt
-            notifyFailure(paa);
-          }
+        final ActionRoll roll =
+            ActionRoll.roll(
+                paa,
+                bridge,
+                "Attempting the Political Action: "
+                    + MyFormatter.attachmentNameToText(paa.getName()));
+        roll.message().ifPresent(this::sendNotification);
+        final boolean success = roll.success() && actionIsAccepted(paa);
+        // Paid only now: a game saved during the roll or a question offers the action again when it
+        // is loaded.
+        payForAttempt(paa, roll);
+        if (success) {
+          // change the relationships
+          changeRelationships(paa);
+          // notify the players
+          notifySuccess(paa);
         } else {
           // notify the players of the failed attempt
           notifyFailure(paa);
@@ -266,6 +267,20 @@ public class PoliticsDelegate extends BaseTripleADelegate implements IPoliticsDe
   private void notifyMoney(final PoliticalActionAttachment paa) {
     final String cost = ResourceCollection.toString(paa.getCostResources(), getData());
     sendNotification("You don't have enough money, you need " + cost + " to perform this action");
+  }
+
+  /** Charges for the attempt, takes one of the uses this round and records the roll. */
+  private void payForAttempt(final PoliticalActionAttachment paa, final ActionRoll roll) {
+    chargeForAction(paa);
+    paa.useAttempt(getBridge());
+    roll.message()
+        .ifPresent(
+            message ->
+                bridge
+                    .getHistoryWriter()
+                    .addChildToEvent(
+                        MyFormatter.attachmentNameToText(paa.getName()) + " : " + message));
+    paa.changeChanceDecrementOrIncrementOnSuccessOrFailure(bridge, roll.success(), true);
   }
 
   /**
@@ -427,49 +442,6 @@ public class PoliticsDelegate extends BaseTripleADelegate implements IPoliticsDe
       final RelationshipType oldRelation, final RelationshipType newRelation) {
     return !Matches.relationshipTypeIsAtWar().test(oldRelation)
         && Matches.relationshipTypeIsAtWar().test(newRelation);
-  }
-
-  /**
-   * Executes the specified action.
-   *
-   * @param paa the action to check if it succeeds
-   * @return true if the action succeeds, usually because the die-roll succeeded.
-   */
-  private boolean actionRollSucceeds(final PoliticalActionAttachment paa) {
-    final int hitTarget = paa.getChanceToHit();
-    final int diceSides = paa.getChanceDiceSides();
-    if (diceSides <= 0 || hitTarget >= diceSides) {
-      paa.changeChanceDecrementOrIncrementOnSuccessOrFailure(bridge, true, true);
-      return true;
-    } else if (hitTarget <= 0) {
-      paa.changeChanceDecrementOrIncrementOnSuccessOrFailure(bridge, false, true);
-      return false;
-    }
-    final int rollResult =
-        bridge.getRandom(
-                diceSides,
-                player,
-                DiceType.NONCOMBAT,
-                "Attempting the Political Action: "
-                    + MyFormatter.attachmentNameToText(paa.getName()))
-            + 1;
-    final boolean success = rollResult <= hitTarget;
-    final String notificationMessage =
-        "rolling ("
-            + hitTarget
-            + " out of "
-            + diceSides
-            + ") result: "
-            + rollResult
-            + " = "
-            + (success ? "Success!" : "Failure!");
-    bridge
-        .getHistoryWriter()
-        .addChildToEvent(
-            MyFormatter.attachmentNameToText(paa.getName()) + " : " + notificationMessage);
-    paa.changeChanceDecrementOrIncrementOnSuccessOrFailure(bridge, success, true);
-    sendNotification(notificationMessage);
-    return success;
   }
 
   /**
