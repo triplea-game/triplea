@@ -52,4 +52,13 @@ public class HeadedPlayerTypesTest {
 
     assertThat(playerTypes.getAvailablePlayerLabels()).contains("Hard Beta (AI)");
   }
+
+  @Test
+  void flowFieldAiIsNotSelectableEvenWithBetaFeatures() {
+    ClientSetting.showBetaFeatures.setValue(true);
+
+    final PlayerTypes playerTypes = new PlayerTypes(HeadedPlayerTypes.getPlayerTypes());
+
+    assertThat(playerTypes.getAvailablePlayerLabels()).doesNotContain("FlowField (AI)");
+  }
 }
