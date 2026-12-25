@@ -1,2 +1,61 @@
+# Commits that only reformat or reorder code. 'git blame' looks past them to the
+# change underneath, once enabled: see docs/development/README.md. List only
+# commits that leave behavior alone, by full SHA.
+
+# formatting changes
+77aa9d1a30e372f29a5bf5e56dcf3008f6d6ab1d
+# formatted strong ai and sutils, no actual code changes
+834e4ee3076de7d323e40657b78d27a1511c08ff
+# Source code formatting on entire engine
+4aa8a65e4bd5123b6d78146aa4cfa13351a7c750
+# cleanup (and adding final) to everything in attachments path
+e4571db714d660044deaea64a9f1e59381654311
+# Complete cleanup of all code, adding final
+e5f0754a0fbd21b905fc242fbf0c027124c32e80
+# adding 'final' onto any fields that can take it, and removing unused imports
+63f1c822d155f0da91d8c794b3cfb4052b385d65
+# cleanup (adds final)
+ac665ce4941cea3d8e3c6b54b977f7adc62c44be
+# changing java files to unix line endings
+be232c0741ac9196653ae5be87a9e86f077131b1
+# running eclipse cleanup on all source files
+d01944fc4c8b42a1754b47e06a06ba15106ecdbe
+# cleanup and reformat with re-wrap and line length = 120
+a22de4047d5745a40779512c3aaa0847f2f31bb9
+# Run eclipse formatter on all source with line wrap length at 120 from 140
+0ca3eb7477770cacfd35d12125fdba25b11baf73
+# AI - Format and re-wrap lines
+a3b0a7b054af52486412b96f327e2faafa8a3bdd
+# Ran cleanup on every class, and its revert
+d6319542a9bd8be60a68f6b8dba495267d88715f
+5f0646322d9d73a2b7dc224c4f91247d1b6793db
+# Line endings only, despite their "Updated from master" and "Revert" titles
+a14d4f7d4df931c4832e446b0001291a096c9f80
+42053fd8ac82a282d88639a222dc5dd9e8550af5
+7ccf498735fe80242037e0fc01cc40262c14d82b
+b5d59703884cfcadceec45c87b85dd54f39f661d
+# Fix line endings
+de0d321f1eb41969fca256916c2ada855a5659d7
+a991de72723e893f4410b747bbd7d730d249a3de
+# Format classes
+d551b1fb1a6f166b9d81b7135f5df602a98d1bfe
+# Format all AI classes
+81a7bc16db9d2570d38f8e3bb741199508e9af0b
+# Eclipse CleanUp + Formatting
+9698d9932b833402c36ff5ff83904ba49c12f2b4
+# Ensure modifiers are in JLS-suggested order
+9ae9472aa7c9f366781c3a6e7f97506dd44c6d8a
+# Checkstyle: Fix whitespace violations
+11048e4cc3ee11f078f49635a0388d3fa97f1b87
+# Fix formatting
+483326880b1dc3cad7a6e497183b9ce2b5db0ea7
+# Group Overloads together
+e2fbea9ea1ec7680f6007891961f9380fe67d405
+# Run Clean Up tool
+a4ffff1ba80759fec0457dd64df4f5368925ea16
+# Shorten javadocs with unnecessary newlines (#3636)
+dacb899c3cc1411e38d5ae4f85fa5ed27c9c3e43
+# Checkstyle: Enforce declaration order (#4639)
+8c2e5155e38ec8f29b2981c891928c55fe287b5a
 # Google java format (#4948)
 d5fb80f3d23310229d4c826b0398e92b3fea99ab
