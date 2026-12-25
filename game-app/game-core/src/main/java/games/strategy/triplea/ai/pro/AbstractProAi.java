@@ -282,7 +282,8 @@ public abstract class AbstractProAi extends AbstractAi {
             }
             final GamePlayer playerCopy2 = dataCopy2.getPlayerList().getPlayerId(player.getName());
             proData.initializeSimulation(this, dataCopy2, playerCopy2);
-            ProSimulateTurnUtils.simulateBattles(proData, dataCopy2, playerCopy2, bridge, calc);
+            ProSimulateTurnUtils.simulateBattles(
+                proData, dataCopy2, playerCopy2, bridge, calc, storedStrafeRetreats);
             proData.initializeSimulation(this, dataCopy2, playerCopy2);
             Map<Territory, ProTerritory> factoryMoveMap =
                 nonCombatMoveAi.simulateNonCombatMove(moveDel);
@@ -293,7 +294,8 @@ public abstract class AbstractProAi extends AbstractAi {
           }
         } else if (GameStep.isBattleStepName(stepName)) {
           proData.initializeSimulation(this, dataCopy, playerCopy);
-          ProSimulateTurnUtils.simulateBattles(proData, dataCopy, playerCopy, bridge, calc);
+          ProSimulateTurnUtils.simulateBattles(
+              proData, dataCopy, playerCopy, bridge, calc, storedStrafeRetreats);
         } else if (GameStep.isPlaceStepName(stepName) || GameStep.isEndTurnStepName(stepName)) {
           proData.initializeSimulation(this, dataCopy, player);
           storedPurchaseTerritories = purchaseAi.purchase(purchaseDelegate, data);
@@ -394,14 +396,7 @@ public abstract class AbstractProAi extends AbstractAi {
         && battle.getBattleRound() >= strafeRounds
         && !possibleTerritories.isEmpty()
         && proData.isBeta()) {
-      // Retreat to the territory holding the most of my units
-      final Territory to =
-          possibleTerritories.stream()
-              .max(
-                  Comparator.comparingInt(
-                      (Territory r) ->
-                          r.getUnitCollection().countMatches(Matches.unitIsOwnedBy(player))))
-              .orElseThrow();
+      final Territory to = ProBattleUtils.strafeRetreatTerritory(possibleTerritories, player);
       ProLogger.info(
           player.getName()
               + " strafing: retreating from "
