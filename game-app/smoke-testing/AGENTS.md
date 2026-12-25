@@ -21,6 +21,7 @@ source — this module is tests only.
 | `UndoAfterTextSaveTest` | Undoes the moves and placements of two saves in different orders, once as saved and once with the delegates read from text, and compares the two games field by field |
 | `BattlesTextSaveTest` | Writes the battles of the save files as text, except for a few of old releases, reads them back and compares them field by field |
 | `AttachmentValuesTest` | Writes the value of every attachment property that a map XML sets as JSON and reads it back, by itself and in a change of the property |
+| `SaveWhileStepEndsTest` | Saves in the moment in which a step ends, and checks that the save is at the next step, so that the ended one doesn't run again |
 | `AiGameTest` | Runs all-AI games (Pro AI) to completion on `Test1.xml` and `imperialism_1974_board_game.xml`, asserting victory conditions and unit counts |
 | `GameTestUtils` | Shared setup: configures headless mode, creates `ServerGame` with all Pro AI players, provides helpers for running game steps and counting units |
 | `GameRewinder` | Takes the game of a save back to its start |
