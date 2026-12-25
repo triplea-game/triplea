@@ -1,10 +1,12 @@
 package org.triplea.debug.error.reporting;
 
+import feign.FeignException;
 import javax.swing.JFrame;
 import lombok.experimental.UtilityClass;
 import org.triplea.config.product.ProductVersionReader;
 import org.triplea.debug.LoggerRecord;
 import org.triplea.debug.error.reporting.formatting.ErrorReportTitleFormatter;
+import org.triplea.http.client.error.report.CanUploadErrorReportResponse;
 import org.triplea.http.client.error.report.CanUploadRequest;
 import org.triplea.http.client.error.report.ErrorReportClient;
 
@@ -26,7 +28,13 @@ public class UploadDecisionModule {
             .gameVersion(ProductVersionReader.getCurrentVersion().toString())
             .build();
 
-    final var canUploadErrorReportResponse = uploader.canUploadErrorReport(canUploadRequest);
+    final CanUploadErrorReportResponse canUploadErrorReportResponse;
+    try {
+      canUploadErrorReportResponse = uploader.canUploadErrorReport(canUploadRequest);
+    } catch (final FeignException e) {
+      ConfirmationDialogController.showFailureConfirmation(e);
+      return;
+    }
 
     if (canUploadErrorReportResponse.getCanUpload()) {
       showStackTraceReportWindow(parentWindow, uploader, logRecord);
