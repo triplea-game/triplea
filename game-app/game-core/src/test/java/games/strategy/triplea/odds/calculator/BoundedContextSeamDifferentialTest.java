@@ -193,6 +193,44 @@ class BoundedContextSeamDifferentialTest extends AbstractClientSettingTestCase {
         gameData, americans(gameData), germans(gameData), seaZone, attacking, defending, 1);
   }
 
+  @Test
+  void seamCountsCaptureLikeTheEngineWhenLandUnitSurvivesTheWin() {
+    final GameData gameData = TestMapGameData.REVISED.getGameData();
+    final Territory karelia = territory("Karelia S.S.R.", gameData);
+    final Collection<Unit> attacking = infantry(gameData).create(2, germans(gameData));
+    final Collection<Unit> defending = infantry(gameData).create(1, russians(gameData));
+
+    final AggregateResults seam =
+        seamResults(
+            gameData, germans(gameData), russians(gameData), karelia, attacking, defending, -1);
+    final AggregateResults oracle =
+        oracleResults(
+            gameData, germans(gameData), russians(gameData), karelia, attacking, defending, -1);
+
+    assertThat(oracle.getAttackerCaptureCount()).isEqualTo(1);
+    assertThat(seam.getAttackerCaptureCount()).isEqualTo(1);
+  }
+
+  @Test
+  void seamCountsNoCaptureLikeTheEngineWhenOnlyAirSurvivesTheWin() {
+    final GameData gameData = TestMapGameData.REVISED.getGameData();
+    final Territory karelia = territory("Karelia S.S.R.", gameData);
+    final Collection<Unit> attacking = infantry(gameData).create(1, germans(gameData));
+    attacking.addAll(fighter(gameData).create(1, germans(gameData)));
+    final Collection<Unit> defending = infantry(gameData).create(1, russians(gameData));
+
+    final AggregateResults seam =
+        seamResults(
+            gameData, germans(gameData), russians(gameData), karelia, attacking, defending, -1);
+    final AggregateResults oracle =
+        oracleResults(
+            gameData, germans(gameData), russians(gameData), karelia, attacking, defending, -1);
+
+    assertThat(seam.getAttackerWinPercent()).isEqualTo(1);
+    assertThat(oracle.getAttackerCaptureCount()).isZero();
+    assertThat(seam.getAttackerCaptureCount()).isZero();
+  }
+
   /**
    * Runs one {@code alwaysHits} battle through the flag-on production seam and through the engine
    * oracle, then asserts identical per-type survivor counts on each side. A single run makes the
