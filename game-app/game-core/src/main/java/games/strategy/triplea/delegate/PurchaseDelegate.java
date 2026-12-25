@@ -49,6 +49,10 @@ import org.triplea.java.collections.IntegerMap;
 public class PurchaseDelegate extends BaseTripleADelegate
     implements IPurchaseDelegate, IAbstractForumPosterDelegate {
   public static final String NOT_ENOUGH_RESOURCES = "Not enough resources";
+
+  /** A negative count would lower the cost, letting the player buy more than they can pay for. */
+  static final String NEGATIVE_QUANTITY = "May not buy or repair a negative number of units";
+
   private static final Comparator<RepairRule> repairRuleComparator =
       Comparator.comparing(o -> (UnitType) o.getAnyResultKey(), new UnitTypeComparator());
 
@@ -154,6 +158,10 @@ public class PurchaseDelegate extends BaseTripleADelegate
     return false;
   }
 
+  private static boolean hasNegativeQuantity(final IntegerMap<?> quantities) {
+    return !quantities.isPositive();
+  }
+
   /**
    * subclasses can over ride this method to use different restrictions as to what a player can buy.
    */
@@ -163,6 +171,9 @@ public class PurchaseDelegate extends BaseTripleADelegate
 
   @Override
   public @Nullable String purchase(final IntegerMap<ProductionRule> productionRules) {
+    if (hasNegativeQuantity(productionRules)) {
+      return NEGATIVE_QUANTITY;
+    }
     final IntegerMap<Resource> costs = getCosts(productionRules);
     final IntegerMap<NamedAttachable> results = getResults(productionRules);
     if (!canAfford(costs, player)) {
@@ -252,6 +263,9 @@ public class PurchaseDelegate extends BaseTripleADelegate
 
   @Override
   public @Nullable String purchaseRepair(final Map<Unit, IntegerMap<RepairRule>> repairRules) {
+    if (repairRules.values().stream().anyMatch(PurchaseDelegate::hasNegativeQuantity)) {
+      return NEGATIVE_QUANTITY;
+    }
     final IntegerMap<Resource> costs = getRepairCosts(repairRules, player);
     if (!canAfford(costs, player)) {
       return NOT_ENOUGH_RESOURCES;
