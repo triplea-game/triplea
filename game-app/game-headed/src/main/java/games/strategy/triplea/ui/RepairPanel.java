@@ -45,6 +45,7 @@ class RepairPanel extends ActionPanel {
                   data,
                   bid,
                   repair,
+                  CombatMovePurchasePlan.costOfPendingOfCurrentStep(data),
                   getMap().getUiContext());
           unitsPanel.setUnitsFromRepairRuleMap(repair, player, data);
           final int totalValues = getTotalValues(repair);

@@ -49,6 +49,7 @@ import games.strategy.triplea.attachments.PoliticalActionAttachment;
 import games.strategy.triplea.attachments.TerritoryAttachment;
 import games.strategy.triplea.attachments.UserActionAttachment;
 import games.strategy.triplea.delegate.AbstractEndTurnDelegate;
+import games.strategy.triplea.delegate.CombatMovePurchase;
 import games.strategy.triplea.delegate.GameStepPropertiesHelper;
 import games.strategy.triplea.delegate.Matches;
 import games.strategy.triplea.delegate.TechAdvance;
@@ -185,6 +186,10 @@ public final class TripleAFrame extends JFrame implements QuitHandler {
   private final ImageScrollerSmallView smallView;
 
   private final ActionButtonsPanel actionButtonsPanel;
+
+  @Getter
+  private final CombatMovePurchasePlan combatMovePurchasePlan = new CombatMovePurchasePlan();
+
   private final JPanel gameMainPanel = new JPanel();
   private final JPanel rightHandSidePanel = new JPanel();
   private final JTabbedPane tabsPanel = new JTabbedPane();
@@ -2131,6 +2136,13 @@ public final class TripleAFrame extends JFrame implements QuitHandler {
         stepName = step.getStepName();
         stepDisplayName = node.getTitle();
       }
+    }
+    final Optional<GameStep> instead =
+        CombatMovePurchase.findStepToResumeInstead(
+            gameDataForSave.getSequence(), stepName, currentPlayer);
+    if (instead.isPresent()) {
+      stepName = instead.get().getName();
+      stepDisplayName = instead.get().getDisplayName();
     }
     gameDataForSave.getSequence().setRoundAndStep(round, stepName, stepDisplayName, currentPlayer);
     gameDataForSave.resetStepRunCounts();
