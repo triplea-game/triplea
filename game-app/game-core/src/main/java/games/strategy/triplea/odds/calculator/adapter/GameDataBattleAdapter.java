@@ -620,8 +620,8 @@ public class GameDataBattleAdapter {
    * full load rather than one unit spread across the fleet.
    *
    * <p>Every land type on the side is cargo, weighted by its transport cost against the transport's
-   * capacity, so a mixed load sinks together. Rules key on undamaged transport profiles; per-unit
-   * cargo linkage and damaged transports are unmodeled.
+   * capacity, so a mixed load sinks together. Rules key on undamaged transport profiles; damaged
+   * transports are unmodeled, and {@link CargoSurvivors} settles which transport held what.
    */
   private static Dependents dependents(
       final Collection<Unit> attacking,

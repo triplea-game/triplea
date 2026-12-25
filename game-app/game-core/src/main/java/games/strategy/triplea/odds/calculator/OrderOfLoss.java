@@ -3,6 +3,7 @@ package games.strategy.triplea.odds.calculator;
 import com.google.common.annotations.VisibleForTesting;
 import com.google.common.base.Splitter;
 import com.google.common.collect.Iterables;
+import com.google.common.collect.Lists;
 import games.strategy.engine.data.GameData;
 import games.strategy.engine.data.GameState;
 import games.strategy.engine.data.Unit;
@@ -12,7 +13,7 @@ import games.strategy.triplea.delegate.Matches;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
-import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import org.triplea.java.collections.CollectionUtils;
@@ -94,7 +95,8 @@ final class OrderOfLoss {
       map.add(Tuple.of(amount, type));
     }
     Collections.reverse(map);
-    final Set<Unit> unitsLeft = new HashSet<>(units);
+    // the units to lose last are picked first
+    final Set<Unit> unitsLeft = new LinkedHashSet<>(Lists.reverse(List.copyOf(units)));
     final List<Unit> order = new ArrayList<>();
     for (final Tuple<Integer, UnitType> section : map) {
       final List<Unit> unitsOfType =
