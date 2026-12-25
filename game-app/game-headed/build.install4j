@@ -118,11 +118,17 @@
         <startup>
           <screen id="1" beanClass="com.install4j.runtime.beans.screens.StartupScreen" rollbackBarrierExitCode="0">
             <actions>
-              <action id="13" beanClass="com.install4j.runtime.beans.actions.misc.RequestPrivilegesAction" actionElevationType="none" />
               <action id="558" beanClass="com.install4j.runtime.beans.actions.control.SetInstallationDirectoryAction" actionElevationType="none">
                 <serializedBean>
-                  <property name="searchForPreviousInstallation" type="boolean" value="false" />
+                  <property name="includeAllUsers" type="boolean" value="true" />
+                  <property name="includeUserSpecific" type="boolean" value="true" />
                 </serializedBean>
+              </action>
+              <action id="13" beanClass="com.install4j.runtime.beans.actions.misc.RequestPrivilegesAction" actionElevationType="none">
+                <serializedBean>
+                  <property name="obtainIfNormalWin" type="boolean" value="true" />
+                </serializedBean>
+                <condition>!Util.isDirectoryWritable(context.getInstallationDirectory())</condition>
               </action>
             </actions>
           </screen>
