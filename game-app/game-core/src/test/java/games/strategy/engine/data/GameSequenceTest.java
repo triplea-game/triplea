@@ -21,9 +21,40 @@ final class GameSequenceTest {
     private final GameSequence gameSequence = new GameSequence(gameData);
 
     private GameStep newGameStep(final String displayName, final @Nullable GamePlayer player) {
+      return newGameStep("stepName", displayName, player);
+    }
+
+    private GameStep newNamedGameStep(final String name) {
+      return newGameStep(name, GAME_STEP_NAME, player);
+    }
+
+    private GameStep newGameStep(
+        final String name, final String displayName, final @Nullable GamePlayer player) {
       final IDelegate delegate = new TestDelegate();
       delegate.initialize("delegateName", "delegateDisplayName");
-      return new GameStep("stepName", displayName, player, delegate, gameData, new Properties());
+      return new GameStep(name, displayName, player, delegate, gameData, new Properties());
+    }
+
+    @Test
+    void stepNameTellsStepsWithTheSameDisplayNameApart() {
+      gameSequence.addStep(newNamedGameStep("combatMove"));
+      gameSequence.addStep(newNamedGameStep("nonCombatMove"));
+
+      gameSequence.setRoundAndStep(3, "nonCombatMove", GAME_STEP_NAME, player);
+
+      assertThat(gameSequence.getRound()).isEqualTo(3);
+      assertThat(gameSequence.getStepIndex()).isEqualTo(1);
+    }
+
+    @Test
+    void unknownStepNameFallsBackToDisplayName() {
+      gameSequence.addStep(newGameStep(OTHER_GAME_STEP_NAME, player));
+      gameSequence.addStep(newGameStep(GAME_STEP_NAME, player));
+
+      gameSequence.setRoundAndStep(3, "unknown", GAME_STEP_NAME, player);
+
+      assertThat(gameSequence.getRound()).isEqualTo(3);
+      assertThat(gameSequence.getStepIndex()).isEqualTo(1);
     }
 
     @Test
