@@ -58,6 +58,8 @@ public abstract class ClientSetting<T> implements GameSetting<T> {
       new IntegerClientSetting("BATTLE_CALC_SIMULATION_COUNT_DICE", 200);
   public static final ClientSetting<Integer> battleCalcSimulationCountLowLuck =
       new IntegerClientSetting("BATTLE_CALC_SIMULATION_COUNT_LOW_LUCK", 500);
+  public static final ClientSetting<Integer> popupBattleCalcSimulationCount =
+      new IntegerClientSetting("POPUP_BATTLE_CALC_SIMULATION_COUNT", 0);
 
   /**
    * Selects the engine-free bounded-context odds calculator at construction time: when on, {@code

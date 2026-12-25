@@ -52,6 +52,7 @@ import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.awt.event.MouseMotionAdapter;
 import java.awt.geom.AffineTransform;
+import java.awt.geom.Point2D;
 import java.awt.geom.Rectangle2D;
 import java.awt.image.BufferedImage;
 import java.math.BigDecimal;
@@ -66,6 +67,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
@@ -110,6 +112,10 @@ public class MapPanel extends ImageScrollerLargeView {
   private final ExecutorService executor =
       Executors.newFixedThreadPool(Runtime.getRuntime().availableProcessors());
   @Getter private Collection<Collection<Unit>> highlightedUnits = List.of();
+  private volatile List<BattleOddsCard> battleOddsCards = List.of();
+  private volatile boolean battleOddsCardsVisible = true;
+  private final BattleOddsCardMouseHandler battleOddsCardMouse =
+      new BattleOddsCardMouseHandler(() -> mouseShadowImage != null);
   private @Nullable Cursor hiddenCursor = null;
   private volatile MapRouteDrawer routeDrawer;
   private Set<Territory> countriesToUpdate = new HashSet<>();
@@ -210,6 +216,9 @@ public class MapPanel extends ImageScrollerLargeView {
           // well
           @Override
           public void mouseReleased(final MouseEvent e) {
+            if (battleOddsCardMouse.mouseReleased(e)) {
+              return;
+            }
             final MouseDetails md = convert(e);
             final double scaledMouseX = e.getX() / scale;
             final double scaledMouseY = e.getY() / scale;
@@ -239,6 +248,9 @@ public class MapPanel extends ImageScrollerLargeView {
 
           @Override
           public void mousePressed(final MouseEvent e) {
+            if (battleOddsCardMouse.mousePressed(e)) {
+              return;
+            }
             is4Pressed = e.getButton() == 4 || is4Pressed;
             is5Pressed = e.getButton() == 5 || is5Pressed;
             if (lastActive == -1) {
@@ -396,6 +408,20 @@ public class MapPanel extends ImageScrollerLargeView {
   public void setUnitHighlight(@Nonnull final Collection<Collection<Unit>> units) {
     highlightedUnits = checkNotNull(units);
     SwingUtilities.invokeLater(this::repaint);
+  }
+
+  public void setBattleOddsCards(final Collection<BattleOddsCard> cards) {
+    battleOddsCards = List.copyOf(cards);
+    SwingUtilities.invokeLater(this::repaint);
+  }
+
+  public void setBattleOddsCardsVisible(final boolean visible) {
+    battleOddsCardsVisible = visible;
+    SwingUtilities.invokeLater(this::repaint);
+  }
+
+  public void setBattleOddsCardClickListener(final @Nullable Consumer<Territory> listener) {
+    battleOddsCardMouse.setClickListener(listener);
   }
 
   public void centerOnTerritoryIgnoringMapLock(final @Nonnull Territory territory) {
@@ -694,6 +720,7 @@ public class MapPanel extends ImageScrollerLargeView {
     final MapData mapData = uiContext.getMapData();
 
     final Graphics2D g2d = (Graphics2D) g;
+    final AffineTransform screenTransform = g2d.getTransform();
     g2d.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_SPEED);
     g2d.setRenderingHint(
         RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
@@ -777,6 +804,7 @@ public class MapPanel extends ImageScrollerLargeView {
     updateUndrawnTiles(undrawnTiles, 257);
     updateUndrawnTiles(undrawnTiles, 513);
     updateUndrawnTiles(undrawnTiles, 767);
+    drawBattleOddsCards(g2d, screenTransform, mapData);
     clearPendingDrawOperations();
     for (final Tile tile : undrawnTiles) {
       executor.execute(
@@ -786,6 +814,35 @@ public class MapPanel extends ImageScrollerLargeView {
             }
             SwingUtilities.invokeLater(MapPanel.this::repaint);
           });
+    }
+  }
+
+  private void drawBattleOddsCards(
+      final Graphics2D mapGraphics, final AffineTransform screenTransform, final MapData mapData) {
+    final List<BattleOddsCard> cards = battleOddsCardsVisible ? battleOddsCards : List.of();
+    if (cards.isEmpty()) {
+      battleOddsCardMouse.setPlaced(List.of());
+      return;
+    }
+    final Graphics2D g = (Graphics2D) mapGraphics.create();
+    try {
+      g.setTransform(screenTransform);
+      battleOddsCardMouse.setPlaced(
+          BattleOddsCardDrawer.draw(
+              g,
+              cards,
+              territory -> {
+                final Point center = mapData.getCenter(territory);
+                return new Point2D.Double(
+                    normalizeX(center.x - getXOffset()) * scale,
+                    normalizeY(center.y - getYOffset()) * scale);
+              },
+              // a map smaller than the panel is drawn from the top left corner
+              new Dimension(
+                  (int) Math.min(getWidth(), model.getMaxWidth() * scale),
+                  (int) Math.min(getHeight(), model.getMaxHeight() * scale))));
+    } finally {
+      g.dispose();
     }
   }
 

@@ -706,6 +706,15 @@ class BattleCalculatorPanel extends JPanel {
     return new DecimalFormat("#0.##").format(value);
   }
 
+  void setUpFor(final PendingBattleSetup battle) {
+    final List<Unit> attacking = new ArrayList<>(battle.attackingUnits());
+    attacking.addAll(battle.bombardingUnits());
+    setAttackerWithUnits(battle.attacker(), attacking);
+    setDefenderWithUnits(battle.defender(), battle.defendingUnits());
+    amphibiousCheckBox.setSelected(battle.amphibious());
+    setWidgetActivation();
+  }
+
   public void setAttackerWithUnits(final GamePlayer attacker, final List<Unit> initialUnits) {
     setAttacker(attacker);
     setAttackingUnits(initialUnits);

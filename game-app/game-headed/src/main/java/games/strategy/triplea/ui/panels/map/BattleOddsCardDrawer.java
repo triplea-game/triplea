@@ -1,0 +1,242 @@
+package games.strategy.triplea.ui.panels.map;
+
+import games.strategy.engine.data.Territory;
+import games.strategy.triplea.ui.panels.map.BattleOddsCard.Side;
+import java.awt.BasicStroke;
+import java.awt.Color;
+import java.awt.Dimension;
+import java.awt.Font;
+import java.awt.FontMetrics;
+import java.awt.Graphics2D;
+import java.awt.Rectangle;
+import java.awt.RenderingHints;
+import java.awt.geom.Point2D;
+import java.awt.geom.RoundRectangle2D;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.List;
+import java.util.Locale;
+import java.util.Optional;
+import java.util.function.Function;
+
+/**
+ * Draws the battle odds cards in screen pixels so they stay readable at any zoom. Win, capture and
+ * TUV are spelled out, TUV with ▲/▼, as well as colored, so the card reads without relying on
+ * color. Below the headline, one short row per side gives the average units lost and surviving.
+ */
+final class BattleOddsCardDrawer {
+  record PlacedCard(Territory territory, Rectangle bounds) {}
+
+  private record Segment(String text, Font font, Color color) {}
+
+  private static final Font HEADLINE_FONT = new Font(Font.DIALOG, Font.BOLD, 13);
+  private static final Font LABEL_FONT = new Font(Font.DIALOG, Font.PLAIN, 10);
+  private static final Font COUNT_FONT = new Font(Font.DIALOG, Font.BOLD, 11);
+  private static final Color BACKGROUND = new Color(22, 22, 26, 225);
+  private static final Color TEXT = new Color(240, 240, 240);
+  private static final Color LABEL = new Color(175, 175, 175);
+  private static final Color STALE_TEXT = new Color(150, 150, 150);
+  private static final Color GOOD = new Color(110, 215, 110);
+  private static final Color RISKY = new Color(245, 195, 70);
+  private static final Color BAD = new Color(245, 105, 95);
+  private static final int PADDING = 6;
+  private static final int GAP_FROM_CENTER = 22;
+  private static final int LABEL_GAP = 8;
+  private static final String SEPARATOR = " · ";
+  private static final String HEADLINE_GAP = "   ";
+  private static final int VIEW_MARGIN = 4;
+
+  private BattleOddsCardDrawer() {}
+
+  static List<PlacedCard> draw(
+      final Graphics2D g,
+      final Collection<BattleOddsCard> cards,
+      final Function<Territory, Point2D> territoryCenterOnScreen,
+      final Dimension viewport) {
+    g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+    g.setRenderingHint(
+        RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+    g.setRenderingHint(
+        RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+    final List<PlacedCard> placed = new ArrayList<>();
+    for (final BattleOddsCard card : cards) {
+      placed.add(
+          new CardPainter(g, card, viewport)
+              .paint(territoryCenterOnScreen.apply(card.territory())));
+    }
+    return placed;
+  }
+
+  static Optional<Territory> cardAt(final List<PlacedCard> placed, final int x, final int y) {
+    // last drawn is on top
+    for (int i = placed.size() - 1; i >= 0; i--) {
+      if (placed.get(i).bounds().contains(x, y)) {
+        return Optional.of(placed.get(i).territory());
+      }
+    }
+    return Optional.empty();
+  }
+
+  private static final class CardPainter {
+    private final Graphics2D g;
+    private final BattleOddsCard card;
+    private final Dimension viewport;
+    private final FontMetrics headlineMetrics;
+    private final FontMetrics labelMetrics;
+    private final FontMetrics countMetrics;
+    private final int sideLabelWidth;
+
+    CardPainter(final Graphics2D g, final BattleOddsCard card, final Dimension viewport) {
+      this.viewport = viewport;
+      this.g = g;
+      this.card = card;
+      headlineMetrics = g.getFontMetrics(HEADLINE_FONT);
+      labelMetrics = g.getFontMetrics(LABEL_FONT);
+      countMetrics = g.getFontMetrics(COUNT_FONT);
+      sideLabelWidth = Math.max(labelMetrics.stringWidth("Att"), labelMetrics.stringWidth("Def"));
+    }
+
+    PlacedCard paint(final Point2D center) {
+      final List<Segment> headline = headline();
+      int width = headline.stream().mapToInt(this::widthOf).sum();
+      int height = headlineMetrics.getHeight();
+      if (card.hasResult()) {
+        width = Math.max(width, Math.max(rowWidth(card.attacker()), rowWidth(card.defender())));
+        height += 2 + 2 * countMetrics.getHeight();
+      }
+      width += 2 * PADDING;
+      height += 2 * PADDING;
+      final int left =
+          keepInView((int) center.getX() + GAP_FROM_CENTER, width, viewport.width, center.getX());
+      final int top =
+          keepInView((int) center.getY() - height / 2, height, viewport.height, center.getY());
+
+      final Color accent = card.hasResult() ? chanceColor(card.attackerWinChance()) : STALE_TEXT;
+      final var shape = new RoundRectangle2D.Double(left, top, width, height, 10, 10);
+      g.setColor(BACKGROUND);
+      g.fill(shape);
+      g.setStroke(new BasicStroke(2f));
+      g.setColor(card.calculating() ? STALE_TEXT : accent);
+      g.draw(shape);
+
+      final int x = left + PADDING;
+      int y = top + PADDING;
+      final int baseline = y + headlineMetrics.getAscent();
+      int segmentX = x;
+      for (final Segment segment : headline) {
+        g.setFont(segment.font());
+        g.setColor(card.calculating() ? STALE_TEXT : segment.color());
+        g.drawString(segment.text(), segmentX, baseline);
+        segmentX += widthOf(segment);
+      }
+      y += headlineMetrics.getHeight();
+      if (card.hasResult()) {
+        y += 2;
+        drawRow("Att", card.attacker(), x, y + countMetrics.getAscent());
+        drawRow("Def", card.defender(), x, y + countMetrics.getHeight() + countMetrics.getAscent());
+      }
+      return new PlacedCard(card.territory(), new Rectangle(left, top, width + 1, height + 1));
+    }
+
+    private List<Segment> headline() {
+      if (!card.hasResult()) {
+        return List.of(new Segment("Calculating…", HEADLINE_FONT, STALE_TEXT));
+      }
+      final List<Segment> segments = new ArrayList<>();
+      segments.add(new Segment("Win: ", LABEL_FONT, LABEL));
+      segments.add(
+          new Segment(
+              formatPercent(card.attackerWinChance()),
+              HEADLINE_FONT,
+              chanceColor(card.attackerWinChance())));
+      if (card.hasCaptureChance()) {
+        segments.add(new Segment(HEADLINE_GAP + "Capture: ", LABEL_FONT, LABEL));
+        segments.add(
+            new Segment(
+                formatPercent(card.captureChance()),
+                HEADLINE_FONT,
+                chanceColor(card.captureChance())));
+      }
+      segments.add(new Segment(HEADLINE_GAP + "TUV ", LABEL_FONT, LABEL));
+      segments.add(
+          new Segment(
+              formatTuv(card.tuvSwing()), HEADLINE_FONT, card.tuvSwing() >= 0 ? GOOD : BAD));
+      return segments;
+    }
+
+    private int widthOf(final Segment segment) {
+      return g.getFontMetrics(segment.font()).stringWidth(segment.text());
+    }
+
+    /**
+     * Slides a card back inside the view when its territory is on screen; cards of off-screen
+     * territories stay off screen with them.
+     */
+    private static int keepInView(
+        final int start, final int size, final int viewSize, final double territoryCenter) {
+      if (territoryCenter < 0 || territoryCenter > viewSize) {
+        return start;
+      }
+      return Math.clamp(start, VIEW_MARGIN, Math.max(VIEW_MARGIN, viewSize - size - VIEW_MARGIN));
+    }
+
+    private int rowWidth(final Side side) {
+      return sideLabelWidth
+          + LABEL_GAP
+          + countMetrics.stringWidth(lost(side))
+          + labelMetrics.stringWidth(SEPARATOR)
+          + countMetrics.stringWidth(surviving(side));
+    }
+
+    private void drawRow(final String label, final Side side, final int left, final int baseline) {
+      int x = left;
+      g.setFont(LABEL_FONT);
+      g.setColor(card.calculating() ? STALE_TEXT : LABEL);
+      g.drawString(label, x, baseline);
+      x += sideLabelWidth + LABEL_GAP;
+      g.setFont(COUNT_FONT);
+      g.setColor(card.calculating() ? STALE_TEXT : BAD);
+      g.drawString(lost(side), x, baseline);
+      x += countMetrics.stringWidth(lost(side));
+      g.setFont(LABEL_FONT);
+      g.setColor(card.calculating() ? STALE_TEXT : LABEL);
+      g.drawString(SEPARATOR, x, baseline);
+      x += labelMetrics.stringWidth(SEPARATOR);
+      g.setFont(COUNT_FONT);
+      g.setColor(card.calculating() ? STALE_TEXT : TEXT);
+      g.drawString(surviving(side), x, baseline);
+    }
+
+    private static String lost(final Side side) {
+      // from the shown survivors, so lost and survive always add up to the units fighting
+      return formatCount(side.fighting() - shownSurviving(side)) + " lost";
+    }
+
+    private static String surviving(final Side side) {
+      return formatCount(shownSurviving(side)) + " survive";
+    }
+
+    private static double shownSurviving(final Side side) {
+      return Math.round(side.surviving() * 10) / 10.0;
+    }
+  }
+
+  private static String formatCount(final double units) {
+    return String.format(Locale.ROOT, "%.1f", units);
+  }
+
+  private static String formatPercent(final double chance) {
+    return String.format(Locale.ROOT, "%.0f%%", chance * 100);
+  }
+
+  private static String formatTuv(final double swing) {
+    return String.format(Locale.ROOT, "%s %+.0f", swing >= 0 ? "▲" : "▼", swing);
+  }
+
+  private static Color chanceColor(final double chance) {
+    if (chance >= 0.7) {
+      return GOOD;
+    }
+    return chance >= 0.4 ? RISKY : BAD;
+  }
+}

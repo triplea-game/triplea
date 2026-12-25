@@ -52,8 +52,19 @@ public class BattleCalculatorDialog extends JDialog {
     // Note: The data param may not be the same as taFrame.getGame().getData() as GameData gets
     // cloned when showing history with a different History instance that doesn't correspond to
     // what's shown.
+    show(taFrame, new BattleCalculatorPanel(data, taFrame.getUiContext(), territory));
+  }
+
+  /** Opens the calculator set up for a battle as the odds cards count it. */
+  public static void showFor(
+      final TripleAFrame taFrame, final PendingBattleSetup battle, final GameData data) {
     final BattleCalculatorPanel panel =
-        new BattleCalculatorPanel(data, taFrame.getUiContext(), territory);
+        new BattleCalculatorPanel(data, taFrame.getUiContext(), battle.territory());
+    panel.setUpFor(battle);
+    show(taFrame, panel);
+  }
+
+  private static void show(final TripleAFrame taFrame, final BattleCalculatorPanel panel) {
     final BattleCalculatorDialog dialog = new BattleCalculatorDialog(panel, taFrame);
     dialog.pack();
 
