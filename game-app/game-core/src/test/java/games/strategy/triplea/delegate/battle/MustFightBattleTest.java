@@ -48,6 +48,7 @@ import games.strategy.engine.data.Unit;
 import games.strategy.engine.data.properties.IEditableProperty;
 import games.strategy.engine.delegate.IDelegateBridge;
 import games.strategy.engine.display.IDisplay;
+import games.strategy.engine.framework.GameDataManager;
 import games.strategy.engine.framework.GameObjectStreamFactory;
 import games.strategy.triplea.Constants;
 import games.strategy.triplea.attachments.UnitSupportAttachment;
@@ -64,6 +65,7 @@ import java.lang.reflect.Field;
 import java.util.Collection;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
 import org.triplea.io.IoUtils;
 import org.triplea.java.collections.CollectionUtils;
@@ -91,6 +93,41 @@ class MustFightBattleTest extends AbstractClientSettingTestCase {
     battle.fight(bridge);
     assertEquals(0, sz40.getUnitCollection().size());
     thenGetRandomShouldHaveBeenCalled(bridge, times(1));
+  }
+
+  @Test
+  void battleSavedWhileUnitsThatDieOnHitFireGoesOnWhenLoaded() throws Exception {
+    final GameData twwGameData = TestMapGameData.TWW.getGameData();
+    final GamePlayer usa = GameDataTestUtil.usa(twwGameData);
+    final Territory sz33 = territory("33 Sea Zone", twwGameData);
+    addTo(sz33, GameDataTestUtil.americanCruiser(twwGameData).create(1, usa));
+    final Territory sz40 = territory("40 Sea Zone", twwGameData);
+    addTo(
+        sz40,
+        GameDataTestUtil.germanMine(twwGameData).create(1, GameDataTestUtil.germany(twwGameData)));
+    final IDelegateBridge bridge = performCombatMove(usa, sz33.getUnits(), new Route(sz33, sz40));
+    final AtomicReference<byte[]> save = new AtomicReference<>();
+    whenGetRandom(bridge)
+        .thenAnswer(
+            invocation -> {
+              save.set(IoUtils.writeToMemory(os -> GameDataManager.saveGame(os, twwGameData)));
+              return new int[] {0};
+            });
+    AbstractMoveDelegate.getBattleTracker(twwGameData)
+        .getPendingNonBombingBattle(sz40)
+        .fight(bridge);
+
+    final GameData loaded =
+        IoUtils.readFromMemory(save.get(), GameDataManager::loadGame).orElseThrow();
+    final Territory loadedSz40 = territory("40 Sea Zone", loaded);
+    assertThat(loadedSz40.getUnits()).hasSize(2);
+    final IDelegateBridge loadedBridge = newDelegateBridge(GameDataTestUtil.usa(loaded));
+    whenGetRandom(loadedBridge).thenAnswer(withValues(0));
+    AbstractMoveDelegate.getBattleTracker(loaded)
+        .getPendingNonBombingBattle(loadedSz40)
+        .fight(loadedBridge);
+
+    assertThat(loadedSz40.getUnits()).as("the mine and the cruiser are gone").isEmpty();
   }
 
   @Test

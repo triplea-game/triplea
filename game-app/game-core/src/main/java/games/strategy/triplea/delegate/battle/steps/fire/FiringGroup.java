@@ -42,7 +42,9 @@ public class FiringGroup implements Serializable {
     Collection<Unit> nonSuicideGroup;
 
     Collection<Collection<Unit>> values() {
-      final Collection<Collection<Unit>> values = new ArrayList<>(suicideGroups.asMap().values());
+      final Collection<Collection<Unit>> values = new ArrayList<>();
+      // Copy the units, because a game can't be saved with a multimap's own collections in it.
+      suicideGroups.asMap().values().forEach(units -> values.add(new ArrayList<>(units)));
       if (!nonSuicideGroup.isEmpty()) {
         values.add(nonSuicideGroup);
       }
