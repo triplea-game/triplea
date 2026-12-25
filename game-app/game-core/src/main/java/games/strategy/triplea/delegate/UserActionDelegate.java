@@ -6,7 +6,6 @@ import games.strategy.engine.data.GamePlayer;
 import games.strategy.engine.data.Resource;
 import games.strategy.engine.data.ResourceCollection;
 import games.strategy.engine.data.changefactory.ChangeFactory;
-import games.strategy.engine.framework.I18n;
 import games.strategy.triplea.attachments.AbstractConditionsAttachment;
 import games.strategy.triplea.attachments.ICondition;
 import games.strategy.triplea.attachments.UserActionAttachment;
@@ -283,9 +282,9 @@ public class UserActionDelegate extends BaseTripleADelegate implements IUserActi
    */
   private void notifyMoney(final UserActionAttachment userActionAttachment) {
     sendNotification(
-        I18n.text(
-            "rules.UserActionDelegate.notEnoughMoney",
-            ResourceCollection.toString(userActionAttachment.getCostResources(), getData())));
+        "You don't have enough money, you need "
+            + ResourceCollection.toString(userActionAttachment.getCostResources(), getData())
+            + " to perform this action");
   }
 
   /**
@@ -293,7 +292,7 @@ public class UserActionDelegate extends BaseTripleADelegate implements IUserActi
    * shouldn't get an option to push the button on non-valid actions.
    */
   private void notifyNoValidAction() {
-    sendNotification(I18n.text("rules.UserActionDelegate.actionNotAvailable"));
+    sendNotification("This action isn't available anymore (this shouldn't happen!?!)");
   }
 
   /**
