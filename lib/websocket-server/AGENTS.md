@@ -26,6 +26,9 @@ number. `startAndAwaitBind()` starts it and throws if the port cannot be opened;
 plain `start()` returns before that is known. Call `shutdown()` to stop the
 server (handles `InterruptedException`).
 
+A connection that sends a message over 16 MiB is closed. That is the most our
+OkHttp client can send, so do not lower it.
+
 ### GenericWebSocket
 Central lifecycle handler. Two modes of construction:
 

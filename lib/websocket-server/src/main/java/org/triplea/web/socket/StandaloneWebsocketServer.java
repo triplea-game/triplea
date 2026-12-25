@@ -1,5 +1,6 @@
 package org.triplea.web.socket;
 
+import com.google.common.annotations.VisibleForTesting;
 import com.google.common.base.Throwables;
 import java.io.IOException;
 import java.net.InetSocketAddress;
@@ -15,8 +16,13 @@ import org.java_websocket.WebSocket;
 import org.java_websocket.WebSocketAdapter;
 import org.java_websocket.WebSocketImpl;
 import org.java_websocket.drafts.Draft;
+import org.java_websocket.drafts.Draft_6455;
 import org.java_websocket.enums.ReadyState;
+import org.java_websocket.exceptions.InvalidDataException;
+import org.java_websocket.exceptions.LimitExceededException;
 import org.java_websocket.framing.CloseFrame;
+import org.java_websocket.framing.DataFrame;
+import org.java_websocket.framing.Framedata;
 import org.java_websocket.handshake.ClientHandshake;
 import org.java_websocket.server.DefaultWebSocketServerFactory;
 import org.java_websocket.server.WebSocketServer;
@@ -26,6 +32,9 @@ import org.triplea.java.Interruptibles;
 public class StandaloneWebsocketServer extends WebSocketServer {
   private static final int BIND_TIMEOUT_SECONDS = 10;
   private static final Duration HANDSHAKE_TIMEOUT = Duration.ofSeconds(5);
+
+  /** The largest message that our client can send: OkHttp's limit on its send queue. */
+  @VisibleForTesting static final int MAX_MESSAGE_BYTES = 16 * 1024 * 1024;
 
   private final GenericWebSocket genericWebSocket;
   private final CompletableFuture<Void> bound = new CompletableFuture<>();
@@ -41,11 +50,47 @@ public class StandaloneWebsocketServer extends WebSocketServer {
 
   public StandaloneWebsocketServer(
       final GenericWebSocket genericWebSocket, final InetSocketAddress bindAddress) {
-    super(bindAddress);
+    super(bindAddress, List.of(new SizeLimitedDraft()));
     this.genericWebSocket = genericWebSocket;
     // Lets a server restart on the port of one that has just stopped.
     setReuseAddr(true);
     setWebSocketFactory(new HandshakeTimeoutFactory());
+  }
+
+  /**
+   * Closes a connection that sends a message over {@link #MAX_MESSAGE_BYTES}. The library's own
+   * limit rejects a large frame before allocating memory for it, but does not count the middle
+   * fragments of a message until its last one arrives, which may be never.
+   */
+  private static class SizeLimitedDraft extends Draft_6455 {
+    /** Small fragments cost more memory than their payload, and an empty one is not free. */
+    private static final int MIN_FRAGMENT_COST = 128;
+
+    private long messageBytes;
+
+    SizeLimitedDraft() {
+      super(List.of(), MAX_MESSAGE_BYTES);
+    }
+
+    @Override
+    public Draft copyInstance() {
+      return new SizeLimitedDraft();
+    }
+
+    @Override
+    public void processFrame(final WebSocketImpl webSocket, final Framedata frame)
+        throws InvalidDataException {
+      if (frame instanceof DataFrame) {
+        messageBytes += Math.max(MIN_FRAGMENT_COST, frame.getPayloadData().remaining());
+        if (messageBytes > MAX_MESSAGE_BYTES) {
+          throw new LimitExceededException("Message is too large", MAX_MESSAGE_BYTES);
+        }
+        if (frame.isFin()) {
+          messageBytes = 0;
+        }
+      }
+      super.processFrame(webSocket, frame);
+    }
   }
 
   /**

@@ -47,5 +47,5 @@ Main classes (`org.triplea.game.server`):
 - When the host leaves, the relay disconnects the game's other members.
 
 Not implemented: join authentication (anyone who can reach the relay can join),
-handing a game to another host, and limits on message size or connections. A ban
+handing a game to another host, and a limit on the number of connections. A ban
 applies to the whole relay, not only to the game it was made in.
