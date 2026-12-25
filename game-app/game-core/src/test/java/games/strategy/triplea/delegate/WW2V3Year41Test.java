@@ -80,6 +80,8 @@ import games.strategy.triplea.delegate.battle.IBattle.BattleType;
 import games.strategy.triplea.delegate.battle.MustFightBattle;
 import games.strategy.triplea.delegate.battle.casualty.AaCasualtySelector;
 import games.strategy.triplea.delegate.battle.steps.BattleStepsTest;
+import games.strategy.triplea.delegate.battle.steps.change.LandParatroopers;
+import games.strategy.triplea.delegate.battle.steps.retreat.OffensiveGeneralRetreat;
 import games.strategy.triplea.delegate.data.CasualtyDetails;
 import games.strategy.triplea.delegate.data.MoveValidationResult;
 import games.strategy.triplea.delegate.data.PlaceableUnits;
@@ -1624,6 +1626,7 @@ class WW2V3Year41Test extends AbstractClientSettingTestCase {
     final GamePlayer germans = germans(gameData);
     final Territory germany = getTerritory("Germany");
     final Territory poland = getTerritory("Poland");
+    final Territory balticStates = getTerritory("Baltic States");
     final Territory eastPoland = getTerritory("East Poland");
     final Territory beloRussia = getTerritory("Belorussia");
     final Territory ukraine = getTerritory("Ukraine");
@@ -1639,6 +1642,75 @@ class WW2V3Year41Test extends AbstractClientSettingTestCase {
       moveDelegate(gameData).setDelegateBridgeAndPlayer(bridge);
       moveDelegate(gameData).start();
       germans.getTechAttachment().setParatroopers("true");
+    }
+
+    private MustFightBattle attackWithParatrooper() {
+      final Unit bomber =
+          germany.getUnitCollection().getMatches(Matches.unitIsAirTransport()).getFirst();
+      final Unit infantry =
+          germany.getUnitCollection().getMatches(Matches.unitIsAirTransportable()).getFirst();
+      final var attack =
+          new MoveDescription(
+              List.of(bomber, infantry),
+              new Route(germany, poland, balticStates),
+              Map.of(),
+              Map.of(bomber, List.of(infantry)));
+      assertValid(moveDelegate(gameData).performMove(attack));
+
+      final var battle =
+          (MustFightBattle)
+              AbstractMoveDelegate.getBattleTracker(gameData)
+                  .getPendingNonBombingBattle(balticStates);
+      new LandParatroopers(battle, battle).execute(new ExecutionStack(), bridge);
+      assertThat(infantry.getTransportedBy()).isNull();
+      return battle;
+    }
+
+    private void withdrawBomber(final MustFightBattle battle) {
+      assertThat(battle.getAttackerRetreatTerritories()).isEmpty();
+
+      when(bridge.getRemotePlayer().retreatQuery(any(), anyBoolean(), any(), any(), any()))
+          .thenReturn(Optional.of(balticStates));
+      final var retreat = new OffensiveGeneralRetreat(battle, battle);
+      assertThat(retreat.getAllStepDetails()).hasSize(1);
+      retreat.execute(new ExecutionStack(), bridge);
+    }
+
+    @Test
+    void paratroopersDoNotEstablishARetreatRoute() {
+      final var battle = attackWithParatrooper();
+      withdrawBomber(battle);
+      assertThat(battle.filterUnits(BattleState.UnitBattleFilter.ALIVE, BattleState.Side.OFFENSE))
+          .extracting(Unit::getType)
+          .containsExactly(infantry(gameData));
+    }
+
+    @Test
+    void paratroopersCanUseARetreatRouteEstablishedByTanks() {
+      move(tanks, new Route(poland, balticStates));
+      final var battle = attackWithParatrooper();
+      assertThat(battle.getAttackerRetreatTerritories()).containsExactly(poland);
+    }
+
+    @Test
+    void onlyTheBomberCanWithdrawDuringAPartialAmphibiousRetreat() {
+      final Territory sea = getTerritory("5 Sea Zone");
+      final var landingForce =
+          List.of(
+              germany.getUnitCollection().getMatches(Matches.unitIsAirTransportable()).getFirst());
+      load(landingForce, new Route(germany, sea));
+      move(landingForce, new Route(sea, balticStates));
+      final var battle = attackWithParatrooper();
+      assertThat(battle.getStatus().isAmphibious()).isTrue();
+
+      gameData.getProperties().set(Constants.PARTIAL_AMPHIBIOUS_RETREAT, false);
+      assertThat(new OffensiveGeneralRetreat(battle, battle).getAllStepDetails()).isEmpty();
+
+      gameData.getProperties().set(Constants.PARTIAL_AMPHIBIOUS_RETREAT, true);
+      withdrawBomber(battle);
+      assertThat(battle.filterUnits(BattleState.UnitBattleFilter.ALIVE, BattleState.Side.OFFENSE))
+          .extracting(Unit::getType)
+          .containsExactly(infantry(gameData), infantry(gameData));
     }
 
     /** Test that paratroopers can't walk on water. */

@@ -8,6 +8,7 @@ import games.strategy.engine.framework.GameRunner;
 import games.strategy.engine.framework.IGame;
 import games.strategy.engine.framework.LocalPlayers;
 import games.strategy.engine.framework.ServerGame;
+import games.strategy.engine.framework.startup.HeadedWatcherThreadMessaging;
 import games.strategy.engine.framework.startup.WatcherThreadMessaging;
 import games.strategy.engine.framework.startup.launcher.LaunchAction;
 import games.strategy.engine.framework.startup.ui.PlayerTypes;
@@ -15,7 +16,6 @@ import games.strategy.engine.framework.startup.ui.ServerOptions;
 import games.strategy.engine.framework.startup.ui.panels.main.game.selector.GameSelectorModel;
 import games.strategy.engine.player.Player;
 import games.strategy.net.Messengers;
-import games.strategy.net.websocket.ClientNetworkBridge;
 import games.strategy.triplea.TripleAPlayer;
 import games.strategy.triplea.settings.ClientSetting;
 import games.strategy.triplea.ui.TripleAFrame;
@@ -110,10 +110,8 @@ public class HeadedLaunchAction implements LaunchAction {
   }
 
   @Override
-  public ChatModel createChatModel(
-      String chatName, Messengers messengers, ClientNetworkBridge clientNetworkBridge) {
-    return ChatPanel.newChatPanel(
-        messengers, chatName, ChatMessagePanel.ChatSoundProfile.GAME, clientNetworkBridge);
+  public ChatModel createChatModel(String chatName, Messengers messengers) {
+    return ChatPanel.newChatPanel(messengers, chatName, ChatMessagePanel.ChatSoundProfile.GAME);
   }
 
   @Override
@@ -123,7 +121,7 @@ public class HeadedLaunchAction implements LaunchAction {
 
   @Override
   public WatcherThreadMessaging createThreadMessaging() {
-    return new WatcherThreadMessaging.HeadedWatcherThreadMessaging(ui);
+    return new HeadedWatcherThreadMessaging(ui);
   }
 
   @Override

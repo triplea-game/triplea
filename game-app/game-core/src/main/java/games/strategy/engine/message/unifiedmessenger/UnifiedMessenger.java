@@ -2,7 +2,6 @@ package games.strategy.engine.message.unifiedmessenger;
 
 import static com.google.common.base.Preconditions.checkNotNull;
 
-import com.google.common.annotations.VisibleForTesting;
 import com.google.common.base.Preconditions;
 import games.strategy.engine.message.HubInvocationResults;
 import games.strategy.engine.message.HubInvoke;
@@ -64,7 +63,6 @@ public class UnifiedMessenger {
     }
   }
 
-  @VisibleForTesting
   public UnifiedMessengerHub getHub() {
     return hub;
   }

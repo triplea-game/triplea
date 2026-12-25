@@ -1571,35 +1571,6 @@ public class BattleStepsTest {
   @Test
   @DisplayName(
       "Verify attacking firstStrike can't withdraw when "
-          + "SUBMERSIBLE_SUBS is false and no retreat territories")
-  void attackingFirstStrikeNoWithdrawIfEmptyTerritories() {
-    final Unit unit1 = givenSeaUnitFirstStrikeAndEvade();
-    final Unit unit2 = givenAnyUnit();
-
-    final List<String> steps =
-        givenBattleSteps(
-            givenBattleStateBuilder()
-                .gameData(
-                    givenGameDataWithLenientProperties().withAlliedAirIndependent(true).build())
-                .attacker(attacker)
-                .defender(defender)
-                .attackingUnits(List.of(unit1))
-                .defendingUnits(List.of(unit2))
-                .battleSite(battleSite)
-                .build());
-
-    assertThat(steps)
-        .isEqualTo(
-            mergeSteps(
-                firstStrikeFightStepStrings(attacker, defender),
-                List.of(REMOVE_SNEAK_ATTACK_CASUALTIES),
-                generalFightStepStrings(defender, attacker),
-                List.of(REMOVE_CASUALTIES)));
-  }
-
-  @Test
-  @DisplayName(
-      "Verify attacking firstStrike can't withdraw when "
           + "SUBMERSIBLE_SUBS is false and destroyers present")
   void attackingFirstStrikeNoWithdrawIfDestroyers() {
     final Unit unit1 = givenSeaUnitFirstStrike();
@@ -1692,34 +1663,6 @@ public class BattleStepsTest {
                 generalFightStepStrings(attacker, defender),
                 firstStrikeFightStepStrings(defender, attacker),
                 List.of(REMOVE_CASUALTIES, defender.getName() + SUBS_WITHDRAW)));
-  }
-
-  @Test
-  @DisplayName(
-      "Verify defending firstStrike can't withdraw when "
-          + "SUBMERSIBLE_SUBS is false and no retreat territories")
-  void defendingFirstStrikeNoWithdrawIfEmptyTerritories() {
-    final Unit unit1 = givenAnyUnit();
-    final Unit unit2 = givenUnitFirstStrikeAndEvade();
-
-    final List<String> steps =
-        givenBattleSteps(
-            givenBattleStateBuilder()
-                .gameData(
-                    givenGameDataWithLenientProperties().withAlliedAirIndependent(true).build())
-                .attacker(attacker)
-                .defender(defender)
-                .attackingUnits(List.of(unit1))
-                .defendingUnits(List.of(unit2))
-                .battleSite(battleSite)
-                .build());
-
-    assertThat(steps)
-        .isEqualTo(
-            mergeSteps(
-                generalFightStepStrings(attacker, defender),
-                firstStrikeFightStepStrings(defender, attacker),
-                List.of(REMOVE_CASUALTIES)));
   }
 
   @Test

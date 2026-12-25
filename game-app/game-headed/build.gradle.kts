@@ -31,7 +31,9 @@ dependencies {
     implementation(project(":java-extras"))
     implementation(project(":swing-lib"))
     implementation(project(":websocket-client"))
+    testImplementation(project(":swing-lib-test-support"))
     testImplementation(project(":test-common"))
+    testImplementation(testFixtures(project(":game-core")))
 }
 
 tasks.named<Jar>("jar") {
@@ -43,7 +45,7 @@ tasks.named<Jar>("jar") {
 
 val assetsZipFileName = "game_headed_assets.zip"
 val downloadAssets = tasks.register<Download>("downloadAssets") {
-    src("https://github.com/triplea-game/assets/releases/download/47/$assetsZipFileName")
+    src("https://github.com/triplea-game/assets/releases/download/53/$assetsZipFileName")
     dest(project.layout.buildDirectory.dir("downloads/assets-zip"))
     overwrite(false)
     onlyIfModified(true)

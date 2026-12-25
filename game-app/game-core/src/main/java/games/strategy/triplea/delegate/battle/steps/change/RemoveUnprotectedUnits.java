@@ -17,7 +17,9 @@ import games.strategy.triplea.delegate.battle.BattleActions;
 import games.strategy.triplea.delegate.battle.BattleState;
 import games.strategy.triplea.delegate.battle.steps.BattleStep;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.function.Predicate;
 import lombok.AllArgsConstructor;
 import org.triplea.java.RemoveOnNextMajorRelease;
@@ -98,7 +100,7 @@ public class RemoveUnprotectedUnits implements BattleStep {
         ChangeFactory.markNoMovementChange(
             CollectionUtils.getMatches(enemyUnits, Matches.unitIsSea()));
     bridge.addChange(change);
-    battleActions.removeUnits(alliedUnits, bridge, battleState.getBattleSite(), side);
+    removeUnits(bridge, alliedUnits, side);
   }
 
   private List<Unit> getAlliedTransports(final GamePlayer player) {
@@ -141,7 +143,21 @@ public class RemoveUnprotectedUnits implements BattleStep {
     }
 
     final Collection<Unit> unprotectedUnits = getUnprotectedUnits(side);
-    battleActions.removeUnits(unprotectedUnits, bridge, battleState.getBattleSite(), side);
+    removeUnits(bridge, unprotectedUnits, side);
+  }
+
+  private void removeUnits(
+      final IDelegateBridge bridge, final Collection<Unit> units, final BattleState.Side side) {
+    if (!units.isEmpty()) {
+      // lets the battle window drop these units and count them as lost
+      final Map<Unit, Collection<Unit>> dependents = new HashMap<>();
+      units.forEach(unit -> dependents.put(unit, battleState.getDependentUnits(List.of(unit))));
+      bridge
+          .getDisplayChannelBroadcaster()
+          .deadUnitNotification(
+              battleState.getBattleId(), battleState.getPlayer(side), units, dependents);
+    }
+    battleActions.removeUnits(units, bridge, battleState.getBattleSite(), side);
   }
 
   private boolean areFightingOrSupportingUnitsLeft(final BattleState.Side side) {

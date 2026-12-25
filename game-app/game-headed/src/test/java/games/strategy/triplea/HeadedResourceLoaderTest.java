@@ -19,7 +19,7 @@ final class HeadedResourceLoaderTest {
     // TODO: Extract these image files and dirs to centralized constants
     var fileLocation = ResourceLoader.getAssetsFileLocation("launch_screens", "triplea-logo.png");
     var image = resourceLoader.loadBufferedImage(fileLocation);
-    assertThat(image.isPresent());
+    assertThat(image).isPresent();
   }
 
   @Test

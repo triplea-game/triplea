@@ -7,6 +7,9 @@ on:
     paths:
       - 'http-clients/lobby-client-data/**'
       - '.github/workflows/upload-http-client-jars.yml'
+permissions:
+  contents: read
+  packages: write
 env:
   GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 jobs:

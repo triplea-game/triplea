@@ -7,13 +7,16 @@ import java.util.concurrent.ExecutionException;
 import javax.websocket.CloseReason;
 import javax.websocket.Session;
 import lombok.experimental.UtilityClass;
+import lombok.extern.slf4j.Slf4j;
 import org.java_websocket.WebSocket;
+import org.java_websocket.exceptions.WebsocketNotConnectedException;
 import org.slf4j.LoggerFactory;
 
 /**
  * Converts 'session' objects that we receive as parameters to websocket servers to implementations
  * of the unified interface 'WebSocketSession'.
  */
+@Slf4j
 @UtilityClass
 public class WebSocketSessionAdapter {
   static WebSocketSession fromSession(final Session session) {
@@ -55,7 +58,21 @@ public class WebSocketSessionAdapter {
     };
   }
 
-  static WebSocketSession fromWebSocket(final WebSocket webSocket) {
+  /**
+   * Returns the same session for every call with the same connection, so that a session added to a
+   * {@code SessionSet} on open can be removed again on close.
+   */
+  static synchronized WebSocketSession fromWebSocket(final WebSocket webSocket) {
+    final WebSocketSession existing = webSocket.getAttachment();
+    if (existing != null) {
+      return existing;
+    }
+    final WebSocketSession session = newSession(webSocket);
+    webSocket.setAttachment(session);
+    return session;
+  }
+
+  private static WebSocketSession newSession(final WebSocket webSocket) {
     return new WebSocketSession() {
       private final String id = UUID.randomUUID().toString();
 
@@ -76,7 +93,11 @@ public class WebSocketSessionAdapter {
 
       @Override
       public void sendText(final String text) {
-        webSocket.send(text);
+        try {
+          webSocket.send(text);
+        } catch (final WebsocketNotConnectedException e) {
+          log.debug("Dropping message to a connection that has closed", e);
+        }
       }
 
       @Override

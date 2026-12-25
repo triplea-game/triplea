@@ -1,5 +1,6 @@
 package games.strategy.triplea.ui;
 
+import com.google.common.annotations.VisibleForTesting;
 import games.strategy.engine.data.GamePlayer;
 import games.strategy.engine.data.MoveDescription;
 import games.strategy.engine.data.Unit;
@@ -9,11 +10,18 @@ import games.strategy.triplea.delegate.remote.IAbstractMoveDelegate;
 import java.awt.Component;
 import java.io.Serial;
 import java.util.ArrayList;
-import java.util.Collections;
+import java.util.Collection;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
-import javax.annotation.Nullable;
+import java.util.concurrent.CompletableFuture;
+import java.util.function.Consumer;
+import java.util.function.Function;
+import java.util.function.Supplier;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import javax.swing.Box;
 import javax.swing.BoxLayout;
 import javax.swing.JButton;
@@ -28,6 +36,7 @@ import org.triplea.swing.JButtonBuilder;
 import org.triplea.swing.SwingComponents;
 import org.triplea.swing.key.binding.KeyCode;
 import org.triplea.swing.key.binding.SwingKeyBinding;
+import org.triplea.util.Tuple;
 
 @Slf4j
 public abstract class AbstractMovePanel extends ActionPanel {
@@ -36,6 +45,7 @@ public abstract class AbstractMovePanel extends ActionPanel {
   protected AbstractUndoableMovesPanel undoableMovesPanel;
   private final TripleAFrame frame;
   private boolean listening = false;
+  private boolean waitingForHost = false;
   private MoveDescription moveMessage;
   private List<UndoableMove> undoableMoves;
 
@@ -57,7 +67,7 @@ public abstract class AbstractMovePanel extends ActionPanel {
 
   @Override
   public void performDone() {
-    if (doneMoveAction()) {
+    if (!waitingForHost && doneMoveAction()) {
       moveMessage = null;
       release();
     }
@@ -115,9 +125,45 @@ public abstract class AbstractMovePanel extends ActionPanel {
   }
 
   private void updateMoves() {
-    undoableMoves = getMoveDelegate().getMovesMade();
+    final List<UndoableMove> movesMade = getMoveDelegate().getMovesMade();
+    SwingUtilities.invokeLater(() -> showMoves(movesMade));
+  }
+
+  private void showMoves(final List<UndoableMove> movesMade) {
+    undoableMoves = movesMade;
     this.undoableMovesPanel.setMoves(new ArrayList<>(undoableMoves));
     undoAllButton.setEnabled(!undoableMoves.isEmpty());
+  }
+
+  /**
+   * Makes a call to the host without freezing the UI while waiting for the answer. Until then, this
+   * panel ignores clicks on the map, and its buttons. Must be called from the EDT.
+   *
+   * @param hostCall Run on a background thread.
+   * @param onAnswer Run on the EDT with the answer, unless the player's step has ended.
+   */
+  protected final <T> void callHost(final Supplier<T> hostCall, final Consumer<T> onAnswer) {
+    if (waitingForHost) {
+      return;
+    }
+    waitingForHost = true;
+    CompletableFuture.supplyAsync(hostCall)
+        .whenComplete(
+            (answer, throwable) ->
+                SwingUtilities.invokeLater(
+                    () -> {
+                      waitingForHost = false;
+                      if (throwable != null) {
+                        log.warn("Failed to get an answer from the host", throwable);
+                      } else if (listening) {
+                        onAnswer.accept(answer);
+                      }
+                    }));
+  }
+
+  @Override
+  public final boolean isActive() {
+    return super.isActive() && !waitingForHost;
   }
 
   protected final void cancelMove() {
@@ -129,52 +175,90 @@ public abstract class AbstractMovePanel extends ActionPanel {
     disableCancelButton();
   }
 
-  final @Nullable String undoMove(final int moveIndex) {
-    return undoMove(moveIndex, false);
-  }
-
-  final @Nullable String undoMove(final int moveIndex, final boolean suppressError) {
-    // clean up any state we may have
-    cancelMove();
-    // undo the move
-    final String error = getMoveDelegate().undoMove(moveIndex);
-    if (error != null && !suppressError) {
-      JOptionPane.showMessageDialog(
-          getTopLevelAncestor(), error, "Could not undo move", JOptionPane.ERROR_MESSAGE);
-    } else {
-      updateMoves();
-    }
-    undoMoveSpecific();
-    return error;
+  /**
+   * Undoes the move.
+   *
+   * @param onAnswer Run on the EDT with whether the move was undone.
+   */
+  final void undoMove(final int moveIndex, final Consumer<Boolean> onAnswer) {
+    undo(
+        moveDelegate -> undoInReverseOrder(moveDelegate, List.of(moveIndex)),
+        errors -> {
+          onAnswer.accept(errors.isEmpty());
+          showUndoErrors(errors);
+        });
   }
 
   private void undoAll() {
-    final int moveCount = getUndoableMoves().size();
-    final boolean suppressErrorMsgToUser = true;
-    for (int i = moveCount - 1; i >= 0; i--) {
-      undoMove(i, suppressErrorMsgToUser);
+    final List<Integer> moveIndexes =
+        IntStream.range(0, getUndoableMoves().size()).boxed().collect(Collectors.toList());
+    undo(moveDelegate -> undoInReverseOrder(moveDelegate, moveIndexes), errors -> {});
+  }
+
+  /** Executes an undo move for any of the units passed in as a parameter. */
+  void undoMoves(final Set<Unit> units) {
+    undo(
+        moveDelegate -> {
+          final Set<UndoableMove> movesToUndo = getMovesToUndo(units, moveDelegate.getMovesMade());
+          return movesToUndo.isEmpty()
+              ? List.of(
+                  "Could not undo any moves, check that the unit has moved and that you "
+                      + "can undo the move normally")
+              : undoInReverseOrder(
+                  moveDelegate,
+                  movesToUndo.stream().map(UndoableMove::getIndex).collect(Collectors.toList()));
+        },
+        this::showUndoErrors);
+  }
+
+  /**
+   * Undoes moves, then shows the moves that are left.
+   *
+   * @param undoAction Undoes the moves and returns any errors. Run on a background thread.
+   * @param onErrors Run on the EDT with the errors, which may be empty.
+   */
+  private void undo(
+      final Function<IAbstractMoveDelegate<UndoableMove>, List<String>> undoAction,
+      final Consumer<List<String>> onErrors) {
+    final IAbstractMoveDelegate<UndoableMove> moveDelegate = getMoveDelegate();
+    callHost(
+        () -> {
+          final List<String> errors = undoAction.apply(moveDelegate);
+          return Tuple.of(errors, moveDelegate.getMovesMade());
+        },
+        errorsAndMovesLeft -> {
+          // clean up any state we may have
+          cancelMove();
+          showMoves(errorsAndMovesLeft.getSecond());
+          undoMoveSpecific();
+          onErrors.accept(errorsAndMovesLeft.getFirst());
+        });
+  }
+
+  private void showUndoErrors(final List<String> errors) {
+    if (!errors.isEmpty()) {
+      JOptionPane.showMessageDialog(
+          getTopLevelAncestor(),
+          String.join("\n", errors),
+          "Could not undo move",
+          JOptionPane.ERROR_MESSAGE);
     }
   }
 
   /**
-   * Executes an undo move for any of the units passed in as a parameter.
+   * Undoes the moves, from the largest index to the smallest. Undo will reorder move index numbers,
+   * so going top down avoids this renumbering.
    *
-   * <p>"Cannot undo" Error messages are suppressed if any moves cannot be undone (at least until we
-   * come up with a way to deal with "n" reasons for an undo failure rather than just one)
+   * @return The errors from the moves that could not be undone.
    */
-  void undoMoves(final Set<Unit> units) {
-    final Set<UndoableMove> movesToUndo = getMovesToUndo(units, getMoveDelegate().getMovesMade());
-
-    if (movesToUndo.isEmpty()) {
-      final String error =
-          "Could not undo any moves, check that the unit has moved and that you "
-              + "can undo the move normally";
-      JOptionPane.showMessageDialog(
-          getTopLevelAncestor(), error, "Could not undo move", JOptionPane.ERROR_MESSAGE);
-      return;
-    }
-
-    undoMovesInReverseOrder(movesToUndo);
+  @VisibleForTesting
+  static List<String> undoInReverseOrder(
+      final IAbstractMoveDelegate<?> moveDelegate, final Collection<Integer> moveIndexes) {
+    return moveIndexes.stream()
+        .sorted(Comparator.reverseOrder())
+        .map(moveDelegate::undoMove)
+        .filter(Objects::nonNull)
+        .collect(Collectors.toList());
   }
 
   private static Set<UndoableMove> getMovesToUndo(
@@ -189,26 +273,6 @@ public abstract class AbstractMovePanel extends ActionPanel {
       }
     }
     return movesToUndo;
-  }
-
-  /*
-   * Undo moves in reverse order, from the largest index to the smallest. Undo will reorder
-   * move index numbers, so going top down avoids this renumbering.
-   */
-  private void undoMovesInReverseOrder(final Set<UndoableMove> movesToUndo) {
-    final List<Integer> moveIndexes = getSortedMoveIndexes(movesToUndo);
-    for (int i = moveIndexes.size() - 1; i >= 0; i--) {
-      undoMove(moveIndexes.get(i));
-    }
-  }
-
-  private static List<Integer> getSortedMoveIndexes(final Set<UndoableMove> moves) {
-    final List<Integer> moveIndexes = new ArrayList<>();
-    for (final UndoableMove move : moves) {
-      moveIndexes.add(move.getIndex());
-    }
-    Collections.sort(moveIndexes);
-    return moveIndexes;
   }
 
   /** Subclasses method for undo handling. */

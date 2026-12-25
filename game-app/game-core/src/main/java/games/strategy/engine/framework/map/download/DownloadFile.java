@@ -8,6 +8,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.Collection;
+import java.util.concurrent.Executor;
 import lombok.extern.slf4j.Slf4j;
 import org.jetbrains.annotations.NonNls;
 import org.triplea.http.client.lobby.maps.listing.MapDownloadItem;
@@ -49,8 +50,13 @@ final class DownloadFile {
    * 'downloadDescription.getInstallLocation()'.
    */
   void startAsyncDownload() {
+    startAsyncDownload(ThreadRunner::runInNewThread);
+  }
+
+  @VisibleForTesting
+  void startAsyncDownload(final Executor executor) {
     state = DownloadState.DOWNLOADING;
-    ThreadRunner.runInNewThread(
+    executor.execute(
         () -> {
           if (state == DownloadState.CANCELLED) {
             return;
@@ -105,11 +111,25 @@ final class DownloadFile {
    * @return whether there has been an error on moving the subfolder files or deleting the empty
    *     subfolder afterward
    */
-  private static boolean moveUpSubfolderFilesHasErrors(Path installedMap) {
+  @VisibleForTesting
+  static boolean moveUpSubfolderFilesHasErrors(Path installedMap) {
     final Collection<Path> extractedFiles = FileUtils.listFiles(installedMap);
     if (extractedFiles.size() == 1 && Files.isDirectory(CollectionUtils.getAny(extractedFiles))) {
       // unzipped file contains a single folder that contains all the map files
       final Path uniqueSubFolder = CollectionUtils.getAny(extractedFiles);
+      final Path nestedFolder = uniqueSubFolder.resolve(uniqueSubFolder.getFileName());
+      if (Files.isDirectory(nestedFolder)) {
+        // moving it up would collide with the folder it is in, so merge it into that folder first
+        try {
+          for (Path nestedFile : FileUtils.listFiles(nestedFolder)) {
+            Files.move(nestedFile, uniqueSubFolder.resolve(nestedFile.getFileName()));
+          }
+          Files.delete(nestedFolder);
+        } catch (IOException e) {
+          log.error("Failed to merge folder: {} into {}", nestedFolder, uniqueSubFolder, e);
+          return true;
+        }
+      }
       for (Path containedFile : FileUtils.listFiles(uniqueSubFolder)) {
         final Path levelUpFilePath =
             Paths.get(installedMap.toString() + File.separator + containedFile.getFileName());

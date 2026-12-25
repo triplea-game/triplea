@@ -13,12 +13,14 @@ import games.strategy.triplea.ai.pro.ProData;
 import games.strategy.triplea.ai.pro.data.ProBattleResult;
 import games.strategy.triplea.ai.pro.data.ProTerritory;
 import games.strategy.triplea.ai.pro.logging.ProLogger;
+import games.strategy.triplea.ai.pro.util.ProBattleUtils;
 import games.strategy.triplea.ai.pro.util.ProMatches;
 import games.strategy.triplea.ai.pro.util.ProOddsCalculator;
 import games.strategy.triplea.attachments.TerritoryAttachment;
 import games.strategy.triplea.delegate.Matches;
 import games.strategy.triplea.delegate.OriginalOwnerTracker;
 import games.strategy.triplea.delegate.battle.BattleDelegate;
+import games.strategy.triplea.delegate.battle.BattleState;
 import games.strategy.triplea.delegate.battle.BattleTracker;
 import games.strategy.triplea.delegate.battle.IBattle;
 import games.strategy.triplea.delegate.battle.IBattle.BattleType;
@@ -39,13 +41,16 @@ public final class ProSimulateTurnUtils {
   /**
    * Simulates all pending battles in {@code data}. The simulation results are written as changes to
    * {@code delegateBridge}.
+   *
+   * @param strafeRetreats Rounds to fight before retreating, by name of the attacked territory.
    */
   public static void simulateBattles(
       final ProData proData,
       final GameData data,
       final GamePlayer player,
       final IDelegateBridge delegateBridge,
-      final ProOddsCalculator calc) {
+      final ProOddsCalculator calc,
+      final Map<String, Integer> strafeRetreats) {
 
     ProLogger.info("Starting battle simulation phase");
 
@@ -66,9 +71,27 @@ public final class ProSimulateTurnUtils {
         ProLogger.debug("defenders=" + defenders);
         ProLogger.debug("bombardingUnits=" + bombardingUnits);
 
+        final Collection<Territory> strafeRetreatSites =
+            strafeRetreats.containsKey(t.getName())
+                    && battle instanceof BattleState battleState
+                    && !battle.isAmphibious()
+                ? battleState.getAttackerRetreatTerritories()
+                : List.of();
+
+        // callBattleCalc does not run a battle without defenders (eg: a landing waiting on a sea
+        // battle), so its result says nothing about which attackers survive.
         final ProBattleResult result =
-            calc.callBattleCalc(proData, t, attackers, defenders, bombardingUnits);
-        final Collection<Unit> remainingAttackers = result.getAverageAttackersRemaining();
+            strafeRetreatSites.isEmpty()
+                ? calc.callBattleCalc(proData, t, attackers, defenders, bombardingUnits)
+                : calc.callBattleCalcRetreatAfterRound(
+                    proData,
+                    t,
+                    attackers,
+                    defenders,
+                    bombardingUnits,
+                    strafeRetreats.get(t.getName()));
+        final Collection<Unit> remainingAttackers =
+            defenders.isEmpty() ? attackers : result.getAverageAttackersRemaining();
         final Collection<Unit> remainingDefenders = result.getAverageDefendersRemaining();
         ProLogger.debug("remainingAttackers=" + remainingAttackers);
         ProLogger.debug("remainingDefenders=" + remainingDefenders);
@@ -88,6 +111,26 @@ public final class ProSimulateTurnUtils {
         delegateBridge.addChange(attackersKilledChange);
         final Change defendersKilledChange = ChangeFactory.removeUnits(t, defendersToRemove);
         delegateBridge.addChange(defendersKilledChange);
+        if (!strafeRetreatSites.isEmpty()
+            && remainingDefenders.stream().anyMatch(Matches.unitIsNotInfrastructure())) {
+          // As in a real retreat, air units stay until they land in the non-combat move.
+          delegateBridge.addChange(
+              ChangeFactory.moveUnits(
+                  t,
+                  ProBattleUtils.strafeRetreatTerritory(strafeRetreatSites, player),
+                  t.getMatches(Matches.unitIsOwnedBy(player).and(Matches.unitIsNotAir()))));
+          battleDelegate.getBattleTracker().removeBattle(battle, data);
+          continue;
+        }
+        final boolean leavesEnemyOwner =
+            !t.isWater()
+                && !Matches.isTerritoryAllied(player).test(t)
+                && (entry.getKey() != BattleType.NORMAL
+                    || (!defenders.isEmpty() && !result.isHasLandUnitRemaining()));
+        if (leavesEnemyOwner) {
+          battleDelegate.getBattleTracker().removeBattle(battle, data);
+          continue;
+        }
         BattleTracker.captureOrDestroyUnits(t, player, player, delegateBridge, null);
         if (!checkIfCapturedTerritoryIsAlliedCapital(t, data, player, delegateBridge)) {
           delegateBridge.addChange(ChangeFactory.changeOwner(t, player));

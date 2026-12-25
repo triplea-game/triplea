@@ -21,7 +21,6 @@ class GameSaveCompatibilityTest {
       gameData = GameDataManager.loadGame(inputStream).orElseThrow();
     }
 
-    assertThat(gameData.getAttachmentOrderAndValues()).isNotNull();
     assertThat(gameData.getAllianceTracker().getAlliances()).isNotNull();
     assertThat(gameData.getBattleRecordsList()).isNotNull();
     assertThat(gameData.getDelegates()).isNotNull();

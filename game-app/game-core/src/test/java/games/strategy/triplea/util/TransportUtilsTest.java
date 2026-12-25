@@ -18,6 +18,7 @@ import games.strategy.engine.data.MutableProperty;
 import games.strategy.engine.data.Route;
 import games.strategy.engine.data.Territory;
 import games.strategy.engine.data.Unit;
+import games.strategy.triplea.delegate.Matches;
 import games.strategy.triplea.xml.TestMapGameData;
 import java.util.Arrays;
 import java.util.Collection;
@@ -76,6 +77,32 @@ public class TransportUtilsTest {
     addTransportedUnits(sz5, transport1, List.of(infantry1));
 
     assertDoesNotThrow(() -> findMinTransportsToUnload(units, transports));
+  }
+
+  @Test
+  void findMinTransportsToUnloadWithMoreEquivalentUnitsThanTransported() {
+    addTransportedUnits(sz5, transport1, List.of(infantry1));
+
+    final var result =
+        findMinTransportsToUnload(List.of(infantry1, infantry2), List.of(transport1));
+    assertThat(result).containsExactly(transport1);
+  }
+
+  @Test
+  void findMinTransportsToUnloadWithSelectedUnitOnTransportThatCannotUnload()
+      throws MutableProperty.InvalidValueException {
+    addTransportedUnits(sz5, transport1, List.of(tank1));
+    setUnloadedTo(transport1, karelia);
+    addTransportedUnits(sz5, transport2, List.of(infantry1, tank2));
+    addTransportedUnits(sz5, transport3, List.of(infantry2, infantry3));
+    assertThat(List.of(transport1, transport2, transport3))
+        .filteredOn(Matches.transportCannotUnload(norway))
+        .containsExactly(transport1);
+
+    // Two tanks are selected, but only one is on a transport that can unload to Norway.
+    final var units = List.of(tank1, tank2, infantry1, infantry2, infantry3);
+    final var result = findMinTransportsToUnload(units, List.of(transport2, transport3));
+    assertThat(result).containsExactlyInAnyOrder(transport2, transport3);
   }
 
   @Nested

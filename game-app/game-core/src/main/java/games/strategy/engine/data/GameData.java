@@ -8,17 +8,20 @@ import games.strategy.engine.data.properties.GameProperties;
 import games.strategy.engine.delegate.IDelegate;
 import games.strategy.engine.framework.GameDataManager;
 import games.strategy.engine.framework.IGameLoader;
+import games.strategy.engine.history.Event;
+import games.strategy.engine.history.EventChild;
 import games.strategy.engine.history.History;
+import games.strategy.engine.history.HistoryNode;
 import games.strategy.triplea.Constants;
 import games.strategy.triplea.TripleA;
 import games.strategy.triplea.delegate.AbstractMoveDelegate;
 import games.strategy.triplea.delegate.AbstractPlaceDelegate;
 import games.strategy.triplea.delegate.EndRoundDelegate;
+import games.strategy.triplea.delegate.InitializationDelegate;
 import games.strategy.triplea.delegate.PoliticsDelegate;
 import games.strategy.triplea.delegate.TechTracker;
 import games.strategy.triplea.delegate.TechnologyDelegate;
 import games.strategy.triplea.delegate.battle.BattleDelegate;
-import games.strategy.ui.Util;
 import java.io.Closeable;
 import java.io.IOException;
 import java.io.ObjectInputStream;
@@ -47,6 +50,7 @@ import org.triplea.java.ObjectUtils;
 import org.triplea.java.RemoveOnNextMajorRelease;
 import org.triplea.map.description.file.MapDescriptionYaml;
 import org.triplea.map.game.notes.GameNotes;
+import org.triplea.thread.EventThreadChecks;
 import org.triplea.util.Tuple;
 import org.triplea.util.Version;
 
@@ -144,6 +148,10 @@ public class GameData implements Serializable, GameState {
     // we'll get an NPE if we don't set this field here already.
     readWriteLock = new ReentrantReadWriteLock();
     in.defaultReadObject();
+    // The TechTracker is transient. Restore it here and not only in postDeSerialize(), because a
+    // GameData can also be deserialized as a nested object (e.g. referenced by units in history
+    // rendering data), in which case postDeSerialize() is never called for it.
+    state = new GameDataState(this);
     gameDataEventListeners = new GameDataEventListeners();
   }
 
@@ -267,6 +275,35 @@ public class GameData implements Serializable, GameState {
 
   public void addDelegate(final IDelegate delegate) {
     delegates.put(delegate.getName(), delegate);
+  }
+
+  /// Sets how often each step has run to what it was at the current round and step, for a game that
+  /// was taken back there.
+  public void resetStepRunCounts() {
+    final HistoryNode lastNode = getHistory().getLastNode();
+    final boolean isCurrentStepPartlyPlayed =
+        lastNode instanceof Event || lastNode instanceof EventChild;
+    final GameStep currentStep = sequence.getStep();
+    final int round = sequence.getRound() - sequence.getRoundOffset();
+    // each step comes up once a round
+    int timesFinished = round;
+    for (final GameStep step : sequence) {
+      final boolean isPartlyPlayed = step == currentStep && isCurrentStepPartlyPlayed;
+      if (step == currentStep) {
+        timesFinished--;
+      }
+      // The last run is not repeated: a one-time bid would be paid twice.
+      final boolean isUsedUp = isPartlyPlayed && step.getMaxRunCount() == round;
+      step.setRunCount(isUsedUp ? round : Math.max(0, timesFinished));
+      if (!step.hasRun()
+          && !isPartlyPlayed
+          && step.getDelegate() instanceof InitializationDelegate setup) {
+        // The old one remembers that it has set up the game, and would not do so again.
+        final InitializationDelegate newSetup = new InitializationDelegate();
+        newSetup.initialize(setup.getName(), setup.getDisplayName());
+        addDelegate(newSetup);
+      }
+    }
   }
 
   public Optional<IDelegate> getDelegateOptional(final String name) {
@@ -571,7 +608,7 @@ public class GameData implements Serializable, GameState {
   /** Executes a change and notifies listeners. */
   public void performChange(final Change change) {
     if (areChangesOnlyInSwingEventThread()) {
-      Util.ensureOnEventDispatchThread();
+      EventThreadChecks.ensureOnEventDispatchThread();
     }
     try (Unlocker ignored = acquireWriteLock()) {
       change.perform(this);

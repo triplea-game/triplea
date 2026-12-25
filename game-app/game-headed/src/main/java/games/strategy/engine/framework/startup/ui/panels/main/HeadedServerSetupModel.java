@@ -5,12 +5,14 @@ import static games.strategy.engine.framework.CliProperties.SERVER_PASSWORD;
 import com.google.common.base.Preconditions;
 import games.strategy.engine.framework.startup.login.ClientLoginValidator;
 import games.strategy.engine.framework.startup.mc.ClientModel;
+import games.strategy.engine.framework.startup.mc.HeadedClientModelUi;
 import games.strategy.engine.framework.startup.mc.HeadedLaunchAction;
 import games.strategy.engine.framework.startup.mc.HeadedPlayerTypes;
 import games.strategy.engine.framework.startup.mc.ServerModel;
 import games.strategy.engine.framework.startup.ui.ClientSetupPanel;
 import games.strategy.engine.framework.startup.ui.LocalSetupPanel;
 import games.strategy.engine.framework.startup.ui.MetaSetupPanel;
+import games.strategy.engine.framework.startup.ui.MultiplayerMenuPanel;
 import games.strategy.engine.framework.startup.ui.ServerSetupPanel;
 import games.strategy.engine.framework.startup.ui.SetupPanel;
 import games.strategy.engine.framework.startup.ui.panels.main.game.selector.GameSelectorModel;
@@ -22,9 +24,9 @@ import games.strategy.engine.lobby.client.login.LoginMode;
 import games.strategy.engine.lobby.client.login.LoginResult;
 import games.strategy.engine.lobby.client.ui.LobbyFrame;
 import games.strategy.engine.lobby.client.ui.LobbyModel;
-import java.awt.Dimension;
 import java.util.Optional;
 import java.util.function.Consumer;
+import javax.annotation.Nullable;
 import javax.swing.JFrame;
 import javax.swing.SwingUtilities;
 import lombok.Getter;
@@ -39,23 +41,34 @@ public class HeadedServerSetupModel {
   @Getter protected final GameSelectorModel gameSelectorModel;
   @Getter protected SetupPanel panel = null;
 
+  /** Shows the screen the current one was reached from; absent on the welcome screen. */
+  @Nullable private Runnable backAction;
+
   @Setter private Consumer<SetupPanel> panelChangeListener;
   @Getter @Setter private JFrame ui;
 
   public void showSelectType() {
-    setGameTypePanel(new MetaSetupPanel(this));
+    setGameTypePanel(new MetaSetupPanel(this), null);
+  }
+
+  public void showMultiplayer() {
+    setGameTypePanel(new MultiplayerMenuPanel(this), this::showSelectType);
   }
 
   public void showLocal() {
-    setGameTypePanel(new LocalSetupPanel(gameSelectorModel));
+    setGameTypePanel(new LocalSetupPanel(gameSelectorModel), this::showSelectType);
   }
 
   public void showPbf() {
-    setGameTypePanel(new PbfSetupPanel(gameSelectorModel));
+    setGameTypePanel(new PbfSetupPanel(gameSelectorModel), this::showMultiplayer);
   }
 
   public void showPbem() {
-    setGameTypePanel(new PbemSetupPanel(gameSelectorModel));
+    setGameTypePanel(new PbemSetupPanel(gameSelectorModel), this::showMultiplayer);
+  }
+
+  public Optional<Runnable> getBackAction() {
+    return Optional.ofNullable(backAction);
   }
 
   /**
@@ -80,16 +93,9 @@ public class HeadedServerSetupModel {
                 .build());
 
     SwingUtilities.invokeLater(
-        () -> {
-          setGameTypePanel(new ServerSetupPanel(serverModel, gameSelectorModel));
-
-          // for whatever reason, the server window is showing very, very small, causing the nation
-          // info to be cut and requiring scroll bars
-          final int x = Math.max(ui.getPreferredSize().width, 800);
-          final int y = Math.max(ui.getPreferredSize().height, 660);
-          ui.setPreferredSize(new Dimension(x, y));
-          ui.setSize(new Dimension(x, y));
-        });
+        () ->
+            setGameTypePanel(
+                new ServerSetupPanel(serverModel, gameSelectorModel), this::showMultiplayer));
   }
 
   /**
@@ -101,23 +107,25 @@ public class HeadedServerSetupModel {
     final ClientModel model =
         new ClientModel(
             gameSelectorModel,
-            this::showSelectType,
+            new HeadedClientModelUi(ui, this::showSelectType),
             new HeadedLaunchAction(ui),
             HeadedGameRunner::showMainFrame,
             HeadedGameRunner::clientLeftGame,
             HeadedPlayerTypes.CLIENT_PLAYER);
-    if (model.createClientMessenger(ui)) {
-      SwingUtilities.invokeLater(() -> setGameTypePanel(new ClientSetupPanel(model)));
+    if (model.createClientMessenger()) {
+      SwingUtilities.invokeLater(
+          () -> setGameTypePanel(new ClientSetupPanel(model), this::showMultiplayer));
     } else {
       model.cancel();
     }
   }
 
-  private void setGameTypePanel(final SetupPanel panel) {
+  private void setGameTypePanel(final SetupPanel panel, @Nullable final Runnable backAction) {
     if (this.panel != null) {
       this.panel.cancel();
     }
     this.panel = panel;
+    this.backAction = backAction;
 
     Optional.ofNullable(panelChangeListener).ifPresent(listener -> listener.accept(panel));
   }
