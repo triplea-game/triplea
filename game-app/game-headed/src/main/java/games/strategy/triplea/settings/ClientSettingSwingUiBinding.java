@@ -196,6 +196,16 @@ Color blind friendly uses orange/blue; Custom shows a button per color to pick i
     }
   },
 
+  CLASSIC_LAUNCH_MENU_BINDING(
+      "Classic Launch Menu",
+      SettingType.LOOK_AND_FEEL,
+      "Show the previous main menu, with all options in one list. Restart TripleA to apply.") {
+    @Override
+    public SelectionComponent<JComponent> newSelectionComponent() {
+      return booleanRadioButtons(ClientSetting.classicLaunchMenu);
+    }
+  },
+
   UI_SCALE_PERCENT_BINDING(
       "UI Font & Size Scale (%)",
       SettingType.LOOK_AND_FEEL,

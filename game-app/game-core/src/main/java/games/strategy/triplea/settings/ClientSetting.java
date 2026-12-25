@@ -88,6 +88,10 @@ public abstract class ClientSetting<T> implements GameSetting<T> {
       new BooleanClientSetting("SHOW_POTENTIAL_SCRAMBLE_WARNING", true);
 
   /** Last size of the launch window, reused the next time it opens. */
+  /** Shows the launch screen as a single list of boxed buttons instead of the two-level menu. */
+  public static final ClientSetting<Boolean> classicLaunchMenu =
+      new BooleanClientSetting("CLASSIC_LAUNCH_MENU", false);
+
   public static final ClientSetting<Integer> launchWindowWidth =
       new IntegerClientSetting("LAUNCH_WINDOW_WIDTH");
 

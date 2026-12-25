@@ -9,6 +9,7 @@ import games.strategy.engine.framework.startup.mc.HeadedClientModelUi;
 import games.strategy.engine.framework.startup.mc.HeadedLaunchAction;
 import games.strategy.engine.framework.startup.mc.HeadedPlayerTypes;
 import games.strategy.engine.framework.startup.mc.ServerModel;
+import games.strategy.engine.framework.startup.ui.ClassicMetaSetupPanel;
 import games.strategy.engine.framework.startup.ui.ClientSetupPanel;
 import games.strategy.engine.framework.startup.ui.LocalSetupPanel;
 import games.strategy.engine.framework.startup.ui.MetaSetupPanel;
@@ -24,6 +25,7 @@ import games.strategy.engine.lobby.client.login.LoginMode;
 import games.strategy.engine.lobby.client.login.LoginResult;
 import games.strategy.engine.lobby.client.ui.LobbyFrame;
 import games.strategy.engine.lobby.client.ui.LobbyModel;
+import games.strategy.triplea.settings.ClientSetting;
 import java.util.Optional;
 import java.util.function.Consumer;
 import javax.annotation.Nullable;
@@ -48,11 +50,21 @@ public class HeadedServerSetupModel {
   @Getter @Setter private JFrame ui;
 
   public void showSelectType() {
-    setGameTypePanel(new MetaSetupPanel(this), null);
+    setGameTypePanel(
+        isClassicMenu() ? new ClassicMetaSetupPanel(this) : new MetaSetupPanel(this), null);
   }
 
   public void showMultiplayer() {
+    // the classic menu lists the multiplayer options itself, so "back" goes straight there
+    if (isClassicMenu()) {
+      showSelectType();
+      return;
+    }
     setGameTypePanel(new MultiplayerMenuPanel(this), this::showSelectType);
+  }
+
+  private static boolean isClassicMenu() {
+    return ClientSetting.classicLaunchMenu.getValueOrThrow();
   }
 
   public void showLocal() {

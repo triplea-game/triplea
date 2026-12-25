@@ -6,6 +6,7 @@ import games.strategy.engine.framework.startup.ui.LaunchScreenStyle;
 import games.strategy.engine.framework.startup.ui.MenuPanel;
 import games.strategy.engine.framework.startup.ui.SetupPanel;
 import games.strategy.engine.framework.startup.ui.panels.main.game.selector.GameSelectorPanel;
+import games.strategy.triplea.settings.ClientSetting;
 import java.awt.BorderLayout;
 import java.awt.Component;
 import java.awt.Dimension;
@@ -116,16 +117,21 @@ public class MainPanel extends JPanel {
             .toolTip(I18nEngineFramework.get().getText("startup.MainPanel.btn.Quit.Tltp"))
             .actionListener(quitAction)
             .build();
-    for (final JButton button : List.of(playButton, backButton, quitButton)) {
-      button.setText(button.getText().toUpperCase(Locale.ROOT));
-      LaunchScreenStyle.styleAsMenuItem(button, NAVIGATION_FONT_INCREASE);
+    final boolean classicMenu = ClientSetting.classicLaunchMenu.getValueOrThrow();
+    if (!classicMenu) {
+      for (final JButton button : List.of(playButton, backButton, quitButton)) {
+        button.setText(button.getText().toUpperCase(Locale.ROOT));
+        LaunchScreenStyle.styleAsMenuItem(button, NAVIGATION_FONT_INCREASE);
+      }
     }
     final JPanel buttonsPanel =
         new JPanelBuilder().borderEtched().add(playButton).add(backButton).add(quitButton).build();
     add(buttonsPanel, BorderLayout.SOUTH);
     setPreferredSize(initialSize);
     updatePlayButtonState();
-    LaunchScreenStyle.install(this);
+    if (!classicMenu) {
+      LaunchScreenStyle.install(this);
+    }
   }
 
   public void loadSaveFile(final Path file) {
