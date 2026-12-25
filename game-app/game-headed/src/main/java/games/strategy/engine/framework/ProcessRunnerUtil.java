@@ -41,6 +41,8 @@ class ProcessRunnerUtil {
     if (SystemProperties.isMac()) {
       commands.add("-Dapple.laf.useScreenMenuBar=true");
       commands.add("-Xdock:name=\"TripleA\"");
+      // pinch-to-zoom needs this, see: org.triplea.swing.gestures.Gestures
+      commands.add("--add-opens=java.desktop/com.apple.eawt.event=ALL-UNNAMED");
       final Path icons = ClientFileSystemHelper.getRootFolder().resolve("icons/triplea_icon.png");
       if (Files.exists(icons)) {
         commands.add("-Xdock:icon=" + icons.toAbsolutePath());
