@@ -39,6 +39,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Predicate;
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
 import javax.swing.BorderFactory;
@@ -377,7 +378,7 @@ class BattleCalculatorPanel extends JPanel {
         e -> {
           setDefendingUnits(
               defendingUnitsPanel.getUnits().stream().anyMatch(Matches.unitIsOwnedBy(getDefender()))
-                  ? defendingUnitsPanel.getUnits()
+                  ? defendingUnitsPanel.getUnitsWithCargo()
                   : List.of());
           setWidgetActivation();
         });
@@ -421,21 +422,22 @@ class BattleCalculatorPanel extends JPanel {
           final GamePlayer newAttacker = getDefender();
           final List<Unit> newAttackerUnits =
               CollectionUtils.getMatches(
-                  defendingUnitsPanel.getUnits(),
+                  defendingUnitsPanel.getUnitsWithCargo(),
                   Matches.unitIsOwnedBy(getDefender())
                       .and(
                           Matches.unitCanBeInBattle(
-                              true,
-                              isLandBattle(),
-                              1,
-                              hasMaxRounds(isLandBattle(), data),
-                              true,
-                              List.of())));
+                                  true,
+                                  isLandBattle(),
+                                  1,
+                                  hasMaxRounds(isLandBattle(), data),
+                                  true,
+                                  List.of())
+                              .or(isCargo())));
           final GamePlayer newDefender = getAttacker();
           final List<Unit> newDefenderUnits =
               CollectionUtils.getMatches(
-                  attackingUnitsPanel.getUnits(),
-                  Matches.unitCanBeInBattle(true, isLandBattle(), 1, true));
+                  attackingUnitsPanel.getUnitsWithCargo(),
+                  Matches.unitCanBeInBattle(true, isLandBattle(), 1, true).or(isCargo()));
           setAttackerWithUnits(newAttacker, newAttackerUnits);
           setDefenderWithUnits(newDefender, newDefenderUnits);
           setWidgetActivation();
@@ -569,8 +571,8 @@ class BattleCalculatorPanel extends JPanel {
         () -> {
           try {
             final Territory newBattleSiteTerritory = findPotentialBattleSite();
-            final List<Unit> defending = defendingUnitsPanel.getUnits();
-            final List<Unit> attacking = attackingUnitsPanel.getUnits();
+            final List<Unit> defending = defendingUnitsPanel.getUnitsWithCargo();
+            final List<Unit> attacking = attackingUnitsPanel.getUnitsWithCargo();
             List<Unit> bombarding = new ArrayList<>();
             if (isLandBattle()) {
               bombarding =
@@ -634,10 +636,10 @@ class BattleCalculatorPanel extends JPanel {
     final boolean isLand = isLandBattle();
     final List<Unit> mainCombatAttackers =
         CollectionUtils.getMatches(
-            attackers.get(), Matches.unitCanBeInBattle(true, isLand, 1, true));
+            attackers.get(), Matches.unitCanBeInBattle(true, isLand, 1, true).or(isCargo()));
     final List<Unit> mainCombatDefenders =
         CollectionUtils.getMatches(
-            defenders.get(), Matches.unitCanBeInBattle(false, isLand, 1, true));
+            defenders.get(), Matches.unitCanBeInBattle(false, isLand, 1, true).or(isCargo()));
     final int attackersTotal = mainCombatAttackers.size();
     final int defendersTotal = mainCombatDefenders.size();
     defenderLeft.setText(
@@ -712,7 +714,7 @@ class BattleCalculatorPanel extends JPanel {
   }
 
   void addAttackingUnits(final List<Unit> unitsToAdd) {
-    final List<Unit> units = attackingUnitsPanel.getUnits();
+    final List<Unit> units = attackingUnitsPanel.getUnitsWithCargo();
     units.addAll(unitsToAdd);
     setAttackingUnits(units);
     setWidgetActivation();
@@ -726,6 +728,7 @@ class BattleCalculatorPanel extends JPanel {
             units,
             Matches.unitCanBeInBattle(
                 true, isLandBattle(), 1, hasMaxRounds(isLandBattle(), data), false, List.of())),
+        cargoAmong(units),
         isLandBattle(),
         battleSiteTerritory);
   }
@@ -736,7 +739,7 @@ class BattleCalculatorPanel extends JPanel {
   }
 
   void addDefendingUnits(final List<Unit> unitsToAdd) {
-    final List<Unit> units = defendingUnitsPanel.getUnits();
+    final List<Unit> units = defendingUnitsPanel.getUnitsWithCargo();
     units.addAll(unitsToAdd);
     setDefendingUnits(units);
     setWidgetActivation();
@@ -748,8 +751,17 @@ class BattleCalculatorPanel extends JPanel {
         getDefender(),
         CollectionUtils.getMatches(
             units, Matches.unitCanBeInBattle(false, isLandBattle(), 1, false)),
+        cargoAmong(units),
         isLandBattle(),
         battleSiteTerritory);
+  }
+
+  private List<Unit> cargoAmong(final List<Unit> units) {
+    return isLandBattle() ? List.of() : CollectionUtils.getMatches(units, isCargo());
+  }
+
+  private static Predicate<Unit> isCargo() {
+    return Matches.unitIsLand().and(Matches.unitIsBeingTransported());
   }
 
   public boolean hasAttackingUnits() {
@@ -790,18 +802,18 @@ class BattleCalculatorPanel extends JPanel {
       final List<Unit> defenders =
           CollectionUtils.getMatches(
               defendingUnitsPanel.getUnits(), Matches.unitCanBeInBattle(false, isLand, 1, true));
-      attackerUnitsTotalNumber.setText(getTotalNumberText("Units: ", attackers.size()));
-      defenderUnitsTotalNumber.setText(getTotalNumberText("Units: ", defenders.size()));
+      final List<Unit> attackingCargo =
+          CollectionUtils.getMatches(attackingUnitsPanel.getUnitsWithCargo(), isCargo());
+      final List<Unit> defendingCargo =
+          CollectionUtils.getMatches(defendingUnitsPanel.getUnitsWithCargo(), isCargo());
+      attackerUnitsTotalNumber.setText(getUnitCountText(attackers, attackingCargo));
+      defenderUnitsTotalNumber.setText(getUnitCountText(defenders, defendingCargo));
       attackerUnitsTotalTuv.setText(
           getTotalNumberText(
-              "TUV: ",
-              TuvUtils.getTuv(
-                  attackers, getAttacker(), tuvCalculator.getCostsForTuv(getAttacker()), data)));
+              "TUV: ", getTuv(attackers, getAttacker()) + getTuv(attackingCargo, getAttacker())));
       defenderUnitsTotalTuv.setText(
           getTotalNumberText(
-              "TUV: ",
-              TuvUtils.getTuv(
-                  defenders, getDefender(), tuvCalculator.getCostsForTuv(getDefender()), data)));
+              "TUV: ", getTuv(defenders, getDefender()) + getTuv(defendingCargo, getDefender())));
       final int attackHitPoints = CasualtyUtil.getTotalHitpointsLeft(attackers);
       final int defenseHitPoints = CasualtyUtil.getTotalHitpointsLeft(defenders);
       attackerUnitsTotalHitPoints.setText(getTotalNumberText("HP: ", attackHitPoints));
@@ -855,6 +867,15 @@ class BattleCalculatorPanel extends JPanel {
       attackerUnitsTotalPower.setText(getTotalNumberText("Power: ", attackPower));
       defenderUnitsTotalPower.setText(getTotalNumberText("Power: ", defensePower));
     }
+  }
+
+  private int getTuv(final List<Unit> units, final GamePlayer player) {
+    return TuvUtils.getTuv(units, player, tuvCalculator.getCostsForTuv(player), data);
+  }
+
+  private static String getUnitCountText(final List<Unit> units, final List<Unit> cargo) {
+    final String text = getTotalNumberText("Units: ", units.size());
+    return cargo.isEmpty() ? text : text + " + " + cargo.size() + " aboard";
   }
 
   private static @Nonnull String getTotalNumberText(final String label, final int totalNumber) {
