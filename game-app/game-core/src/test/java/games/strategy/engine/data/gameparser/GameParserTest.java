@@ -5,11 +5,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 import games.strategy.engine.data.GameData;
 import games.strategy.engine.data.GamePlayer;
 import games.strategy.engine.data.GameState;
+import games.strategy.engine.data.Unit;
 import games.strategy.triplea.Constants;
 import games.strategy.triplea.attachments.RulesAttachment;
 import games.strategy.triplea.attachments.TerritoryAttachment;
 import games.strategy.triplea.attachments.UnitAttachment;
 import games.strategy.triplea.xml.TestMapGameDataLoader;
+import games.strategy.triplea.xml.TestMapInstaller;
 import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -52,6 +54,42 @@ final class GameParserTest {
 
     assertThat(gameData.getGameName()).isEqualTo("Minimap");
     assertThat(gameData.getMapName()).isEqualTo("Some Map");
+  }
+
+  @Test
+  @DisplayName("A game knows which XML file it was started from, and which units that placed")
+  void startOfTheGameIsRemembered(@TempDir final Path folder) throws Exception {
+    final Path xml = TestMapInstaller.installMap(folder, "Revised", "revised_test.xml");
+
+    final GameData gameData = GameParser.parse(xml, false).orElseThrow();
+
+    assertThat(gameData.getGameXmlSha256())
+        .isEqualTo(GameParser.sha256(Files.readAllBytes(xml)))
+        .matches("[0-9a-f]{64}");
+    assertThat(gameData.getStartingUnitIds())
+        .containsExactlyInAnyOrderElementsOf(
+            gameData.getUnits().getUnits().stream().map(Unit::getId).toList());
+  }
+
+  @Test
+  @DisplayName("Parsing with the ids of the starting units gives the same units in every place")
+  void startingUnitsGetTheGivenIds(@TempDir final Path folder) throws Exception {
+    final Path xml = TestMapInstaller.installMap(folder, "Revised", "revised_test.xml");
+    final GameData original = GameParser.parse(xml, false).orElseThrow();
+
+    final GameData copy = GameParser.parse(xml, original.getStartingUnitIds()).orElseThrow();
+
+    assertThat(copy.getStartingUnitIds()).isEqualTo(original.getStartingUnitIds());
+    assertThat(describeUnits(copy)).isEqualTo(describeUnits(original));
+  }
+
+  private static List<String> describeUnits(final GameData gameData) {
+    return gameData.getMap().getTerritories().stream()
+        .flatMap(
+            territory ->
+                territory.getUnits().stream()
+                    .map(unit -> territory.getName() + ": " + unit + " " + unit.getId()))
+        .toList();
   }
 
   /** Asserts that we loaded a relatively complete looking game data. */
