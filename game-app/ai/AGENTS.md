@@ -4,10 +4,10 @@ AI player implementations for TripleA. Provides computer opponents that can play
 
 ## AI Implementations
 
-Note: The default strategic AIs (ProAi, FastAi, WeakAi) live in `game-core`'s `games.strategy.triplea.ai` package, not in this module. This module provides additional AI options available only in the headed client.
+Note: The default strategic AIs (ProAi, FastAi, WeakAi) live in `game-core`'s `games.strategy.triplea.ai` package, not in this module. This module holds the others.
 
 ### FlowFieldAi (`org.triplea.ai.flowfield.FlowFieldAi`)
-An alternative strategic AI using an influence diffusion algorithm:
+An unfinished strategic AI using an influence diffusion algorithm. It is not in `HeadedPlayerTypes`, so players cannot select it:
 - Assigns strategic values to key territories (capitals, factories, resource producers)
 - Diffuses values outward via breadth-first search with configurable decay rates
 - Units navigate toward highest-value territories
