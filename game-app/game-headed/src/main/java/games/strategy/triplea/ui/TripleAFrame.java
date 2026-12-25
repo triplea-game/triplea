@@ -2109,7 +2109,6 @@ public final class TripleAFrame extends JFrame implements QuitHandler {
     // the history popup node
     // TODO: this could be solved easily if rounds/steps were changes,
     // but that could greatly increase the file size :(
-    // TODO: this also does not undo the run count of each delegate step
     final Enumeration<?> enumeration =
         ((DefaultMutableTreeNode) gameDataForSave.getGameHistory().getRoot()).preorderEnumeration();
     enumeration.nextElement();
@@ -2133,6 +2132,7 @@ public final class TripleAFrame extends JFrame implements QuitHandler {
       }
     }
     gameDataForSave.getSequence().setRoundAndStep(round, stepName, stepDisplayName, currentPlayer);
+    gameDataForSave.resetStepRunCounts();
     return Optional.of(gameDataForSave);
   }
 
