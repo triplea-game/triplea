@@ -21,6 +21,7 @@ import static org.mockito.Mockito.when;
 
 import games.strategy.engine.data.GameData;
 import games.strategy.engine.data.GamePlayer;
+import games.strategy.engine.data.ProductionRule;
 import games.strategy.engine.data.Resource;
 import games.strategy.engine.data.Territory;
 import games.strategy.engine.data.Unit;
@@ -308,6 +309,52 @@ public class ProPurchaseAiTest {
     assertThat(russians.getUnits()).hasSizeGreaterThan(1);
     assertThat(russians.getMatches(Matches.unitIsOfType(infantry(ww2v3))))
         .hasSizeLessThanOrEqualTo(1);
+  }
+
+  /// The German infantry next to Russia and behind it makes Beta need 6 infantry there up front.
+  /// Infantry comes in pairs, so that takes 3 purchases.
+  @Test
+  void betaBuysItsCapitalsWholeDefenceFromRulesThatGiveSeveralUnits() {
+    final GameData ww2v3 = TestMapGameData.WW2V3_1941.getGameData();
+    final GamePlayer russians = russians(ww2v3);
+    final GamePlayer germans = germans(ww2v3);
+    final Territory russia = territory("Russia", ww2v3);
+    final Territory caucasus = territory("Caucasus", ww2v3);
+    for (final Territory t : ww2v3.getMap().getTerritories()) {
+      removeFrom(t, t.getUnits());
+      if (t.isOwnedBy(russians) && !t.equals(russia) && !t.equals(caucasus)) {
+        t.setOwner(germans);
+      }
+    }
+    addTo(russia, factory(ww2v3).create(1, russians));
+    addTo(russia, infantry(ww2v3).create(2, russians));
+    addTo(caucasus, factory(ww2v3).create(1, russians));
+    addTo(territory("Eastern Ukraine", ww2v3), infantry(ww2v3).create(5, germans));
+    addTo(territory("East Poland", ww2v3), infantry(ww2v3).create(14, germans));
+    final Resource pus = ww2v3.getResourceList().getResourceOrThrow(Constants.PUS);
+    ww2v3.performChange(ChangeFactory.changeResourcesChange(russians, pus, -6));
+    final ProductionRule infantryPair =
+        ww2v3.getProductionRuleList().getProductionRule("buyInfantry");
+    infantryPair.addResult(infantry(ww2v3), 2);
+    infantryPair.addCost(pus, 6);
+    final IDelegateBridge bridge = newDelegateBridge(russians);
+    advanceToStep(bridge, "russianPurchase");
+    final PurchaseDelegate purchase = (PurchaseDelegate) ww2v3.getDelegate("purchase");
+    purchase.setDelegateBridgeAndPlayer(bridge);
+    ClientSetting.setPreferences(new MemoryPreferences());
+    final ProAi beta = new ProAi("Test Name", "Test Player Label", true);
+    beta.prepareData(ww2v3);
+    beta.getProData().initializeSimulation(beta, ww2v3, russians);
+
+    final Map<Territory, ProPurchaseTerritory> bought;
+    try {
+      bought = new ProPurchaseAi(beta).purchase(purchase, ww2v3);
+    } finally {
+      beta.stopGame();
+    }
+
+    assertThat(bought.get(russia).getCanPlaceTerritories().getFirst().getPlaceUnits())
+        .hasSizeGreaterThanOrEqualTo(6);
   }
 
   @Test
