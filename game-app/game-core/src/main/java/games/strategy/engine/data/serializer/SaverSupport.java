@@ -35,7 +35,7 @@ public final class SaverSupport {
   static final String ENCODING_TEXT = "text";
   static final String ENCODING_JAVA = "java";
   static final String ENCODING_NONE = "none";
-  static final String STATE_CLASS = "stateClass";
+  static final String TYPE = "type";
   static final String STATE = "state";
   static final String BYTES = "bytes";
 
@@ -56,7 +56,7 @@ public final class SaverSupport {
     final Optional<TextSaver<Object>> saver = SaverRegistry.forInstance(state);
     if (saver.isPresent()) {
       json.addProperty(ENCODING, ENCODING_TEXT);
-      json.addProperty(STATE_CLASS, state.getClass().getName());
+      json.addProperty(TYPE, saver.get().label());
       json.add(STATE, saver.get().write(state, refs));
     } else {
       json.addProperty(ENCODING, ENCODING_JAVA);
@@ -73,15 +73,11 @@ public final class SaverSupport {
       case ENCODING_NONE:
         return null;
       case ENCODING_TEXT:
-        final Class<?> stateClass = loadClass(json.get(STATE_CLASS).getAsString());
-        @SuppressWarnings("unchecked")
+        final String label = json.get(TYPE).getAsString();
         final TextSaver<Object> saver =
-            (TextSaver<Object>)
-                SaverRegistry.forType(stateClass)
-                    .orElseThrow(
-                        () ->
-                            new IllegalStateException(
-                                "No TextSaver for nested state " + stateClass.getName()));
+            SaverRegistry.forLabel(label)
+                .orElseThrow(
+                    () -> new IllegalStateException("Save contains an unknown type: " + label));
         return (Serializable) saver.read(json.getAsJsonObject(STATE), refs);
       case ENCODING_JAVA:
         return (Serializable) fromBlob(json.get(BYTES).getAsString(), refs);
@@ -221,14 +217,6 @@ public final class SaverSupport {
       return value instanceof BlobRef ref
           ? refs.readRef(JsonParser.parseString(ref.json()).getAsJsonObject())
           : value;
-    }
-  }
-
-  private static Class<?> loadClass(final String name) {
-    try {
-      return Class.forName(name);
-    } catch (final ClassNotFoundException e) {
-      throw new IllegalStateException(e);
     }
   }
 }

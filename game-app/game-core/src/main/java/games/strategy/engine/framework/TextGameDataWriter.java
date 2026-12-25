@@ -79,12 +79,13 @@ final class TextGameDataWriter {
     return json;
   }
 
-  private static JsonObject delegateSection(final IDelegate delegate, final GameRefResolver refs) {
+  private static JsonObject delegateSection(final IDelegate delegate, final GameRefResolver refs)
+      throws IOException {
     final JsonObject json = new JsonObject();
     json.addProperty("section", TextGameDataFormat.SECTION_DELEGATE);
     json.addProperty("name", delegate.getName());
     json.addProperty("displayName", delegate.getDisplayName());
-    json.addProperty("className", delegate.getClass().getName());
+    json.addProperty("type", TextGameDataDelegates.toLabel(delegate));
     json.add("state", SaverSupport.writeNested(delegate.saveState(), refs));
     return json;
   }

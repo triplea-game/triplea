@@ -39,6 +39,7 @@ import games.strategy.triplea.delegate.TechActivationDelegate;
 import games.strategy.triplea.delegate.TechnologyDelegate;
 import games.strategy.triplea.delegate.UserActionDelegate;
 import games.strategy.triplea.delegate.battle.BattleDelegate;
+import java.util.Collection;
 import java.util.Map;
 import java.util.Optional;
 import java.util.function.Supplier;
@@ -151,6 +152,11 @@ public final class XmlGameElementMapper {
 
     handleMissingObject("delegate", typeName);
     return Optional.empty();
+  }
+
+  /** The factories of every delegate type that a map can use. */
+  public Collection<Supplier<IDelegate>> getDelegateFactories() {
+    return delegateFactoriesByTypeName.values();
   }
 
   private static void handleMissingObject(final String objectTypeName, final String objectName) {
