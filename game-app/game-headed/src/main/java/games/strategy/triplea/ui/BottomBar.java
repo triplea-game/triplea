@@ -18,6 +18,8 @@ import games.strategy.triplea.Constants;
 import games.strategy.triplea.attachments.RelationshipTypeAttachment;
 import games.strategy.triplea.attachments.TerritoryAttachment;
 import games.strategy.triplea.settings.ClientSetting;
+import games.strategy.triplea.settings.SettingsGear;
+import games.strategy.triplea.settings.SettingsPage;
 import java.awt.Color;
 import java.awt.Image;
 import java.util.Collection;
@@ -117,6 +119,7 @@ public class BottomBar extends JPanel implements TerritoryListener, ZoomMapListe
     stepPanel.add(aiPausedLabel, gridBuilder.gridX(4).build());
     aiPausedLabel.setBorder(new EtchedBorder(EtchedBorder.RAISED));
     aiPausedLabel.setVisible(false);
+    stepPanel.add(SettingsGear.newButton(SettingsPage.MAP), gridBuilder.gridX(5).build());
     stepLabel.setBorder(new EtchedBorder(EtchedBorder.RAISED));
     roundLabel.setBorder(new EtchedBorder(EtchedBorder.RAISED));
     playerLabel.setBorder(new EtchedBorder(EtchedBorder.RAISED));

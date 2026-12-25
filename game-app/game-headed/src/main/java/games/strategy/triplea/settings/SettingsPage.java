@@ -11,12 +11,21 @@ import lombok.Getter;
  */
 @AllArgsConstructor(access = AccessLevel.PRIVATE)
 public enum SettingsPage {
-  MAP("settings.SettingsPage.map", Group.IN_THE_GAME),
-  MOVING_UNITS("settings.SettingsPage.movingUnits", Group.IN_THE_GAME),
-  BATTLES("settings.SettingsPage.battles", Group.IN_THE_GAME),
-  BATTLE_CALCULATOR("settings.SettingsPage.battleCalculator", Group.IN_THE_GAME),
-  CHAT("settings.SettingsPage.chat", Group.IN_THE_GAME),
-  TURN_REPORTS("settings.SettingsPage.turnReports", Group.IN_THE_GAME),
+  MAP("settings.SettingsPage.map", Group.IN_THE_GAME, "settings.SettingsPage.map.gear"),
+  MOVING_UNITS(
+      "settings.SettingsPage.movingUnits",
+      Group.IN_THE_GAME,
+      "settings.SettingsPage.movingUnits.gear"),
+  BATTLES("settings.SettingsPage.battles", Group.IN_THE_GAME, "settings.SettingsPage.battles.gear"),
+  BATTLE_CALCULATOR(
+      "settings.SettingsPage.battleCalculator",
+      Group.IN_THE_GAME,
+      "settings.SettingsPage.battleCalculator.gear"),
+  CHAT("settings.SettingsPage.chat", Group.IN_THE_GAME, "settings.SettingsPage.chat.gear"),
+  TURN_REPORTS(
+      "settings.SettingsPage.turnReports",
+      Group.IN_THE_GAME,
+      "settings.SettingsPage.turnReports.gear"),
   APPEARANCE("settings.SettingsPage.appearance", Group.EVERYWHERE),
   SOUND("settings.SettingsPage.sound", Group.EVERYWHERE),
   FORUM_AND_EMAIL("settings.SettingsPage.forumAndEmail", Group.EVERYWHERE),
@@ -28,8 +37,20 @@ public enum SettingsPage {
   @Getter(AccessLevel.PACKAGE)
   private final Group group;
 
+  /** Blank if the page has no {@link SettingsGear}. */
+  private final String gearHintKey;
+
+  SettingsPage(final String titleKey, final Group group) {
+    this(titleKey, group, "");
+  }
+
   String getTitle() {
     return I18n.text(titleKey);
+  }
+
+  /** Says where the {@link SettingsGear} of this page sits, or blank if it has none. */
+  String getGearHint() {
+    return gearHintKey.isBlank() ? "" : I18n.text(gearHintKey);
   }
 
   /** The headings of the side list. */
