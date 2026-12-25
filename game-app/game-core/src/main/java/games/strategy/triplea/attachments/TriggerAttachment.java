@@ -199,10 +199,12 @@ public class TriggerAttachment extends AbstractTriggerAttachment {
 
   /**
    * This will collect all triggers for the desired players, based on a match provided, and then it
-   * will gather all the conditions necessary, then test all the conditions, and then it will fire
-   * all the conditions which are satisfied.
+   * will gather all the conditions necessary, then test all the conditions, and then it will
+   * prepare all the triggers which are satisfied, see {@link #prepareTriggers}.
+   *
+   * @return applies the effects of the triggers
    */
-  public static void collectAndFireTriggers(
+  public static Runnable collectAndPrepareTriggers(
       final Set<GamePlayer> players,
       final Predicate<TriggerAttachment> triggerMatch,
       final IDelegateBridge bridge,
@@ -211,7 +213,7 @@ public class TriggerAttachment extends AbstractTriggerAttachment {
     final Set<TriggerAttachment> toFirePossible =
         collectForAllTriggersMatching(players, triggerMatch);
     if (toFirePossible.isEmpty()) {
-      return;
+      return () -> {};
     }
     final Map<ICondition, Boolean> testedConditions =
         collectTestsForAllTriggers(toFirePossible, bridge);
@@ -219,9 +221,9 @@ public class TriggerAttachment extends AbstractTriggerAttachment {
         CollectionUtils.getMatches(
             toFirePossible, AbstractTriggerAttachment.isSatisfiedMatch(testedConditions));
     if (toFireTestedAndSatisfied.isEmpty()) {
-      return;
+      return () -> {};
     }
-    TriggerAttachment.fireTriggers(
+    return prepareTriggers(
         new HashSet<>(toFireTestedAndSatisfied),
         testedConditions,
         bridge,
@@ -257,11 +259,28 @@ public class TriggerAttachment extends AbstractTriggerAttachment {
 
   /**
    * This will fire all triggers, and it will not test to see if they are satisfied or not first.
-   * Please use collectAndFireTriggers instead of using this directly. To see if they are satisfied,
-   * first create the list of triggers using Matches + TriggerAttachment.getTriggers. Then test the
-   * triggers using RulesAttachment.getAllConditionsRecursive, and RulesAttachment.testAllConditions
+   * Please use collectAndPrepareTriggers instead of using this directly. To see if they are
+   * satisfied, first create the list of triggers using Matches + TriggerAttachment.getTriggers.
+   * Then test the triggers using RulesAttachment.getAllConditionsRecursive, and
+   * RulesAttachment.testAllConditions
    */
   public static void fireTriggers(
+      final Set<TriggerAttachment> triggersToBeFired,
+      final Map<ICondition, Boolean> testedConditionsSoFar,
+      final IDelegateBridge bridge,
+      final FireTriggerParams initialFireTriggerParams) {
+    prepareTriggers(triggersToBeFired, testedConditionsSoFar, bridge, initialFireTriggerParams)
+        .run();
+  }
+
+  /**
+   * Rolls for the chance of the triggers and sends their notifications. The game can be saved
+   * during both, so the effects are left to the caller, who may first have to note that they are
+   * applied.
+   *
+   * @return applies the effects of the triggers whose roll succeeded
+   */
+  private static Runnable prepareTriggers(
       final Set<TriggerAttachment> triggersToBeFired,
       final Map<ICondition, Boolean> testedConditionsSoFar,
       final IDelegateBridge bridge,
@@ -290,6 +309,15 @@ public class TriggerAttachment extends AbstractTriggerAttachment {
     // UnitPlacement,
     // Resource, Victory Notifications to current player
     triggerNotifications(triggersToFire, bridge, noChanceFireTriggerParams);
+    return () ->
+        applyEffects(triggersToFire, testedConditionsSoFar, bridge, noChanceFireTriggerParams);
+  }
+
+  private static void applyEffects(
+      final Set<TriggerAttachment> triggersToFire,
+      final Map<ICondition, Boolean> testedConditionsSoFar,
+      final IDelegateBridge bridge,
+      final FireTriggerParams noChanceFireTriggerParams) {
     // Attachment property changes
     triggerPlayerPropertyChange(triggersToFire, bridge, noChanceFireTriggerParams);
     triggerRelationshipTypePropertyChange(triggersToFire, bridge, noChanceFireTriggerParams);
@@ -319,7 +347,7 @@ public class TriggerAttachment extends AbstractTriggerAttachment {
     triggerVictory(triggersToFire, bridge, noChanceFireTriggerParams);
     // for both 'when' and 'activated triggers', we can change the uses now. (for other triggers, we
     // change at end of each round)
-    if (initialFireTriggerParams.useUses) {
+    if (noChanceFireTriggerParams.useUses) {
       setUsesForWhenTriggers(triggersToFire, bridge);
     }
   }

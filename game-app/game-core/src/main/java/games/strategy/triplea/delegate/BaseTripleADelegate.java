@@ -28,8 +28,10 @@ public abstract class BaseTripleADelegate extends AbstractDelegate {
   public void start() {
     super.start();
     if (!startBaseStepsFinished) {
+      final Runnable triggerEffects = prepareWhenTriggers(TriggerAttachment.BEFORE);
       startBaseStepsFinished = true;
-      triggerWhenTriggerAttachments(TriggerAttachment.BEFORE);
+      triggerEffects.run();
+      PoliticsDelegate.chainAlliancesTogether(bridge);
     }
   }
 
@@ -43,8 +45,10 @@ public abstract class BaseTripleADelegate extends AbstractDelegate {
     super.end();
     // we are firing triggers, for maps that include them
     if (!endBaseStepsFinished) {
+      final Runnable triggerEffects = prepareWhenTriggers(TriggerAttachment.AFTER);
       endBaseStepsFinished = true;
-      triggerWhenTriggerAttachments(TriggerAttachment.AFTER);
+      triggerEffects.run();
+      PoliticsDelegate.chainAlliancesTogether(bridge);
     }
     // these should probably be somewhere else, but we are relying on the fact that reloading a save
     // go into the start
@@ -70,22 +74,28 @@ public abstract class BaseTripleADelegate extends AbstractDelegate {
     endBaseStepsFinished = s.endBaseStepsFinished;
   }
 
-  private void triggerWhenTriggerAttachments(final String beforeOrAfter) {
+  /**
+   * Rolls for the triggers of this step and sends their notifications. A game saved meanwhile does
+   * the same again when it is loaded, unless the step is already marked as finished.
+   *
+   * @return applies the effects of the triggers, which must not happen twice
+   */
+  private Runnable prepareWhenTriggers(final String beforeOrAfter) {
     final GameState data = getData();
-    if (Properties.getTriggers(data.getProperties())) {
-      final String stepName = data.getSequence().getStep().getName();
-      // we use AND in order to make sure there are uses and when is set correctly.
-      final Predicate<TriggerAttachment> baseDelegateWhenTriggerMatch =
-          TriggerAttachment.availableUses.and(
-              TriggerAttachment.whenOrDefaultMatch(beforeOrAfter, stepName));
-      TriggerAttachment.collectAndFireTriggers(
-          new HashSet<>(data.getPlayerList().getPlayers()),
-          baseDelegateWhenTriggerMatch,
-          bridge,
-          beforeOrAfter,
-          stepName);
+    if (!Properties.getTriggers(data.getProperties())) {
+      return () -> {};
     }
-    PoliticsDelegate.chainAlliancesTogether(bridge);
+    final String stepName = data.getSequence().getStep().getName();
+    // we use AND in order to make sure there are uses and when is set correctly.
+    final Predicate<TriggerAttachment> baseDelegateWhenTriggerMatch =
+        TriggerAttachment.availableUses.and(
+            TriggerAttachment.whenOrDefaultMatch(beforeOrAfter, stepName));
+    return TriggerAttachment.collectAndPrepareTriggers(
+        new HashSet<>(data.getPlayerList().getPlayers()),
+        baseDelegateWhenTriggerMatch,
+        bridge,
+        beforeOrAfter,
+        stepName);
   }
 
   protected Player getRemotePlayer(final GamePlayer player) {
