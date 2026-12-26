@@ -1,13 +1,16 @@
 package org.triplea.io;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.io.IOException;
 import java.net.URISyntaxException;
+import java.nio.file.AccessDeniedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -165,6 +168,31 @@ final class FileUtilsTest {
 
     assertThat(FileUtils.getLastModified(tempFile)).isPresent();
     assertThat(FileUtils.getLastModified(tempFile).get().isBefore(Instant.now())).isTrue();
+  }
+
+  @Test
+  void accessDeniedIsRetried() throws IOException {
+    final AtomicInteger attempts = new AtomicInteger();
+
+    FileUtils.retryOnAccessDenied(
+        () -> {
+          if (attempts.incrementAndGet() == 1) {
+            throw new AccessDeniedException("map");
+          }
+        });
+
+    assertThat(attempts).hasValue(2);
+  }
+
+  @Test
+  void permanentAccessDeniedIsReported() {
+    assertThatThrownBy(
+            () ->
+                FileUtils.retryOnAccessDenied(
+                    () -> {
+                      throw new AccessDeniedException("map");
+                    }))
+        .isInstanceOf(AccessDeniedException.class);
   }
 
   private Path getPathOfResource(String name) {

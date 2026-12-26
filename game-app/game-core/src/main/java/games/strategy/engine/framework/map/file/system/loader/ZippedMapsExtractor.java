@@ -106,8 +106,8 @@ public class ZippedMapsExtractor {
   /**
    * Unzips are target map file into the downloaded maps folder, deletes the zip file after
    * extraction. Files are first extracted to a temporary folder next to the map's folder, so that
-   * an installed map is only replaced once the new one is complete. A bad zip or a full disk leaves
-   * the installed map as it is.
+   * an installed map is only replaced once the new one is complete. If the update fails, the
+   * installed map stays as it is.
    *
    * @param mapZip The map zip file to be extracted to the downloaded map's folder.
    * @return Returns extracted location (if successful, otherwise empty)
@@ -142,8 +142,7 @@ public class ZippedMapsExtractor {
       FileUtils.deleteDirectory(unzipFolder);
       try {
         ZipExtractor.unzipFile(mapZip, unzipFolder);
-        FileUtils.deleteDirectory(extractionTarget);
-        moveOrUnzip(unzipFolder, extractionTarget, mapZip);
+        replaceMap(extractionTarget, unzipFolder);
       } finally {
         deleteUnzipFolder(unzipFolder);
       }
@@ -168,15 +167,27 @@ public class ZippedMapsExtractor {
     }
   }
 
-  private static void moveOrUnzip(
-      final Path unzipFolder, final Path extractionTarget, final Path mapZip) {
-    try {
-      Files.move(unzipFolder, extractionTarget);
-    } catch (final IOException e) {
-      // On Windows, a virus scanner that is reading the new files blocks the move.
-      log.info("Could not move {}, unzipping again", unzipFolder.toAbsolutePath(), e);
-      ZipExtractor.unzipFile(mapZip, extractionTarget);
+  /**
+   * Puts the new map in the place of the installed one. The installed map is renamed, and deleted
+   * only when the new one is in place: a delete that fails halfway would leave a broken map.
+   */
+  @VisibleForTesting
+  static void replaceMap(final Path installedMap, final Path newMap) throws IOException {
+    final Path oldMap =
+        installedMap.resolveSibling(installedMap.getFileName() + ".old" + UNZIP_FOLDER_SUFFIX);
+    if (Files.exists(installedMap)) {
+      deleteUnzipFolder(oldMap);
+      FileUtils.retryOnAccessDenied(() -> Files.move(installedMap, oldMap));
     }
+    try {
+      FileUtils.retryOnAccessDenied(() -> Files.move(newMap, installedMap));
+    } catch (final IOException e) {
+      if (Files.exists(oldMap)) {
+        FileUtils.retryOnAccessDenied(() -> Files.move(oldMap, installedMap));
+      }
+      throw e;
+    }
+    deleteUnzipFolder(oldMap);
   }
 
   private static void deleteUnzipFolder(final Path unzipFolder) {
@@ -187,7 +198,7 @@ public class ZippedMapsExtractor {
     }
   }
 
-  /** Whether the folder holds a map that is still being unzipped, or one that was interrupted. */
+  /** Whether the folder is a temporary one of an update: the unfinished new map, or the old one. */
   static boolean isUnzipFolder(final Path folder) {
     return folder.getFileName().toString().endsWith(UNZIP_FOLDER_SUFFIX);
   }

@@ -7,6 +7,7 @@ import games.strategy.triplea.settings.AbstractClientSettingTestCase;
 import games.strategy.triplea.settings.ClientSetting;
 import java.io.IOException;
 import java.nio.file.Files;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
@@ -55,6 +56,32 @@ class UnzipMapTest extends AbstractClientSettingTestCase {
 
     assertThat(mapsFolder.resolve("map/old.txt")).exists();
     assertThat(mapsFolder).isDirectoryNotContaining("glob:**.unzipping");
+  }
+
+  @Test
+  void updateWorksWhenTheInstalledMapCannotBeDeleted() throws IOException {
+    ZippedMapsExtractor.unzipMap(zipWithFile("old.txt"));
+    final Path lockedFolder = Files.createDirectory(mapsFolder.resolve("map/locked"));
+    Files.writeString(lockedFolder.resolve("file.txt"), "");
+    lockedFolder.toFile().setWritable(false);
+
+    assertThat(ZippedMapsExtractor.unzipMap(zipWithFile("new.txt")))
+        .hasValue(mapsFolder.resolve("map"));
+
+    assertThat(mapsFolder.resolve("map")).isDirectoryNotContaining("glob:**old.txt");
+    assertThat(mapsFolder.resolve("map/new.txt")).exists();
+  }
+
+  @Test
+  void installedMapIsPutBackWhenTheNewOneCannotBeMoved() throws IOException {
+    final Path installedMap = Files.createDirectory(mapsFolder.resolve("map"));
+    Files.writeString(installedMap.resolve("old.txt"), "");
+    final Path missingFolder = mapsFolder.resolve("map.unzipping");
+
+    assertThatThrownBy(() -> ZippedMapsExtractor.replaceMap(installedMap, missingFolder))
+        .isInstanceOf(NoSuchFileException.class);
+
+    assertThat(installedMap.resolve("old.txt")).exists();
   }
 
   @Test
