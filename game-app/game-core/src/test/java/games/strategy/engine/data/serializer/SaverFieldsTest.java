@@ -1,9 +1,11 @@
 package games.strategy.engine.data.serializer;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonParseException;
 import com.google.gson.JsonPrimitive;
 import games.strategy.triplea.xml.TestMapGameData;
 import java.util.List;
@@ -80,5 +82,24 @@ class SaverFieldsTest {
     record.add("state", state);
     final Object read = SaverSupport.readNested(record, refs);
     return GameDataOracle.normalizeBlobs(saver.write(read, refs), refs);
+  }
+
+  /** Gson reads the text "yes" as false, and the number 4294967303 as 7. */
+  @ParameterizedTest
+  @MethodSource("savers")
+  void misreadableFlagOrNumberIsRefused(final TextSaver<Object> saver) {
+    final JsonObject complete = SaverSupport.defaultFields(saver, refs);
+
+    for (final String field : complete.keySet()) {
+      if (complete.get(field) instanceof JsonPrimitive value && !value.isString()) {
+        final JsonObject damaged = complete.deepCopy();
+        damaged.add(
+            field, value.isBoolean() ? new JsonPrimitive("yes") : new JsonPrimitive(4294967303L));
+
+        assertThatThrownBy(() -> readAndWrite(saver, damaged))
+            .as("%s of %s", damaged.get(field), field)
+            .isInstanceOfAny(JsonParseException.class, ArithmeticException.class);
+      }
+    }
   }
 }

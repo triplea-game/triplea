@@ -2,6 +2,7 @@ package games.strategy.triplea.delegate;
 
 import com.google.gson.JsonObject;
 import games.strategy.engine.data.serializer.GameRefResolver;
+import games.strategy.engine.data.serializer.JsonValues;
 import games.strategy.engine.data.serializer.SaverSupport;
 import games.strategy.engine.data.serializer.TextSaver;
 
@@ -30,8 +31,8 @@ public final class EndTurnStateSaver implements TextSaver<EndTurnExtendedDelegat
   public EndTurnExtendedDelegateState read(final JsonObject json, final GameRefResolver refs) {
     final EndTurnExtendedDelegateState state = new EndTurnExtendedDelegateState();
     state.superState = SaverSupport.readNested(json.getAsJsonObject("superState"), refs);
-    state.needToInitialize = json.get("needToInitialize").getAsBoolean();
-    state.hasPostedTurnSummary = json.get("hasPostedTurnSummary").getAsBoolean();
+    state.needToInitialize = JsonValues.toFlag(json.get("needToInitialize"));
+    state.hasPostedTurnSummary = JsonValues.toFlag(json.get("hasPostedTurnSummary"));
     return state;
   }
 }

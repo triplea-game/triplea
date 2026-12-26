@@ -2,6 +2,7 @@ package games.strategy.triplea.delegate.battle;
 
 import com.google.gson.JsonObject;
 import games.strategy.engine.data.serializer.GameRefResolver;
+import games.strategy.engine.data.serializer.JsonValues;
 import games.strategy.engine.data.serializer.SaverSupport;
 import games.strategy.engine.data.serializer.TextSaver;
 import games.strategy.triplea.delegate.RocketsFireHelper;
@@ -51,18 +52,18 @@ public final class BattleStateSaver implements TextSaver<BattleExtendedDelegateS
   public BattleExtendedDelegateState read(final JsonObject json, final GameRefResolver refs) {
     final BattleExtendedDelegateState s = new BattleExtendedDelegateState();
     s.superState = SaverSupport.readNested(json.getAsJsonObject("superState"), refs);
-    s.needToInitialize = json.get("needToInitialize").getAsBoolean();
-    s.needToScramble = json.get("needToScramble").getAsBoolean();
-    s.needToCreateRockets = json.get("needToCreateRockets").getAsBoolean();
-    s.needToKamikazeSuicideAttacks = json.get("needToKamikazeSuicideAttacks").getAsBoolean();
+    s.needToInitialize = JsonValues.toFlag(json.get("needToInitialize"));
+    s.needToScramble = JsonValues.toFlag(json.get("needToScramble"));
+    s.needToCreateRockets = JsonValues.toFlag(json.get("needToCreateRockets"));
+    s.needToKamikazeSuicideAttacks = JsonValues.toFlag(json.get("needToKamikazeSuicideAttacks"));
     s.needToClearEmptyAirBattleAttacks =
-        json.get("needToClearEmptyAirBattleAttacks").getAsBoolean();
-    s.needToAddBombardmentSources = json.get("needToAddBombardmentSources").getAsBoolean();
-    s.needToFireRockets = json.get("needToFireRockets").getAsBoolean();
-    s.needToRecordBattleStatistics = json.get("needToRecordBattleStatistics").getAsBoolean();
+        JsonValues.toFlag(json.get("needToClearEmptyAirBattleAttacks"));
+    s.needToAddBombardmentSources = JsonValues.toFlag(json.get("needToAddBombardmentSources"));
+    s.needToFireRockets = JsonValues.toFlag(json.get("needToFireRockets"));
+    s.needToRecordBattleStatistics = JsonValues.toFlag(json.get("needToRecordBattleStatistics"));
     s.needToCheckDefendingPlanesCanLand =
-        json.get("needToCheckDefendingPlanesCanLand").getAsBoolean();
-    s.needToCleanup = json.get("needToCleanup").getAsBoolean();
+        JsonValues.toFlag(json.get("needToCheckDefendingPlanesCanLand"));
+    s.needToCleanup = JsonValues.toFlag(json.get("needToCleanup"));
     s.rocketHelper =
         (RocketsFireHelper) SaverSupport.readNested(json.getAsJsonObject("rocketHelper"), refs);
     final List<?> battles =

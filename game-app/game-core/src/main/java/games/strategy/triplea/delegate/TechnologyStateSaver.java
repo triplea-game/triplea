@@ -6,6 +6,7 @@ import com.google.gson.JsonNull;
 import com.google.gson.JsonObject;
 import games.strategy.engine.data.GamePlayer;
 import games.strategy.engine.data.serializer.GameRefResolver;
+import games.strategy.engine.data.serializer.JsonValues;
 import games.strategy.engine.data.serializer.SaverSupport;
 import games.strategy.engine.data.serializer.TextSaver;
 import java.util.Collection;
@@ -55,7 +56,7 @@ public final class TechnologyStateSaver implements TextSaver<TechnologyExtendedD
   public TechnologyExtendedDelegateState read(final JsonObject json, final GameRefResolver refs) {
     final TechnologyExtendedDelegateState state = new TechnologyExtendedDelegateState();
     state.superState = SaverSupport.readNested(json.getAsJsonObject("superState"), refs);
-    state.needToInitialize = json.get("needToInitialize").getAsBoolean();
+    state.needToInitialize = JsonValues.toFlag(json.get("needToInitialize"));
     final JsonElement techs = json.get("techs");
     if (techs.isJsonNull()) {
       state.techs = null;
