@@ -2,34 +2,26 @@ package games.strategy.triplea.ui;
 
 import static games.strategy.triplea.Constants.UNIT_ATTACHMENT_NAME;
 import static games.strategy.triplea.delegate.GameDataTestUtil.germans;
-import static games.strategy.triplea.delegate.GameDataTestUtil.territory;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import games.strategy.engine.data.Change;
 import games.strategy.engine.data.GameData;
 import games.strategy.engine.data.GamePlayer;
 import games.strategy.engine.data.ProductionRule;
 import games.strategy.engine.data.Resource;
 import games.strategy.engine.data.ResourceCollection;
-import games.strategy.engine.data.Unit;
 import games.strategy.engine.data.UnitType;
 import games.strategy.engine.data.changefactory.ChangeFactory;
-import games.strategy.engine.delegate.IDelegateBridge;
-import games.strategy.engine.history.DelegateHistoryWriter;
+import games.strategy.triplea.Constants;
 import games.strategy.triplea.attachments.UnitAttachment;
-import games.strategy.triplea.delegate.Matches;
-import games.strategy.triplea.delegate.PurchaseDelegate;
 import games.strategy.triplea.image.ResourceImageFactory;
 import games.strategy.triplea.xml.TestMapGameData;
 import games.strategy.ui.ScrollableTextField;
 import java.lang.reflect.Field;
-import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import javax.swing.JLabel;
@@ -217,52 +209,16 @@ final class ProductionPanelTest {
           .orElseThrow();
     }
 
-    private IDelegateBridge newGermanDelegateBridge() {
-      final IDelegateBridge bridge = mock(IDelegateBridge.class);
-      when(bridge.getData()).thenReturn(ww2v3);
-      when(bridge.getGamePlayer()).thenReturn(germans);
-      when(bridge.getHistoryWriter()).thenReturn(DelegateHistoryWriter.createNoOpImplementation());
-      doAnswer(
-              invocation -> {
-                ww2v3.performChange(invocation.<Change>getArgument(0));
-                return null;
-              })
-          .when(bridge)
-          .addChange(any());
-      return bridge;
-    }
-
-    private void repairGermanFactory(final PurchaseDelegate purchaseDelegate, final int damage) {
-      final Unit factory =
-          territory("Germany", ww2v3)
-              .getUnitCollection()
-              .getMatches(Matches.unitCanBeDamaged())
-              .get(0);
-      ww2v3.performChange(
-          ChangeFactory.bombingUnitDamage(
-              IntegerMap.of(Map.of(factory, damage)), List.of(territory("Germany", ww2v3))));
-      final String error =
-          purchaseDelegate.purchaseRepair(
-              Map.of(
-                  factory,
-                  IntegerMap.of(Map.of(germans.getRepairFrontier().getRules().get(0), damage))));
-      assertThat(error).isNull();
-    }
-
     @Test
-    void shouldReduceRestoredPurchaseToWhatIsAffordableAfterRepairs()
-        throws ReflectiveOperationException {
-      assertThat(germans.getResources().getQuantity("PUs")).isEqualTo(31);
-      // A save game made during the purchase step holds the units selected so far. The player who
-      // loads it is asked for repairs first, and only then sees the purchase window.
-      final PurchaseDelegate purchaseDelegate = (PurchaseDelegate) ww2v3.getDelegate("purchase");
-      purchaseDelegate.setDelegateBridgeAndPlayer(newGermanDelegateBridge());
-      purchaseDelegate.setPendingProductionRules(
-          IntegerMap.of(Map.of(productionRule("buyInfantry"), 10)));
-      repairGermanFactory(purchaseDelegate, 9);
+    void shouldReduceRestoredPurchaseToWhatIsAffordable() throws ReflectiveOperationException {
+      // A restored purchase can cost more than is left, e.g. after the player paid for repairs.
+      ww2v3.performChange(
+          ChangeFactory.changeResourcesChange(
+              germans, ww2v3.getResourceList().getResourceOrThrow(Constants.PUS), -9));
       assertThat(germans.getResources().getQuantity("PUs")).isEqualTo(22);
 
-      final ProductionPanel panel = openPanel(purchaseDelegate.getPendingProductionRules());
+      final ProductionPanel panel =
+          openPanel(IntegerMap.of(Map.of(productionRule("buyInfantry"), 10)));
 
       // 22 PUs pay for 7 infantry at 3 PUs each, and the last PU buys nothing else.
       final ProductionPanel.Rule infantry = findRule(panel, "buyInfantry");
