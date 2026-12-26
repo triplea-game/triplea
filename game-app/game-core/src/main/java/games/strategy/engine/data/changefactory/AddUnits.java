@@ -1,15 +1,16 @@
 package games.strategy.engine.data.changefactory;
 
 import games.strategy.engine.data.Change;
-import games.strategy.engine.data.GamePlayer;
 import games.strategy.engine.data.GameState;
 import games.strategy.engine.data.Unit;
 import games.strategy.engine.data.UnitCollection;
 import games.strategy.engine.data.UnitHolder;
 import games.strategy.engine.data.UnitHolderType;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
@@ -73,22 +74,19 @@ public class AddUnits extends Change {
   }
 
   private Collection<Unit> buildUnitsWithOwner(final GameState data) {
-    final Map<UUID, Unit> uuidToUnits =
-        units.stream().collect(Collectors.toMap(Unit::getId, unit -> unit));
-    return unitOwnerMap.entrySet().stream()
-        .map(
-            entry -> {
-              Unit unit = data.getUnits().get(entry.getKey());
-              if (unit == null) {
-                unit = uuidToUnits.get(entry.getKey());
-              }
-              if (entry.getValue() != null) {
-                final GamePlayer player = data.getPlayerList().getPlayerId(entry.getValue());
-                unit.setOwner(player);
-              }
-              return unit;
-            })
-        .collect(Collectors.toList());
+    final List<Unit> unitsWithOwner = new ArrayList<>();
+    // The order of the units, not that of the map, so that replaying the change gives the same
+    // game.
+    for (final Unit addedUnit : units) {
+      final Unit unit =
+          Optional.ofNullable(data.getUnits().get(addedUnit.getId())).orElse(addedUnit);
+      final String owner = unitOwnerMap.get(addedUnit.getId());
+      if (owner != null) {
+        unit.setOwner(data.getPlayerList().getPlayerId(owner));
+      }
+      unitsWithOwner.add(unit);
+    }
+    return unitsWithOwner;
   }
 
   @Override
