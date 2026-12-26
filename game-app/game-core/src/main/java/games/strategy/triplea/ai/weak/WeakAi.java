@@ -5,7 +5,6 @@ import games.strategy.engine.data.GameData;
 import games.strategy.engine.data.GamePlayer;
 import games.strategy.engine.data.GameState;
 import games.strategy.engine.data.MoveDescription;
-import games.strategy.engine.data.NamedAttachable;
 import games.strategy.engine.data.ProductionRule;
 import games.strategy.engine.data.RepairRule;
 import games.strategy.engine.data.Resource;
@@ -730,21 +729,46 @@ public class WeakAi extends AbstractAi {
     return moves;
   }
 
-  private static int countTransports(final GameState data, final GamePlayer player) {
-    final Predicate<Unit> ownedTransport =
-        Matches.unitIsSeaTransport().and(Matches.unitIsOwnedBy(player));
+  private static int countUnits(final GameState data, final Predicate<Unit> match) {
     return Streams.stream(data.getMap())
         .map(Territory::getUnitCollection)
-        .mapToInt(c -> c.countMatches(ownedTransport))
+        .mapToInt(c -> c.countMatches(match))
         .sum();
   }
 
-  private static int countLandUnits(final GameState data, final GamePlayer player) {
-    final Predicate<Unit> ownedLandUnit = Matches.unitIsLand().and(Matches.unitIsOwnedBy(player));
-    return Streams.stream(data.getMap())
-        .map(Territory::getUnitCollection)
-        .mapToInt(c -> c.countMatches(ownedLandUnit))
-        .sum();
+  /** The rules for units that this AI knows how to use, and that match the given condition. */
+  private static List<ProductionRule> getUsableRules(
+      final GamePlayer player, final Resource pus, final Predicate<UnitType> condition) {
+    final Predicate<UnitType> usable =
+        Matches.unitTypeIsAir()
+            .or(Matches.unitTypeIsInfrastructure())
+            .or(Matches.unitTypeIsAaForAnything())
+            .or(Matches.unitTypeHasMaxBuildRestrictions())
+            .or(Matches.unitTypeConsumesUnitsOnCreation())
+            .or(Matches.unitTypeIsStatic(player))
+            .negate()
+            .and(condition);
+    return CollectionUtils.getMatches(
+        player.getProductionFrontier().getRules(),
+        rule ->
+            rule.getAnyResultKey() instanceof UnitType
+                && usable.test((UnitType) rule.getAnyResultKey())
+                && rule.getCosts().getInt(pus) > 0);
+  }
+
+  private static int getMinCost(final List<ProductionRule> rules, final Resource pus) {
+    return rules.stream()
+        .mapToInt(rule -> rule.getCosts().getInt(pus))
+        .min()
+        .orElse(Integer.MAX_VALUE);
+  }
+
+  private static void repair(
+      final IPurchaseDelegate purchaseDelegate,
+      final Unit unit,
+      final RepairRule rule,
+      final int amount) {
+    purchaseDelegate.purchaseRepair(Map.of(unit, IntegerMap.of(Map.of(rule, amount))));
   }
 
   @Override
@@ -754,84 +778,56 @@ public class WeakAi extends AbstractAi {
       final IPurchaseDelegate purchaseDelegate,
       final GameData data,
       final GamePlayer player) {
+    final Resource pus = data.getResourceList().getResourceOrThrow(Constants.PUS);
+    final IntegerMap<ProductionRule> purchase = new IntegerMap<>();
     if (purchaseForBid) {
       // bid will only buy land units, due to weak ai placement for bid not being able to handle sea
       // units
-      final Resource pus = data.getResourceList().getResourceOrThrow(Constants.PUS);
+      final List<ProductionRule> rules = getUsableRules(player, pus, Matches.unitTypeIsNotSea());
+      final int minCost = getMinCost(rules, pus);
       int leftToSpend = pusToSpend;
-      final List<ProductionRule> rules = player.getProductionFrontier().getRules();
-      final IntegerMap<ProductionRule> purchase = new IntegerMap<>();
-      int minCost = Integer.MAX_VALUE;
       int i = 0;
-      while ((minCost == Integer.MAX_VALUE || leftToSpend >= minCost) && i < 100_000) {
+      do {
         i++;
         for (final ProductionRule rule : rules) {
-          final NamedAttachable resourceOrUnit = rule.getAnyResultKey();
-          if (!(resourceOrUnit instanceof UnitType)) {
-            continue;
-          }
-          final UnitType results = (UnitType) resourceOrUnit;
-          if (Matches.unitTypeIsSea().test(results)
-              || Matches.unitTypeIsAir().test(results)
-              || Matches.unitTypeIsInfrastructure().test(results)
-              || Matches.unitTypeIsAaForAnything().test(results)
-              || Matches.unitTypeHasMaxBuildRestrictions().test(results)
-              || Matches.unitTypeConsumesUnitsOnCreation().test(results)
-              || Matches.unitTypeIsStatic(player).test(results)) {
-            continue;
-          }
           final int cost = rule.getCosts().getInt(pus);
-          if (cost < 1) {
-            continue;
-          }
-          if (minCost == Integer.MAX_VALUE) {
-            minCost = cost;
-          }
-          if (minCost > cost) {
-            minCost = cost;
-          }
           // give a preference to cheap units
           if (Math.random() * cost < 2 && cost <= leftToSpend) {
             leftToSpend -= cost;
             purchase.add(rule, 1);
           }
         }
-      }
+      } while (leftToSpend >= minCost && i < 100_000);
       purchaseDelegate.purchase(purchase);
       movePause();
       return;
     }
     final boolean isAmphib = isAmphibAttack(player, data);
-    final int transportCount = countTransports(data, player);
-    final int landUnitCount = countLandUnits(data, player);
-    int defUnitsAtAmpibRoute = 0;
-    final Optional<Route> optionalAmphibRoute;
-    if (!isAmphib) {
-      optionalAmphibRoute = Optional.empty();
-    } else {
-      optionalAmphibRoute = getAmphibRoute(player, data);
-      if (optionalAmphibRoute.isPresent()) {
-        defUnitsAtAmpibRoute =
-            optionalAmphibRoute.get().getEnd().getUnitCollection().getUnitCount();
-      }
-    }
-    final Resource pus = data.getResourceList().getResourceOrThrow(Constants.PUS);
+    final Predicate<Unit> owned = Matches.unitIsOwnedBy(player);
+    final int transportCount = countUnits(data, Matches.unitIsSeaTransport().and(owned));
+    final int landUnitCount = countUnits(data, Matches.unitIsLand().and(owned));
+    final Optional<Route> optionalAmphibRoute = getAmphibRoute(player, data);
+    final int defUnitsAtAmpibRoute =
+        optionalAmphibRoute
+            .map(route -> route.getEnd().getUnitCollection().getUnitCount())
+            .orElse(0);
     final int totalPu = player.getResources().getQuantity(pus);
     int leftToSpend = totalPu;
-    final List<ProductionRule> rules = player.getProductionFrontier().getRules();
-    final IntegerMap<ProductionRule> purchase = new IntegerMap<>();
-    final List<RepairRule> repairRules;
-    final Predicate<Unit> ourFactories =
-        Matches.unitIsOwnedBy(player).and(Matches.unitCanProduceUnits());
+    // buy transports if we can be amphibious
+    final List<ProductionRule> rules =
+        getUsableRules(
+            player,
+            pus,
+            Matches.unitTypeIsNotSea()
+                .or(type -> isAmphib && type.getUnitAttachment().getTransportCapacity() > 0));
+    final Predicate<Unit> ourFactories = owned.and(Matches.unitCanProduceUnits());
     final List<Territory> repairFactories =
         CollectionUtils.getMatches(
             Utils.findUnitTerr(data, ourFactories), Matches.isTerritoryOwnedBy(player));
     // figure out if anything needs to be repaired
     if (player.getRepairFrontier() != null
         && Properties.getDamageFromBombingDoneToUnitsInsteadOfTerritories(data.getProperties())) {
-      repairRules = player.getRepairFrontier().getRules();
-      final IntegerMap<RepairRule> repairMap = new IntegerMap<>();
-      final Map<Unit, IntegerMap<RepairRule>> repair = new HashMap<>();
+      final List<RepairRule> repairRules = player.getRepairFrontier().getRules();
       final Map<Unit, Territory> unitsThatCanProduceNeedingRepair = new HashMap<>();
       final int minimumUnitPrice = 3;
       int diff;
@@ -872,9 +868,6 @@ public class WeakAi extends AbstractAi {
       }
       optionalCapitol.ifPresent(repairFactories::remove);
       unitsThatCanProduceNeedingRepair.remove(capUnit);
-      final var territoryIsOwnedAndHasOwnedUnitMatching =
-          Matches.territoryIsOwnedAndHasOwnedUnitMatching(
-              player, Matches.unitCanProduceUnitsAndCanBeDamaged());
       // assume minimum unit price is 3, and that we are buying only that... if we over repair, oh
       // well, that is better than under-repairing
       // goal is to be able to produce all our units, and at least half of that production in the
@@ -883,13 +876,9 @@ public class WeakAi extends AbstractAi {
       // if capitol is super safe, we don't have to do this. and if capitol is under siege, we
       // should repair enough to place all our units here
       int maxUnits = (totalPu - 1) / minimumUnitPrice;
-      final @Nullable Territory capitol = optionalCapitol.orElse(null);
       if ((capProduction <= maxUnits / 2 || repairFactories.isEmpty()) && capUnit != null) {
         for (final RepairRule rrule : repairRules) {
           if (!capUnit.getType().equals(rrule.getAnyResultKey())) {
-            continue;
-          }
-          if (!territoryIsOwnedAndHasOwnedUnitMatching.test(capitol)) {
             continue;
           }
           diff = capUnit.getUnitDamage();
@@ -902,17 +891,9 @@ public class WeakAi extends AbstractAi {
           }
           diff = Math.min(diff, leftToSpend - minimumUnitPrice);
           if (diff > 0) {
-            if (unitProductionAllowNegative >= 0) {
-              currentProduction += diff;
-            } else {
-              currentProduction += diff + unitProductionAllowNegative;
-            }
-            repairMap.add(rrule, diff);
-            repair.put(capUnit, repairMap);
+            currentProduction += diff + Math.min(0, unitProductionAllowNegative);
             leftToSpend -= diff;
-            purchaseDelegate.purchaseRepair(repair);
-            repair.clear();
-            repairMap.clear();
+            repair(purchaseDelegate, capUnit, rrule, diff);
             // ideally we would adjust this after each single PU spent, then re-evaluate everything.
             maxUnits = (leftToSpend - 1) / minimumUnitPrice;
           }
@@ -922,11 +903,7 @@ public class WeakAi extends AbstractAi {
       while (currentProduction < maxUnits && i < 2) {
         for (final RepairRule rrule : repairRules) {
           for (final Unit fixUnit : unitsThatCanProduceNeedingRepair.keySet()) {
-            if (fixUnit == null || !fixUnit.getType().equals(rrule.getAnyResultKey())) {
-              continue;
-            }
-            if (!territoryIsOwnedAndHasOwnedUnitMatching.test(
-                unitsThatCanProduceNeedingRepair.get(fixUnit))) {
+            if (!fixUnit.getType().equals(rrule.getAnyResultKey())) {
               continue;
             }
             // we will repair the first territories in the list as much as we can, until we fulfill
@@ -949,63 +926,29 @@ public class WeakAi extends AbstractAi {
             }
             diff = Math.min(diff, leftToSpend - minimumUnitPrice);
             if (diff > 0) {
-              if (unitProductionAllowNegative >= 0) {
-                currentProduction += diff;
-              } else {
-                currentProduction += diff + unitProductionAllowNegative;
-              }
-              repairMap.add(rrule, diff);
-              repair.put(fixUnit, repairMap);
+              currentProduction += diff + Math.min(0, unitProductionAllowNegative);
               leftToSpend -= diff;
-              purchaseDelegate.purchaseRepair(repair);
-              repair.clear();
-              repairMap.clear();
+              repair(purchaseDelegate, fixUnit, rrule, diff);
               // ideally we would adjust this after each single PU spent, then re-evaluate
               // everything.
               maxUnits = (leftToSpend - 1) / minimumUnitPrice;
             }
           }
         }
-        repairFactories.add(capitol);
         if (capUnit != null) {
           unitsThatCanProduceNeedingRepair.put(capUnit, capUnitTerritory);
         }
         i++;
       }
     }
-    int minCost = Integer.MAX_VALUE;
+    final int minCost = getMinCost(rules, pus);
     int i = 0;
-    while ((minCost == Integer.MAX_VALUE || leftToSpend >= minCost) && i < 100_000) {
+    do {
       i++;
       for (final ProductionRule rule : rules) {
-        final NamedAttachable resourceOrUnit = rule.getAnyResultKey();
-        if (!(resourceOrUnit instanceof UnitType)) {
-          continue;
-        }
-        final UnitType results = (UnitType) resourceOrUnit;
-        if (Matches.unitTypeIsAir().test(results)
-            || Matches.unitTypeIsInfrastructure().test(results)
-            || Matches.unitTypeIsAaForAnything().test(results)
-            || Matches.unitTypeHasMaxBuildRestrictions().test(results)
-            || Matches.unitTypeConsumesUnitsOnCreation().test(results)
-            || Matches.unitTypeIsStatic(player).test(results)) {
-          continue;
-        }
-        final int transportCapacity = results.getUnitAttachment().getTransportCapacity();
-        // buy transports if we can be amphibious
-        if (Matches.unitTypeIsSea().test(results) && (!isAmphib || transportCapacity <= 0)) {
-          continue;
-        }
+        final int transportCapacity =
+            ((UnitType) rule.getAnyResultKey()).getUnitAttachment().getTransportCapacity();
         final int cost = rule.getCosts().getInt(pus);
-        if (cost < 1) {
-          continue;
-        }
-        if (minCost == Integer.MAX_VALUE) {
-          minCost = cost;
-        }
-        if (minCost > cost) {
-          minCost = cost;
-        }
         // give a preference to cheap units, and to transports but don't go overboard with buying
         // transports
         int goodNumberOfTransports = 0;
@@ -1035,7 +978,7 @@ public class WeakAi extends AbstractAi {
           purchase.add(rule, 1);
         }
       }
-    }
+    } while (leftToSpend >= minCost && i < 100_000);
     purchaseDelegate.purchase(purchase);
     movePause();
   }
