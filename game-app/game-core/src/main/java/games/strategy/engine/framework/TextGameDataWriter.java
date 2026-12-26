@@ -6,6 +6,7 @@ import games.strategy.engine.data.GameData;
 import games.strategy.engine.data.serializer.GameRefResolver;
 import games.strategy.engine.data.serializer.SaverSupport;
 import games.strategy.engine.delegate.IDelegate;
+import games.strategy.engine.history.HistoryRecords;
 import java.io.BufferedWriter;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
@@ -17,7 +18,6 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.Base64;
 import java.util.List;
 import java.util.zip.GZIPInputStream;
 import javax.annotation.Nullable;
@@ -31,8 +31,9 @@ import org.triplea.io.IoUtils;
  * Writes a game as the experimental text (JSONL) save format. See {@link TextGameDataFormat} for
  * the on-disk layout.
  *
- * <p>The save is loaded again right away, and compared with a Java save of the same game. If they
- * differ, or if a part of the game has no text, that Java save is written instead.
+ * <p>The save points to its map, and says what changed since the start. It is loaded again right
+ * away, and compared with a Java save of the same game. If they differ, that Java save is written
+ * instead, and so it is for a game that an older release started.
  */
 @Slf4j
 @RequiredArgsConstructor(access = AccessLevel.PRIVATE)
@@ -53,6 +54,10 @@ final class TextGameDataWriter {
   }
 
   private static @Nullable List<JsonObject> delegatesToText(final GameData data) {
+    if (data.getGameXmlSha256() == null) {
+      log.info("Saving the game in the binary format, because an older release started it");
+      return null;
+    }
     final GameRefResolver refs = new GameRefResolver(data);
     final List<JsonObject> records = new ArrayList<>();
     try {
@@ -87,7 +92,7 @@ final class TextGameDataWriter {
     try {
       final GameData game =
           GameDataManager.loadGameUncompressed(new ByteArrayInputStream(javaSave)).orElseThrow();
-      GameDataManager.writeZippedFile(file, out -> writeLines(out, delegates));
+      GameDataManager.writeZippedFile(file, out -> writeLines(out, game, delegates));
       final List<String> differences = SavedGameDiff.between(game, load(file));
       if (differences.isEmpty()) {
         return true;
@@ -102,7 +107,7 @@ final class TextGameDataWriter {
     return false;
   }
 
-  private static GameData load(final Path file) throws IOException, ClassNotFoundException {
+  private static GameData load(final Path file) throws IOException {
     try (InputStream in = new GZIPInputStream(Files.newInputStream(file))) {
       return TextGameDataReader.load(in);
     }
@@ -116,7 +121,8 @@ final class TextGameDataWriter {
         : "..." + difference.substring(difference.length() - maxLength);
   }
 
-  private void writeLines(final OutputStream sink, final List<JsonObject> delegates)
+  private void writeLines(
+      final OutputStream sink, final GameData game, final List<JsonObject> delegates)
       throws IOException {
     final Writer writer = new BufferedWriter(new OutputStreamWriter(sink, StandardCharsets.UTF_8));
     writer.write(TextGameDataFormat.SENTINEL);
@@ -124,7 +130,7 @@ final class TextGameDataWriter {
     for (final JsonObject record :
         Iterables.concat(
             List.of(header),
-            List.of(gameDataSection()),
+            recordsSinceStart(game),
             delegates,
             List.of(TextGameDataFormat.endMarker()))) {
       TextGameDataFormat.GSON.toJson(record, writer);
@@ -133,13 +139,13 @@ final class TextGameDataWriter {
     writer.flush();
   }
 
-  /** The record starts like a Java save; its reader ignores the delegates that follow there. */
-  private JsonObject gameDataSection() {
-    final JsonObject json = new JsonObject();
-    json.addProperty(TextGameDataFormat.SECTION, TextGameDataFormat.SECTION_GAME_DATA);
-    json.addProperty("encoding", TextGameDataFormat.ENCODING_JAVA);
-    json.addProperty("bytes", Base64.getEncoder().encodeToString(javaSave));
-    return json;
+  /** Returns the records from which a reader builds {@code data}, except for its delegates. */
+  static Iterable<JsonObject> recordsSinceStart(final GameData data) {
+    final GameRefResolver refs = new GameRefResolver(data);
+    return Iterables.concat(
+        List.of(GameStartRecord.write(data)),
+        new HistoryRecords(refs).writeAll(),
+        List.of(GameProgressRecord.write(refs)));
   }
 
   private static JsonObject header(final GameData data) {
@@ -150,7 +156,7 @@ final class TextGameDataWriter {
     return json;
   }
 
-  private static JsonObject delegateSection(final IDelegate delegate, final GameRefResolver refs)
+  static JsonObject delegateSection(final IDelegate delegate, final GameRefResolver refs)
       throws IOException {
     final JsonObject json = new JsonObject();
     json.addProperty(TextGameDataFormat.SECTION, TextGameDataFormat.SECTION_DELEGATE);

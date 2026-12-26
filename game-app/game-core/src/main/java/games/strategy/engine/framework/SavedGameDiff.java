@@ -2,6 +2,7 @@ package games.strategy.engine.framework;
 
 import games.strategy.engine.data.GameData;
 import games.strategy.engine.data.GamePlayer;
+import games.strategy.engine.data.Unit;
 import games.strategy.engine.data.UnitType;
 import games.strategy.engine.data.serializer.ObjectGraphDiff;
 import games.strategy.engine.delegate.IDelegate;
@@ -10,10 +11,12 @@ import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
+import java.util.stream.Collectors;
 import lombok.experimental.UtilityClass;
 
 /**
- * Compares a game with one that was read from its save, field by field, history and delegates
+ * Compares a game with one that was rebuilt from its save, field by field, history and delegates
  * included.
  */
 @UtilityClass
@@ -21,6 +24,8 @@ class SavedGameDiff {
 
   /** Fields whose value doesn't matter to the game. */
   private static final String[] IGNORED_FIELDS = {
+    // compared without the units that nothing refers to, see getUnits
+    "GameData.unitsList",
     // only for exporting a new game, and never saved
     "GameData.attachmentOrderAndValues",
     // a condition sets it each time before reading it
@@ -43,21 +48,22 @@ class SavedGameDiff {
   };
 
   /** Returns a line for each difference, up to a limit; empty if the games are equal. */
-  static List<String> between(final GameData original, final GameData loaded) {
-    return ObjectGraphDiff.between(partsOf(original), partsOf(loaded), IGNORED_FIELDS);
+  static List<String> between(final GameData original, final GameData rebuilt) {
+    return ObjectGraphDiff.between(
+        partsOf(original, rebuilt), partsOf(rebuilt, rebuilt), IGNORED_FIELDS);
   }
 
-  private static Map<String, Object> partsOf(final GameData data) {
+  private static Map<String, Object> partsOf(final GameData data, final GameData rebuilt) {
     final Map<String, Object> delegates = new HashMap<>();
     for (final IDelegate delegate : data.getDelegates()) {
       delegates.put(
           delegate.getName(),
           Arrays.asList(delegate.getClass(), delegate.getDisplayName(), delegate.saveState()));
     }
-    return Map.of("game", gamePartsOf(data), "delegates", delegates);
+    return Map.of("game", gamePartsOf(data, rebuilt), "delegates", delegates);
   }
 
-  private static Map<String, Object> gamePartsOf(final GameData data) {
+  private static Map<String, Object> gamePartsOf(final GameData data, final GameData rebuilt) {
     fillTargetCaches(data);
     final Map<String, Object> techAttachments = new HashMap<>();
     for (final GamePlayer player : data.getPlayerList().getPlayers()) {
@@ -65,7 +71,19 @@ class SavedGameDiff {
     }
     return Map.of(
         "data", data,
+        "units", getUnits(data, rebuilt),
         "techAttachments", techAttachments);
+  }
+
+  /**
+   * Returns the units of {@code data}, except those that {@code rebuilt} lacks. A rebuilt game has
+   * every unit that any part of its save refers to, so the game has no use for the others, eg:
+   * units that the edit panel made and that were not placed.
+   */
+  private static Map<UUID, Unit> getUnits(final GameData data, final GameData rebuilt) {
+    return data.getUnits().getUnits().stream()
+        .filter(unit -> rebuilt.getUnits().get(unit.getId()) != null)
+        .collect(Collectors.toMap(Unit::getId, unit -> unit));
   }
 
   private static void fillTargetCaches(final GameData data) {

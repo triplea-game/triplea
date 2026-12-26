@@ -5,6 +5,7 @@ import com.google.gson.JsonParser;
 import games.strategy.engine.data.GameData;
 import games.strategy.engine.delegate.IDelegate;
 import games.strategy.engine.framework.GameDataManager;
+import java.io.IOException;
 import org.triplea.io.IoUtils;
 
 /**
@@ -56,22 +57,18 @@ public final class GameDataOracle {
   }
 
   /**
-   * Saves {@code original} through the full text pipeline, reloads it, and asserts the
-   * reconstruction matches: same game name, same delegate set, and — for every delegate whose state
-   * is written natively as text — identical serialized state. Delegates still written as legacy
-   * blobs round-trip through Java serialization and are not re-compared here. Returns the reloaded
-   * game for further assertions.
+   * Asserts that a copy of {@code original} whose delegates went through text has the same delegate
+   * set with the same state. Returns the copy for further assertions.
    */
   public static GameData assertReconstructs(final GameData original) {
     final GameData reloaded;
     try {
-      final byte[] bytes = IoUtils.writeToMemory(os -> GameDataManager.saveGameText(os, original));
-      reloaded =
-          IoUtils.readFromMemory(bytes, GameDataManager::loadGame)
-              .orElseThrow(() -> new AssertionError("Text save failed to reload"));
-    } catch (final Exception e) {
-      throw new AssertionError("Text save/load round-trip threw", e);
+      final byte[] bytes = IoUtils.writeToMemory(os -> GameDataManager.saveGame(os, original));
+      reloaded = IoUtils.readFromMemory(bytes, GameDataManager::loadGame).orElseThrow();
+    } catch (final IOException e) {
+      throw new AssertionError("Failed to copy the game", e);
     }
+    readDelegatesFromText(reloaded);
 
     assertEquals("gameName", original.getGameName(), reloaded.getGameName());
 

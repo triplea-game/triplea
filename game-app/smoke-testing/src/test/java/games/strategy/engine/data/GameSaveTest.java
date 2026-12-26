@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import games.strategy.engine.data.changefactory.ChangeFactory;
 import games.strategy.engine.framework.GameDataFileUtils;
 import games.strategy.engine.framework.GameDataManager;
+import games.strategy.engine.framework.GameRunner;
 import games.strategy.engine.framework.ServerGame;
 import games.strategy.triplea.settings.ClientSetting;
 import java.io.IOException;
@@ -79,9 +80,12 @@ class GameSaveTest {
     Path saveFile = saveFolder.resolve("save" + GameDataFileUtils.getExtension());
 
     ClientSetting.writeTextSaveFormat.setValue(true);
+    // a bot writes no text saves at all
+    System.clearProperty(GameRunner.TRIPLEA_HEADLESS);
     try {
       game.saveGameForOtherPlayers(saveFile);
     } finally {
+      System.setProperty(GameRunner.TRIPLEA_HEADLESS, "true");
       ClientSetting.writeTextSaveFormat.resetValue();
     }
 

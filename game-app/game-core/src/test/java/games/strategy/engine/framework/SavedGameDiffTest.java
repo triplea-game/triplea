@@ -2,6 +2,7 @@ package games.strategy.engine.framework;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.google.gson.JsonParser;
 import games.strategy.engine.data.Change;
 import games.strategy.engine.data.CompositeChange;
 import games.strategy.engine.data.GameData;
@@ -12,24 +13,34 @@ import games.strategy.engine.data.Resource;
 import games.strategy.engine.data.Territory;
 import games.strategy.engine.data.Unit;
 import games.strategy.engine.data.changefactory.ChangeFactory;
+import games.strategy.engine.data.serializer.GameRefResolver;
+import games.strategy.engine.data.serializer.SaverSupport;
+import games.strategy.engine.delegate.IDelegate;
 import games.strategy.engine.history.HistoryWriter;
 import games.strategy.triplea.Constants;
 import games.strategy.triplea.delegate.battle.IBattle;
 import games.strategy.triplea.delegate.data.BattleRecords;
 import games.strategy.triplea.xml.TestMapGameData;
+import java.io.IOException;
+import java.io.InputStream;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.UUID;
 import java.util.function.Consumer;
 import java.util.function.ObjIntConsumer;
+import java.util.function.UnaryOperator;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Named;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.triplea.io.IoUtils;
 
-/** A difference that is overlooked here would lose that part of the game. */
+/**
+ * A difference that is overlooked here would lose that part of the game, because the save then
+ * points to its map and doesn't hold the game as well.
+ */
 class SavedGameDiffTest {
   private final GameData original = TestMapGameData.REVISED.getGameData();
   private final GameData copy;
@@ -154,7 +165,11 @@ class SavedGameDiffTest {
                 data.getUnitTypeList()
                     .getUnitTypeOrThrow("submarine")
                     .getUnitAttachment()
-                    .getCanNotTarget()));
+                    .getCanNotTarget()),
+        Named.of(
+            "unit that was never placed",
+            data ->
+                data.getUnitTypeList().getUnitTypeOrThrow("infantry").create(1, germans(data))));
   }
 
   @ParameterizedTest
@@ -215,6 +230,46 @@ class SavedGameDiffTest {
     germans(copy).getTechAttachment().setGenericTech("t", true);
 
     assertThat(SavedGameDiff.between(original, copy)).isNotEmpty();
+  }
+
+  /** Alters the text of a save instead of the game, as tests can't reach what a battle holds. */
+  @ParameterizedTest
+  @CsvSource(
+      delimiter = '|',
+      quoteCharacter = '`',
+      textBlock =
+          """
+          minimap_sea_battle_selecting_casualties | "whoWon":"NOT_FINISHED","attackerLostTuv":0 | "whoWon":"NOT_FINISHED","attackerLostTuv":1
+          minimap_sea_battle_selecting_casualties | "MARK_CASUALTIES","shared":[0,1],"arguments":["OFFENSE" | "MARK_CASUALTIES","shared":[0,1],"arguments":["DEFENSE"
+          minimap_move_before_aa_roll             | "dice":null | "dice":{"rolls":[],"hits":0,"expectedHits":"0","player":"Russians"}
+          """)
+  void differenceInUnfinishedBattleOrMoveIsFound(
+      final String saveName, final String oldText, final String newText) throws Exception {
+    final GameData game = readDelegatesFromText(saveName, text -> text);
+    assertThat(SavedGameDiff.between(game, readDelegatesFromText(saveName, text -> text)))
+        .isEmpty();
+
+    final GameData altered =
+        readDelegatesFromText(saveName, text -> text.replace(oldText, newText));
+
+    assertThat(SavedGameDiff.between(game, altered)).isNotEmpty();
+  }
+
+  private static GameData readDelegatesFromText(
+      final String saveName, final UnaryOperator<String> alteration) throws IOException {
+    final GameData data;
+    try (InputStream in =
+        SavedGameDiffTest.class.getResourceAsStream("/save-games/2026-12_" + saveName + ".tsvg")) {
+      data = GameDataManager.loadGame(in).orElseThrow();
+    }
+    final GameRefResolver refs = new GameRefResolver(data);
+    for (final IDelegate delegate : data.getDelegates()) {
+      final String text = SaverSupport.writeNested(delegate.saveState(), refs).toString();
+      delegate.loadState(
+          SaverSupport.readNested(
+              JsonParser.parseString(alteration.apply(text)).getAsJsonObject(), refs));
+    }
+    return data;
   }
 
   private static BattleRecords recordsOfOneBattle(final GameData data) {

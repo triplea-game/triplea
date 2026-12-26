@@ -3,18 +3,22 @@ package games.strategy.engine.framework;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import games.strategy.engine.data.GameData;
-import games.strategy.engine.data.serializer.GameDataOracle;
+import games.strategy.engine.data.gameparser.GameParser;
 import games.strategy.engine.delegate.IDelegate;
 import games.strategy.triplea.delegate.TestDelegate;
 import games.strategy.triplea.settings.AbstractClientSettingTestCase;
 import games.strategy.triplea.settings.ClientSetting;
-import games.strategy.triplea.xml.TestMapGameData;
+import games.strategy.triplea.xml.TestMapInstaller;
 import java.io.ByteArrayInputStream;
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
 import java.util.Optional;
 import java.util.zip.GZIPInputStream;
 import java.util.zip.GZIPOutputStream;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.triplea.io.IoUtils;
 
 /**
@@ -23,15 +27,22 @@ import org.triplea.io.IoUtils;
  */
 class TextGameDataRoundTripTest extends AbstractClientSettingTestCase {
 
-  // A real game map (with a real BattleDelegate) so the full save/load path — including
-  // GameData.fixUpNullPlayersInDelegates — round-trips as it would in production.
-  private final GameData gameData = TestMapGameData.REVISED.getGameData();
+  @TempDir private Path mapsFolder;
+  private GameData gameData;
+
+  @BeforeEach
+  void startGame() throws IOException {
+    ClientSetting.mapFolderOverride.setValue(mapsFolder);
+    final Path gameXml = TestMapInstaller.installMap(mapsFolder, "Revised", "revised_test.xml");
+    gameData = GameParser.parse(gameXml, false).orElseThrow();
+  }
 
   @Test
-  void textSaveKeepsTheNameAndDelegates() {
+  void textSaveKeepsTheNameAndDelegates() throws Exception {
     assertThat(gameData.getDelegates()).as("fixture has delegates to exercise").isNotEmpty();
 
-    final GameData reloaded = GameDataOracle.assertReconstructs(gameData);
+    final byte[] save = IoUtils.writeToMemory(os -> GameDataManager.saveGameText(os, gameData));
+    final GameData reloaded = IoUtils.readFromMemory(save, GameDataManager::loadGame).orElseThrow();
 
     assertThat(reloaded.getGameName()).isEqualTo(gameData.getGameName());
     assertThat(reloaded.getDelegates()).hasSameSizeAs(gameData.getDelegates());

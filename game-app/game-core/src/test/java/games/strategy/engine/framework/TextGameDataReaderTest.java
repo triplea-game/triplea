@@ -9,20 +9,34 @@ import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import games.strategy.engine.data.GameData;
-import games.strategy.triplea.xml.TestMapGameData;
+import games.strategy.engine.data.gameparser.GameParser;
+import games.strategy.triplea.settings.AbstractClientSettingTestCase;
+import games.strategy.triplea.settings.ClientSetting;
+import games.strategy.triplea.xml.TestMapInstaller;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
 import java.util.zip.GZIPInputStream;
 import java.util.zip.GZIPOutputStream;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.slf4j.LoggerFactory;
 import org.triplea.io.IoUtils;
 
-class TextGameDataReaderTest {
+class TextGameDataReaderTest extends AbstractClientSettingTestCase {
 
-  private final GameData gameData = TestMapGameData.REVISED.getGameData();
+  @TempDir private Path mapsFolder;
+  private GameData gameData;
+
+  @BeforeEach
+  void startGame() throws IOException {
+    ClientSetting.mapFolderOverride.setValue(mapsFolder);
+    final Path gameXml = TestMapInstaller.installMap(mapsFolder, "Revised", "revised_test.xml");
+    gameData = GameParser.parse(gameXml, false).orElseThrow();
+  }
 
   @Test
   void binarySaveIsNotReadAsText() throws Exception {

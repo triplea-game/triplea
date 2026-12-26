@@ -3,94 +3,97 @@ package games.strategy.engine.framework;
 import com.google.gson.JsonObject;
 import games.strategy.engine.data.GameData;
 import games.strategy.engine.data.serializer.GameRefResolver;
+import games.strategy.engine.data.serializer.JsonValues;
 import games.strategy.engine.data.serializer.SaverSupport;
 import games.strategy.engine.delegate.IDelegate;
+import games.strategy.engine.history.HistoryRecords;
 import java.io.BufferedReader;
-import java.io.ByteArrayInputStream;
 import java.io.EOFException;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
-import java.io.ObjectInputStream;
 import java.nio.charset.StandardCharsets;
-import java.util.Base64;
+import javax.annotation.Nullable;
 
 /**
- * Reads the experimental text (JSONL) save format written by {@link TextGameDataWriter}. The
- * counterpart of the legacy {@code GameDataManager.loadGameUncompressed}: it rebuilds the {@code
- * GameData} graph from the {@code gameData} blob, then reconstructs each delegate — loading its
- * state natively when written as text (via the registered {@code TextSaver}) and from a legacy blob
- * otherwise.
+ * Reads the experimental text (JSONL) save format written by {@link TextGameDataWriter}, one record
+ * at a time. The game is up to date after each record, so that whoever gets the records of a
+ * running game can keep a copy of it.
  */
 final class TextGameDataReader {
 
-  private TextGameDataReader() {}
+  private @Nullable GameRefResolver refs;
+  private boolean ended;
 
   /**
    * Reads a text-format game from {@code source} (the decompressed stream, positioned at the
    * sentinel).
    */
-  static GameData load(final InputStream source) throws IOException, ClassNotFoundException {
-    final BufferedReader reader =
+  static GameData load(final InputStream source) throws IOException {
+    final BufferedReader lines =
         new BufferedReader(new InputStreamReader(source, StandardCharsets.UTF_8));
 
-    TextGameDataFormat.checkSentinel(reader.readLine());
+    TextGameDataFormat.checkSentinel(lines.readLine());
 
-    GameData data = null;
-    GameRefResolver refs = null;
-    boolean ended = false;
-    for (String line = reader.readLine(); line != null; line = reader.readLine()) {
-      if (line.isEmpty()) {
-        continue;
-      }
-      final JsonObject record = TextGameDataFormat.GSON.fromJson(line, JsonObject.class);
-      final String section = record.get("section").getAsString();
-      switch (section) {
-        case TextGameDataFormat.SECTION_HEADER -> {
-          // header carries gameName/engineVersion; the gameData blob is authoritative for state.
-        }
-        case TextGameDataFormat.SECTION_GAME_DATA -> {
-          data = readGameData(record);
-          refs = new GameRefResolver(data);
-        }
-        case TextGameDataFormat.SECTION_DELEGATE -> {
-          if (data == null) {
-            throw new IOException("delegate section appeared before gameData section");
-          }
-          readDelegate(record, data, refs);
-        }
-        case TextGameDataFormat.SECTION_END -> ended = true;
-        default -> throw new IOException("Unknown save section: " + section);
+    final TextGameDataReader reader = new TextGameDataReader();
+    for (String line = lines.readLine(); line != null; line = lines.readLine()) {
+      if (!line.isEmpty()) {
+        reader.apply(TextGameDataFormat.GSON.fromJson(line, JsonObject.class));
       }
     }
-    if (data == null) {
-      throw new IOException("Text save contained no gameData section");
+    return reader.finish();
+  }
+
+  /** Brings the game up to date with {@code record}, which is one line of the save. */
+  void apply(final JsonObject record) throws IOException {
+    if (!record.has(TextGameDataFormat.SECTION)) {
+      new HistoryRecords(requireGame(record)).add(record);
+      return;
+    }
+    final String section = JsonValues.toText(record.get(TextGameDataFormat.SECTION));
+    switch (section) {
+      case TextGameDataFormat.SECTION_HEADER -> {
+        // Only for people who look into the file.
+      }
+      case TextGameDataFormat.SECTION_START -> refs = new GameRefResolver(readStart(record));
+      case TextGameDataFormat.SECTION_PROGRESS ->
+          GameProgressRecord.read(record, requireGame(record));
+      case TextGameDataFormat.SECTION_DELEGATE -> readDelegate(record, requireGame(record));
+      case TextGameDataFormat.SECTION_END -> ended = true;
+      default -> throw new IOException("Unknown save section: " + section);
+    }
+  }
+
+  /** Returns the game, which must have been read to its end. */
+  GameData finish() throws IOException {
+    if (refs == null) {
+      throw new IOException("Text save contained no game");
     }
     if (!ended) {
       throw new EOFException("Text save has no end section, so delegates may be missing");
     }
-    data.fixUpNullPlayersInDelegates();
-    return data;
+    return refs.getData();
   }
 
-  private static GameData readGameData(final JsonObject record)
-      throws IOException, ClassNotFoundException {
-    final byte[] bytes = Base64.getDecoder().decode(record.get("bytes").getAsString());
-    try (ObjectInputStream in = new ObjectInputStream(new ByteArrayInputStream(bytes))) {
-      in.readObject(); // version, unused
-      final GameData data = (GameData) in.readObject();
-      data.postDeSerialize();
-      return data;
+  private GameRefResolver requireGame(final JsonObject record) throws IOException {
+    if (refs == null) {
+      throw new IOException("Text save has this record before the start of the game: " + record);
     }
+    return refs;
   }
 
-  private static void readDelegate(
-      final JsonObject record, final GameData data, final GameRefResolver refs) throws IOException {
+  private GameData readStart(final JsonObject record) throws IOException {
+    final MapPointer map = MapPointer.fromJson(record.getAsJsonObject("map"));
+    return GameStartRecord.read(record, map.findGameXml());
+  }
+
+  private static void readDelegate(final JsonObject record, final GameRefResolver refs)
+      throws IOException {
     final String name = record.get("name").getAsString();
     final String displayName = record.get("displayName").getAsString();
     final IDelegate instance = TextGameDataDelegates.newDelegate(record.get("type").getAsString());
     instance.initialize(name, displayName);
-    data.addDelegate(instance);
+    refs.getData().addDelegate(instance);
     instance.loadState(SaverSupport.readNested(record.getAsJsonObject("state"), refs));
   }
 }
