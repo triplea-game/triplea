@@ -99,6 +99,17 @@ final class MapPanelTest {
   }
 
   @Test
+  void buttonWithAMissedReleaseDoesNotScrollAgainAfterAnOrdinaryClick() {
+    press(5);
+    press(MouseEvent.BUTTON1);
+
+    press(4);
+    release(4);
+
+    awaitEndOfScrollLoop();
+  }
+
+  @Test
   void gameEndEndsTheScrollLoopWhenTheReleaseWentMissing() {
     press(5);
     await().until(() -> scrollSteps.get() > 2);
