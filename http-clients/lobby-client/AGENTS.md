@@ -77,6 +77,7 @@ Clients without authentication (login, error reporting, maps, forgot-password) u
 | Endpoint | Client | Method |
 |---|---|---|
 | `POST /lobby/moderator/record-infraction` | `ModeratorLobbyClient` | `recordInfraction` |
+| `POST /lobby/moderator/remove-from-games` | `ModeratorLobbyClient` | `removeFromGames` |
 | `POST /lobby/moderator/disconnect-player` | `ModeratorLobbyClient` | `disconnectPlayer` |
 
 ### Moderator Toolbox
@@ -84,6 +85,8 @@ Clients without authentication (login, error reporting, maps, forgot-password) u
 |---|---|---|
 | `POST /lobby/moderator-toolbox/access-log` | `ToolboxAccessLogClient` | `getAccessLog` |
 | `POST /lobby/moderator-toolbox/audit-history/lookup` | `ToolboxEventLogClient` | `lookupModeratorEvents` |
+| `GET /lobby/moderator-toolbox/fetch-reports` | `ToolboxReportClient` | `fetchReports` |
+| `POST /lobby/moderator-toolbox/close-report` | `ToolboxReportClient` | `closeReport` |
 | `GET /lobby/moderator-toolbox/get-user-bans` | `ToolboxUserBanClient` | `getUserBans` |
 | `POST /lobby/moderator-toolbox/fetch-infractions` | `ToolboxUserBanClient` | `fetchInfractions` |
 | `POST /lobby/moderator/record-infraction` | `ToolboxUserBanClient` | `recordInfraction` |
@@ -104,6 +107,7 @@ Clients without authentication (login, error reporting, maps, forgot-password) u
 ### Player & Remote Actions
 | Endpoint | Client | Method |
 |---|---|---|
+| `POST /lobby/report-player` | `PlayerReportClient` | `reportPlayer` |
 | `POST /lobby/fetch-player-info` | `PlayerLobbyActionsClient` | `fetchPlayerInformation` |
 | `POST /lobby/fetch-players-in-game` | `PlayerLobbyActionsClient` | `fetchPlayersInGame` |
 | `POST /lobby/remote/actions/is-player-banned` | `RemoteActionsClient` | `checkIfPlayerIsBanned` |

@@ -18,6 +18,10 @@ public interface ModeratorLobbyClient {
   @RequestLine("POST " + ServerPaths.RECORD_INFRACTION_PATH)
   void recordInfraction(RecordInfractionRequest recordInfractionRequest);
 
+  /** Makes all game hosts drop the player, without a ban. */
+  @RequestLine("POST " + ServerPaths.REMOVE_FROM_GAMES_PATH)
+  void removeFromGames(String playerChatId);
+
   @RequestLine("POST " + ServerPaths.DISCONNECT_PLAYER_PATH)
   void disconnectPlayer(String value);
 }

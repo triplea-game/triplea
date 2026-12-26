@@ -287,7 +287,7 @@ The lobby system (~24 files across `games.strategy.engine.lobby`) provides:
 
 Right-click actions on players in the lobby chat panel:
 - **All users**: "Show Player Info" (`ShowPlayerInformationAction` — tabbed popup with aliases, bans, games history, summary)
-- **Moderators only**: "Record Infraction" (`RecordInfractionAction`, asks for a level and a reason; the lobby server decides the penalty), "Disconnect Player" (`DisconnectPlayerModeratorAction`)
+- **Moderators only**: "Record Infraction" (`RecordInfractionAction`, asks for a level and a reason; the lobby server decides the penalty), "Disconnect Player" (`DisconnectPlayerModeratorAction`), "Remove From Games" (makes all game hosts drop the player, without a ban)
 - **Helper classes**: `ActionConfirmation`, `ShowPlayersAction`
 
 ### Moderator Toolbox (`lobby/moderator/toolbox/`, 21 files)
@@ -296,6 +296,7 @@ Right-click actions on players in the lobby chat panel:
 
 | Tab | Package | Description |
 |-----|---------|-------------|
+| Reports | `tabs/reports/` | Reports of players about others: read the chat, record an infraction, close |
 | Access Log | `tabs/access/log/` | View player access logs, ban a name, record an infraction of a player who has left |
 | Bad Words | `tabs/bad/words/` | Manage chat filter word list (add/remove) |
 | Banned Names | `tabs/banned/names/` | Manage banned username patterns |

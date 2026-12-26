@@ -8,6 +8,7 @@ import games.strategy.engine.lobby.moderator.toolbox.tabs.event.log.EventLogTab;
 import games.strategy.engine.lobby.moderator.toolbox.tabs.maps.MapsTab;
 import games.strategy.engine.lobby.moderator.toolbox.tabs.maps.MapsTabModel;
 import games.strategy.engine.lobby.moderator.toolbox.tabs.moderators.ModeratorsTab;
+import games.strategy.engine.lobby.moderator.toolbox.tabs.reports.ReportsTab;
 import java.awt.Component;
 import javax.annotation.Nonnull;
 import javax.swing.JFrame;
@@ -28,6 +29,7 @@ public final class TabFactory {
 
   public JTabbedPane buildTabs() {
     return JTabbedPaneBuilder.builder()
+        .addTab("Reports", buildReportsTab())
         .addTab("Access Log", buildAccessLogTab())
         .addTab("Bad Words", buildBadWordsTab())
         .addTab("Banned Names", buildBannedUsernamesTab())
@@ -36,6 +38,14 @@ public final class TabFactory {
         .addTab("Moderators", buildModeratorsTab())
         .addTab("Maps", buildMapsTab())
         .build();
+  }
+
+  private Component buildReportsTab() {
+    return new ReportsTab(
+            frame,
+            moderatorToolboxClient.getToolboxReportClient(),
+            moderatorToolboxClient.getToolboxUserBanClient())
+        .get();
   }
 
   private Component buildAccessLogTab() {
