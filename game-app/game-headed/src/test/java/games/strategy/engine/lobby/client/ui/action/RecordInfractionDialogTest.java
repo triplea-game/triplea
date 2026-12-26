@@ -9,7 +9,6 @@ import java.util.List;
 import javax.swing.JScrollPane;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
-import org.triplea.http.client.lobby.moderator.InfractionLevel;
 import org.triplea.http.client.lobby.moderator.PlayerSummary.Infraction;
 import org.triplea.java.DateTimeFormatterUtil;
 
@@ -24,7 +23,7 @@ class RecordInfractionDialogTest {
   void listsEarlierInfractionsWithDateLevelAndReason() {
     final Infraction infraction =
         Infraction.builder()
-            .level(InfractionLevel.HOSTILE)
+            .level("HOSTILE")
             .reason("hounding a player")
             .epochMilliDate(Instant.parse("2026-08-01T12:30:00Z").toEpochMilli())
             .build();
@@ -44,7 +43,7 @@ class RecordInfractionDialogTest {
   void longListOfEarlierInfractionsCanBeScrolled() {
     final Infraction infraction =
         Infraction.builder()
-            .level(InfractionLevel.HOSTILE)
+            .level("HOSTILE")
             .reason("hounding a player ".repeat(11))
             .epochMilliDate(Instant.parse("2026-08-01T12:30:00Z").toEpochMilli())
             .build();

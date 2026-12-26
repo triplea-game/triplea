@@ -14,7 +14,6 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.triplea.http.client.lobby.moderator.InfractionLevel;
 import org.triplea.http.client.lobby.moderator.toolbox.banned.user.ToolboxUserBanClient;
 import org.triplea.http.client.lobby.moderator.toolbox.banned.user.UserBanData;
 import org.triplea.java.DateTimeFormatterUtil;
@@ -69,13 +68,11 @@ class BannedUsersTabModelTest {
         "",
         "",
         "",
-        "",
-        "",
         BannedUsersTabModel.REMOVE_BUTTON_TEXT);
   }
 
   @Test
-  void onlyBansThatWaitForConfirmationHaveAConfirmButton() {
+  void infractionShowsLevelReasonAndModerator() {
     when(toolboxUserBanClient.getUserBans())
         .thenReturn(
             List.of(
@@ -86,21 +83,13 @@ class BannedUsersTabModelTest {
                     .banExpiry(0L)
                     .ip("1.1.1.1")
                     .hashedMac("system-id")
-                    .level(InfractionLevel.OUT)
+                    .level("OUT")
                     .reason("threats")
                     .moderatorName("mod")
-                    .banExpiryIfConfirmed(
-                        LocalDateTime.of(2100, 1, 1, 23, 59)
-                            .toInstant(ZoneOffset.UTC)
-                            .toEpochMilli())
-                    .build(),
-                BANNED_USER_DATA));
+                    .build()));
 
-    final List<List<String>> tableData = bannedUsersTabModel.fetchTableData();
-
-    assertThat(tableData.get(0).subList(6, 12))
-        .containsExactly("OUT", "threats", "mod", "2100-1-1 23:59", "Confirm", "Remove");
-    assertThat(tableData.get(1).get(BannedUsersTabModel.CONFIRM_BUTTON_COLUMN)).isEmpty();
+    assertThat(bannedUsersTabModel.fetchTableData().get(0).subList(6, 10))
+        .containsExactly("OUT", "threats", "mod", "Remove");
   }
 
   @Test

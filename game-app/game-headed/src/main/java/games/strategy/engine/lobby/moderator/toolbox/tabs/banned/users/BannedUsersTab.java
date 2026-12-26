@@ -12,12 +12,11 @@ import org.triplea.swing.SwingComponents;
 import org.triplea.swing.jpanel.JPanelBuilder;
 
 /**
- * Shows current bans and the infractions of the last 12 months, each with a button to remove it. A
- * ban that waits for a second moderator also has a button to confirm it.
+ * Shows current bans and the infractions of the last 12 months, each with a button to remove it.
  */
 public final class BannedUsersTab implements Supplier<Component> {
   /** Same order as {@link BannedUsersTabModel#fetchTableHeaders()}. */
-  private static final int[] COLUMN_WIDTHS = {50, 90, 125, 80, 50, 125, 90, 190, 80, 125, 100, 100};
+  private static final int[] COLUMN_WIDTHS = {60, 100, 125, 90, 60, 125, 90, 320, 90, 100};
 
   private final BannedUsersTabActions bannedUsersTabActions;
   private final BannedUsersTabModel bannedUsersTabModel;
@@ -54,10 +53,6 @@ public final class BannedUsersTab implements Supplier<Component> {
       table.getColumnModel().getColumn(i).setPreferredWidth(COLUMN_WIDTHS[i]);
     }
 
-    ButtonColumn.attachButtonColumn(
-        table,
-        BannedUsersTabModel.CONFIRM_BUTTON_COLUMN,
-        bannedUsersTabActions.confirmButtonListener(table));
     ButtonColumn.attachButtonColumn(
         table,
         BannedUsersTabModel.REMOVE_BUTTON_COLUMN,

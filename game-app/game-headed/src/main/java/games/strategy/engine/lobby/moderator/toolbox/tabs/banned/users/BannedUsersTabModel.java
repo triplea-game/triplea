@@ -10,9 +10,7 @@ import org.triplea.java.DateTimeFormatterUtil;
 
 @AllArgsConstructor
 class BannedUsersTabModel {
-  static final int CONFIRM_BUTTON_COLUMN = 10;
-  static final int REMOVE_BUTTON_COLUMN = 11;
-  @VisibleForTesting static final String CONFIRM_BUTTON_TEXT = "Confirm";
+  static final int REMOVE_BUTTON_COLUMN = 9;
   @VisibleForTesting static final String REMOVE_BUTTON_TEXT = "Remove";
 
   private final ToolboxUserBanClient toolboxUserBanClient;
@@ -28,8 +26,6 @@ class BannedUsersTabModel {
         "Level",
         "Reason",
         "Moderator",
-        "Expiry If Confirmed",
-        "",
         "");
   }
 
@@ -44,13 +40,9 @@ class BannedUsersTabModel {
                     userBan.getIp(),
                     userBan.getHashedMac(),
                     formatDate(userBan.getBanExpiry()),
-                    userBan.getLevel() == null ? "" : userBan.getLevel().toString(),
+                    Strings.nullToEmpty(userBan.getLevel()),
                     Strings.nullToEmpty(userBan.getReason()),
                     Strings.nullToEmpty(userBan.getModeratorName()),
-                    userBan.getBanExpiryIfConfirmed() == null
-                        ? ""
-                        : formatDate(userBan.getBanExpiryIfConfirmed()),
-                    userBan.getBanExpiryIfConfirmed() == null ? "" : CONFIRM_BUTTON_TEXT,
                     REMOVE_BUTTON_TEXT))
         .collect(Collectors.toList());
   }
@@ -58,10 +50,6 @@ class BannedUsersTabModel {
   private static String formatDate(final long epochMilli) {
     return DateTimeFormatterUtil.formatEpochMilli(
         epochMilli, DateTimeFormatterUtil.FormatOption.WITHOUT_TIMEZONE);
-  }
-
-  void confirmBan(final String banId) {
-    toolboxUserBanClient.confirmUserBan(banId);
   }
 
   void removeBan(final String banId) {

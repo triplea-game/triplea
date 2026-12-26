@@ -299,7 +299,7 @@ Right-click actions on players in the lobby chat panel:
 | Access Log | `tabs/access/log/` | View player access logs, ban a name, record an infraction of a player who has left |
 | Bad Words | `tabs/bad/words/` | Manage chat filter word list (add/remove) |
 | Banned Names | `tabs/banned/names/` | Manage banned username patterns |
-| Banned Users | `tabs/banned/users/` | View, remove and confirm bans; lists the infractions of the last 12 months |
+| Banned Users | `tabs/banned/users/` | View and remove bans; lists the infractions of the last 12 months |
 | Event Log | `tabs/event/log/` | View moderator action audit log |
 | Maps | `tabs/maps/` | Manage game maps listing |
 | Moderators | `tabs/moderators/` | Manage moderator accounts (add/remove, show API keys) |

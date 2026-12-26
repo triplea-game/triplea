@@ -2,7 +2,7 @@ package games.strategy.engine.lobby.client.ui.action;
 
 import com.google.common.annotations.VisibleForTesting;
 import java.awt.Component;
-import java.util.EnumMap;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
@@ -13,7 +13,6 @@ import javax.swing.JFrame;
 import javax.swing.JRadioButton;
 import javax.swing.JTextField;
 import lombok.RequiredArgsConstructor;
-import org.triplea.http.client.lobby.moderator.InfractionLevel;
 import org.triplea.http.client.lobby.moderator.PlayerSummary;
 import org.triplea.http.client.lobby.moderator.PlayerSummary.Infraction;
 import org.triplea.http.client.lobby.moderator.PlayerSummary.Penalty;
@@ -30,15 +29,14 @@ import org.triplea.swing.jpanel.JPanelBuilder;
 /** Shows a player's earlier infractions, and asks for the level and the reason of a new one. */
 @RequiredArgsConstructor
 class RecordInfractionDialog {
-  record Choice(InfractionLevel level, String penalty, String reason, int knownInfractionCount) {}
+  record Choice(String level, String penalty, String reason, int knownInfractionCount) {}
 
   private final String playerName;
   private final PlayerSummary player;
   private final String initialReason;
   private final Consumer<Choice> onRecord;
 
-  private final Map<InfractionLevel, JRadioButton> levelButtons =
-      new EnumMap<>(InfractionLevel.class);
+  private final Map<String, JRadioButton> levelButtons = new HashMap<>();
 
   void show(final JFrame parent) {
     final JDialog dialog =
@@ -70,7 +68,9 @@ class RecordInfractionDialog {
     final var levels = new JPanelBuilder().border(10).boxLayoutVertical();
     for (final Penalty penalty : player.getPenalties()) {
       final JRadioButton button =
-          new JRadioButton(describe(penalty.getLevel()) + ": " + penalty.getDescription());
+          new JRadioButton(
+              String.format(
+                  "%s (%s): %s", penalty.getLevel(), penalty.getExamples(), penalty.getPenalty()));
       button.addActionListener(e -> updateRecordButton.run());
       levelButtons.put(penalty.getLevel(), button);
       levels.add(button);
@@ -114,15 +114,7 @@ class RecordInfractionDialog {
             .findAny()
             .orElseThrow();
     return new Choice(
-        chosen.getLevel(), chosen.getDescription(), reason, player.getInfractions().size());
-  }
-
-  private static String describe(final InfractionLevel level) {
-    return switch (level) {
-      case NUISANCE -> "Nuisance (spam, attention-seeking)";
-      case HOSTILE -> "Hostile (hounding someone, \"Hitler wasn't wrong about everything\")";
-      case OUT -> "Out (praising Nazis, slurs, threats)";
-    };
+        chosen.getLevel(), chosen.getPenalty(), reason, player.getInfractions().size());
   }
 
   @VisibleForTesting

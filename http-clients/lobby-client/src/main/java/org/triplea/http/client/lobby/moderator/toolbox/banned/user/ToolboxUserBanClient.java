@@ -33,8 +33,4 @@ public interface ToolboxUserBanClient {
 
   @RequestLine("POST " + ServerPaths.RECORD_INFRACTION_PATH)
   void recordInfraction(RecordInfractionRequest recordInfractionRequest);
-
-  /** Refused with status 400 unless the ban waits for a moderator other than the current one. */
-  @RequestLine("POST " + ServerPaths.CONFIRM_USER_BAN_PATH)
-  void confirmUserBan(String banId);
 }

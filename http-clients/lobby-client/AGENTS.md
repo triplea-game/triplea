@@ -88,7 +88,6 @@ Clients without authentication (login, error reporting, maps, forgot-password) u
 | `POST /lobby/moderator-toolbox/fetch-infractions` | `ToolboxUserBanClient` | `fetchInfractions` |
 | `POST /lobby/moderator/record-infraction` | `ToolboxUserBanClient` | `recordInfraction` |
 | `POST /lobby/moderator-toolbox/remove-user-ban` | `ToolboxUserBanClient` | `removeUserBan` |
-| `POST /lobby/moderator-toolbox/confirm-user-ban` | `ToolboxUserBanClient` | `confirmUserBan` |
 | `GET /lobby/moderator-toolbox/get-username-bans` | `ToolboxUsernameBanClient` | `getUsernameBans` |
 | `POST /lobby/moderator-toolbox/add-username-ban` | `ToolboxUsernameBanClient` | `addUsernameBan` |
 | `POST /lobby/moderator-toolbox/remove-username-ban` | `ToolboxUsernameBanClient` | `removeUsernameBan` |
