@@ -197,7 +197,7 @@ public class MapPanel extends ImageScrollerLargeView {
 
           private boolean is4Pressed = false;
           private boolean is5Pressed = false;
-          private int lastActive = -1;
+          private volatile int lastActive = -1;
 
           @Override
           public void mouseExited(final MouseEvent e) {
@@ -240,15 +240,26 @@ public class MapPanel extends ImageScrollerLargeView {
 
           @Override
           public void mousePressed(final MouseEvent e) {
+            if (e.getButton() != 4 && e.getButton() != 5) {
+              // The release of button 4 or 5 may not arrive here, eg: when it is let go outside
+              // this panel, so pressing any other button also ends the scrolling.
+              is4Pressed = false;
+              is5Pressed = false;
+              lastActive = -1;
+              return;
+            }
             is4Pressed = e.getButton() == 4 || is4Pressed;
             is5Pressed = e.getButton() == 5 || is5Pressed;
-            if (lastActive == -1) {
+            final boolean isScrolling = lastActive != -1;
+            // set before the loop starts, which ends as soon as it finds no active button
+            lastActive = e.getButton();
+            if (!isScrolling) {
               ThreadRunner.runInNewThread(
                   () -> {
                     // Mouse Events are different from key events
                     // That's why we're "simulating" multiple clicks while the mouse button is
                     // held down so the map keeps scrolling
-                    while (lastActive != -1) {
+                    while (lastActive != -1 && !uiContext.isShutDown()) {
                       final int diffPixel = computeScrollSpeed.get();
                       if (lastActive == 5) {
                         setTopLeft(getXOffset() + diffPixel, getYOffset());
@@ -261,7 +272,6 @@ public class MapPanel extends ImageScrollerLargeView {
                     }
                   });
             }
-            lastActive = e.getButton();
           }
         });
     addMouseMotionListener(

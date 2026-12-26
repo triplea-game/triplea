@@ -214,8 +214,6 @@ public class BattleDisplay extends JPanel {
   void cleanUp() {
     isCleanedUp = true;
     actionButton.setAction(nullAction);
-    steps.wakeAll();
-    uiContext.removeShutdownHook(steps::wakeAll);
     steps = null;
   }
 
@@ -653,7 +651,6 @@ public class BattleDisplay extends JPanel {
     messagePanel.setLayout(new BorderLayout());
     messagePanel.add(messageLabel, BorderLayout.CENTER);
     steps = new BattleStepsPanel();
-    uiContext.addShutdownHook(steps::wakeAll);
     steps.setBorder(new EtchedBorder(EtchedBorder.LOWERED));
 
     dicePanel = new DicePanel(uiContext, gameData);
