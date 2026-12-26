@@ -116,7 +116,7 @@ public class MapPanel extends ImageScrollerLargeView {
   private volatile List<BattleOddsCard> battleOddsCards = List.of();
   private volatile boolean battleOddsCardsVisible = true;
   private final BattleOddsCardMouseHandler battleOddsCardMouse =
-      new BattleOddsCardMouseHandler(() -> mouseShadowImage != null);
+      new BattleOddsCardMouseHandler(this::repaint, () -> mouseShadowImage != null);
   private @Nullable Cursor hiddenCursor = null;
   private volatile MapRouteDrawer routeDrawer;
   private Set<Territory> countriesToUpdate = new HashSet<>();
@@ -290,6 +290,11 @@ public class MapPanel extends ImageScrollerLargeView {
           public void mouseMoved(final MouseEvent e) {
             updateMouseHoverState(convert(e), e.getX(), e.getY());
           }
+
+          @Override
+          public void mouseDragged(final MouseEvent e) {
+            battleOddsCardMouse.mouseDragged(e);
+          }
         });
     // When map is scrolled, update information about what we're hovering over.
     model.addListener(
@@ -421,6 +426,8 @@ public class MapPanel extends ImageScrollerLargeView {
 
   public void setBattleOddsCards(final Collection<BattleOddsCard> cards) {
     battleOddsCards = List.copyOf(cards);
+    battleOddsCardMouse.forgetOffsetsExcept(
+        battleOddsCards.stream().map(BattleOddsCard::territory).toList());
     SwingUtilities.invokeLater(this::repaint);
   }
 
@@ -844,6 +851,7 @@ public class MapPanel extends ImageScrollerLargeView {
                     normalizeX(center.x - getXOffset()) * scale,
                     normalizeY(center.y - getYOffset()) * scale);
               },
+              battleOddsCardMouse::offsetOf,
               // a map smaller than the panel is drawn from the top left corner
               new Dimension(
                   (int) Math.min(getWidth(), model.getMaxWidth() * scale),

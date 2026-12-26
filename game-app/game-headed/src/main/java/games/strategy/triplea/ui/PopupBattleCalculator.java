@@ -85,6 +85,7 @@ final class PopupBattleCalculator {
   private boolean simulating;
   private int generation;
   private boolean hidden;
+  private boolean hiddenByPlayer;
   private List<BattleOddsCard> shownCards = List.of();
 
   // only touched on the executor thread
@@ -146,6 +147,7 @@ final class PopupBattleCalculator {
     }
     attacker = player;
     step = currentStep;
+    hiddenByPlayer = false;
     calculator = calculatorFactory.get();
     data.addTerritoryListener(territoryListener);
     scheduleRefresh();
@@ -190,6 +192,18 @@ final class PopupBattleCalculator {
     updateMap();
   }
 
+  /**
+   * Lets the player clear the cards off the map for a look at it, and bring them back. With no
+   * cards up there is nothing to hide, and a hidden state nobody can see would carry over.
+   */
+  synchronized void toggleShownByPlayer() {
+    if (!hiddenByPlayer && shownCards.isEmpty()) {
+      return;
+    }
+    hiddenByPlayer = !hiddenByPlayer;
+    updateMap();
+  }
+
   /** The battle as the card in that territory counts it, so the full calculator can match it. */
   Optional<PendingBattleSetup> battleIn(final Territory territory) {
     final GamePlayer player;
@@ -207,8 +221,9 @@ final class PopupBattleCalculator {
   }
 
   private synchronized void updateMap() {
+    // the cards stay set while hidden, so the map keeps where they were dragged
     display.setBattleOddsCards(shownCards);
-    display.setBattleOddsCardsVisible(!hidden);
+    display.setBattleOddsCardsVisible(!hidden && !hiddenByPlayer);
   }
 
   void shutDown() {

@@ -28,7 +28,8 @@ class MoveHelpMenu {
                   + I18n.text("game.MoveHelpMenu.movingHtml")
                   + I18n.text("game.MoveHelpMenu.movingMapHtml")
                   + I18n.text("game.MoveHelpMenu.zoomHtml")
-                  + I18n.text("game.MoveHelpMenu.tipsHtml");
+                  + I18n.text("game.MoveHelpMenu.tipsHtml")
+                  + I18n.text("game.MoveHelpMenu.battleOddsCardsHtml");
           editorPane.setText(hints);
           final JScrollPane scroll = new JScrollPane(editorPane);
           JOptionPane.showMessageDialog(
