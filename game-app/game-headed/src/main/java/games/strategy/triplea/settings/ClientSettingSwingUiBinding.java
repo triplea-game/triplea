@@ -332,8 +332,9 @@ All players in the same game must have it set to the same value. Restart to full
   USE_INSTALL4J_UPDATER_BINDING(
       "Install Updates From Inside TripleA (Beta)",
       SettingType.TESTING,
-      "Downloads and installs a new version for you, instead of opening the download page. Not for "
-          + "the zip version. To try it, use 'Check for Updates' on the start screen.") {
+      "Downloads a new version in the background and installs it the next time that TripleA starts, "
+          + "instead of opening the download page. Not for the zip version. To update right away, "
+          + "use 'Check for Updates' on the start screen.") {
     @Override
     public SelectionComponent<JComponent> newSelectionComponent() {
       return booleanRadioButtons(ClientSetting.useInstall4jUpdater);
@@ -343,8 +344,8 @@ All players in the same game must have it set to the same value. Restart to full
   UPDATE_TO_EVERY_BUILD_BINDING(
       "Get Every New Build",
       SettingType.TESTING,
-      "Offers each new build of TripleA when it starts, often several a day. When off, only the "
-          + "updates that every player should have are offered.") {
+      "Takes each new build of TripleA for an update, about one a day. When off, only the "
+          + "versions that every player should have.") {
     @Override
     public SelectionComponent<JComponent> newSelectionComponent() {
       return booleanRadioButtons(ClientSetting.updateToEveryBuild);

@@ -17,6 +17,7 @@ Startup behavior is controlled by system properties (set via CLI arguments):
 - **`triplea.client`** — Start as a network game client
 - **`triplea.map.download`** — Open the map download window for a specific map name
 - **`triplea.start`** — Startup mode selector. Values: `"lobby"` (lobby login), `"local"` (single-player), `"pbem"` (Play-By-Email), `"pbf"` (Play-By-Forum)
+- **`triplea.opened.by.installer`** — Set when the installer of an update opens TripleA again
 
 macOS-specific: opening a file or a `triplea://` URI is translated to the corresponding property.
 
@@ -37,7 +38,7 @@ macOS-specific: opening a file or a `triplea://` URI is translated to the corres
 - **`games.strategy.engine.framework.network.ui`** — Host management actions: `ChangeGameOptionsClientAction` (edit a host bot's game options), `SetMapClientAction`, `SetPasswordAction`, `ChangeGameToSaveGameClientAction`, `BanPlayerAction`/`BootPlayerAction`
 - **`games.strategy.engine.framework.startup.ui.posted.game`** — PBEM/PBF setup panels (`PbemSetupPanel`, `PbfSetupPanel`) and editors (`DiceServerEditor`, `EmailSenderEditor`, `ForumPosterEditor` with their view models)
 - **`games.strategy.engine.framework.startup.mc`** — `HeadedLaunchAction` (creates `TripleAFrame` and `TripleADisplay` at game start), `HeadedPlayerTypes` (maps player type enums to implementations — human, client, Hard Beta, DoesNothing), `HeadedServerStartupRemote`
-- **`games.strategy.engine.auto.update`** — Startup update checks, orchestrated by `UpdateChecks`: engine version (`EngineVersionCheck`, also run by "Check for Updates" on the start screen), tutorial map presence (`TutorialMapCheck`), outdated downloaded maps (`UpdatedMapsCheck`). With `ClientSetting.useInstall4jUpdater` on, an installed copy updates itself: `EngineUpdater` runs the application 'Updater' in `build.install4j`. Otherwise players get the download page
+- **`games.strategy.engine.auto.update`** — Startup update checks, orchestrated by `UpdateChecks`: engine version (`EngineVersionCheck`, also run by "Check for Updates" on the start screen), tutorial map presence (`TutorialMapCheck`), outdated downloaded maps (`UpdatedMapsCheck`). With `ClientSetting.useInstall4jUpdater` on, an installed copy updates itself: `EngineUpdater` runs the application 'Updater' in `build.install4j`, which downloads in the background, and `HeadedGameRunner` installs that at the next start. If that takes a password, or for "Check for Updates", players are asked first. Without the setting they get the download page
 - **`games.strategy.engine.framework`** — `GameProcess` (external process launching), `ProcessRunnerUtil`, `HistorySynchronizer` (keeps a history-browsable `GameData` copy for the history panel)
 - **`games.strategy.engine.framework.map.download`** — `DownloadMapsWindow` (tabs for available/installed/out-of-date maps) with its model, table and progress panel; `MapDownloadController` — controls tutorial map download prompting (checks preference + user map folder). The download engine (`DownloadCoordinator`, `DownloadFile`) is in game-core
 - **`games.strategy.engine.lobby.client.login`** — Login flow (8 files, see [Login & Registration](#login--registration-lobbyclientlogin-8-files))
