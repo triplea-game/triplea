@@ -87,16 +87,8 @@ public final class HeadedTurnPoster {
             final Result result =
                 postAndRecord(
                     poster, title, historyLog.toString(), includeSaveGame, postingDelegate, game);
-            final StringBuilder sb1 = new StringBuilder();
-            if (result.isTried()
-                && gameProperties.get(IForumPoster.NAME) != null
-                && poster.getTurnSummaryRef() != null) {
-              sb1.append("\nSummary Text: ").append(poster.getTurnSummaryRef());
-            }
-            if (result.isTried() && gameProperties.get(IEmailSender.SUBJECT) != null) {
-              sb1.append("\nEmails: ").append(poster.getEmailSendStatus());
-            }
-            historyLog.append(sb1.toString());
+            final String finalMessage = describeResult(result, poster);
+            historyLog.append(finalMessage);
             historyLog.append("\n");
             if (historyLog.isVisible()) {
               historyLog.setVisible(true);
@@ -104,7 +96,6 @@ public final class HeadedTurnPoster {
             progressWindow.setVisible(false);
             progressWindow.removeAll();
             progressWindow.dispose();
-            final String finalMessage = sb1.toString();
             SwingUtilities.invokeLater(
                 () -> {
                   if (postButton != null) {
@@ -121,6 +112,22 @@ public final class HeadedTurnPoster {
   }
 
   record Result(boolean isTried, boolean isOk) {}
+
+  @VisibleForTesting
+  static String describeResult(final Result result, final PbemMessagePoster poster) {
+    if (!result.isTried()) {
+      return "\nNothing was posted: the save game could not be written.";
+    }
+    final GameProperties gameProperties = poster.getGameProperties();
+    final StringBuilder sb = new StringBuilder();
+    if (gameProperties.get(IForumPoster.NAME) != null && poster.getTurnSummaryRef() != null) {
+      sb.append("\nSummary Text: ").append(poster.getTurnSummaryRef());
+    }
+    if (gameProperties.get(IEmailSender.SUBJECT) != null) {
+      sb.append("\nEmails: ").append(poster.getEmailSendStatus());
+    }
+    return sb.toString();
+  }
 
   /**
    * Posts from this computer, which has the save game and the account to post with, and has the
