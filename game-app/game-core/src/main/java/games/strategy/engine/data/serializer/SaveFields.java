@@ -38,6 +38,11 @@ public record SaveFields(JsonObject json, GameRefResolver refs) {
     json.addProperty(field, value);
   }
 
+  /** Writes a decimal as text, see {@link JsonValues#toDecimal}. */
+  public void put(final String field, final double value) {
+    json.addProperty(field, Double.toString(value));
+  }
+
   public void put(final String field, final boolean value) {
     json.addProperty(field, value);
   }
@@ -127,6 +132,20 @@ public record SaveFields(JsonObject json, GameRefResolver refs) {
     return JsonValues.toInt(get(field));
   }
 
+  /** Reads a number from {@code min} to {@code max}, both included. */
+  public int number(final String field, final int min, final int max) {
+    return checkRange(number(field), min, max);
+  }
+
+  /** Reads a decimal that is neither negative nor beyond the largest double. */
+  public double decimal(final String field) {
+    final double value = JsonValues.toDecimal(get(field)).doubleValue();
+    if (value < 0 || value > Double.MAX_VALUE) {
+      throw new JsonParseException("Out of range: " + value);
+    }
+    return value;
+  }
+
   public boolean flag(final String field) {
     return JsonValues.toFlag(get(field));
   }
@@ -160,6 +179,10 @@ public record SaveFields(JsonObject json, GameRefResolver refs) {
     final List<String> names = new ArrayList<>();
     array(field).forEach(name -> names.add(checkKnown(kind, JsonValues.toText(name))));
     return names;
+  }
+
+  public List<String> strings(final String field) {
+    return readAll(field, JsonValues::toText);
   }
 
   /** Reads what {@link #putEntities} wrote. Refuses entities of another type. */
@@ -239,6 +262,14 @@ public record SaveFields(JsonObject json, GameRefResolver refs) {
 
   private <T> T toEntity(final JsonElement reference, final Class<T> type) {
     return type.cast(refs.readRef(reference.getAsJsonObject()));
+  }
+
+  private static int checkRange(final int number, final int min, final int max) {
+    if (number < min || number > max) {
+      throw new JsonParseException(
+          String.format("Out of range: %d, expected %d to %d", number, min, max));
+    }
+    return number;
   }
 
   private String checkKnown(final RefKind kind, final String name) {

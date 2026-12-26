@@ -324,6 +324,10 @@ public class History extends DefaultTreeModel {
     return new SerializedHistory(this, gameData, changes);
   }
 
+  boolean isSeekingEnabled() {
+    return seekingEnabled;
+  }
+
   int getNextNewChangeIndex() {
     return changes.size();
   }

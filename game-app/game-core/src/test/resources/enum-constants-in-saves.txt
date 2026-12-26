@@ -10,6 +10,9 @@ games.strategy.engine.data.serializer.SaveRef$RefKind.TERRITORY
 games.strategy.engine.data.serializer.SaveRef$RefKind.TERRITORY_EFFECT
 games.strategy.engine.data.serializer.SaveRef$RefKind.UNIT
 games.strategy.engine.data.serializer.SaveRef$RefKind.UNIT_TYPE
+games.strategy.triplea.delegate.Die$DieType.HIT
+games.strategy.triplea.delegate.Die$DieType.IGNORED
+games.strategy.triplea.delegate.Die$DieType.MISS
 games.strategy.triplea.delegate.battle.IBattle$BattleType.AIR_BATTLE
 games.strategy.triplea.delegate.battle.IBattle$BattleType.AIR_RAID
 games.strategy.triplea.delegate.battle.IBattle$BattleType.BOMBING_RAID

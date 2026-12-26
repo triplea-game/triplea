@@ -1,8 +1,11 @@
 package games.strategy.engine.history;
 
 import games.strategy.engine.data.Change;
+import lombok.AccessLevel;
+import lombok.Getter;
 
-class ChangeSerializationWriter implements SerializationWriter {
+@Getter(AccessLevel.PACKAGE)
+final class ChangeSerializationWriter implements SerializationWriter {
   private static final long serialVersionUID = -3802807345707883606L;
 
   private final Change change;
