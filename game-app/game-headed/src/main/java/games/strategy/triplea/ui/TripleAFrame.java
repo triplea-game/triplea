@@ -573,10 +573,10 @@ public final class TripleAFrame extends JFrame implements QuitHandler {
 
   /** Stops the game and closes this frame window. */
   public void stopGame() {
-    this.setVisible(false);
-    TripleAFrame.this.getUiContext().getClipPlayer().stopAllSounds();
-    TripleAFrame.this.dispose();
+    uiContext.getClipPlayer().stopAllSounds();
     messageAndDialogThreadPool.shutdown();
+    // Also closes this frame. Don't close it earlier: a question that closes with it is asked again
+    // until the game counts as ended.
     uiContext.shutDown();
     if (chatPanel != null) {
       chatPanel.setPlayerRenderer(null);
