@@ -34,6 +34,7 @@ import javax.swing.SwingConstants;
 import javax.swing.SwingUtilities;
 import javax.swing.border.Border;
 import javax.swing.border.EtchedBorder;
+import lombok.Setter;
 import lombok.extern.slf4j.Slf4j;
 import org.triplea.java.ObjectUtils;
 import org.triplea.java.collections.IntegerMap;
@@ -46,7 +47,8 @@ import org.triplea.swing.jpanel.GridBagConstraintsFill;
 
 @Slf4j
 public class BottomBar extends JPanel implements TerritoryListener, ZoomMapListener {
-  private final UiContext uiContext;
+  // replaced when the map skin changes
+  @Setter private volatile UiContext uiContext;
 
   private final ResourceBar resourceBar;
   private final JPanel territoryInfo = new JPanel();

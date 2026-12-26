@@ -2298,6 +2298,7 @@ public final class TripleAFrame extends JFrame implements QuitHandler {
       TileImageFactory.setShowReliefImages(true);
     }
 
+    bottomBar.setUiContext(uiContext);
     mapPanel.setUiContext(uiContext);
     mapPanel.setGameData(data);
     // update map panels to use new image
