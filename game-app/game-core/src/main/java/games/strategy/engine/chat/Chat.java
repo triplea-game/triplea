@@ -20,7 +20,6 @@ import lombok.AccessLevel;
 import lombok.Getter;
 import org.triplea.domain.data.UserName;
 import org.triplea.http.client.lobby.web.socket.messages.envelopes.chat.ChatParticipant;
-import org.triplea.java.StringUtils;
 
 /**
  * chat logic.
@@ -29,9 +28,6 @@ import org.triplea.java.StringUtils;
  */
 @SuppressWarnings("UnstableApiUsage")
 public class Chat implements ChatClient {
-  /** The host cuts names to 50 characters, and adds a number to one that is taken. */
-  private static final int MAX_NAME_LENGTH = 60;
-
   private final ChatTransmitter chatTransmitter;
 
   private final List<ChatMessageListener> chatMessageListeners = new CopyOnWriteArrayList<>();
@@ -72,7 +68,7 @@ public class Chat implements ChatClient {
           (msg, from) -> {
             if (msg instanceof ModeratorPromoted promoted
                 && from.equals(messengers.getServerNode())) {
-              listener.accept(StringUtils.truncate(promoted.getPlayerName(), MAX_NAME_LENGTH));
+              listener.accept(promoted.getPlayerName());
             }
           });
     }
