@@ -1,28 +1,17 @@
 package games.strategy.triplea.ui.menubar;
 
-import games.strategy.engine.data.properties.ColorProperty;
-import games.strategy.engine.data.properties.IEditableProperty;
-import games.strategy.engine.data.properties.NumberProperty;
-import games.strategy.engine.data.properties.PropertiesUi;
-import games.strategy.triplea.image.MapImage;
-import games.strategy.triplea.image.TileImageFactory;
 import games.strategy.triplea.settings.BooleanClientSettingPersistence;
 import games.strategy.triplea.settings.ClientSetting;
 import games.strategy.triplea.settings.UnitFlagDrawMode;
 import games.strategy.triplea.ui.FindTerritoryAction;
-import games.strategy.triplea.ui.FlagDrawMode;
 import games.strategy.triplea.ui.TripleAFrame;
 import games.strategy.triplea.ui.UiContext;
-import games.strategy.triplea.ui.mapdata.MapData;
 import java.awt.BorderLayout;
-import java.awt.Font;
 import java.awt.event.ActionEvent;
 import java.text.DecimalFormat;
 import java.text.NumberFormat;
-import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Enumeration;
-import java.util.List;
 import javax.swing.AbstractAction;
 import javax.swing.AbstractButton;
 import javax.swing.ButtonGroup;
@@ -43,7 +32,6 @@ import lombok.AllArgsConstructor;
 import lombok.Getter;
 import lombok.experimental.UtilityClass;
 import lombok.extern.slf4j.Slf4j;
-import org.triplea.java.ThreadRunner;
 import org.triplea.swing.JMenuBuilder;
 import org.triplea.swing.JMenuItemBuilder;
 import org.triplea.swing.JMenuItemCheckBoxBuilder;
@@ -52,25 +40,15 @@ import org.triplea.swing.key.binding.KeyCode;
 @UtilityClass
 @Slf4j
 final class ViewMenu {
-  private static JCheckBoxMenuItem showMapDetails;
-
   public static JMenu get(final TripleAFrame frame) {
-    final MapData mapData = frame.getUiContext().getMapData();
     return new JMenuBuilder("View", TripleAMenuBar.Mnemonic.VIEW.getMnemonicCode())
         .addMenuItem(getZoomMenu(frame))
         .addMenuItem(getUnitSizeMenu(frame))
         .addMenuItem(getLockMap())
         .addMenuItem(getShowUnitsMenu(frame))
-        .addMenuItem(getShowUnitsInStatusBarMenu(frame))
-        .addMenuItem(getFlagDisplayModeMenu(frame))
-        .addMenuItemIf(mapData.useTerritoryEffectMarkers(), () -> getShowTerritoryEffects(frame))
+        .addMenuItem(getFlagDisplayModeMenu())
         .addMenuItemIf(
             ClientSetting.showBetaFeatures.getValueOrThrow(), () -> getMapSkinsMenu(frame))
-        .addMenuItem(getShowMapDetails(frame))
-        .addMenuItem(getShowMapBlends(frame))
-        .addMenuItem(getShowZoomMenu(frame))
-        .addMenuItem(getMapFontAndColorEditorMenu(frame))
-        .addMenuItemIf(frame.hasChat(), () -> getChatTimeMenu())
         .addMenuItem(getShowCommentLog(frame))
         .addSeparator()
         .addMenuItem(getFindTerritory(frame))
@@ -214,41 +192,6 @@ final class ViewMenu {
     return unitSizeMenu;
   }
 
-  private static JCheckBoxMenuItem getShowMapBlends(final TripleAFrame frame) {
-    final String menuButtonText = "Show Map Blends";
-    final JCheckBoxMenuItem showMapBlends = new JCheckBoxMenuItem(menuButtonText);
-    showMapBlends.setMnemonic(Mnemonic.SHOW_MAP_BLENDS.getValue());
-    final MapData mapData = frame.getUiContext().getMapData();
-    if (mapData.getHasRelief() && showMapDetails.isEnabled() && showMapDetails.isSelected()) {
-      showMapBlends.setEnabled(true);
-      showMapBlends.setSelected(TileImageFactory.getShowMapBlends());
-    } else {
-      showMapBlends.setSelected(false);
-      showMapBlends.setEnabled(false);
-    }
-    showMapBlends.addActionListener(
-        e -> {
-          if (TileImageFactory.getShowMapBlends() == showMapBlends.isSelected()) {
-            return;
-          }
-          TileImageFactory.setShowMapBlends(showMapBlends.isSelected());
-          TileImageFactory.setShowMapBlendMode(mapData.getMapBlendMode());
-          TileImageFactory.setShowMapBlendAlpha(mapData.getMapBlendAlpha());
-          updateCountriesInNewThread(frame, menuButtonText);
-        });
-    return showMapBlends;
-  }
-
-  private static void updateCountriesInNewThread(TripleAFrame frame, String threadName) {
-
-    ThreadRunner.runInNewThread(
-        () ->
-            frame
-                .getMapPanel()
-                .updateCountries(frame.getGame().getData().getMap().getTerritories()),
-        threadName);
-  }
-
   private static JCheckBoxMenuItem getShowUnitsMenu(final TripleAFrame frame) {
     final JCheckBoxMenuItem showUnitsBox = new JCheckBoxMenuItem("Show Units");
     showUnitsBox.setMnemonic(Mnemonic.SHOW_UNIT.getValue());
@@ -261,124 +204,6 @@ final class ViewMenu {
     return showUnitsBox;
   }
 
-  private static JCheckBoxMenuItem getShowUnitsInStatusBarMenu(final TripleAFrame frame) {
-    JCheckBoxMenuItem checkbox = new JCheckBoxMenuItem("Show Units in Status Bar");
-    checkbox.setSelected(true);
-    checkbox.addActionListener(
-        e -> {
-          frame.getUiContext().setShowUnitsInStatusBar(checkbox.isSelected());
-          // Trigger a bottom bar update.
-          frame.getBottomBar().setTerritory(frame.getMapPanel().getCurrentTerritory());
-        });
-    return checkbox;
-  }
-
-  private static JMenuItem getMapFontAndColorEditorMenu(final TripleAFrame frame) {
-    return new JMenuItemBuilder("Map Font and Color", Mnemonic.MAP_FONT_OPTIONS.getMnemonicCode())
-        .actionListener(
-            () -> {
-              final List<IEditableProperty<?>> properties = new ArrayList<>();
-              final NumberProperty fontSize =
-                  new NumberProperty(
-                      "Font Size", null, 60, 0, MapImage.getPropertyMapFont().getSize());
-              final ColorProperty territoryNameColor =
-                  new ColorProperty(
-                      "Territory Name and PU Color",
-                      null,
-                      MapImage.getPropertyTerritoryNameAndPuAndCommentColor());
-              final ColorProperty unitCountColor =
-                  new ColorProperty("Unit Count Color", null, MapImage.getPropertyUnitCountColor());
-              final ColorProperty unitCountOutline =
-                  new ColorProperty(
-                      "Unit Count Outline", null, MapImage.getPropertyUnitCountOutline());
-              final ColorProperty factoryDamageColor =
-                  new ColorProperty(
-                      "Factory Damage Color", null, MapImage.getPropertyUnitFactoryDamageColor());
-              final ColorProperty factoryDamageOutline =
-                  new ColorProperty(
-                      "Factory Damage Outline",
-                      null,
-                      MapImage.getPropertyUnitFactoryDamageOutline());
-              final ColorProperty hitDamageColor =
-                  new ColorProperty(
-                      "Hit Damage Color", null, MapImage.getPropertyUnitHitDamageColor());
-              final ColorProperty hitDamageOutline =
-                  new ColorProperty(
-                      "Hit Damage Outline", null, MapImage.getPropertyUnitHitDamageOutline());
-              properties.add(fontSize);
-              properties.add(territoryNameColor);
-              properties.add(unitCountColor);
-              properties.add(unitCountOutline);
-              properties.add(factoryDamageColor);
-              properties.add(factoryDamageOutline);
-              properties.add(hitDamageColor);
-              properties.add(hitDamageOutline);
-              final PropertiesUi pui = new PropertiesUi(properties, true);
-              final JPanel ui = new JPanel();
-              ui.setLayout(new BorderLayout());
-              ui.add(pui, BorderLayout.CENTER);
-              ui.add(
-                  new JLabel(
-                      "<html>Change the font and color of 'text' (not pictures) on the map. "
-                          + "<br /><em>(Some people encounter problems with the color picker, "
-                          + "and this "
-                          + "<br />is a bug outside of TripleA, located in the 'look and feel' "
-                          + "that "
-                          + "<br />you are using. If you have an error come up, try switching to "
-                          + "the "
-                          + "<br />basic 'look and feel', then setting the color, then switching "
-                          + "back.)</em></html>"),
-                  BorderLayout.NORTH);
-              final Object[] options = {"Set Properties", "Reset To Default", "Cancel"};
-              final int result =
-                  JOptionPane.showOptionDialog(
-                      frame,
-                      ui,
-                      "Map Font and Color",
-                      JOptionPane.YES_NO_CANCEL_OPTION,
-                      JOptionPane.PLAIN_MESSAGE,
-                      null,
-                      options,
-                      2);
-              if (result == 1) {
-                MapImage.resetPropertyMapFont();
-                MapImage.resetPropertyTerritoryNameAndPuAndCommentColor();
-                MapImage.resetPropertyUnitCountColor();
-                MapImage.resetPropertyUnitCountOutline();
-                MapImage.resetPropertyUnitFactoryDamageColor();
-                MapImage.resetPropertyUnitFactoryDamageOutline();
-                MapImage.resetPropertyUnitHitDamageColor();
-                MapImage.resetPropertyUnitHitDamageOutline();
-                frame.getMapPanel().resetMap();
-              } else if (result == 0) {
-                MapImage.setPropertyMapFont(
-                    new Font(MapImage.FONT_FAMILY_DEFAULT, Font.BOLD, fontSize.getValue()));
-                MapImage.setPropertyTerritoryNameAndPuAndCommentColor(
-                    territoryNameColor.getValue());
-                MapImage.setPropertyUnitCountColor(unitCountColor.getValue());
-                MapImage.setPropertyUnitCountOutline(unitCountOutline.getValue());
-                MapImage.setPropertyUnitFactoryDamageColor(factoryDamageColor.getValue());
-                MapImage.setPropertyUnitFactoryDamageOutline(factoryDamageOutline.getValue());
-                MapImage.setPropertyUnitHitDamageColor(hitDamageColor.getValue());
-                MapImage.setPropertyUnitHitDamageOutline(hitDamageOutline.getValue());
-                frame.getMapPanel().resetMap();
-              }
-            })
-        .build();
-  }
-
-  private static JCheckBoxMenuItem getShowTerritoryEffects(final TripleAFrame frame) {
-    final JCheckBoxMenuItem territoryEffectsBox = new JCheckBoxMenuItem("Show TerritoryEffects");
-    territoryEffectsBox.setMnemonic(Mnemonic.SHOW_TERRITORY_EFFECTS.getValue());
-    territoryEffectsBox.addActionListener(
-        e -> {
-          frame.getUiContext().setShowTerritoryEffects(territoryEffectsBox.isSelected());
-          frame.getMapPanel().resetMap();
-        });
-    territoryEffectsBox.setSelected(true);
-    return territoryEffectsBox;
-  }
-
   private static JCheckBoxMenuItem getLockMap() {
     return new JMenuItemCheckBoxBuilder("Lock Map", Mnemonic.LOCK_MAP.getMnemonicCode())
         .accelerator(KeyCode.L)
@@ -386,7 +211,7 @@ final class ViewMenu {
         .build();
   }
 
-  private static JMenu getFlagDisplayModeMenu(final TripleAFrame frame) {
+  private static JMenu getFlagDisplayModeMenu() {
     final JMenu flagDisplayMenu =
         new JMenuBuilder("Flag Display", Mnemonic.FLAG_SUBMENU.getMnemonicCode()).build();
 
@@ -395,27 +220,26 @@ final class ViewMenu {
     final JRadioButtonMenuItem noFlags =
         new JMenuItemBuilder("Off", Mnemonic.FLAGS_OFF.getMnemonicCode())
             .actionListener(
-                () -> FlagDrawMode.toggleDrawMode(UnitFlagDrawMode.NONE, frame.getMapPanel()))
+                () -> ClientSetting.unitFlagDrawMode.setValueAndFlush(UnitFlagDrawMode.NONE))
             .buildRadio(flagsDisplayGroup);
 
     final JRadioButtonMenuItem smallFlags =
         new JMenuItemBuilder("Small", Mnemonic.FLAGS_SMALL.getMnemonicCode())
             .actionListener(
-                () -> FlagDrawMode.toggleDrawMode(UnitFlagDrawMode.SMALL_FLAG, frame.getMapPanel()))
+                () -> ClientSetting.unitFlagDrawMode.setValueAndFlush(UnitFlagDrawMode.SMALL_FLAG))
             .buildRadio(flagsDisplayGroup);
 
     final JRadioButtonMenuItem largeFlags =
         new JMenuItemBuilder("Large", Mnemonic.FLAGS_LARGE.getMnemonicCode())
             .actionListener(
-                () -> FlagDrawMode.toggleDrawMode(UnitFlagDrawMode.LARGE_FLAG, frame.getMapPanel()))
+                () -> ClientSetting.unitFlagDrawMode.setValueAndFlush(UnitFlagDrawMode.LARGE_FLAG))
             .buildRadio(flagsDisplayGroup);
 
     flagDisplayMenu.add(noFlags);
     flagDisplayMenu.add(smallFlags);
     flagDisplayMenu.add(largeFlags);
 
-    // Add a menu listener to update the checked state of the items, as the flag state
-    // may change externally (e.g. via UnitScroller UI).
+    // the settings window changes the flags too
     flagDisplayMenu.addMenuListener(
         new MenuListener() {
           @Override
@@ -470,52 +294,12 @@ final class ViewMenu {
           e -> {
             try {
               frame.changeMapSkin(mapSkin.getSkinName());
-              boolean hasRelief = frame.getUiContext().getMapData().getHasRelief();
-              if (hasRelief) {
-                showMapDetails.setSelected(true);
-              }
-              showMapDetails.setEnabled(hasRelief);
             } catch (final Exception exception) {
               log.error("Error Changing Map Skin2", exception);
             }
           });
     }
     return mapSubMenu;
-  }
-
-  private static JCheckBoxMenuItem getShowMapDetails(final TripleAFrame frame) {
-    final String menuItemText = "Show Map Details";
-    showMapDetails =
-        new JMenuItemCheckBoxBuilder(menuItemText, Mnemonic.SHOW_MAP_DETAILS.getMnemonicCode())
-            .selected(TileImageFactory.getShowReliefImages())
-            .actionListener(
-                isSelected -> {
-                  if (TileImageFactory.getShowReliefImages() == Boolean.TRUE.equals(isSelected)) {
-                    return;
-                  }
-                  TileImageFactory.setShowReliefImages(isSelected);
-                  updateCountriesInNewThread(frame, menuItemText);
-                })
-            .build();
-
-    showMapDetails.setEnabled(frame.getUiContext().getMapData().getHasRelief());
-    return showMapDetails;
-  }
-
-  private static JCheckBoxMenuItem getShowZoomMenu(final TripleAFrame frame) {
-    final JCheckBoxMenuItem showMapZoomBox = new JCheckBoxMenuItem("Show Zoom Percentage");
-
-    showMapZoomBox.addActionListener(
-        e -> frame.getBottomBar().setMapZoomEnabled(showMapZoomBox.isSelected()));
-
-    return showMapZoomBox;
-  }
-
-  private static JCheckBoxMenuItem getChatTimeMenu() {
-    return new JMenuItemCheckBoxBuilder(
-            "Show Chat Times", Mnemonic.SHOW_CHAT_TIME.getMnemonicCode())
-        .bindSetting(new BooleanClientSettingPersistence(ClientSetting.showChatTimeSettings))
-        .build();
   }
 
   private static JMenuItem getFindTerritory(final TripleAFrame frame) {
@@ -538,13 +322,8 @@ final class ViewMenu {
     MAP_SKINS_SUBMENU(KeyCode.K),
     LOCK_MAP(KeyCode.M),
     ZOOM(KeyCode.Z),
-    SHOW_CHAT_TIME(KeyCode.T),
     SHOW_COMMENT_LOG(KeyCode.L),
-    SHOW_MAP_DETAILS(KeyCode.D),
-    SHOW_MAP_BLENDS(KeyCode.B),
     SHOW_UNIT(KeyCode.U),
-    MAP_FONT_OPTIONS(KeyCode.C),
-    SHOW_TERRITORY_EFFECTS(KeyCode.T),
     FLAGS_OFF(KeyCode.S),
     FLAGS_LARGE(KeyCode.P),
     FLAGS_SMALL(KeyCode.L),

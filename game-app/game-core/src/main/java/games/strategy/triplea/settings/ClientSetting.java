@@ -68,8 +68,17 @@ public abstract class ClientSetting<T> implements GameSetting<T> {
   public static final BooleanClientSetting useBoundedContextBattleCalc =
       new BooleanClientSetting("USE_BOUNDED_CONTEXT_BATTLE_CALC");
 
+  /** Whether a battle that starts jumps in front of other windows and takes the focus. */
+  public static final ClientSetting<Boolean> bringBattleWindowToFront =
+      new BooleanClientSetting("BRING_BATTLE_WINDOW_TO_FRONT", true);
+
+  /**
+   * Whether the pauses that show casualties last until a click; otherwise the battle goes on after
+   * a moment.
+   */
   public static final ClientSetting<Boolean> confirmDefensiveRolls =
       new BooleanClientSetting("CONFIRM_DEFENSIVE_ROLLS");
+
   public static final ClientSetting<Boolean> confirmEnemyCasualties =
       new BooleanClientSetting("CONFIRM_ENEMY_CASUALTIES");
   public static final ClientSetting<String> defaultGameName =
@@ -80,8 +89,6 @@ public abstract class ClientSetting<T> implements GameSetting<T> {
       new UriClientSetting("DICE_ROLLER_URI", URI.create(UrlConstants.PROD_DICE_SERVER));
   public static final ClientSetting<Integer> fasterArrowKeyScrollMultiplier =
       new IntegerClientSetting("FASTER_ARROW_KEY_SCROLL_MULTIPLIER", 2);
-  public static final ClientSetting<Boolean> spaceBarConfirmsCasualties =
-      new BooleanClientSetting("SPACE_BAR_CONFIRMS_CASUALTIES", true);
   public static final ClientSetting<Boolean> showAaFlyoverWarning =
       new BooleanClientSetting("SHOW_AA_FLYOVER_WARNING", true);
   public static final ClientSetting<Boolean> showPotentialScrambleWarning =
@@ -178,6 +185,12 @@ public abstract class ClientSetting<T> implements GameSetting<T> {
       new BooleanClientSetting("SHOW_CHAT_TIME");
   public static final BooleanClientSetting showCommentLog =
       new BooleanClientSetting("SHOW_COMMENT_LOG");
+  public static final ClientSetting<Boolean> showTerritoryEffects =
+      new BooleanClientSetting("SHOW_TERRITORY_EFFECTS", true);
+  public static final ClientSetting<Boolean> showUnitsInStatusBar =
+      new BooleanClientSetting("SHOW_UNITS_IN_STATUS_BAR", true);
+  public static final ClientSetting<Boolean> showZoomInStatusBar =
+      new BooleanClientSetting("SHOW_ZOOM_IN_STATUS_BAR");
   public static final BooleanClientSetting soundEnabled =
       new BooleanClientSetting("SOUND_ENABLED", true);
 

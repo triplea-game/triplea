@@ -16,6 +16,9 @@ import games.strategy.engine.framework.GameDataUtils;
 import games.strategy.triplea.Constants;
 import games.strategy.triplea.attachments.RelationshipTypeAttachment;
 import games.strategy.triplea.attachments.TerritoryAttachment;
+import games.strategy.triplea.settings.ClientSetting;
+import games.strategy.triplea.settings.SettingsGear;
+import games.strategy.triplea.settings.SettingsPage;
 import java.awt.Color;
 import java.awt.Image;
 import java.util.Collection;
@@ -89,7 +92,7 @@ public class BottomBar extends JPanel implements TerritoryListener, ZoomMapListe
     statusMessage.setPreferredSize(new java.awt.Dimension(0, 0));
     statusMessage.setBorder(new EtchedBorder(EtchedBorder.RAISED));
 
-    zoomLabel.setVisible(false);
+    updateZoomVisibility();
     zoomLabel.setBorder(new EtchedBorder(EtchedBorder.RAISED));
 
     centerPanel.add(
@@ -111,6 +114,7 @@ public class BottomBar extends JPanel implements TerritoryListener, ZoomMapListe
       diceServerLabel.setBorder(new EtchedBorder(EtchedBorder.RAISED));
       stepPanel.add(diceServerLabel, gridBuilder.gridX(3).build());
     }
+    stepPanel.add(SettingsGear.newButton(SettingsPage.MAP), gridBuilder.gridX(4).build());
     stepLabel.setBorder(new EtchedBorder(EtchedBorder.RAISED));
     roundLabel.setBorder(new EtchedBorder(EtchedBorder.RAISED));
     playerLabel.setBorder(new EtchedBorder(EtchedBorder.RAISED));
@@ -172,7 +176,9 @@ public class BottomBar extends JPanel implements TerritoryListener, ZoomMapListe
       final String territoryName = territory.getName();
       final GamePlayer territoryOwner = territory.getOwner();
       final Collection<Unit> territoryUnits =
-          uiContext.isShowUnitsInStatusBar() ? List.copyOf(territory.getUnits()) : List.of();
+          ClientSetting.showUnitsInStatusBar.getValueOrThrow()
+              ? List.copyOf(territory.getUnits())
+              : List.of();
       SwingUtilities.invokeLater(
           () ->
               updateTerritoryInfo(
@@ -318,8 +324,8 @@ public class BottomBar extends JPanel implements TerritoryListener, ZoomMapListe
     playerLabel.setText((uiContext.isCurrentPlayerRemote() ? "REMOTE: " : "") + player.getName());
   }
 
-  public void setMapZoomEnabled(boolean enabled) {
-    zoomLabel.setVisible(enabled);
+  public void updateZoomVisibility() {
+    zoomLabel.setVisible(ClientSetting.showZoomInStatusBar.getValueOrThrow());
   }
 
   private void listenForTerritoryUpdates(@Nullable Territory territory) {

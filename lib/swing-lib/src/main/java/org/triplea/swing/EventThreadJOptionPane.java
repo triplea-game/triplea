@@ -3,6 +3,7 @@ package org.triplea.swing;
 import static com.google.common.base.Preconditions.checkNotNull;
 
 import com.google.common.annotations.VisibleForTesting;
+import java.awt.BorderLayout;
 import java.awt.Component;
 import java.awt.Container;
 import java.awt.GraphicsEnvironment;
@@ -22,9 +23,11 @@ import javax.annotation.Nullable;
 import javax.swing.BorderFactory;
 import javax.swing.Icon;
 import javax.swing.JButton;
+import javax.swing.JComponent;
 import javax.swing.JDialog;
 import javax.swing.JLabel;
 import javax.swing.JOptionPane;
+import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.SwingUtilities;
 import javax.swing.Timer;
@@ -105,6 +108,33 @@ public final class EventThreadJOptionPane {
         () ->
             JOptionPane.showMessageDialog(
                 parentComponent, newScrollPane(message), title, messageType));
+  }
+
+  /**
+   * Same as {@link #showMessageDialogWithScrollPane(Component, String, String, int,
+   * CountDownLatchHandler)}, with a component in the top right corner.
+   *
+   * @param newCornerComponent Creates the component on the EDT.
+   */
+  public static void showMessageDialogWithScrollPane(
+      final @Nullable Component parentComponent,
+      final @Nullable String message,
+      final @Nullable String title,
+      final int messageType,
+      final CountDownLatchHandler latchHandler,
+      final Supplier<JComponent> newCornerComponent) {
+    checkNotNull(latchHandler);
+
+    invokeAndWait(
+        latchHandler,
+        () -> {
+          final JPanel corner = new JPanel(new BorderLayout());
+          corner.add(newCornerComponent.get(), BorderLayout.NORTH);
+          final JPanel content = new JPanel(new BorderLayout(10, 0));
+          content.add(newScrollPane(message), BorderLayout.CENTER);
+          content.add(corner, BorderLayout.EAST);
+          JOptionPane.showMessageDialog(parentComponent, content, title, messageType);
+        });
   }
 
   private static void invokeAndWait(

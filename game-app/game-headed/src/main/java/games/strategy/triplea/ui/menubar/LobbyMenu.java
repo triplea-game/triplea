@@ -7,8 +7,8 @@ import games.strategy.engine.lobby.client.login.LoginResult;
 import games.strategy.engine.lobby.client.ui.LobbyFrame;
 import games.strategy.engine.lobby.moderator.toolbox.ToolBoxWindow;
 import games.strategy.triplea.UrlConstants;
-import games.strategy.triplea.settings.BooleanClientSettingPersistence;
 import games.strategy.triplea.settings.ClientSetting;
+import games.strategy.triplea.settings.SettingsWindow;
 import games.strategy.triplea.ui.MacOsIntegration;
 import javax.swing.JMenuBar;
 import org.triplea.domain.data.SystemIdLoader;
@@ -18,7 +18,6 @@ import org.triplea.http.client.maps.listing.MapsClient;
 import org.triplea.http.client.web.socket.client.connections.PlayerToLobbyConnection;
 import org.triplea.sound.SoundOptions;
 import org.triplea.swing.JMenuBuilder;
-import org.triplea.swing.JMenuItemCheckBoxBuilder;
 import org.triplea.swing.SwingComponents;
 import org.triplea.swing.key.binding.KeyCode;
 
@@ -84,12 +83,7 @@ public final class LobbyMenu extends JMenuBar {
     add(
         new JMenuBuilder("Settings", KeyCode.S)
             .addMenuItem(SoundOptions.buildGlobalSoundSwitchMenuItem())
-            .addMenuItem(SoundOptions.buildSoundOptionsMenuItem())
-            .addMenuItem(
-                new JMenuItemCheckBoxBuilder("Show Chat Times", KeyCode.C)
-                    .bindSetting(
-                        new BooleanClientSettingPersistence(ClientSetting.showChatTimeSettings))
-                    .build())
+            .addMenuItem("Settings...", KeyCode.S, () -> SettingsWindow.INSTANCE.open(lobbyFrame))
             .build());
 
     add(

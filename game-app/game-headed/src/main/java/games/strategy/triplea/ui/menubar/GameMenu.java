@@ -14,7 +14,6 @@ import games.strategy.triplea.settings.ClientSetting;
 import games.strategy.triplea.settings.SettingsWindow;
 import games.strategy.triplea.ui.PoliticalStateOverview;
 import games.strategy.triplea.ui.TripleAFrame;
-import games.strategy.triplea.ui.UiContext;
 import games.strategy.triplea.ui.VerifiedRandomNumbersDialog;
 import games.strategy.triplea.ui.statistics.StatisticsDialog;
 import java.awt.Dimension;
@@ -31,8 +30,6 @@ import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JTextField;
-import javax.swing.event.MenuEvent;
-import javax.swing.event.MenuListener;
 import lombok.AccessLevel;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
@@ -53,16 +50,15 @@ final class GameMenu {
   @AllArgsConstructor(access = AccessLevel.PRIVATE)
   @Getter
   public enum Mnemonic {
-    ENGINE_SETTINGS(KeyCode.E),
+    SETTINGS(KeyCode.S),
     SHOW_GAME(KeyCode.G),
     SHOW_HISTORY(KeyCode.H),
     SHOW_HISTORY_MAC(KeyCode.Y),
-    GAME_OPTIONS(KeyCode.O),
+    GAME_RULES(KeyCode.L),
     SHOW_VERIFIED_DICE(KeyCode.V),
     BATTLE_CALCULATOR(KeyCode.B),
     ENABLE_EDIT_MODE(KeyCode.E),
     SHOW_POLITICS_PANEL(KeyCode.P),
-    USER_NOTIFICATIONS(KeyCode.U),
     SHOW_DICE_STATS(KeyCode.D),
     ROLL_DICE(KeyCode.R),
     GAME_STATISTICS(KeyCode.A);
@@ -80,10 +76,9 @@ final class GameMenu {
         .addMenuItem(addEditMode(frame))
         .addSeparator()
         .addMenuItem(
-            new JMenuItemBuilder("Engine Settings", Mnemonic.ENGINE_SETTINGS.getMnemonicCode())
+            new JMenuItemBuilder("Settings...", Mnemonic.SETTINGS.getMnemonicCode())
                 .actionListener(() -> SettingsWindow.INSTANCE.open(frame)))
         .addMenuItem(SoundOptions.buildGlobalSoundSwitchMenuItem())
-        .addMenuItem(SoundOptions.buildSoundOptionsMenuItem())
         .addSeparator()
         .addMenuItem(
             addMenuItemWithHotkey(frame.getShowGameAction(), Mnemonic.SHOW_GAME.getMnemonicCode()))
@@ -97,14 +92,14 @@ final class GameMenu {
         .addMenuItemIf(
             !gameData.getProperties().getEditableProperties().isEmpty(),
             () ->
-                new JMenuItemBuilder("Game Options", Mnemonic.GAME_OPTIONS.getMnemonicCode())
+                new JMenuItemBuilder("Game Rules", Mnemonic.GAME_RULES.getMnemonicCode())
                     .actionListener(
                         () -> {
                           final PropertiesUi ui =
                               new PropertiesUi(
                                   gameData.getProperties().getEditableProperties(), false);
                           JOptionPane.showMessageDialog(
-                              frame, ui, "Game Options", JOptionPane.PLAIN_MESSAGE);
+                              frame, ui, "Game Rules", JOptionPane.PLAIN_MESSAGE);
                         })
                     .build())
         .addMenuItemIf(
@@ -116,7 +111,6 @@ final class GameMenu {
                         () -> new VerifiedRandomNumbersDialog(frame.getRootPane()).setVisible(true))
                     .build())
         .addMenuItem(getShowPoliticsPanel(frame))
-        .addMenuItem(getNotificationSettings(frame))
         .addMenuItem(addShowDiceStats(frame))
         .addMenuItem(addRollDice(frame))
         .addMenuItemIf(ClientSetting.showBetaFeatures.getValueOrThrow(), () -> addStatistics(frame))
@@ -184,50 +178,6 @@ final class GameMenu {
                   frame, scroll, "Politics Panel", JOptionPane.PLAIN_MESSAGE);
             })
         .build();
-  }
-
-  private static JMenu getNotificationSettings(final TripleAFrame frame) {
-    final UiContext uiContext = frame.getUiContext();
-    final JCheckBoxMenuItem showEndOfTurnReport =
-        new JMenuItemCheckBoxBuilder("Show End of Turn Report", KeyCode.R)
-            .actionListener(uiContext::setShowEndOfTurnReport)
-            .build();
-    final JCheckBoxMenuItem showTriggeredNotifications =
-        new JMenuItemCheckBoxBuilder("Show Triggered Notifications", KeyCode.T)
-            .actionListener(uiContext::setShowTriggeredNotifications)
-            .build();
-    final JCheckBoxMenuItem showTriggerChanceSuccessful =
-        new JMenuItemCheckBoxBuilder("Show Trigger/Condition Chance Roll Successful", KeyCode.S)
-            .actionListener(uiContext::setShowTriggerChanceSuccessful)
-            .build();
-    final JCheckBoxMenuItem showTriggerChanceFailure =
-        new JMenuItemCheckBoxBuilder("Show Trigger/Condition Chance Roll Failure", KeyCode.F)
-            .actionListener(uiContext::setShowTriggerChanceFailure)
-            .build();
-    final JMenu notificationMenu =
-        new JMenuBuilder("User Notifications", Mnemonic.USER_NOTIFICATIONS.getMnemonicCode())
-            .addMenuItem(showEndOfTurnReport)
-            .addMenuItem(showTriggeredNotifications)
-            .addMenuItem(showTriggerChanceSuccessful)
-            .addMenuItem(showTriggerChanceFailure)
-            .build();
-    notificationMenu.addMenuListener(
-        new MenuListener() {
-          @Override
-          public void menuSelected(final MenuEvent e) {
-            showEndOfTurnReport.setSelected(uiContext.getShowEndOfTurnReport());
-            showTriggeredNotifications.setSelected(uiContext.getShowTriggeredNotifications());
-            showTriggerChanceSuccessful.setSelected(uiContext.getShowTriggerChanceSuccessful());
-            showTriggerChanceFailure.setSelected(uiContext.getShowTriggerChanceFailure());
-          }
-
-          @Override
-          public void menuDeselected(final MenuEvent e) {}
-
-          @Override
-          public void menuCanceled(final MenuEvent e) {}
-        });
-    return notificationMenu;
   }
 
   private static JMenuItem addShowDiceStats(final TripleAFrame frame) {

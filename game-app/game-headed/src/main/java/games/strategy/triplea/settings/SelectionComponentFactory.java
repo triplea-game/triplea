@@ -14,19 +14,20 @@ import games.strategy.engine.posted.game.pbf.NodeBbTokenGenerator.TokenInfo;
 import games.strategy.triplea.UrlConstants;
 import java.awt.Color;
 import java.awt.Component;
-import java.awt.event.ActionListener;
+import java.awt.GridLayout;
 import java.net.URI;
-import java.net.URISyntaxException;
 import java.nio.file.Path;
+import java.text.ParseException;
 import java.util.Collection;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import javax.annotation.Nullable;
-import javax.swing.ButtonGroup;
 import javax.swing.DefaultListCellRenderer;
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
@@ -34,6 +35,7 @@ import javax.swing.JColorChooser;
 import javax.swing.JComboBox;
 import javax.swing.JComponent;
 import javax.swing.JDialog;
+import javax.swing.JFormattedTextField;
 import javax.swing.JLabel;
 import javax.swing.JList;
 import javax.swing.JOptionPane;
@@ -46,6 +48,8 @@ import javax.swing.SpinnerNumberModel;
 import javax.swing.SwingUtilities;
 import javax.swing.colorchooser.AbstractColorChooserPanel;
 import javax.swing.colorchooser.ColorChooserComponentFactory;
+import lombok.extern.slf4j.Slf4j;
+import org.triplea.java.ThreadRunner;
 import org.triplea.swing.JButtonBuilder;
 import org.triplea.swing.JComboBoxBuilder;
 import org.triplea.swing.JTextFieldBuilder;
@@ -57,7 +61,9 @@ import org.triplea.swing.jpanel.JPanelBuilder;
  * that needs a number, we could create an integer text field with this class. This class takes care
  * of the UI code to ensure we render the proper swing component with validation.
  */
+@Slf4j
 final class SelectionComponentFactory {
+  private static final int DEFAULT_EMAIL_PORT = 465;
   private static final URI PRODUCTION_DICE_SERVER_URI = URI.create(UrlConstants.PROD_DICE_SERVER);
 
   private SelectionComponentFactory() {}
@@ -66,19 +72,20 @@ final class SelectionComponentFactory {
       final ClientSetting<HttpProxy.ProxyChoice> proxyChoiceClientSetting,
       final ClientSetting<String> proxyHostClientSetting,
       final ClientSetting<Integer> proxyPortClientSetting) {
-    return new SelectionComponent<>() {
-      final HttpProxy.ProxyChoice proxyChoice = proxyChoiceClientSetting.getValueOrThrow();
-      final JRadioButton noneButton =
-          new JRadioButton("None", proxyChoice == HttpProxy.ProxyChoice.NONE);
+    return new EditableComponent() {
+      final TrackedSetting<HttpProxy.ProxyChoice> trackedChoice =
+          TrackedSetting.of(proxyChoiceClientSetting, SelectionComponentFactory::toDisplayString);
+      final TrackedSetting<String> trackedHost =
+          TrackedSetting.of(proxyHostClientSetting, Function.identity());
+      final TrackedSetting<Integer> trackedPort =
+          TrackedSetting.of(proxyPortClientSetting, port -> "port " + port);
+      final JRadioButton noneButton = new JRadioButton(toDisplayString(HttpProxy.ProxyChoice.NONE));
       final JRadioButton systemButton =
-          new JRadioButton(
-              "Use System Settings", proxyChoice == HttpProxy.ProxyChoice.USE_SYSTEM_SETTINGS);
+          new JRadioButton(toDisplayString(HttpProxy.ProxyChoice.USE_SYSTEM_SETTINGS));
       final JRadioButton userButton =
-          new JRadioButton(
-              "Use These Settings:", proxyChoice == HttpProxy.ProxyChoice.USE_USER_PREFERENCES);
-      final JTextField hostText = new JTextField(proxyHostClientSetting.getValue().orElse(""), 20);
-      final JTextField portText =
-          new JTextField(proxyPortClientSetting.getValue().map(Object::toString).orElse(""), 6);
+          new JRadioButton(toDisplayString(HttpProxy.ProxyChoice.USE_USER_PREFERENCES));
+      final JTextField hostText = new JTextField(20);
+      final JTextField portText = new JTextField(6);
       final JPanel radioPanel =
           new JPanelBuilder()
               .boxLayoutVertical()
@@ -108,70 +115,77 @@ final class SelectionComponentFactory {
                               .build())
                       .build())
               .build();
-      final ActionListener enableUserSettings =
-          e -> {
-            if (userButton.isSelected()) {
-              hostText.setEnabled(true);
-              portText.setEnabled(true);
-            } else {
-              hostText.setEnabled(false);
-              hostText.setText("");
-              portText.setEnabled(false);
-              portText.setText("");
-            }
-          };
 
-      @Override
-      public JComponent getUiComponent() {
+      {
         SwingComponents.assignToButtonGroup(noneButton, systemButton, userButton);
-        enableUserSettings.actionPerformed(null);
-        userButton.addActionListener(enableUserSettings);
-        noneButton.addActionListener(enableUserSettings);
-        systemButton.addActionListener(enableUserSettings);
-
-        return radioPanel;
+        reset();
+        noneButton.addActionListener(e -> choose());
+        userButton.addActionListener(e -> choose());
+        systemButton.addActionListener(
+            e -> {
+              choose();
+              // looks up the host and port, so it has to follow the edit that clears them
+              HttpProxy.updateSystemProxy();
+            });
+        EditTriggers.onTextEntered(hostText, () -> publish(readEdit()));
+        EditTriggers.onTextEntered(portText, () -> publish(readEdit()));
       }
 
-      @Override
-      public void save(final SaveContext context) {
-        if (noneButton.isSelected()) {
-          context.setValue(proxyChoiceClientSetting, HttpProxy.ProxyChoice.NONE);
-          context.setValue(proxyHostClientSetting, null);
-          context.setValue(proxyPortClientSetting, null);
-        } else if (systemButton.isSelected()) {
-          context.setValue(proxyChoiceClientSetting, HttpProxy.ProxyChoice.USE_SYSTEM_SETTINGS);
-          context.setValue(proxyHostClientSetting, null);
-          context.setValue(proxyPortClientSetting, null);
-          HttpProxy.updateSystemProxy();
-        } else {
-          final String encodedHost = hostText.getText().trim();
-          final Optional<String> optionalHost = parseHost(encodedHost);
-          if (optionalHost.isEmpty()) {
-            context.reportError(
-                proxyHostClientSetting,
-                "must be a network name or an IP address",
-                Strings.emptyToNull(encodedHost));
-          }
+      private void choose() {
+        enableUserSettings();
+        publish(readEdit());
+      }
 
-          final String encodedPort = portText.getText().trim();
-          final Optional<Integer> optionalPort = parsePort(encodedPort);
-          if (optionalPort.isEmpty()) {
-            context.reportError(
-                proxyPortClientSetting,
-                "must be a positive integer, usually 4 to 5 digits",
-                Strings.emptyToNull(encodedPort));
-          }
-
-          if (optionalHost.isPresent() && optionalPort.isPresent()) {
-            context.setValue(proxyChoiceClientSetting, HttpProxy.ProxyChoice.USE_USER_PREFERENCES);
-            context.setValue(proxyHostClientSetting, optionalHost.get());
-            context.setValue(proxyPortClientSetting, optionalPort.get());
-          }
+      private void enableUserSettings() {
+        final boolean enabled = userButton.isSelected();
+        hostText.setEnabled(enabled);
+        portText.setEnabled(enabled);
+        if (!enabled) {
+          hostText.setText("");
+          portText.setText("");
         }
       }
 
-      private Optional<String> parseHost(final String encodedHost) {
-        return !encodedHost.isEmpty() ? Optional.of(encodedHost) : Optional.empty();
+      @Override
+      public JComponent getUiComponent() {
+        return radioPanel;
+      }
+
+      /**
+       * Only the choice: host and port also change by themselves when the system's proxy is used.
+       */
+      @Override
+      public Collection<GameSetting<?>> getSettings() {
+        return List.of(proxyChoiceClientSetting);
+      }
+
+      @Override
+      public boolean isWide() {
+        return true;
+      }
+
+      private SettingEdit readEdit() {
+        if (!userButton.isSelected()) {
+          return SettingEdit.of(
+              trackedChoice.enter(
+                  noneButton.isSelected()
+                      ? HttpProxy.ProxyChoice.NONE
+                      : HttpProxy.ProxyChoice.USE_SYSTEM_SETTINGS),
+              trackedHost.enter(null),
+              trackedPort.enter(null));
+        }
+        final String host = hostText.getText().trim();
+        final Optional<Integer> port = parsePort(portText.getText().trim());
+        if (host.isEmpty()) {
+          return SettingEdit.notSaved("Not saved yet: enter the proxy's name or IP address.");
+        }
+        if (port.isEmpty()) {
+          return SettingEdit.notSaved("Not saved yet: enter the port, usually 4 to 5 digits.");
+        }
+        return SettingEdit.of(
+            trackedChoice.enter(HttpProxy.ProxyChoice.USE_USER_PREFERENCES),
+            trackedHost.enter(host),
+            trackedPort.enter(port.get()));
       }
 
       private Optional<Integer> parsePort(final String encodedPort) {
@@ -184,28 +198,49 @@ final class SelectionComponentFactory {
       }
 
       @Override
-      public void resetToDefault() {
-        ClientSetting.flush();
-        hostText.setText(proxyHostClientSetting.getDefaultValue().orElse(""));
-        portText.setText(proxyPortClientSetting.getDefaultValue().map(Object::toString).orElse(""));
-        setProxyChoice(
-            proxyChoiceClientSetting.getDefaultValue().orElse(HttpProxy.ProxyChoice.NONE));
+      public void finishEdit() {
+        // the system's host and port are stored, but not in the text fields
+        if (userButton.isSelected()) {
+          publish(readEdit());
+        }
       }
 
-      private void setProxyChoice(final HttpProxy.ProxyChoice proxyChoice) {
-        noneButton.setSelected(proxyChoice == HttpProxy.ProxyChoice.NONE);
-        systemButton.setSelected(proxyChoice == HttpProxy.ProxyChoice.USE_SYSTEM_SETTINGS);
-        userButton.setSelected(proxyChoice == HttpProxy.ProxyChoice.USE_USER_PREFERENCES);
-        enableUserSettings.actionPerformed(null);
+      @Override
+      public void resetToDefault() {
+        show(
+            proxyChoiceClientSetting.getDefaultValue().orElse(HttpProxy.ProxyChoice.NONE),
+            proxyHostClientSetting.getDefaultValue(),
+            proxyPortClientSetting.getDefaultValue());
+        publish(readEdit());
       }
 
       @Override
       public void reset() {
-        ClientSetting.flush();
-        hostText.setText(proxyHostClientSetting.getValue().orElse(""));
-        portText.setText(proxyPortClientSetting.getValue().map(Object::toString).orElse(""));
-        setProxyChoice(proxyChoiceClientSetting.getValueOrThrow());
+        show(
+            proxyChoiceClientSetting.getValueOrThrow(),
+            proxyHostClientSetting.getValue(),
+            proxyPortClientSetting.getValue());
       }
+
+      private void show(
+          final HttpProxy.ProxyChoice choice,
+          final Optional<String> host,
+          final Optional<Integer> port) {
+        hostText.setText(host.orElse(""));
+        portText.setText(port.map(Object::toString).orElse(""));
+        noneButton.setSelected(choice == HttpProxy.ProxyChoice.NONE);
+        systemButton.setSelected(choice == HttpProxy.ProxyChoice.USE_SYSTEM_SETTINGS);
+        userButton.setSelected(choice == HttpProxy.ProxyChoice.USE_USER_PREFERENCES);
+        enableUserSettings();
+      }
+    };
+  }
+
+  private static String toDisplayString(final HttpProxy.ProxyChoice proxyChoice) {
+    return switch (proxyChoice) {
+      case NONE -> "None";
+      case USE_SYSTEM_SETTINGS -> "Use System Settings";
+      case USE_USER_PREFERENCES -> "Use These Settings";
     };
   }
 
@@ -214,104 +249,180 @@ final class SelectionComponentFactory {
     return radioButton.getPreferredSize().width - radioButton.getInsets().right;
   }
 
-  /** Text field that only accepts numbers between a certain range. */
+  /**
+   * Text field that only accepts numbers between a certain range.
+   *
+   * @param unit What the number counts, or blank.
+   */
   static SelectionComponent<JComponent> intValueRange(
-      final ClientSetting<Integer> clientSetting, final int lo, final int hi) {
-    return intValueRange(clientSetting, lo, hi, false);
-  }
-
-  /** Text field that only accepts numbers between a certain range. */
-  static SelectionComponent<JComponent> intValueRange(
-      final ClientSetting<Integer> clientSetting,
-      final int lo,
-      final int hi,
-      final boolean allowUnset) {
-    return new SelectionComponent<>() {
-      private final JSpinner component =
+      final GameSetting<Integer> setting, final int lo, final int hi, final String unit) {
+    return new EditableComponent() {
+      private final TrackedSetting<Integer> tracked =
+          TrackedSetting.of(setting, number -> (number + " " + unit).trim().replace(" %", "%"));
+      private final JSpinner spinner =
           new JSpinner(
               new SpinnerNumberModel(
-                  toValidIntValue(clientSetting.getValue()), lo - (allowUnset ? 1 : 0), hi, 1));
+                  // a number that an older version stored can be out of range
+                  Math.clamp(setting.getValueOrThrow(), lo, hi), lo, hi, 1));
+      private final JComponent component =
+          unit.isBlank()
+              ? spinner
+              : new JPanelBuilder()
+                  .boxLayoutHorizontal()
+                  .add(spinner)
+                  .addHorizontalStrut(6)
+                  .add(new JLabel(unit))
+                  .build();
+      private final Runnable finishEdit =
+          EditTriggers.onNumberEntered(spinner, () -> publish(readEdit()));
 
       @Override
       public JComponent getUiComponent() {
         return component;
       }
 
-      private int toValidIntValue(final Optional<Integer> value) {
-        return value.orElseGet(this::unsetValue);
+      @Override
+      public Collection<GameSetting<?>> getSettings() {
+        return List.of(setting);
       }
 
-      private int unsetValue() {
-        return lo - 1;
+      private SettingEdit readEdit() {
+        return readTypedNumber(spinner)
+            .map(number -> SettingEdit.of(tracked.enter(number)))
+            .orElseGet(
+                () ->
+                    SettingEdit.notSaved(
+                        String.format("Not saved: enter a number from %d to %d.", lo, hi)));
       }
 
       @Override
-      public void save(final SaveContext context) {
-        context.setValue(clientSetting, getComponentValue());
-      }
-
-      private @Nullable Integer getComponentValue() {
-        final int value = (int) component.getValue();
-        return (allowUnset && (value == unsetValue())) ? null : value;
+      public void finishEdit() {
+        finishEdit.run();
       }
 
       @Override
       public void resetToDefault() {
-        component.setValue(toValidIntValue(clientSetting.getDefaultValue()));
+        spinner.setValue(setting.getDefaultValue().orElseThrow());
+        publish(readEdit());
       }
 
       @Override
       public void reset() {
-        component.setValue(toValidIntValue(clientSetting.getValue()));
+        spinner.setValue(setting.getValueOrThrow());
       }
     };
   }
 
-  /** yes/no radio buttons. */
-  static SelectionComponent<JComponent> booleanRadioButtons(
-      final ClientSetting<Boolean> clientSetting) {
-    return new SelectionComponent<>() {
-      final boolean initialSelection = clientSetting.getValueOrThrow();
-      final JRadioButton yesButton = new JRadioButton("True");
-      final JRadioButton noButton = new JRadioButton("False");
-      final JPanel buttonPanel =
-          new JPanelBuilder().boxLayoutHorizontal().add(yesButton).add(noButton).build();
+  /**
+   * The number in the spinner's text field, or empty if it isn't valid. Unlike {@link
+   * JSpinner#getValue()} this sees typing that the spinner has not taken over yet, and reading it
+   * leaves the text and the caret alone.
+   */
+  private static Optional<Integer> readTypedNumber(final JSpinner spinner) {
+    final JFormattedTextField field = EditTriggers.getTextField(spinner);
+    try {
+      return Optional.of(((Number) field.getFormatter().stringToValue(field.getText())).intValue());
+    } catch (final ParseException e) {
+      return Optional.empty();
+    }
+  }
+
+  /** An on/off switch. */
+  static SelectionComponent<JComponent> toggle(final GameSetting<Boolean> setting) {
+    final JCheckBox checkBox = new JCheckBox();
+    checkBox.setIcon(new SwitchIcon());
+    return toggle(setting, checkBox, value -> value ? "on" : "off");
+  }
+
+  private static SelectionComponent<JComponent> toggle(
+      final GameSetting<Boolean> setting,
+      final JCheckBox checkBox,
+      final Function<Boolean, String> display) {
+    return new EditableComponent() {
+      private final TrackedSetting<Boolean> tracked = TrackedSetting.of(setting, display);
+
+      {
+        reset();
+        checkBox.addActionListener(e -> publish(readEdit()));
+      }
 
       @Override
       public JComponent getUiComponent() {
-        yesButton.setSelected(initialSelection);
-        noButton.setSelected(!initialSelection);
-        SwingComponents.assignToButtonGroup(yesButton, noButton);
-        return buttonPanel;
+        return checkBox;
       }
 
       @Override
-      public void save(final SaveContext context) {
-        context.setValue(clientSetting, yesButton.isSelected());
+      public Collection<GameSetting<?>> getSettings() {
+        return List.of(setting);
+      }
+
+      private SettingEdit readEdit() {
+        return SettingEdit.of(tracked.enter(checkBox.isSelected()));
       }
 
       @Override
       public void resetToDefault() {
-        final boolean value = clientSetting.getDefaultValue().orElse(false);
-        yesButton.setSelected(value);
-        noButton.setSelected(!value);
+        checkBox.setSelected(setting.getDefaultValue().orElse(false));
+        publish(readEdit());
       }
 
       @Override
       public void reset() {
-        final boolean value = clientSetting.getValueOrThrow();
-        yesButton.setSelected(value);
-        noButton.setSelected(!value);
+        checkBox.setSelected(setting.getValueOrThrow());
       }
     };
   }
 
+  /** One check box per setting, with buttons to turn them all on or off. */
+  static SelectionComponent<JComponent> toggles(
+      final Map<String, ? extends GameSetting<Boolean>> settingsByTitle) {
+    final Map<JCheckBox, SelectionComponent<JComponent>> toggles = new LinkedHashMap<>();
+    settingsByTitle.forEach(
+        (title, setting) -> {
+          final JCheckBox checkBox = new JCheckBox(title);
+          toggles.put(
+              checkBox, toggle(setting, checkBox, value -> title + (value ? " on" : " off")));
+        });
+    final JPanel checkBoxes = new JPanel(new GridLayout(0, 2, 15, 3));
+    toggles.keySet().forEach(checkBoxes::add);
+    final JPanel panel =
+        new JPanelBuilder()
+            .boxLayoutVertical()
+            .addLeftJustified(
+                new JPanelBuilder()
+                    .boxLayoutHorizontal()
+                    .add(newSelectAllButton("All", toggles.keySet(), true))
+                    .addHorizontalStrut(5)
+                    .add(newSelectAllButton("None", toggles.keySet(), false))
+                    .build())
+            .addVerticalStrut(5)
+            .addLeftJustified(checkBoxes)
+            .build();
+    return combine(panel, List.copyOf(toggles.values()));
+  }
+
+  private static JButton newSelectAllButton(
+      final String title, final Collection<JCheckBox> checkBoxes, final boolean select) {
+    return new JButtonBuilder()
+        .title(title)
+        .actionListener(
+            () ->
+                checkBoxes.stream()
+                    .filter(checkBox -> checkBox.isSelected() != select)
+                    // without the pause that shows the click, which adds up to seconds
+                    .forEach(checkBox -> checkBox.doClick(0)))
+        .build();
+  }
+
   private static SelectionComponent<JComponent> selectFile(
-      final ClientSetting<Path> clientSetting,
+      final GameSetting<Path> clientSetting,
       final SwingComponents.FolderSelectionMode folderSelectionMode) {
-    return new SelectionComponent<>() {
+    return new EditableComponent() {
+      final TrackedSetting<Path> tracked =
+          TrackedSetting.of(
+              clientSetting, path -> SelectionComponentUiUtils.toString(Optional.of(path)));
       final JTextField field =
-          new JTextField(SelectionComponentUiUtils.toString(clientSetting.getValue()), 20);
+          new JTextField(SelectionComponentUiUtils.toString(clientSetting.getValue()), 35);
       final JButton button =
           new JButtonBuilder()
               .title("Select")
@@ -323,31 +434,49 @@ final class SelectionComponentFactory {
                             ? SwingComponents.showJFileChooser(folderSelectionMode)
                             : SwingComponents.showJFileChooser(
                                 folderSelectionMode, Path.of(currentValue));
-                    selected.ifPresent(file -> field.setText(file.toAbsolutePath().toString()));
+                    selected.ifPresent(
+                        file -> {
+                          field.setText(file.toAbsolutePath().toString());
+                          publish(readEdit());
+                        });
                   })
               .build();
+      final JPanel panel =
+          new JPanelBuilder()
+              .boxLayoutHorizontal()
+              .add(field)
+              .addHorizontalStrut(5)
+              .add(button)
+              .build();
 
-      @Override
-      public JComponent getUiComponent() {
+      {
         field.setEditable(false);
-
-        return new JPanelBuilder()
-            .boxLayoutHorizontal()
-            .add(field)
-            .addHorizontalStrut(5)
-            .add(button)
-            .build();
       }
 
       @Override
-      public void save(final SaveContext context) {
+      public JComponent getUiComponent() {
+        return panel;
+      }
+
+      @Override
+      public Collection<GameSetting<?>> getSettings() {
+        return List.of(clientSetting);
+      }
+
+      @Override
+      public boolean isWide() {
+        return true;
+      }
+
+      private SettingEdit readEdit() {
         final String value = field.getText();
-        context.setValue(clientSetting, value.isEmpty() ? null : Path.of(value));
+        return SettingEdit.of(tracked.enter(value.isEmpty() ? null : Path.of(value)));
       }
 
       @Override
       public void resetToDefault() {
         field.setText(SelectionComponentUiUtils.toString(clientSetting.getDefaultValue()));
+        publish(readEdit());
       }
 
       @Override
@@ -391,8 +520,21 @@ final class SelectionComponentFactory {
       final Function<E, T> convertComboBoxItemToSettingValue,
       final Function<E, ?> convertComboBoxItemToDisplayValue,
       final Consumer<E> onSelect) {
-    return new SelectionComponent<>() {
+    return new EditableComponent() {
+      private final TrackedSetting<T> tracked =
+          TrackedSetting.of(
+              clientSetting,
+              value ->
+                  convertSettingValueToComboBoxItem
+                      .apply(value)
+                      .map(convertComboBoxItemToDisplayValue)
+                      .map(Object::toString)
+                      .orElseGet(value::toString));
       private final JComboBox<E> comboBox = newComboBox();
+
+      {
+        EditTriggers.onChoice(comboBox, () -> publish(readEdit()));
+      }
 
       private JComboBox<E> newComboBox() {
         final JComboBox<E> comboBox = new JComboBox<>();
@@ -437,23 +579,68 @@ final class SelectionComponentFactory {
       }
 
       @Override
-      public void save(final SaveContext context) {
+      public Collection<GameSetting<?>> getSettings() {
+        return List.of(clientSetting);
+      }
+
+      private SettingEdit readEdit() {
         final @Nullable T value =
             Optional.ofNullable(comboBox.getSelectedItem())
                 .map(comboBoxItemType::cast)
                 .map(convertComboBoxItemToSettingValue)
                 .orElse(null);
-        context.setValue(clientSetting, value);
+        return SettingEdit.of(tracked.enter(value));
       }
 
       @Override
       public void resetToDefault() {
         setComboBoxSelectedItem(comboBox, clientSetting::getDefaultValue);
+        publish(readEdit());
       }
 
       @Override
       public void reset() {
         setComboBoxSelectedItem(comboBox, clientSetting::getValue);
+      }
+    };
+  }
+
+  /** Adds a line to the row's status that shows once an edit is stored. */
+  static SelectionComponent<JComponent> withNote(
+      final SelectionComponent<JComponent> component, final String note) {
+    return new EditableComponent() {
+      {
+        component.setEditListener(edit -> publish(edit.withNote(note)));
+      }
+
+      @Override
+      public JComponent getUiComponent() {
+        return component.getUiComponent();
+      }
+
+      @Override
+      public Collection<GameSetting<?>> getSettings() {
+        return component.getSettings();
+      }
+
+      @Override
+      public boolean isWide() {
+        return component.isWide();
+      }
+
+      @Override
+      public void finishEdit() {
+        component.finishEdit();
+      }
+
+      @Override
+      public void resetToDefault() {
+        component.resetToDefault();
+      }
+
+      @Override
+      public void reset() {
+        component.reset();
       }
     };
   }
@@ -485,22 +672,57 @@ final class SelectionComponentFactory {
             Function.identity(),
             RelationshipColorScheme::getDisplayName,
             scheme -> buttonPanel.setVisible(scheme == RelationshipColorScheme.CUSTOM));
-    final List<SelectionComponent<JComponent>> parts = List.of(schemeBox, war, allied, neutral);
     final JPanel panel =
         new JPanelBuilder()
             .boxLayoutVertical()
             .addLeftJustified(schemeBox.getUiComponent())
             .addLeftJustified(buttonPanel)
             .build();
-    return new SelectionComponent<>() {
+    return combine(panel, List.of(schemeBox, war, allied, neutral));
+  }
+
+  /** One button per color that shows the color and opens a color chooser when clicked. */
+  static SelectionComponent<JComponent> colorButtons(
+      final Map<String, GameSetting<Integer>> colorsByTitle) {
+    final List<SelectionComponent<JComponent>> buttons =
+        colorsByTitle.entrySet().stream()
+            .map(entry -> colorButton(entry.getKey(), entry.getValue()))
+            .toList();
+    final JPanel panel = new JPanel(new GridLayout(0, 3, 5, 5));
+    buttons.forEach(button -> panel.add(button.getUiComponent()));
+    return combine(panel, buttons);
+  }
+
+  /** Several components that share a row, and with it one status and one Undo. */
+  private static SelectionComponent<JComponent> combine(
+      final JComponent panel, final List<SelectionComponent<JComponent>> parts) {
+    return new EditableComponent() {
+      // the last edit of each part, so that the row's status and Undo cover all of them
+      private final Map<SelectionComponent<JComponent>, SettingEdit> edits = new LinkedHashMap<>();
+
+      {
+        parts.forEach(
+            part ->
+                part.setEditListener(
+                    edit -> {
+                      edits.put(part, edit);
+                      publish(SettingEdit.combine(edits.values()));
+                    }));
+      }
+
       @Override
       public JComponent getUiComponent() {
         return panel;
       }
 
       @Override
-      public void save(final SaveContext context) {
-        parts.forEach(part -> part.save(context));
+      public Collection<GameSetting<?>> getSettings() {
+        return parts.stream().<GameSetting<?>>flatMap(part -> part.getSettings().stream()).toList();
+      }
+
+      @Override
+      public boolean isWide() {
+        return true;
       }
 
       @Override
@@ -510,14 +732,18 @@ final class SelectionComponentFactory {
 
       @Override
       public void reset() {
+        edits.clear();
         parts.forEach(SelectionComponent::reset);
       }
     };
   }
 
   private static SelectionComponent<JComponent> colorButton(
-      final String title, final ClientSetting<Integer> colorSetting) {
-    return new SelectionComponent<>() {
+      final String title, final GameSetting<Integer> colorSetting) {
+    return new EditableComponent() {
+      private final TrackedSetting<Integer> tracked =
+          TrackedSetting.of(
+              colorSetting, rgb -> title + " " + LookAndFeel.convertColorToHex(new Color(rgb)));
       private Color color = new Color(colorSetting.getValueOrThrow());
       private final JButton button =
           new JButtonBuilder().title(badge(title, color)).actionListener(this::chooseColor).build();
@@ -533,7 +759,15 @@ final class SelectionComponentFactory {
         chooser.setPreviewPanel(newColorPreview(title, chooser));
         final JDialog dialog =
             JColorChooser.createDialog(
-                button, title + " color", true, chooser, e -> showColor(chooser.getColor()), null);
+                button,
+                title + " color",
+                true,
+                chooser,
+                e -> {
+                  showColor(chooser.getColor());
+                  publish(readEdit());
+                },
+                null);
         dialog.setVisible(true);
         dialog.dispose();
       }
@@ -549,13 +783,18 @@ final class SelectionComponentFactory {
       }
 
       @Override
-      public void save(final SaveContext context) {
-        context.setValue(colorSetting, color.getRGB());
+      public Collection<GameSetting<?>> getSettings() {
+        return List.of(colorSetting);
+      }
+
+      private SettingEdit readEdit() {
+        return SettingEdit.of(tracked.enter(color.getRGB()));
       }
 
       @Override
       public void resetToDefault() {
         colorSetting.getDefaultValue().map(Color::new).ifPresent(this::showColor);
+        publish(readEdit());
       }
 
       @Override
@@ -603,81 +842,80 @@ final class SelectionComponentFactory {
   }
 
   static SelectionComponent<JComponent> diceRollerOverrideSelection() {
-    final JTextField uriField = new JTextFieldBuilder().build();
+    return new EditableComponent() {
+      private final TrackedSetting<URI> tracked =
+          TrackedSetting.of(ClientSetting.diceRollerUri, URI::toString);
+      private final JTextField uriField = new JTextFieldBuilder().build();
+      private final JRadioButton production = new JRadioButton("Production (default)");
+      private final JRadioButton custom = new JRadioButton("Custom");
+      private final JPanel selectionPanel =
+          new JPanelBuilder()
+              .boxLayoutVertical()
+              .add(new JPanelBuilder().add(production).add(custom).build())
+              .add(uriField)
+              .build();
 
-    final JRadioButton production = new JRadioButton("Production (default)");
-    final ActionListener disableCustomField =
-        e -> {
-          uriField.setText("");
-          uriField.setEnabled(false);
-        };
-    production.addActionListener(disableCustomField);
+      {
+        SwingComponents.assignToButtonGroup(production, custom);
+        reset();
+        production.addActionListener(e -> choose(""));
+        custom.addActionListener(e -> choose(uriField.getText()));
+        EditTriggers.onTextEntered(uriField, () -> publish(readEdit()));
+      }
 
-    final JRadioButton custom = new JRadioButton("Custom");
-    custom.addActionListener(e -> uriField.setEnabled(true));
+      private void choose(final String uri) {
+        uriField.setText(uri);
+        uriField.setEnabled(custom.isSelected());
+        publish(readEdit());
+      }
 
-    // set radio button selections
-    production.setSelected(
-        ClientSetting.diceRollerUri.getValueOrThrow().equals(PRODUCTION_DICE_SERVER_URI));
-    custom.setSelected(!production.isSelected());
-
-    uriField.setEnabled(custom.isSelected());
-    uriField.setText(
-        custom.isSelected() ? ClientSetting.diceRollerUri.getValueOrThrow().toString() : "");
-
-    final ButtonGroup buttonGroup = new ButtonGroup();
-    buttonGroup.add(production);
-    buttonGroup.add(custom);
-
-    final var selectionPanel =
-        new JPanelBuilder()
-            .boxLayoutVertical()
-            .add(new JPanelBuilder().add(production).add(custom).build())
-            .add(uriField)
-            .build();
-
-    return new SelectionComponent<>() {
       @Override
       public JComponent getUiComponent() {
         return selectionPanel;
       }
 
       @Override
-      public void save(final SaveContext context) {
-        // if custom selected, read a value from the input field
-        if (custom.isSelected()) {
-          try {
-            final URI uri = new URI(uriField.getText().trim());
-            if (!uri.isAbsolute() || uriField.getText().isBlank()) {
-              showInvalidUriError("Not a valid URI defined", uriField.getText());
-            } else {
-              context.setValue(ClientSetting.diceRollerUri, uri);
-            }
-          } catch (final URISyntaxException e) {
-            showInvalidUriError(e.getMessage(), uriField.getText());
-          }
-        } else {
-          context.setValue(ClientSetting.diceRollerUri, PRODUCTION_DICE_SERVER_URI);
-        }
+      public Collection<GameSetting<?>> getSettings() {
+        return List.of(ClientSetting.diceRollerUri);
       }
 
-      private void showInvalidUriError(final String errorMessage, final String fieldValue) {
-        SwingComponents.showError(
-            null, "Invalid URI", "Invalid URI, " + errorMessage + ": " + fieldValue);
+      @Override
+      public boolean isWide() {
+        return true;
+      }
+
+      private SettingEdit readEdit() {
+        if (production.isSelected()) {
+          return SettingEdit.of(tracked.enter(PRODUCTION_DICE_SERVER_URI));
+        }
+        return SelectionComponentUiUtils.parseAbsoluteUri(uriField.getText())
+            .map(uri -> SettingEdit.of(tracked.enter(uri)))
+            .orElseGet(
+                () -> SettingEdit.notSaved("Not saved yet: enter a full address, eg: https://..."));
+      }
+
+      @Override
+      public void finishEdit() {
+        publish(readEdit());
       }
 
       @Override
       public void resetToDefault() {
-        production.setSelected(true);
-        uriField.setText("");
-        uriField.setEnabled(false);
+        show(PRODUCTION_DICE_SERVER_URI);
+        publish(readEdit());
       }
 
       @Override
       public void reset() {
-        production.setSelected(
-            ClientSetting.diceRollerUri.getValueOrThrow().equals(PRODUCTION_DICE_SERVER_URI));
-        custom.setSelected(!production.isSelected());
+        show(ClientSetting.diceRollerUri.getValueOrThrow());
+      }
+
+      private void show(final URI uri) {
+        final boolean isProduction = uri.equals(PRODUCTION_DICE_SERVER_URI);
+        production.setSelected(isProduction);
+        custom.setSelected(!isProduction);
+        uriField.setEnabled(!isProduction);
+        uriField.setText(isProduction ? "" : uri.toString());
       }
     };
   }
@@ -696,7 +934,19 @@ final class SelectionComponentFactory {
       final ClientSetting<Boolean> tlsSetting,
       final ClientSetting<char[]> usernameSetting,
       final ClientSetting<char[]> passwordSetting) {
-    return new SelectionComponent<>() {
+    return new EditableComponent() {
+      private final TrackedSetting<String> trackedProvider =
+          TrackedSetting.hidden(ClientSetting.emailProvider);
+      private final TrackedSetting<String> trackedHost =
+          TrackedSetting.of(hostSetting, Function.identity());
+      private final TrackedSetting<Integer> trackedPort =
+          TrackedSetting.of(portSetting, port -> "port " + port);
+      private final TrackedSetting<Boolean> trackedTls =
+          TrackedSetting.of(tlsSetting, tls -> tls ? "SSL/TLS on" : "SSL/TLS off");
+      private final TrackedSetting<char[]> trackedUsername = TrackedSetting.hidden(usernameSetting);
+      private final TrackedSetting<char[]> trackedPassword = TrackedSetting.hidden(passwordSetting);
+
+      private @Nullable String provider = ClientSetting.emailProvider.getValue().orElse(null);
 
       private final List<EmailProviderPreset> knownProviders =
           List.of(EmailProviderPreset.GMAIL, EmailProviderPreset.HOTMAIL);
@@ -705,7 +955,8 @@ final class SelectionComponentFactory {
 
       private final JSpinner portSpinner =
           new JSpinner(
-              new SpinnerNumberModel((int) portSetting.getValue().orElse(465), 0, 65_535, 1));
+              new SpinnerNumberModel(
+                  (int) portSetting.getValue().orElse(DEFAULT_EMAIL_PORT), 0, 65_535, 1));
 
       private final JCheckBox tlsCheckBox =
           new JCheckBox("SSL/TLS", tlsSetting.getValue().orElse(true));
@@ -750,17 +1001,11 @@ final class SelectionComponentFactory {
                               EmailProviderPreset.lookupByName((String) comboBox.getSelectedItem())
                                   .ifPresent(
                                       preset -> {
-                                        ClientSetting.emailProvider.setValue(preset.getName());
-
+                                        provider = preset.getName();
                                         serverField.setText(preset.getServer());
-                                        ClientSetting.emailServerHost.setValue(preset.getServer());
-
                                         portSpinner.setValue(preset.getPort());
-                                        ClientSetting.emailServerPort.setValue(preset.getPort());
-
                                         tlsCheckBox.setSelected(preset.isUseTlsByDefault());
-                                        ClientSetting.emailServerSecurity.setValueAndFlush(
-                                            preset.isUseTlsByDefault());
+                                        checkForUnsaved();
                                       });
                             }
                           })
@@ -769,7 +1014,18 @@ final class SelectionComponentFactory {
               .addLeftJustified(usernameField)
               .addLeftJustified(new JLabel("Password"))
               .addLeftJustified(passwordField)
+              .addVerticalStrut(5)
+              .addLeftJustified(
+                  new JButtonBuilder().title("Save").actionListener(this::saveCredentials).build())
               .build();
+
+      {
+        EditTriggers.onTextChanged(serverField, this::checkForUnsaved);
+        EditTriggers.onTextChanged(EditTriggers.getTextField(portSpinner), this::checkForUnsaved);
+        tlsCheckBox.addActionListener(e -> checkForUnsaved());
+        EditTriggers.onTextChanged(usernameField, this::checkForUnsaved);
+        EditTriggers.onTextChanged(passwordField, this::checkForUnsaved);
+      }
 
       @Override
       public JComponent getUiComponent() {
@@ -777,34 +1033,76 @@ final class SelectionComponentFactory {
       }
 
       @Override
-      public void save(final SaveContext context) {
-        context.setValue(hostSetting, Strings.emptyToNull(serverField.getText()));
-        context.setValue(portSetting, (Integer) portSpinner.getValue());
-        context.setValue(tlsSetting, tlsCheckBox.isSelected());
-        final String username = usernameField.getText();
-        context.setValue(usernameSetting, username.isEmpty() ? null : username.toCharArray());
-        withSensitiveArray(
-            passwordField::getPassword,
-            password ->
-                context.setValue(
-                    passwordSetting,
-                    (password.length == 0) ? null : password,
-                    SaveContext.ValueSensitivity.SENSITIVE));
+      public Collection<GameSetting<?>> getSettings() {
+        return List.of(
+            ClientSetting.emailProvider,
+            hostSetting,
+            portSetting,
+            tlsSetting,
+            usernameSetting,
+            passwordSetting);
       }
 
       @Override
+      public boolean isWide() {
+        return true;
+      }
+
+      private void saveCredentials() {
+        withSensitiveArray(passwordField::getPassword, password -> publish(readEdit(password)));
+      }
+
+      private void checkForUnsaved() {
+        withSensitiveArray(
+            passwordField::getPassword,
+            password -> {
+              final SettingEdit edit = readEdit(password);
+              publish(
+                  edit.hasChanges()
+                      ? SettingEdit.notSaved("Not saved yet. Click Save to keep your changes.")
+                      : edit);
+            });
+      }
+
+      private SettingEdit readEdit(final char[] password) {
+        final Optional<Integer> port = readTypedNumber(portSpinner);
+        if (port.isEmpty()) {
+          return SettingEdit.notSaved("Not saved: enter a port from 0 to 65535.");
+        }
+        final String username = usernameField.getText();
+        return SettingEdit.of(
+            trackedProvider.enter(provider),
+            trackedHost.enter(Strings.emptyToNull(serverField.getText())),
+            trackedPort.enter(isUntouched(port.get()) ? null : port.get()),
+            trackedTls.enter(tlsCheckBox.isSelected()),
+            trackedUsername.enter(username.isEmpty() ? null : username.toCharArray()),
+            trackedPassword.enter((password.length == 0) ? null : password));
+      }
+
+      /** Whether the field only suggests the usual port, because no server was ever set up. */
+      private boolean isUntouched(final int port) {
+        return port == DEFAULT_EMAIL_PORT
+            && !portSetting.isSet()
+            && serverField.getText().isEmpty();
+      }
+
+      /** Fills in the defaults; like any edit of the credentials they wait for the Save button. */
+      @Override
       public void resetToDefault() {
+        provider = ClientSetting.emailProvider.getDefaultValue().orElse(null);
         serverField.setText(hostSetting.getDefaultValue().orElse(""));
-        portSpinner.setValue(portSetting.getDefaultValue().orElse(465));
+        portSpinner.setValue(portSetting.getDefaultValue().orElse(DEFAULT_EMAIL_PORT));
         tlsCheckBox.setSelected(tlsSetting.getDefaultValue().orElse(true));
         usernameField.setText(credentialToString(usernameSetting::getDefaultValue));
         passwordField.setText(credentialToString(passwordSetting::getDefaultValue));
+        checkForUnsaved();
       }
 
       @Override
       public void reset() {
+        provider = ClientSetting.emailProvider.getValue().orElse(null);
         serverField.setText(hostSetting.getValue().orElse(""));
-        portSpinner.setValue(portSetting.getValue().orElse(465));
+        portSpinner.setValue(portSetting.getValue().orElse(DEFAULT_EMAIL_PORT));
         tlsCheckBox.setSelected(tlsSetting.getValue().orElse(true));
         usernameField.setText(credentialToString(usernameSetting::getValue));
         passwordField.setText(credentialToString(passwordSetting::getValue));
@@ -825,15 +1123,20 @@ final class SelectionComponentFactory {
       final ClientSetting<Integer> uidSetting,
       final ClientSetting<char[]> usernameSetting,
       final ClientSetting<char[]> tokenSetting) {
-    return new SelectionComponent<>() {
+    return new EditableComponent() {
+      private final TrackedSetting<Integer> trackedUid = TrackedSetting.hidden(uidSetting);
+      private final TrackedSetting<char[]> trackedUsername = TrackedSetting.hidden(usernameSetting);
+      private final TrackedSetting<char[]> trackedToken = TrackedSetting.hidden(tokenSetting);
 
       private final JTextField usernameField =
           new JTextFieldBuilder()
               .columns(20)
-              .text(usernameSetting.getValue().map(String::new).orElse(""))
+              .text(credentialToString(usernameSetting::getValue))
               .build();
       private final JPasswordField passwordField = new JPasswordField(20);
       private final JTextField otpField = new JTextField(20);
+      private final JButton signOutButton =
+          new JButtonBuilder().title("Sign Out").actionListener(this::signOut).build();
 
       private final JPanel mainPanel =
           new JPanelBuilder()
@@ -844,7 +1147,26 @@ final class SelectionComponentFactory {
               .addLeftJustified(passwordField)
               .addLeftJustified(new JLabel("2FA OTP Code (required for 2FA)"))
               .addLeftJustified(otpField)
+              .addVerticalStrut(5)
+              .addLeftJustified(
+                  new JPanelBuilder()
+                      .boxLayoutHorizontal()
+                      .add(
+                          new JButtonBuilder()
+                              .title("Sign In")
+                              .actionListener(this::signIn)
+                              .build())
+                      .addHorizontalStrut(5)
+                      .add(signOutButton)
+                      .build())
               .build();
+
+      {
+        signOutButton.setEnabled(tokenSetting.isSet());
+        EditTriggers.onTextChanged(usernameField, this::checkForUnsaved);
+        EditTriggers.onTextChanged(passwordField, this::checkForUnsaved);
+        EditTriggers.onTextChanged(otpField, this::checkForUnsaved);
+      }
 
       @Override
       public JComponent getUiComponent() {
@@ -852,54 +1174,95 @@ final class SelectionComponentFactory {
       }
 
       @Override
-      public void save(final SaveContext context) {
-        // Only save when value changed
-        if (usernameField
-            .getText()
-            .equals(usernameSetting.getValue().map(String::new).orElse(""))) {
-          return;
-        }
-        BackgroundTaskRunner.runInBackground(
-            "Fetching Login Token...",
-            () -> {
-              final NodeBbTokenGenerator tokenGenerator = new NodeBbTokenGenerator(forumUrl);
-              final Optional<Integer> oldUserId = uidSetting.getValue();
-              final Optional<char[]> oldToken = tokenSetting.getValue();
-              if (!usernameField.getText().isBlank()) {
-                final TokenInfo tokenInfo =
-                    tokenGenerator.generateToken(
-                        usernameField.getText(),
-                        new String(passwordField.getPassword()),
-                        Strings.emptyToNull(otpField.getText()));
-                context.setValue(uidSetting, tokenInfo.getUserId());
-
-                context.setValue(tokenSetting, tokenInfo.getToken().toCharArray());
-
-                context.setValue(usernameSetting, usernameField.getText().toCharArray());
-                // TODO error reporting
-              } else {
-                context.setValue(usernameSetting, null);
-                context.setValue(uidSetting, null);
-                context.setValue(tokenSetting, null);
-              }
-
-              oldUserId.ifPresent(
-                  userId ->
-                      oldToken.ifPresent(
-                          token -> tokenGenerator.revokeToken(new String(token), userId)));
-            });
+      public Collection<GameSetting<?>> getSettings() {
+        return List.of(uidSetting, usernameSetting, tokenSetting);
       }
 
       @Override
-      public void resetToDefault() {
+      public boolean isWide() {
+        return true;
+      }
+
+      private void checkForUnsaved() {
+        final boolean unsaved =
+            !usernameField.getText().equals(credentialToString(usernameSetting::getValue))
+                || passwordField.getDocument().getLength() > 0
+                || !otpField.getText().isEmpty();
+        publish(
+            unsaved
+                ? SettingEdit.notSaved("Not saved yet. Click Sign In to use this account.")
+                : SettingEdit.of());
+      }
+
+      private void signIn() {
+        final String username = usernameField.getText();
+        if (username.isBlank()) {
+          publish(SettingEdit.notSaved("Not signed in: enter your username and password."));
+          return;
+        }
+        final String password = new String(passwordField.getPassword());
+        final @Nullable String otp = Strings.emptyToNull(otpField.getText());
+        try {
+          final TokenInfo tokenInfo =
+              BackgroundTaskRunner.runInBackgroundAndReturn(
+                  "Fetching Login Token...",
+                  () -> new NodeBbTokenGenerator(forumUrl).generateToken(username, password, otp));
+          passwordField.setText("");
+          otpField.setText("");
+          replaceLogin(
+              SettingEdit.of(
+                  trackedUid.enter(tokenInfo.getUserId()),
+                  trackedToken.enter(tokenInfo.getToken().toCharArray()),
+                  trackedUsername.enter(username.toCharArray())));
+        } catch (final InterruptedException e) {
+          Thread.currentThread().interrupt();
+        } catch (final RuntimeException e) {
+          log.info("Forum sign-in failed at {}", forumUrl, e);
+          publish(
+              SettingEdit.notSaved(
+                  "Not signed in: " + SelectionComponentUiUtils.toSignInProblem(e, username)));
+        }
+      }
+
+      private void signOut() {
         usernameField.setText("");
         passwordField.setText("");
+        otpField.setText("");
+        replaceLogin(
+            SettingEdit.of(
+                trackedUid.enter(null), trackedToken.enter(null), trackedUsername.enter(null)));
       }
+
+      /** Stores the new login, then revokes the old token, which is why there is no Undo. */
+      private void replaceLogin(final SettingEdit newLogin) {
+        final Optional<Integer> oldUserId = uidSetting.getValue();
+        final Optional<char[]> oldToken = tokenSetting.getValue();
+        publish(newLogin.withoutUndo());
+        signOutButton.setEnabled(tokenSetting.isSet());
+        if (oldUserId.isPresent() && oldToken.isPresent()) {
+          ThreadRunner.runInNewThread(
+              () -> revokeToken(oldUserId.get(), new String(oldToken.get())));
+        }
+      }
+
+      private void revokeToken(final int userId, final String token) {
+        try {
+          new NodeBbTokenGenerator(forumUrl).revokeToken(token, userId);
+        } catch (final RuntimeException e) {
+          log.warn("Failed to revoke the replaced login token at {}", forumUrl, e);
+        }
+      }
+
+      /** A login has no default. */
+      @Override
+      public void resetToDefault() {}
 
       @Override
       public void reset() {
-        usernameField.setText(usernameSetting.getValue().map(String::new).orElse(""));
+        usernameField.setText(credentialToString(usernameSetting::getValue));
         passwordField.setText("");
+        otpField.setText("");
+        signOutButton.setEnabled(tokenSetting.isSet());
       }
     };
   }

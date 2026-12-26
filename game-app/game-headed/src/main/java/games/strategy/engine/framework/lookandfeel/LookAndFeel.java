@@ -16,7 +16,6 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import javax.annotation.Nonnull;
-import javax.swing.JOptionPane;
 import javax.swing.SwingUtilities;
 import javax.swing.UIManager;
 import javax.swing.UnsupportedLookAndFeelException;
@@ -55,13 +54,6 @@ public final class LookAndFeel {
         gameSetting -> {
           setupLookAndFeel(gameSetting.getValueOrThrow());
           onLookAndFeelChanged.run();
-          JOptionPane.showMessageDialog(
-              null,
-"""
-Look and feel changes can cause instability.
-Please restart all running TripleA instances.""",
-              "Close TripleA and Restart",
-              JOptionPane.WARNING_MESSAGE);
         });
     // Unlike a theme change, a scale change applies live: re-install, then repaint open windows.
     ClientSetting.uiScalePercent.addListener(

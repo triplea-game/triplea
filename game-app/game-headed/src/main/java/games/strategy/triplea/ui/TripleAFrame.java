@@ -69,6 +69,9 @@ import games.strategy.triplea.formatter.MyFormatter;
 import games.strategy.triplea.image.MapImage;
 import games.strategy.triplea.image.TileImageFactory;
 import games.strategy.triplea.settings.ClientSetting;
+import games.strategy.triplea.settings.GameSetting;
+import games.strategy.triplea.settings.SettingsGear;
+import games.strategy.triplea.settings.SettingsPage;
 import games.strategy.triplea.ui.export.ScreenshotExporter;
 import games.strategy.triplea.ui.history.HistoryDetailsPanel;
 import games.strategy.triplea.ui.history.HistoryLog;
@@ -122,8 +125,10 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
 import javax.swing.AbstractAction;
@@ -482,8 +487,52 @@ public final class TripleAFrame extends JFrame implements QuitHandler {
         GameDataEvent.TECH_ATTACHMENT_CHANGED, this::clearCachedUnitImages);
     uiContext.addShutdownWindow(this);
     mapPanel.addZoomMapListener(bottomBar);
+    if (ClientSetting.showCommentLog.getSetting()) {
+      showCommentLog();
+    }
+    applyChangedSettings();
     // last, because the menus are built from the frame's chat and map panels
     setJMenuBar(TripleAMenuBar.get(this));
+  }
+
+  /** Redraws what a setting changes as soon as the player changes it, wherever that happens. */
+  private void applyChangedSettings() {
+    whenChanged(ClientSetting.unitFlagDrawMode, mapPanel::resetMap);
+    whenChanged(ClientSetting.showTerritoryEffects, mapPanel::resetMap);
+    Stream.of(
+            MapImage.fontSize,
+            MapImage.territoryTextColor,
+            MapImage.unitCountColor,
+            MapImage.unitCountOutline,
+            MapImage.factoryDamageColor,
+            MapImage.factoryDamageOutline,
+            MapImage.hitDamageColor,
+            MapImage.hitDamageOutline)
+        .forEach(setting -> whenChanged(setting, mapPanel::resetMap));
+    whenChanged(TileImageFactory.showReliefImages, this::redrawTerritories);
+    applyBlendingOfMap();
+    whenChanged(TileImageFactory.showMapBlends, this::redrawTerritories);
+    whenChanged(
+        ClientSetting.showUnitsInStatusBar,
+        () -> bottomBar.setTerritory(mapPanel.getCurrentTerritory()));
+    whenChanged(ClientSetting.showZoomInStatusBar, bottomBar::updateZoomVisibility);
+  }
+
+  /** How strongly to blend is up to the map, whether to blend at all is up to the player. */
+  private void applyBlendingOfMap() {
+    TileImageFactory.setShowMapBlendMode(uiContext.getMapData().getMapBlendMode());
+    TileImageFactory.setShowMapBlendAlpha(uiContext.getMapData().getMapBlendAlpha());
+  }
+
+  private <T> void whenChanged(final GameSetting<T> setting, final Runnable action) {
+    final Consumer<GameSetting<T>> listener = changed -> SwingUtilities.invokeLater(action);
+    setting.addListener(listener);
+    uiContext.addShutdownHook(() -> setting.removeListener(listener));
+  }
+
+  private void redrawTerritories() {
+    ThreadRunner.runInNewThread(
+        () -> mapPanel.updateCountries(data.getMap().getTerritories()), "Redraw territories");
   }
 
   private void clearCachedUnitImages() {
@@ -928,15 +977,19 @@ public final class TripleAFrame extends JFrame implements QuitHandler {
   }
 
   private void showMessageDialogOffEdt(String displayMessage, String title, int type) {
+    showOffEdt(
+        () ->
+            EventThreadJOptionPane.showMessageDialogWithScrollPane(
+                TripleAFrame.this,
+                displayMessage,
+                title,
+                type,
+                getUiContext().getCountDownLatchHandler()));
+  }
+
+  private void showOffEdt(final Runnable showDialog) {
     try {
-      messageAndDialogThreadPool.submit(
-          () ->
-              EventThreadJOptionPane.showMessageDialogWithScrollPane(
-                  TripleAFrame.this,
-                  displayMessage,
-                  title,
-                  type,
-                  getUiContext().getCountDownLatchHandler()));
+      messageAndDialogThreadPool.submit(showDialog);
     } catch (RejectedExecutionException e) {
       // The thread pool may have been shutdown. Nothing to do.
     }
@@ -1164,26 +1217,34 @@ public final class TripleAFrame extends JFrame implements QuitHandler {
     }
     if (title.contains(AbstractConditionsAttachment.TRIGGER_CHANCE_FAILURE)
         && message.contains(AbstractConditionsAttachment.TRIGGER_CHANCE_FAILURE)
-        && !getUiContext().getShowTriggerChanceFailure()) {
+        && !UiContext.showTriggerChanceFailure.getValueOrThrow()) {
       return;
     }
     if (title.contains(AbstractConditionsAttachment.TRIGGER_CHANCE_SUCCESSFUL)
         && message.contains(AbstractConditionsAttachment.TRIGGER_CHANCE_SUCCESSFUL)
-        && !getUiContext().getShowTriggerChanceSuccessful()) {
+        && !UiContext.showTriggerChanceSuccessful.getValueOrThrow()) {
       return;
     }
     if (title.equals(AbstractTriggerAttachment.NOTIFICATION)
-        && !getUiContext().getShowTriggeredNotifications()) {
+        && !UiContext.showTriggeredNotifications.getValueOrThrow()) {
       return;
     }
     if (title.contains(AbstractEndTurnDelegate.END_TURN_REPORT_STRING)
         && message.contains(AbstractEndTurnDelegate.END_TURN_REPORT_STRING)
-        && !getUiContext().getShowEndOfTurnReport()) {
+        && !UiContext.showEndOfTurnReport.getValueOrThrow()) {
       return;
     }
     final String displayMessage =
         LocalizeHtml.localizeImgLinksInHtml(message, uiContext.getMapLocation());
-    showMessageDialogOffEdt(displayMessage, title, JOptionPane.INFORMATION_MESSAGE);
+    showOffEdt(
+        () ->
+            EventThreadJOptionPane.showMessageDialogWithScrollPane(
+                TripleAFrame.this,
+                displayMessage,
+                title,
+                JOptionPane.INFORMATION_MESSAGE,
+                getUiContext().getCountDownLatchHandler(),
+                () -> SettingsGear.newButton(SettingsPage.TURN_REPORTS)));
   }
 
   /**
@@ -2302,9 +2363,10 @@ public final class TripleAFrame extends JFrame implements QuitHandler {
   public void changeMapSkin(final String skinName) {
     uiContext = UiContext.changeMapSkin(uiContext, data, skinName);
     game.setResourceLoader(uiContext.getResourceLoader());
+    applyBlendingOfMap();
     // when changing skins, always show relief images
     if (uiContext.getMapData().getHasRelief()) {
-      TileImageFactory.setShowReliefImages(true);
+      TileImageFactory.showReliefImages.setValue(true);
     }
 
     bottomBar.setUiContext(uiContext);

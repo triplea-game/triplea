@@ -20,6 +20,9 @@ import games.strategy.triplea.delegate.battle.casualty.CasualtyUtil;
 import games.strategy.triplea.delegate.power.calculator.CombatValueBuilder;
 import games.strategy.triplea.delegate.power.calculator.PowerStrengthAndRolls;
 import games.strategy.triplea.settings.ClientSetting;
+import games.strategy.triplea.settings.GameSetting;
+import games.strategy.triplea.settings.SettingsGear;
+import games.strategy.triplea.settings.SettingsPage;
 import games.strategy.triplea.ui.UiContext;
 import games.strategy.triplea.util.TuvCostsCalculator;
 import games.strategy.triplea.util.TuvUtils;
@@ -39,6 +42,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Consumer;
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
 import javax.swing.BorderFactory;
@@ -65,6 +69,7 @@ import org.triplea.swing.SwingComponents;
 import org.triplea.swing.jpanel.GridBagConstraintsAnchor;
 import org.triplea.swing.jpanel.GridBagConstraintsBuilder;
 import org.triplea.swing.jpanel.GridBagConstraintsFill;
+import org.triplea.swing.jpanel.JPanelBuilder;
 import org.triplea.thread.EventThreadChecks;
 
 @Slf4j
@@ -83,6 +88,9 @@ class BattleCalculatorPanel extends JPanel {
   private final JLabel count = new JLabel();
   private final @NonNls JLabel time = new JLabel();
   private final IntTextField numRuns = new IntTextField();
+  private final ClientSetting<Integer> runCountSetting;
+  private final Consumer<GameSetting<Integer>> runCountListener =
+      setting -> numRuns.setValue(setting.getValueOrThrow());
   private final IntTextField retreatAfterXRounds = new IntTextField();
   private final IntTextField retreatAfterXUnitsLeft = new IntTextField();
   private final JButton calculateButton = new JButton("Pls Wait, Copying Data...");
@@ -163,11 +171,11 @@ class BattleCalculatorPanel extends JPanel {
     numRuns.setMin(1);
     numRuns.setMax(100_000);
 
-    final int simulationCount =
+    runCountSetting =
         Properties.getLowLuck(data.getProperties())
-            ? ClientSetting.battleCalcSimulationCountLowLuck.getValueOrThrow()
-            : ClientSetting.battleCalcSimulationCountDice.getValueOrThrow();
-    numRuns.setValue(simulationCount);
+            ? ClientSetting.battleCalcSimulationCountLowLuck
+            : ClientSetting.battleCalcSimulationCountDice;
+    numRuns.setValue(runCountSetting.getValueOrThrow());
     retreatAfterXRounds.setColumns(4);
     retreatAfterXRounds.setMin(-1);
     retreatAfterXRounds.setMax(1000);
@@ -324,7 +332,12 @@ class BattleCalculatorPanel extends JPanel {
         swapSidesButton,
         builder3.gridY(row2++).fill(GridBagConstraintsFill.BOTH).insets(6, 10, 0, 100).build());
     resultsText.add(
-        numRuns,
+        new JPanelBuilder()
+            .boxLayoutHorizontal()
+            .add(numRuns)
+            .addHorizontalStrut(4)
+            .add(SettingsGear.newButton(SettingsPage.BATTLE_CALCULATOR))
+            .build(),
         builder3.gridY(row2++).fill(GridBagConstraintsFill.NONE).insets(20, 10, 0, 0).build());
     resultsText.add(retreatAfterXRounds, builder3.gridY(row2++).insets(10, 10, 0, 0).build());
     resultsText.add(retreatAfterXUnitsLeft, builder3.gridY(row2++).build());
@@ -500,6 +513,18 @@ class BattleCalculatorPanel extends JPanel {
             });
     setWidgetActivation();
     revalidate();
+  }
+
+  @Override
+  public void addNotify() {
+    super.addNotify();
+    runCountSetting.addListener(runCountListener);
+  }
+
+  @Override
+  public void removeNotify() {
+    runCountSetting.removeListener(runCountListener);
+    super.removeNotify();
   }
 
   private void setupAttackerAndDefender() {
