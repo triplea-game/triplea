@@ -43,6 +43,7 @@ public class ServerPaths {
   public static final String GET_USER_BANS_PATH = "lobby/moderator-toolbox/get-user-bans";
   public static final String REMOVE_USER_BAN_PATH = "lobby/moderator-toolbox/remove-user-ban";
   public static final String BAN_USER_PATH = "lobby/moderator-toolbox/ban-user";
+  public static final String FETCH_INFRACTIONS_PATH = "lobby/moderator-toolbox/fetch-infractions";
 
   public static final String FETCH_ACCESS_LOG_PATH = "lobby/moderator-toolbox/access-log";
   public static final String AUDIT_HISTORY_PATH = "lobby/moderator-toolbox/audit-history/lookup";
@@ -61,6 +62,12 @@ public class ServerPaths {
   public static final String DISCONNECT_PLAYER_PATH = "lobby/moderator/disconnect-player";
   public static final String BAN_PLAYER_PATH = "lobby/moderator/ban-player";
   public static final String MUTE_USER = "lobby/moderator/mute-player";
+  public static final String RECORD_INFRACTION_PATH = "lobby/moderator/record-infraction";
+  public static final String REMOVE_FROM_GAMES_PATH = "lobby/moderator/remove-from-games";
+
+  public static final String REPORT_PLAYER_PATH = "lobby/report-player";
+  public static final String FETCH_REPORTS_PATH = "lobby/moderator-toolbox/fetch-reports";
+  public static final String CLOSE_REPORT_PATH = "lobby/moderator-toolbox/close-report";
 
   public static final String FETCH_PLAYER_INFORMATION = "lobby/fetch-player-info";
   public static final String FETCH_PLAYERS_IN_GAME = "lobby/fetch-players-in-game";
