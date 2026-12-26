@@ -42,10 +42,17 @@ public class I18n {
    *     without arguments is returned as it is.
    */
   public static String text(@NonNls final String key, final Object... arguments) {
-    final String area = key.substring(0, key.indexOf('.'));
-    final String text =
-        ResourceBundle.getBundle("i18n." + area, language.getResourceLocale(), NO_FALLBACK)
-            .getString(key);
+    final String text = getBundle(key).getString(key);
     return arguments.length == 0 ? text : String.format(text, arguments);
+  }
+
+  /** Whether there is a text for a key that is built from a name, at least in English. */
+  public static boolean hasText(@NonNls final String key) {
+    return getBundle(key).containsKey(key);
+  }
+
+  private static ResourceBundle getBundle(final String key) {
+    final String area = key.substring(0, key.indexOf('.'));
+    return ResourceBundle.getBundle("i18n." + area, language.getResourceLocale(), NO_FALLBACK);
   }
 }

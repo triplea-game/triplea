@@ -48,7 +48,13 @@ class I18nResourcesTest {
       }
     }
 
-    assertThat(texts("").keySet()).containsExactlyInAnyOrderElementsOf(usedKeys);
+    // GamePropertyNames adds the name of a property to this, see GamePropertyNamesTest
+    final String propertyPrefix = "settings.GameProperty.";
+    usedKeys.remove(propertyPrefix);
+
+    assertThat(texts("").keySet())
+        .filteredOn(not(k -> k.startsWith(propertyPrefix)))
+        .containsExactlyInAnyOrderElementsOf(usedKeys);
   }
 
   @ParameterizedTest

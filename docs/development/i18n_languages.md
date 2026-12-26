@@ -21,6 +21,8 @@ I18n.text("startup.PlayerSelectorRow.btn.Alliances.Tltp", allianceName);
   word in the same role; another language may need two words where English has one.
 - Add the key to the English file and use it in the code as one complete string literal. A test
   compares the keys in the code with the files, so it needs to see the whole key.
+- The key of a game option is `settings.GameProperty.` and its name without spaces, and its English
+  text is the name. It needs no change in the code.
 - Add the translations you can. `just translation-gaps` lists the missing ones.
 - When you change the meaning of an English text, change its translations or delete them.
 - Write whole sentences with placeholders (`%s`, `%d`), not fragments joined in the code: the word
