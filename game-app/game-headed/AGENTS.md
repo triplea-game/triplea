@@ -42,7 +42,7 @@ macOS-specific: opening a file or a `triplea://` URI is translated to the corres
 - **`games.strategy.engine.framework.map.download`** — `DownloadMapsWindow` (tabs for available/installed/out-of-date maps) with its model, table and progress panel; `MapDownloadController` — controls tutorial map download prompting (checks preference + user map folder). The download engine (`DownloadCoordinator`, `DownloadFile`) is in game-core
 - **`games.strategy.engine.lobby.client.login`** — Login flow (8 files, see [Login & Registration](#login--registration-lobbyclientlogin-8-files))
 - **`games.strategy.engine.lobby.client.ui`** — Lobby UI: `LobbyFrame`, `LobbyGamePanel`, `LobbyGameTableModel`
-- **`games.strategy.engine.lobby.client.ui.action`** — Player context-menu actions: `ShowPlayersAction`, moderator actions (`RecordInfractionAction`, `DisconnectPlayerModeratorAction`), `ActionConfirmation`/`ActionDuration`/`ActionDurationDialog` helpers
+- **`games.strategy.engine.lobby.client.ui.action`** — Player context-menu actions: `ShowPlayersAction`, moderator actions (`RecordInfractionAction`, `DisconnectPlayerModeratorAction`), `ActionConfirmation` helper
 - **`games.strategy.engine.lobby.client.ui.action.player.info`** — Player information popup with tabs: `PlayerAliasesTab`, `PlayerBansTab`, `PlayerGamesTab`, `PlayerInfoSummaryTextArea`
 - **`games.strategy.engine.lobby.moderator.toolbox`** — Moderator administration tools (see [Moderator Toolbox](#moderator-toolbox-lobbymoderatortoolbox-21-files))
 - **`games.strategy.engine.posted.game`** — PBEM/PBF turn-posting panels: `AbstractForumPosterPanel` (extends `ActionPanel`), `EndTurnPanel`, `MoveForumPosterPanel`, `ForumPosterComponent`
@@ -288,7 +288,7 @@ The lobby system (~24 files across `games.strategy.engine.lobby`) provides:
 Right-click actions on players in the lobby chat panel:
 - **All users**: "Show Player Info" (`ShowPlayerInformationAction` — tabbed popup with aliases, bans, games history, summary)
 - **Moderators only**: "Record Infraction" (`RecordInfractionAction`, asks for a level and a reason; the lobby server decides the penalty), "Disconnect Player" (`DisconnectPlayerModeratorAction`)
-- **Helper classes**: `ActionConfirmation`, `ActionDuration`, `ActionDurationDialog`, `ShowPlayersAction`
+- **Helper classes**: `ActionConfirmation`, `ShowPlayersAction`
 
 ### Moderator Toolbox (`lobby/moderator/toolbox/`, 21 files)
 
@@ -296,7 +296,7 @@ Right-click actions on players in the lobby chat panel:
 
 | Tab | Package | Description |
 |-----|---------|-------------|
-| Access Log | `tabs/access/log/` | View player access logs, with ban action |
+| Access Log | `tabs/access/log/` | View player access logs, ban a name, record an infraction of a player who has left |
 | Bad Words | `tabs/bad/words/` | Manage chat filter word list (add/remove) |
 | Banned Names | `tabs/banned/names/` | Manage banned username patterns |
 | Banned Users | `tabs/banned/users/` | View, remove and confirm bans; lists the infractions of the last 12 months |

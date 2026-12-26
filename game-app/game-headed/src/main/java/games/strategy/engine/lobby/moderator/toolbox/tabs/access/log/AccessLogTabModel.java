@@ -3,10 +3,11 @@ package games.strategy.engine.lobby.moderator.toolbox.tabs.access.log;
 import java.util.List;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
+import org.triplea.http.client.lobby.moderator.PlayerSummary;
+import org.triplea.http.client.lobby.moderator.RecordInfractionRequest;
 import org.triplea.http.client.lobby.moderator.toolbox.PagingParams;
 import org.triplea.http.client.lobby.moderator.toolbox.banned.name.ToolboxUsernameBanClient;
 import org.triplea.http.client.lobby.moderator.toolbox.banned.user.ToolboxUserBanClient;
-import org.triplea.http.client.lobby.moderator.toolbox.banned.user.UserBanParams;
 import org.triplea.http.client.lobby.moderator.toolbox.log.AccessLogData;
 import org.triplea.http.client.lobby.moderator.toolbox.log.AccessLogSearchRequest;
 import org.triplea.http.client.lobby.moderator.toolbox.log.ToolboxAccessLogClient;
@@ -37,7 +38,7 @@ class AccessLogTabModel {
         accessLogData.getSystemId(),
         accessLogData.isRegistered() ? "Y" : "",
         "Ban Name",
-        "Ban User");
+        "Record Infraction");
   }
 
   List<List<String>> fetchSearchData(
@@ -51,7 +52,11 @@ class AccessLogTabModel {
     toolboxUsernameBanClient.addUsernameBan(username);
   }
 
-  void banUser(final UserBanParams banUserParams) {
-    toolboxUserBanClient.banUser(banUserParams);
+  PlayerSummary fetchInfractions(final String systemId) {
+    return toolboxUserBanClient.fetchInfractions(systemId);
+  }
+
+  void recordInfraction(final RecordInfractionRequest request) {
+    toolboxUserBanClient.recordInfraction(request);
   }
 }

@@ -42,9 +42,13 @@ class LobbyPlayerActions {
         showPlayerInformationAction,
         RecordInfractionAction.builder()
             .parent(parentWindow)
-            .playerChatId(PlayerChatId.of(clickedOn.getPlayerChatId()))
-            .playerToLobbyConnection(playerToLobbyConnection)
             .playerName(clickedOn.getUserName())
+            .playerLookup(
+                () ->
+                    playerToLobbyConnection.fetchPlayerInformation(
+                        PlayerChatId.of(clickedOn.getPlayerChatId())))
+            .playerIdentifier(request -> request.playerChatId(clickedOn.getPlayerChatId()))
+            .requestSender(playerToLobbyConnection::recordInfraction)
             .build()
             .toSwingAction(),
         DisconnectPlayerModeratorAction.builder()

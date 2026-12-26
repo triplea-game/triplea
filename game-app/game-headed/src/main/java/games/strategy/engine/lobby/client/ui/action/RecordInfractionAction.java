@@ -1,16 +1,18 @@
 package games.strategy.engine.lobby.client.ui.action;
 
 import feign.FeignException;
+import java.util.function.Consumer;
+import java.util.function.Supplier;
+import java.util.function.UnaryOperator;
 import javax.annotation.Nonnull;
 import javax.swing.Action;
 import javax.swing.JFrame;
 import javax.swing.SwingUtilities;
 import lombok.Builder;
 import lombok.extern.slf4j.Slf4j;
-import org.triplea.domain.data.PlayerChatId;
 import org.triplea.http.client.lobby.moderator.PlayerSummary;
 import org.triplea.http.client.lobby.moderator.RecordInfractionRequest;
-import org.triplea.http.client.web.socket.client.connections.PlayerToLobbyConnection;
+import org.triplea.http.client.lobby.moderator.RecordInfractionRequest.RecordInfractionRequestBuilder;
 import org.triplea.java.concurrency.AsyncRunner;
 import org.triplea.swing.SwingAction;
 import org.triplea.swing.SwingComponents;
@@ -23,19 +25,28 @@ import org.triplea.swing.SwingComponents;
 @Slf4j
 public class RecordInfractionAction {
   @Nonnull private final JFrame parent;
-  @Nonnull private final PlayerToLobbyConnection playerToLobbyConnection;
-  @Nonnull private final PlayerChatId playerChatId;
   @Nonnull private final String playerName;
+
+  /** Fetches the player's infractions and next penalties. */
+  @Nonnull private final Supplier<PlayerSummary> playerLookup;
+
+  /** Fills in who the infraction is about. */
+  @Nonnull private final UnaryOperator<RecordInfractionRequestBuilder> playerIdentifier;
+
+  @Nonnull private final Consumer<RecordInfractionRequest> requestSender;
 
   public Action toSwingAction() {
     return SwingAction.of("Record Infraction", () -> showDialog(""));
   }
 
+  public void showDialog() {
+    showDialog("");
+  }
+
   private void showDialog(final String reason) {
     AsyncRunner.runAsync(
             () -> {
-              final PlayerSummary player =
-                  playerToLobbyConnection.fetchPlayerInformation(playerChatId);
+              final PlayerSummary player = playerLookup.get();
               SwingUtilities.invokeLater(
                   () ->
                       new RecordInfractionDialog(playerName, player, reason, this::record)
@@ -49,9 +60,9 @@ public class RecordInfractionAction {
     AsyncRunner.runAsync(
             () -> {
               try {
-                playerToLobbyConnection.recordInfraction(
-                    RecordInfractionRequest.builder()
-                        .playerChatId(playerChatId.getValue())
+                requestSender.accept(
+                    playerIdentifier
+                        .apply(RecordInfractionRequest.builder())
                         .level(choice.level())
                         .reason(choice.reason())
                         .knownInfractionCount(choice.knownInfractionCount())
