@@ -13,10 +13,13 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.DisabledOnOs;
+import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 import org.triplea.game.server.relay.GameRelayEnvelope;
 import org.triplea.game.server.relay.JoinProof;
@@ -32,6 +35,7 @@ import org.triplea.http.client.web.socket.GenericWebSocketClient;
  * Runs a relay as its own process, as on a server, with a {@link FakeLobby} and with players who
  * come through a proxy. Only another process can be sent the signals that stop a relay.
  */
+@DisabledOnOs(value = OS.WINDOWS, disabledReason = "Has no signals")
 class RelayServerMainTest {
   private static final Gson GSON = new Gson();
 
@@ -89,10 +93,67 @@ class RelayServerMainTest {
     System.out.println(Files.readString(tempDir.resolve("relay.log")));
   }
 
+  /** Unlike {@link Process#destroy}, leaves the relay's output open. */
+  private void sendSigterm() {
+    relay.toHandle().destroy();
+  }
+
+  private boolean lobbyKnowsRelayIsDraining() {
+    return lobby.acceptedKeepAlives.getLast().keepAlive().draining();
+  }
+
   private Player join(final String address, final String gameId, final String name, boolean host) {
     final Player player = new Player(address, gameId, name, host);
     players.add(player);
     return player;
+  }
+
+  @Test
+  @DisplayName("At SIGTERM the relay takes no new games, and stops when the last one is over")
+  void drain() throws Exception {
+    final Player host = join("192.0.2.1", "game", "host", true);
+    await().until(() -> host.has(GameRelayEnvelope.TYPE_WELCOME));
+
+    sendSigterm();
+
+    await().until(this::lobbyKnowsRelayIsDraining);
+    assertThat(lobby.acceptedKeepAlives.getLast().keepAlive().gameCount()).isEqualTo(1);
+    final Player newHost = join("192.0.2.2", "new-game", "new host", true);
+    final Player guest = join("192.0.2.3", "game", "guest", false);
+    await().until(() -> guest.has(GameRelayEnvelope.TYPE_WELCOME));
+    await().until(() -> newHost.has(GameRelayEnvelope.TYPE_CHALLENGE));
+    assertThat(newHost.has(GameRelayEnvelope.TYPE_WELCOME)).isFalse();
+    assertThat(relay.isAlive()).isTrue();
+
+    host.client.shutdown();
+
+    assertThat(relay.waitFor(10, TimeUnit.SECONDS)).isTrue();
+    assertThat(relay.exitValue()).isZero();
+  }
+
+  @Test
+  @DisplayName("A second SIGTERM stops the relay at once, whatever games it carries")
+  void secondSignal() throws Exception {
+    final Player host = join("192.0.2.1", "game", "host", true);
+    await().until(() -> host.has(GameRelayEnvelope.TYPE_WELCOME));
+    sendSigterm();
+    await().until(this::lobbyKnowsRelayIsDraining);
+    assertThat(relay.isAlive()).isTrue();
+
+    sendSigterm();
+
+    assertThat(relay.waitFor(3, TimeUnit.SECONDS)).isTrue();
+    assertThat(relay.exitValue()).isZero();
+  }
+
+  @Test
+  @DisplayName("Without games, the relay tells the lobby and stops")
+  void drainWithoutGames() throws Exception {
+    sendSigterm();
+
+    assertThat(relay.waitFor(10, TimeUnit.SECONDS)).isTrue();
+    assertThat(relay.exitValue()).isZero();
+    assertThat(lobbyKnowsRelayIsDraining()).isTrue();
   }
 
   /**

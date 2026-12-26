@@ -22,6 +22,7 @@ Environment variable | Default | Content
 `TRIPLEA_RELAY_LOBBY_PUBLIC_KEYS` | | The lobby's `RELAY_PASS_PUBLIC_KEYS`: one or more Ed25519 public keys, separated by commas
 `TRIPLEA_RELAY_CAPACITY` | 100 | How many games the lobby may place here
 `TRIPLEA_RELAY_TRUSTED_PROXIES` | none | IP addresses of the reverse proxies in front of the relay, separated by commas
+`TRIPLEA_RELAY_DRAIN_MINUTES` | 240 | How long to wait for games to end before stopping
 `TRIPLEA_RELAY_PORT` | 6000 |
 `TRIPLEA_RELAY_BIND_ADDRESS` | all |
 
@@ -65,3 +66,14 @@ A third of the heap is for messages that wait for slow players, or are still arr
 If it is not enough, the client that takes up the most is disconnected, and told why; the
 relay and the other games go on. A smaller heap means only that this happens sooner, but
 under about 128 MB, one large message can be too much.
+
+### Stop
+
+Stopping a relay ends its games. At the first SIGTERM (or Ctrl-C) it therefore takes no
+new games, tells the lobby so, and stops when its last game is over or after
+`TRIPLEA_RELAY_DRAIN_MINUTES`. A second signal stops it at once.
+
+`docker stop` kills the relay ten seconds after the SIGTERM, and systemd after 90. Either
+give both more time than the relay needs (`docker run --stop-timeout`,
+`TimeoutStopSec`), or only send the signal, with `docker kill --signal TERM`, and let
+systemd start the new version once the relay has stopped.

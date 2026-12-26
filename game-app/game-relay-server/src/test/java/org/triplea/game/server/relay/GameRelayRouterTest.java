@@ -71,6 +71,21 @@ class GameRelayRouterTest {
   }
 
   @Test
+  @DisplayName("Without passes too, a draining relay takes new players but no new games")
+  void draining() {
+    join("game", "host");
+    router.startDraining();
+
+    final FakeSession newHost = new FakeSession("10.0.0.1");
+    newHost.says(router, joinMessage("other-game", "host"));
+    join("game", "guest");
+
+    await().until(() -> newHost.closeReason != null);
+    assertThat(router.gameCount()).isEqualTo(1);
+    assertThat(router.memberCount("game")).isEqualTo(2);
+  }
+
+  @Test
   @DisplayName("A name already taken in the game gets a suffix, so no client can pass as another")
   void duplicateNamesAreMadeUnique() {
     join("game", "Dan");
@@ -285,7 +300,7 @@ class GameRelayRouterTest {
   void longGameId() {
     join("g".repeat(101), "host");
 
-    assertThat(router.memberCount("g".repeat(101))).isZero();
+    assertThat(router.gameCount()).isZero();
   }
 
   @Test

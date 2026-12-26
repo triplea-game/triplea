@@ -5,6 +5,7 @@ import com.google.common.net.InetAddresses;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.URI;
+import java.time.Duration;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -18,12 +19,14 @@ import org.triplea.http.client.lobby.game.relay.JoinPassVerifier;
  * @param passVerifier Empty for a relay that anyone may join.
  * @param trustedProxies The reverse proxies in front of the relay, if any.
  * @param lobby Empty for a relay that does not register with a lobby.
+ * @param drainLimit How long a relay that was told to stop waits for its games to end.
  */
 record RelayServerSettings(
     InetSocketAddress bindAddress,
     Optional<JoinPassVerifier> passVerifier,
     Set<InetAddress> trustedProxies,
-    Optional<Lobby> lobby) {
+    Optional<Lobby> lobby,
+    Duration drainLimit) {
 
   static final String LOBBY_KEYS = "TRIPLEA_RELAY_LOBBY_PUBLIC_KEYS";
   static final String LOBBY_URI = "TRIPLEA_RELAY_LOBBY_URI";
@@ -31,6 +34,7 @@ record RelayServerSettings(
   static final String SECRET = "TRIPLEA_RELAY_SECRET";
   static final String CAPACITY = "TRIPLEA_RELAY_CAPACITY";
   static final String TRUSTED_PROXIES = "TRIPLEA_RELAY_TRUSTED_PROXIES";
+  static final String DRAIN_MINUTES = "TRIPLEA_RELAY_DRAIN_MINUTES";
   static final String PORT = "TRIPLEA_RELAY_PORT";
   static final String BIND_ADDRESS = "TRIPLEA_RELAY_BIND_ADDRESS";
 
@@ -62,7 +66,8 @@ record RelayServerSettings(
             .splitToStream(environment.getOrDefault(TRUSTED_PROXIES, ""))
             .map(InetAddresses::forString)
             .collect(Collectors.toUnmodifiableSet()),
-        registers ? Optional.of(readLobby(environment)) : Optional.empty());
+        registers ? Optional.of(readLobby(environment)) : Optional.empty(),
+        Duration.ofMinutes(Integer.parseInt(environment.getOrDefault(DRAIN_MINUTES, "240"))));
   }
 
   private static Lobby readLobby(final Map<String, String> environment) {

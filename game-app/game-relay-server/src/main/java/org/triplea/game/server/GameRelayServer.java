@@ -130,6 +130,15 @@ public class GameRelayServer {
     router.banFromAllGames(address);
   }
 
+  /** Refuses new games from now on, so that the relay can be stopped once the current ones end. */
+  public void startDraining() {
+    router.startDraining();
+  }
+
+  public boolean isDraining() {
+    return router.isDraining();
+  }
+
   public int gameCount() {
     return router.gameCount();
   }
