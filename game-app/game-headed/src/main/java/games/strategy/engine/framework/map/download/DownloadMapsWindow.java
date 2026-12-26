@@ -204,6 +204,15 @@ public class DownloadMapsWindow extends JFrame {
     SINGLETON_MANAGER.showAndDownload(mapNamesToDownload);
   }
 
+  /// Downloads the map, showing the progress in the Download Maps window, and then runs {@code
+  /// whenInstalled} on the EDT. If the window was not open before, it closes again by itself.
+  /// <p>If the download fails, or if the user closes the window, {@code whenInstalled} doesn't run.
+  /// @throws IllegalStateException If this method is not called from the EDT.
+  public static void downloadAndRun(final String mapName, final Runnable whenInstalled) {
+    checkState(SwingUtilities.isEventDispatchThread());
+    SINGLETON_MANAGER.downloadAndRun(mapName, whenInstalled);
+  }
+
   /// Returns an HTML-formatted label text based on the current map selection.
   /// <p>Return values based on the selection:
   /// <ul>
@@ -269,6 +278,23 @@ public class DownloadMapsWindow extends JFrame {
     }
     sb.append("</ul></html>");
     return sb.toString();
+  }
+
+  private void download(final String mapName, final Runnable whenInstalled) {
+    findMapByName(mapName)
+        .ifPresentOrElse(
+            map -> {
+              getMapStore().runWhenInstalled(map, whenInstalled);
+              download(List.of(map));
+            },
+            () ->
+                SwingComponents.newMessageDialog(
+                    this, formatIgnoredPendingMapsMessage(List.of(mapName))));
+  }
+
+  private void download(final List<ManagedMap> maps) {
+    getMapStore().updateStatus(maps, ManagedMapStatus.DOWNLOADING);
+    progressPanel.download(maps.stream().map(ManagedMap::getMapDownloadItem).toList());
   }
 
   private Optional<ManagedMap> findMapByName(final String mapName) {
@@ -630,6 +656,26 @@ public class DownloadMapsWindow extends JFrame {
       }
     }
 
+    void downloadAndRun(final String mapName, final Runnable whenInstalled) {
+      assert SwingUtilities.isEventDispatchThread();
+
+      final boolean wasOpen = state == State.INITIALIZED;
+      showAndDownload(List.of());
+      if (state != State.INITIALIZED) {
+        // the user canceled the download of the list of maps
+        return;
+      }
+      final DownloadMapsWindow openWindow = window;
+      openWindow.download(
+          mapName,
+          () -> {
+            if (!wasOpen && !openWindow.getMapStore().hasAnyMap(ManagedMapStatus.DOWNLOADING)) {
+              openWindow.dispose();
+            }
+            whenInstalled.run();
+          });
+    }
+
     private void initialize(final Collection<String> mapNamesToDownload) {
       assert SwingUtilities.isEventDispatchThread();
       assert state == State.UNINITIALIZED;
@@ -750,8 +796,7 @@ public class DownloadMapsWindow extends JFrame {
     return () -> {
       final List<ManagedMap> selectedMaps = mapSelection.get();
       if (!selectedMaps.isEmpty()) {
-        getMapStore().updateStatus(selectedMaps, ManagedMapStatus.DOWNLOADING);
-        progressPanel.download(selectedMaps.stream().map(ManagedMap::getMapDownloadItem).toList());
+        download(selectedMaps);
         tableRemoveAction.accept(selectedMaps);
       }
     };
