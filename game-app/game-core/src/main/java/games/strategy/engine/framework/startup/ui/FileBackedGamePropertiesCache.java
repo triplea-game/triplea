@@ -98,10 +98,20 @@ public class FileBackedGamePropertiesCache {
     apply(gameData, read(gameData, defaults), name -> isPerPlayerOption(gameData, name));
   }
 
-  /** Sets the per-player options back to {@code defaults}, for a game that is no longer local. */
-  public static void restorePerPlayerDefaults(
-      final GameData gameData, final Map<String, Object> defaults) {
-    apply(gameData, defaults, name -> isPerPlayerOption(gameData, name));
+  public static Map<String, Object> getPerPlayerOptions(final GameData gameData) {
+    final Map<String, Object> options = new HashMap<>();
+    for (final IEditableProperty<?> property : gameData.getProperties().getEditableProperties()) {
+      if (isPerPlayerOption(gameData, property.getName())) {
+        options.put(property.getName(), property.getValue());
+      }
+    }
+    return options;
+  }
+
+  /** Sets the per-player options to those in {@code values}, and leaves the others as they are. */
+  public static void setPerPlayerOptions(
+      final GameData gameData, final Map<String, Object> values) {
+    apply(gameData, values, name -> isPerPlayerOption(gameData, name));
   }
 
   private static boolean isInScope(final GameData gameData, final String name, final Scope scope) {

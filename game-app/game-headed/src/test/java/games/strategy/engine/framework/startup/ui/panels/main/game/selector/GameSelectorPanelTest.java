@@ -19,6 +19,8 @@ import javax.swing.JButton;
 import javax.swing.SwingUtilities;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class GameSelectorPanelTest extends AbstractClientSettingTestCase {
   @TempDir private Path folder;
@@ -97,6 +99,24 @@ class GameSelectorPanelTest extends AbstractClientSettingTestCase {
 
     assertThat(gameData.getProperties().get("Germans bid", -1)).isZero();
     assertThat(gameData.getProperties().get("Low Luck", false)).isTrue();
+  }
+
+  /** Whether or not other bids are remembered from an earlier game. */
+  @ParameterizedTest
+  @ValueSource(ints = {0, 7})
+  void bidSetBeforeLeavingTheLocalScreenIsBackWithIt(final int rememberedBid) throws Exception {
+    final GameSelectorPanel panel = newPanelShowingLoadedGames();
+    panel.setOptionScope(Scope.ALL);
+    final GameData gameData = newGame();
+    load(gameData);
+    setOption(gameData, "Germans bid", rememberedBid);
+    panel.rememberGameOptions();
+    setOption(gameData, "Germans bid", 5);
+
+    panel.setOptionScope(Scope.SHARED);
+    panel.setOptionScope(Scope.ALL);
+
+    assertThat(gameData.getProperties().get("Germans bid", -1)).isEqualTo(5);
   }
 
   @Test

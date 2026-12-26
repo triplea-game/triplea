@@ -195,7 +195,7 @@ final class FileBackedGamePropertiesCacheTest {
   }
 
   @Test
-  void restorePerPlayerDefaultsResetsBidsOnly() {
+  void setPerPlayerOptionsChangesBidsOnly() {
     final GameData gameData =
         newGame(
             new BooleanProperty("Low Luck", null, false),
@@ -204,7 +204,7 @@ final class FileBackedGamePropertiesCacheTest {
     gameData.getProperties().getEditablePropertiesByName().get("Low Luck").validateAndSet(true);
     gameData.getProperties().getEditablePropertiesByName().get("Germans bid").validateAndSet(5);
 
-    FileBackedGamePropertiesCache.restorePerPlayerDefaults(gameData, defaults);
+    FileBackedGamePropertiesCache.setPerPlayerOptions(gameData, defaults);
 
     assertThat(gameData.getProperties().get("Germans bid", -1)).isZero();
     assertThat(gameData.getProperties().get("Low Luck", false)).isTrue();

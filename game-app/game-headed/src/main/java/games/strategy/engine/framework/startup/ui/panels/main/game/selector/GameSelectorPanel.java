@@ -54,6 +54,10 @@ public final class GameSelectorPanel extends JPanel implements Observer {
   private final FileBackedGamePropertiesCache gamePropertiesCache;
   private final GameOptionsPanel gameOptionsPanel;
   @Nullable private GameData lastUsedOptionsLoadedInto;
+
+  /** What the player set before leaving the local screen, to put back on the way in again. */
+  private Map<String, Object> localPerPlayerOptions = Map.of();
+
   private Scope optionScope = Scope.SHARED;
   private final JPanel toolbar = new JPanel(new FlowLayout(FlowLayout.LEFT, 10, 4));
   private final JLabel nameText = new JLabel();
@@ -280,6 +284,7 @@ public final class GameSelectorPanel extends JPanel implements Observer {
         .ifPresent(
             defaults -> {
               lastUsedOptionsLoadedInto = data;
+              localPerPlayerOptions = Map.of();
               gamePropertiesCache.loadOptionsInto(data, defaults, optionScope);
               // the editors may have been built before the remembered values were set
               gameOptionsPanel.refresh();
@@ -303,8 +308,10 @@ public final class GameSelectorPanel extends JPanel implements Observer {
             defaults -> {
               if (scope == Scope.ALL) {
                 gamePropertiesCache.loadPerPlayerOptionsInto(data, defaults);
+                FileBackedGamePropertiesCache.setPerPlayerOptions(data, localPerPlayerOptions);
               } else {
-                FileBackedGamePropertiesCache.restorePerPlayerDefaults(data, defaults);
+                localPerPlayerOptions = FileBackedGamePropertiesCache.getPerPlayerOptions(data);
+                FileBackedGamePropertiesCache.setPerPlayerOptions(data, defaults);
               }
               gameOptionsPanel.refresh();
             });
