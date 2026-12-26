@@ -55,19 +55,20 @@ public class JoinPassVerifier {
       return Optional.empty();
     }
     final String signedPart = parts[0] + "." + parts[1];
-    final boolean genuine =
-        decode(parts[2])
-            .filter(
-                signature ->
-                    Ed25519.verify(
-                        lobbyKeysById.get(parts[0]),
-                        signedPart.getBytes(StandardCharsets.UTF_8),
-                        signature))
-            .isPresent();
-    return genuine
-        ? decode(parts[1])
-            .map(json -> GSON.fromJson(new String(json, StandardCharsets.UTF_8), JoinPass.class))
-        : Optional.empty();
+    try {
+      final boolean genuine =
+          Ed25519.verify(
+              lobbyKeysById.get(parts[0]),
+              signedPart.getBytes(StandardCharsets.UTF_8),
+              Base64.getUrlDecoder().decode(parts[2]));
+      if (!genuine) {
+        return Optional.empty();
+      }
+      final byte[] json = Base64.getUrlDecoder().decode(parts[1]);
+      return Optional.of(GSON.fromJson(new String(json, StandardCharsets.UTF_8), JoinPass.class));
+    } catch (final IllegalArgumentException e) {
+      return Optional.empty();
+    }
   }
 
   /** Derived from the key, so that nobody has to hand out IDs or keep them in step with keys. */
@@ -77,14 +78,6 @@ public class JoinPassVerifier {
       return HexFormat.of().formatHex(hash, 0, 8);
     } catch (final GeneralSecurityException e) {
       throw new IllegalStateException("Every Java platform must support SHA-256", e);
-    }
-  }
-
-  private static Optional<byte[]> decode(final String text) {
-    try {
-      return Optional.of(Base64.getUrlDecoder().decode(text));
-    } catch (final IllegalArgumentException e) {
-      return Optional.empty();
     }
   }
 }

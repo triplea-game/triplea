@@ -130,7 +130,7 @@ class JoinPassTest {
 
   /** An empty setting must not turn into a verifier that has no keys, or into none at all. */
   @ParameterizedTest
-  @ValueSource(strings = {"", " ", ",", "not a key", "AAAA"})
+  @ValueSource(strings = {"", " ", ",", "not a key", "AAAA", "MAowBQYDK2VwAwEA"})
   void lobbyKeysThatCannotBeReadAreAnError(final String lobbyKeys) {
     assertThatThrownBy(() -> JoinPassVerifier.parse(lobbyKeys))
         .isInstanceOf(IllegalArgumentException.class);
