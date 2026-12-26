@@ -304,7 +304,7 @@ Right-click actions on players in the lobby chat panel:
 | Maps | `tabs/maps/` | Manage game maps listing |
 | Moderators | `tabs/moderators/` | Manage moderator accounts (add/remove, show API keys) |
 
-Each tab follows a consistent MVC pattern: `*Tab` (view), `*TabModel` (data), `*TabActions` (user interactions). Common utilities: `Pager` (pagination), `ShowApiKeyDialog`, `MessagePopup`.
+Each tab follows a consistent MVC pattern: `*Tab` (view), `*TabModel` (data), `*TabActions` (user interactions). Common utilities: `Pager` (pagination), `MessagePopup`.
 
 ## Game Setup UI
 
