@@ -44,4 +44,11 @@ class AbstractAiTest {
 
     assertThat(alwaysAccepted).isFalse();
   }
+
+  @Test
+  void fixedDiceAreCountedFromZero() {
+    final int[] dice = new WeakAi("British").selectFixedDice(100, 0, "tech", 2);
+
+    assertThat(dice).containsOnly(0, 1);
+  }
 }
