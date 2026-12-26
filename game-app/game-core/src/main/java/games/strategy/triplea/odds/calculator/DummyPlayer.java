@@ -214,8 +214,8 @@ class DummyPlayer extends AbstractAi {
             CollectionUtils.getMatches(notKilled, Matches.unitIsNotLand());
         // sort according to cost
         notKilledAndNotLand.sort(AiUtils.getCostComparator());
-        // remove the last killed unit, this should be the strongest
-        killedUnits.remove(killedUnits.size() - 1);
+        // remove the last killed land unit, this should be the strongest
+        killedUnits.remove(CollectionUtils.getMatches(killedUnits, Matches.unitIsLand()).getLast());
         // add the cheapest unit
         killedUnits.add(notKilledAndNotLand.get(0));
       }
