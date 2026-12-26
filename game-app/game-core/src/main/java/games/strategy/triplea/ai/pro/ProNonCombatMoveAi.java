@@ -2380,7 +2380,11 @@ class ProNonCombatMoveAi {
 
       // Transfer stored factory moves to move map
       for (final Territory t : factoryMoveMap.keySet()) {
-        moveMap.get(t).addUnits(factoryMoveMap.get(t).getUnits());
+        final ProTerritory destination = moveMap.get(t);
+        // The plan counted on winning battles, so its destination may still be in enemy hands
+        if (destination != null) {
+          destination.addUnits(factoryMoveMap.get(t).getUnits());
+        }
       }
     }
 
