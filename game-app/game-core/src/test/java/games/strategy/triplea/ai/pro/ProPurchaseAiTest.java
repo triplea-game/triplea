@@ -52,6 +52,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mockito;
 import org.sonatype.goodies.prefs.memory.MemoryPreferences;
 import org.triplea.java.collections.IntegerMap;
@@ -707,6 +709,64 @@ public class ProPurchaseAiTest {
         .isNotEmpty()
         .hasSizeLessThanOrEqualTo(transports)
         .allMatch(Matches.unitIsOfType(armour(ww2v3)));
+  }
+
+  /// A transport has room for 5. Infantry either can't be shipped or takes up too much room.
+  @ParameterizedTest
+  @ValueSource(ints = {-1, 6})
+  void noTransportsAreBoughtWhenNothingCanBoardThem(final int infantryTransportCost)
+      throws Exception {
+    final GameData ww2v3 = TestMapGameData.WW2V3_1941.getGameData();
+    final GamePlayer british = british(ww2v3);
+    for (final Territory t : ww2v3.getMap().getTerritories()) {
+      removeFrom(t, t.getMatches(Matches.unitCanProduceUnits().negate()));
+    }
+    final ProductionRuleList rules = ww2v3.getProductionRuleList();
+    british.setProductionFrontier(
+        new ProductionFrontier(
+            "infantry, transports and destroyers",
+            ww2v3,
+            List.of(
+                rules.getProductionRule("buyInfantry"),
+                rules.getProductionRule("buyTransport"),
+                rules.getProductionRule("buyDestroyer"))));
+    infantry(ww2v3)
+        .getUnitAttachment()
+        .getPropertyOrThrow("transportCost")
+        .setValue(infantryTransportCost);
+
+    purchaseForBritain(ww2v3, false);
+
+    assertThat(british.getMatches(Matches.unitIsLand())).isNotEmpty();
+    assertThat(british.getMatches(Matches.unitIsSeaTransport())).isEmpty();
+  }
+
+  /// Britain fills its slots with transports and infantry, and has PUs left to swap infantry for
+  /// tanks, which can't be shipped here.
+  @Test
+  void upgradesKeepCargoThatCanBeShipped() throws Exception {
+    final GameData ww2v3 = TestMapGameData.WW2V3_1941.getGameData();
+    final GamePlayer british = british(ww2v3);
+    for (final Territory t : ww2v3.getMap().getTerritories()) {
+      removeFrom(t, t.getMatches(Matches.unitCanProduceUnits().negate()));
+    }
+    final ProductionRuleList rules = ww2v3.getProductionRuleList();
+    british.setProductionFrontier(
+        new ProductionFrontier(
+            "infantry, tanks, transports and destroyers",
+            ww2v3,
+            List.of(
+                rules.getProductionRule("buyInfantry"),
+                rules.getProductionRule("buyArmour"),
+                rules.getProductionRule("buyTransport"),
+                rules.getProductionRule("buyDestroyer"))));
+    armour(ww2v3).getUnitAttachment().getPropertyOrThrow("transportCost").setValue(-1);
+
+    purchaseForBritain(ww2v3, false);
+
+    assertThat(british.getMatches(Matches.unitIsLand()))
+        .isNotEmpty()
+        .allMatch(Matches.unitIsOfType(infantry(ww2v3)));
   }
 
   private void setupShouldSaveUpForAFleetTest() {

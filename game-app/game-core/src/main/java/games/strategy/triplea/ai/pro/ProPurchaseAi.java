@@ -2444,6 +2444,12 @@ class ProPurchaseAi {
                 t, summarizeUnits(potentialUnitsToLoad), summarizeUnits(transportsThatNeedUnits)));
 
         // Purchase transports and amphib units
+        final int smallestCargo =
+            amphibPurchaseOptionsForTerritory.stream()
+                .mapToInt(ProPurchaseOption::getTransportCost)
+                .filter(c -> c > 0)
+                .min()
+                .orElse(Integer.MAX_VALUE);
         final List<Unit> amphibUnitsToPlace = new ArrayList<>();
         final List<Unit> transportUnitsToPlace = new ArrayList<>();
         while (true) {
@@ -2528,7 +2534,12 @@ class ProPurchaseAi {
                 t);
             final Map<ProPurchaseOption, Double> transportEfficiencies = new HashMap<>();
             for (final ProPurchaseOption ppo : seaTransportPurchaseOptionsForTerritory) {
-              transportEfficiencies.put(ppo, ppo.getTransportEfficiencyRatio());
+              final int capacity = ppo.getUnitType().getUnitAttachment().getTransportCapacity();
+              if (capacity >= smallestCargo
+                  || potentialUnitsToLoad.stream()
+                      .anyMatch(u -> u.getUnitAttachment().getTransportCost() <= capacity)) {
+                transportEfficiencies.put(ppo, ppo.getTransportEfficiencyRatio());
+              }
             }
             final Optional<ProPurchaseOption> optionalSelectedOption =
                 ProPurchaseUtils.randomizePurchaseOption(transportEfficiencies, "Sea Transport");
@@ -3015,7 +3026,10 @@ class ProPurchaseAi {
               && ppo.getCost() > minPurchaseOption.getCost()
               && (ppo.isAir()
                   || placeTerritory.getStrategicValue() >= 0.25
-                  || ppo.getTransportCost() <= minPurchaseOption.getTransportCost())) {
+                  // A unit that can't be shipped has a negative cost
+                  || (ppo.getTransportCost() <= minPurchaseOption.getTransportCost()
+                      && (ppo.getTransportCost() >= 0
+                          || minPurchaseOption.getTransportCost() < 0)))) {
             double efficiency;
             if (proData.isBeta()) {
               efficiency = firepowerGainPerPu(ppo, minPurchaseOption);
