@@ -17,6 +17,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import javax.annotation.Nullable;
@@ -79,6 +80,13 @@ public class GameRelayRouter {
    */
   private static final int MAX_GAMES_PER_PLAYER = 5;
 
+  /**
+   * What can wait for others from one guest, on a relay with passes. Guests send moves and chat,
+   * which are far smaller. More would let a guest keep the host from receiving anything else, and
+   * finally have the host disconnected for being too far behind.
+   */
+  private static final long MAX_WAITING_BYTES_FROM_GUEST = 4 * 1024 * 1024;
+
   /** Room for what the relay adds to a message: the game's ID, and the sender's. */
   private static final int MAX_ADDED_LENGTH = 1024;
 
@@ -112,6 +120,7 @@ public class GameRelayRouter {
    *
    * @param playerKey What a player is known by; anyone can use the same name in the lobby. Null on
    *     a relay without passes.
+   * @param waitingBytes Size of the messages from this member that others have not received yet.
    */
   private record Member(
       String nodeId,
@@ -119,7 +128,8 @@ public class GameRelayRouter {
       String gameId,
       WebSocketSession session,
       boolean host,
-      @Nullable String playerKey) {
+      @Nullable String playerKey,
+      AtomicLong waitingBytes) {
 
     boolean isFrom(final InetAddress address) {
       return ClientNetwork.of(address).equals(ClientNetwork.of(session.getRemoteAddress()));
@@ -131,6 +141,10 @@ public class GameRelayRouter {
 
     boolean hasKeyOf(final JoinPass pass) {
       return pass.playerPublicKey().equals(playerKey);
+    }
+
+    boolean isLimitedGuest() {
+      return !host && playerKey != null;
     }
   }
 
@@ -222,7 +236,8 @@ public class GameRelayRouter {
             gameId,
             session,
             members.isEmpty(),
-            null));
+            null,
+            new AtomicLong()));
   }
 
   private void challenge(
@@ -304,7 +319,8 @@ public class GameRelayRouter {
             pass.gameId(),
             session,
             pass.host(),
-            pass.playerPublicKey()));
+            pass.playerPublicKey(),
+            new AtomicLong()));
   }
 
   /** Whether the owner of the pass is this member. A name alone does not tell. */
@@ -426,7 +442,15 @@ public class GameRelayRouter {
           envelope.to() == null
               ? othersInGame(sender)
               : Stream.ofNullable(games.get(sender.gameId).get(envelope.to())).toList();
-      targets.forEach(target -> target.session.send(message));
+      if (sender.waitingBytes.addAndGet(message.size() * targets.size())
+              > MAX_WAITING_BYTES_FROM_GUEST
+          && sender.isLimitedGuest()) {
+        disconnect(sender, "You sent more than the others can receive");
+        return;
+      }
+      targets.forEach(
+          target ->
+              target.session.send(message, () -> sender.waitingBytes.addAndGet(-message.size())));
     }
   }
 
@@ -505,7 +529,7 @@ public class GameRelayRouter {
    */
   private static void send(final List<Member> targets, final GameRelayEnvelope envelope) {
     final OutgoingMessage message = new OutgoingMessage(toJson(envelope));
-    targets.forEach(target -> target.session.send(message));
+    targets.forEach(target -> target.session.send(message, () -> {}));
   }
 
   private static void send(final WebSocketSession target, final GameRelayEnvelope envelope) {

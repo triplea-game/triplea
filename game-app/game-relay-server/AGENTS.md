@@ -88,8 +88,9 @@ A host's ban applies to its game id and lasts until the relay stops.
 `GameRelayServer` has the limits that apply to every relay: connections in total,
 connections that have not joined yet, the time allowed for joining and the size of
 messages before joining. With passes, the connections of one client are limited too, and
-`GameRelayRouter` limits the members that one client can have in a game, and the games that
-one player (key) can be in. Without passes there are none of these, because everybody at a LAN party can be behind one router.
+`GameRelayRouter` limits the members that one client can have in a game, the games that
+one player (key) can be in, and what can wait for others from one guest. Without passes
+there are none of these, because everybody at a LAN party can be behind one router.
 
 A client is an IPv4 address or an IPv6 /64, for bans too. See `lib/websocket-server`,
 also for the limits on memory.

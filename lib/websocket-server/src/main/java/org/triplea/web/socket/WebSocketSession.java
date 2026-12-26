@@ -16,8 +16,13 @@ public interface WebSocketSession {
 
   void sendText(String text);
 
-  /** Queues a message that other sessions may send too. */
-  void send(OutgoingMessage message);
+  /**
+   * Queues a message that other sessions may send too.
+   *
+   * @param whenGone Called once, when the message was sent, or dropped because the session closes.
+   *     That can be before this method returns.
+   */
+  void send(OutgoingMessage message, Runnable whenGone);
 
   String getId();
 

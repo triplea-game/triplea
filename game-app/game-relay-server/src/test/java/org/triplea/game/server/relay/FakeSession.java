@@ -23,6 +23,9 @@ final class FakeSession implements WebSocketSession {
   /** Called in the thread that closes the session. */
   volatile Runnable onClose = () -> {};
 
+  /** Whether the client reads what it is sent. If not, all messages wait for it. */
+  volatile boolean reads = true;
+
   private final String id = "session-" + System.identityHashCode(this);
   private final InetAddress address;
 
@@ -58,8 +61,11 @@ final class FakeSession implements WebSocketSession {
   }
 
   @Override
-  public void send(final OutgoingMessage message) {
+  public void send(final OutgoingMessage message, final Runnable whenGone) {
     sendText(message.toString());
+    if (reads) {
+      whenGone.run();
+    }
   }
 
   @Override
