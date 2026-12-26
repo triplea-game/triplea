@@ -476,6 +476,7 @@ class VictoryTest {
     final ProductionRule armourTest =
         gameData.getProductionRuleList().getProductionRule("buyArmourtest");
     assertNotNull(armourTest);
+    italians.getProductionFrontier().addRule(armourTest);
     italianResources.subtract(armourTest.getCosts());
     purchaseList.add(armourTest, 1);
     final String error = purchaseDelegate.purchase(purchaseList);
@@ -492,6 +493,7 @@ class VictoryTest {
     final ProductionRule armourTest =
         gameData.getProductionRuleList().getProductionRule("buyArmourtest2");
     assertNotNull(armourTest);
+    italians.getProductionFrontier().addRule(armourTest);
     italianResources.subtract(armourTest.getCosts());
     purchaseList.add(armourTest, 1);
     final String error = purchaseDelegate.purchase(purchaseList);
@@ -523,6 +525,7 @@ class VictoryTest {
     final ProductionRule buyArmour =
         gameData.getProductionRuleList().getProductionRule("buyArmourtest3");
     assertNotNull(buyArmour);
+    italians.getProductionFrontier().addRule(buyArmour);
     italianResources.subtract(buyArmour.getCosts());
     purchaseList.add(buyArmour, 1);
     final String error = purchaseDelegate.purchase(purchaseList);
