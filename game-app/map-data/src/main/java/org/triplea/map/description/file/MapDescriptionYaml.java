@@ -2,7 +2,6 @@ package org.triplea.map.description.file;
 
 import com.google.common.base.Preconditions;
 import com.google.common.base.Strings;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -88,8 +87,9 @@ public class MapDescriptionYaml {
     return MapDescriptionYamlWriter.toYamlString(this);
   }
 
+  /** Whether {@link #fromMap(Path)} finds a 'map.yml' file, valid or not. */
   public static boolean mapHasYamlDescriptor(final Path mapFolder) {
-    return Files.exists(mapFolder.resolve(MAP_YAML_FILE_NAME));
+    return MapDescriptionYamlReader.findMapYmlFile(mapFolder).isPresent();
   }
 
   public static Optional<MapDescriptionYaml> fromMap(final Path mapFolder) {
@@ -173,26 +173,16 @@ public class MapDescriptionYaml {
 
   /**
    * Given an XML file, does something of a reverse lookup in the map.yml file to find the
-   * corresponding game name. The match is based on the file name.
-   *
-   * @throws IllegalStateException thrown if no entry exists in this map.yml file with a game whose
-   *     file name matches the input file name.
+   * corresponding game name. The match is based on the file name. Returns empty if this map.yml
+   * file has no entry for the XML file, eg: a copy of a game XML that a player added to the map.
    */
-  public String findGameNameFromXmlFileName(final Path xmlFile) {
+  public Optional<String> findGameNameFromXmlFileName(final Path xmlFile) {
     // Find map game entry whose xml file name matches input file name.
     // Once found, return the corresponding game name.
     return mapGameList.stream()
         .filter(game -> game.getXmlFileName().equals(xmlFile.getFileName().toString()))
         .findAny()
-        .map(MapGame::getGameName)
-        .orElseThrow(
-            () ->
-                new IllegalStateException(
-                    "map.yml file at: "
-                        + yamlFileLocation
-                        + ", did not contain an entry"
-                        + "for "
-                        + xmlFile.toAbsolutePath()));
+        .map(MapGame::getGameName);
   }
 
   /** Lookup game XML file name in map.yml by game name. */
