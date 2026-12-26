@@ -226,7 +226,7 @@ public class ChatPlayerPanel extends JPanel implements ChatPlayerListener {
 
           final Action mute =
               SwingAction.of(
-                  "Mute / Unmute " + clickedOn.getUserName(),
+                  I18n.text("lobby.ChatPlayerPanel.mute", clickedOn.getUserName()),
                   e ->
                       chat.getMessengers()
                           .sendToServer(ModeratorMessage.newToggleMute(clickedOn.getUserName())));
