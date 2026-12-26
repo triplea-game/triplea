@@ -103,7 +103,7 @@ public class DiceRoll implements Externalizable {
         + " in "
         + territory.getName()
         + ", round "
-        + (battleRound + 1);
+        + battleRound;
   }
 
   /**
