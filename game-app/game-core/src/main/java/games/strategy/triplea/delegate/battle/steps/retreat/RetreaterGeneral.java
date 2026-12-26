@@ -102,46 +102,29 @@ class RetreaterGeneral implements Retreater {
 
   private Change computeDependentUnitChanges(
       final Territory retreatTo, final Collection<Unit> retreatUnits) {
-    final Collection<IBattle> dependentBattles = battleState.getDependentBattles();
-    if (dependentBattles.isEmpty()) {
-      // If there are no dependent battles, check landings in allied territories
-      return retreatNonCombatTransportedItems(retreatUnits, retreatTo);
-    } else {
-      // Else retreat the units from combat when their transport retreats
-      return retreatCombatTransportedItems(retreatUnits, retreatTo, dependentBattles);
-    }
-  }
-
-  private Change retreatNonCombatTransportedItems(
-      final Collection<Unit> units, final Territory retreatTo) {
     final CompositeChange change = new CompositeChange();
-    final Collection<Unit> transports =
-        CollectionUtils.getMatches(units, Matches.unitIsSeaTransport());
-    for (final Unit transport : transports) {
-      final Collection<Unit> retreated = battleState.getTransportDependents(List.of(transport));
-      if (!retreated.isEmpty()) {
-        final Territory retreatedFrom =
-            TransportTracker.getTerritoryTransportHasUnloadedTo(transport);
-        if (retreatedFrom != null) {
-          TransportTracker.reloadTransports(transports, change);
-          change.add(ChangeFactory.moveUnits(retreatedFrom, retreatTo, retreated));
+    for (final Unit transport :
+        CollectionUtils.getMatches(retreatUnits, Matches.unitIsSeaTransport())) {
+      final Territory landing = TransportTracker.getTerritoryTransportHasUnloadedTo(transport);
+      if (landing == null) {
+        continue;
+      }
+      // Cargo that never left the transport retreats with it, and lost cargo doesn't come back.
+      final Collection<Unit> landed =
+          CollectionUtils.getMatches(
+              battleState.getTransportDependents(List.of(transport)),
+              Matches.unitIsInTerritory(landing));
+      if (landed.isEmpty()) {
+        continue;
+      }
+      for (final IBattle dependent : battleState.getDependentBattles()) {
+        if (dependent.getTerritory().equals(landing)) {
+          final Route route = new Route(battleState.getBattleSite(), landing);
+          change.add(dependent.removeAttack(route, landed));
         }
       }
-    }
-    return change;
-  }
-
-  private Change retreatCombatTransportedItems(
-      final Collection<Unit> units,
-      final Territory retreatTo,
-      final Collection<IBattle> dependentBattles) {
-    final CompositeChange change = new CompositeChange();
-    for (final IBattle dependent : dependentBattles) {
-      final Route route = new Route(battleState.getBattleSite(), dependent.getTerritory());
-      final Collection<Unit> retreatedUnits = dependent.getDependentUnits(units);
-      change.add(dependent.removeAttack(route, retreatedUnits));
-      TransportTracker.reloadTransports(units, change);
-      change.add(ChangeFactory.moveUnits(dependent.getTerritory(), retreatTo, retreatedUnits));
+      TransportTracker.reloadTransports(List.of(transport), change);
+      change.add(ChangeFactory.moveUnits(landing, retreatTo, landed));
     }
     return change;
   }
