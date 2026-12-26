@@ -14,6 +14,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.atLeast;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -22,6 +23,7 @@ import games.strategy.engine.data.GamePlayer;
 import games.strategy.engine.data.MoveDescription;
 import games.strategy.engine.data.Territory;
 import games.strategy.engine.data.Unit;
+import games.strategy.triplea.ai.pro.data.ProTerritory;
 import games.strategy.triplea.delegate.Matches;
 import games.strategy.triplea.delegate.remote.IMoveDelegate;
 import games.strategy.triplea.settings.ClientSetting;
@@ -30,6 +32,7 @@ import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import javax.annotation.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -58,10 +61,30 @@ class ProNonCombatMoveAiTest {
   }
 
   private void moveNonCombat(final GamePlayer player) {
+    moveNonCombat(player, null);
+  }
+
+  private void moveNonCombat(
+      final GamePlayer player, final @Nullable Map<Territory, ProTerritory> plannedFactoryMoves) {
     gameData.getSequence().setRoundAndStep(1, "Non Combat Move", player);
     ai.prepareData(gameData);
     ai.getProData().initializeSimulation(ai, gameData, player);
-    new ProNonCombatMoveAi(ai).doNonCombatMove(null, Map.of(), moveDelegate);
+    new ProNonCombatMoveAi(ai).doNonCombatMove(plannedFactoryMoves, Map.of(), moveDelegate);
+  }
+
+  @Test
+  void factoryStaysWhenThePlannedDestinationWasNotCaptured() {
+    final GamePlayer germans = germans(gameData);
+    final Territory germany = territory("Germany", gameData);
+    final Territory karelia = territory("Karelia S.S.R.", gameData);
+    final Unit factory = factory(gameData).create(1, germans).get(0);
+    addTo(germany, List.of(factory));
+    final ProTerritory plannedMove = new ProTerritory(karelia, ai.getProData());
+    plannedMove.addUnit(factory);
+
+    moveNonCombat(germans, Map.of(karelia, plannedMove));
+
+    verify(moveDelegate, never()).performMove(any());
   }
 
   /// Eight infantry that can't move hold Germany against the Russians or the British but not
