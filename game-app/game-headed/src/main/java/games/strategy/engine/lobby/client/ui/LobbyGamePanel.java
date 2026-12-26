@@ -1,14 +1,12 @@
 package games.strategy.engine.lobby.client.ui;
 
 import com.google.common.annotations.VisibleForTesting;
-import games.strategy.engine.auto.update.EngineVersionCheck;
-import games.strategy.engine.framework.GameProcess;
+import com.google.common.base.Suppliers;
 import games.strategy.engine.framework.I18n;
-import games.strategy.engine.framework.startup.ui.ServerOptions;
+import games.strategy.engine.framework.relay.PlayerKeyFile;
+import games.strategy.engine.framework.relay.RelayPassRequester;
 import games.strategy.engine.lobby.client.login.LoginResult;
 import games.strategy.engine.lobby.client.ui.action.ShowPlayersAction;
-import games.strategy.net.NetworkVersion;
-import games.strategy.triplea.settings.ClientSetting;
 import java.awt.BorderLayout;
 import java.awt.Component;
 import java.awt.Dimension;
@@ -34,7 +32,6 @@ import javax.swing.table.DefaultTableCellRenderer;
 import javax.swing.table.TableCellRenderer;
 import javax.swing.table.TableRowSorter;
 import org.triplea.http.client.lobby.game.lobby.watcher.LobbyGameListing;
-import org.triplea.lobby.common.GameDescription;
 import org.triplea.swing.MouseListenerBuilder;
 import org.triplea.swing.SwingAction;
 
@@ -46,6 +43,7 @@ class LobbyGamePanel extends JPanel {
   private final LobbyGameListingModel gameListingModel;
   private final LoginResult loginResult;
   private final JTable gameTable;
+  private final LobbyGameLauncher gameLauncher;
 
   LobbyGamePanel(
       final JFrame parent,
@@ -56,6 +54,13 @@ class LobbyGamePanel extends JPanel {
     this.loginResult = loginResult;
     this.gameTableModel = lobbyGameTableModel;
     this.gameListingModel = gameListingModel;
+    gameLauncher =
+        new LobbyGameLauncher(
+            this,
+            loginResult.getUsername(),
+            new RelayPassRequester(
+                gameListingModel.getConnection().getHttpLobbyClient(),
+                Suppliers.memoize(() -> new PlayerKeyFile().loadOrCreate())));
 
     final JButton hostGameButton = new JButton(I18n.text("lobby.LobbyGamePanel.hostGame"));
     joinGameButton = new JButton(I18n.text("lobby.LobbyGamePanel.joinGame"));
@@ -203,7 +208,7 @@ class LobbyGamePanel extends JPanel {
     toolBar.setFloatable(false);
     add(toolBar, BorderLayout.SOUTH);
 
-    hostGameButton.addActionListener(e -> hostGame());
+    hostGameButton.addActionListener(e -> gameLauncher.hostGame());
     joinGameButton.addActionListener(e -> joinGame());
   }
 
@@ -250,7 +255,7 @@ class LobbyGamePanel extends JPanel {
 
     List.of(
             SwingAction.of(I18n.text("lobby.LobbyGamePanel.joinGame"), this::joinGame),
-            SwingAction.of(I18n.text("lobby.LobbyGamePanel.hostGame"), this::hostGame),
+            SwingAction.of(I18n.text("lobby.LobbyGamePanel.hostGame"), gameLauncher::hostGame),
             ShowPlayersAction.builder()
                 .parentWindow(parent)
                 .gameIdSelection(() -> game)
@@ -277,40 +282,8 @@ class LobbyGamePanel extends JPanel {
       return;
     }
     // we sort the table, so get the correct index
-    final var description = gameTableModel.get(gameTable.convertRowIndexToModel(selectedIndex));
-    if (description.getNetworkVersion() > NetworkVersion.CURRENT) {
-      EngineVersionCheck.offerNeededUpdate(parent, I18n.text("setup.ClientModel.hostIsNewer"));
-      return;
-    }
-    if (description.getStatus() == GameDescription.GameStatus.LAUNCHING) {
-      // GameProcess.joinGame silently no-ops on a launching game; tell the user why so they
-      // don't re-click into a dead action believing the click missed.
-      JOptionPane.showMessageDialog(
-          JOptionPane.getFrameForComponent(this),
-          I18n.text("lobby.LobbyGamePanel.gameStarting.message"),
-          I18n.text("lobby.LobbyGamePanel.gameStarting.title"),
-          JOptionPane.INFORMATION_MESSAGE);
-      return;
-    }
-    GameProcess.joinGame(description, loginResult.getUsername());
-  }
-
-  private void hostGame() {
-    final ServerOptions options =
-        new ServerOptions(
-            JOptionPane.getFrameForComponent(this), loginResult.getUsername(), 3300, true);
-    options.setLocationRelativeTo(JOptionPane.getFrameForComponent(this));
-    options.setNameEditable(false);
-    options.setVisible(true);
-    if (!options.getOkPressed()) {
-      return;
-    }
-    GameProcess.hostGame(
-        options.getPort(),
-        options.getName(),
-        options.getComments(),
-        options.getPassword(),
-        ClientSetting.lobbyUri.getValueOrThrow());
+    gameLauncher.joinGame(
+        gameTableModel.getGameListingForRow(gameTable.convertRowIndexToModel(selectedIndex)));
   }
 
   private void bootGame(final String gameId) {
