@@ -1552,50 +1552,17 @@ public abstract class AbstractPlaceDelegate extends BaseTripleADelegate
   }
 
   private static Comparator<Unit> getUnitConstructionComparator() {
-    return (u1, u2) -> {
-      final boolean construction1 = Matches.unitIsConstruction().test(u1);
-      final boolean construction2 = Matches.unitIsConstruction().test(u2);
-      if (construction1 == construction2) {
-        return 0;
-      } else if (construction1) {
-        return -1;
-      } else {
-        return 1;
-      }
-    };
+    return Comparator.comparing(Matches.unitIsNotConstruction()::test);
   }
 
   private static Comparator<Unit> getHardestToPlaceWithRequiresUnitsRestrictions() {
-    return (u1, u2) -> {
-      if (Objects.equals(u1, u2)) {
-        return 0;
-      }
-      final UnitAttachment ua1 = u1.getUnitAttachment();
-      final UnitAttachment ua2 = u2.getUnitAttachment();
-      if (ua1 == null && ua2 == null) {
-        return 0;
-      }
-      if (ua1 != null && ua2 == null) {
-        return -1;
-      }
-      if (ua1 == null) {
-        return 1;
-      }
-
-      // constructions go ahead first
-      final int constructionSort = getUnitConstructionComparator().compare(u1, u2);
-      if (constructionSort != 0) {
-        return constructionSort;
-      }
-      final List<String[]> ru1 = ua1.getRequiresUnits();
-      final List<String[]> ru2 = ua2.getRequiresUnits();
-      final int rus1 =
-          (ru1 == null ? Integer.MAX_VALUE : (ru1.isEmpty() ? Integer.MAX_VALUE : ru1.size()));
-      final int rus2 =
-          (ru2 == null ? Integer.MAX_VALUE : (ru2.isEmpty() ? Integer.MAX_VALUE : ru2.size()));
-      // fewer means more difficult, and more difficult goes to front of list.
-      return Integer.compare(rus1, rus2);
-    };
+    // constructions go ahead first, then the units with the fewest options for required units
+    return getUnitConstructionComparator()
+        .thenComparingInt(
+            unit -> {
+              final int options = unit.getUnitAttachment().getRequiresUnits().size();
+              return options == 0 ? Integer.MAX_VALUE : options;
+            });
   }
 
   /**
