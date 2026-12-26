@@ -9,13 +9,17 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.withSettings;
 
+import com.google.common.collect.MoreCollectors;
 import com.google.common.util.concurrent.Runnables;
 import games.strategy.engine.lobby.client.login.LoginResult;
 import games.strategy.net.Node;
 import java.net.InetAddress;
 import java.time.Instant;
-import java.util.function.Consumer;
+import java.util.stream.Stream;
+import javax.swing.JFrame;
+import javax.swing.JMenuItem;
 import javax.swing.JOptionPane;
+import javax.swing.JPopupMenu;
 import javax.swing.JScrollPane;
 import javax.swing.JTable;
 import org.junit.jupiter.api.Test;
@@ -36,8 +40,7 @@ final class LobbyGamePanelTest {
   void shutdownSendsThePickedGameWhenAnotherOneTakesItsRowDuringTheQuestion() {
     addGame("picked", "m");
 
-    answerQuestionWhile(
-        JOptionPane.OK_OPTION, () -> addGame("other", "z"), LobbyGamePanel::shutdownGame);
+    click(openMenuOnFirstRow(), "Shutdown", JOptionPane.OK_OPTION, () -> addGame("other", "z"));
 
     verify(connection).sendShutdownRequest("picked");
     verify(connection, never()).sendShutdownRequest("other");
@@ -47,8 +50,31 @@ final class LobbyGamePanelTest {
   void bootRemovesThePickedGameWhenAnotherOneTakesItsRowDuringTheQuestion() {
     addGame("picked", "m");
 
-    answerQuestionWhile(
-        JOptionPane.OK_OPTION, () -> addGame("other", "z"), LobbyGamePanel::bootGame);
+    click(openMenuOnFirstRow(), "Boot Game", JOptionPane.OK_OPTION, () -> addGame("other", "z"));
+
+    verify(connection).bootGame("picked");
+    verify(connection, never()).bootGame("other");
+  }
+
+  @Test
+  void shutdownSendsThePickedGameWhenAnotherOneTakesItsRowWhileTheMenuIsOpen() {
+    addGame("picked", "m");
+
+    final JPopupMenu menu = openMenuOnFirstRow();
+    addGame("other", "z");
+    click(menu, "Shutdown", JOptionPane.OK_OPTION, Runnables.doNothing());
+
+    verify(connection).sendShutdownRequest("picked");
+    verify(connection, never()).sendShutdownRequest("other");
+  }
+
+  @Test
+  void bootRemovesThePickedGameWhenAnotherOneTakesItsRowWhileTheMenuIsOpen() {
+    addGame("picked", "m");
+
+    final JPopupMenu menu = openMenuOnFirstRow();
+    addGame("other", "z");
+    click(menu, "Boot Game", JOptionPane.OK_OPTION, Runnables.doNothing());
 
     verify(connection).bootGame("picked");
     verify(connection, never()).bootGame("other");
@@ -58,26 +84,29 @@ final class LobbyGamePanelTest {
   void cancelledQuestionsLeaveTheGameAlone() {
     addGame("picked", "m");
 
-    answerQuestionWhile(
-        JOptionPane.CANCEL_OPTION, Runnables.doNothing(), LobbyGamePanel::shutdownGame);
-    answerQuestionWhile(JOptionPane.CANCEL_OPTION, Runnables.doNothing(), LobbyGamePanel::bootGame);
+    final JPopupMenu menu = openMenuOnFirstRow();
+    click(menu, "Shutdown", JOptionPane.CANCEL_OPTION, Runnables.doNothing());
+    click(menu, "Boot Game", JOptionPane.CANCEL_OPTION, Runnables.doNothing());
 
     verify(connection, never()).sendShutdownRequest(anyString());
     verify(connection, never()).bootGame(anyString());
   }
 
-  /** Selects the first row, runs the action and lets the list change before the answer is given. */
-  private void answerQuestionWhile(
-      final int answer, final Runnable listChange, final Consumer<LobbyGamePanel> action) {
+  private JPopupMenu openMenuOnFirstRow() {
     final LobbyGamePanel panel =
         new LobbyGamePanel(
-            null,
+            mock(JFrame.class),
             LoginResult.builder().username(null).apiKey(null).moderator(true).build(),
             new LobbyGameTableModel(true, listingModel),
             listingModel);
     final JTable table = (JTable) ((JScrollPane) panel.getComponent(0)).getViewport().getView();
     table.setRowSelectionInterval(0, 0);
+    return panel.createMenuForSelectedGame();
+  }
 
+  /** Clicks the menu item and lets the list change before the question is answered. */
+  private static void click(
+      final JPopupMenu menu, final String item, final int answer, final Runnable listChange) {
     try (MockedStatic<JOptionPane> optionPane =
         mockStatic(JOptionPane.class, withSettings().mockMaker(MockMakers.INLINE))) {
       optionPane
@@ -87,7 +116,12 @@ final class LobbyGamePanelTest {
                 listChange.run();
                 return answer;
               });
-      action.accept(panel);
+      Stream.of(menu.getComponents())
+          .filter(JMenuItem.class::isInstance)
+          .map(JMenuItem.class::cast)
+          .filter(menuItem -> menuItem.getText().equals(item))
+          .collect(MoreCollectors.onlyElement())
+          .doClick(0);
     }
   }
 
