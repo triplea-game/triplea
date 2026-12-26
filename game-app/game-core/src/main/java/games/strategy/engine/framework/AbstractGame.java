@@ -15,6 +15,7 @@ import games.strategy.engine.vault.Vault;
 import games.strategy.net.INode;
 import games.strategy.net.Messengers;
 import games.strategy.triplea.ResourceLoader;
+import games.strategy.triplea.delegate.remote.DelegateMessages;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -79,6 +80,7 @@ public abstract class AbstractGame implements IGame {
     IRandomStats.registerHandlers(messengers, data);
     IGameStepAdvancer.registerHandlers(messengers, data);
     IServerRemote.registerHandlers(messengers);
+    DelegateMessages.registerHandlers(messengers, data);
   }
 
   @Override

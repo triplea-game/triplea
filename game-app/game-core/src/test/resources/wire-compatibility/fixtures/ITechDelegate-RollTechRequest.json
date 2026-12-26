@@ -1,0 +1,14 @@
+{
+  "type": "tech.rollTechRequest",
+  "payload": {
+    "rollCount": 3,
+    "techsToRollFor": [
+      "Heavy Bomber"
+    ],
+    "newTokens": 1,
+    "whoPaysHowMuch": {
+      "Germans": 5,
+      "Japanese": 10
+    }
+  }
+}

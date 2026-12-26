@@ -1,0 +1,16 @@
+{
+  "type": "purchase.purchaseRepairRequest",
+  "payload": {
+    "repairs": [
+      {
+        "unit": {
+          "kind": "unit",
+          "key": "11111111-1111-1111-1111-111111111111"
+        },
+        "repairRules": {
+          "repairFactoryIndustrialTechnology": 2
+        }
+      }
+    ]
+  }
+}

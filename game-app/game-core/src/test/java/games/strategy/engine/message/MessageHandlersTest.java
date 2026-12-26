@@ -17,6 +17,9 @@ import games.strategy.engine.chat.IChatController;
 import games.strategy.engine.data.DefaultNamed;
 import games.strategy.engine.data.GameData;
 import games.strategy.engine.data.GamePlayer;
+import games.strategy.engine.data.RepairRule;
+import games.strategy.engine.data.TechnologyFrontier;
+import games.strategy.engine.data.Territory;
 import games.strategy.engine.data.Unit;
 import games.strategy.engine.data.UnitType;
 import games.strategy.engine.display.DisplayMessages;
@@ -27,15 +30,19 @@ import games.strategy.engine.framework.startup.mc.ServerModel;
 import games.strategy.net.INode;
 import games.strategy.net.Messengers;
 import games.strategy.net.Node;
+import games.strategy.triplea.attachments.PoliticalActionAttachment;
+import games.strategy.triplea.attachments.UserActionAttachment;
 import games.strategy.triplea.delegate.DiceRoll;
 import games.strategy.triplea.delegate.Die;
 import games.strategy.triplea.delegate.Die.DieType;
 import games.strategy.triplea.delegate.battle.IBattle.BattleType;
+import games.strategy.triplea.delegate.remote.IAbstractForumPosterDelegate;
 import games.strategy.triplea.xml.TestMapGameData;
 import java.net.InetAddress;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -219,6 +226,17 @@ class MessageHandlersTest {
         .hasMessage(String.format(call, text));
   }
 
+  @Test
+  void longTurnSummaryIsCut() {
+    final var message =
+        new IAbstractForumPosterDelegate.RecordTurnSummaryRequest(
+            Collections.nCopies(20, "x".repeat(10_000)));
+    final String event = "x".repeat(1997) + "...";
+
+    assertThatThrownBy(() -> receiver.handle(message, newImplementor(message.getClass())))
+        .hasMessage("recordTurnSummary(" + Collections.nCopies(10, event) + ")");
+  }
+
   /** Replies have no handler. */
   @Test
   void everyMessageButTheRepliesIsListedWithWhoMaySendIt() {
@@ -271,6 +289,16 @@ class MessageHandlersTest {
               final UnitType type = new UnitType("unit" + id.toString().charAt(35), gameData);
               gameData.getUnits().put(new Unit(id, type, germans, gameData));
             });
+    gameData.getMap().addTerritory(new Territory("Karelia S.S.R.", gameData));
+    gameData.getMap().addTerritory(new Territory("Eastern Europe", gameData));
+    gameData
+        .getRepairRules()
+        .addRepairRule(new RepairRule("repairFactoryIndustrialTechnology", gameData));
+    final String politicalAction = "politicalActionAttachment_Germans_War_Russians";
+    germans.addAttachment(
+        politicalAction, new PoliticalActionAttachment(politicalAction, germans, gameData));
+    final String userAction = "userActionAttachmentFireV2s";
+    germans.addAttachment(userAction, new UserActionAttachment(userAction, germans, gameData));
   }
 
   private static class Called extends RuntimeException {
@@ -282,6 +310,7 @@ class MessageHandlersTest {
 
     private static String describe(final Object value) {
       return switch (value) {
+        case TechnologyFrontier frontier -> describe(frontier.getTechs());
         case DefaultNamed named -> named.getName();
         case INode node -> node.getName();
         case Collection<?> values ->

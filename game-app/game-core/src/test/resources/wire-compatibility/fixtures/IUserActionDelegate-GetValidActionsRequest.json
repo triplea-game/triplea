@@ -1,0 +1,4 @@
+{
+  "type": "userAction.getValidActionsRequest",
+  "payload": {}
+}

@@ -1,0 +1,9 @@
+{
+  "type": "purchase.purchaseRequest",
+  "payload": {
+    "productionRules": {
+      "buyInfantry": 3,
+      "buyArmour": 1
+    }
+  }
+}
