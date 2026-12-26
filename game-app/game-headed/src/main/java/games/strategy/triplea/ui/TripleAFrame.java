@@ -607,6 +607,11 @@ public final class TripleAFrame extends JFrame implements QuitHandler {
       }
     }
 
+    if (game instanceof ClientGame) {
+      // Stopping the game answers an open question with "no". Disconnect first, so the host doesn't
+      // take that for the player's answer.
+      game.getMessengers().shutDown();
+    }
     stopGame();
     ExitStatus.SUCCESS.exit();
     return true;
@@ -958,7 +963,7 @@ public final class TripleAFrame extends JFrame implements QuitHandler {
     final String normal = "Attack";
     final String[] choices = {bomb, normal};
     int choice = -1;
-    while (choice < 0 || choice > 1) {
+    while ((choice < 0 || choice > 1) && !getUiContext().isShutDown()) {
       choice =
           EventThreadJOptionPane.showOptionDialog(
               this,
@@ -1091,12 +1096,12 @@ public final class TripleAFrame extends JFrame implements QuitHandler {
             chooser -> {
               do {
                 EventThreadJOptionPane.showMessageDialog(
-                    null,
+                    this,
                     chooser,
                     title,
                     JOptionPane.PLAIN_MESSAGE,
                     getUiContext().getCountDownLatchHandler());
-              } while (chooser.getDice() == null);
+              } while (chooser.getDice() == null && !getUiContext().isShutDown());
               return chooser.getDice();
             })
         .orElseGet(() -> new int[numDice]);
@@ -1234,8 +1239,7 @@ public final class TripleAFrame extends JFrame implements QuitHandler {
                   options[1]);
           final JDialog dialog =
               new JDialog(
-                  (Frame) getParent(),
-                  "Select units to Suicide Attack using " + attackResourceToken.getName());
+                  this, "Select units to Suicide Attack using " + attackResourceToken.getName());
           dialog.setContentPane(optionPane);
           dialog.setDefaultCloseOperation(WindowConstants.DO_NOTHING_ON_CLOSE);
           dialog.setLocationRelativeTo(getParent());
@@ -1536,7 +1540,7 @@ public final class TripleAFrame extends JFrame implements QuitHandler {
                   null,
                   options,
                   options[1]);
-          final JDialog dialog = new JDialog((Frame) getParent(), message);
+          final JDialog dialog = new JDialog(this, message);
           dialog.setContentPane(optionPane);
           dialog.setDefaultCloseOperation(WindowConstants.DO_NOTHING_ON_CLOSE);
           dialog.setLocationRelativeTo(getParent());
@@ -1689,7 +1693,8 @@ public final class TripleAFrame extends JFrame implements QuitHandler {
             + "Proposal from "
             + playerSendingProposal.getName()
             + "?",
-        ConfirmDialogType.YES_NO);
+        ConfirmDialogType.YES_NO,
+        getUiContext().getCountDownLatchHandler());
   }
 
   /**
@@ -1737,7 +1742,11 @@ public final class TripleAFrame extends JFrame implements QuitHandler {
   public boolean getOkOffEdt(final Object message, final String title) {
     messageAndDialogThreadPool.waitForAll();
     return EventThreadJOptionPane.showConfirmDialog(
-        this, message, title, ConfirmDialogType.OK_CANCEL);
+        this,
+        message,
+        title,
+        ConfirmDialogType.OK_CANCEL,
+        getUiContext().getCountDownLatchHandler());
   }
 
   /** Displays a message to the user informing them of the results of rolling for technologies. */

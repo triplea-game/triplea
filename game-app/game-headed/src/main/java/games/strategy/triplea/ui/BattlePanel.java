@@ -377,19 +377,31 @@ public final class BattlePanel extends ActionPanel {
   public boolean getAttackSubs(final Territory terr) {
     getMap().centerOn(terr);
     return EventThreadJOptionPane.showConfirmDialog(
-        null, "Attack submarines in " + terr.toString() + "?", "Attack", ConfirmDialogType.YES_NO);
+        null,
+        "Attack submarines in " + terr.toString() + "?",
+        "Attack",
+        ConfirmDialogType.YES_NO,
+        getMap().getUiContext().getCountDownLatchHandler());
   }
 
   public boolean getAttackTransports(final Territory terr) {
     getMap().centerOn(terr);
     return EventThreadJOptionPane.showConfirmDialog(
-        null, "Attack transports in " + terr.toString() + "?", "Attack", ConfirmDialogType.YES_NO);
+        null,
+        "Attack transports in " + terr.toString() + "?",
+        "Attack",
+        ConfirmDialogType.YES_NO,
+        getMap().getUiContext().getCountDownLatchHandler());
   }
 
   public boolean getAttackUnits(final Territory terr) {
     getMap().centerOn(terr);
     return EventThreadJOptionPane.showConfirmDialog(
-        null, "Attack units in " + terr.toString() + "?", "Attack", ConfirmDialogType.YES_NO);
+        null,
+        "Attack units in " + terr.toString() + "?",
+        "Attack",
+        ConfirmDialogType.YES_NO,
+        getMap().getUiContext().getCountDownLatchHandler());
   }
 
   public boolean getShoreBombard(final Territory terr) {
@@ -398,7 +410,8 @@ public final class BattlePanel extends ActionPanel {
         null,
         "Conduct naval bombard in " + terr.toString() + "?",
         "Bombard",
-        ConfirmDialogType.YES_NO);
+        ConfirmDialogType.YES_NO,
+        getMap().getUiContext().getCountDownLatchHandler());
   }
 
   public void casualtyNotification(
