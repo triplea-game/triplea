@@ -41,10 +41,22 @@ class DefaultEmailSenderTimeoutTest extends AbstractClientSettingTestCase {
     }
   }
 
+  @Test
+  void succeedsOnServerThatTakesTheMessageAndDoesNotAnswerQuit(@TempDir final Path folder)
+      throws Exception {
+    final Path saveGame = Files.write(folder.resolve("game.tsvg"), new byte[] {1, 2, 3});
+
+    try (ServerSocket server = new ServerSocket(0, 1, InetAddress.getLoopbackAddress())) {
+      ThreadRunner.runInNewThread(() -> answerAllButQuit(server));
+      useServer(server);
+
+      new DefaultEmailSender("ann@example.com", "password", "our game", "bob@example.com", 3000)
+          .sendEmail("round 1", "text", saveGame, "game.tsvg");
+    }
+  }
+
   private static void assertSendingFailsInTime(final ServerSocket server, final Path saveGame) {
-    ClientSetting.emailServerHost.setValue(server.getInetAddress().getHostAddress());
-    ClientSetting.emailServerPort.setValue(server.getLocalPort());
-    ClientSetting.emailServerSecurity.setValue(false);
+    useServer(server);
     final DefaultEmailSender sender =
         new DefaultEmailSender("ann@example.com", "password", "our game", "bob@example.com", 300);
 
@@ -53,6 +65,12 @@ class DefaultEmailSenderTimeoutTest extends AbstractClientSettingTestCase {
         () ->
             assertThatThrownBy(() -> sender.sendEmail("round 1", "text", saveGame, "game.tsvg"))
                 .isInstanceOf(IOException.class));
+  }
+
+  private static void useServer(final ServerSocket server) {
+    ClientSetting.emailServerHost.setValue(server.getInetAddress().getHostAddress());
+    ClientSetting.emailServerPort.setValue(server.getLocalPort());
+    ClientSetting.emailServerSecurity.setValue(false);
   }
 
   /** The connection stays open, but nothing after the DATA command is read. */
@@ -66,6 +84,26 @@ class DefaultEmailSenderTimeoutTest extends AbstractClientSettingTestCase {
         reply(client, "250 ok");
       }
       reply(client, "354 go on");
+    } catch (final IOException e) {
+      throw new IllegalStateException(e);
+    }
+  }
+
+  private static void answerAllButQuit(final ServerSocket server) {
+    try (Socket client = server.accept()) {
+      final var in = new BufferedReader(new InputStreamReader(client.getInputStream(), US_ASCII));
+      reply(client, "220 ready");
+      while (!in.readLine().equals("DATA")) {
+        reply(client, "250 ok");
+      }
+      reply(client, "354 go on");
+      while (!in.readLine().equals(".")) {
+        // skip the message
+      }
+      reply(client, "250 ok");
+      while (in.readLine() != null) {
+        // say nothing until the sender hangs up
+      }
     } catch (final IOException e) {
       throw new IllegalStateException(e);
     }

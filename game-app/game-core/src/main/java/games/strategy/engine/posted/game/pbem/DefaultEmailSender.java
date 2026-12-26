@@ -92,6 +92,8 @@ public class DefaultEmailSender implements IEmailSender {
     props.put("mail.smtp.connectiontimeout", timeoutMillis);
     props.put("mail.smtp.timeout", timeoutMillis);
     props.put("mail.smtp.writetimeout", timeoutMillis);
+    // The server has already taken the email by then, so a missing answer to QUIT is no failure.
+    props.put("mail.smtp.quitwait", "false");
     // todo get the turn and player number from the game data
     try {
       final Session session = Session.getInstance(props, null);
