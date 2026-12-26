@@ -1,5 +1,6 @@
 package games.strategy.engine.posted.game.pbem;
 
+import com.google.common.annotations.VisibleForTesting;
 import com.google.common.base.Splitter;
 import games.strategy.triplea.settings.ClientSetting;
 import jakarta.activation.DataHandler;
@@ -35,7 +36,7 @@ import java.util.concurrent.TimeUnit;
  * stored in the local cache.
  */
 public class DefaultEmailSender implements IEmailSender {
-  private static final long TIMEOUT = TimeUnit.SECONDS.toMillis(60);
+  private static final int TIMEOUT_MILLIS = (int) TimeUnit.SECONDS.toMillis(60);
   private final String subjectPrefix;
   private final String username;
   private final String password;
@@ -43,16 +44,28 @@ public class DefaultEmailSender implements IEmailSender {
   private final String emailServerHost;
   private final int emailServerPort;
   private final boolean encrypted;
+  private final int timeoutMillis;
 
   DefaultEmailSender(
       final String username,
       final String password,
       final String subjectPrefix,
       final String toAddress) {
+    this(username, password, subjectPrefix, toAddress, TIMEOUT_MILLIS);
+  }
+
+  @VisibleForTesting
+  DefaultEmailSender(
+      final String username,
+      final String password,
+      final String subjectPrefix,
+      final String toAddress,
+      final int timeoutMillis) {
     this.username = username;
     this.password = password;
     this.subjectPrefix = subjectPrefix;
     this.toAddress = toAddress;
+    this.timeoutMillis = timeoutMillis;
 
     emailServerHost = ClientSetting.emailServerHost.getValueOrThrow();
     emailServerPort = ClientSetting.emailServerPort.getValueOrThrow();
@@ -75,8 +88,12 @@ public class DefaultEmailSender implements IEmailSender {
     }
     props.put("mail.smtp.host", emailServerHost);
     props.put("mail.smtp.port", emailServerPort);
-    props.put("mail.smtp.connectiontimeout", TIMEOUT);
-    props.put("mail.smtp.timeout", TIMEOUT);
+    // These have to be of type Integer; the mail library ignores a Long.
+    props.put("mail.smtp.connectiontimeout", timeoutMillis);
+    props.put("mail.smtp.timeout", timeoutMillis);
+    props.put("mail.smtp.writetimeout", timeoutMillis);
+    // The server has already taken the email by then, so a missing answer to QUIT is no failure.
+    props.put("mail.smtp.quitwait", "false");
     // todo get the turn and player number from the game data
     try {
       final Session session = Session.getInstance(props, null);
