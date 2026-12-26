@@ -84,7 +84,6 @@
 0,games.strategy.engine.vault.Vault$IRemoteVault,addLockedValue,games.strategy.engine.vault.VaultId,[B
 4,games.strategy.triplea.delegate.remote.IAbstractForumPosterDelegate,getHasPostedTurnSummary
 12,games.strategy.triplea.delegate.remote.IAbstractForumPosterDelegate,setHasPostedTurnSummary,boolean
-9,games.strategy.triplea.delegate.remote.IAbstractForumPosterDelegate,postTurnSummary,games.strategy.engine.posted.game.pbem.PbemMessagePoster,java.lang.String
 5,games.strategy.triplea.delegate.remote.IAbstractForumPosterDelegate,getName
 1,games.strategy.triplea.delegate.remote.IAbstractForumPosterDelegate,end
 7,games.strategy.triplea.delegate.remote.IAbstractForumPosterDelegate,initialize,java.lang.String,java.lang.String
@@ -96,6 +95,7 @@
 8,games.strategy.triplea.delegate.remote.IAbstractForumPosterDelegate,loadState,java.io.Serializable
 11,games.strategy.triplea.delegate.remote.IAbstractForumPosterDelegate,setDelegateBridgeAndPlayer,games.strategy.engine.delegate.IDelegateBridge
 0,games.strategy.triplea.delegate.remote.IAbstractForumPosterDelegate,delegateCurrentlyRequiresUserInput
+20,games.strategy.triplea.delegate.remote.IAbstractForumPosterDelegate,recordTurnSummary,java.util.List
 12,games.strategy.triplea.delegate.remote.IAbstractMoveDelegate,undoMove,int
 4,games.strategy.triplea.delegate.remote.IAbstractMoveDelegate,getMovesMade
 5,games.strategy.triplea.delegate.remote.IAbstractMoveDelegate,getName
@@ -171,7 +171,7 @@
 0,games.strategy.triplea.delegate.remote.IMoveDelegate,delegateCurrentlyRequiresUserInput
 4,games.strategy.triplea.delegate.remote.IMoveDelegate,getHasPostedTurnSummary
 17,games.strategy.triplea.delegate.remote.IMoveDelegate,setHasPostedTurnSummary,boolean
-14,games.strategy.triplea.delegate.remote.IMoveDelegate,postTurnSummary,games.strategy.engine.posted.game.pbem.PbemMessagePoster,java.lang.String
+20,games.strategy.triplea.delegate.remote.IMoveDelegate,recordTurnSummary,java.util.List
 7,games.strategy.triplea.delegate.remote.IPoliticsDelegate,getValidActions
 0,games.strategy.triplea.delegate.remote.IPoliticsDelegate,attemptAction,games.strategy.triplea.attachments.PoliticalActionAttachment
 5,games.strategy.triplea.delegate.remote.IPoliticsDelegate,getName
@@ -189,7 +189,6 @@
 11,games.strategy.triplea.delegate.remote.IPurchaseDelegate,purchaseRepair,java.util.Map
 4,games.strategy.triplea.delegate.remote.IPurchaseDelegate,getHasPostedTurnSummary
 14,games.strategy.triplea.delegate.remote.IPurchaseDelegate,setHasPostedTurnSummary,boolean
-9,games.strategy.triplea.delegate.remote.IPurchaseDelegate,postTurnSummary,games.strategy.engine.posted.game.pbem.PbemMessagePoster,java.lang.String
 5,games.strategy.triplea.delegate.remote.IPurchaseDelegate,getName
 1,games.strategy.triplea.delegate.remote.IPurchaseDelegate,end
 7,games.strategy.triplea.delegate.remote.IPurchaseDelegate,initialize,java.lang.String,java.lang.String
@@ -201,6 +200,7 @@
 8,games.strategy.triplea.delegate.remote.IPurchaseDelegate,loadState,java.io.Serializable
 13,games.strategy.triplea.delegate.remote.IPurchaseDelegate,setDelegateBridgeAndPlayer,games.strategy.engine.delegate.IDelegateBridge
 0,games.strategy.triplea.delegate.remote.IPurchaseDelegate,delegateCurrentlyRequiresUserInput
+20,games.strategy.triplea.delegate.remote.IPurchaseDelegate,recordTurnSummary,java.util.List
 8,games.strategy.triplea.delegate.remote.ITechDelegate,rollTech,int,games.strategy.engine.data.TechnologyFrontier,int,org.triplea.java.collections.IntegerMap
 4,games.strategy.triplea.delegate.remote.ITechDelegate,getName
 1,games.strategy.triplea.delegate.remote.ITechDelegate,end
