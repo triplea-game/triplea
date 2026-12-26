@@ -1,0 +1,10 @@
+{
+  "type": "display.reportMessageToAll",
+  "payload": {
+    "message": "The battle has begun",
+    "title": "Battle",
+    "doNotIncludeHost": true,
+    "doNotIncludeClients": false,
+    "doNotIncludeObservers": true
+  }
+}

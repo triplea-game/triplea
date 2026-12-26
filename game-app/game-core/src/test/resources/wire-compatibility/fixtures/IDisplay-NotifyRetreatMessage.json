@@ -1,0 +1,12 @@
+{
+  "type": "display.notifyRetreat",
+  "payload": {
+    "shortMessage": "Retreat",
+    "message": "Germans retreat",
+    "step": "Germans withdraw",
+    "retreatingPlayer": {
+      "kind": "player",
+      "key": "Germans"
+    }
+  }
+}

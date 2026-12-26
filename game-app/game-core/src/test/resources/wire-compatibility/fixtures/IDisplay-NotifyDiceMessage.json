@@ -1,0 +1,23 @@
+{
+  "type": "display.notifyDice",
+  "payload": {
+    "stepName": "Germans Fire",
+    "dice": {
+      "rolls": [
+        {
+          "type": "HIT",
+          "rolledAt": 1,
+          "value": 0
+        },
+        {
+          "type": "MISS",
+          "rolledAt": 3,
+          "value": 5
+        }
+      ],
+      "hits": 1,
+      "expectedHits": 1.5,
+      "playerName": "Germans"
+    }
+  }
+}
