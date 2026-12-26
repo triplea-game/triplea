@@ -321,11 +321,7 @@ public class ServerLauncher implements ILauncher {
 
     @Override
     public void clientReady() {
-      clientReady(MessageContext.getSender());
-    }
-
-    void clientReady(final INode client) {
-      if (awaitedClients.remove(client)) {
+      if (awaitedClients.remove(MessageContext.getSender())) {
         latch.countDown();
       }
     }

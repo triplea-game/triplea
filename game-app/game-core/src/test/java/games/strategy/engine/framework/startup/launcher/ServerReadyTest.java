@@ -2,6 +2,7 @@ package games.strategy.engine.framework.startup.launcher;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import games.strategy.engine.message.MessageContext;
 import games.strategy.net.INode;
 import games.strategy.net.Node;
 import java.net.InetAddress;
@@ -19,8 +20,8 @@ class ServerReadyTest {
   void waitsForEachClient() {
     final var serverReady = new ServerLauncher.ServerReady(Set.of(client1, client2));
 
-    serverReady.clientReady(client1);
-    serverReady.clientReady(client2);
+    sayReady(serverReady, client1);
+    sayReady(serverReady, client2);
 
     assertThat(awaitInBackground(serverReady)).succeedsWithin(Duration.ofSeconds(5));
   }
@@ -29,11 +30,11 @@ class ServerReadyTest {
   void clientThatIsReadyTwiceCountsOnce() {
     final var serverReady = new ServerLauncher.ServerReady(Set.of(client1, client2));
 
-    serverReady.clientReady(client1);
-    serverReady.clientReady(client1);
+    sayReady(serverReady, client1);
+    sayReady(serverReady, client1);
 
     assertThat(awaitInBackground(serverReady)).failsWithin(Duration.ofMillis(500));
-    serverReady.clientReady(client2);
+    sayReady(serverReady, client2);
   }
 
   @Test
@@ -41,11 +42,20 @@ class ServerReadyTest {
     final INode newcomer = new Node("newcomer", InetAddress.getLoopbackAddress(), 3303);
     final var serverReady = new ServerLauncher.ServerReady(Set.of(client1, client2));
 
-    serverReady.clientReady(client1);
-    serverReady.clientReady(newcomer);
+    sayReady(serverReady, client1);
+    sayReady(serverReady, newcomer);
 
     assertThat(awaitInBackground(serverReady)).failsWithin(Duration.ofMillis(500));
-    serverReady.clientReady(client2);
+    sayReady(serverReady, client2);
+  }
+
+  private static void sayReady(final ServerLauncher.ServerReady serverReady, final INode client) {
+    MessageContext.setSenderNodeForThread(client);
+    try {
+      serverReady.clientReady();
+    } finally {
+      MessageContext.setSenderNodeForThread(null);
+    }
   }
 
   private static CompletableFuture<Void> awaitInBackground(
