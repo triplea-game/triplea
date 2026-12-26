@@ -5,6 +5,7 @@ import static games.strategy.engine.framework.startup.ui.PlayerTypes.PLAYER_TYPE
 import com.google.common.annotations.VisibleForTesting;
 import com.google.common.base.Splitter;
 import com.google.common.base.Strings;
+import com.google.common.hash.Hashing;
 import games.strategy.engine.data.AllianceTracker;
 import games.strategy.engine.data.Attachable;
 import games.strategy.engine.data.GameData;
@@ -27,6 +28,7 @@ import games.strategy.engine.data.TechnologyFrontier;
 import games.strategy.engine.data.TechnologyFrontierList;
 import games.strategy.engine.data.Territory;
 import games.strategy.engine.data.TerritoryEffect;
+import games.strategy.engine.data.Unit;
 import games.strategy.engine.data.UnitType;
 import games.strategy.engine.data.properties.BooleanProperty;
 import games.strategy.engine.data.properties.GameProperties;
@@ -37,12 +39,14 @@ import games.strategy.triplea.Constants;
 import games.strategy.triplea.attachments.TechAbilityAttachment;
 import games.strategy.triplea.delegate.GenericTechAdvance;
 import games.strategy.triplea.delegate.TechAdvance;
+import java.io.ByteArrayInputStream;
 import java.io.InputStream;
 import java.io.Serializable;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashSet;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -50,6 +54,8 @@ import java.util.Map.Entry;
 import java.util.Optional;
 import java.util.Properties;
 import java.util.Set;
+import java.util.UUID;
+import java.util.function.Supplier;
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
 import lombok.extern.slf4j.Slf4j;
@@ -84,15 +90,19 @@ public final class GameParser {
   private final XmlGameElementMapper xmlGameElementMapper;
   private GameDataVariables variables;
   private final boolean collectAttachmentOrderAndValues;
+  private final Supplier<UUID> unitIdSource;
+  private final List<UUID> startingUnitIds = new ArrayList<>();
 
   private GameParser(
       final Path xmlUri,
       final XmlGameElementMapper xmlGameElementMapper,
-      final boolean collectAttachmentOrderAndValues) {
+      final boolean collectAttachmentOrderAndValues,
+      final Supplier<UUID> unitIdSource) {
     data = new GameData();
     this.xmlUri = xmlUri;
     this.xmlGameElementMapper = xmlGameElementMapper;
     this.collectAttachmentOrderAndValues = collectAttachmentOrderAndValues;
+    this.unitIdSource = unitIdSource;
   }
 
   /**
@@ -104,9 +114,25 @@ public final class GameParser {
    */
   public static Optional<GameData> parse(
       final Path xmlFile, boolean collectAttachmentOrderAndValues) {
+    return parseAndName(xmlFile, collectAttachmentOrderAndValues, Unit::newId);
+  }
+
+  /**
+   * Like {@link #parse(Path, boolean)}, but gives the units that the XML places the ids in {@code
+   * unitIds}, in the order in which it places them. Any further units get new ids.
+   */
+  public static Optional<GameData> parse(final Path xmlFile, final List<UUID> unitIds) {
+    final Iterator<UUID> ids = unitIds.iterator();
+    return parseAndName(xmlFile, false, () -> ids.hasNext() ? ids.next() : Unit.newId());
+  }
+
+  private static Optional<GameData> parseAndName(
+      final Path xmlFile,
+      final boolean collectAttachmentOrderAndValues,
+      final Supplier<UUID> unitIdSource) {
     log.debug("Parsing game XML: {}", xmlFile.toAbsolutePath());
     final Optional<GameData> gameData =
-        GameParser.parse(xmlFile, new XmlGameElementMapper(), collectAttachmentOrderAndValues);
+        parse(xmlFile, new XmlGameElementMapper(), collectAttachmentOrderAndValues, unitIdSource);
 
     // if parsed, find the 'map.yml' from a parent folder and set the 'mapName' property
     // using the 'map name' from 'map.yml'
@@ -131,12 +157,26 @@ public final class GameParser {
       final Path xmlFile,
       final XmlGameElementMapper xmlGameElementMapper,
       final boolean collectAttachmentOrderAndValues) {
+    return parse(xmlFile, xmlGameElementMapper, collectAttachmentOrderAndValues, Unit::newId);
+  }
+
+  private static Optional<GameData> parse(
+      final Path xmlFile,
+      final XmlGameElementMapper xmlGameElementMapper,
+      final boolean collectAttachmentOrderAndValues,
+      final Supplier<UUID> unitIdSource) {
     return UrlStreams.openStream(
         xmlFile.toUri(),
         inputStream -> {
           try {
-            return new GameParser(xmlFile, xmlGameElementMapper, collectAttachmentOrderAndValues)
-                .parse(inputStream);
+            // read at once, so that the hash is that of the bytes that are parsed
+            final byte[] xml = inputStream.readAllBytes();
+            final GameParser parser =
+                new GameParser(
+                    xmlFile, xmlGameElementMapper, collectAttachmentOrderAndValues, unitIdSource);
+            final GameData gameData = parser.parse(new ByteArrayInputStream(xml));
+            gameData.setStartedFrom(sha256(xml), parser.startingUnitIds);
+            return gameData;
           } catch (final Exception e) {
             log.warn(
                 "Failed to load map. Be sure to use the latest TripleA. Failed parsing:"
@@ -147,6 +187,11 @@ public final class GameParser {
             return null;
           }
         });
+  }
+
+  /** Returns the hash that {@link GameData#getGameXmlSha256} has for a game started from this. */
+  public static String sha256(final byte[] xml) {
+    return Hashing.sha256().hashBytes(xml).toString();
   }
 
   @Nonnull
@@ -984,7 +1029,9 @@ public final class GameParser {
         owner = getPlayerIdOptional(current.getOwner()).orElse(null);
       }
       final int quantity = current.getQuantity();
-      territory.getUnitCollection().addAll(type.create(quantity, owner, false, hits, unitDamage));
+      territory
+          .getUnitCollection()
+          .addAll(createStartingUnits(type, quantity, owner, hits, unitDamage));
     }
   }
 
@@ -994,8 +1041,26 @@ public final class GameParser {
       final GamePlayer player = getPlayerId(current.getPlayer());
       final UnitType type = getUnitType(current.getUnitType());
       final int quantity = current.getQuantity();
-      player.getUnitCollection().addAll(type.create(quantity, player));
+      player.getUnitCollection().addAll(createStartingUnits(type, quantity, player, 0, 0));
     }
+  }
+
+  private List<Unit> createStartingUnits(
+      final UnitType type,
+      final int quantity,
+      final @Nullable GamePlayer owner,
+      final int hits,
+      final int unitDamage) {
+    final List<Unit> units = new ArrayList<>();
+    for (int i = 0; i < quantity; i++) {
+      final Unit unit = new Unit(unitIdSource.get(), type, owner, data);
+      unit.setHits(hits);
+      unit.setUnitDamage(unitDamage);
+      data.getUnits().put(unit);
+      startingUnitIds.add(unit.getId());
+      units.add(unit);
+    }
+    return units;
   }
 
   private void parseResourceInitialization(final Initialize.ResourceInitialize elements)

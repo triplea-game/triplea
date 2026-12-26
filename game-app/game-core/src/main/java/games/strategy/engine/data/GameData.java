@@ -36,11 +36,13 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.locks.Lock;
 import java.util.concurrent.locks.ReadWriteLock;
 import java.util.concurrent.locks.ReentrantReadWriteLock;
 import java.util.function.Predicate;
+import javax.annotation.Nullable;
 import lombok.Getter;
 import lombok.Setter;
 import org.jetbrains.annotations.NonNls;
@@ -137,6 +139,18 @@ public class GameData implements Serializable, GameState {
   }
 
   private transient GameDataEventListeners gameDataEventListeners = new GameDataEventListeners();
+
+  /**
+   * SHA-256 of the game XML that this game was started from; null if a release started it that did
+   * not record it.
+   */
+  @Getter private @Nullable String gameXmlSha256;
+
+  /**
+   * The ids of the units that the game XML places, in the order in which it places them; null like
+   * {@link #gameXmlSha256}. A JDK type, like that field, so that older releases can read it past.
+   */
+  @Getter private @Nullable List<UUID> startingUnitIds;
 
   private static Unlocker acquireLock(Lock lock) {
     lock.lock();
@@ -415,6 +429,12 @@ public class GameData implements Serializable, GameState {
 
   public void setMapName(final String mapName) {
     properties.set(Constants.MAP_NAME, mapName);
+  }
+
+  /** Remembers what this game was started from, so that it can be rebuilt from its map. */
+  public void setStartedFrom(final String gameXmlSha256, final List<UUID> startingUnitIds) {
+    this.gameXmlSha256 = gameXmlSha256;
+    this.startingUnitIds = List.copyOf(startingUnitIds);
   }
 
   public void setDiceSides(final int diceSides) {

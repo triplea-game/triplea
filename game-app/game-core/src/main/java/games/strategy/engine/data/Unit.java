@@ -126,13 +126,14 @@ public class Unit extends GameDataComponent implements DynamicallyModifiable {
     idSource = newIdSource == null ? UUID::randomUUID : newIdSource;
   }
 
+  /** Returns the id for one more new unit. */
+  public static UUID newId() {
+    return idSource.get();
+  }
+
   /** Creates new Unit. Owner can be null. */
   public Unit(final UnitType type, @Nullable final GamePlayer owner, final GameData data) {
-    super(data);
-    this.type = checkNotNull(type);
-    this.id = idSource.get();
-
-    setOwner(owner);
+    this(newId(), type, owner, data);
   }
 
   public Unit(final UUID uuid, final UnitType type, final GamePlayer owner, final GameData data) {
