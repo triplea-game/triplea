@@ -552,6 +552,10 @@ public class GameRelayRouter {
     }
   }
 
+  public synchronized int gameCount() {
+    return games.size();
+  }
+
   @VisibleForTesting
   public synchronized int memberCount(final String gameId) {
     return games.getOrDefault(gameId, Map.of()).size();

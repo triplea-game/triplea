@@ -3,6 +3,7 @@ package org.triplea.web.socket;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.awaitility.Awaitility.await;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
 import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
@@ -16,6 +17,7 @@ import java.net.URI;
 import java.nio.ByteBuffer;
 import java.nio.channels.SocketChannel;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -302,5 +304,13 @@ class StandaloneWebsocketServerTest {
       }
       assertThat(frame.getOpcode()).isEqualTo(Opcode.PONG);
     }
+  }
+
+  @Test
+  @DisplayName("Who waits for the end of the server hears of it")
+  void awaitEnd() {
+    server.shutdown();
+
+    assertTimeoutPreemptively(Duration.ofSeconds(10), server::awaitEnd);
   }
 }

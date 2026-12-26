@@ -1,0 +1,67 @@
+package org.triplea.game.server;
+
+import java.net.InetSocketAddress;
+import java.net.URI;
+import java.util.Map;
+import java.util.Optional;
+import java.util.stream.Stream;
+import org.triplea.http.client.lobby.game.relay.JoinPassVerifier;
+
+/**
+ * How {@link RelayServerMain} runs a relay, from environment variables. README.md lists them.
+ *
+ * @param passVerifier Empty for a relay that anyone may join.
+ * @param lobby Empty for a relay that does not register with a lobby.
+ */
+record RelayServerSettings(
+    InetSocketAddress bindAddress, Optional<JoinPassVerifier> passVerifier, Optional<Lobby> lobby) {
+
+  static final String LOBBY_KEYS = "TRIPLEA_RELAY_LOBBY_PUBLIC_KEYS";
+  static final String LOBBY_URI = "TRIPLEA_RELAY_LOBBY_URI";
+  static final String PUBLIC_URI = "TRIPLEA_RELAY_PUBLIC_URI";
+  static final String SECRET = "TRIPLEA_RELAY_SECRET";
+  static final String CAPACITY = "TRIPLEA_RELAY_CAPACITY";
+  static final String PORT = "TRIPLEA_RELAY_PORT";
+  static final String BIND_ADDRESS = "TRIPLEA_RELAY_BIND_ADDRESS";
+
+  /**
+   * @param publicUri The websocket address at which players reach the relay.
+   * @param capacity How many games the lobby may place on the relay.
+   */
+  record Lobby(URI lobbyUri, String publicUri, String secret, int capacity) {}
+
+  /**
+   * @throws IllegalArgumentException If a value is unusable, or missing next to others that are
+   *     set. A relay that ran anyway could admit anyone, or never get a game.
+   */
+  static RelayServerSettings read(final Map<String, String> environment) {
+    final int port = Integer.parseInt(environment.getOrDefault(PORT, "6000"));
+    final boolean registers =
+        Stream.of(LOBBY_URI, PUBLIC_URI, SECRET).anyMatch(environment::containsKey);
+    if (registers) {
+      required(environment, LOBBY_KEYS);
+    }
+    return new RelayServerSettings(
+        Optional.ofNullable(environment.get(BIND_ADDRESS))
+            .map(address -> new InetSocketAddress(address, port))
+            .orElseGet(() -> new InetSocketAddress(port)),
+        Optional.ofNullable(environment.get(LOBBY_KEYS)).map(JoinPassVerifier::parse),
+        registers ? Optional.of(readLobby(environment)) : Optional.empty());
+  }
+
+  private static Lobby readLobby(final Map<String, String> environment) {
+    return new Lobby(
+        URI.create(required(environment, LOBBY_URI)),
+        required(environment, PUBLIC_URI),
+        required(environment, SECRET),
+        Integer.parseInt(environment.getOrDefault(CAPACITY, "100")));
+  }
+
+  private static String required(final Map<String, String> environment, final String name) {
+    final String value = environment.getOrDefault(name, "").trim();
+    if (value.isEmpty()) {
+      throw new IllegalArgumentException(name + " is missing");
+    }
+    return value;
+  }
+}
