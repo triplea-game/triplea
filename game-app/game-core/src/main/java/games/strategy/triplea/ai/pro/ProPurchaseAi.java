@@ -348,14 +348,7 @@ class ProPurchaseAi {
     if (ppt == null) {
       return;
     }
-    final ProPlaceTerritory place =
-        ppt.getCanPlaceTerritories().stream()
-            .filter(p -> p.getTerritory().equals(capital))
-            .findFirst()
-            .orElse(null);
-    if (place == null) {
-      return;
-    }
+    final ProPlaceTerritory place = ppt.getCanPlaceTerritories().getFirst();
     final List<GamePlayer> enemies = ProUtils.getEnemyPlayers(player);
     final int theirClock = ProClockUtils.timeToKill(data, enemies, capital, false, CLOCK_HORIZON);
     if (theirClock > COOKED_HORIZON) {
@@ -440,14 +433,11 @@ class ProPurchaseAi {
       final ProPurchaseOptionMap purchaseOptions) {
     final List<ProPlaceTerritory> places = new ArrayList<>();
     for (final ProPurchaseTerritory ppt : purchaseTerritories.values()) {
-      for (final ProPlaceTerritory place : ppt.getCanPlaceTerritories()) {
-        if (place.getTerritory().equals(ppt.getTerritory())
-            && !place.getTerritory().isWater()
-            && (place.getTerritory().equals(proData.getMyCapital())
-                || ProMatches.territoryHasInfraFactoryAndIsOwnedLand(player)
-                    .test(place.getTerritory()))) {
-          places.add(place);
-        }
+      final Territory t = ppt.getTerritory();
+      if (!t.isWater()
+          && (t.equals(proData.getMyCapital())
+              || ProMatches.territoryHasInfraFactoryAndIsOwnedLand(player).test(t))) {
+        places.add(ppt.getCanPlaceTerritories().getFirst());
       }
     }
     places.sort(
@@ -1074,11 +1064,7 @@ class ProPurchaseAi {
           final Map<ProPurchaseOption, Double> defenseEfficiencies = new HashMap<>();
           // Hard Beta scores defenders without the attack bonus they give, so it buys infantry
           // and armour rather than artillery for a territory it has to hold.
-          final boolean noAttackSupport =
-              proData.isBeta()
-                  && isLand
-                  && purchaseOptionsForTerritory.stream()
-                      .anyMatch(ProPurchaseOption::isAttackSupport);
+          final boolean noAttackSupport = proData.isBeta() && isLand;
           for (final ProPurchaseOption ppo : purchaseOptionsForTerritory) {
             if (noAttackSupport) {
               defenseEfficiencies.put(
@@ -1513,12 +1499,10 @@ class ProPurchaseAi {
     // Only try to purchase a factory if all production was used in prioritized land territories
     for (final ProPlaceTerritory placeTerritory :
         slotConstrained ? List.<ProPlaceTerritory>of() : prioritizedLandTerritories) {
-      for (final Territory t : purchaseTerritories.keySet()) {
-        if (placeTerritory.getTerritory().equals(t)
-            && purchaseTerritories.get(t).getRemainingUnitProduction() > 0) {
-          ProLogger.debug("Not purchasing a factory since remaining land production in " + t);
-          return;
-        }
+      final Territory t = placeTerritory.getTerritory();
+      if (purchaseTerritories.get(t).getRemainingUnitProduction() > 0) {
+        ProLogger.debug("Not purchasing a factory since remaining land production in " + t);
+        return;
       }
     }
 
@@ -2697,15 +2681,11 @@ class ProPurchaseAi {
             0,
             t);
         final Map<ProPurchaseOption, Double> defenseEfficiencies = new HashMap<>();
-        final boolean noAttackSupport =
-            proData.isBeta()
-                && purchaseOptionsForTerritory.stream()
-                    .anyMatch(ProPurchaseOption::isAttackSupport);
         for (final ProPurchaseOption ppo : purchaseOptionsForTerritory) {
           defenseEfficiencies.put(
               ppo,
               Math.pow(ppo.getCost(), 2)
-                  * (noAttackSupport
+                  * (proData.isBeta()
                       ? ppo.getDefenseEfficiencyWithoutAttackSupport(
                           1, data, ownedLocalUnits, placeTerritory.getPlaceUnits())
                       : ppo.getDefenseEfficiency(
@@ -2977,15 +2957,12 @@ class ProPurchaseAi {
 
     ProLogger.info("Populate production rule map");
     final List<Unit> unplacedUnits = player.getMatches(Matches.unitIsNotSea());
+    final List<Unit> placedUnits = placedUnits(purchaseTerritories);
     final IntegerMap<ProductionRule> purchaseMap = new IntegerMap<>();
     for (final ProPurchaseOption ppo : purchaseOptions.getAllOptions()) {
       final int numUnits =
           (int)
-              purchaseTerritories.values().stream()
-                  .map(ProPurchaseTerritory::getCanPlaceTerritories)
-                  .flatMap(Collection::stream)
-                  .map(ProPlaceTerritory::getPlaceUnits)
-                  .flatMap(Collection::stream)
+              placedUnits.stream()
                   .filter(u -> u.getType().equals(ppo.getUnitType()))
                   .filter(u -> !unplacedUnits.contains(u))
                   .count();
