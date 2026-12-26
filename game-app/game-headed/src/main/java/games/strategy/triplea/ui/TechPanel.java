@@ -171,48 +171,6 @@ class TechPanel extends ActionPanel {
             release();
           });
 
-  private final Action justRollTech =
-      SwingAction.of(
-          "Done",
-          e -> {
-            currTokens = getCurrentPlayer().getResources().getQuantity(Constants.TECH_TOKENS);
-            // If this player has tokens, roll them.
-            if (currTokens > 0) {
-              final List<TechnologyFrontier> techCategories = getAvailableCategories();
-              if (techCategories.isEmpty()) {
-                return;
-              }
-              final JList<TechnologyFrontier> list =
-                  new JList<>(SwingComponents.newListModel(techCategories)) {
-                    private static final long serialVersionUID = -8415987764855418565L;
-
-                    @Override
-                    public String getToolTipText(final MouseEvent e) {
-                      final int index = locationToIndex(e.getPoint());
-                      return (-1 < index)
-                          ? getTechListToolTipText(getModel().getElementAt(index))
-                          : null;
-                    }
-                  };
-              final JPanel panel = new JPanel();
-              panel.setLayout(new BorderLayout());
-              panel.add(list, BorderLayout.CENTER);
-              panel.add(
-                  new JLabel("Select which tech chart you want to roll for"), BorderLayout.NORTH);
-              list.setSelectedIndex(0);
-              JOptionPane.showMessageDialog(
-                  JOptionPane.getFrameForComponent(TechPanel.this),
-                  panel,
-                  "Select chart",
-                  JOptionPane.PLAIN_MESSAGE);
-              final TechnologyFrontier category = list.getSelectedValue();
-              techRoll = new TechRoll(category, currTokens);
-            } else {
-              techRoll = null;
-            }
-            release();
-          });
-
   TechPanel(final GameData data, final MapPanel map) {
     super(data, map);
   }
@@ -227,7 +185,7 @@ class TechPanel extends ActionPanel {
           add(SwingComponents.leftBox(actionLabel));
 
           if (Properties.getWW2V3TechModel(getData().getProperties())) {
-            add(createButtonsPanel(new JButton(getTechTokenAction), new JButton(justRollTech)));
+            add(createButtonsPanel(new JButton(getTechTokenAction), createDoneButton()));
           } else {
             add(createButtonsPanel(new JButton(getTechRollsAction), createDoneButton()));
           }
@@ -238,10 +196,46 @@ class TechPanel extends ActionPanel {
   public void performDone() {
     // There is no player before the first tech step, but Ctrl+Enter already works then.
     if (getCurrentPlayer() != null && Properties.getWW2V3TechModel(getData().getProperties())) {
-      justRollTech.actionPerformed(null);
+      rollTechTokens();
       return;
     }
     techRoll = null;
+    release();
+  }
+
+  private void rollTechTokens() {
+    currTokens = getCurrentPlayer().getResources().getQuantity(Constants.TECH_TOKENS);
+    // If this player has tokens, roll them.
+    if (currTokens > 0) {
+      final List<TechnologyFrontier> techCategories = getAvailableCategories();
+      if (techCategories.isEmpty()) {
+        return;
+      }
+      final JList<TechnologyFrontier> list =
+          new JList<>(SwingComponents.newListModel(techCategories)) {
+            private static final long serialVersionUID = -8415987764855418565L;
+
+            @Override
+            public String getToolTipText(final MouseEvent e) {
+              final int index = locationToIndex(e.getPoint());
+              return (-1 < index) ? getTechListToolTipText(getModel().getElementAt(index)) : null;
+            }
+          };
+      final JPanel panel = new JPanel();
+      panel.setLayout(new BorderLayout());
+      panel.add(list, BorderLayout.CENTER);
+      panel.add(new JLabel("Select which tech chart you want to roll for"), BorderLayout.NORTH);
+      list.setSelectedIndex(0);
+      JOptionPane.showMessageDialog(
+          JOptionPane.getFrameForComponent(TechPanel.this),
+          panel,
+          "Select chart",
+          JOptionPane.PLAIN_MESSAGE);
+      final TechnologyFrontier category = list.getSelectedValue();
+      techRoll = new TechRoll(category, currTokens);
+    } else {
+      techRoll = null;
+    }
     release();
   }
 

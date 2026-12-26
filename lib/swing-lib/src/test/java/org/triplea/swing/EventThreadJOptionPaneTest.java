@@ -8,6 +8,7 @@ import static org.mockito.Mockito.verify;
 
 import java.awt.Window;
 import java.time.Duration;
+import java.util.Arrays;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
@@ -18,6 +19,7 @@ import java.util.function.Supplier;
 import javax.swing.JDialog;
 import javax.swing.JOptionPane;
 import javax.swing.SwingUtilities;
+import org.awaitility.Awaitility;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -188,19 +190,19 @@ final class EventThreadJOptionPaneTest {
                   gameLatchHandler));
     }
 
-    private JDialog awaitOpenDialog(final String title) throws Exception {
-      final long deadline = System.nanoTime() + timeout.toNanos();
-      while (System.nanoTime() < deadline) {
-        for (final Window window : Window.getWindows()) {
-          if (window instanceof JDialog dialog
-              && dialog.isVisible()
-              && title.equals(dialog.getTitle())) {
-            return dialog;
-          }
-        }
-        Thread.sleep(20);
-      }
-      throw new AssertionError("Dialog did not open: " + title);
+    private JDialog awaitOpenDialog(final String title) {
+      return Awaitility.await("open dialog: " + title)
+          .atMost(timeout)
+          .until(() -> findOpenDialog(title), Optional::isPresent)
+          .orElseThrow();
+    }
+
+    private Optional<JDialog> findOpenDialog(final String title) {
+      return Arrays.stream(Window.getWindows())
+          .filter(JDialog.class::isInstance)
+          .map(JDialog.class::cast)
+          .filter(dialog -> dialog.isVisible() && title.equals(dialog.getTitle()))
+          .findFirst();
     }
   }
 }
