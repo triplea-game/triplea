@@ -13,7 +13,6 @@ import games.strategy.engine.history.HistoryNode;
 import games.strategy.engine.history.Renderable;
 import games.strategy.engine.history.Round;
 import games.strategy.engine.history.Step;
-import games.strategy.engine.random.IRandomStats;
 import games.strategy.engine.random.RandomStatsDetails;
 import games.strategy.triplea.Constants;
 import games.strategy.triplea.attachments.TerritoryAttachment;
@@ -618,8 +617,7 @@ public class HistoryLog extends JDialog {
     return (optionalOriginalOwner.isEmpty() || !players.contains(optionalOriginalOwner.get()));
   }
 
-  public void printDiceStatistics(final GameData data, final IRandomStats randomStats) {
-    final RandomStatsDetails stats = randomStats.getRandomStats(data.getDiceSides());
+  public void printDiceStatistics(final RandomStatsDetails stats) {
     final String diceStats = stats.getAllStatsString();
     if (!diceStats.isEmpty()) {
       stringBuilder.append(diceStats).append('\n').append('\n').append('\n');

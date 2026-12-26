@@ -33,6 +33,8 @@ import games.strategy.engine.message.IRemote;
 import games.strategy.engine.message.MessageContext;
 import games.strategy.engine.message.OneRequestAtATime;
 import games.strategy.engine.message.RemoteName;
+import games.strategy.engine.message.wire.EntityRef;
+import games.strategy.engine.message.wire.VoidAck;
 import games.strategy.engine.player.Player;
 import games.strategy.engine.random.IRandomSource;
 import games.strategy.engine.random.IRemoteRandom;
@@ -639,10 +641,11 @@ public class ServerGame extends AbstractGame {
     } else {
       // a remote player
       final INode destination = playerManager.getNode(gamePlayer.getName());
-      final IGameStepAdvancer advancer =
-          (IGameStepAdvancer)
-              messengers.getRemote(ClientGame.getRemoteStepAdvancerName(destination));
-      advancer.startPlayerStep(getCurrentStep().getName(), gamePlayer);
+      messengers.invokeRemoteMessage(
+          ClientGame.getRemoteStepAdvancerName(destination),
+          new IGameStepAdvancer.StartPlayerStepRequest(
+              getCurrentStep().getName(), EntityRef.of(gamePlayer)),
+          VoidAck.TYPE);
     }
   }
 

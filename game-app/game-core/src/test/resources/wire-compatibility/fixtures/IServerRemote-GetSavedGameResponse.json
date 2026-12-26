@@ -1,0 +1,6 @@
+{
+  "type": "server.getSavedGameResponse",
+  "payload": {
+    "savedGame": "AQID"
+  }
+}

@@ -43,6 +43,9 @@ public class RandomStats implements IRandomStats {
 
   @Override
   public synchronized RandomStatsDetails getRandomStats(final int diceSides) {
-    return new RandomStatsDetails(randomStats, diceSides);
+    // The game can go on rolling while the caller reads the result
+    final Map<GamePlayer, IntegerMap<Integer>> copy = new HashMap<>();
+    randomStats.forEach((player, rolls) -> copy.put(player, new IntegerMap<>(rolls)));
+    return new RandomStatsDetails(copy, diceSides);
   }
 }

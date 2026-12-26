@@ -263,12 +263,16 @@ public class ClientGame extends AbstractGame {
       // The host may play another game by now, and would send that one
       return copyGameToPlayWithoutHost().toBytes();
     }
-    final IServerRemote server = (IServerRemote) messengers.getRemote(ServerGame.SERVER_REMOTE);
     try {
       // The host answers one request at a time, and the player can save while a turn is being
       // posted
       synchronized (saveRequestLock) {
-        return server.getSavedGame();
+        return messengers
+            .invokeRemoteMessage(
+                ServerGame.SERVER_REMOTE,
+                new IServerRemote.GetSavedGameRequest(),
+                IServerRemote.GetSavedGameResponse.TYPE)
+            .getSavedGame();
       }
     } catch (final RuntimeException e) {
       if (messengers.isConnected()) {

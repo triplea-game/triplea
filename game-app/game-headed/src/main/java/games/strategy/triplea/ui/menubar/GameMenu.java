@@ -277,11 +277,7 @@ final class GameMenu {
         .actionListener(
             () -> {
               IGame game = frame.getGame();
-              final IRandomStats randomStats =
-                  (IRandomStats)
-                      game.getMessengers().getRemote(IRandomStats.RANDOM_STATS_REMOTE_NAME);
-              final RandomStatsDetails stats =
-                  randomStats.getRandomStats(game.getData().getDiceSides());
+              final RandomStatsDetails stats = IRandomStats.ofGame(game);
               JOptionPane.showMessageDialog(
                   frame,
                   new JScrollPane(RandomStatsPanel.newPanel(stats)),

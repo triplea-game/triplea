@@ -13,14 +13,29 @@ public class VaultId implements Serializable {
   private final INode generatedOn;
   // this is a unique and monotone increasing id
   // unique in this vm
-  private final long uniqueId = getNextId();
+  private final long uniqueId;
 
   VaultId(final INode generatedOn) {
+    this(generatedOn, getNextId());
+  }
+
+  private VaultId(final INode generatedOn, final long uniqueId) {
     this.generatedOn = generatedOn;
+    this.uniqueId = uniqueId;
+  }
+
+  /** Returns the id of a value that another node has locked. */
+  public static VaultId of(final INode generatedOn, final long number) {
+    return new VaultId(generatedOn, number);
   }
 
   private static synchronized long getNextId() {
     return currentId++;
+  }
+
+  /** Tells this value from the others of its node. */
+  public long getNumber() {
+    return uniqueId;
   }
 
   INode getGeneratedOn() {
@@ -29,6 +44,6 @@ public class VaultId implements Serializable {
 
   @Override
   public String toString() {
-    return "VaultId generated on: " + generatedOn + " id: " + uniqueId;
+    return "VaultId generated on: " + generatedOn.getName() + " number: " + uniqueId;
   }
 }
