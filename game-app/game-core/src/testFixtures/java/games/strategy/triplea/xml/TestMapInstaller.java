@@ -32,6 +32,13 @@ public final class TestMapInstaller {
 
   private static Path installMap(final Path mapsFolder, final String mapName, final byte[] xml)
       throws IOException {
+    return installMap(mapsFolder, mapName, "Game of " + mapName, xml);
+  }
+
+  /** Like {@link #installMap(Path, String, String)}, for a save that has these names already. */
+  public static Path installMap(
+      final Path mapsFolder, final String mapName, final String gameName, final byte[] xml)
+      throws IOException {
     final Path mapFolder = mapsFolder.resolve(mapName);
     final Path games = Files.createDirectories(mapFolder.resolve("map").resolve("games"));
     Files.writeString(
@@ -39,10 +46,10 @@ public final class TestMapInstaller {
         """
         map_name: %s
         games:
-        - game_name: Game of %s
+        - game_name: "%s"
           file_name: game.xml
         """
-            .formatted(mapName, mapName));
+            .formatted(mapName, gameName));
     return Files.write(games.resolve("game.xml"), xml);
   }
 }

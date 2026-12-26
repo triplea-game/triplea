@@ -28,11 +28,17 @@ import lombok.experimental.UtilityClass;
 class GameStartRecord {
 
   static JsonObject write(final GameData data) {
-    final GameRefResolver refs = new GameRefResolver(data);
     final JsonObject json = new JsonObject();
     json.addProperty(TextGameDataFormat.SECTION, TextGameDataFormat.SECTION_START);
     json.add("map", MapPointer.of(data).toJson());
     json.add("units", writeUnits(data));
+    writeChoices(data, json);
+    return json;
+  }
+
+  /** Writes what the players chose before the game started: its options, and who doesn't play. */
+  static void writeChoices(final GameData data, final JsonObject json) {
+    final GameRefResolver refs = new GameRefResolver(data);
     json.add("options", writeOptions(data.getProperties().getEditablePropertiesByName(), refs));
     json.add("playerOptions", writeOptions(data.getProperties().getPlayerPropertiesByName(), refs));
     final JsonArray disabledPlayers = new JsonArray();
@@ -40,7 +46,6 @@ class GameStartRecord {
         .filter(GamePlayer::getIsDisabled)
         .forEach(player -> disabledPlayers.add(player.getName()));
     json.add("disabledPlayers", disabledPlayers);
-    return json;
   }
 
   /** The ids in order, grouped by type, so that a reader notices that its map has other units. */
@@ -88,6 +93,12 @@ class GameStartRecord {
     checkUnitTypes(data, unitTypes);
     // like in a game that was loaded from any other save
     data.setAttachmentOrderAndValues(null);
+    readChoices(json, data);
+    return data;
+  }
+
+  /** Reads what {@link #writeChoices} wrote into a game that has not started yet. */
+  static void readChoices(final JsonObject json, final GameData data) {
     readOptions(
         json.getAsJsonObject("options"), data, data.getProperties().getEditablePropertiesByName());
     readOptions(
@@ -98,7 +109,6 @@ class GameStartRecord {
     json.getAsJsonArray("disabledPlayers")
         .forEach(name -> disabledPlayers.add(JsonValues.toText(name)));
     data.preGameDisablePlayers(player -> disabledPlayers.contains(player.getName()));
-    return data;
   }
 
   private static void checkUnitTypes(final GameData data, final List<String> expectedTypes)

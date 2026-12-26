@@ -698,6 +698,17 @@ public class MustFightBattle extends DependentBattle
     stack.execute(bridge);
   }
 
+  /**
+   * Prepares a battle for a text save that was saved halfway through a round by a release from
+   * before 2021. Text can't hold the steps of those, so the round starts again, with the units that
+   * are left.
+   *
+   * @return whether it does.
+   */
+  public boolean restartRoundIfStepsAreOld() {
+    return stack.dropStepsWithoutDescription();
+  }
+
   private String getBattleTitle() {
     return attacker.getName() + " attack " + defender.getName() + " in " + battleSite.getName();
   }

@@ -3,6 +3,7 @@ package games.strategy.engine.data.serializer;
 import com.google.common.collect.Multimap;
 import com.google.common.primitives.Primitives;
 import games.strategy.engine.data.CompositeChange;
+import games.strategy.engine.data.GamePlayer;
 import games.strategy.engine.history.History;
 import games.strategy.triplea.delegate.data.BattleRecords;
 import java.lang.reflect.Array;
@@ -127,6 +128,9 @@ public final class ObjectGraphDiff {
           compareMaps(pair, toMapOfSets(map), toMapOfSets(other));
       case IntegerMap<?> map when ignoresEmpty && actual instanceof IntegerMap<?> other ->
           compareMaps(pair, withoutZeros(map), withoutZeros(other));
+      // it has another class in old saves
+      case GamePlayer player when player.isNull() && actual instanceof GamePlayer other ->
+          open.add(new Pair(pair.path + ".isNull", true, other.isNull()));
       // the fields of its superclass are out of reach
       case History history when actual instanceof History other ->
           compareLists(pair, history.getRecords(), other.getRecords());

@@ -94,7 +94,17 @@ final class TextGameDataWriter {
     try {
       final GameData game =
           GameDataManager.loadGameUncompressed(new ByteArrayInputStream(javaSave)).orElseThrow();
-      GameDataManager.writeZippedFile(file, out -> writeLines(out, game, delegates));
+      GameDataManager.writeZippedFile(
+          file,
+          out ->
+              writeLines(
+                  Iterables.concat(
+                      List.of(header),
+                      recordsSinceStart(game),
+                      List.of(GameHashRecord.write(game)),
+                      delegates,
+                      List.of(TextGameDataFormat.endMarker())),
+                  out));
       final List<String> differences = SavedGameDiff.between(game, load(file));
       if (differences.isEmpty()) {
         return true;
@@ -116,26 +126,20 @@ final class TextGameDataWriter {
   }
 
   /** Keeps the end, which has the field and its values. The names before that can be very long. */
-  private static String shorten(final String difference) {
+  static String shorten(final String difference) {
     final int maxLength = 300;
     return difference.length() <= maxLength
         ? difference
         : "..." + difference.substring(difference.length() - maxLength);
   }
 
-  private void writeLines(
-      final OutputStream sink, final GameData game, final List<JsonObject> delegates)
+  /** Writes a whole save, not zipped. */
+  static void writeLines(final Iterable<JsonObject> records, final OutputStream sink)
       throws IOException {
     final Writer writer = new BufferedWriter(new OutputStreamWriter(sink, StandardCharsets.UTF_8));
     writer.write(TextGameDataFormat.SENTINEL);
     writer.write('\n');
-    for (final JsonObject record :
-        Iterables.concat(
-            List.of(header),
-            recordsSinceStart(game),
-            List.of(GameHashRecord.write(game)),
-            delegates,
-            List.of(TextGameDataFormat.endMarker()))) {
+    for (final JsonObject record : records) {
       TextGameDataFormat.GSON.toJson(record, writer);
       writer.write('\n');
     }
@@ -151,7 +155,7 @@ final class TextGameDataWriter {
         List.of(GameProgressRecord.write(refs)));
   }
 
-  private static JsonObject header(final GameData data) {
+  static JsonObject header(final GameData data) {
     final JsonObject json = new JsonObject();
     json.addProperty(TextGameDataFormat.SECTION, TextGameDataFormat.SECTION_HEADER);
     json.addProperty("gameName", data.getGameName());

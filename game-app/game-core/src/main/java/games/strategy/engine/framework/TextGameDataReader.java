@@ -37,6 +37,12 @@ final class TextGameDataReader {
     this.otherMapVersion = otherMapVersion;
   }
 
+  /** Reads the records after the start record into {@code start}, a game at its start. */
+  TextGameDataReader(final GameData start) {
+    this(OtherMapVersion.REFUSED);
+    refs = new GameRefResolver(start);
+  }
+
   /**
    * Reads a text-format game from {@code source} (the decompressed stream, positioned at the
    * sentinel).

@@ -6,9 +6,11 @@ import static com.google.common.base.Preconditions.checkNotNull;
 import com.google.common.annotations.VisibleForTesting;
 import games.strategy.engine.data.GameData;
 import games.strategy.engine.delegate.IDelegate;
+import games.strategy.engine.framework.map.file.system.loader.InstalledMapsListing;
 import games.strategy.triplea.settings.ClientSetting;
 import java.io.BufferedInputStream;
 import java.io.BufferedOutputStream;
+import java.io.ByteArrayInputStream;
 import java.io.EOFException;
 import java.io.IOException;
 import java.io.InputStream;
@@ -18,7 +20,11 @@ import java.io.OutputStream;
 import java.io.Serializable;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Consumer;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.zip.GZIPInputStream;
@@ -31,6 +37,7 @@ import org.jetbrains.annotations.NonNls;
 import org.triplea.config.product.ProductVersionReader;
 import org.triplea.io.IoUtils;
 import org.triplea.java.function.ThrowingConsumer;
+import org.triplea.java.function.ThrowingFunction;
 
 /** Responsible for loading saved games, new games from xml, and saving games. */
 @Slf4j
@@ -46,7 +53,8 @@ public final class GameDataManager {
   private GameDataManager() {}
 
   /**
-   * Loads game data from the specified file.
+   * Loads game data from the specified file. If text saves are on, this converts a Java save to
+   * text on the way, see {@link OldSaveConverter}, so that its game can go on as text.
    *
    * @param file The file from which the game data will be loaded.
    * @return The loaded game data or empty if there were problems.
@@ -74,7 +82,7 @@ public final class GameDataManager {
       throws SavedMapException {
     try (InputStream fis = Files.newInputStream(file);
         InputStream is = new BufferedInputStream(fis)) {
-      return loadGame(is, otherMapVersion);
+      return loadGame(is, otherMapVersion, GameDataManager::loadJavaSaveFile);
     } catch (final SavedMapException e) {
       throw e;
     } catch (final IOException e) {
@@ -84,7 +92,8 @@ public final class GameDataManager {
   }
 
   /**
-   * Loads game data from the specified stream.
+   * Loads game data from the specified stream. Never converts it, unlike {@link #loadGame(Path)}:
+   * the stream can be a network game, which must stay the same as that of the host.
    *
    * @param is The stream from which the game data will be loaded. The caller is responsible for
    *     closing this stream; it will not be closed when this method returns.
@@ -92,7 +101,7 @@ public final class GameDataManager {
    */
   public static Optional<GameData> loadGame(final InputStream is) {
     try {
-      return loadGame(is, OtherMapVersion.REFUSED);
+      return loadGame(is, OtherMapVersion.REFUSED, GameDataManager::loadGameUncompressed);
     } catch (final SavedMapException e) {
       log.warn(e.getMessage());
       return Optional.empty();
@@ -100,7 +109,10 @@ public final class GameDataManager {
   }
 
   private static Optional<GameData> loadGame(
-      final InputStream is, final OtherMapVersion otherMapVersion) throws SavedMapException {
+      final InputStream is,
+      final OtherMapVersion otherMapVersion,
+      final ThrowingFunction<InputStream, Optional<GameData>, IOException> javaSaveLoader)
+      throws SavedMapException {
     try (GZIPInputStream gzip = new GZIPInputStream(is)) {
       // Both formats are GZIP-wrapped; the first decompressed bytes tell them apart: the text
       // format starts with an ASCII sentinel, a legacy save with the Java serialization magic.
@@ -112,7 +124,7 @@ public final class GameDataManager {
       if (read == prefix.length && TextGameDataFormat.startsWithSentinel(prefix)) {
         return Optional.of(TextGameDataReader.load(input, otherMapVersion));
       }
-      return loadGameUncompressed(input);
+      return javaSaveLoader.apply(input);
     } catch (final EOFException e) {
       log.warn("Bad save game file (corrupted or truncated) try redownloading the save file.", e);
     } catch (final SavedMapException e) {
@@ -130,6 +142,41 @@ public final class GameDataManager {
     return Optional.empty();
   }
 
+  private static Optional<GameData> loadJavaSaveFile(final InputStream input) throws IOException {
+    if (!isTextSaveFormatEnabled()) {
+      return loadGameUncompressed(input);
+    }
+    final byte[] javaSave = input.readAllBytes();
+    final Optional<GameData> converted = loadConverted(javaSave);
+    return converted.isPresent()
+        ? converted
+        : loadGameUncompressed(new ByteArrayInputStream(javaSave));
+  }
+
+  private static Optional<GameData> loadConverted(final byte[] javaSave) {
+    try {
+      final String[] map = OldSaveConverter.findMap(javaSave);
+      final Path gameXml =
+          InstalledMapsListing.parseMapFiles().findGameXmlPaths(map[0], map[1]).stream()
+              .findFirst()
+              .orElseThrow(() -> SavedMapException.notInstalled(map[0], map[1]));
+      final List<String> restartedBattles = new ArrayList<>();
+      final byte[] textSave = OldSaveConverter.convert(javaSave, gameXml, restartedBattles);
+      final GameData data =
+          TextGameDataReader.load(new ByteArrayInputStream(textSave), OtherMapVersion.REFUSED);
+      if (!restartedBattles.isEmpty()) {
+        log.warn(
+            I18n.text(
+                "startup.OldSave.BattleRoundStartsAgain", String.join(", ", restartedBattles)));
+      }
+      return Optional.of(data);
+    } catch (final Exception | StackOverflowError | OutOfMemoryError e) {
+      // whatever goes wrong here, the save itself can still be opened
+      log.info("Opening the save as it is, because it can't be converted to text", e);
+      return Optional.empty();
+    }
+  }
+
   public static Optional<GameData> loadGameUncompressed(final InputStream is) throws EOFException {
     return loadGameUncompressed(is, ProductVersionReader.getCurrentVersion());
   }
@@ -137,27 +184,41 @@ public final class GameDataManager {
   @VisibleForTesting
   static Optional<GameData> loadGameUncompressed(final InputStream is, final String ourVersion)
       throws EOFException {
-    String savedBy = "";
-    try (ObjectInputStream input = new ObjectInputStream(is)) {
-      // saves from before June 2026 have a Version object here
-      savedBy = String.valueOf(input.readObject());
-      final GameData data = (GameData) input.readObject();
-      data.postDeSerialize();
-      loadDelegates(input, data);
-      data.fixUpNullPlayersInDelegates();
-      return Optional.of(data);
+    final AtomicReference<String> savedBy = new AtomicReference<>("");
+    try {
+      return Optional.of(readJavaSave(is, savedBy::set));
     } catch (final EOFException e) {
       // The data is cut off, so its version is not what's wrong.
       throw e;
     } catch (final Exception e) {
-      if (isNewerBuild(savedBy, ourVersion)) {
+      if (isNewerBuild(savedBy.get(), ourVersion)) {
         log.info("Could not load a save game made with {}", savedBy, e);
-        UpdateNeededHandler.handle(I18n.text("setup.GameDataManager.savedByNewerVersion", savedBy));
+        UpdateNeededHandler.handle(
+            I18n.text("setup.GameDataManager.savedByNewerVersion", savedBy.get()));
         return Optional.empty();
       }
       log.warn(
           "Error loading save game, saved version might not be compatible with current engine.", e);
       return Optional.empty();
+    }
+  }
+
+  static GameData readJavaSave(final InputStream is) throws IOException {
+    return readJavaSave(is, savedBy -> {});
+  }
+
+  private static GameData readJavaSave(final InputStream is, final Consumer<String> savedBy)
+      throws IOException {
+    try (ObjectInputStream input = new ObjectInputStream(is)) {
+      // saves from before June 2026 have a Version object here
+      savedBy.accept(String.valueOf(input.readObject()));
+      final GameData data = (GameData) input.readObject();
+      data.postDeSerialize();
+      loadDelegates(input, data);
+      data.fixUpNullPlayersInDelegates();
+      return data;
+    } catch (final ClassNotFoundException e) {
+      throw new IOException(e);
     }
   }
 

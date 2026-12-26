@@ -68,6 +68,22 @@ public class ExecutionStack implements Serializable {
         .toList();
   }
 
+  /**
+   * Drops the steps still to run if one of them has no description, see {@link
+   * #describeRemainingSteps}.
+   *
+   * @return whether it dropped them.
+   */
+  public boolean dropStepsWithoutDescription() {
+    if (Stream.concat(Stream.ofNullable(currentStep), deque.stream())
+        .allMatch(DescribableStep.class::isInstance)) {
+      return false;
+    }
+    deque.clear();
+    currentStep = null;
+    return true;
+  }
+
   private static StepDescription describe(final IExecutable step) {
     if (step instanceof DescribableStep describableStep) {
       return describableStep.describe();
