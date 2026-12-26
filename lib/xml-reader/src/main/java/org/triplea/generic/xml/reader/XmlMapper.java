@@ -24,7 +24,7 @@ public class XmlMapper implements Closeable {
 
   public XmlMapper(final InputStream inputStream) throws XmlParsingException {
     final XMLInputFactory inputFactory = XMLInputFactory.newInstance();
-    // Maps come from strangers; their XML must not open local files or web addresses.
+    // XML should not trigger local file opens or of web addresses.
     inputFactory.setProperty(XMLInputFactory.IS_SUPPORTING_EXTERNAL_ENTITIES, false);
     try {
       xmlStreamReader = inputFactory.createXMLStreamReader(inputStream);
