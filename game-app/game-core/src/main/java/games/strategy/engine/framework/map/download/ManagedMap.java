@@ -10,7 +10,6 @@ enum ManagedMapStatus {
   DOWNLOADING,
   INSTALLED,
   UPDATE_AVAILABLE,
-  REMOVING,
   ERROR
 }
 

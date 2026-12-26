@@ -141,15 +141,14 @@ public class DownloadMapsWindow extends JFrame {
     switch (newStatus) {
       case ManagedMapStatus.AVAILABLE -> {
         updateTabTitleNewMaps();
+        updateTabTitleInstalled();
         availableMapTab.setDirty();
         availableMapTab.refreshFromStore();
       }
-      case ManagedMapStatus.INSTALLED, ManagedMapStatus.REMOVING -> {
+      case ManagedMapStatus.INSTALLED -> {
         updateTabTitleInstalled();
-        if (newStatus == ManagedMapStatus.INSTALLED) {
-          installedMapTab.setDirty();
-          installedMapTab.refreshFromStore();
-        }
+        installedMapTab.setDirty();
+        installedMapTab.refreshFromStore();
       }
       case ManagedMapStatus.DOWNLOADING -> {
         if (oldStatus == ManagedMapStatus.UPDATE_AVAILABLE) {
@@ -741,9 +740,14 @@ public class DownloadMapsWindow extends JFrame {
     return () -> {
       final List<ManagedMap> selectedMaps = mapSelection.get();
       if (!selectedMaps.isEmpty()) {
-        getMapStore().updateStatus(selectedMaps, ManagedMapStatus.REMOVING);
         FileSystemAccessStrategy.remove(
-            this, downloadMapsWindowModel::delete, selectedMaps, tableRemoveAction);
+            this,
+            downloadMapsWindowModel::delete,
+            selectedMaps,
+            removedMaps -> {
+              getMapStore().updateStatus(removedMaps, ManagedMapStatus.AVAILABLE);
+              tableRemoveAction.accept(removedMaps);
+            });
       }
     };
   }

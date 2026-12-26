@@ -60,10 +60,8 @@ class DownloadMapsWindowModel {
           "Unable to delete maps files.\nManual removal may be necessary: {}",
           installLocation.toAbsolutePath());
       return false;
-    } else {
-      mapStore.updateStatus(List.of(mapDownloadItem), ManagedMapStatus.AVAILABLE);
-      return true;
     }
+    return true;
   }
 
   String toHtmlString(final ManagedMap managedMap) {
