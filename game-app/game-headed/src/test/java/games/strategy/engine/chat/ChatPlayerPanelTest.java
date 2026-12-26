@@ -37,12 +37,13 @@ class ChatPlayerPanelTest {
     when(gameChat.getMessengers()).thenReturn(mock(Messengers.class));
 
     assertThat(menuOfModerator(gameChat))
-        .containsExactly("Slap player", "Ignore", "Disconnect player", "Ban player");
+        .containsExactly(
+            "Slap player", "Ignore", "Report player...", "Disconnect player", "Ban player");
   }
 
   @Test
   void actionsThatNeedAGameAreLeftOutInTheLobby() throws Exception {
     assertThat(menuOfModerator(mock(ChatTransmitter.class)))
-        .containsExactly("Slap player", "Ignore");
+        .containsExactly("Slap player", "Ignore", "Report player...");
   }
 }

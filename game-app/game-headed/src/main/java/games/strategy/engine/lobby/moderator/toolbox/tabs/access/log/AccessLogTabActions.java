@@ -1,21 +1,15 @@
 package games.strategy.engine.lobby.moderator.toolbox.tabs.access.log;
 
-import games.strategy.engine.lobby.client.ui.action.ActionDuration;
-import games.strategy.engine.lobby.client.ui.action.ActionDurationDialog;
-import games.strategy.engine.lobby.client.ui.action.ActionDurationDialog.ActionName;
-import games.strategy.engine.lobby.moderator.toolbox.MessagePopup;
+import games.strategy.engine.lobby.client.ui.action.RecordInfractionAction;
 import games.strategy.engine.lobby.moderator.toolbox.tabs.Pager;
 import java.util.List;
 import java.util.function.BiConsumer;
-import javax.annotation.Nonnull;
 import javax.swing.JButton;
 import javax.swing.JFrame;
 import javax.swing.JTable;
 import javax.swing.SwingUtilities;
 import javax.swing.table.DefaultTableModel;
-import lombok.Builder;
 import lombok.extern.slf4j.Slf4j;
-import org.triplea.http.client.lobby.moderator.toolbox.banned.user.UserBanParams;
 import org.triplea.http.client.lobby.moderator.toolbox.log.AccessLogSearchRequest;
 import org.triplea.java.concurrency.AsyncRunner;
 import org.triplea.swing.JTableBuilder;
@@ -95,47 +89,20 @@ class AccessLogTabActions {
     };
   }
 
-  BiConsumer<Integer, DefaultTableModel> banUser() {
-    return (rowNumber, tableModel) ->
-        ActionDurationDialog.builder()
-            .parent(parentFrame)
-            .actionName(ActionName.BAN)
-            .build()
-            .prompt()
-            .map(
-                duration ->
-                    BanData.builder()
-                        .actionDuration(duration)
-                        .username(String.valueOf(tableModel.getValueAt(rowNumber, 1)))
-                        .ip(String.valueOf(tableModel.getValueAt(rowNumber, 2)))
-                        .hashedMac(String.valueOf(tableModel.getValueAt(rowNumber, 3)))
-                        .build())
-            .ifPresent(this::confirmAndExecuteBan);
-  }
+  BiConsumer<Integer, DefaultTableModel> recordInfraction() {
+    return (rowNumber, tableModel) -> {
+      final String username = String.valueOf(tableModel.getValueAt(rowNumber, 1));
+      final String ip = String.valueOf(tableModel.getValueAt(rowNumber, 2));
+      final String systemId = String.valueOf(tableModel.getValueAt(rowNumber, 3));
 
-  @Builder
-  private static final class BanData {
-    @Nonnull private final String username;
-    @Nonnull private final String ip;
-    @Nonnull private final String hashedMac;
-    @Nonnull private final ActionDuration actionDuration;
-  }
-
-  private void confirmAndExecuteBan(final BanData banData) {
-    SwingComponents.promptUser(
-        "Confirm Ban",
-        "Are you sure you want to ban: " + banData.username + " for " + banData.actionDuration,
-        () -> {
-          accessLogTabModel.banUser(
-              UserBanParams.builder()
-                  .username(banData.username)
-                  .ip(banData.ip)
-                  .systemId(banData.hashedMac)
-                  .minutesToBan(banData.actionDuration.toMinutes())
-                  .build());
-
-          MessagePopup.showMessage(
-              parentFrame, banData.username + " banned for " + banData.actionDuration);
-        });
+      RecordInfractionAction.builder()
+          .parent(parentFrame)
+          .playerName(username)
+          .playerLookup(() -> accessLogTabModel.fetchInfractions(systemId))
+          .playerIdentifier(request -> request.username(username).ip(ip).systemId(systemId))
+          .requestSender(accessLogTabModel::recordInfraction)
+          .build()
+          .showDialog();
+    };
   }
 }

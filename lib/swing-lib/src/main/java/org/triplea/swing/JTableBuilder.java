@@ -63,19 +63,20 @@ public class JTableBuilder<T> {
                         .map(d -> d.stream().map(rowMapper).collect(Collectors.toList()))
                         .orElse(List.of()));
 
-    final DefaultTableModel model =
-        new DefaultTableModel() {
+    final DefaultTableModel model = new DefaultTableModel();
+    columnNames.forEach(model::addColumn);
+
+    data.stream().map(row -> row.toArray(new String[0])).forEach(model::addRow);
+    final JTable table =
+        new JTable(model) {
           private static final long serialVersionUID = -2814510707475316911L;
 
           @Override
           public boolean isCellEditable(final int row, final int column) {
-            return false;
+            // JTable passes clicks on to a button only if its cell is editable.
+            return getColumnModel().getColumn(column).getCellEditor() instanceof ButtonColumn;
           }
         };
-    columnNames.forEach(model::addColumn);
-
-    data.stream().map(row -> row.toArray(new String[0])).forEach(model::addRow);
-    final JTable table = new JTable(model);
     table.setAutoCreateRowSorter(true);
     return table;
   }

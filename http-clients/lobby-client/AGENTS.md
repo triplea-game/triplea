@@ -76,18 +76,22 @@ Clients without authentication (login, error reporting, maps, forgot-password) u
 ### Moderation
 | Endpoint | Client | Method |
 |---|---|---|
-| `POST /lobby/moderator/ban-player` | `ModeratorLobbyClient` | `banPlayer` |
+| `POST /lobby/moderator/record-infraction` | `ModeratorLobbyClient` | `recordInfraction` |
+| `POST /lobby/moderator/remove-from-games` | `ModeratorLobbyClient` | `removeFromGames` |
 | `POST /lobby/moderator/disconnect-player` | `ModeratorLobbyClient` | `disconnectPlayer` |
-| `POST /lobby/moderator/mute-player` | `ModeratorLobbyClient` | `muteUser` |
 
 ### Moderator Toolbox
 | Endpoint | Client | Method |
 |---|---|---|
 | `POST /lobby/moderator-toolbox/access-log` | `ToolboxAccessLogClient` | `getAccessLog` |
 | `POST /lobby/moderator-toolbox/audit-history/lookup` | `ToolboxEventLogClient` | `lookupModeratorEvents` |
+| `GET /lobby/moderator-toolbox/fetch-reports` | `ToolboxReportClient` | `fetchReports` |
+| `POST /lobby/moderator-toolbox/close-report` | `ToolboxReportClient` | `closeReport` |
 | `GET /lobby/moderator-toolbox/get-user-bans` | `ToolboxUserBanClient` | `getUserBans` |
-| `POST /lobby/moderator-toolbox/ban-user` | `ToolboxUserBanClient` | `banUser` |
+| `POST /lobby/moderator-toolbox/fetch-infractions` | `ToolboxUserBanClient` | `fetchInfractions` |
+| `POST /lobby/moderator/record-infraction` | `ToolboxUserBanClient` | `recordInfraction` |
 | `POST /lobby/moderator-toolbox/remove-user-ban` | `ToolboxUserBanClient` | `removeUserBan` |
+| `POST /lobby/moderator-toolbox/confirm-user-ban` | `ToolboxUserBanClient` | `confirmUserBan` |
 | `GET /lobby/moderator-toolbox/get-username-bans` | `ToolboxUsernameBanClient` | `getUsernameBans` |
 | `POST /lobby/moderator-toolbox/add-username-ban` | `ToolboxUsernameBanClient` | `addUsernameBan` |
 | `POST /lobby/moderator-toolbox/remove-username-ban` | `ToolboxUsernameBanClient` | `removeUsernameBan` |
@@ -104,6 +108,7 @@ Clients without authentication (login, error reporting, maps, forgot-password) u
 ### Player & Remote Actions
 | Endpoint | Client | Method |
 |---|---|---|
+| `POST /lobby/report-player` | `PlayerReportClient` | `reportPlayer` |
 | `POST /lobby/fetch-player-info` | `PlayerLobbyActionsClient` | `fetchPlayerInformation` |
 | `POST /lobby/fetch-players-in-game` | `PlayerLobbyActionsClient` | `fetchPlayersInGame` |
 | `POST /lobby/remote/actions/is-player-banned` | `RemoteActionsClient` | `checkIfPlayerIsBanned` |
@@ -130,7 +135,7 @@ Clients without authentication (login, error reporting, maps, forgot-password) u
 Facade combining `HttpLobbyClient` + WebSocket on `WebsocketPaths.PLAYER_CONNECTIONS`. Provides:
 - Chat operations (send messages, slap players, status updates)
 - Game listing (fetch, boot)
-- Moderation pass-through (ban, disconnect, mute)
+- Moderation pass-through (record infraction, disconnect)
 - Account management (email fetch/change)
 - Lifecycle listeners (`addConnectionTerminatedListener`, `addConnectionClosedListener`)
 
