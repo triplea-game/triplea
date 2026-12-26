@@ -164,8 +164,19 @@ public class UnifiedMessenger {
       throw new IllegalArgumentException(
           implementor + " does not implement " + endPointDescriptor.getClazz());
     }
-    final EndPoint endPoint = getLocalEndPointOrCreate(endPointDescriptor, singleThreaded);
-    endPoint.addImplementor(implementor);
+    final String name = endPointDescriptor.getName();
+    final boolean isNew;
+    synchronized (endPointMutex) {
+      isNew = !localEndPoints.containsKey(name);
+      localEndPoints
+          .computeIfAbsent(
+              name, k -> new EndPoint(name, endPointDescriptor.getClazz(), singleThreaded))
+          .addImplementor(implementor);
+    }
+    // Last, because the hub can answer at once with calls it has held for the implementor
+    if (isNew) {
+      send(new HasEndPointImplementor(name), messenger.getServerNode());
+    }
   }
 
   public INode getLocalNode() {
@@ -214,22 +225,6 @@ public class UnifiedMessenger {
         send(new NoLongerHasEndPointImplementor(name), messenger.getServerNode());
       }
     }
-  }
-
-  private EndPoint getLocalEndPointOrCreate(
-      final RemoteName endPointDescriptor, final boolean singleThreaded) {
-    final EndPoint endPoint;
-    synchronized (endPointMutex) {
-      if (localEndPoints.containsKey(endPointDescriptor.getName())) {
-        return localEndPoints.get(endPointDescriptor.getName());
-      }
-      endPoint =
-          new EndPoint(endPointDescriptor.getName(), endPointDescriptor.getClazz(), singleThreaded);
-      localEndPoints.put(endPointDescriptor.getName(), endPoint);
-    }
-    final HasEndPointImplementor msg = new HasEndPointImplementor(endPointDescriptor.getName());
-    send(msg, messenger.getServerNode());
-    return endPoint;
   }
 
   private void send(final Serializable msg, final INode to) {
