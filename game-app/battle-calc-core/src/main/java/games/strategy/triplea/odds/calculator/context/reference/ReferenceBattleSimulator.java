@@ -260,13 +260,16 @@ public class ReferenceBattleSimulator implements BattleSimulator {
     // same drop, and before the end checks and retreat.
     sweepUnescortedTransports(scenario, attackers, defenders);
     replaceKilled(scenario, attackers, defenders);
-    if (isLastRound(scenario, round) || stalemate(attackers, defenders)) {
+    // The engine checks for a winner before it asks either side to retreat, and a retreat ends it.
+    if (isLastRound(scenario, round)
+        || activeCount(attackers) == 0
+        || activeCount(defenders) == 0
+        || stalemate(attackers, defenders)) {
       return true;
     }
     final BattleView view = new BattleView(new Force(attackers), new Force(defenders), round);
-    final boolean attackerWithdrew = retreat(scenario.attackerRetreat(), attackers, view);
-    final boolean defenderWithdrew = retreat(scenario.defenderRetreat(), defenders, view);
-    return attackerWithdrew || defenderWithdrew;
+    return retreat(scenario.attackerRetreat(), attackers, view)
+        || retreat(scenario.defenderRetreat(), defenders, view);
   }
 
   /**
@@ -715,12 +718,10 @@ public class ReferenceBattleSimulator implements BattleSimulator {
       final RulesProfile rules,
       final int round) {
     final Map<CombatProfile, Integer> cohort = activeProfileCounts(working);
-    if (!relations.canSubmerge(side, cohort, new Force(enemy), rules)) {
-      return;
+    if (relations.canSubmerge(side, cohort, new Force(enemy), rules)) {
+      final BattleView view = new BattleView(new Force(working), new Force(enemy), round);
+      migrate(working, policy.withdraw(cohort, RetreatCheckpoint.SUBMERGE, view));
     }
-    final Map<CombatProfile, Integer> diving =
-        policy.withdraw(cohort, RetreatCheckpoint.SUBMERGE, viewFor(working, enemy, round));
-    migrate(working, diving);
   }
 
   /**
@@ -738,10 +739,8 @@ public class ReferenceBattleSimulator implements BattleSimulator {
   }
 
   private static boolean onlyAir(final Map<Key, Integer> working) {
-    final Map<CombatProfile, Integer> active = activeProfileCounts(working);
-    active.keySet().removeIf(ReferenceBattleSimulator::isDependent);
-    return !active.isEmpty()
-        && active.keySet().stream().allMatch(profile -> profile.domain() == Domain.AIR);
+    final Set<CombatProfile> units = activeNonCargo(working);
+    return !units.isEmpty() && units.stream().allMatch(unit -> unit.domain() == Domain.AIR);
   }
 
   private static Map<CombatProfile, Integer> airImmuneEvaders(final Map<Key, Integer> working) {
@@ -761,9 +760,6 @@ public class ReferenceBattleSimulator implements BattleSimulator {
    * has any firepower. Support is not counted here; no stock map lifts a zero-strength unit.
    */
   private boolean stalemate(final Map<Key, Integer> attackers, final Map<Key, Integer> defenders) {
-    if (activeCount(attackers) == 0 || activeCount(defenders) == 0) {
-      return false;
-    }
     final Set<CombatProfile> attackerFirers = firers(attackers, defenders);
     final Set<CombatProfile> defenderFirers = firers(defenders, attackers);
     if (attackerFirers.isEmpty() && defenderFirers.isEmpty()) {
@@ -777,8 +773,8 @@ public class ReferenceBattleSimulator implements BattleSimulator {
   private Set<CombatProfile> firers(
       final Map<Key, Integer> friendly, final Map<Key, Integer> enemy) {
     final Set<CombatProfile> firers = new LinkedHashSet<>();
-    for (final CombatProfile profile : activeProfileCounts(friendly).keySet()) {
-      if (isDependent(profile) || profile.flags().contains(CombatFlag.CANNOT_FIRE)) {
+    for (final CombatProfile profile : activeNonCargo(friendly)) {
+      if (profile.flags().contains(CombatFlag.CANNOT_FIRE)) {
         continue;
       }
       final boolean hasTarget =
@@ -836,45 +832,27 @@ public class ReferenceBattleSimulator implements BattleSimulator {
                   key.state() == Lifecycle.WITHDRAWN
                       && key.profile().flags().contains(CombatFlag.NON_COMBATANT));
     } else if (activeCount(attackers) == 0) {
-      dropNonCombatants(attackers);
       attackers
           .keySet()
-          .removeIf(key -> key.state() == Lifecycle.ACTIVE && isInfrastructure(key.profile()));
+          .removeIf(
+              key ->
+                  key.profile().flags().contains(CombatFlag.NON_COMBATANT)
+                      || (key.state() == Lifecycle.ACTIVE && isInfrastructure(key.profile())));
     }
   }
 
   private static boolean hasActiveNonAir(final Map<Key, Integer> working) {
-    return working.entrySet().stream()
-        .anyMatch(
-            entry ->
-                entry.getKey().state() == Lifecycle.ACTIVE
-                    && entry.getValue() > 0
-                    && entry.getKey().profile().domain() != Domain.AIR);
+    return activeProfileCounts(working).keySet().stream()
+        .anyMatch(profile -> profile.domain() != Domain.AIR);
   }
 
-  private static void dropNonCombatants(final Map<Key, Integer> working) {
-    working.keySet().removeIf(key -> key.profile().flags().contains(CombatFlag.NON_COMBATANT));
-  }
-
-  /**
-   * Withdraws a side at round end per its policy; returns whether anything withdrew. Nobody
-   * retreats from a battle that is already decided: the engine checks for a winner before it asks.
-   */
+  /** Withdraws a side at round end per its policy; returns whether anything withdrew. */
   private static boolean retreat(
       final RetreatPolicy policy, final Map<Key, Integer> side, final BattleView view) {
-    final Map<CombatProfile, Integer> cohort = activeProfileCounts(side);
-    if (cohort.isEmpty()
-        || activeCount(view.attackers().counts()) == 0
-        || activeCount(view.defenders().counts()) == 0) {
-      return false;
-    }
     final Map<CombatProfile, Integer> withdrawn =
-        policy.withdraw(cohort, RetreatCheckpoint.END_OF_ROUND, view);
-    if (withdrawn.isEmpty()) {
-      return false;
-    }
+        policy.withdraw(activeProfileCounts(side), RetreatCheckpoint.END_OF_ROUND, view);
     migrate(side, withdrawn);
-    return true;
+    return !withdrawn.isEmpty();
   }
 
   /** Migrates the given profile counts from ACTIVE to WITHDRAWN on the working map. */
@@ -898,11 +876,6 @@ public class ReferenceBattleSimulator implements BattleSimulator {
         });
   }
 
-  private static BattleView viewFor(
-      final Map<Key, Integer> side, final Map<Key, Integer> enemy, final int round) {
-    return new BattleView(new Force(side), new Force(enemy), round);
-  }
-
   /**
    * Round-end removal of a side left with only unescorted transports while the enemy can still
    * fire, cascading each swept transport's cargo. Mirrors {@code RemoveUnprotectedUnits}: gated on
@@ -910,31 +883,22 @@ public class ReferenceBattleSimulator implements BattleSimulator {
    *
    * <p>Two v1 fidelity gaps, both unobserved in the harness: only the transport-only case is
    * modeled, not the broad unprotected-units removal ({@code
-   * RemoveUnprotectedUnits#checkUnprotectedUnits}); and the OFFENSE exemption keys on air alone
-   * whereas the engine also exempts an attacker with a retreat territory, which the harness never
-   * has since it has no movement routes.
+   * RemoveUnprotectedUnits#checkUnprotectedUnits}); and the engine exempts an attacker with a
+   * retreat territory, which the harness never has since it has no movement routes.
    */
-  private void sweepUnescortedTransports(
+  private static void sweepUnescortedTransports(
       final BattleScenario scenario,
       final Map<Key, Integer> attackers,
       final Map<Key, Integer> defenders) {
     if (!scenario.rules().transportCasualtiesRestricted()) {
       return;
     }
-    sweepSide(Side.DEFENSE, defenders, attackers, scenario.dependents());
-    sweepSide(Side.OFFENSE, attackers, defenders, scenario.dependents());
+    sweepSide(defenders, attackers, scenario.dependents());
+    sweepSide(attackers, defenders, scenario.dependents());
   }
 
-  private void sweepSide(
-      final Side side,
-      final Map<Key, Integer> working,
-      final Map<Key, Integer> enemy,
-      final Dependents deps) {
-    // The attacker can retreat rather than die, so an OFFENSE side still holding air is exempt
-    // (RemoveUnprotectedUnits#attackerHasRetreat); retreat-territory availability is not modeled.
-    if (side == Side.OFFENSE && hasActiveAir(working)) {
-      return;
-    }
+  private static void sweepSide(
+      final Map<Key, Integer> working, final Map<Key, Integer> enemy, final Dependents deps) {
     if (!onlyUnescortedTransportsLeft(working) || !enemyHasActiveFirepower(enemy)) {
       return;
     }
@@ -948,7 +912,7 @@ public class ReferenceBattleSimulator implements BattleSimulator {
     if (nonTransportCombatantDiedThisRound(working)) {
       return;
     }
-    for (final CombatProfile transport : activeTransports(working)) {
+    for (final CombatProfile transport : activeNonCargo(working)) {
       killAll(working, transport, deps);
     }
   }
@@ -956,9 +920,8 @@ public class ReferenceBattleSimulator implements BattleSimulator {
   /** Cargo is out of a sea battle, so it stays. */
   private static void removeSuicideUnits(
       final Map<Key, Integer> working, final boolean firstStrike, final Dependents deps) {
-    for (final CombatProfile profile : activeProfileCounts(working).keySet()) {
+    for (final CombatProfile profile : activeNonCargo(working)) {
       if (profile.flags().contains(CombatFlag.SUICIDE)
-          && !isDependent(profile)
           && profile.flags().contains(CombatFlag.FIRST_STRIKE) == firstStrike) {
         killAll(working, profile, deps);
       }
@@ -979,22 +942,8 @@ public class ReferenceBattleSimulator implements BattleSimulator {
    * Package-private so {@code TransportSweepTest} can pin the trigger in isolation.
    */
   static boolean onlyUnescortedTransportsLeft(final Map<Key, Integer> working) {
-    boolean anyTransport = false;
-    for (final Map.Entry<Key, Integer> entry : working.entrySet()) {
-      if (entry.getKey().state() != Lifecycle.ACTIVE || entry.getValue() <= 0) {
-        continue;
-      }
-      final CombatProfile profile = entry.getKey().profile();
-      if (isDependent(profile)) {
-        continue;
-      }
-      if (isTransport(profile)) {
-        anyTransport = true;
-      } else {
-        return false;
-      }
-    }
-    return anyTransport;
+    final Set<CombatProfile> units = activeNonCargo(working);
+    return !units.isEmpty() && units.stream().allMatch(ReferenceBattleSimulator::isTransport);
   }
 
   // Approximates the engine's getEnemyUnitsThatCanFire: an active non-transport combatant. A
@@ -1003,13 +952,7 @@ public class ReferenceBattleSimulator implements BattleSimulator {
   // attack-0 or immobile sea unit would be excluded there but is counted here; REVISED fields no
   // such unit, so the divergence is unobserved (a v1 gap).
   private static boolean enemyHasActiveFirepower(final Map<Key, Integer> enemy) {
-    return enemy.entrySet().stream()
-        .anyMatch(
-            entry ->
-                entry.getKey().state() == Lifecycle.ACTIVE
-                    && entry.getValue() > 0
-                    && !isTransport(entry.getKey().profile())
-                    && !isDependent(entry.getKey().profile()));
+    return activeNonCargo(enemy).stream().anyMatch(unit -> !isTransport(unit));
   }
 
   private static boolean nonTransportCombatantDiedThisRound(final Map<Key, Integer> working) {
@@ -1020,27 +963,6 @@ public class ReferenceBattleSimulator implements BattleSimulator {
                     && entry.getValue() > 0
                     && !isTransport(entry.getKey().profile())
                     && !isDependent(entry.getKey().profile()));
-  }
-
-  private static boolean hasActiveAir(final Map<Key, Integer> working) {
-    return working.entrySet().stream()
-        .anyMatch(
-            entry ->
-                entry.getKey().state() == Lifecycle.ACTIVE
-                    && entry.getValue() > 0
-                    && entry.getKey().profile().domain() == Domain.AIR);
-  }
-
-  private static List<CombatProfile> activeTransports(final Map<Key, Integer> working) {
-    final List<CombatProfile> transports = new ArrayList<>();
-    for (final Map.Entry<Key, Integer> entry : working.entrySet()) {
-      if (entry.getKey().state() == Lifecycle.ACTIVE
-          && entry.getValue() > 0
-          && isTransport(entry.getKey().profile())) {
-        transports.add(entry.getKey().profile());
-      }
-    }
-    return transports;
   }
 
   private static boolean isTransport(final CombatProfile profile) {
@@ -1062,23 +984,18 @@ public class ReferenceBattleSimulator implements BattleSimulator {
    */
   private static Outcome outcome(
       final Map<Key, Integer> attackers, final Map<Key, Integer> defenders) {
-    final int attackerLeft = combatantCount(attackers);
-    final int defenderLeft = combatantCount(defenders);
-    if (defenderLeft == 0 && attackerLeft > 0) {
+    if (combatantCount(attackers) == 0) {
+      return defenders.isEmpty() ? Outcome.DRAW : Outcome.DEFENDER_WINS;
+    }
+    if (combatantCount(defenders) == 0) {
       return Outcome.ATTACKER_WINS;
     }
-    if (attackerLeft == 0) {
-      return defenderLeft > 0 || totalCount(defenders) > 0 ? Outcome.DEFENDER_WINS : Outcome.DRAW;
+    final boolean attackerFights = activeCount(attackers) > 0;
+    final boolean defenderFights = activeCount(defenders) > 0;
+    if (attackerFights == defenderFights) {
+      return Outcome.DRAW;
     }
-    final int attackerFighting = activeCount(attackers);
-    final int defenderFighting = activeCount(defenders);
-    if (attackerFighting == 0 && defenderFighting > 0) {
-      return Outcome.DEFENDER_WINS;
-    }
-    if (defenderFighting == 0 && attackerFighting > 0) {
-      return Outcome.ATTACKER_WINS;
-    }
-    return Outcome.DRAW;
+    return attackerFights ? Outcome.ATTACKER_WINS : Outcome.DEFENDER_WINS;
   }
 
   /** Surviving (ACTIVE or WITHDRAWN) units that are neither infrastructure nor cargo. */
@@ -1111,17 +1028,8 @@ public class ReferenceBattleSimulator implements BattleSimulator {
    * falls through to the ordinary outcome instead.
    */
   private static boolean allInfrastructure(final Map<Key, Integer> side) {
-    boolean any = false;
-    for (final Map.Entry<Key, Integer> entry : side.entrySet()) {
-      if (entry.getKey().state() != Lifecycle.ACTIVE || entry.getValue() <= 0) {
-        continue;
-      }
-      any = true;
-      if (!entry.getKey().profile().flags().contains(CombatFlag.IS_INFRASTRUCTURE)) {
-        return false;
-      }
-    }
-    return any;
+    final Set<CombatProfile> units = activeProfileCounts(side).keySet();
+    return !units.isEmpty() && units.stream().allMatch(ReferenceBattleSimulator::isInfrastructure);
   }
 
   /**
@@ -1234,6 +1142,13 @@ public class ReferenceBattleSimulator implements BattleSimulator {
     return counts;
   }
 
+  /** The profiles of a side's ACTIVE units, less the cargo of its transports. */
+  private static Set<CombatProfile> activeNonCargo(final Map<Key, Integer> working) {
+    final Set<CombatProfile> profiles = activeProfileCounts(working).keySet();
+    profiles.removeIf(ReferenceBattleSimulator::isDependent);
+    return profiles;
+  }
+
   /** ACTIVE units that keep a side in the fight; infrastructure and cargo never do. */
   private static int activeCount(final Map<Key, Integer> working) {
     return working.entrySet().stream()
@@ -1242,10 +1157,6 @@ public class ReferenceBattleSimulator implements BattleSimulator {
         .filter(entry -> !isDependent(entry.getKey().profile()))
         .mapToInt(Map.Entry::getValue)
         .sum();
-  }
-
-  private static int totalCount(final Map<Key, Integer> working) {
-    return working.values().stream().mapToInt(Integer::intValue).sum();
   }
 
   private static void dropDead(final Map<Key, Integer> working) {
