@@ -25,6 +25,7 @@ import games.strategy.engine.framework.startup.mc.messages.ModeratorMessage;
 import games.strategy.engine.framework.startup.ui.InGameLobbyWatcherWrapper;
 import games.strategy.engine.framework.startup.ui.PlayerTypes;
 import games.strategy.engine.framework.startup.ui.panels.main.game.selector.GameSelectorModel;
+import games.strategy.engine.message.MessageContext;
 import games.strategy.engine.message.RemoteName;
 import games.strategy.net.IConnectionChangeListener;
 import games.strategy.net.INode;
@@ -37,7 +38,6 @@ import games.strategy.triplea.settings.ClientSetting;
 import java.io.IOException;
 import java.net.BindException;
 import java.net.URI;
-import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -357,10 +357,6 @@ then check your firewall rules.""",
     }
   }
 
-  private void takePlayerInternal(final INode from, final boolean take, final String playerName) {
-    setPlayedBy(take ? from.getName() : null, playerName, playedBy -> true);
-  }
-
   /**
    * Does nothing unless the condition holds for the name of the node that plays the country now,
    * which is null for a free country.
@@ -380,8 +376,9 @@ then check your firewall rules.""",
   }
 
   /**
-   * Does nothing if the map has every game played with this country, or if nothing would change. On
-   * a bot, a country is free once it has been enabled.
+   * Does nothing if the country may not be enabled or disabled (the map requires it, or it was
+   * disabled when the game was loaded), or if nothing would change. On a bot, a country is free
+   * once it has been enabled.
    */
   private void setPlayerEnabled(final String playerName, final boolean enabled) {
     synchronized (this) {
@@ -423,11 +420,11 @@ then check your firewall rules.""",
   }
 
   public void takePlayer(final String playerName) {
-    takePlayerInternal(messengers.getLocalNode(), true, playerName);
+    setPlayedBy(messengers.getLocalNode().getName(), playerName, playedBy -> true);
   }
 
   public void releasePlayer(final String playerName) {
-    takePlayerInternal(messengers.getLocalNode(), false, playerName);
+    setPlayedBy(null, playerName, playedBy -> true);
   }
 
   public void disablePlayer(final String playerName) {
@@ -494,16 +491,8 @@ then check your firewall rules.""",
       return;
     }
     // we lost a node. Remove the player they play.
-    final List<String> free = new ArrayList<>();
-    synchronized (this) {
-      for (final Map.Entry<String, String> entryPlayerToNode : playersToNodeListing.entrySet()) {
-        if (node.getName().equals(entryPlayerToNode.getValue())) {
-          free.add(entryPlayerToNode.getKey());
-        }
-      }
-    }
-    for (final String player : free) {
-      takePlayerInternal(node, false, player);
+    for (final String player : getPlayersToNodeListing().keySet()) {
+      setPlayedBy(null, player, node.getName()::equals);
     }
   }
 
@@ -598,13 +587,22 @@ then check your firewall rules.""",
     }
 
     @Override
-    public void takePlayer(final INode who, final String playerName) {
-      setPlayedBy(who.getName(), playerName, Objects::isNull);
+    public void takePlayer(final String playerName) {
+      getSenderName().ifPresent(name -> setPlayedBy(name, playerName, Objects::isNull));
     }
 
     @Override
-    public void releasePlayer(final INode who, final String playerName) {
-      setPlayedBy(null, playerName, who.getName()::equals);
+    public void releasePlayer(final String playerName) {
+      getSenderName().ifPresent(name -> setPlayedBy(null, playerName, name::equals));
+    }
+
+    /** The name under which the host knows the player who sent the current request. */
+    private Optional<String> getSenderName() {
+      final INode sender = MessageContext.getSender();
+      return serverMessenger.getNodes().stream()
+          .filter(node -> node.equals(sender))
+          .map(INode::getName)
+          .findAny();
     }
 
     @Override

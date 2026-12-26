@@ -33,12 +33,12 @@ public class HeadlessServerStartupRemote implements IServerStartupRemote {
 
   @Override
   public void takePlayer(final INode who, final String playerName) {
-    serverModelView.takePlayer(who, playerName);
+    serverModelView.takePlayer(playerName);
   }
 
   @Override
   public void releasePlayer(final INode who, final String playerName) {
-    serverModelView.releasePlayer(who, playerName);
+    serverModelView.releasePlayer(playerName);
   }
 
   @Override
