@@ -37,6 +37,8 @@ import org.triplea.swing.SwingComponents;
  *   <li>A custom UI component provided by the node that provides graphical details. For example, a
  *       purchase event may display the icons (and counts) for each unit purchased.
  * </ul>
+ *
+ * <p>Units listed for an {@code EventChild} are drawn as they were when it was recorded.
  */
 public class HistoryDetailsPanel extends JPanel {
   private static final long serialVersionUID = 5092004144144006960L;

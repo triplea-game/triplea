@@ -147,6 +147,28 @@ public class History extends DefaultTreeModel {
     viewedNode = node;
   }
 
+  /// Runs {@code action} with the game state as it was when {@code node} was added, then restores
+  /// the current state. For nodes other than an {@link EventChild}, runs it on the current state.
+  ///
+  /// The game data really changes while {@code action} runs, so it must read what it needs before
+  /// returning, and must not change the game data itself. Requires seeking to be enabled.
+  public synchronized void runAtTimeOf(final HistoryNode node, final Runnable action) {
+    assertCorrectThread();
+    if (!(node instanceof EventChild child)) {
+      action.run();
+      return;
+    }
+    try (GameData.Unlocker ignored = gameData.acquireWriteLock()) {
+      final Change delta = getDeltaTo(child.getChangeIndex());
+      gameData.performChange(delta);
+      try {
+        action.run();
+      } finally {
+        gameData.performChange(delta.invert());
+      }
+    }
+  }
+
   /// Changes the game state to reflect the historical state at {@code removeAfterNode}, and then
   /// removes all changes that occurred after this node.
   ///
@@ -276,24 +298,6 @@ public class History extends DefaultTreeModel {
       return Optional.ofNullable((HistoryNode) node.getPreviousLeaf()).flatMap(History::getStep);
     }
     return getStep((HistoryNode) node.getFirstChild());
-  }
-
-  /// Allows you to temporarily view an earlier state.
-  public synchronized void runAtTimeOf(final HistoryNode node, final Runnable action) {
-    assertCorrectThread();
-    if (!(node instanceof EventChild child)) {
-      action.run();
-      return;
-    }
-    try (GameData.Unlocker ignored = gameData.acquireWriteLock()) {
-      final Change delta = getDeltaTo(child.getChangeIndex());
-      gameData.performChange(delta);
-      try {
-        action.run();
-      } finally {
-        gameData.performChange(delta.invert());
-      }
-    }
   }
 
   public Optional<HistoryNode> getNearestLeafAtOrBefore(HistoryNode node) {
