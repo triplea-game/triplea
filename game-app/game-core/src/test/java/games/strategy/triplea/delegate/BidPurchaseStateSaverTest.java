@@ -17,9 +17,6 @@ class BidPurchaseStateSaverTest {
 
     final BidPurchaseExtendedDelegateState state = new BidPurchaseExtendedDelegateState();
     state.superState = base;
-    state.bid = 12;
-    state.spent = 5;
-    state.hasBid = true;
     return state;
   }
 
