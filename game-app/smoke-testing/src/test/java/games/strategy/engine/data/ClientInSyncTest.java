@@ -16,6 +16,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.triplea.java.Interruptibles;
 
 /**
  * Any client can only take over from the host if its copy of the game equals the host's. Copies
@@ -84,7 +85,8 @@ class ClientInSyncTest {
       final Thread copier =
           new Thread(
               () -> {
-                while (isPlaying.get()) {
+                // Without the pause, the client's game could wait for the lock for a minute.
+                while (isPlaying.get() && Interruptibles.sleep(1)) {
                   copyForBattleCalculator(clientData);
                 }
               });
