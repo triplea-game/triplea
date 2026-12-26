@@ -30,6 +30,7 @@ macOS-specific: opening a file or a `triplea://` URI is translated to the corres
 - **`games.strategy.engine.chat`** — Chat Swing UI: `ChatPanel`, `ChatMessagePanel`, `ChatPlayerPanel`, `PlayerChatRenderer`
 - **`games.strategy.engine.framework.ui`** — `MainFrame` — main game frame and window management; `GameChooser`, `GameNotesView`; `background/` wait dialogs and `BackgroundTaskRunner` for long operations off the EDT
 - **`games.strategy.engine.framework.lookandfeel`** — `LookAndFeel`, `LookAndFeelSwingFrameListener` — UI theme management
+- **`games.strategy.engine.framework.save.game`** — `LostSavesDialog` (tells the player about saves that could not be written while the program exits)
 - **`games.strategy.engine.framework.startup.launcher`** — `LocalLauncher` (single-computer game launch)
 - **`games.strategy.engine.framework.startup.ui`** — Game setup panels (local, server, client, meta-setup, player selector)
 - **`games.strategy.engine.framework.startup.ui.panels.main`** — `MainPanel`/`MainPanelBuilder`, `HeadedServerSetupModel`
