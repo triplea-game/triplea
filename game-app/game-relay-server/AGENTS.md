@@ -107,7 +107,11 @@ update when it changes. Without passes, nothing is signed.
   `checkpoint`, to one member, without a payload; and `game-message`. Members answer a
   hello with a checkpoint, and get one back. Until then they take no messages from each
   other: a checkpoint is signed for the recipient's new connection, which proves that
-  it is not an old one.
+  it is not an old one. Later checkpoints, every 30 seconds, reveal a loss that no
+  further message follows.
+- If neither a checkpoint nor another message to one member has come from a member for ten
+  minutes, the relay is taken to hold them back. Messages to everyone do not count as a
+  sign of life, because they do not tell whether the others arrive.
 - A message that is not valid, or not the next one, is dropped unread, and so is
   everything after it from that sender. A guest leaves the game if the sender is the
   host. The host removes a guest (`BOOT`), as if the guest had dropped out. Guests
@@ -116,8 +120,8 @@ update when it changes. Without passes, nothing is signed.
 - Players are identified (`INode`) by key and connection, not by the relay's node ids,
   which it could give out differently to each member.
 
-What this does not cover: the relay can still disconnect anyone, hold back all messages
-from a member, and choose the order in which messages of different senders arrive. The
+What this does not cover: the relay can still disconnect anyone, delay messages for up
+to 10 minutes, and choose the order in which messages of different senders arrive. The
 host passes on what guests tell each other, such as chat, and signs it as its own. A guest
 whom the host removed can still reach the other guests if the relay lets it.
 
