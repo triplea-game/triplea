@@ -70,7 +70,8 @@ public class UserActionDelegate extends BaseTripleADelegate implements IUserActi
 
   @Override
   public void attemptAction(final UserActionAttachment actionChoice) {
-    if (actionChoice.canPerform(getTestedConditions())) {
+    if (player.equals(actionChoice.getAttachedTo())
+        && actionChoice.canPerform(getTestedConditions())) {
       if (checkEnoughMoney(
           actionChoice)) { // See if the player has got enough money to pay for the action
         // Charge for attempting the action

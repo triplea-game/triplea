@@ -127,7 +127,7 @@ public class PoliticsDelegate extends BaseTripleADelegate implements IPoliticsDe
       notifyPoliticsTurnedOff();
       return;
     }
-    if (paa.canPerform(getTestedConditions())) {
+    if (player.equals(paa.getAttachedTo()) && paa.canPerform(getTestedConditions())) {
       if (checkEnoughMoney(paa)) { // See if the player has got enough money to pay for the action
         // Charge for attempting the action
         chargeForAction(paa);

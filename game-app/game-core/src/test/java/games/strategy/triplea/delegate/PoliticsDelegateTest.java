@@ -95,6 +95,20 @@ class PoliticsDelegateTest extends AbstractClientSettingTestCase {
   }
 
   @Test
+  void actionOfAnotherPlayerIsNotAttempted() throws Exception {
+    final String name = POLITICALACTION_ATTACHMENT_PREFIX + "Test";
+    final PoliticalActionAttachment britishAction =
+        new PoliticalActionAttachment(name, british, gameData);
+    british.addAttachment(name, britishAction);
+    set(britishAction, "relationshipChange", "British:Japanese:War");
+
+    delegate.attemptAction(britishAction);
+
+    assertThat(relationship(british, japanese)).isEqualTo("Neutrality");
+    assertThat(britishAction.hasAttemptsLeft()).isTrue();
+  }
+
+  @Test
   void actionSucceedsWhenTheRollIsWithinItsChance() throws Exception {
     final PoliticalActionAttachment declareWar = action("Russians:Japanese:War");
     set(declareWar, "chance", "2:6");
