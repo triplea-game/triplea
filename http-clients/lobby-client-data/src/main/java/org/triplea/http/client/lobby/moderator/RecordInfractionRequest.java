@@ -26,7 +26,8 @@ public class RecordInfractionRequest {
   @Nullable private String systemId;
   @Nullable private String ip;
 
-  private InfractionLevel level;
+  /** One of the levels that the server offers in {@link PlayerSummary#getPenalties()}. */
+  private String level;
 
   /** Shown to the player. */
   private String reason;
