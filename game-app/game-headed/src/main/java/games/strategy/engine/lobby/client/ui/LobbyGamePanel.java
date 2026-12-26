@@ -1,5 +1,6 @@
 package games.strategy.engine.lobby.client.ui;
 
+import com.google.common.annotations.VisibleForTesting;
 import games.strategy.engine.framework.GameProcess;
 import games.strategy.engine.framework.startup.ui.ServerOptions;
 import games.strategy.engine.lobby.client.login.LoginResult;
@@ -29,6 +30,7 @@ import javax.swing.UIManager;
 import javax.swing.table.DefaultTableCellRenderer;
 import javax.swing.table.TableCellRenderer;
 import javax.swing.table.TableRowSorter;
+import org.triplea.http.client.lobby.game.lobby.watcher.LobbyGameListing;
 import org.triplea.lobby.common.GameDescription;
 import org.triplea.swing.MouseListenerBuilder;
 import org.triplea.swing.SwingAction;
@@ -228,11 +230,19 @@ class LobbyGamePanel extends JPanel {
     if (!SwingUtilities.isRightMouseButton(mouseEvent)) {
       return;
     }
-    final int selectedIndex = gameTable.getSelectedRow();
-    if (selectedIndex == -1) {
+    if (gameTable.getSelectedRow() == -1) {
       return;
     }
+    createMenuForSelectedGame().show(gameTable, mouseEvent.getX(), mouseEvent.getY());
+  }
 
+  @VisibleForTesting
+  JPopupMenu createMenuForSelectedGame() {
+    // Each update of the list clears the selection and can move the game to another row, also while
+    // the menu or a question is open.
+    final LobbyGameListing game =
+        gameTableModel.getGameListingForRow(
+            gameTable.convertRowIndexToModel(gameTable.getSelectedRow()));
     final JPopupMenu menu = new JPopupMenu();
 
     List.of(
@@ -240,10 +250,7 @@ class LobbyGamePanel extends JPanel {
             SwingAction.of("Host Game", this::hostGame),
             ShowPlayersAction.builder()
                 .parentWindow(parent)
-                .gameIdSelection(
-                    () ->
-                        gameTableModel.getGameListingForRow(
-                            gameTable.convertRowIndexToModel(gameTable.getSelectedRow())))
+                .gameIdSelection(() -> game)
                 .playerToLobbyConnection(gameListingModel.getConnection())
                 .build()
                 .buildSwingAction())
@@ -252,14 +259,11 @@ class LobbyGamePanel extends JPanel {
     if (loginResult.isModerator()) {
       menu.addSeparator();
       List.of(
-              SwingAction.of("Boot Game", e -> bootGame()),
-              SwingAction.of("Shutdown", e -> shutdownGame()))
+              SwingAction.of("Boot Game", e -> bootGame(game.getGameId())),
+              SwingAction.of("Shutdown", e -> shutdownGame(game.getGameId())))
           .forEach(menu::add);
     }
-
-    if (menu.getComponentCount() > 0) {
-      menu.show(gameTable, mouseEvent.getX(), mouseEvent.getY());
-    }
+    return menu;
   }
 
   private void joinGame() {
@@ -300,11 +304,7 @@ class LobbyGamePanel extends JPanel {
         ClientSetting.lobbyUri.getValueOrThrow());
   }
 
-  private void bootGame() {
-    final int selectedIndex = gameTable.getSelectedRow();
-    if (selectedIndex == -1) {
-      return;
-    }
+  private void bootGame(final String gameId) {
     final int result =
         JOptionPane.showConfirmDialog(
             null,
@@ -315,18 +315,11 @@ class LobbyGamePanel extends JPanel {
     if (result != JOptionPane.OK_OPTION) {
       return;
     }
-
-    final String gameId =
-        gameTableModel.getGameIdForRow(gameTable.convertRowIndexToModel(selectedIndex));
     gameListingModel.bootGame(gameId);
     JOptionPane.showMessageDialog(null, "The selected game's listing has been removed.");
   }
 
-  private void shutdownGame() {
-    final int selectedIndex = gameTable.getSelectedRow();
-    if (selectedIndex == -1) {
-      return;
-    }
+  private void shutdownGame(final String gameId) {
     final int result =
         JOptionPane.showConfirmDialog(
             null,
@@ -336,9 +329,6 @@ class LobbyGamePanel extends JPanel {
     if (result != JOptionPane.OK_OPTION) {
       return;
     }
-
-    final String gameId =
-        gameTableModel.getGameIdForRow(gameTable.convertRowIndexToModel(selectedIndex));
     gameListingModel.sendShutdownRequest(gameId);
     JOptionPane.showMessageDialog(parent, "The selected game will shut down shortly.");
   }
