@@ -64,6 +64,22 @@ void goodMethod(int value) { }
 void method(Optional<Integer> value) { }
 ```
 
+## Use simple types in network data
+
+Data sent between the client and a server (HTTP and websocket) holds only simple types: `String`, numbers, `boolean`,
+and lists or objects of them. Send an enum value as a `String` and convert it where it is used. Gson silently reads an
+enum value it doesn't know as `null`, so adding or renaming a value breaks clients that are already released.
+
+**Good**
+```
+private String level;
+```
+
+**Avoid**
+```
+private InfractionLevel level;
+```
+
 ## Annotate methods returning null with `@Nullable`
 
 - If `null` is unavoidable, annotate nullable values with `@Nullable`
