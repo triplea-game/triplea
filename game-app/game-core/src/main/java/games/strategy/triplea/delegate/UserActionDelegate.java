@@ -69,9 +69,11 @@ public class UserActionDelegate extends BaseTripleADelegate implements IUserActi
   }
 
   @Override
-  public void attemptAction(final UserActionAttachment actionChoice) {
-    if (player.equals(actionChoice.getAttachedTo())
-        && actionChoice.canPerform(getTestedConditions())) {
+  public void attemptAction(final UserActionAttachment requestedAction) {
+    // A request from another computer carries a copy, so go on with this game's own attachment.
+    final UserActionAttachment actionChoice =
+        getValidActions().stream().filter(requestedAction::equals).findFirst().orElse(null);
+    if (actionChoice != null) {
       if (checkEnoughMoney(
           actionChoice)) { // See if the player has got enough money to pay for the action
         // Charge for attempting the action

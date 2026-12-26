@@ -109,6 +109,34 @@ class PoliticsDelegateTest extends AbstractClientSettingTestCase {
   }
 
   @Test
+  void usedUpActionIsNotAttemptedAgain() throws Exception {
+    final PoliticalActionAttachment declareWar = action("Russians:Japanese:War");
+    set(declareWar, "costResources", "5:PUs");
+    final int pusBefore = russianPus();
+
+    delegate.attemptAction(declareWar);
+    delegate.attemptAction(declareWar);
+
+    assertThat(russianPus()).isEqualTo(pusBefore - 5);
+  }
+
+  @Test
+  void outdatedCopyOfAnActionCostsWhatTheActionCostsNow() throws Exception {
+    final PoliticalActionAttachment declareWar = action("Russians:Japanese:War");
+    set(declareWar, "costResources", "5:PUs");
+    final PoliticalActionAttachment outdatedCopy =
+        new PoliticalActionAttachment(declareWar.getName(), russians, gameData);
+    set(outdatedCopy, "relationshipChange", "Russians:Japanese:War");
+    set(outdatedCopy, "costResources", "1:PUs");
+    final int pusBefore = russianPus();
+
+    delegate.attemptAction(outdatedCopy);
+
+    assertThat(relationship(russians, japanese)).isEqualTo("War");
+    assertThat(russianPus()).isEqualTo(pusBefore - 5);
+  }
+
+  @Test
   void actionSucceedsWhenTheRollIsWithinItsChance() throws Exception {
     final PoliticalActionAttachment declareWar = action("Russians:Japanese:War");
     set(declareWar, "chance", "2:6");

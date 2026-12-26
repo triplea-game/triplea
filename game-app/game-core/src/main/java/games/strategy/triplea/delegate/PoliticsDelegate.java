@@ -122,12 +122,15 @@ public class PoliticsDelegate extends BaseTripleADelegate implements IPoliticsDe
   }
 
   @Override
-  public void attemptAction(final PoliticalActionAttachment paa) {
+  public void attemptAction(final PoliticalActionAttachment requestedAction) {
     if (!Properties.getUsePolitics(getData().getProperties())) {
       notifyPoliticsTurnedOff();
       return;
     }
-    if (player.equals(paa.getAttachedTo()) && paa.canPerform(getTestedConditions())) {
+    // A request from another computer carries a copy, so go on with this game's own attachment.
+    final PoliticalActionAttachment paa =
+        getValidActions().stream().filter(requestedAction::equals).findFirst().orElse(null);
+    if (paa != null) {
       if (checkEnoughMoney(paa)) { // See if the player has got enough money to pay for the action
         // Charge for attempting the action
         chargeForAction(paa);
