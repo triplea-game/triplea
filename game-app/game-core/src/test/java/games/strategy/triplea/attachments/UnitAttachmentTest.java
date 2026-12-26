@@ -28,6 +28,7 @@ import games.strategy.engine.data.UnitTypeList;
 import games.strategy.engine.data.gameparser.GameParseException;
 import games.strategy.engine.data.properties.BooleanProperty;
 import games.strategy.engine.data.properties.GameProperties;
+import games.strategy.triplea.xml.TestMapGameData;
 import java.security.SecureRandom;
 import java.util.List;
 import java.util.Optional;
@@ -52,6 +53,23 @@ class UnitAttachmentTest {
   @BeforeEach
   void setUp() {
     when(gameData.getUnitTypeList()).thenReturn(unitTypeList);
+  }
+
+  @Test
+  void unitHelpShowsMovementPenalty() throws MutableProperty.InvalidValueException {
+    final GameData global1940 = TestMapGameData.GLOBAL1940.getGameData();
+    final UnitAttachment harbour =
+        global1940.getUnitTypeList().getUnitTypeOrThrow("harbour").getUnitAttachment();
+    final MutableProperty<?> givesMovement = harbour.getPropertyOrThrow("givesMovement");
+    givesMovement.resetValue();
+    givesMovement.setValue("-8:transport");
+
+    final String unitHelp =
+        harbour.toStringShortAndOnlyImportantDifferences(
+            global1940.getPlayerList().getPlayerId("Germans"));
+
+    assertThat(unitHelp.replace("&nbsp;", ""))
+        .contains("Can Modify Unit Movement: <b>transport=-8</b>");
   }
 
   @Nested
