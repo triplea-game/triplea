@@ -118,7 +118,8 @@ public class PlayerBridge {
           return null;
         }
         return getRemoteThatChecksForGameOver(
-            game.getMessengers().getRemote(ServerGame.getRemoteName(delegate)));
+            DelegateMessages.to(
+                ServerGame.getRemoteName(delegate), game.getMessengers(), game.getData()));
       }
     } catch (final RuntimeException e) {
       if (e.getCause() instanceof MessengerException) {

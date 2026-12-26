@@ -1,0 +1,18 @@
+{
+  "type": "edit.changeUnitHitDamageRequest",
+  "payload": {
+    "unitDamages": [
+      {
+        "unit": {
+          "kind": "unit",
+          "key": "11111111-1111-1111-1111-111111111111"
+        },
+        "damage": 1
+      }
+    ],
+    "territory": {
+      "kind": "territory",
+      "key": "Germany"
+    }
+  }
+}

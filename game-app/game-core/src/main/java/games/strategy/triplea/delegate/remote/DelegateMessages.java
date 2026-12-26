@@ -30,6 +30,7 @@ public abstract class DelegateMessages implements IRemote {
     IAbstractMoveDelegate.registerHandlers(messengers);
     IAbstractPlaceDelegate.registerHandlers(messengers, gameData);
     IBattleDelegate.registerHandlers(messengers, gameData);
+    IEditDelegate.registerHandlers(messengers, gameData);
     IMoveDelegate.registerHandlers(messengers, gameData);
     IPoliticsDelegate.registerHandlers(messengers, gameData);
     IPurchaseDelegate.registerHandlers(messengers, gameData);
@@ -43,6 +44,8 @@ public abstract class DelegateMessages implements IRemote {
     final Class<?> type = delegate.getClazz();
     if (type == IBattleDelegate.class) {
       return new BattleDelegateMessages(delegate, messengers, gameData);
+    } else if (type == IEditDelegate.class) {
+      return new EditDelegateMessages(delegate, messengers, gameData);
     } else if (type == IMoveDelegate.class) {
       return new MoveDelegateMessages(delegate, messengers, gameData);
     } else if (type == IAbstractPlaceDelegate.class) {
@@ -58,6 +61,6 @@ public abstract class DelegateMessages implements IRemote {
     } else if (type == IAbstractForumPosterDelegate.class) {
       return new ForumPosterMessages(delegate, messengers, gameData);
     }
-    return messengers.getRemote(delegate);
+    throw new IllegalArgumentException("No player calls a delegate of this type: " + type);
   }
 }

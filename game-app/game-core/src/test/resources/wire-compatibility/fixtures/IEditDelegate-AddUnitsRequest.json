@@ -1,0 +1,19 @@
+{
+  "type": "edit.addUnitsRequest",
+  "payload": {
+    "territory": {
+      "kind": "territory",
+      "key": "Germany"
+    },
+    "units": [
+      {
+        "type": "infantry",
+        "owner": {
+          "kind": "player",
+          "key": "Germans"
+        },
+        "count": 3
+      }
+    ]
+  }
+}

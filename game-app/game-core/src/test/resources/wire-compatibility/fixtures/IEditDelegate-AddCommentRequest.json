@@ -1,0 +1,6 @@
+{
+  "type": "edit.addCommentRequest",
+  "payload": {
+    "message": "example comment"
+  }
+}
