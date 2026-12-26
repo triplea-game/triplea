@@ -1,12 +1,14 @@
 package games.strategy.net.websocket.transport;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 import static org.junit.jupiter.api.Named.named;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 import com.google.common.base.Strings;
 import games.strategy.net.websocket.transport.FakeRelay.Player;
 import games.strategy.net.websocket.transport.MessageSignature.Purpose;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.UnaryOperator;
@@ -321,6 +323,26 @@ class SignedRelaySessionTest {
   }
 
   @Test
+  @DisplayName("A checkpoint reveals that the last message is missing")
+  void lastMessageIsMissing() {
+    final Player host = relay.join(lobby.hostPass("game", "host"));
+    final Player ann = relay.join(lobby.guestPass("game", "ann"));
+    final Player bob = relay.join(lobby.guestPass("game", "bob"));
+    ann.held = new ArrayList<>();
+    host.send(ann, "lost");
+    ann.held = null;
+    bob.held = new ArrayList<>();
+    host.sendToAll("lost for bob");
+    bob.held = null;
+
+    host.sendCheckpoints();
+
+    assertThat(ann.received).containsExactly("host: lost for bob");
+    assertThat(ann.leftBecause).isEqualTo(HOST_BROKEN);
+    assertThat(bob.leftBecause).isEqualTo(HOST_BROKEN);
+  }
+
+  @Test
   @DisplayName("A checkpoint or a hello is not accepted twice")
   void repeatedGreeting() {
     final Player host = relay.join(lobby.hostPass("game", "host"));
@@ -390,12 +412,104 @@ class SignedRelaySessionTest {
     assertThat(relay.isMember(eve)).isFalse();
   }
 
+  @Test
+  @DisplayName("Checkpoints change nothing if all messages have arrived")
+  void checkpointsWithoutLoss() {
+    final Player host = relay.join(lobby.hostPass("game", "host"));
+    final Player ann = relay.join(lobby.guestPass("game", "ann"));
+
+    host.sendCheckpoints();
+    host.send(ann, "one");
+    host.sendToAll("two");
+    host.sendCheckpoints();
+    ann.sendCheckpoints();
+    host.send(ann, "three");
+
+    assertThat(ann.received).containsExactly("host: one", "host: two", "host: three");
+    assertThat(ann.leftBecause).isNull();
+    assertThat(host.others).hasSize(1);
+  }
+
+  @Test
+  @DisplayName("A guest leaves when nothing at all arrives from the host any more")
+  void silentHost() {
+    relay.join(lobby.hostPass("game", "host"));
+    final Player ann = relay.join(lobby.guestPass("game", "ann"));
+
+    relay.letTimePass(Duration.ofMinutes(9));
+    ann.session.dropSilentMembers(Duration.ofMinutes(10));
+    assertThat(ann.leftBecause).isNull();
+
+    relay.letTimePass(Duration.ofMinutes(2));
+    ann.session.dropSilentMembers(Duration.ofMinutes(10));
+    assertThat(ann.leftBecause)
+        .isEqualTo("The connection to the host is broken: nothing has arrived for 10 minutes");
+  }
+
+  @Test
+  @DisplayName("Checkpoints show for as long as a game lasts that the host is there")
+  void checkpointsAreSignsOfLife() {
+    final Player host = relay.join(lobby.hostPass("game", "host"));
+    final Player ann = relay.join(lobby.guestPass("game", "ann"));
+
+    for (int i = 0; i < 5; i++) {
+      relay.letTimePass(Duration.ofMinutes(9));
+      host.sendCheckpoints();
+      ann.session.dropSilentMembers(Duration.ofMinutes(10));
+    }
+
+    assertThat(ann.leftBecause).isNull();
+  }
+
+  /** A message to everyone says nothing about messages to one member. */
+  @Test
+  @DisplayName("Messages to everyone do not hide that nothing else arrives from the host")
+  void messagesToAllAreNoSignOfLife() {
+    final Player host = relay.join(lobby.hostPass("game", "host"));
+    final Player ann = relay.join(lobby.guestPass("game", "ann"));
+
+    for (int i = 0; i < 3; i++) {
+      relay.letTimePass(Duration.ofMinutes(4));
+      host.sendToAll("chat");
+      ann.session.dropSilentMembers(Duration.ofMinutes(10));
+    }
+
+    assertThat(ann.received).containsExactly("host: chat", "host: chat", "host: chat");
+    assertThat(ann.leftBecause).startsWith("The connection to the host is broken: nothing has");
+  }
+
+  @Test
+  @DisplayName("Checkpoints are sent again and again, without being asked for")
+  void timerSendsCheckpoints() {
+    final Player host = relay.join(lobby.hostPass("game", "host"));
+    relay.checkpointInterval = Duration.ofMillis(20);
+    final Player ann = relay.join(lobby.guestPass("game", "ann"));
+
+    await().until(() -> countCheckpoints(ann) >= 4);
+
+    ann.session.close();
+    assertThat(ann.sent.getLast().to()).isEqualTo(host.nodeId);
+  }
+
   private static long countCheckpoints(final Player player) {
     return player.sent.stream()
         .filter(
             envelope ->
                 Strings.nullToEmpty(envelope.signature()).startsWith("triplea-relay-checkpoint."))
         .count();
+  }
+
+  @Test
+  @DisplayName("Silence is noticed without anything else happening")
+  void timerNoticesSilence() {
+    relay.join(lobby.hostPass("game", "host"));
+    relay.checkpointInterval = Duration.ofMillis(20);
+    final Player ann = relay.join(lobby.guestPass("game", "ann"));
+
+    relay.letTimePass(Duration.ofMinutes(11));
+
+    await().until(() -> ann.leftBecause != null);
+    assertThat(ann.leftBecause).startsWith("The connection to the host is broken: nothing has");
   }
 
   /** Passes work for five minutes, and a game goes on for hours. */
@@ -442,6 +556,7 @@ class SignedRelaySessionTest {
     host.session.remove(ann.nodeId, false);
     ann.send(host, "still here");
     ann.sendToAll("really");
+    ann.sendCheckpoints();
     bob.send(host, "me too");
 
     assertThat(host.received).containsExactly("bob: me too");
