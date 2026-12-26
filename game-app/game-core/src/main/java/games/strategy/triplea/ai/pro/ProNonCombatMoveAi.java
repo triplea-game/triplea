@@ -370,6 +370,7 @@ class ProNonCombatMoveAi {
         ProSortMoveOptionsUtils.sortUnitMoveOptions(proData, unitMoveMap);
 
     // Set unit with the fewest move options in each territory
+    final List<Territory> defendedTerritories = new ArrayList<>();
     for (final Unit unit : sortedUnitMoveOptions.keySet()) {
       if (Matches.unitIsLand().test(unit)) {
         for (final Territory t : sortedUnitMoveOptions.get(unit)) {
@@ -387,6 +388,10 @@ class ProNonCombatMoveAi {
             moveMap.get(t).addUnit(unit);
             unitMoveMap.remove(unit);
             territoriesToDefendWithOneUnit.remove(t);
+            // Enemies in a contested territory can still attack from it
+            if (Matches.territoryHasNoEnemyUnits(player).test(t)) {
+              defendedTerritories.add(t);
+            }
             ProLogger.debug(t + ", added one land unit: " + unit);
             break;
           }
@@ -398,7 +403,7 @@ class ProNonCombatMoveAi {
     }
 
     // Only return territories that received a defender
-    return territoriesToDefendWithOneUnit;
+    return defendedTerritories;
   }
 
   /**
