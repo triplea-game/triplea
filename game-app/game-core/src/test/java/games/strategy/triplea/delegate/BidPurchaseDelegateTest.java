@@ -3,19 +3,26 @@ package games.strategy.triplea.delegate;
 import static games.strategy.triplea.Constants.PUS;
 import static games.strategy.triplea.delegate.MockDelegateBridge.newDelegateBridge;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import games.strategy.engine.data.GameData;
 import games.strategy.engine.data.GamePlayer;
 import games.strategy.engine.data.ProductionRule;
 import games.strategy.engine.data.Unit;
+import games.strategy.engine.data.export.GameDataExporter;
 import games.strategy.engine.framework.GameDataManager;
+import games.strategy.engine.player.PlayerBridge;
+import games.strategy.triplea.ai.weak.WeakAi;
 import games.strategy.triplea.settings.AbstractClientSettingTestCase;
 import games.strategy.triplea.xml.TestMapGameData;
+import java.nio.file.Path;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.triplea.io.IoUtils;
 import org.triplea.java.collections.IntegerMap;
+import org.triplea.map.data.elements.PropertyList;
 
 /** The Germans of Global 1940 have a bid of 10 PUs and a factory with damage of 4. */
 class BidPurchaseDelegateTest extends AbstractClientSettingTestCase {
@@ -99,6 +106,46 @@ class BidPurchaseDelegateTest extends AbstractClientSettingTestCase {
 
     assertThat(startBid(loaded).purchase(infantry(loaded, 3)))
         .isEqualTo(PurchaseDelegate.NOT_ENOUGH_RESOURCES);
+  }
+
+  @Test
+  void bidLoweredBelowWhatWasSpentLeavesNothing() {
+    repairFactory();
+    gameData.getProperties().getEditablePropertiesByName().get("Germans bid").setValueIfValid(3);
+
+    assertThat(delegate.delegateCurrentlyRequiresUserInput()).isFalse();
+    delegate.end();
+    assertThat(pusGained()).isZero();
+  }
+
+  /** The AI gets the seat when a save made after the repairs is loaded with other players. */
+  @Test
+  void aiBuysUnitsWithWhatTheRepairsLeft() {
+    repairFactory();
+    final PlayerBridge playerBridge = mock(PlayerBridge.class);
+    when(playerBridge.getGameData()).thenReturn(gameData);
+    when(playerBridge.getRemoteDelegate()).thenReturn(delegate);
+    final WeakAi ai = new WeakAi("Germans");
+    ai.initialize(playerBridge, germans(gameData));
+
+    ai.start("germansBid");
+
+    assertThat(BidPurchaseDelegate.getBidLeft(gameData, germans(gameData)).getQuantity(PUS))
+        .as("the AI buys until it can't afford infantry")
+        .isLessThan(INFANTRY_COST);
+  }
+
+  @Test
+  void exportedMapDoesNotContainWhatWasSpent() {
+    repairFactory();
+
+    assertThat(
+            GameDataExporter.convertToXmlModel(gameData, Path.of("map.xml"))
+                .getPropertyList()
+                .getProperties())
+        .extracting(PropertyList.Property::getName)
+        .isNotEmpty()
+        .doesNotContain(BidPurchaseDelegate.BID_SPENT);
   }
 
   /** Some maps give a bid in several rounds. */

@@ -16,7 +16,7 @@ import org.triplea.java.collections.IntegerMap;
 /** Logic for purchasing units when bid mode is active. */
 public class BidPurchaseDelegate extends PurchaseDelegate {
   /** Game property that tells the clients what the current bid step has cost so far. */
-  private static final String BID_SPENT = "Bid Spent";
+  public static final String BID_SPENT = "Bid Spent";
 
   private static int getBidAmount(final GameState data, final GamePlayer currentPlayer) {
     final String propertyName = currentPlayer.getName() + " bid";
@@ -31,9 +31,10 @@ public class BidPurchaseDelegate extends PurchaseDelegate {
   public static ResourceCollection getBidLeft(final GameData data, final GamePlayer player) {
     final ResourceCollection bidLeft = new ResourceCollection(data);
     // TODO: allow bids to have more than just PUs
+    // The map options of a loaded save can be edited, so the bid may be less than what was spent.
     bidLeft.addResource(
         data.getResourceList().getResourceOrThrow(Constants.PUS),
-        getBidAmount(data, player) - data.getProperties().get(BID_SPENT, 0));
+        Math.max(0, getBidAmount(data, player) - data.getProperties().get(BID_SPENT, 0)));
     return bidLeft;
   }
 

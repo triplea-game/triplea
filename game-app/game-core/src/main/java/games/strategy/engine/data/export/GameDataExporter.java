@@ -22,6 +22,7 @@ import games.strategy.engine.data.properties.IEditableProperty;
 import games.strategy.engine.data.properties.NumberProperty;
 import games.strategy.engine.framework.ServerGame;
 import games.strategy.triplea.Constants;
+import games.strategy.triplea.delegate.BidPurchaseDelegate;
 import games.strategy.triplea.delegate.TechAdvance;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -190,6 +191,7 @@ public class GameDataExporter {
       case "EditMode":
       case "GAME_UUID":
       case ServerGame.GAME_HAS_BEEN_SAVED_PROPERTY:
+      case BidPurchaseDelegate.BID_SPENT:
         // Don't print these options
         return Optional.empty();
       default:
