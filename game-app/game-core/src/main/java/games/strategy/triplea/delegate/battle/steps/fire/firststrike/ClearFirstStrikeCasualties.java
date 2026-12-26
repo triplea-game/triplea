@@ -10,9 +10,11 @@ import games.strategy.engine.delegate.IDelegateBridge;
 import games.strategy.triplea.Properties;
 import games.strategy.triplea.delegate.ExecutionStack;
 import games.strategy.triplea.delegate.Matches;
+import games.strategy.triplea.delegate.StepDescription;
 import games.strategy.triplea.delegate.battle.BattleActions;
 import games.strategy.triplea.delegate.battle.BattleState;
 import games.strategy.triplea.delegate.battle.steps.BattleStep;
+import games.strategy.triplea.delegate.battle.steps.BattleStepKind;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Set;
@@ -39,6 +41,39 @@ public class ClearFirstStrikeCasualties implements BattleStep {
     this.battleActions = battleActions;
     this.offenseState = calculateOffenseState();
     this.defenseState = calculateDefenseState();
+  }
+
+  private ClearFirstStrikeCasualties(
+      final BattleState battleState,
+      final BattleActions battleActions,
+      final State offenseState,
+      final State defenseState) {
+    this.battleState = battleState;
+    this.battleActions = battleActions;
+    this.offenseState = offenseState;
+    this.defenseState = defenseState;
+  }
+
+  /** Creates a step again, from the description that it gave of itself. */
+  public static ClearFirstStrikeCasualties create(
+      final BattleState battleState,
+      final BattleActions battleActions,
+      final StepDescription description) {
+    return new ClearFirstStrikeCasualties(
+        battleState,
+        battleActions,
+        State.valueOf(description.arguments().get(0)),
+        State.valueOf(description.arguments().get(1)));
+  }
+
+  /** Includes the states, because the units that decided them may be dead by now. */
+  @Override
+  public StepDescription describe() {
+    return new StepDescription(
+        BattleStepKind.CLEAR_FIRST_STRIKE_CASUALTIES,
+        List.of(),
+        offenseState.name(),
+        defenseState.name());
   }
 
   private State calculateOffenseState() {
