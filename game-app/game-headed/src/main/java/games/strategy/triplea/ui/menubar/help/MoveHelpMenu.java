@@ -65,7 +65,9 @@ class MoveHelpMenu {
                   + "Press <b>F</b> to highlight <u>All units with movement left</u> "
                   + "(Move phases only).<br>"
                   + "Press <b>U</b> while mousing over a unit to "
-                  + "<u>undo All moves by that unit</u>.<br>";
+                  + "<u>undo All moves by that unit</u>.<br>"
+                  + "Press <b>O</b> to <u>hide or show the battle odds cards</u> "
+                  + "(Combat move only).<br>";
           editorPane.setText(hints);
           final JScrollPane scroll = new JScrollPane(editorPane);
           JOptionPane.showMessageDialog(

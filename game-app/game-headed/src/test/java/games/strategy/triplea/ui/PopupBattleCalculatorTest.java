@@ -89,6 +89,27 @@ class PopupBattleCalculatorTest extends AbstractClientSettingTestCase {
   }
 
   @Test
+  void hidingKeepsTheCardsSoTheirPlaceIsKept() throws InterruptedException {
+    popup.start(germans(gameData));
+    moveInfantryIntoKarelia();
+    awaitCards(cards -> !cards.isEmpty());
+
+    popup.toggleShownByPlayer();
+
+    assertThat(display.visible).isFalse();
+    assertThat(display.cards).isNotEmpty();
+  }
+
+  @Test
+  void hideKeyDoesNothingWithoutCards() {
+    popup.start(germans(gameData));
+
+    popup.toggleShownByPlayer();
+
+    assertThat(display.visible).isTrue();
+  }
+
+  @Test
   void marinesThatLandAfterTheCardsStartGetTheirLandingBonus() throws InterruptedException {
     ClientSetting.popupBattleCalcSimulationCount.setValue(1000);
     final GameData global = TestMapGameData.GLOBAL1940.getGameData();
@@ -150,6 +171,7 @@ class PopupBattleCalculatorTest extends AbstractClientSettingTestCase {
 
   private static final class RecordingDisplay implements PopupBattleCalculator.CardDisplay {
     private volatile List<BattleOddsCard> cards = List.of();
+    private volatile boolean visible = true;
 
     @Override
     public void setBattleOddsCards(final List<BattleOddsCard> cards) {
@@ -158,7 +180,7 @@ class PopupBattleCalculatorTest extends AbstractClientSettingTestCase {
 
     @Override
     public void setBattleOddsCardsVisible(final boolean visible) {
-      // hiding is tested where the player can hide the cards
+      this.visible = visible;
     }
   }
 }

@@ -91,9 +91,9 @@ enum ClientSettingSwingUiBinding implements GameSettingUiBinding<JComponent> {
       "Popup Battle Calculator",
       SettingType.BATTLE_SIMULATOR,
 """
-Simulations for the odds cards shown next to each battle during combat move. The cards are off while this is 0; 200 is quick on most computers.
+Simulations for the odds cards shown next to each battle during combat move. The cards are off while this is 0; 200 is quick on most computers. Press the letter O during play to hide or show them.
 Win: you destroy all defenders. Capture: you win with a land unit left to take the territory. TUV: the value the defender loses minus the value you lose, on average. Each side's row gives the average units lost and surviving.
-The odds assume every ship that may shore bombard does, and that nobody retreats. When troops from one sea zone land in two battles, its ships are shared out battle by battle, so the first may get them all. Click a card for the full battle calculator.""") {
+The odds assume every ship that may shore bombard does, and that nobody retreats. When troops from one sea zone land in two battles, its ships are shared out battle by battle, so the first may get them all. Click a card for the full battle calculator, or drag it out of the way.""") {
     @Override
     public SelectionComponent<JComponent> newSelectionComponent() {
       return intValueRange(ClientSetting.popupBattleCalcSimulationCount, 0, 100_000);

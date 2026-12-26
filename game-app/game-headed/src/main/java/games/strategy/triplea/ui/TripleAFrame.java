@@ -336,6 +336,7 @@ public final class TripleAFrame extends JFrame implements QuitHandler {
         game instanceof ServerGame
             ? PopupBattleCalculator.forHost(data, cardDisplay)
             : PopupBattleCalculator.forJoinedPlayer(data, cardDisplay);
+    SwingKeyBinding.addKeyBinding(this, KeyCode.O, popupBattleCalculator::toggleShownByPlayer);
     mapPanel.setBattleOddsCardClickListener(
         territory ->
             popupBattleCalculator
