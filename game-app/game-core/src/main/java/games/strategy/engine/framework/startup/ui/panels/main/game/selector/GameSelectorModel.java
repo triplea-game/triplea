@@ -134,10 +134,13 @@ public class GameSelectorModel extends Observable implements GameSelector {
     if (validationErrors.isEmpty()) {
       return gameData;
     } else {
-      log.error(
-          "Validation errors parsing game-XML file: {}, errors:\n{}",
-          file.toAbsolutePath(),
-          String.join("\n", validationErrors));
+      // The thread is interrupted if the user cancelled, who then needs no error message.
+      if (!Thread.currentThread().isInterrupted()) {
+        log.error(
+            "Validation errors parsing game-XML file: {}, errors:\n{}",
+            file.toAbsolutePath(),
+            String.join("\n", validationErrors));
+      }
       return null;
     }
   }
