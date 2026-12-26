@@ -481,15 +481,15 @@ public class MovePanel extends AbstractMovePanel {
               // check for alt key - remove 10 units (useful for splitting large armies)
               final int removeCount = me.isAltDown() ? MULTI_SELECT_NUMBER : 1;
               // remove the last removeCount elements
-              for (int i = 0; i < removeCount; i++) {
-                unitsToRemove.add(unitsWithoutDependents.get(unitsWithoutDependents.size() - 1));
-                // Clear the stored dependents for AirTransports
-                if (!airTransportDependents.isEmpty()) {
-                  for (final Unit airTransport : unitsWithoutDependents) {
-                    if (airTransportDependents.containsKey(airTransport)) {
-                      unitsToRemove.addAll(airTransportDependents.get(airTransport));
-                      airTransportDependents.remove(airTransport);
-                    }
+              final int size = unitsWithoutDependents.size();
+              unitsToRemove.addAll(
+                  unitsWithoutDependents.subList(Math.max(0, size - removeCount), size));
+              // Clear the stored dependents for AirTransports
+              if (!airTransportDependents.isEmpty()) {
+                for (final Unit airTransport : unitsWithoutDependents) {
+                  if (airTransportDependents.containsKey(airTransport)) {
+                    unitsToRemove.addAll(airTransportDependents.get(airTransport));
+                    airTransportDependents.remove(airTransport);
                   }
                 }
               }

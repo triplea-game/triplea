@@ -2,6 +2,7 @@ package games.strategy.triplea.ui.panels.map;
 
 import static com.google.common.base.Preconditions.checkNotNull;
 
+import com.google.common.annotations.VisibleForTesting;
 import games.strategy.engine.data.Change;
 import games.strategy.engine.data.ChangeAttachmentChange;
 import games.strategy.engine.data.CompositeChange;
@@ -947,7 +948,8 @@ public class MapPanel extends ImageScrollerLargeView {
    * Returns a range indicating the minimum movement and maximum movement remaining for the
    * specified collection of units.
    */
-  private static Range<BigDecimal> getMinAndMaxMovementLeft(final Collection<Unit> units) {
+  @VisibleForTesting
+  static Range<BigDecimal> getMinAndMaxMovementLeft(final Collection<Unit> units) {
     BigDecimal min = new BigDecimal(100_000);
     BigDecimal max = BigDecimal.ZERO;
     for (final Unit unit : units) {
@@ -955,7 +957,7 @@ public class MapPanel extends ImageScrollerLargeView {
       if (left.compareTo(max) > 0) {
         max = left;
       }
-      if (left.compareTo(max) < 0) {
+      if (left.compareTo(min) < 0) {
         min = left;
       }
     }

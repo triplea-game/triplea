@@ -275,7 +275,7 @@ public class ClientSetupPanel extends SetupPanel {
     }
 
     public void executeReleasePlayerActionIfEnabled() {
-      if (playerComponentIsEnabled()) {
+      if (isSelectedByLocalPlayer()) {
         takeNoAction.actionPerformed(null);
       }
     }
