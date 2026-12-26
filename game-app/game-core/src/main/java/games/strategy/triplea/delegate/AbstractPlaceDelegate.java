@@ -233,14 +233,9 @@ public abstract class AbstractPlaceDelegate extends BaseTripleADelegate
       }
 
       // units may have special restrictions like RequiresUnits
-      final List<Unit> unitsCanBePlacedByThisProducer;
-      if (hasUnitPlacementRestrictions()) {
-        unitsCanBePlacedByThisProducer =
-            CollectionUtils.getMatches(
-                unitsLeftToPlace, unitWhichRequiresUnitsHasRequiredUnits(producer, false));
-      } else {
-        unitsCanBePlacedByThisProducer = new ArrayList<>(unitsLeftToPlace);
-      }
+      final List<Unit> unitsCanBePlacedByThisProducer =
+          CollectionUtils.getMatches(
+              unitsLeftToPlace, unitWhichRequiresUnitsHasRequiredUnits(producer, false));
 
       unitsCanBePlacedByThisProducer.sort(getHardestToPlaceWithRequiresUnitsRestrictions());
       final int maxForThisProducer =
@@ -721,8 +716,7 @@ public abstract class AbstractPlaceDelegate extends BaseTripleADelegate
       return Optional.empty();
     }
     // make sure some unit has fulfilled requiresUnits requirements
-    if (hasUnitPlacementRestrictions()
-        && !testUnits.isEmpty()
+    if (!testUnits.isEmpty()
         && testUnits.stream().noneMatch(unitWhichRequiresUnitsHasRequiredUnits(producer, false))) {
       return Optional.of("You do not have the required units to build in " + producer.getName());
     }
@@ -918,7 +912,6 @@ public abstract class AbstractPlaceDelegate extends BaseTripleADelegate
   }
 
   protected boolean hasUnitPlacementRestrictions() {
-    // Note: Overridden by BidPlaceDelegate.
     return Properties.getUnitPlacementRestrictions(getProperties());
   }
 
@@ -973,38 +966,32 @@ public abstract class AbstractPlaceDelegate extends BaseTripleADelegate
     placeableUnits.removeIf(
         not(Matches.unitWhichConsumesUnitsHasRequiredUnits(unitsAtStartOfTurnInTo)));
 
-    final Collection<Unit> placeableUnits2;
-    if (hasUnitPlacementRestrictions()) {
-      final int territoryProduction = TerritoryAttachment.getProduction(to);
-      placeableUnits2 = new ArrayList<>();
-      for (final Unit currentUnit : placeableUnits) {
-        final UnitAttachment ua = currentUnit.getUnitAttachment();
-        final int requiredProduction = ua.getCanOnlyBePlacedInTerritoryValuedAtX();
-        if (requiredProduction != -1 && requiredProduction > territoryProduction) {
-          continue;
-        }
-        if (!unitWhichRequiresUnitsHasRequiredUnits(to, true).test(currentUnit)) {
-          continue;
-        }
-        if (Matches.unitCanOnlyPlaceInOriginalTerritories().test(currentUnit)
-            && !Matches.territoryIsOriginallyOwnedBy(player).test(to)) {
-          continue;
-        }
-        // account for any unit placement restrictions by territory
-        if (!ua.unitPlacementRestrictionsContain(to)) {
-          placeableUnits2.add(currentUnit);
-        }
-      }
-    } else {
-      placeableUnits2 = placeableUnits;
+    placeableUnits.removeIf(not(unitIsAllowedByPlacementRestrictions(to)));
+    if (hasUnitPlacementRestrictions() && !Matches.territoryIsOriginallyOwnedBy(player).test(to)) {
+      placeableUnits.removeIf(Matches.unitCanOnlyPlaceInOriginalTerritories());
     }
     // Limit count of each unit type to the max that can be placed based on unit requirements.
     for (UnitType ut : UnitUtils.getUnitTypesFromUnitList(placeableUnits)) {
-      var unitsOfType = CollectionUtils.getMatches(placeableUnits2, Matches.unitIsOfType(ut));
-      placeableUnits2.removeAll(getUnitsThatCantBePlacedThatRequireUnits(unitsOfType, to));
+      var unitsOfType = CollectionUtils.getMatches(placeableUnits, Matches.unitIsOfType(ut));
+      placeableUnits.removeAll(getUnitsThatCantBePlacedThatRequireUnits(unitsOfType, to));
     }
     // now check stacking limits
-    return applyStackingLimitsPerUnitType(placeableUnits2, to);
+    return applyStackingLimitsPerUnitType(placeableUnits, to);
+  }
+
+  private Predicate<Unit> unitIsAllowedByPlacementRestrictions(final Territory to) {
+    if (!hasUnitPlacementRestrictions()) {
+      return unit -> true;
+    }
+    final int territoryProduction = TerritoryAttachment.getProduction(to);
+    final Predicate<Unit> allowedInTerritory =
+        unit -> {
+          final UnitAttachment ua = unit.getUnitAttachment();
+          final int requiredProduction = ua.getCanOnlyBePlacedInTerritoryValuedAtX();
+          return (requiredProduction == -1 || requiredProduction <= territoryProduction)
+              && !ua.unitPlacementRestrictionsContain(to);
+        };
+    return allowedInTerritory.and(unitWhichRequiresUnitsHasRequiredUnits(to, true));
   }
 
   protected void addConstructionUnits(
@@ -1156,16 +1143,9 @@ public abstract class AbstractPlaceDelegate extends BaseTripleADelegate
       final @Nullable Collection<Territory> notUsableAsOtherProducers,
       final @Nullable Map<Territory, Integer> currentAvailablePlacementForOtherProducers) {
     final GameProperties properties = getProperties();
-    final boolean unitPlacementRestrictions = hasUnitPlacementRestrictions();
     // we may have special units with requiresUnits restrictions
-    final Collection<Unit> unitsCanBePlacedByThisProducer;
-    if (unitPlacementRestrictions) {
-      unitsCanBePlacedByThisProducer =
-          CollectionUtils.getMatches(
-              units, unitWhichRequiresUnitsHasRequiredUnits(producer, false));
-    } else {
-      unitsCanBePlacedByThisProducer = new ArrayList<>(units);
-    }
+    final Collection<Unit> unitsCanBePlacedByThisProducer =
+        CollectionUtils.getMatches(units, unitWhichRequiresUnitsHasRequiredUnits(producer, false));
     if (unitsCanBePlacedByThisProducer.isEmpty()) {
       return 0;
     }
@@ -1424,20 +1404,11 @@ public abstract class AbstractPlaceDelegate extends BaseTripleADelegate
     final Map<UnitType, IntegerMap<UnitType>> consumesUnitsByType = new HashMap<>();
     final int maxFactory = Properties.getFactoriesPerCountry(getProperties());
     final int territoryProduction = TerritoryAttachment.getProduction(to);
+    final Predicate<Unit> allowedByRestrictions = unitIsAllowedByPlacementRestrictions(to);
     for (final Unit currentUnit : CollectionUtils.getMatches(units, Matches.unitIsConstruction())) {
       final UnitAttachment ua = currentUnit.getUnitAttachment();
-      // account for any unit placement restrictions by territory
-      if (hasUnitPlacementRestrictions()) {
-        if (ua.unitPlacementRestrictionsContain(to)) {
-          continue;
-        }
-        final int requiredProduction = ua.getCanOnlyBePlacedInTerritoryValuedAtX();
-        if (requiredProduction != -1 && requiredProduction > territoryProduction) {
-          continue;
-        }
-        if (unitWhichRequiresUnitsHasRequiredUnits(to, true).negate().test(currentUnit)) {
-          continue;
-        }
+      if (!allowedByRestrictions.test(currentUnit)) {
+        continue;
       }
       // remove any units that require other units to be consumed on creation (veqryn)
       if (!Matches.unitWhichConsumesUnitsHasRequiredUnits(unitsAtStartOfTurnInTo)
@@ -1527,7 +1498,8 @@ public abstract class AbstractPlaceDelegate extends BaseTripleADelegate
   /**
    * Returns a predicate that indicates whether the territory contains one of the required combos of
    * units (and if 'doNotCountNeighbors' is false, and territory is water, will return true if an
-   * adjacent land territory has one of the required combos as well).
+   * adjacent land territory has one of the required combos as well). Always true if the game has no
+   * unit placement restrictions.
    *
    * @param to - Territory we are testing for required units
    * @param countNeighbors If true, and 'to' is water, then we will test neighboring land
@@ -1535,6 +1507,9 @@ public abstract class AbstractPlaceDelegate extends BaseTripleADelegate
    */
   protected Predicate<Unit> unitWhichRequiresUnitsHasRequiredUnits(
       final Territory to, final boolean countNeighbors) {
+    if (!hasUnitPlacementRestrictions()) {
+      return unit -> true;
+    }
     return unitWhichRequiresUnits -> {
       if (!Matches.unitRequiresUnitsOnCreation().test(unitWhichRequiresUnits)) {
         return true;
