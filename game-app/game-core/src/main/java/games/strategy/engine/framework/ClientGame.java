@@ -6,6 +6,7 @@ import games.strategy.engine.data.GameDataEvent;
 import games.strategy.engine.data.GamePlayer;
 import games.strategy.engine.data.GameSequence;
 import games.strategy.engine.data.GameStep;
+import games.strategy.engine.framework.save.game.GameDataWriter;
 import games.strategy.engine.history.EventChild;
 import games.strategy.engine.message.RemoteName;
 import games.strategy.engine.player.Player;
@@ -17,8 +18,6 @@ import games.strategy.net.Messengers;
 import games.strategy.triplea.delegate.EndRoundDelegate;
 import games.strategy.triplea.delegate.battle.casualty.CasualtySelector;
 import java.io.IOException;
-import java.io.OutputStream;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Map;
 import java.util.Objects;
@@ -227,17 +226,17 @@ public class ClientGame extends AbstractGame {
   }
 
   @Override
-  public void saveGame(final Path f) {
+  public void saveGame(final Path f) throws IOException {
     final byte[] bytes = getSavedGame();
-    try (OutputStream fout = Files.newOutputStream(f)) {
-      fout.write(bytes);
-    } catch (final IOException e) {
-      throw new IllegalStateException(e);
+    // hosts on older versions send nothing when they can't save
+    if (bytes.length == 0) {
+      throw new IOException("The host could not save the game. Please try again in a moment.");
     }
+    GameDataWriter.writeToFile(f, out -> out.write(bytes));
   }
 
   @Override
-  public void saveGameForOtherPlayers(final Path f) {
+  public void saveGameForOtherPlayers(final Path f) throws IOException {
     // the host sends the game in the binary format
     saveGame(f);
   }

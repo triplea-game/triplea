@@ -9,11 +9,10 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import lombok.experimental.UtilityClass;
-import lombok.extern.slf4j.Slf4j;
 import org.triplea.io.IoUtils;
+import org.triplea.java.function.ThrowingConsumer;
 
 /** Responsible to write game data to a file or output bytes. */
-@Slf4j
 @UtilityClass
 public class GameDataWriter {
 
@@ -29,42 +28,36 @@ public class GameDataWriter {
   }
 
   /**
-   * Saves the game to {@code file}. Writes to a sibling temp file first and renames on success, so
-   * the existing file at {@code file} is preserved if the delegate lock cannot be acquired or the
-   * write fails partway through.
+   * Saves the game to {@code file}. An existing file is only replaced once the game is saved.
+   *
+   * @throws IOException If the game could not be saved, eg: because it is busy.
    */
   public static void writeToFile(
       final GameData gameData,
       final DelegateExecutionManager delegateExecutionManager,
-      final Path file) {
-
-    if (!acquireDelegateLock(delegateExecutionManager)) {
-      log.error("Error saving game.. could not lock delegate execution: {}", file.toAbsolutePath());
-      return;
-    }
-
+      final Path file)
+      throws IOException {
+    acquireDelegateLock(delegateExecutionManager);
     try {
-      Path tempFile = null;
-      try {
-        tempFile = Files.createTempFile(file.getParent(), file.getFileName().toString(), ".tmp");
-        try (OutputStream out = Files.newOutputStream(tempFile)) {
-          GameDataManager.saveGameForFile(out, gameData);
-        }
-        Files.move(tempFile, file, StandardCopyOption.REPLACE_EXISTING);
-        tempFile = null;
-      } catch (final IOException e) {
-        log.error("Failed to save game to file: " + file.toAbsolutePath(), e);
-      } finally {
-        if (tempFile != null) {
-          try {
-            Files.deleteIfExists(tempFile);
-          } catch (final IOException e) {
-            log.warn("Failed to delete temp save file: " + tempFile.toAbsolutePath(), e);
-          }
-        }
-      }
+      writeToFile(file, out -> GameDataManager.saveGameForFile(out, gameData));
     } finally {
       delegateExecutionManager.resumeDelegateExecution();
+    }
+  }
+
+  /** Writes {@code file}. An existing file is only replaced once {@code writer} has succeeded. */
+  public static void writeToFile(
+      final Path file, final ThrowingConsumer<OutputStream, IOException> writer)
+      throws IOException {
+    final Path tempFile =
+        Files.createTempFile(file.getParent(), file.getFileName().toString(), ".tmp");
+    try {
+      try (OutputStream out = Files.newOutputStream(tempFile)) {
+        writer.accept(out);
+      }
+      Files.move(tempFile, file, StandardCopyOption.REPLACE_EXISTING);
+    } finally {
+      Files.deleteIfExists(tempFile);
     }
   }
 
@@ -73,11 +66,7 @@ public class GameDataWriter {
       final OutputStream out,
       final DelegateExecutionManager delegateExecutionManager)
       throws IOException {
-    if (!acquireDelegateLock(delegateExecutionManager)) {
-      log.error("Error saving game..  could not lock delegate execution");
-      return;
-    }
-
+    acquireDelegateLock(delegateExecutionManager);
     try {
       GameDataManager.saveGame(out, gameData);
     } finally {
@@ -85,18 +74,15 @@ public class GameDataWriter {
     }
   }
 
-  // error prone is detecting the identical boolean condition as an error, when it's
-  // intentional and is actually a retry.
-  @SuppressWarnings("IdentityBinaryExpression")
-  private static boolean acquireDelegateLock(
-      final DelegateExecutionManager delegateExecutionManager) {
+  private static void acquireDelegateLock(final DelegateExecutionManager delegateExecutionManager)
+      throws IOException {
     try {
-      // try twice
-      return delegateExecutionManager.blockDelegateExecution(6000)
-          || delegateExecutionManager.blockDelegateExecution(6000);
+      if (!delegateExecutionManager.blockDelegateExecution(12_000)) {
+        throw new IOException("The game is busy. Please try again in a moment.");
+      }
     } catch (final InterruptedException e) {
       Thread.currentThread().interrupt();
-      return false;
+      throw new IOException("Interrupted while waiting to save the game", e);
     }
   }
 }

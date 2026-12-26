@@ -6,6 +6,7 @@ import games.strategy.engine.framework.IGame;
 import games.strategy.triplea.settings.ClientSetting;
 import java.awt.FileDialog;
 import java.awt.Frame;
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.ZoneId;
@@ -32,15 +33,15 @@ public final class GameFileSelector {
    *
    * @return False if the user cancelled the operation.
    */
-  public static boolean saveGame(final @Nullable Frame frame, final IGame game) {
+  public static boolean saveGame(final @Nullable Frame frame, final IGame game) throws IOException {
     final Optional<Path> file = getSaveGameLocation(frame, game.getData());
-    file.ifPresent(
-        path -> {
-          game.saveGame(path);
-          JOptionPane.showMessageDialog(
-              frame, "Game Saved", "Game Saved", JOptionPane.INFORMATION_MESSAGE);
-        });
-    return file.isPresent();
+    if (file.isEmpty()) {
+      return false;
+    }
+    game.saveGame(file.get());
+    JOptionPane.showMessageDialog(
+        frame, "Game Saved", "Game Saved", JOptionPane.INFORMATION_MESSAGE);
+    return true;
   }
 
   /**

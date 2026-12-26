@@ -33,7 +33,7 @@ class HeadlessGameServerTest {
 
   @Test
   @DisplayName("Shutting down mid-game saves the game to the slot the bot loads on restart")
-  void savesRunningGame() {
+  void savesRunningGame() throws Exception {
     when(serverGame.isGameSequenceRunning()).thenReturn(true);
 
     HeadlessGameServer.saveOnShutdown(serverGame, null);
@@ -43,7 +43,7 @@ class HeadlessGameServerTest {
 
   @Test
   @DisplayName("A game stopped before the shutdown keeps the save made when it was stopped")
-  void doesNotSaveStoppedGame() {
+  void doesNotSaveStoppedGame() throws Exception {
     when(serverGame.isGameSequenceRunning()).thenReturn(true);
     when(serverGame.isGameOver()).thenReturn(true);
 
@@ -54,7 +54,7 @@ class HeadlessGameServerTest {
 
   @Test
   @DisplayName("A game that ended in victory does not replace the autosave")
-  void doesNotSaveWonGame() {
+  void doesNotSaveWonGame() throws Exception {
     when(serverGame.isGameSequenceRunning()).thenReturn(false);
 
     HeadlessGameServer.saveOnShutdown(serverGame, null);
