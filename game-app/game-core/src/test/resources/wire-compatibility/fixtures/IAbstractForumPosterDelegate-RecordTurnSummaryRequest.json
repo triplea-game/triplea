@@ -1,0 +1,9 @@
+{
+  "type": "forumPoster.recordTurnSummaryRequest",
+  "payload": {
+    "events": [
+      "Turn Summary: 1234",
+      "Post Turn Summary to AxisAndAllies.org success = true"
+    ]
+  }
+}

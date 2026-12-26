@@ -1,0 +1,4 @@
+{
+  "type": "forumPoster.getHasPostedTurnSummaryRequest",
+  "payload": {}
+}

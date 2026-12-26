@@ -1,0 +1,4 @@
+{
+  "type": "battle.getBattleListingRequest",
+  "payload": {}
+}

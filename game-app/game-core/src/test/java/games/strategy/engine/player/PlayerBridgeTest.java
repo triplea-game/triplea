@@ -1,6 +1,7 @@
 package games.strategy.engine.player;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
@@ -14,10 +15,16 @@ import games.strategy.engine.data.GameStep;
 import games.strategy.engine.delegate.IDelegate;
 import games.strategy.engine.framework.IGame;
 import games.strategy.engine.framework.ServerGame;
+import games.strategy.engine.message.ConnectionLostException;
 import games.strategy.engine.message.IRemote;
 import games.strategy.engine.message.RemoteName;
+import games.strategy.net.LocalNoOpMessenger;
 import games.strategy.net.Messengers;
+import games.strategy.triplea.delegate.EndTurnDelegate;
+import games.strategy.triplea.delegate.PurchaseDelegate;
 import games.strategy.triplea.delegate.TestDelegate;
+import games.strategy.triplea.delegate.remote.DelegateMessages;
+import games.strategy.triplea.delegate.remote.IAbstractForumPosterDelegate;
 import java.util.Properties;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -102,5 +109,55 @@ class PlayerBridgeTest {
     final PlayerBridge bridge = new PlayerBridge(game);
 
     assertThrows(GameOverException.class, bridge::getRemoteDelegate);
+  }
+
+  /** A player can end the turn while another thread is still posting its summary. */
+  @Test
+  void remoteDelegateIsTheOneItWasMadeForAfterTheStepHasEnded() {
+    final EndTurnDelegate endTurn = new EndTurnDelegate();
+    endTurn.initialize("endTurn", "End Turn");
+    final PurchaseDelegate purchase = new PurchaseDelegate();
+    purchase.initialize("purchase", "Purchase");
+    gameData.addDelegate(endTurn);
+    gameData.addDelegate(purchase);
+    gameData.getSequence().addStep(newStepUsing("germanEndTurn", endTurn));
+    gameData.getSequence().addStep(newStepUsing("russianPurchase", purchase));
+    final Messengers messengers = new Messengers(new LocalNoOpMessenger());
+    DelegateMessages.registerHandlers(messengers, gameData);
+    messengers.registerRemote(endTurn, ServerGame.getRemoteName(endTurn));
+    messengers.registerRemote(purchase, ServerGame.getRemoteName(purchase));
+    final IGame game = mock(IGame.class);
+    when(game.getData()).thenReturn(gameData);
+    when(game.getMessengers()).thenReturn(messengers);
+    final var forumPoster =
+        (IAbstractForumPosterDelegate) new PlayerBridge(game).getRemoteDelegate();
+
+    gameData.getSequence().next();
+    forumPoster.setHasPostedTurnSummary(true);
+
+    assertThat(endTurn.getHasPostedTurnSummary()).isTrue();
+    assertThat(purchase.getHasPostedTurnSummary()).isFalse();
+  }
+
+  @Test
+  void gameOverAfterALostConnectionNamesTheLostConnection() {
+    final EndTurnDelegate endTurn = new EndTurnDelegate();
+    endTurn.initialize("endTurn", "End Turn");
+    gameData.addDelegate(endTurn);
+    gameData.getSequence().addStep(newStepUsing("germanEndTurn", endTurn));
+    final Messengers messengers = mock(Messengers.class);
+    when(messengers.invokeRemoteMessage(any(), any(), any()))
+        .thenThrow(
+            new RuntimeException(
+                "Exception on remote", new ConnectionLostException("Connection to Bot42 lost")));
+    final IGame game = mock(IGame.class);
+    when(game.getData()).thenReturn(gameData);
+    when(game.getMessengers()).thenReturn(messengers);
+    final var forumPoster =
+        (IAbstractForumPosterDelegate) new PlayerBridge(game).getRemoteDelegate();
+
+    assertThatThrownBy(forumPoster::getHasPostedTurnSummary)
+        .isInstanceOf(GameOverException.class)
+        .hasRootCauseMessage("Connection to Bot42 lost");
   }
 }

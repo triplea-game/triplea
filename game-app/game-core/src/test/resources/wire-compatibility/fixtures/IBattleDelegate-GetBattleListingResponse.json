@@ -1,0 +1,23 @@
+{
+  "type": "battle.getBattleListingResponse",
+  "payload": {
+    "battles": {
+      "NORMAL": [
+        {
+          "kind": "territory",
+          "key": "Karelia S.S.R."
+        },
+        {
+          "kind": "territory",
+          "key": "Ukraine S.S.R."
+        }
+      ],
+      "BOMBING_RAID": [
+        {
+          "kind": "territory",
+          "key": "United Kingdom"
+        }
+      ]
+    }
+  }
+}

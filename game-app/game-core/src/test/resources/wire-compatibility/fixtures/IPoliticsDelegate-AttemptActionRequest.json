@@ -1,0 +1,12 @@
+{
+  "type": "politics.attemptActionRequest",
+  "payload": {
+    "actionChoice": {
+      "player": {
+        "kind": "player",
+        "key": "Germans"
+      },
+      "name": "politicalActionAttachment_Germans_War_Russians"
+    }
+  }
+}
