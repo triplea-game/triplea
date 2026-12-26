@@ -1,6 +1,7 @@
 package org.triplea.web.socket;
 
 import com.google.common.annotations.VisibleForTesting;
+import com.google.gson.JsonParseException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -13,7 +14,6 @@ import javax.annotation.Nonnull;
 import lombok.AccessLevel;
 import lombok.AllArgsConstructor;
 import lombok.Value;
-import lombok.extern.slf4j.Slf4j;
 import org.jetbrains.annotations.NonNls;
 import org.triplea.http.client.web.socket.MessageEnvelope;
 import org.triplea.http.client.web.socket.messages.MessageType;
@@ -21,8 +21,10 @@ import org.triplea.http.client.web.socket.messages.WebSocketMessage;
 import org.triplea.http.client.web.socket.messages.envelopes.ServerErrorMessage;
 
 @AllArgsConstructor(access = AccessLevel.PACKAGE, onConstructor_ = @VisibleForTesting)
-@Slf4j
 public class WebSocketMessagingBus {
+  /** Limited, because a client that finds a way to cause an error can do so again and again. */
+  private final LimitedLog errorLog = new LimitedLog(WebSocketMessagingBus.class);
+
   @Nonnull private final MessageBroadcaster messageBroadcaster;
   @Nonnull private final MessageSender messageSender;
   @Nonnull private final SessionSet sessionSet;
@@ -83,6 +85,9 @@ public class WebSocketMessagingBus {
     anyMessageListeners.add(messageListener);
   }
 
+  /**
+   * @throws JsonParseException If the payload is not one of the message's type.
+   */
   @SuppressWarnings("unchecked")
   <T extends WebSocketMessage> void onMessage(
       final WebSocketSession session, final MessageEnvelope envelope) {
@@ -92,6 +97,9 @@ public class WebSocketMessagingBus {
         .ifPresent(
             messageType -> {
               final T payload = (T) envelope.getPayload(messageType.getPayloadType());
+              if (payload == null) {
+                throw new JsonParseException("The payload is missing, or a JSON 'null'");
+              }
 
               getListenersForMessageTypeId(envelope.getMessageTypeId())
                   .map(messageListener -> (MessageListener<T>) messageListener)
@@ -142,10 +150,10 @@ public class WebSocketMessagingBus {
 
   void onError(final WebSocketSession session, final Throwable throwable) {
     @NonNls final String errorId = UUID.randomUUID().toString();
-    log.error(
+    errorLog.error(
         "Error-id processing websocket message, returning an error message to user. "
-            + "Error id: {}",
-        errorId,
+            + "Error id: "
+            + errorId,
         throwable);
 
     messageSender.accept(

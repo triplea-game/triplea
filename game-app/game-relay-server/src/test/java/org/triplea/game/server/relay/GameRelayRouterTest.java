@@ -3,6 +3,10 @@ package org.triplea.game.server.relay;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import com.google.gson.Gson;
 import java.net.InetAddress;
 import java.util.List;
@@ -15,6 +19,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.slf4j.LoggerFactory;
 import org.triplea.game.server.relay.RelayControl.BootPayload;
 import org.triplea.game.server.relay.RelayControl.JoinPayload;
 import org.triplea.game.server.relay.RelayControl.MemberInfo;
@@ -155,6 +160,27 @@ class GameRelayRouterTest {
 
     assertThat(router.memberCount("other-game")).isEqualTo(1);
     assertThat(router.isIpBanned(other.getRemoteAddress())).isFalse();
+  }
+
+  @Test
+  @DisplayName("A stranger who sends message after message does not fill the log")
+  void strangerDoesNotFillTheLog() {
+    final Logger logger = (Logger) LoggerFactory.getLogger(GameRelayRouter.class);
+    final Level level = logger.getLevel();
+    logger.setLevel(Level.INFO);
+    final ListAppender<ILoggingEvent> logged = new ListAppender<>();
+    logged.start();
+    logger.addAppender(logged);
+    try {
+      final FakeSession stranger = new FakeSession();
+
+      IntStream.range(0, 1000).forEach(i -> router.handleMessage(stranger, gameMessage(null, "x")));
+
+      assertThat(logged.list).hasSize(60);
+    } finally {
+      logger.detachAppender(logged);
+      logger.setLevel(level);
+    }
   }
 
   private FakeSession join(final String gameId, final String name) {

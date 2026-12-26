@@ -56,7 +56,7 @@ class RawWebsocketClient implements Closeable {
   }
 
   /** Announces a payload without sending it. */
-  void sendFrameHeader(final Opcode opcode, final boolean fin, final int payloadLength)
+  void sendFrameHeader(final Opcode opcode, final boolean fin, final long payloadLength)
       throws IOException {
     final int maskBit = 0x80;
     final ByteBuffer header = ByteBuffer.allocate(14);

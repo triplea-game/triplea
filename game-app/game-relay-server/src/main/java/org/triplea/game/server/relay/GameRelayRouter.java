@@ -17,13 +17,13 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 import javax.annotation.Nullable;
 import javax.websocket.CloseReason;
-import lombok.extern.slf4j.Slf4j;
 import org.triplea.game.server.relay.RelayControl.BootPayload;
 import org.triplea.game.server.relay.RelayControl.JoinPayload;
 import org.triplea.game.server.relay.RelayControl.MemberInfo;
 import org.triplea.game.server.relay.RelayControl.MemberJoinedPayload;
 import org.triplea.game.server.relay.RelayControl.MemberLeftPayload;
 import org.triplea.game.server.relay.RelayControl.WelcomePayload;
+import org.triplea.web.socket.LimitedLog;
 import org.triplea.web.socket.WebSocketSession;
 
 /**
@@ -36,16 +36,17 @@ import org.triplea.web.socket.WebSocketSession;
  *       host leaves: remaining members are disconnected.
  * </ul>
  *
- * <p>Clients are untrusted: anything they send may be malformed or forged. Bad input is logged
- * below 'warn', because a player's in-process relay shows warnings to that player as a dialog.
+ * <p>Clients are untrusted: anything they send may be malformed or forged. Use {@link LimitedLog}
+ * for whatever a client can cause.
  *
  * <p>All methods share one lock. Sends only queue the message, so they are safe to make while
  * holding it, and doing so gives every member the same order of joins, leaves and messages.
  */
-@Slf4j
 public class GameRelayRouter {
   private static final Gson GSON = new Gson();
   private static final int MAX_NAME_LENGTH = 50;
+
+  private final LimitedLog clientLog = new LimitedLog(GameRelayRouter.class);
 
   /** Game id to its members by nodeId, in join order. */
   private final Map<String, Map<String, Member>> games = new HashMap<>();
@@ -64,7 +65,7 @@ public class GameRelayRouter {
   public synchronized void handleMessage(
       final WebSocketSession session, @Nullable final GameRelayEnvelope envelope) {
     if (envelope == null || envelope.type() == null) {
-      log.info("Ignoring relay message without a type");
+      clientLog.info("Ignoring relay message without a type");
       return;
     }
     switch (envelope.type()) {
@@ -72,7 +73,7 @@ public class GameRelayRouter {
       case GameRelayEnvelope.TYPE_BOOT -> handleBoot(session, envelope);
       case GameRelayEnvelope.TYPE_GAME -> handleGameMessage(session, envelope);
       // The remaining types are sent by the relay only; forwarding one would let a client forge it.
-      default -> log.info("Ignoring relay message of unexpected type: {}", envelope.type());
+      default -> clientLog.info("Ignoring relay message of unexpected type: {}", envelope.type());
     }
   }
 
@@ -81,11 +82,11 @@ public class GameRelayRouter {
     final String requestedName =
         parse(envelope.payload(), JoinPayload.class).map(JoinPayload::playerName).orElse(null);
     if (gameId == null || Strings.nullToEmpty(requestedName).isBlank()) {
-      log.info("Ignoring JOIN without a game id or player name");
+      clientLog.info("Ignoring JOIN without a game id or player name");
       return;
     }
     if (membersBySessionId.containsKey(session.getId())) {
-      log.info("Ignoring JOIN from a session that already joined a game");
+      clientLog.info("Ignoring JOIN from a session that already joined a game");
       return;
     }
     // A JOIN can be processed after its session's disconnect; nothing would ever remove the member.
@@ -136,7 +137,7 @@ public class GameRelayRouter {
   private void handleGameMessage(final WebSocketSession session, final GameRelayEnvelope envelope) {
     final Member sender = membersBySessionId.get(session.getId());
     if (sender == null) {
-      log.info("Ignoring game message from a session that has not joined a game");
+      clientLog.info("Ignoring game message from a session that has not joined a game");
       return;
     }
     // 'gameId' and 'from' come from the relay's own records, so a client cannot forge them.
@@ -158,7 +159,7 @@ public class GameRelayRouter {
   private void handleBoot(final WebSocketSession session, final GameRelayEnvelope envelope) {
     final Member requester = membersBySessionId.get(session.getId());
     if (requester == null || !requester.host) {
-      log.info("Ignoring BOOT from a session that is not a host");
+      clientLog.info("Ignoring BOOT from a session that is not a host");
       return;
     }
     final BootPayload boot = parse(envelope.payload(), BootPayload.class).orElse(null);

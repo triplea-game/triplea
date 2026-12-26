@@ -12,6 +12,7 @@ import java.util.concurrent.TimeoutException;
 import javax.websocket.CloseReason;
 import lombok.extern.slf4j.Slf4j;
 import org.java_websocket.WebSocket;
+import org.java_websocket.exceptions.InvalidDataException;
 import org.java_websocket.handshake.ClientHandshake;
 import org.java_websocket.server.WebSocketServer;
 
@@ -22,6 +23,7 @@ public class StandaloneWebsocketServer extends WebSocketServer {
   /** The largest message that our client can send: OkHttp's limit on its send queue. */
   @VisibleForTesting static final int MAX_MESSAGE_BYTES = 16 * 1024 * 1024;
 
+  private final LimitedLog clientLog = new LimitedLog(StandaloneWebsocketServer.class);
   private final GenericWebSocket genericWebSocket;
   private final CompletableFuture<Void> bound = new CompletableFuture<>();
 
@@ -85,6 +87,13 @@ public class StandaloneWebsocketServer extends WebSocketServer {
 
   @Override
   public void onError(final WebSocket webSocket, final Exception exception) {
+    // The other end sent bad data, and the library closes its connection. Stays below 'warn', which
+    // a player who hosts would see as an error dialog.
+    if (exception instanceof InvalidDataException) {
+      clientLog.info(
+          "Bad data from {}: {}", webSocket.getRemoteSocketAddress(), exception.toString());
+      return;
+    }
     // Errors of the server itself, eg: a failed bind, come without a connection.
     if (webSocket != null) {
       genericWebSocket.onError(webSocket, exception);

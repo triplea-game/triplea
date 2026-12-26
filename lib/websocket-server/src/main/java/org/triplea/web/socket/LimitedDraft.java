@@ -1,11 +1,13 @@
 package org.triplea.web.socket;
 
+import java.nio.ByteBuffer;
 import java.util.List;
 import org.java_websocket.WebSocketImpl;
 import org.java_websocket.drafts.Draft;
 import org.java_websocket.drafts.Draft_6455;
 import org.java_websocket.exceptions.InvalidDataException;
 import org.java_websocket.exceptions.LimitExceededException;
+import org.java_websocket.framing.CloseFrame;
 import org.java_websocket.framing.DataFrame;
 import org.java_websocket.framing.Framedata;
 
@@ -28,6 +30,19 @@ class LimitedDraft extends Draft_6455 {
   @Override
   public Draft copyInstance() {
     return new LimitedDraft();
+  }
+
+  /**
+   * The library fails to read some malformed frames, eg: a close frame whose reason is not UTF-8,
+   * with a runtime exception. It would log that as an error and leave the connection open.
+   */
+  @Override
+  public List<Framedata> translateFrame(final ByteBuffer received) throws InvalidDataException {
+    try {
+      return super.translateFrame(received);
+    } catch (final RuntimeException e) {
+      throw new InvalidDataException(CloseFrame.PROTOCOL_ERROR, "Malformed frame", e);
+    }
   }
 
   @Override

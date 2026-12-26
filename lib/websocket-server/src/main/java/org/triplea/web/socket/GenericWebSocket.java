@@ -19,11 +19,9 @@ import javax.websocket.CloseReason;
 import javax.websocket.Session;
 import lombok.AccessLevel;
 import lombok.AllArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.java_websocket.WebSocket;
 import org.triplea.http.client.web.socket.MessageEnvelope;
 import org.triplea.http.client.web.socket.messages.envelopes.ServerErrorMessage;
-import org.triplea.java.StringUtils;
 
 /**
  * Extracts common code between websocket server methods. Each websocket endpoint is essentially
@@ -31,7 +29,6 @@ import org.triplea.java.StringUtils;
  * on messages received. In general there should not be many websocket endpoints and they are
  * grouped by the "types" of connections that are created to them (eg: players or games)
  */
-@Slf4j
 @AllArgsConstructor(access = AccessLevel.PACKAGE)
 public class GenericWebSocket {
   @VisibleForTesting static final int MAX_BAD_MESSAGES = 2;
@@ -44,6 +41,7 @@ public class GenericWebSocket {
   @Nonnull private final WebSocketMessagingBus webSocketMessagingBus;
   @Nullable private final Predicate<InetAddress> banCheck;
   @Nonnull private final MessageSender messageSender;
+  private final LimitedLog clientLog = new LimitedLog(GenericWebSocket.class);
 
   public GenericWebSocket(@Nonnull final WebSocketMessagingBus webSocketMessagingBus) {
     this(webSocketMessagingBus, ip -> false, new MessageSender());
@@ -179,11 +177,11 @@ public class GenericWebSocket {
         .incrementAndGet();
   }
 
-  private static void logBadMessage(final InetAddress inetAddress, final String message) {
-    log.warn(
+  private void logBadMessage(final InetAddress inetAddress, final String message) {
+    clientLog.info(
         "Failed to decode JSON string from IP {}, into a MessageEnvelope: {}",
         inetAddress,
-        StringUtils.truncate(message, 500));
+        message);
   }
 
   private static void respondWithServerError(

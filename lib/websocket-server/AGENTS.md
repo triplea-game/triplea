@@ -31,6 +31,11 @@ server (handles `InterruptedException`).
 A connection that sends a message over 16 MiB is closed. That is the most our
 OkHttp client can send, so do not lower it.
 
+What a client sends must not cause a log message at `warn` or above: a player who
+hosts sees each of those as an error dialog. Log it with `LimitedLog`, which limits the
+number and the length of lines. The library itself logs bad frames as errors, so
+`game-headed`'s `logback.xml` turns two of its loggers off.
+
 Connections survive transfers that take longer than the keep-alive timeouts. Both
 ends expect a pong in time, but a pong waits behind data that is already queued,
 so `PacedSender` sends in fragments, the socket's send buffer is capped, and any
@@ -46,8 +51,8 @@ Central lifecycle handler. Two modes of construction:
    Currently unused externally but the registry exists for JSR 356 endpoint
    support.
 
-Handles incoming JSON with Gson. Malformed messages and payloads increment a per-IP bad
-message counter (Caffeine cache, 30 s TTL). When the bad message count
+Handles incoming JSON with Gson. Malformed messages, and payloads that are malformed or
+missing, increment a per-IP bad message counter (Caffeine cache, 30 s TTL). When the bad message count
 **exceeds** `MAX_BAD_MESSAGES` (2) — i.e., after 3 bad messages from an IP —
 all subsequent messages from that IP are silently dropped.
 
