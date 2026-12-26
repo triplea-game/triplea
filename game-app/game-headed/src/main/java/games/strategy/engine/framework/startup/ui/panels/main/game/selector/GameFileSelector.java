@@ -2,6 +2,7 @@ package games.strategy.engine.framework.startup.ui.panels.main.game.selector;
 
 import games.strategy.engine.data.GameData;
 import games.strategy.engine.framework.GameDataFileUtils;
+import games.strategy.engine.framework.I18n;
 import games.strategy.engine.framework.IGame;
 import games.strategy.triplea.settings.ClientSetting;
 import java.awt.FileDialog;
@@ -38,7 +39,10 @@ public final class GameFileSelector {
         path -> {
           game.saveGame(path);
           JOptionPane.showMessageDialog(
-              frame, "Game Saved", "Game Saved", JOptionPane.INFORMATION_MESSAGE);
+              frame,
+              I18n.text("setup.GameFileSelector.gameSaved"),
+              I18n.text("setup.GameFileSelector.gameSaved"),
+              JOptionPane.INFORMATION_MESSAGE);
         });
     return file.isPresent();
   }
@@ -54,7 +58,7 @@ public final class GameFileSelector {
   public static Optional<Path> getSaveGameLocation(final Frame frame, final GameData gameData) {
     return createFileChooser(frame)
         .mode(FileDialog.SAVE)
-        .title("Save Game As")
+        .title(I18n.text("setup.GameFileSelector.save"))
         .fileName(getSaveGameName(gameData))
         .build()
         .chooseFile();
@@ -68,7 +72,7 @@ public final class GameFileSelector {
     Optional<Path> path =
         createFileChooser(frame)
             .mode(FileDialog.LOAD)
-            .title("Open Saved Game")
+            .title(I18n.text("setup.GameFileSelector.open"))
             .build()
             .chooseFile();
     if (path.isPresent() && !Files.exists(path.get())) {
@@ -83,7 +87,9 @@ public final class GameFileSelector {
         .parent(frame)
         .directory(ClientSetting.saveGamesFolderPath.getValueOrThrow())
         .filenameFilter((dir, name) -> GameDataFileUtils.isCandidateFileName(name))
-        .fileExtension(GameDataFileUtils.getExtension());
+        .fileExtension(GameDataFileUtils.getExtension())
+        .confirmReplaceTitle(I18n.text("setup.GameFileSelector.replace.title"))
+        .confirmReplaceMessage(I18n.text("setup.GameFileSelector.replace"));
   }
 
   private static String getSaveGameName(final GameData gameData) {

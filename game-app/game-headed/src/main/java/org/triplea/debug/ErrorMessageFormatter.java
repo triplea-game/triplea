@@ -1,6 +1,7 @@
 package org.triplea.debug;
 
 import com.google.common.html.HtmlEscapers;
+import games.strategy.engine.framework.I18n;
 import games.strategy.triplea.UrlConstants;
 import java.util.Optional;
 import java.util.function.Function;
@@ -8,17 +9,18 @@ import org.triplea.swing.JEditorPaneWithClickableLinks;
 
 /** Converts a 'LogRecord' to the text that we display to a user in an alert pop-up. */
 class ErrorMessageFormatter implements Function<LoggerRecord, String> {
-  static final String UNEXPECTED_ERROR_TEXT = "An unexpected error occurred!";
-
   @Override
   public String apply(final LoggerRecord logRecord) {
     final String result =
         "<html>"
             + format(logRecord)
             + (logRecord.isWarning()
-                ? "<br><br>If this problem happens frequently and is something you cannot fix,<br>"
-                    + JEditorPaneWithClickableLinks.toLink(
-                        "please report it to TripleA ", UrlConstants.GITHUB_ISSUES)
+                ? "<br><br>"
+                    + I18n.text(
+                        "lobby.ErrorMessageFormatter.frequentProblem",
+                        JEditorPaneWithClickableLinks.toLink(
+                            I18n.text("lobby.ErrorMessageFormatter.reportLink") + " ",
+                            UrlConstants.GITHUB_ISSUES))
                 : "")
             + "</html>";
 
@@ -62,7 +64,10 @@ class ErrorMessageFormatter implements Function<LoggerRecord, String> {
             && logRecord
                 .getLogMessage()
                 .equals(logRecord.getExceptions().get(0).getExceptionMessage()))) {
-      errorMessage.append("<b>").append(UNEXPECTED_ERROR_TEXT).append("</b>");
+      errorMessage
+          .append("<b>")
+          .append(I18n.text("lobby.ErrorMessageFormatter.unexpectedError"))
+          .append("</b>");
     } else {
       errorMessage.append("<b>").append(escape(logRecord.getLogMessage())).append("</b>");
     }

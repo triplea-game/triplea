@@ -1,5 +1,6 @@
 package games.strategy.engine.lobby.moderator.toolbox.tabs.maps;
 
+import games.strategy.engine.framework.I18n;
 import java.awt.Component;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -32,10 +33,7 @@ public class MapsTab implements MapsTabUi, Supplier<Component> {
 
   private final JButton helpButton =
       SwingComponents.helpButton(
-          "Map Tagging Help",
-          "You can change map tags by selecting different values in the drop downs.<br>"
-              + "The server is updated immediately after selecting a new value.<br>"
-              + "Map tags are displayed in the download maps window.");
+          I18n.text("lobby.MapsTab.help.title"), I18n.text("lobby.MapsTab.help.text"));
 
   @Builder
   public MapsTab(final MapsTabModel mapsTabModel, final Integer parentWindowHeight) {

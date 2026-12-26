@@ -4,6 +4,7 @@ import static games.strategy.triplea.image.UnitImageFactory.ImageKey;
 
 import games.strategy.engine.data.Unit;
 import games.strategy.engine.data.UnitType;
+import games.strategy.engine.framework.I18n;
 import games.strategy.triplea.delegate.Matches;
 import games.strategy.triplea.ui.UiContext;
 import games.strategy.triplea.util.UnitCategory;
@@ -33,10 +34,11 @@ public class UnitPanel extends JPanel {
 
     final String toolTipText =
         "<html>"
-            + category.getType().getName()
-            + ":  "
-            + costs.getInt(category.getType())
-            + " cost, <br /> &nbsp;&nbsp;&nbsp;&nbsp; "
+            + I18n.text(
+                "calc.UnitPanel.cost",
+                category.getType().getName(),
+                costs.getInt(category.getType()))
+            + ", <br /> &nbsp;&nbsp;&nbsp;&nbsp; "
             + uiContext.getTooltipProperties().getTooltip(category.getType(), category.getOwner())
             + "</html>";
     setCount(category.getUnits().size());

@@ -1,5 +1,6 @@
 package games.strategy.engine.framework.network.ui;
 
+import games.strategy.engine.framework.I18n;
 import games.strategy.net.INode;
 import games.strategy.net.IServerMessenger;
 import java.awt.Component;
@@ -17,7 +18,7 @@ public class BanPlayerAction extends AbstractAction {
   private final IServerMessenger messenger;
 
   public BanPlayerAction(final Component parent, final IServerMessenger messenger) {
-    super("Ban Player From Game");
+    super(I18n.text("setup.BanPlayerAction.title"));
     this.parent = JOptionPane.getFrameForComponent(parent);
     this.messenger = messenger;
   }
@@ -34,12 +35,18 @@ public class BanPlayerAction extends AbstractAction {
     }
     if (model.getSize() == 1) {
       JOptionPane.showMessageDialog(
-          parent, "No remote players", "No Remote Players", JOptionPane.ERROR_MESSAGE);
+          parent,
+          I18n.text("setup.BootPlayerAction.noRemotePlayers"),
+          I18n.text("setup.BootPlayerAction.noRemotePlayers.title"),
+          JOptionPane.ERROR_MESSAGE);
       return;
     }
     final int selectedOption =
         JOptionPane.showConfirmDialog(
-            parent, combo, "Select player to ban", JOptionPane.OK_CANCEL_OPTION);
+            parent,
+            combo,
+            I18n.text("setup.BanPlayerAction.selectPlayer"),
+            JOptionPane.OK_CANCEL_OPTION);
     if (selectedOption != JOptionPane.OK_OPTION) {
       return;
     }

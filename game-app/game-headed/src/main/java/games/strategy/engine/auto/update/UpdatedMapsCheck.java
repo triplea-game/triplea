@@ -1,6 +1,7 @@
 package games.strategy.engine.auto.update;
 
 import com.google.common.annotations.VisibleForTesting;
+import games.strategy.engine.framework.I18n;
 import games.strategy.engine.framework.map.download.DownloadMapsWindow;
 import games.strategy.engine.framework.map.file.system.loader.InstalledMapsListing;
 import games.strategy.engine.framework.map.listing.MapListingFetcher;
@@ -66,15 +67,13 @@ class UpdatedMapsCheck {
 
   private static void promptUserToUpdateMaps(final Collection<String> outOfDateMapNames) {
     final StringBuilder text = new StringBuilder();
-    text.append(
-        "<html>The following maps have updates available."
-            + "<br>Would you like to update them now?<br><ul>");
+    text.append("<html>").append(I18n.text("setup.UpdatedMapsCheck.message")).append("<ul>");
     for (final String mapName : outOfDateMapNames) {
       text.append("<li> ").append(mapName).append("</li>");
     }
     text.append("</ul></html>");
     SwingComponents.promptUser(
-        "Update Your Maps?",
+        I18n.text("setup.UpdatedMapsCheck.title"),
         text.toString(),
         () -> DownloadMapsWindow.showDownloadMapsWindowAndDownload(outOfDateMapNames));
   }

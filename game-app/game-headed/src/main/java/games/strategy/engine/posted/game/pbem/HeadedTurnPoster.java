@@ -3,6 +3,7 @@ package games.strategy.engine.posted.game.pbem;
 import com.google.common.annotations.VisibleForTesting;
 import games.strategy.engine.data.properties.GameProperties;
 import games.strategy.engine.framework.GameDataFileUtils;
+import games.strategy.engine.framework.I18n;
 import games.strategy.engine.framework.IGame;
 import games.strategy.engine.posted.game.pbf.IForumPoster;
 import games.strategy.triplea.delegate.remote.IAbstractForumPosterDelegate;
@@ -33,7 +34,7 @@ public final class HeadedTurnPoster {
   public static void showForumPostError(final Throwable error) {
     DialogBuilder.builder()
         .parent(null)
-        .title("Error Posting to Forum")
+        .title(I18n.text("setup.PbemMessagePoster.forumError.title"))
         .errorMessage(error.getMessage())
         .showDialog();
   }
@@ -53,26 +54,26 @@ public final class HeadedTurnPoster {
       final IGame game,
       final JComponent postButton) {
     final GameProperties gameProperties = poster.getGameProperties();
-    String message = "";
+    final String displayTitle = PbemMessagePoster.getDisplayTitle(title);
     final String displayName = gameProperties.get(IForumPoster.NAME, "");
     final StringBuilder sb = new StringBuilder();
     if (!displayName.isEmpty()) {
-      sb.append(message).append("Post ").append(title).append(" ");
-      if (includeSaveGame) {
-        sb.append("and save game ");
-      }
-      sb.append("to ").append(displayName).append("?\n");
+      sb.append(
+              includeSaveGame
+                  ? I18n.text(
+                      "setup.PbemMessagePoster.confirm.postWithSaveGame", displayTitle, displayName)
+                  : I18n.text("setup.PbemMessagePoster.confirm.post", displayTitle, displayName))
+          .append("\n");
     }
     final String opponent = gameProperties.get(IEmailSender.RECIPIENTS, "");
     if (!opponent.isEmpty()) {
-      sb.append("Send email to ").append(opponent).append("?\n");
+      sb.append(I18n.text("setup.PbemMessagePoster.confirm.email", opponent)).append("\n");
     }
-    message = sb.toString();
     final int choice =
         JOptionPane.showConfirmDialog(
             frame,
-            message,
-            "Post " + title + "?",
+            sb.toString(),
+            I18n.text("setup.PbemMessagePoster.confirm.title", displayTitle),
             JOptionPane.OK_CANCEL_OPTION,
             JOptionPane.PLAIN_MESSAGE,
             null);
@@ -80,21 +81,30 @@ public final class HeadedTurnPoster {
       if (postButton != null) {
         postButton.setEnabled(false);
       }
-      final ProgressWindow progressWindow = new ProgressWindow(frame, "Posting " + title + "...");
+      final ProgressWindow progressWindow =
+          new ProgressWindow(frame, I18n.text("setup.PbemMessagePoster.posting", displayTitle));
       progressWindow.setVisible(true);
       ThreadRunner.runInNewThread(
           () -> {
             final Result result =
                 postAndRecord(
                     poster, title, historyLog.toString(), includeSaveGame, postingDelegate, game);
+            // the history log is in English, like the posts
             final StringBuilder sb1 = new StringBuilder();
+            final StringBuilder resultText = new StringBuilder();
             if (result.isTried()
                 && gameProperties.get(IForumPoster.NAME) != null
                 && poster.getTurnSummaryRef() != null) {
               sb1.append("\nSummary Text: ").append(poster.getTurnSummaryRef());
+              resultText.append("\n").append(I18n.text("setup.PbemMessagePoster.result.forum"));
             }
             if (result.isTried() && gameProperties.get(IEmailSender.SUBJECT) != null) {
               sb1.append("\nEmails: ").append(poster.getEmailSendStatus());
+              resultText
+                  .append("\n")
+                  .append(
+                      I18n.text(
+                          "setup.PbemMessagePoster.result.email", poster.getEmailSendStatusText()));
             }
             historyLog.append(sb1.toString());
             historyLog.append("\n");
@@ -104,7 +114,7 @@ public final class HeadedTurnPoster {
             progressWindow.setVisible(false);
             progressWindow.removeAll();
             progressWindow.dispose();
-            final String finalMessage = sb1.toString();
+            final String finalMessage = resultText.toString();
             SwingUtilities.invokeLater(
                 () -> {
                   if (postButton != null) {
@@ -113,7 +123,7 @@ public final class HeadedTurnPoster {
                   JOptionPane.showMessageDialog(
                       frame,
                       finalMessage,
-                      title + " Posted",
+                      I18n.text("setup.PbemMessagePoster.result.title", displayTitle),
                       result.isOk() ? JOptionPane.INFORMATION_MESSAGE : JOptionPane.ERROR_MESSAGE);
                 });
           });

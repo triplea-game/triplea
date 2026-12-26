@@ -1,9 +1,11 @@
 package games.strategy.triplea.ui;
 
 import java.awt.BorderLayout;
+import java.awt.Component;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
+import javax.swing.DefaultListCellRenderer;
 import javax.swing.DefaultListModel;
 import javax.swing.DefaultListSelectionModel;
 import javax.swing.JList;
@@ -40,6 +42,7 @@ class BattleStepsPanel extends JPanel {
     add(list, BorderLayout.CENTER);
     list.setBackground(this.getBackground());
     list.setSelectionModel(listSelectionModel);
+    list.setCellRenderer(new StepRenderer());
   }
 
   void wakeAll() {
@@ -161,6 +164,22 @@ class BattleStepsPanel extends JPanel {
   private void goToTarget() {
     EventThreadChecks.ensureOnEventDispatchThread();
     waitThenWalk();
+  }
+
+  /** Shows the steps in the language of the user; the list itself has the names from the server. */
+  private static final class StepRenderer extends DefaultListCellRenderer {
+    private static final long serialVersionUID = 6240815129174633097L;
+
+    @Override
+    public Component getListCellRendererComponent(
+        final JList<?> list,
+        final Object value,
+        final int index,
+        final boolean isSelected,
+        final boolean cellHasFocus) {
+      return super.getListCellRendererComponent(
+          list, BattleStepNames.getDisplayName((String) value), index, isSelected, cellHasFocus);
+    }
   }
 
   /**

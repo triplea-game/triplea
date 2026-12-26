@@ -3,6 +3,7 @@ package games.strategy.triplea.ui.history;
 import com.google.common.base.Preconditions;
 import games.strategy.engine.data.GameData;
 import games.strategy.engine.data.GamePlayer;
+import games.strategy.engine.framework.I18n;
 import games.strategy.engine.history.HistoryNode;
 import games.strategy.engine.history.HistoryView;
 import games.strategy.engine.history.Step;
@@ -98,10 +99,10 @@ public class HistoryPanel extends JPanel implements HistoryView {
     scroll.setViewportBorder(null);
     add(scroll, BorderLayout.CENTER);
 
-    final JButton previousButton = new JButton("<-Back");
+    final JButton previousButton = new JButton(I18n.text("calc.HistoryPanel.back"));
     previousButton.addMouseListener(mouseFocusListener);
     previousButton.addActionListener(e -> previous());
-    final JButton nextButton = new JButton("Next->");
+    final JButton nextButton = new JButton(I18n.text("calc.HistoryPanel.next"));
     nextButton.addMouseListener(mouseFocusListener);
     nextButton.addActionListener(e -> next());
     final JPanel buttons = new JPanel();

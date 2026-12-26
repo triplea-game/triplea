@@ -9,6 +9,7 @@ import games.strategy.engine.data.Route;
 import games.strategy.engine.data.Territory;
 import games.strategy.engine.data.Unit;
 import games.strategy.engine.delegate.IDelegateBridge;
+import games.strategy.engine.framework.I18n;
 import games.strategy.engine.player.Player;
 import games.strategy.triplea.Properties;
 import games.strategy.triplea.attachments.UnitAttachment;
@@ -63,9 +64,8 @@ public class UndoableMove extends AbstractUndoableMove {
     if (reasonCantUndo != null) {
       return reasonCantUndo;
     } else if (!dependents.isEmpty()) {
-      return "Move "
-          + (CollectionUtils.getAny(dependents).getIndex() + 1)
-          + " must be undone first";
+      return I18n.text(
+          "rules.UndoableMove.undoOtherFirst", CollectionUtils.getAny(dependents).getIndex() + 1);
     } else {
       throw new IllegalStateException("no reason");
     }

@@ -1,6 +1,7 @@
 package games.strategy.triplea.ui;
 
 import games.strategy.engine.data.GameData;
+import games.strategy.engine.framework.I18n;
 import games.strategy.triplea.delegate.Die;
 import games.strategy.triplea.delegate.data.TechResults;
 import java.awt.Dimension;
@@ -21,7 +22,10 @@ class TechResultsDisplay extends JPanel {
   TechResultsDisplay(final TechResults msg, final UiContext uiContext, final GameData data) {
     setLayout(new GridBagLayout());
     add(
-        new JLabel("You got " + msg.getHits() + " hit" + (msg.getHits() != 1 ? "s" : "") + "."),
+        new JLabel(
+            msg.getHits() == 1
+                ? I18n.text("actions.TechResultsDisplay.hits.one")
+                : I18n.text("actions.TechResultsDisplay.hits.many", msg.getHits())),
         new GridBagConstraints(
             0,
             0,
@@ -36,7 +40,7 @@ class TechResultsDisplay extends JPanel {
             0));
     if (msg.getHits() != 0) {
       add(
-          new JLabel("Technologies discovered:"),
+          new JLabel(I18n.text("actions.TechResultsDisplay.discovered")),
           new GridBagConstraints(
               0,
               1,

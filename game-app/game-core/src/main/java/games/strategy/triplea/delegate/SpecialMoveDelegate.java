@@ -12,6 +12,7 @@ import games.strategy.engine.data.Territory;
 import games.strategy.engine.data.Unit;
 import games.strategy.engine.data.UnitType;
 import games.strategy.engine.data.changefactory.ChangeFactory;
+import games.strategy.engine.framework.I18n;
 import games.strategy.triplea.Properties;
 import games.strategy.triplea.attachments.TechAbilityAttachment;
 import games.strategy.triplea.delegate.battle.BattleDelegate;
@@ -84,7 +85,7 @@ public class SpecialMoveDelegate extends AbstractMoveDelegate {
   @Override
   public Optional<String> performMove(final MoveDescription move) {
     if (!allowAirborne(player, getData())) {
-      return Optional.of("No Airborne Movement Allowed Yet");
+      return Optional.of(I18n.text("rules.SpecialMoveDelegate.noAirborneMovement"));
     }
     final GameData data = getData();
     final Collection<Unit> units = move.getUnits();
@@ -97,15 +98,7 @@ public class SpecialMoveDelegate extends AbstractMoveDelegate {
     final MoveValidationResult result =
         new MoveValidator(data, false).validateSpecialMove(move, player);
     final StringBuilder errorMsg = new StringBuilder(100);
-    final int numProblems = result.getTotalWarningCount() - (result.hasError() ? 0 : 1);
-    final String numErrorsMsg =
-        numProblems > 0
-            ? ("; "
-                + numProblems
-                + " "
-                + MyFormatter.pluralize("error", numProblems)
-                + " not shown")
-            : "";
+    final String numErrorsMsg = getErrorsNotShownText(result);
     if (result.hasError()) {
       return Optional.of(errorMsg.append(result.getError()).append(numErrorsMsg).toString());
     }

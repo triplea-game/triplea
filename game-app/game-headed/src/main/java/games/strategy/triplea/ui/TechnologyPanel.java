@@ -8,6 +8,7 @@ import games.strategy.engine.data.GameData;
 import games.strategy.engine.data.GameDataEvent;
 import games.strategy.engine.data.GamePlayer;
 import games.strategy.engine.data.events.GameDataChangeListener;
+import games.strategy.engine.framework.I18n;
 import games.strategy.triplea.Constants;
 import games.strategy.triplea.delegate.TechAdvance;
 import games.strategy.triplea.delegate.TechTracker;
@@ -217,7 +218,7 @@ class TechnologyPanel extends JPanel implements GameDataChangeListener {
       int row = 0;
       if (useToken) {
         rowMap.put("Tokens", row);
-        dataTable[row][0] = "Tokens";
+        dataTable[row][0] = I18n.text("actions.TechnologyPanel.tokens");
         row++;
       }
       final List<TechAdvance> techAdvances =
@@ -287,7 +288,7 @@ class TechnologyPanel extends JPanel implements GameDataChangeListener {
     @Override
     public String getColumnName(final int col) {
       if (col == 0) {
-        return "Technology";
+        return I18n.text("actions.TechnologyPanel.technology");
       }
       return colList[col - 1];
     }

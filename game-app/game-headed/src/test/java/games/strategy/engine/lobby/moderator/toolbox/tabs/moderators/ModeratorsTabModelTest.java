@@ -31,6 +31,9 @@ class ModeratorsTabModelTest {
   private static final ModeratorInfo MODERATOR_INFO_WITH_NULL =
       ModeratorInfo.builder().name("Ahoy, heavy-hearted faith!").build();
 
+  private static final List<String> HEADERS = List.of("Name", "Last Login");
+  private static final List<String> HEADERS_FOR_ADMIN = List.of("Name", "Last Login", "", "");
+
   @Mock private ToolboxModeratorManagementClient toolboxModeratorManagementClient;
 
   private ModeratorsTabModel moderatorsTabModel;
@@ -48,8 +51,7 @@ class ModeratorsTabModelTest {
 
       moderatorsTabModel = new ModeratorsTabModel(toolboxModeratorManagementClient);
 
-      assertThat(moderatorsTabModel.fetchTableHeaders())
-          .isEqualTo(ModeratorsTabModel.HEADERS_FOR_ADMIN);
+      assertThat(moderatorsTabModel.fetchTableHeaders()).isEqualTo(HEADERS_FOR_ADMIN);
     }
 
     @Test
@@ -58,7 +60,7 @@ class ModeratorsTabModelTest {
 
       moderatorsTabModel = new ModeratorsTabModel(toolboxModeratorManagementClient);
 
-      assertThat(moderatorsTabModel.fetchTableHeaders()).isEqualTo(ModeratorsTabModel.HEADERS);
+      assertThat(moderatorsTabModel.fetchTableHeaders()).isEqualTo(HEADERS);
     }
   }
 
@@ -74,22 +76,21 @@ class ModeratorsTabModelTest {
 
       final List<List<String>> tableData = moderatorsTabModel.fetchTableData();
 
-      ToolboxTabModelTestUtil.verifyTableDimensions(
-          tableData, ModeratorsTabModel.HEADERS_FOR_ADMIN);
+      ToolboxTabModelTestUtil.verifyTableDimensions(tableData, HEADERS_FOR_ADMIN);
       ToolboxTabModelTestUtil.verifyTableDataAtRow(
           tableData,
           0,
           MODERATOR_INFO.getName(),
           "2020-5-8 10:54",
-          ModeratorsTabModel.REMOVE_MOD_BUTTON_TEXT,
-          ModeratorsTabModel.MAKE_ADMIN_BUTTON_TEXT);
+          ModeratorsTabModel.removeModButtonText(),
+          ModeratorsTabModel.makeAdminButtonText());
       ToolboxTabModelTestUtil.verifyTableDataAtRow(
           tableData,
           1,
           MODERATOR_INFO.getName(),
           "",
-          ModeratorsTabModel.REMOVE_MOD_BUTTON_TEXT,
-          ModeratorsTabModel.MAKE_ADMIN_BUTTON_TEXT);
+          ModeratorsTabModel.removeModButtonText(),
+          ModeratorsTabModel.makeAdminButtonText());
     }
 
     @Test
@@ -102,7 +103,7 @@ class ModeratorsTabModelTest {
 
       final List<List<String>> tableData = moderatorsTabModel.fetchTableData();
 
-      ToolboxTabModelTestUtil.verifyTableDimensions(tableData, ModeratorsTabModel.HEADERS);
+      ToolboxTabModelTestUtil.verifyTableDimensions(tableData, HEADERS);
       ToolboxTabModelTestUtil.verifyTableDataAtRow(
           tableData, 0, MODERATOR_INFO.getName(), "2020-5-8 10:54");
       ToolboxTabModelTestUtil.verifyTableDataAtRow(tableData, 1, MODERATOR_INFO.getName(), "");

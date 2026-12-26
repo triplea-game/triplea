@@ -2,6 +2,7 @@ package games.strategy.engine.framework.startup.launcher;
 
 import games.strategy.engine.data.GameData;
 import games.strategy.engine.data.GamePlayer;
+import games.strategy.engine.framework.I18n;
 import games.strategy.engine.framework.ServerGame;
 import games.strategy.engine.framework.message.PlayerListing;
 import games.strategy.engine.framework.startup.mc.ClientModel;
@@ -300,10 +301,7 @@ public class ServerLauncher implements ILauncher {
     stopGame();
 
     final String message =
-        "Connection lost to:"
-            + node.getName()
-            + " game is over.  Game saved to:"
-            + f.getFileName().toString();
+        I18n.text("setup.ServerLauncher.connectionLost", node.getName(), f.getFileName());
     launchAction.onEnd(message);
   }
 

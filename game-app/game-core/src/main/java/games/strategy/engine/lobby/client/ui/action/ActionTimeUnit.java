@@ -1,5 +1,6 @@
 package games.strategy.engine.lobby.client.ui.action;
 
+import games.strategy.engine.framework.I18n;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
 import lombok.AllArgsConstructor;
@@ -7,23 +8,24 @@ import lombok.AllArgsConstructor;
 /** The possible time units and corresponding mappings. */
 @AllArgsConstructor
 enum ActionTimeUnit {
-  MINUTES("Minutes", minutes -> (long) minutes),
+  MINUTES("lobby.ActionTimeUnit.minutes", minutes -> (long) minutes),
 
-  HOURS("Hours", TimeUnit.HOURS::toMinutes),
+  HOURS("lobby.ActionTimeUnit.hours", TimeUnit.HOURS::toMinutes),
 
-  DAYS("Days", TimeUnit.DAYS::toMinutes),
+  DAYS("lobby.ActionTimeUnit.days", TimeUnit.DAYS::toMinutes),
 
-  WEEKS("Weeks", durationUnit -> TimeUnit.DAYS.toMinutes(durationUnit * 7L)),
+  WEEKS("lobby.ActionTimeUnit.weeks", durationUnit -> TimeUnit.DAYS.toMinutes(durationUnit * 7L)),
 
-  MONTHS("Months", durationUnit -> TimeUnit.DAYS.toMinutes(durationUnit * 30L));
+  MONTHS(
+      "lobby.ActionTimeUnit.months", durationUnit -> TimeUnit.DAYS.toMinutes(durationUnit * 30L));
 
-  private final String displayName;
+  private final String displayNameKey;
 
   private final Function<Integer, Long> toMinuteFunction;
 
   @Override
   public String toString() {
-    return displayName;
+    return I18n.text(displayNameKey);
   }
 
   long toMinutes(final int value) {

@@ -1,5 +1,6 @@
 package games.strategy.engine.chat;
 
+import games.strategy.engine.framework.I18n;
 import java.util.Collection;
 import java.util.List;
 import lombok.AllArgsConstructor;
@@ -65,7 +66,10 @@ public class LobbyChatTransmitter implements ChatTransmitter {
       chatClient.slappedBy(UserName.of(message.getSlappingPlayer()));
     } else {
       chatClient.eventReceived(
-          message.getSlappingPlayer() + " slapped " + message.getSlappedPlayer());
+          I18n.text(
+              "lobby.LobbyChatTransmitter.slapped",
+              message.getSlappingPlayer(),
+              message.getSlappedPlayer()));
     }
   }
 

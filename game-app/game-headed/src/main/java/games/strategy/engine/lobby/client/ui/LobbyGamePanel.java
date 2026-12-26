@@ -1,6 +1,7 @@
 package games.strategy.engine.lobby.client.ui;
 
 import games.strategy.engine.framework.GameProcess;
+import games.strategy.engine.framework.I18n;
 import games.strategy.engine.framework.startup.ui.ServerOptions;
 import games.strategy.engine.lobby.client.login.LoginResult;
 import games.strategy.engine.lobby.client.ui.action.ShowPlayersAction;
@@ -52,8 +53,8 @@ class LobbyGamePanel extends JPanel {
     this.gameTableModel = lobbyGameTableModel;
     this.gameListingModel = gameListingModel;
 
-    final JButton hostGameButton = new JButton("Host Game");
-    joinGameButton = new JButton("Join Game");
+    final JButton hostGameButton = new JButton(I18n.text("lobby.LobbyGamePanel.hostGame"));
+    joinGameButton = new JButton(I18n.text("lobby.LobbyGamePanel.joinGame"));
 
     gameTable =
         new JTable(gameTableModel) {
@@ -131,11 +132,11 @@ class LobbyGamePanel extends JPanel {
     gameTable
         .getColumnModel()
         .getColumn(gameTableModel.getColumnIndex(LobbyGameTableModel.Column.Players))
-        .setPreferredWidth(42);
+        .setPreferredWidth(55);
     gameTable
         .getColumnModel()
         .getColumn(gameTableModel.getColumnIndex(LobbyGameTableModel.Column.Round))
-        .setPreferredWidth(40);
+        .setPreferredWidth(45);
     gameTable
         .getColumnModel()
         .getColumn(gameTableModel.getColumnIndex(LobbyGameTableModel.Column.P))
@@ -157,7 +158,7 @@ class LobbyGamePanel extends JPanel {
     gameTable
         .getColumnModel()
         .getColumn(gameTableModel.getColumnIndex(LobbyGameTableModel.Column.Comments))
-        .setPreferredWidth(160);
+        .setPreferredWidth(142);
     gameTable
         .getColumnModel()
         .getColumn(gameTableModel.getColumnIndex(LobbyGameTableModel.Column.Host))
@@ -236,8 +237,8 @@ class LobbyGamePanel extends JPanel {
     final JPopupMenu menu = new JPopupMenu();
 
     List.of(
-            SwingAction.of("Join Game", this::joinGame),
-            SwingAction.of("Host Game", this::hostGame),
+            SwingAction.of(I18n.text("lobby.LobbyGamePanel.joinGame"), this::joinGame),
+            SwingAction.of(I18n.text("lobby.LobbyGamePanel.hostGame"), this::hostGame),
             ShowPlayersAction.builder()
                 .parentWindow(parent)
                 .gameIdSelection(
@@ -252,8 +253,8 @@ class LobbyGamePanel extends JPanel {
     if (loginResult.isModerator()) {
       menu.addSeparator();
       List.of(
-              SwingAction.of("Boot Game", e -> bootGame()),
-              SwingAction.of("Shutdown", e -> shutdownGame()))
+              SwingAction.of(I18n.text("lobby.LobbyGamePanel.bootGame"), e -> bootGame()),
+              SwingAction.of(I18n.text("lobby.LobbyGamePanel.shutdown"), e -> shutdownGame()))
           .forEach(menu::add);
     }
 
@@ -274,8 +275,8 @@ class LobbyGamePanel extends JPanel {
       // don't re-click into a dead action believing the click missed.
       JOptionPane.showMessageDialog(
           JOptionPane.getFrameForComponent(this),
-          "This game is still starting up. Try joining again in a moment.",
-          "Game Starting",
+          I18n.text("lobby.LobbyGamePanel.gameStarting.message"),
+          I18n.text("lobby.LobbyGamePanel.gameStarting.title"),
           JOptionPane.INFORMATION_MESSAGE);
       return;
     }
@@ -308,9 +309,8 @@ class LobbyGamePanel extends JPanel {
     final int result =
         JOptionPane.showConfirmDialog(
             null,
-            "Remove the selected game's listing? The game keeps running, and its host re-lists it"
-                + " within seconds if still online.",
-            "Remove Game From Lobby",
+            I18n.text("lobby.LobbyGamePanel.bootGame.confirm"),
+            I18n.text("lobby.LobbyGamePanel.bootGame.title"),
             JOptionPane.OK_CANCEL_OPTION);
     if (result != JOptionPane.OK_OPTION) {
       return;
@@ -319,7 +319,7 @@ class LobbyGamePanel extends JPanel {
     final String gameId =
         gameTableModel.getGameIdForRow(gameTable.convertRowIndexToModel(selectedIndex));
     gameListingModel.bootGame(gameId);
-    JOptionPane.showMessageDialog(null, "The selected game's listing has been removed.");
+    JOptionPane.showMessageDialog(null, I18n.text("lobby.LobbyGamePanel.bootGame.done"));
   }
 
   private void shutdownGame() {
@@ -330,8 +330,8 @@ class LobbyGamePanel extends JPanel {
     final int result =
         JOptionPane.showConfirmDialog(
             null,
-            "Shut down the selected game? It will close for all players in it.",
-            "Shut Down Game",
+            I18n.text("lobby.LobbyGamePanel.shutdown.confirm"),
+            I18n.text("lobby.LobbyGamePanel.shutdown.title"),
             JOptionPane.OK_CANCEL_OPTION);
     if (result != JOptionPane.OK_OPTION) {
       return;
@@ -340,6 +340,6 @@ class LobbyGamePanel extends JPanel {
     final String gameId =
         gameTableModel.getGameIdForRow(gameTable.convertRowIndexToModel(selectedIndex));
     gameListingModel.sendShutdownRequest(gameId);
-    JOptionPane.showMessageDialog(parent, "The selected game will shut down shortly.");
+    JOptionPane.showMessageDialog(parent, I18n.text("lobby.LobbyGamePanel.shutdown.done"));
   }
 }

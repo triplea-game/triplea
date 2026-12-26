@@ -1,5 +1,6 @@
 package games.strategy.engine.lobby.moderator.toolbox.tabs.moderators;
 
+import games.strategy.engine.framework.I18n;
 import games.strategy.engine.lobby.moderator.toolbox.MessagePopup;
 import java.awt.Component;
 import java.util.function.BiConsumer;
@@ -15,10 +16,6 @@ import org.triplea.swing.SwingComponents;
 /** Tab with a table showing list of moderators. */
 @Builder
 final class ModeratorsTabActions {
-  private static final String GENERATE_KEY_LABEL =
-      "<html>Copy/Paste the key below and provide it to the moderator. "
-          + "This is the only time the key will be shown.";
-
   @Nonnull private final JFrame parentFrame;
   @Nonnull private final ModeratorsTabModel moderatorsTabModel;
 
@@ -27,11 +24,12 @@ final class ModeratorsTabActions {
       final String user = extractUserName(rowNum, tableModel);
 
       SwingComponents.promptUser(
-          "Remove Moderator Status?",
-          "Are you sure you want to remove moderator from: " + user + "?",
+          I18n.text("lobby.ModeratorsTabActions.remove.title"),
+          I18n.text("lobby.ModeratorsTabActions.remove.message", user),
           () -> {
             moderatorsTabModel.removeMod(user);
-            MessagePopup.showMessage(parentFrame, user + " is no longer a moderator.");
+            MessagePopup.showMessage(
+                parentFrame, I18n.text("lobby.ModeratorsTabActions.removed", user));
 
             tableModel.removeRow(rowNum);
           });
@@ -47,11 +45,12 @@ final class ModeratorsTabActions {
       final String user = extractUserName(rowNum, tableModel);
 
       SwingComponents.promptUser(
-          "Add Super-Moderator Status?",
-          "Are you sure you want to add super-moderator to: " + user + "?",
+          I18n.text("lobby.ModeratorsTabActions.addAdmin.title"),
+          I18n.text("lobby.ModeratorsTabActions.addAdmin.message", user),
           () -> {
             moderatorsTabModel.addAdmin(user);
-            MessagePopup.showMessage(parentFrame, user + " is now a super-moderator.");
+            MessagePopup.showMessage(
+                parentFrame, I18n.text("lobby.ModeratorsTabActions.adminAdded", user));
           });
     };
   }

@@ -1,6 +1,7 @@
 package games.strategy.triplea.ui;
 
 import games.strategy.engine.data.Unit;
+import games.strategy.engine.framework.I18n;
 import games.strategy.triplea.image.UnitImageFactory.ImageKey;
 import games.strategy.ui.ScrollableTextField;
 import games.strategy.ui.ScrollableTextFieldListener;
@@ -147,7 +148,7 @@ public class IndividualUnitPanel extends JPanel {
       final int maxForThis = current + newMax;
       entry.setMax(maxForThis);
     }
-    leftToSelect.setText("Left to select: " + newMax);
+    leftToSelect.setText(I18n.text("actions.IndividualUnitPanel.leftToSelect", newMax));
     textFieldPurelyForListening.setValue(0);
   }
 
@@ -163,9 +164,9 @@ public class IndividualUnitPanel extends JPanel {
     this.setLayout(new GridBagLayout());
     final Insets nullInsets = new Insets(0, 0, 0, 0);
     final Dimension buttonSize = new Dimension(80, 20);
-    final JButton selectNoneButton = new JButton("None");
+    final JButton selectNoneButton = new JButton(I18n.text("actions.IndividualUnitPanel.none"));
     selectNoneButton.setPreferredSize(buttonSize);
-    final JButton autoSelectButton = new JButton("Max");
+    final JButton autoSelectButton = new JButton(I18n.text("actions.IndividualUnitPanel.max"));
     autoSelectButton.setPreferredSize(buttonSize);
     add(
         title,

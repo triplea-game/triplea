@@ -13,6 +13,7 @@ import games.strategy.engine.data.Unit;
 import games.strategy.engine.data.events.TerritoryListener;
 import games.strategy.engine.data.events.ZoomMapListener;
 import games.strategy.engine.framework.GameDataUtils;
+import games.strategy.engine.framework.I18n;
 import games.strategy.triplea.Constants;
 import games.strategy.triplea.attachments.RelationshipTypeAttachment;
 import games.strategy.triplea.attachments.TerritoryAttachment;
@@ -107,7 +108,7 @@ public class BottomBar extends JPanel implements TerritoryListener, ZoomMapListe
     stepPanel.add(stepLabel, gridBuilder.gridX(1).build());
     stepPanel.add(roundLabel, gridBuilder.gridX(2).build());
     if (usingDiceServer) {
-      final JLabel diceServerLabel = new JLabel("Dice Server On");
+      final JLabel diceServerLabel = new JLabel(I18n.text("actions.BottomBar.diceServer"));
       diceServerLabel.setBorder(new EtchedBorder(EtchedBorder.RAISED));
       stepPanel.add(diceServerLabel, gridBuilder.gridX(3).build());
     }
@@ -252,7 +253,7 @@ public class BottomBar extends JPanel implements TerritoryListener, ZoomMapListe
     if (currentPlayer == null)
       currentPlayer = territoryOwner.getData().getPlayerList().getNullPlayer();
     if (territoryOwner.equals(currentPlayer)) {
-      return String.format("<html>%s (current player)</html>", territoryName);
+      return "<html>" + I18n.text("actions.BottomBar.currentPlayer", territoryName) + "</html>";
     }
     final RelationshipTypeAttachment relationshipTypeAttachment =
         territoryOwner
@@ -262,9 +263,11 @@ public class BottomBar extends JPanel implements TerritoryListener, ZoomMapListe
             .getRelationshipTypeAttachment();
     String strArchType;
     if (relationshipTypeAttachment.isWar()) {
-      strArchType = "at War";
+      strArchType = I18n.text("actions.BottomBar.atWar");
     } else if (relationshipTypeAttachment.isAllied()) {
-      strArchType = "Allied";
+      strArchType = I18n.text("actions.BottomBar.allied");
+    } else if (relationshipTypeAttachment.isNeutral()) {
+      strArchType = I18n.text("actions.BottomBar.neutral");
     } else {
       strArchType = relationshipTypeAttachment.getArcheType();
     }
@@ -302,8 +305,8 @@ public class BottomBar extends JPanel implements TerritoryListener, ZoomMapListe
   }
 
   public void setStepInfo(int roundNumber, String stepName) {
-    roundLabel.setText("Round: " + roundNumber + " ");
-    stepLabel.setText(stepName);
+    roundLabel.setText(I18n.text("actions.BottomBar.round", roundNumber) + " ");
+    stepLabel.setText(GameStepNames.getDisplayName(stepName));
   }
 
   public void updateFromCurrentPlayer() {
@@ -315,7 +318,10 @@ public class BottomBar extends JPanel implements TerritoryListener, ZoomMapListe
             .thenAccept(icon -> SwingUtilities.invokeLater(() -> roundLabel.setIcon(icon)));
     CompletableFutureUtils.logExceptionWhenComplete(
         future, throwable -> log.error("Failed to set round icon for " + player, throwable));
-    playerLabel.setText((uiContext.isCurrentPlayerRemote() ? "REMOTE: " : "") + player.getName());
+    playerLabel.setText(
+        uiContext.isCurrentPlayerRemote()
+            ? I18n.text("actions.BottomBar.remote", player.getName())
+            : player.getName());
   }
 
   public void setMapZoomEnabled(boolean enabled) {
@@ -367,7 +373,7 @@ public class BottomBar extends JPanel implements TerritoryListener, ZoomMapListe
 
   @Override
   public void zoomMapChanged(Integer newZoom) {
-    zoomLabel.setText(String.format("Zoom: %d%%", newZoom));
+    zoomLabel.setText(I18n.text("actions.BottomBar.zoom", newZoom));
   }
 
   public void setGameDataForCurrentTerritory(GameData newGameData) {

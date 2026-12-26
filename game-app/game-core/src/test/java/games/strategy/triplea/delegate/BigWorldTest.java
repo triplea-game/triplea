@@ -17,8 +17,8 @@ import games.strategy.engine.data.Unit;
 import games.strategy.engine.data.changefactory.ChangeFactory;
 import games.strategy.engine.data.properties.BooleanProperty;
 import games.strategy.engine.delegate.IDelegateBridge;
+import games.strategy.engine.framework.I18n;
 import games.strategy.triplea.Constants;
-import games.strategy.triplea.delegate.move.validation.MoveValidator;
 import games.strategy.triplea.xml.TestMapGameData;
 import java.util.Collection;
 import java.util.Optional;
@@ -47,7 +47,7 @@ class BigWorldTest {
     startGermanCombatMoveWithNeutralCharge(3, 2);
 
     assertThat(attack("France", "Spain", Matches.unitIsLand()))
-        .contains(MoveValidator.TOO_POOR_TO_VIOLATE_NEUTRALITY);
+        .contains(I18n.text("rules.MoveValidator.tooPoorToViolateNeutrality"));
   }
 
   @Test
@@ -63,7 +63,7 @@ class BigWorldTest {
 
     assertThat(attack("France", "Spain", Matches.unitIsLand())).isEmpty();
     assertThat(attack("Balkans", "Western Turkey", Matches.unitIsLand()))
-        .contains(MoveValidator.TOO_POOR_TO_VIOLATE_NEUTRALITY);
+        .contains(I18n.text("rules.MoveValidator.tooPoorToViolateNeutrality"));
   }
 
   @Test
@@ -85,7 +85,7 @@ class BigWorldTest {
 
     assertThat(attack("France", "Spain", Matches.unitIsLand())).isEmpty();
     assertThat(moveDelegate(gameData).move(armour, blitz))
-        .contains(MoveValidator.TOO_POOR_TO_VIOLATE_NEUTRALITY);
+        .contains(I18n.text("rules.MoveValidator.tooPoorToViolateNeutrality"));
   }
 
   @Test

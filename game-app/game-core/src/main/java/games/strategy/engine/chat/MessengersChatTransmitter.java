@@ -1,5 +1,6 @@
 package games.strategy.engine.chat;
 
+import games.strategy.engine.framework.I18n;
 import games.strategy.engine.message.MessageContext;
 import games.strategy.engine.message.RemoteName;
 import games.strategy.net.Messengers;
@@ -46,7 +47,8 @@ public class MessengersChatTransmitter implements ChatTransmitter {
         if (slappedPlayer.equals(userName)) {
           chatClient.slappedBy(slapper);
         } else {
-          chatClient.eventReceived(slappedPlayer + " was slapped by " + slapper);
+          chatClient.eventReceived(
+              I18n.text("lobby.MessengersChatTransmitter.wasSlapped", slappedPlayer, slapper));
         }
       }
 

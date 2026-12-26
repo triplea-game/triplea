@@ -2,6 +2,7 @@ package games.strategy.engine.chat;
 
 import com.google.common.collect.EvictingQueue;
 import com.google.common.collect.Sets;
+import games.strategy.engine.framework.I18n;
 import games.strategy.net.IMessageListener;
 import games.strategy.net.Messengers;
 import java.util.ArrayList;
@@ -102,7 +103,9 @@ public class Chat implements ChatClient {
     chatters.add(chatParticipant);
     updateConnections();
     chatMessageListeners.forEach(
-        listener -> listener.playerJoined(chatParticipant.getUserName() + " has joined"));
+        listener ->
+            listener.playerJoined(
+                I18n.text("lobby.Chat.hasJoined", chatParticipant.getUserName())));
   }
 
   @Override
@@ -113,7 +116,8 @@ public class Chat implements ChatClient {
               chatters.remove(node);
               updateConnections();
               chatMessageListeners.forEach(
-                  listener -> listener.playerLeft(node.getUserName() + " has left"));
+                  listener ->
+                      listener.playerLeft(I18n.text("lobby.Chat.hasLeft", node.getUserName())));
             });
   }
 

@@ -4,6 +4,7 @@ import com.formdev.flatlaf.util.UIScale;
 import com.google.common.annotations.VisibleForTesting;
 import games.strategy.engine.data.GamePlayer;
 import games.strategy.engine.data.Unit;
+import games.strategy.engine.framework.I18n;
 import games.strategy.triplea.Properties;
 import games.strategy.triplea.delegate.Matches;
 import games.strategy.triplea.delegate.data.CasualtyDetails;
@@ -86,7 +87,9 @@ public class CasualtySelection {
     optionPane =
         new JOptionPane(chooserScrollPane, JOptionPane.PLAIN_MESSAGE, JOptionPane.OK_CANCEL_OPTION);
 
-    dialog = optionPane.createDialog(dialogParent, player.getName() + " select casualties");
+    dialog =
+        optionPane.createDialog(
+            dialogParent, I18n.text("actions.CasualtySelection.title", player.getName()));
   }
 
   /**
@@ -126,8 +129,8 @@ public class CasualtySelection {
     if (!isEditMode && (killed.size() + damaged.size() != hitsToTake)) {
       JOptionPane.showMessageDialog(
           dialog /*.getParent()*/,
-          "Wrong number of casualties selected",
-          player.getName() + " select casualties",
+          I18n.text("actions.CasualtySelection.wrongNumber"),
+          I18n.text("actions.CasualtySelection.title", player.getName()),
           JOptionPane.ERROR_MESSAGE);
 
       return Optional.empty();

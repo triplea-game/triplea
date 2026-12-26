@@ -1,5 +1,6 @@
 package games.strategy.triplea.ui.panel.move;
 
+import games.strategy.engine.framework.I18n;
 import games.strategy.triplea.ui.AbstractUndoableMovesPanel;
 import java.awt.Component;
 import java.util.function.Function;
@@ -22,8 +23,8 @@ class DoneMoveAction {
       parentComponent ->
           JOptionPane.showConfirmDialog(
                   JOptionPane.getFrameForComponent(parentComponent),
-                  "Are you sure you do not want to move?",
-                  "End Move",
+                  I18n.text("actions.DoneMoveAction.confirm"),
+                  I18n.text("actions.DoneMoveAction.title"),
                   JOptionPane.YES_NO_OPTION)
               == JOptionPane.YES_OPTION;
 

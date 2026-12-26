@@ -10,7 +10,6 @@ import java.io.File;
 import java.io.FilenameFilter;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.text.MessageFormat;
 import java.util.Locale;
 import java.util.Optional;
 import javax.annotation.Nullable;
@@ -32,6 +31,12 @@ public class FileChooser {
   @Nullable private FilenameFilter filenameFilter;
   @Nullable private String fileName;
   @Nullable private String fileExtension;
+  @Builder.Default private String confirmReplaceTitle = "Confirm Save";
+
+  /** Format string with the name of the existing file as the only argument. */
+  @Builder.Default
+  private String confirmReplaceMessage =
+      "A file named \"%s\" already exists. Do you want to replace it?";
 
   /**
    * Wraps the file chooser for a given {@code defaultFileName} and infers its file extension.
@@ -136,10 +141,8 @@ public class FileChooser {
     final int result =
         JOptionPane.showConfirmDialog(
             parent,
-            MessageFormat.format(
-                "A file named \"{0}\" already exists. Do you want to replace it?",
-                path.getFileName()),
-            "Confirm Save",
+            String.format(confirmReplaceMessage, path.getFileName()),
+            confirmReplaceTitle,
             JOptionPane.YES_NO_OPTION,
             JOptionPane.WARNING_MESSAGE);
     return result == JOptionPane.YES_OPTION;

@@ -1,5 +1,6 @@
 package games.strategy.triplea.ui;
 
+import games.strategy.engine.framework.I18n;
 import games.strategy.triplea.delegate.Die.DieType;
 import games.strategy.triplea.image.DiceImageFactory;
 import java.awt.Dimension;
@@ -74,7 +75,7 @@ class DiceChooser extends JPanel {
       button.setEnabled(showButtons);
     }
     undoButton.setEnabled(diceCount > 0);
-    diceCountLabel.setText("Dice remaining: " + (numRolls - diceCount));
+    diceCountLabel.setText(I18n.text("actions.DiceChooser.remaining", numRolls - diceCount));
   }
 
   private void createComponents() {
@@ -93,10 +94,11 @@ class DiceChooser extends JPanel {
       diceButtonPanel.add(button);
     }
     diceButtonPanel.add(Box.createHorizontalStrut(4));
-    undoButton = new JButton(SwingAction.of("Undo", e -> removeLastDie()));
+    undoButton =
+        new JButton(SwingAction.of(I18n.text("actions.DiceChooser.undo"), e -> removeLastDie()));
     diceButtonPanel.add(undoButton);
     diceButtonPanel.add(Box.createHorizontalStrut(40));
-    diceCountLabel = new JLabel("Dice remaining:   ");
+    diceCountLabel = new JLabel();
     final JPanel labelPanel = new JPanel();
     labelPanel.setLayout(new BoxLayout(labelPanel, BoxLayout.X_AXIS));
     labelPanel.add(diceCountLabel);

@@ -612,15 +612,7 @@ public class MoveDelegate extends AbstractMoveDelegate {
         new MoveValidator(data, GameStepPropertiesHelper.isNonCombatMove(data, false))
             .validateMove(move, player, movesToUndo);
     final StringBuilder errorMsg = new StringBuilder(100);
-    final int numProblems = result.getTotalWarningCount() - (result.hasError() ? 0 : 1);
-    final String numErrorsMsg =
-        numProblems > 0
-            ? ("; "
-                + numProblems
-                + " "
-                + MyFormatter.pluralize("error", numProblems)
-                + " not shown")
-            : "";
+    final String numErrorsMsg = getErrorsNotShownText(result);
     if (result.hasError()) {
       return Optional.of(errorMsg.append(result.getError()).append(numErrorsMsg).toString());
     }
@@ -634,11 +626,12 @@ public class MoveDelegate extends AbstractMoveDelegate {
 
     // confirm kamikaze moves, and remove them from unresolved units
     if (getKamikazeAir || move.getUnits().stream().anyMatch(Matches.unitIsKamikaze())) {
-      kamikazeUnits = result.getUnresolvedUnits(AirMovementValidator.NOT_ALL_AIR_UNITS_CAN_LAND);
+      final String notAllAirUnitsCanLand = AirMovementValidator.getNotAllAirUnitsCanLandText();
+      kamikazeUnits = result.getUnresolvedUnits(notAllAirUnitsCanLand);
       if (!kamikazeUnits.isEmpty() && bridge.getRemotePlayer().confirmMoveKamikaze()) {
         for (final Unit unit : kamikazeUnits) {
           if (getKamikazeAir || Matches.unitIsKamikaze().test(unit)) {
-            result.removeUnresolvedUnit(AirMovementValidator.NOT_ALL_AIR_UNITS_CAN_LAND, unit);
+            result.removeUnresolvedUnit(notAllAirUnitsCanLand, unit);
             isKamikaze = true;
           }
         }

@@ -7,6 +7,7 @@ import games.strategy.engine.data.GamePlayer;
 import games.strategy.engine.data.Resource;
 import games.strategy.engine.data.TechnologyFrontier;
 import games.strategy.engine.data.changefactory.ChangeFactory;
+import games.strategy.engine.framework.I18n;
 import games.strategy.engine.player.Player;
 import games.strategy.engine.random.IRandomStats.DiceType;
 import games.strategy.triplea.Constants;
@@ -172,7 +173,7 @@ public class TechnologyDelegate extends BaseTripleADelegate implements ITechDele
     }
     final boolean canPay = checkEnoughMoney(rollCount, whoPaysHowMuch);
     if (!canPay) {
-      return new TechResults("Not enough money to pay for that many tech rolls.");
+      return new TechResults(I18n.text("rules.TechnologyDelegate.notEnoughMoney"));
     }
     chargeForTechRolls(rollCount, whoPaysHowMuch);
     int currTokens = 0;
@@ -190,7 +191,7 @@ public class TechnologyDelegate extends BaseTripleADelegate implements ITechDele
             ChangeFactory.changeResourcesChange(bridge.getGamePlayer(), techTokens, -currTokens);
         bridge.addChange(removeTokens);
       }
-      return new TechResults("No more available tech advances.");
+      return new TechResults(I18n.text("rules.TechnologyDelegate.noMoreAdvances"));
     }
     final String annotation = player.getName() + " rolling for tech.";
     final int[] random;

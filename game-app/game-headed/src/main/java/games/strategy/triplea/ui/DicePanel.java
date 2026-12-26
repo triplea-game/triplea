@@ -1,6 +1,7 @@
 package games.strategy.triplea.ui;
 
 import games.strategy.engine.data.GameData;
+import games.strategy.engine.framework.I18n;
 import games.strategy.engine.framework.lookandfeel.LookAndFeel;
 import games.strategy.triplea.delegate.DiceRoll;
 import games.strategy.triplea.delegate.Die;
@@ -36,7 +37,7 @@ public class DicePanel extends JPanel {
 
   void setDiceRollForBombing(final List<Die> dice, final int cost) {
     removeAll();
-    add(new JLabel("Cost: " + cost, SwingConstants.LEFT));
+    add(new JLabel(I18n.text("actions.DicePanel.cost", cost), SwingConstants.LEFT));
     add(create(dice));
     addBottomSpacing();
   }
@@ -47,7 +48,8 @@ public class DicePanel extends JPanel {
     final String hitsString = colorizeHitString(diceRoll.getHits());
     add(
         new JLabel(
-            "<html><b><font style='font-size:120%'>Total hits: " + hitsString,
+            "<html><b><font style='font-size:120%'>"
+                + I18n.text("actions.DicePanel.totalHits", hitsString),
             SwingConstants.LEFT));
     add(new JSeparator());
 
@@ -65,9 +67,16 @@ public class DicePanel extends JPanel {
 
   private JLabel makeDiceRolledLabel(final List<Die> dice, final int value) {
     final long hits = dice.stream().map(Die::getType).filter(Die.DieType.HIT::equals).count();
-    final String countString = dice.size() == 1 ? "1 die" : dice.size() + " dice";
-    final String hitsString = colorizeHitString(hits == 1 ? "1 hit" : hits + " hits");
-    return new JLabel("<html><b>Rolled " + countString + " at " + value + " (" + hitsString + "):");
+    final String hitsString =
+        colorizeHitString(
+            hits == 1
+                ? I18n.text("actions.DicePanel.hits.one")
+                : I18n.text("actions.DicePanel.hits.many", hits));
+    return new JLabel(
+        "<html><b>"
+            + (dice.size() == 1
+                ? I18n.text("actions.DicePanel.rolled.one", value, hitsString)
+                : I18n.text("actions.DicePanel.rolled.many", dice.size(), value, hitsString)));
   }
 
   private static String colorizeHitString(final Object hitsString) {

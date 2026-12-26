@@ -1,5 +1,6 @@
 package org.triplea.debug.error.reporting;
 
+import games.strategy.engine.framework.I18n;
 import java.awt.Component;
 import java.util.function.Consumer;
 import javax.swing.JOptionPane;
@@ -28,7 +29,7 @@ class ReportPreviewSwingView implements Consumer<ErrorReportRequest> {
                         + "\n\n"
                         + errorReport.getBody())
                 .build()),
-        "Preview - The Following Data Will Be Uploaded",
+        I18n.text("lobby.ReportPreviewSwingView.title"),
         JOptionPane.INFORMATION_MESSAGE);
   }
 }

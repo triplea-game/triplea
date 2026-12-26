@@ -15,3 +15,7 @@ format:
 # Launch the headed TripleA game client (the main app)
 run:
     ./gradlew :game-headed:run
+
+# List the UI texts without a translation, eg: just translation-gaps de
+translation-gaps language="":
+    .build/translation-gaps {{ language }}

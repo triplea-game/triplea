@@ -5,6 +5,7 @@ import games.strategy.engine.data.GamePlayer;
 import games.strategy.engine.data.GameState;
 import games.strategy.engine.data.properties.GameProperties;
 import games.strategy.engine.framework.GameDataFileUtils;
+import games.strategy.engine.framework.I18n;
 import games.strategy.engine.posted.game.pbf.IForumPoster;
 import games.strategy.engine.posted.game.pbf.NodeBbForumPoster;
 import games.strategy.engine.posted.game.pbf.NodeBbForumPoster.SaveGameParameter;
@@ -16,6 +17,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 import javax.annotation.Nullable;
 import lombok.extern.slf4j.Slf4j;
+import org.jetbrains.annotations.NonNls;
 
 /**
  * This class is responsible for posting turn summary and email at the end of each round in a PBEM
@@ -24,11 +26,17 @@ import lombok.extern.slf4j.Slf4j;
  */
 @Slf4j
 public class PbemMessagePoster {
+  /** Titles of posts. They are also part of the post itself, which is in English. */
+  @NonNls public static final String TURN_SUMMARY = "Turn Summary";
+
+  @NonNls public static final String MOVE_SUMMARY = "Move Summary";
+
   private final GameProperties gameProperties;
   private Path saveGameFile = null;
   private String turnSummary = null;
   private String turnSummaryRef = null;
   private String emailSendStatus;
+  private String emailSendStatusText;
   private final GamePlayer currentPlayer;
   private final int roundNumber;
   private final String gameNameAndInfo;
@@ -42,6 +50,16 @@ public class PbemMessagePoster {
     this.roundNumber = roundNumber;
     gameProperties = gameData.getProperties();
     gameNameAndInfo = "TripleA " + title + " for game: " + gameData.getGameName();
+  }
+
+  /** Returns the title of a post in the language of the UI. */
+  public static String getDisplayTitle(final String title) {
+    return switch (title) {
+      case TURN_SUMMARY -> I18n.text("setup.PbemMessagePoster.turnSummary");
+      case MOVE_SUMMARY -> I18n.text("setup.PbemMessagePoster.moveSummary");
+      case "Manual Gamesave Post" -> I18n.text("setup.PbemMessagePoster.manualSaveGamePost");
+      default -> title;
+    };
   }
 
   public boolean hasMessengers() {
@@ -126,9 +144,15 @@ public class PbemMessagePoster {
                         saveGameName);
                     emailSendStatus =
                         "Success, sent to " + gameProperties.get(IEmailSender.RECIPIENTS);
+                    emailSendStatusText =
+                        I18n.text(
+                            "setup.PbemMessagePoster.result.email.sent",
+                            gameProperties.get(IEmailSender.RECIPIENTS));
                     return true;
                   } catch (final IOException e) {
                     emailSendStatus = "Failed! Error " + e.getMessage();
+                    emailSendStatusText =
+                        I18n.text("setup.PbemMessagePoster.result.email.failed", e.getMessage());
                     log.error("Failed to send game via email", e);
                     return false;
                   }
@@ -203,5 +227,10 @@ public class PbemMessagePoster {
 
   public String getEmailSendStatus() {
     return emailSendStatus;
+  }
+
+  /** Returns the email status in the language of the UI. */
+  public String getEmailSendStatusText() {
+    return emailSendStatusText;
   }
 }

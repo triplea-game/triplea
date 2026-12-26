@@ -13,6 +13,7 @@ import games.strategy.engine.data.Unit;
 import games.strategy.engine.data.UnitType;
 import games.strategy.engine.data.changefactory.ChangeFactory;
 import games.strategy.engine.data.properties.GameProperties;
+import games.strategy.engine.framework.I18n;
 import games.strategy.engine.message.IRemote;
 import games.strategy.triplea.Constants;
 import games.strategy.triplea.Properties;
@@ -610,7 +611,7 @@ public abstract class AbstractPlaceDelegate extends BaseTripleADelegate
       final Collection<Unit> units, final GamePlayer player) {
     // make sure the player has enough units in hand to place
     if (!player.getUnits().containsAll(units)) {
-      return Optional.of("Not enough units");
+      return Optional.of(I18n.text("rules.AbstractPlaceDelegate.notEnoughUnits"));
     }
     return Optional.empty();
   }
@@ -624,7 +625,8 @@ public abstract class AbstractPlaceDelegate extends BaseTripleADelegate
     final Collection<Territory> producers = getAllProducers(to, player, units, true);
     // the only reason it could be empty is if its water and no territories adjacent have factories
     if (producers.isEmpty()) {
-      return Optional.of(String.format("No factory in or adjacent to %s", to.getName()));
+      return Optional.of(
+          I18n.text("rules.AbstractPlaceDelegate.noFactoryInOrAdjacent", to.getName()));
     }
     if (producers.size() == 1) {
       return canProduce(CollectionUtils.getAny(producers), to, units, player);
@@ -644,8 +646,7 @@ public abstract class AbstractPlaceDelegate extends BaseTripleADelegate
     }
     if (producers.size() == failingProducers.size()) {
       return Optional.of(
-          String.format(
-              "Adjacent territories to %s cannot produce because:\n\n%s", to.getName(), error));
+          I18n.text("rules.AbstractPlaceDelegate.adjacentCannotProduce", to.getName(), error));
     }
     return Optional.empty();
   }
@@ -693,19 +694,19 @@ public abstract class AbstractPlaceDelegate extends BaseTripleADelegate
         }
         if (!ownedNeighbor) {
           return Optional.of(
-              String.format(
-                  "%s is not owned by you, and you have no owned neighbors which can produce",
+              I18n.text(
+                  "rules.AbstractPlaceDelegate.notOwnedAndNoProducingNeighbors",
                   producer.getName()));
         }
       } else {
-        return Optional.of(String.format("%s is not owned by you", producer.getName()));
+        return Optional.of(
+            I18n.text("rules.AbstractPlaceDelegate.producerNotOwned", producer.getName()));
       }
     }
     // make sure the territory wasn't conquered this turn
     if (!canProduceInConquered && wasConquered(producer)) {
       return Optional.of(
-          String.format(
-              "%s was conquered this turn and cannot produce till next turn", producer.getName()));
+          I18n.text("rules.AbstractPlaceDelegate.conqueredThisTurn", producer.getName()));
     }
     if (isPlayerAllowedToPlacementAnyTerritoryOwnedLand(player)
         && Matches.territoryIsLand().test(to)
@@ -724,13 +725,14 @@ public abstract class AbstractPlaceDelegate extends BaseTripleADelegate
     if (hasUnitPlacementRestrictions()
         && !testUnits.isEmpty()
         && testUnits.stream().noneMatch(unitWhichRequiresUnitsHasRequiredUnits(producer, false))) {
-      return Optional.of("You do not have the required units to build in " + producer.getName());
+      return Optional.of(
+          I18n.text("rules.AbstractPlaceDelegate.missingRequiredUnits", producer.getName()));
     }
     if (to.isWater()
         && (!Properties.getWW2V2(getProperties())
             && !Properties.getUnitPlacementInEnemySeas(getProperties()))
         && to.anyUnitsMatch(Matches.enemyUnit(player))) {
-      return Optional.of("Cannot place sea units with enemy naval units");
+      return Optional.of(I18n.text("rules.AbstractPlaceDelegate.enemyNavalUnits"));
     }
     // make sure there is a factory
     if (wasOwnedUnitThatCanProduceUnitsOrIsFactoryInTerritoryAtStartOfStep(producer, player)) {
@@ -741,16 +743,16 @@ public abstract class AbstractPlaceDelegate extends BaseTripleADelegate
       if (howManyOfEachConstructionCanPlace(to, producer, testUnits, player).totalValues() > 0) {
         return Optional.empty();
       }
-      return Optional.of(String.format("No more constructions allowed in %s", producer.getName()));
+      return Optional.of(
+          I18n.text("rules.AbstractPlaceDelegate.noMoreConstructions", producer.getName()));
     }
     // check we haven't just put a factory there (should we be checking producer?)
     if (getAlreadyProduced(producer).stream().anyMatch(Matches.unitCanProduceUnits())
         || getAlreadyProduced(to).stream().anyMatch(Matches.unitCanProduceUnits())) {
       return Optional.of(
-          String.format(
-              "Factory in %s can''t produce until 1 turn after it is created", producer.getName()));
+          I18n.text("rules.AbstractPlaceDelegate.factoryTooNew", producer.getName()));
     }
-    return Optional.of(String.format("No factory in %s", producer.getName()));
+    return Optional.of(I18n.text("rules.AbstractPlaceDelegate.noFactory", producer.getName()));
   }
 
   /**
@@ -802,19 +804,18 @@ public abstract class AbstractPlaceDelegate extends BaseTripleADelegate
       final Territory to, final Collection<Unit> units, final GamePlayer player) {
     final List<Territory> producers = getAllProducers(to, player, units);
     if (producers.isEmpty()) {
-      return Optional.of(String.format("No factory in or adjacent to %s", to.getName()));
+      return Optional.of(
+          I18n.text("rules.AbstractPlaceDelegate.noFactoryInOrAdjacent", to.getName()));
     }
     // if it's an original factory then unlimited production
     producers.sort(getBestProducerComparator(to, units, player));
     if (!getCanAllUnitsWithRequiresUnitsBePlacedCorrectly(units, to)) {
-      return Optional.of(
-          "Cannot place more units which require units, than production capacity of "
-              + "territories with the required units");
+      return Optional.of(I18n.text("rules.AbstractPlaceDelegate.requiredUnitsCapacity"));
     }
     final int maxUnitsToBePlaced = getMaxUnitsToBePlaced(units, to, player);
     if ((maxUnitsToBePlaced != -1) && (maxUnitsToBePlaced < units.size())) {
       return Optional.of(
-          String.format("Cannot place %d more units in %s", units.size(), to.getName()));
+          I18n.text("rules.AbstractPlaceDelegate.noRoomForMoreUnits", units.size(), to.getName()));
     }
     return Optional.empty();
   }
@@ -827,7 +828,7 @@ public abstract class AbstractPlaceDelegate extends BaseTripleADelegate
       final Territory to, final Collection<Unit> units, final GamePlayer player) {
     final Collection<Unit> allowedUnits = getUnitsToBePlaced(to, units, player);
     if (allowedUnits == null || !allowedUnits.containsAll(units)) {
-      return Optional.of(String.format("Cannot place these units in %s", to.getName()));
+      return Optional.of(I18n.text("rules.AbstractPlaceDelegate.cannotPlaceUnits", to.getName()));
     }
     // Although getUnitsToBePlaced() has checked stacking limits, it did it on a per-unit type
     // basis, which is not sufficient, since units may be mutually exclusive. So we need to also
@@ -835,7 +836,7 @@ public abstract class AbstractPlaceDelegate extends BaseTripleADelegate
     Collection<Unit> filteredUnits =
         UnitStackingLimitFilter.filterUnits(units, PLACEMENT_LIMIT, player, to);
     if (units.size() != filteredUnits.size()) {
-      return Optional.of(String.format("Cannot place these units in %s", to.getName()));
+      return Optional.of(I18n.text("rules.AbstractPlaceDelegate.cannotPlaceUnits", to.getName()));
     }
     final IntegerMap<String> constructionMap =
         howManyOfEachConstructionCanPlace(to, to, units, player);
@@ -849,12 +850,13 @@ public abstract class AbstractPlaceDelegate extends BaseTripleADelegate
       constructionMap.add(ua.getConstructionType(), -1);
     }
     if (!constructionMap.isPositive()) {
-      return Optional.of(String.format("Too many constructions in %s", to.getName()));
+      return Optional.of(
+          I18n.text("rules.AbstractPlaceDelegate.tooManyConstructions", to.getName()));
     }
     final List<Territory> capitalsListOwned =
         TerritoryAttachment.getAllCurrentlyOwnedCapitals(player, getData().getMap());
     if (!capitalsListOwned.contains(to) && isPlacementInCapitalRestricted(player)) {
-      return Optional.of("Cannot place these units outside of the capital");
+      return Optional.of(I18n.text("rules.AbstractPlaceDelegate.onlyInCapital"));
     }
     if (to.isWater()) {
       final Optional<String> canLand = validateNewAirCanLandOnCarriers(to, units, player);
@@ -876,12 +878,12 @@ public abstract class AbstractPlaceDelegate extends BaseTripleADelegate
       }
       // make sure all units are land
       if (units.isEmpty() || !units.stream().allMatch(Matches.unitIsNotSea())) {
-        return Optional.of("Can't place sea units on land");
+        return Optional.of(I18n.text("rules.AbstractPlaceDelegate.noSeaUnitsOnLand"));
       }
     }
     // make sure we can place consuming units
     if (!canWeConsumeUnits(units, to, null)) {
-      return Optional.of("Not Enough Units To Upgrade or Be Consumed");
+      return Optional.of(I18n.text("rules.AbstractPlaceDelegate.notEnoughUnitsToConsume"));
     }
     // now return null (valid placement) if we have placement restrictions disabled in game options
     if (!hasUnitPlacementRestrictions()) {
@@ -894,27 +896,23 @@ public abstract class AbstractPlaceDelegate extends BaseTripleADelegate
       final int requiredProduction = ua.getCanOnlyBePlacedInTerritoryValuedAtX();
       if (requiredProduction != -1 && requiredProduction > territoryProduction) {
         return Optional.of(
-            String.format(
-                "Cannot place these units in %s due to Unit Placement Restrictions on Territory Value",
-                to.getName()));
+            I18n.text("rules.AbstractPlaceDelegate.restrictedByTerritoryValue", to.getName()));
       }
       if (ua.unitPlacementRestrictionsContain(to)) {
         return Optional.of(
-            "Cannot place these units in " + to.getName() + " due to Unit Placement Restrictions");
+            I18n.text("rules.AbstractPlaceDelegate.restrictedByTerritory", to.getName()));
       }
       if (Matches.unitCanOnlyPlaceInOriginalTerritories().test(currentUnit)
           && !Matches.territoryIsOriginallyOwnedBy(player).test(to)) {
         return Optional.of(
-            String.format(
-                "Cannot place these units in %s as territory is not originally owned",
-                to.getName()));
+            I18n.text("rules.AbstractPlaceDelegate.notOriginallyOwned", to.getName()));
       }
     }
     return Optional.empty();
   }
 
   protected static @Nonnull String getErrorMessageYouDoNotOwn(Territory to) {
-    return "You don't own " + to.getName();
+    return I18n.text("rules.AbstractPlaceDelegate.territoryNotOwned", to.getName());
   }
 
   protected boolean hasUnitPlacementRestrictions() {
@@ -1748,7 +1746,7 @@ public abstract class AbstractPlaceDelegate extends BaseTripleADelegate
     int capacity = AirMovementValidator.carrierCapacity(units, to);
     capacity += AirMovementValidator.carrierCapacity(unitsOwnedByPlayer, to);
     if (cost > capacity) {
-      return Optional.of("Not enough new carriers to land all the fighters");
+      return Optional.of(I18n.text("rules.AbstractPlaceDelegate.notEnoughCarriers"));
     }
     return Optional.empty();
   }

@@ -5,6 +5,7 @@ import static games.strategy.triplea.image.UnitImageFactory.ImageKey;
 import games.strategy.engine.data.GameData;
 import games.strategy.engine.data.GamePlayer;
 import games.strategy.engine.data.Territory;
+import games.strategy.engine.framework.I18n;
 import games.strategy.triplea.attachments.TerritoryAttachment;
 import games.strategy.triplea.odds.calculator.BattleCalculatorDialog;
 import games.strategy.triplea.util.UnitCategory;
@@ -33,9 +34,12 @@ public class TerritoryDetailPanel extends JPanel {
   private static final long serialVersionUID = 1377022163587438988L;
   private GameData gameData;
   private final UiContext uiContext;
-  private final JButton showOdds = new JButton("Battle Calculator (Ctrl-B)");
-  private final JButton addAttackers = new JButton("Add Attackers (Ctrl-A)");
-  private final JButton addDefenders = new JButton("Add Defenders (Ctrl-D)");
+  private final JButton showOdds =
+      new JButton(I18n.text("actions.TerritoryDetailPanel.battleCalculator"));
+  private final JButton addAttackers =
+      new JButton(I18n.text("actions.TerritoryDetailPanel.addAttackers"));
+  private final JButton addDefenders =
+      new JButton(I18n.text("actions.TerritoryDetailPanel.addDefenders"));
   private final JButton findTerritoryButton;
   private final JLabel territoryInfo = new JLabel();
   private final JLabel unitInfo = new JLabel();
@@ -58,7 +62,7 @@ public class TerritoryDetailPanel extends JPanel {
             });
 
     findTerritoryButton = new JButton(new FindTerritoryAction(frame));
-    findTerritoryButton.setText(findTerritoryButton.getText() + " (Ctrl-F)");
+    findTerritoryButton.setText(I18n.text("actions.TerritoryDetailPanel.findTerritory"));
 
     initLayout();
   }
@@ -154,7 +158,8 @@ public class TerritoryDetailPanel extends JPanel {
                 () ->
                     "<html>"
                         + territory.getName()
-                        + "<br>Water Territory"
+                        + "<br>"
+                        + I18n.text("actions.TerritoryDetailPanel.water")
                         + "<br><br>"
                         + additionalText
                         + "</html>");
@@ -168,10 +173,11 @@ public class TerritoryDetailPanel extends JPanel {
     try (GameData.Unlocker ignored = gameData.acquireReadLock()) {
       unitsList = UnitSeparator.getSortedUnitCategories(territory, uiContext.getMapData());
       unitsLabel =
-          "Units: "
-              + territory.getUnits().stream()
+          I18n.text(
+              "actions.TerritoryDetailPanel.units",
+              territory.getUnits().stream()
                   .filter(u -> uiContext.getMapData().shouldDrawUnit(u.getType().getName()))
-                  .count();
+                  .count());
     }
 
     unitInfo.setText(unitsLabel);

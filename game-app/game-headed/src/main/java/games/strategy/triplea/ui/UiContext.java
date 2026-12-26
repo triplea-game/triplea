@@ -4,6 +4,7 @@ import com.google.common.annotations.VisibleForTesting;
 import games.strategy.engine.data.GameData;
 import games.strategy.engine.data.GamePlayer;
 import games.strategy.engine.data.UnitType;
+import games.strategy.engine.framework.I18n;
 import games.strategy.engine.framework.LocalPlayers;
 import games.strategy.engine.framework.map.download.DownloadMapsWindow;
 import games.strategy.engine.framework.map.file.system.loader.InstalledMapsListing;
@@ -130,10 +131,8 @@ public class UiContext {
                   SwingUtilities.invokeLater(
                       () ->
                           SwingComponents.promptUser(
-                              "Download Map?",
-                              "Map missing: "
-                                  + mapName
-                                  + "\nWould you like to download the map now?",
+                              I18n.text("actions.UiContext.downloadMapTitle"),
+                              I18n.text("actions.UiContext.downloadMap", mapName),
                               () -> DownloadMapsWindow.showDownloadMapsWindowAndDownload(mapName)));
                   return new MapNotFoundException(mapName);
                 });

@@ -1,6 +1,7 @@
 package games.strategy.triplea.settings;
 
 import com.google.common.annotations.VisibleForTesting;
+import games.strategy.engine.framework.I18n;
 import games.strategy.triplea.settings.SelectionComponent.SaveContext.ValueSensitivity;
 import java.util.Objects;
 import javax.annotation.Nullable;
@@ -36,13 +37,17 @@ final class SaveFunction {
                     final String message,
                     final @Nullable Object value,
                     final ValueSensitivity valueSensitivity) {
-                  failMsg.append(
-                      String.format(
-                          "Could not set %s to %s (%s)\n",
-                          gameSetting,
-                          toDisplayString(
-                              value, gameSetting.getDefaultValue().orElse(null), valueSensitivity),
-                          message));
+                  failMsg
+                      .append(
+                          I18n.text(
+                              "settings.SaveFunction.couldNotSet",
+                              gameSetting,
+                              toDisplayString(
+                                  value,
+                                  gameSetting.getDefaultValue().orElse(null),
+                                  valueSensitivity),
+                              message))
+                      .append('\n');
                 }
 
                 @Override
@@ -52,14 +57,16 @@ final class SaveFunction {
                     final ValueSensitivity valueSensitivity) {
                   if (doesNewSettingValueDiffer(gameSetting, value)) {
                     gameSetting.setValue(value);
-                    successMsg.append(
-                        String.format(
-                            "%s was updated to %s\n",
-                            gameSetting,
-                            toDisplayString(
-                                value,
-                                gameSetting.getDefaultValue().orElse(null),
-                                valueSensitivity)));
+                    successMsg
+                        .append(
+                            I18n.text(
+                                "settings.SaveFunction.updated",
+                                gameSetting,
+                                toDisplayString(
+                                    value,
+                                    gameSetting.getDefaultValue().orElse(null),
+                                    valueSensitivity)))
+                        .append('\n');
                   }
                 }
               };
@@ -74,23 +81,12 @@ final class SaveFunction {
     final String fail = failMsg.toString();
 
     if (success.isEmpty() && fail.isEmpty()) {
-      return new SaveResult("No changes saved", JOptionPane.WARNING_MESSAGE);
+      return new SaveResult(
+          I18n.text("settings.SaveFunction.noChanges"), JOptionPane.WARNING_MESSAGE);
     }
     if (!success.isEmpty() && !fail.isEmpty()) {
       return new SaveResult(
-"""
-Some changes were not saved!:
-
-Saved:
-"""
-              + success
-              +
-"""
-
-
-Failed to save:
-"""
-              + fail,
+          I18n.text("settings.SaveFunction.someNotSaved", success, fail),
           JOptionPane.WARNING_MESSAGE);
     }
 
@@ -112,8 +108,10 @@ Failed to save:
       final ValueSensitivity valueSensitivity) {
     if ((value == null) || Objects.deepEquals(value, defaultValue)) {
       return (defaultValue != null)
-          ? ("<default> (" + toDisplayString(defaultValue, null, valueSensitivity) + ")")
-          : "<unset>";
+          ? I18n.text(
+              "settings.SaveFunction.default",
+              toDisplayString(defaultValue, null, valueSensitivity))
+          : I18n.text("settings.SaveFunction.unset");
     } else if (value instanceof String) {
       return toDisplayString((String) value, valueSensitivity);
     } else if (value instanceof char[]) {

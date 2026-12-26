@@ -1,5 +1,6 @@
 package games.strategy.engine.lobby.client.ui.action;
 
+import games.strategy.engine.framework.I18n;
 import games.strategy.engine.lobby.client.ui.action.ActionDurationDialog.ActionName;
 import java.util.List;
 import javax.annotation.Nonnull;
@@ -23,7 +24,7 @@ public class MutePlayerAction {
   @Nonnull private final String playerName;
 
   public Action toSwingAction() {
-    return SwingAction.of("Mute Player", this::runMuteAction);
+    return SwingAction.of(I18n.text("lobby.MutePlayerAction.name"), this::runMuteAction);
   }
 
   private void runMuteAction() {
@@ -39,8 +40,8 @@ public class MutePlayerAction {
 
   private void confirmMuteAndApply(final ActionDuration actionDuration) {
     SwingComponents.promptUser(
-        "Confirm Mute",
-        "Are you sure you want to mute " + playerName + " for " + actionDuration,
+        I18n.text("lobby.MutePlayerAction.confirm.title"),
+        I18n.text("lobby.MutePlayerAction.confirm.message", playerName, actionDuration),
         () -> playerToLobbyConnection.mutePlayer(playerChatId, actionDuration.toMinutes()));
   }
 }

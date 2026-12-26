@@ -1,6 +1,7 @@
 package games.strategy.triplea.ui.menubar.help;
 
 import games.strategy.engine.data.GameData;
+import games.strategy.engine.framework.I18n;
 import games.strategy.engine.framework.ui.background.BackgroundTaskRunner;
 import games.strategy.triplea.ui.UiContext;
 import javax.swing.Action;
@@ -12,16 +13,14 @@ import org.triplea.swing.SwingAction;
 
 @UtilityClass
 class UnitHelpMenu {
-  private static final String unitHelpTitle = "Unit Help";
-
   Action buildMenu(final GameData gameData, final UiContext uiContext) {
     return SwingAction.of(
-        unitHelpTitle,
+        title(),
         event -> {
           try {
             BackgroundTaskRunner.runInBackgroundAndReturn(
                 UnitHelpMenu::showDialog,
-                "Calculating Data",
+                I18n.text("game.UnitHelpMenu.calculating"),
                 () -> UnitStatsTable.getUnitStatsTable(gameData, uiContext));
           } catch (InterruptedException e) {
             // Nothing to do.
@@ -39,6 +38,10 @@ class UnitHelpMenu {
     scroll.setBorder(BorderFactory.createEmptyBorder());
     editorPane.setText(text);
     editorPane.setCaretPosition(0);
-    InformationDialog.createDialog(scroll, unitHelpTitle).setVisible(true);
+    InformationDialog.createDialog(scroll, title()).setVisible(true);
+  }
+
+  private static String title() {
+    return I18n.text("game.UnitHelpMenu.unitHelp");
   }
 }

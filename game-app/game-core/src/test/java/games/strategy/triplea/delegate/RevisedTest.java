@@ -65,6 +65,7 @@ import games.strategy.engine.data.UnitType;
 import games.strategy.engine.data.changefactory.ChangeFactory;
 import games.strategy.engine.delegate.IDelegate;
 import games.strategy.engine.delegate.IDelegateBridge;
+import games.strategy.engine.framework.I18n;
 import games.strategy.triplea.Constants;
 import games.strategy.triplea.attachments.TechAttachment;
 import games.strategy.triplea.attachments.UnitAttachment;
@@ -676,9 +677,7 @@ class RevisedTest extends AbstractClientSettingTestCase {
     // try to unload
     final Route sz5ToEee = new Route(sz5, eastEurope);
     error = moveDelegate.move(infantry, sz5ToEee);
-    assertEquals(
-        MoveValidator.CANNOT_LOAD_AND_UNLOAD_AN_ALLIED_TRANSPORT_IN_THE_SAME_ROUND,
-        error.orElse(""));
+    assertEquals(I18n.text("rules.MoveValidator.alliedTransportSameRound"), error.orElse(""));
   }
 
   @Test
@@ -715,7 +714,7 @@ class RevisedTest extends AbstractClientSettingTestCase {
     final Route sz5ToEastEurope = new Route(sz5, eastEurope);
     error = moveDelegate.move(infantry.subList(1, 2), sz5ToEastEurope);
     assertError(error);
-    assertTrue(error.get().startsWith(MoveValidator.TRANSPORT_HAS_ALREADY_UNLOADED_UNITS_TO));
+    assertTrue(error.get().startsWith("Transport has already unloaded units to "));
     // end the round
     moveDelegate.end();
     advanceToStep(bridge, "NonCombatMove");
@@ -773,10 +772,7 @@ class RevisedTest extends AbstractClientSettingTestCase {
     // try to unload the other infantry somewhere else, an error occurs
     error = moveDelegate.move(infantry.subList(1, 2), sz5ToNorway);
     assertError(error);
-    assertTrue(
-        error
-            .get()
-            .startsWith(MoveValidator.TRANSPORT_HAS_ALREADY_UNLOADED_UNITS_IN_A_PREVIOUS_PHASE));
+    assertTrue(error.get().startsWith(I18n.text("rules.MoveValidator.unloadedInPreviousPhase")));
   }
 
   @Test

@@ -1,6 +1,7 @@
 package games.strategy.triplea.ui;
 
 import games.strategy.engine.data.Territory;
+import games.strategy.engine.framework.I18n;
 import games.strategy.triplea.ui.panels.map.MapPanel;
 import games.strategy.ui.Util;
 import java.awt.BorderLayout;
@@ -22,7 +23,7 @@ public class SelectTerritoryComponent extends JPanel {
   private final Territory battleLocation;
   private final MapPanel mapPanel;
   private final JList<Territory> list;
-  private final JLabel label = new JLabel("Retreat to...");
+  private final JLabel label = new JLabel(I18n.text("actions.SelectTerritoryComponent.retreatTo"));
   private final JLabel retreatTerritory = new JLabel("");
 
   SelectTerritoryComponent(

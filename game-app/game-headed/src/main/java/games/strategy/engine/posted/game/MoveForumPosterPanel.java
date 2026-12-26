@@ -1,6 +1,7 @@
 package games.strategy.engine.posted.game;
 
 import games.strategy.engine.data.GameData;
+import games.strategy.engine.posted.game.pbem.PbemMessagePoster;
 import games.strategy.triplea.ui.panels.map.MapPanel;
 
 public class MoveForumPosterPanel extends AbstractForumPosterPanel {
@@ -17,7 +18,7 @@ public class MoveForumPosterPanel extends AbstractForumPosterPanel {
 
   @Override
   protected String getTitle() {
-    return "Move Summary";
+    return PbemMessagePoster.MOVE_SUMMARY;
   }
 
   @Override

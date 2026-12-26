@@ -20,7 +20,7 @@ import games.strategy.engine.ClientFileSystemHelper;
 import games.strategy.engine.auto.update.UpdateChecks;
 import games.strategy.engine.framework.GameDataFileUtils;
 import games.strategy.engine.framework.GameShutdownRegistry;
-import games.strategy.engine.framework.I18nResourceBundle;
+import games.strategy.engine.framework.I18n;
 import games.strategy.engine.framework.lookandfeel.LookAndFeel;
 import games.strategy.engine.framework.map.download.DownloadMapsWindow;
 import games.strategy.engine.framework.map.file.system.loader.ZippedMapsExtractor;
@@ -76,11 +76,8 @@ public final class HeadedGameRunner {
             Thread.currentThread()
                 .setUncaughtExceptionHandler(Thread.getDefaultUncaughtExceptionHandler()));
 
-    final Locale defaultLocale = Locale.getDefault();
-    if (!I18nResourceBundle.getMapSupportedLocales().contains(defaultLocale)) {
-      Locale.setDefault(Locale.US);
-    }
     ClientSetting.initialize();
+    I18n.setLanguage(ClientSetting.language.getValueOrThrow());
   }
 
   public static void initializeLookAndFeel() {
@@ -162,7 +159,9 @@ public final class HeadedGameRunner {
     ZippedMapsExtractor.builder()
         .downloadedMapsFolder(ClientFileSystemHelper.getUserMapsFolder())
         .progressIndicator(
-            unzipTask -> BackgroundTaskRunner.runInBackground("Unzipping map files", unzipTask))
+            unzipTask ->
+                BackgroundTaskRunner.runInBackground(
+                    I18n.text("setup.HeadedGameRunner.unzippingMaps"), unzipTask))
         .build()
         .unzipMapFiles();
 
@@ -170,7 +169,8 @@ public final class HeadedGameRunner {
         .downloadedMapsFolder(ClientFileSystemHelper.getUserMapsFolder())
         .progressIndicator(
             unzipTask ->
-                BackgroundTaskRunner.runInBackground("Generating map descriptor files", unzipTask))
+                BackgroundTaskRunner.runInBackground(
+                    I18n.text("setup.HeadedGameRunner.generatingDescriptors"), unzipTask))
         .build()
         .generateYamlFiles();
 

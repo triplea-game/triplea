@@ -22,8 +22,8 @@ import games.strategy.engine.data.Unit;
 import games.strategy.engine.data.UnitType;
 import games.strategy.engine.data.changefactory.ChangeFactory;
 import games.strategy.engine.delegate.IDelegateBridge;
+import games.strategy.engine.framework.I18n;
 import games.strategy.triplea.Constants;
-import games.strategy.triplea.delegate.move.validation.MoveValidator;
 import games.strategy.triplea.xml.TestMapGameData;
 import java.util.Collection;
 import java.util.List;
@@ -90,7 +90,7 @@ class VictoryTest {
             libya.getUnits(),
             gameData.getMap().getRouteOrElseThrow(libya, belgianCongo, it -> true));
     moveDelegate.end();
-    assertEquals(MoveValidator.NOT_ALL_UNITS_CAN_BLITZ, error.orElse(""));
+    assertEquals(I18n.text("rules.MoveValidator.notAllUnitsCanBlitz"), error.orElse(""));
   }
 
   @Test
@@ -119,7 +119,7 @@ class VictoryTest {
     // second step isn't legal because we lost blitz even though we took the mountain
     error = moveDelegate.move(angloEgypt.getUnits(), new Route(angloEgypt, belgianCongo));
     moveDelegate.end();
-    assertError(MoveValidator.NOT_ALL_UNITS_CAN_BLITZ, error);
+    assertError(I18n.text("rules.MoveValidator.notAllUnitsCanBlitz"), error);
   }
 
   @Test
@@ -150,7 +150,7 @@ class VictoryTest {
             libya.getUnits(),
             gameData.getMap().getRouteOrElseThrow(libya, belgianCongo, it -> true));
     moveDelegate.end();
-    assertError(MoveValidator.NOT_ALL_UNITS_CAN_BLITZ, error);
+    assertError(I18n.text("rules.MoveValidator.notAllUnitsCanBlitz"), error);
   }
 
   @Test
@@ -171,7 +171,7 @@ class VictoryTest {
     assertValid(error);
     error =
         moveDelegate.move(belgianCongo.getUnits(), new Route(belgianCongo, frenchEquatorialAfrica));
-    assertError(MoveValidator.NOT_ALL_UNITS_CAN_BLITZ, error);
+    assertError(I18n.text("rules.MoveValidator.notAllUnitsCanBlitz"), error);
     moveDelegate.end();
   }
 
@@ -209,7 +209,7 @@ class VictoryTest {
     @Test
     void testAttackWithBothUnits() {
       assertError(
-          MoveValidator.CANNOT_BLITZ_OUT_OF_BATTLE_FURTHER_INTO_ENEMY_TERRITORY,
+          I18n.text("rules.MoveValidator.blitzOutOfBattleFurtherIntoEnemy"),
           moveDelegate.move(tankAndInfantry, route));
       // If CAN_ATTACK_FROM_CONTESTED_TERRITORIES is true, the attack is valid.
       gameData.getProperties().set(Constants.ALL_UNITS_CAN_ATTACK_FROM_CONTESTED_TERRITORIES, true);
@@ -220,10 +220,10 @@ class VictoryTest {
     @Test
     void testAttackWithInfantryThenTank() {
       assertError(
-          MoveValidator.CANNOT_BLITZ_OUT_OF_BATTLE_FURTHER_INTO_ENEMY_TERRITORY,
+          I18n.text("rules.MoveValidator.blitzOutOfBattleFurtherIntoEnemy"),
           moveDelegate.move(infantryUnit, route));
       assertError(
-          MoveValidator.CANNOT_BLITZ_OUT_OF_BATTLE_FURTHER_INTO_ENEMY_TERRITORY,
+          I18n.text("rules.MoveValidator.blitzOutOfBattleFurtherIntoEnemy"),
           moveDelegate.move(tankUnit, route));
       // If CAN_ATTACK_FROM_CONTESTED_TERRITORIES is true, the attack is valid.
       gameData.getProperties().set(Constants.ALL_UNITS_CAN_ATTACK_FROM_CONTESTED_TERRITORIES, true);
@@ -235,10 +235,10 @@ class VictoryTest {
     @Test
     void testAttackWithTankThenInfantry() {
       assertError(
-          MoveValidator.CANNOT_BLITZ_OUT_OF_BATTLE_FURTHER_INTO_ENEMY_TERRITORY,
+          I18n.text("rules.MoveValidator.blitzOutOfBattleFurtherIntoEnemy"),
           moveDelegate.move(tankUnit, route));
       assertError(
-          MoveValidator.CANNOT_BLITZ_OUT_OF_BATTLE_FURTHER_INTO_ENEMY_TERRITORY,
+          I18n.text("rules.MoveValidator.blitzOutOfBattleFurtherIntoEnemy"),
           moveDelegate.move(infantryUnit, route));
       // If CAN_ATTACK_FROM_CONTESTED_TERRITORIES is true, the attack is valid.
       gameData.getProperties().set(Constants.ALL_UNITS_CAN_ATTACK_FROM_CONTESTED_TERRITORIES, true);
@@ -253,13 +253,13 @@ class VictoryTest {
       assertThat(transJordan.getOwner().isAtWar(italians)).isTrue();
 
       assertError(
-          MoveValidator.CANNOT_BLITZ_OUT_OF_BATTLE_FURTHER_INTO_ENEMY_TERRITORY,
+          I18n.text("rules.MoveValidator.blitzOutOfBattleFurtherIntoEnemy"),
           moveDelegate.move(tankAndInfantry, route));
       assertError(
-          MoveValidator.CANNOT_BLITZ_OUT_OF_BATTLE_FURTHER_INTO_ENEMY_TERRITORY,
+          I18n.text("rules.MoveValidator.blitzOutOfBattleFurtherIntoEnemy"),
           moveDelegate.move(infantryUnit, route));
       assertError(
-          MoveValidator.CANNOT_BLITZ_OUT_OF_BATTLE_FURTHER_INTO_ENEMY_TERRITORY,
+          I18n.text("rules.MoveValidator.blitzOutOfBattleFurtherIntoEnemy"),
           moveDelegate.move(tankUnit, route));
       // If CAN_ATTACK_FROM_CONTESTED_TERRITORIES is true, the attack is valid.
       gameData.getProperties().set(Constants.ALL_UNITS_CAN_ATTACK_FROM_CONTESTED_TERRITORIES, true);
@@ -273,10 +273,10 @@ class VictoryTest {
       assertThat(angloEgypt.getOwner().isAtWar(italians)).isTrue();
 
       assertError(
-          MoveValidator.NOT_ALL_UNITS_CAN_BLITZ_OUT_OF_EMPTY_ENEMY_TERRITORY,
+          I18n.text("rules.MoveValidator.blitzOutOfEmptyEnemyTerritory"),
           moveDelegate.move(tankAndInfantry, route));
       assertError(
-          MoveValidator.NOT_ALL_UNITS_CAN_BLITZ_OUT_OF_EMPTY_ENEMY_TERRITORY,
+          I18n.text("rules.MoveValidator.blitzOutOfEmptyEnemyTerritory"),
           moveDelegate.move(infantryUnit, route));
       assertValid(moveDelegate.move(tankUnit, route));
     }
@@ -300,10 +300,10 @@ class VictoryTest {
       assertThat(transJordan.getOwner().isAtWar(italians)).isTrue();
 
       assertError(
-          MoveValidator.NOT_ALL_UNITS_CAN_BLITZ_OUT_OF_EMPTY_ENEMY_TERRITORY,
+          I18n.text("rules.MoveValidator.blitzOutOfEmptyEnemyTerritory"),
           moveDelegate.move(tankAndInfantry, route));
       assertError(
-          MoveValidator.NOT_ALL_UNITS_CAN_BLITZ_OUT_OF_EMPTY_ENEMY_TERRITORY,
+          I18n.text("rules.MoveValidator.blitzOutOfEmptyEnemyTerritory"),
           moveDelegate.move(infantryUnit, route));
       assertValid(moveDelegate.move(tankUnit, route));
     }
@@ -328,13 +328,13 @@ class VictoryTest {
       assertThat(Matches.territoryHasEnemyUnits(italians).test(angloEgypt)).isTrue();
 
       assertError(
-          MoveValidator.CANNOT_BLITZ_OUT_OF_BATTLE_INTO_ENEMY_TERRITORY,
+          I18n.text("rules.MoveValidator.blitzOutOfBattleIntoEnemy"),
           moveDelegate.move(tankAndInfantry, route));
       assertError(
-          MoveValidator.CANNOT_BLITZ_OUT_OF_BATTLE_INTO_ENEMY_TERRITORY,
+          I18n.text("rules.MoveValidator.blitzOutOfBattleIntoEnemy"),
           moveDelegate.move(tankUnit, route));
       assertError(
-          MoveValidator.CANNOT_BLITZ_OUT_OF_BATTLE_INTO_ENEMY_TERRITORY,
+          I18n.text("rules.MoveValidator.blitzOutOfBattleIntoEnemy"),
           moveDelegate.move(infantryUnit, route));
       // If CAN_ATTACK_FROM_CONTESTED_TERRITORIES is true, the attack is valid.
       gameData.getProperties().set(Constants.ALL_UNITS_CAN_ATTACK_FROM_CONTESTED_TERRITORIES, true);
@@ -495,7 +495,7 @@ class VictoryTest {
     italianResources.subtract(armourTest.getCosts());
     purchaseList.add(armourTest, 1);
     final String error = purchaseDelegate.purchase(purchaseList);
-    assertEquals(PurchaseDelegate.NOT_ENOUGH_RESOURCES, error);
+    assertEquals(I18n.text("rules.PurchaseDelegate.notEnoughResources"), error);
   }
 
   @Test
