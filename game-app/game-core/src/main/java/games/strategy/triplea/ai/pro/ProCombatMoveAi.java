@@ -1525,7 +1525,7 @@ public class ProCombatMoveAi {
                   t,
                   patd.getMaxEnemyUnits(),
                   remainingUnitsToDefendWith,
-                  patd.getMaxBombardUnits());
+                  patd.getMaxEnemyBombardUnits());
           if (patd.isCanHold() && result2.getTuvSwing() > 0) {
             final List<Unit> unusedUnits = new ArrayList<>(patd.getMaxUnits());
             unusedUnits.addAll(patd.getMaxAmphibUnits());
@@ -1533,7 +1533,11 @@ public class ProCombatMoveAi {
             unusedUnits.addAll(remainingUnitsToDefendWith);
             final ProBattleResult result3 =
                 calc.calculateBattleResults(
-                    proData, t, patd.getMaxEnemyUnits(), unusedUnits, patd.getMaxBombardUnits());
+                    proData,
+                    t,
+                    patd.getMaxEnemyUnits(),
+                    unusedUnits,
+                    patd.getMaxEnemyBombardUnits());
             if (result3.getTuvSwing() < result2.getTuvSwing()) {
               result2 = result3;
               remainingUnitsToDefendWith = unusedUnits;
