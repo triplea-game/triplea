@@ -64,7 +64,14 @@ public abstract class AbstractGame implements IGame {
       allPlayers.put(player.getName(), messengers.getLocalNode());
     }
     playerManager = new PlayerManager(allPlayers);
+    registerMessageHandlers(messengers, data);
     setupLocalPlayers(gamePlayers);
+  }
+
+  /** Registers the messages between the nodes of a game that runs. */
+  public static void registerMessageHandlers(final Messengers messengers, final GameData data) {
+    IDisplay.registerHandlers(messengers, data);
+    ISound.registerHandlers(messengers, data);
   }
 
   @Override

@@ -5,8 +5,8 @@ import games.strategy.engine.data.Change;
 import games.strategy.engine.data.CompositeChange;
 import games.strategy.engine.data.GameData;
 import games.strategy.engine.data.GamePlayer;
+import games.strategy.engine.display.DisplayMessages;
 import games.strategy.engine.display.IDisplay;
-import games.strategy.engine.framework.AbstractGame;
 import games.strategy.engine.framework.ServerGame;
 import games.strategy.engine.history.IDelegateHistoryWriter;
 import games.strategy.engine.message.MessengerException;
@@ -18,6 +18,7 @@ import games.strategy.triplea.ResourceLoader;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.triplea.sound.ISound;
+import org.triplea.sound.SoundMessages;
 
 /** Default implementation of DelegateBridge. */
 @RequiredArgsConstructor
@@ -108,16 +109,12 @@ public class DefaultDelegateBridge implements IDelegateBridge {
 
   @Override
   public IDisplay getDisplayChannelBroadcaster() {
-    final Object implementor =
-        game.getMessengers().getChannelBroadcaster(AbstractGame.getDisplayChannel());
-    return (IDisplay) getOutbound(implementor);
+    return (IDisplay) getOutbound(new DisplayMessages(game.getMessengers()));
   }
 
   @Override
   public ISound getSoundChannelBroadcaster() {
-    final Object implementor =
-        game.getMessengers().getChannelBroadcaster(AbstractGame.getSoundChannel());
-    return (ISound) getOutbound(implementor);
+    return (ISound) getOutbound(new SoundMessages(game.getMessengers()));
   }
 
   @Override

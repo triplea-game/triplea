@@ -1,0 +1,10 @@
+{
+  "type": "sound.playSoundForAll",
+  "payload": {
+    "clipName": "battle_aa_hit",
+    "gamePlayer": {
+      "kind": "player",
+      "key": "Germans"
+    }
+  }
+}
