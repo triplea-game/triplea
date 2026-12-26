@@ -10,7 +10,7 @@ import lombok.ToString;
 import lombok.With;
 
 /** Data structure representing a game in the lobby. */
-@Builder
+@Builder(toBuilder = true)
 @ToString
 @EqualsAndHashCode
 @NoArgsConstructor
@@ -33,4 +33,10 @@ public class LobbyGame {
    * hosts and lobbies that don't know this field.
    */
   @Nullable private Integer networkVersion;
+
+  /**
+   * Set by the lobby. True if the game runs over a relay server; the host address and port are then
+   * the relay's, and joining takes a pass from the lobby. Null, meaning false, from older lobbies.
+   */
+  @Nullable private Boolean relayed;
 }
