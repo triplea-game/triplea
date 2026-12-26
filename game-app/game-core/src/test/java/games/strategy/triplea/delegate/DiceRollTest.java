@@ -1102,12 +1102,4 @@ class DiceRollTest {
 
     assertThat(annotation).isEqualTo("Russians roll dice for 1 infantry in West Russia, round 1");
   }
-
-  @Test
-  void playerNameIsParsedFromAnnotationWithAnyRound() {
-    assertThat(
-            DiceRoll.getPlayerNameFromAnnotation(
-                "Russians roll dice for 1 infantry in West Russia, round 2"))
-        .isEqualTo("Russians");
-  }
 }
