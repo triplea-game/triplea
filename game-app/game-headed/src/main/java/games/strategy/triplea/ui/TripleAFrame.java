@@ -68,6 +68,7 @@ import games.strategy.triplea.delegate.remote.IUserActionDelegate;
 import games.strategy.triplea.formatter.MyFormatter;
 import games.strategy.triplea.image.MapImage;
 import games.strategy.triplea.image.TileImageFactory;
+import games.strategy.triplea.odds.calculator.BattleCalculatorDialog;
 import games.strategy.triplea.settings.ClientSetting;
 import games.strategy.triplea.ui.export.ScreenshotExporter;
 import games.strategy.triplea.ui.history.HistoryDetailsPanel;
@@ -75,6 +76,7 @@ import games.strategy.triplea.ui.history.HistoryLog;
 import games.strategy.triplea.ui.history.HistoryPanel;
 import games.strategy.triplea.ui.menubar.TripleAMenuBar;
 import games.strategy.triplea.ui.panel.move.MovePanel;
+import games.strategy.triplea.ui.panels.map.BattleOddsCard;
 import games.strategy.triplea.ui.panels.map.MapPanel;
 import games.strategy.triplea.util.TuvCostsCalculator;
 import games.strategy.ui.ImageScrollModel;
@@ -183,6 +185,7 @@ public final class TripleAFrame extends JFrame implements QuitHandler {
   private final GameData data;
   @Getter private final IGame game;
   @Getter private final MapPanel mapPanel;
+  private final PopupBattleCalculator popupBattleCalculator;
   private final ImageScrollerSmallView smallView;
 
   private final ActionButtonsPanel actionButtonsPanel;
@@ -317,6 +320,30 @@ public final class TripleAFrame extends JFrame implements QuitHandler {
     final Image small = uiContext.getMapImage().getSmallMapImage();
     smallView = new ImageScrollerSmallView(small, model, uiContext.getMapData());
     mapPanel = new MapPanel(data, smallView, uiContext, model, this::computeScrollSpeed);
+    final PopupBattleCalculator.CardDisplay cardDisplay =
+        new PopupBattleCalculator.CardDisplay() {
+          @Override
+          public void setBattleOddsCards(final List<BattleOddsCard> cards) {
+            mapPanel.setBattleOddsCards(cards);
+          }
+
+          @Override
+          public void setBattleOddsCardsVisible(final boolean visible) {
+            mapPanel.setBattleOddsCardsVisible(visible);
+          }
+        };
+    popupBattleCalculator =
+        game instanceof ServerGame
+            ? PopupBattleCalculator.forHost(data, cardDisplay)
+            : PopupBattleCalculator.forJoinedPlayer(data, cardDisplay);
+    SwingKeyBinding.addKeyBinding(this, KeyCode.O, popupBattleCalculator::toggleShownByPlayer);
+    mapPanel.setBattleOddsCardClickListener(
+        territory ->
+            popupBattleCalculator
+                .battleIn(territory)
+                .ifPresentOrElse(
+                    battle -> BattleCalculatorDialog.showFor(this, battle, data),
+                    () -> BattleCalculatorDialog.show(this, territory, data)));
     final WindowAdapter windowAdapter =
         WindowAdapterFactory.gainedFocusAndClosing(mapPanel::requestFocusInWindow, this::leaveGame);
     addWindowListener(windowAdapter);
@@ -573,6 +600,7 @@ public final class TripleAFrame extends JFrame implements QuitHandler {
 
   /** Stops the game and closes this frame window. */
   public void stopGame() {
+    popupBattleCalculator.shutDown();
     this.setVisible(false);
     TripleAFrame.this.getUiContext().getClipPlayer().stopAllSounds();
     TripleAFrame.this.dispose();
@@ -694,6 +722,7 @@ public final class TripleAFrame extends JFrame implements QuitHandler {
       player = step.getPlayerId();
     }
 
+    popupBattleCalculator.stopIfStepChanged();
     uiContext.setCurrentPlayer(player);
 
     SwingUtilities.invokeLater(
@@ -720,6 +749,7 @@ public final class TripleAFrame extends JFrame implements QuitHandler {
   }
 
   private void showGameOffEdt() {
+    popupBattleCalculator.setHidden(false);
     inGame.set(true);
     final boolean inHistoryCompareTrueAndSetFalse = inHistory.compareAndSet(true, false);
     if (inHistoryCompareTrueAndSetFalse) {
@@ -754,6 +784,7 @@ public final class TripleAFrame extends JFrame implements QuitHandler {
   }
 
   private void showHistoryOffEdt() {
+    popupBattleCalculator.setHidden(true);
     inHistory.set(true);
     inGame.set(false);
     setWidgetActivationOffEdt();
@@ -884,6 +915,11 @@ public final class TripleAFrame extends JFrame implements QuitHandler {
       final String stepName) {
     messageAndDialogThreadPool.waitForAll();
     actionButtonsPanel.changeToMove(player, nonCombat, stepName);
+    if (nonCombat) {
+      popupBattleCalculator.stop();
+    } else {
+      popupBattleCalculator.start(player);
+    }
     // workaround for panel not receiving focus at beginning of n/c move phase
     if (!getBattlePanel().isBattleShowing()) {
       requestWindowFocusOffEdt();
