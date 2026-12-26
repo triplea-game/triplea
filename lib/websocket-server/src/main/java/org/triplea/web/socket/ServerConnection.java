@@ -28,7 +28,7 @@ class ServerConnection extends WebSocketImpl {
   /** How long the other end has to take the reason for a close. */
   private static final Duration CLOSE_TIMEOUT = Duration.ofSeconds(3);
 
-  /** Far more than the headers that a client sends. */
+  /** Far more than the headers that a client or a proxy sends. */
   private static final int MAX_HANDSHAKE_BYTES = 64 * 1024;
 
   private final ConnectionLimits limits;
@@ -42,7 +42,7 @@ class ServerConnection extends WebSocketImpl {
   /** Whether the application has not admitted the client yet. */
   @Getter private volatile boolean stranger = true;
 
-  /** Null until the connection is accepted. */
+  /** The client's address, as far as known: a proxy says only with the handshake whom it is for. */
   @Nullable private volatile InetSocketAddress client;
 
   /** Null until the connection is being closed. */
@@ -83,11 +83,19 @@ class ServerConnection extends WebSocketImpl {
     client = new InetSocketAddress(peer.getInetAddress(), peer.getPort());
   }
 
+  /** Names the client that a trusted proxy opened this connection for. */
+  void setProxiedClient(final InetAddress address) {
+    client = new InetSocketAddress(address, 0);
+  }
+
   InetAddress getClientAddress() {
     return getRemoteSocketAddress().getAddress();
   }
 
-  /** Unlike the library's own, this is still known after the connection has closed. */
+  /**
+   * Returns the client's address, without its port if the client is behind a trusted proxy. Unlike
+   * the library's own, it is still known after the connection has closed.
+   */
   @Override
   public InetSocketAddress getRemoteSocketAddress() {
     return Preconditions.checkNotNull(client, "Not connected yet");

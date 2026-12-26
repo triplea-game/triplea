@@ -3,9 +3,11 @@ package org.triplea.web.socket;
 import com.google.common.annotations.VisibleForTesting;
 import com.google.common.base.Throwables;
 import java.io.IOException;
+import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.time.Duration;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
@@ -40,14 +42,21 @@ public class StandaloneWebsocketServer extends WebSocketServer {
   private final CompletableFuture<Void> bound = new CompletableFuture<>();
   private final CountDownLatch ended = new CountDownLatch(1);
 
+  /**
+   * @param trustedProxies Reverse proxies in front of this server, if any. For connections from
+   *     these, the client's address is the last one in the {@code X-Forwarded-For} header, which is
+   *     the one that the proxy itself has put there. From anyone else, that header is ignored.
+   */
   public StandaloneWebsocketServer(
       final GenericWebSocket genericWebSocket,
       final InetSocketAddress bindAddress,
-      final ConnectionLimits limits) {
+      final ConnectionLimits limits,
+      final Set<InetAddress> trustedProxies) {
     this(
         genericWebSocket,
         bindAddress,
         limits,
+        trustedProxies,
         // Handling one message of the largest size can take another third of what Java may use.
         new MemoryBudget(Runtime.getRuntime().maxMemory() / 3));
   }
@@ -57,6 +66,7 @@ public class StandaloneWebsocketServer extends WebSocketServer {
       final GenericWebSocket genericWebSocket,
       final InetSocketAddress bindAddress,
       final ConnectionLimits limits,
+      final Set<InetAddress> trustedProxies,
       final MemoryBudget memoryBudget) {
     super(bindAddress, List.of(new LimitedDraft(new Object())));
     this.genericWebSocket = genericWebSocket;
@@ -64,7 +74,7 @@ public class StandaloneWebsocketServer extends WebSocketServer {
     setTcpNoDelay(true);
     // Lets a server restart on the port of one that has just stopped.
     setReuseAddr(true);
-    connectionAcceptor = new ConnectionAcceptor(limits, memoryBudget);
+    connectionAcceptor = new ConnectionAcceptor(limits, Set.copyOf(trustedProxies), memoryBudget);
     setWebSocketFactory(connectionAcceptor);
   }
 
@@ -138,7 +148,9 @@ public class StandaloneWebsocketServer extends WebSocketServer {
   public ServerHandshakeBuilder onWebsocketHandshakeReceivedAsServer(
       final WebSocket webSocket, final Draft draft, final ClientHandshake request)
       throws InvalidDataException {
-    ((LimitedDraft) draft).setConnection((ServerConnection) webSocket);
+    final ServerConnection connection = (ServerConnection) webSocket;
+    connectionAcceptor.identifyClient(connection, request.getFieldValue("X-Forwarded-For"));
+    ((LimitedDraft) draft).setConnection(connection);
     return super.onWebsocketHandshakeReceivedAsServer(webSocket, draft, request);
   }
 

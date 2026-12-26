@@ -2,9 +2,11 @@ package org.triplea.game.server;
 
 import com.google.common.annotations.VisibleForTesting;
 import java.io.IOException;
+import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.URI;
 import java.time.Duration;
+import java.util.Set;
 import lombok.extern.slf4j.Slf4j;
 import org.triplea.game.server.relay.GameRelayEnvelope;
 import org.triplea.game.server.relay.GameRelayRouter;
@@ -62,24 +64,32 @@ public class GameRelayServer {
 
   /** Constructs a relay that listens only on the given address, and that anyone may join. */
   public GameRelayServer(final InetSocketAddress bindAddress) {
-    this(bindAddress, new GameRelayRouter(), LIMITS);
+    this(bindAddress, new GameRelayRouter(), LIMITS, Set.of());
   }
 
   /**
    * Constructs a relay for many unrelated games, which admits only players with a pass from the
    * lobby.
+   *
+   * @param trustedProxies The reverse proxies in front of the relay, if any; see {@link
+   *     StandaloneWebsocketServer}.
    */
-  public GameRelayServer(final InetSocketAddress bindAddress, final JoinPassVerifier passVerifier) {
+  public GameRelayServer(
+      final InetSocketAddress bindAddress,
+      final JoinPassVerifier passVerifier,
+      final Set<InetAddress> trustedProxies) {
     this(
         bindAddress,
         new GameRelayRouter(passVerifier),
-        LIMITS.toBuilder().maxConnectionsPerClient(MAX_CONNECTIONS_PER_CLIENT).build());
+        LIMITS.toBuilder().maxConnectionsPerClient(MAX_CONNECTIONS_PER_CLIENT).build(),
+        trustedProxies);
   }
 
   private GameRelayServer(
       final InetSocketAddress bindAddress,
       final GameRelayRouter router,
-      final ConnectionLimits limits) {
+      final ConnectionLimits limits,
+      final Set<InetAddress> trustedProxies) {
     this.bindAddress = bindAddress;
     this.router = router;
     final WebSocketMessagingBus webSocketMessagingBus = new WebSocketMessagingBus();
@@ -92,7 +102,7 @@ public class GameRelayServer {
         (bus, session) -> router.onDisconnect(session));
     final GenericWebSocket genericWebSocket = new GenericWebSocket(webSocketMessagingBus);
     standaloneWebsocketServer =
-        new StandaloneWebsocketServer(genericWebSocket, bindAddress, limits);
+        new StandaloneWebsocketServer(genericWebSocket, bindAddress, limits, trustedProxies);
   }
 
   /**

@@ -16,6 +16,7 @@ import java.net.SocketTimeoutException;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.List;
+import java.util.Set;
 import org.java_websocket.WebSocketAdapter;
 import org.java_websocket.drafts.Draft;
 import org.java_websocket.enums.Opcode;
@@ -55,7 +56,8 @@ class ConnectionLimitsTest {
         new StandaloneWebsocketServer(
             new GenericWebSocket(messagingBus),
             new InetSocketAddress(InetAddress.getLoopbackAddress(), 0),
-            limits);
+            limits,
+            Set.of());
     server.startAndAwaitBind();
     return server.getPort();
   }

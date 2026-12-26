@@ -93,8 +93,9 @@ messages before joining. With passes, the connections of one client are limited 
 one player (key) can be in, and what can wait for others from one guest. Without passes
 there are none of these, because everybody at a LAN party can be behind one router.
 
-A client is an IPv4 address or an IPv6 /64, for bans too. See `lib/websocket-server`,
-also for the limits on memory.
+A client is an IPv4 address or an IPv6 /64, for bans too. Behind a proxy, the relay has to
+be told of it (`trustedProxies`), or the proxy counts as the client. See
+`lib/websocket-server`, also for the limits on memory.
 
 ## Relay server
 
