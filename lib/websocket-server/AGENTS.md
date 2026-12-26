@@ -9,6 +9,8 @@ All classes are in `org.triplea.web.socket`. The layering is:
 
 ```
 StandaloneWebsocketServer (extends org.java_websocket.server.WebSocketServer)
+  ├── ConnectionAcceptor
+  │     └── ServerConnection    — one client: LimitedDraft reads, PacedSender sends
   └── GenericWebSocket          — lifecycle dispatch + bad-message protection
         └── WebSocketMessagingBus — listener registry, send/broadcast API
               ├── MessageBroadcaster — fan-out to all sessions (parallelStream)
