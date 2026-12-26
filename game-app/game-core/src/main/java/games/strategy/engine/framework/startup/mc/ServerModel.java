@@ -26,6 +26,7 @@ import games.strategy.engine.framework.startup.ui.InGameLobbyWatcherWrapper;
 import games.strategy.engine.framework.startup.ui.PlayerTypes;
 import games.strategy.engine.framework.startup.ui.panels.main.game.selector.GameSelectorModel;
 import games.strategy.engine.message.MessageContext;
+import games.strategy.engine.message.OneRequestAtATime;
 import games.strategy.engine.message.RemoteName;
 import games.strategy.net.IConnectionChangeListener;
 import games.strategy.net.INode;
@@ -592,6 +593,8 @@ then check your firewall rules.""",
   }
 
   class DefaultServerModelView implements IServerStartupRemote.ServerModelView {
+    private final OneRequestAtATime joinRequests = new OneRequestAtATime();
+
     @Override
     public PlayerListing getPlayerListing() {
       return getPlayerListingInternal();
@@ -628,8 +631,13 @@ then check your firewall rules.""",
       setPlayerEnabled(playerName, true);
     }
 
+    /** If the game runs, the node gets it before this returns, or learns why it can't. */
     @Override
     public boolean isGameStarted(final INode newNode) {
+      return joinRequests.answer(newNode, () -> addObserverIfGameStarted(newNode));
+    }
+
+    private boolean addObserverIfGameStarted(final INode newNode) {
       if (serverLauncher != null) {
         final RemoteName remoteName = getObserverWaitingToStartName(newNode);
         final IObserverWaitingToJoin observerWaitingToJoinBlocking =

@@ -30,6 +30,8 @@ import org.triplea.java.Interruptibles;
 /** Implementation of {@link IGame} for a network client node. */
 @Slf4j
 public class ClientGame extends AbstractGame {
+  private final Object saveRequestLock = new Object();
+
   public ClientGame(
       final GameData data,
       final Set<Player> gamePlayers,
@@ -263,7 +265,11 @@ public class ClientGame extends AbstractGame {
     }
     final IServerRemote server = (IServerRemote) messengers.getRemote(ServerGame.SERVER_REMOTE);
     try {
-      return server.getSavedGame();
+      // The host answers one request at a time, and the player can save while a turn is being
+      // posted
+      synchronized (saveRequestLock) {
+        return server.getSavedGame();
+      }
     } catch (final RuntimeException e) {
       if (messengers.isConnected()) {
         throw e;

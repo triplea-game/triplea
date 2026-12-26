@@ -3,12 +3,16 @@ package games.strategy.engine.framework.startup.mc;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import games.strategy.engine.data.GameData;
 import games.strategy.engine.data.GamePlayer;
 import games.strategy.engine.framework.startup.launcher.LaunchAction;
+import games.strategy.engine.framework.startup.launcher.ServerLauncher;
 import games.strategy.engine.framework.startup.login.ClientLogin;
 import games.strategy.engine.framework.startup.login.ClientLoginUi;
 import games.strategy.engine.framework.startup.ui.panels.main.game.selector.GameSelectorModel;
@@ -16,22 +20,30 @@ import games.strategy.engine.message.MessageContext;
 import games.strategy.net.ClientMessenger;
 import games.strategy.net.DefaultObjectStreamFactory;
 import games.strategy.net.IMessenger;
+import games.strategy.net.INode;
 import games.strategy.net.MessengerTestUtils;
 import games.strategy.net.Node;
 import games.strategy.triplea.settings.AbstractClientSettingTestCase;
 import games.strategy.triplea.settings.ClientSetting;
 import games.strategy.triplea.xml.TestMapGameData;
 import java.io.IOException;
+import java.net.InetAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.time.Duration;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.triplea.domain.data.SystemId;
+import org.triplea.java.Interruptibles;
 
 class ServerModelTest extends AbstractClientSettingTestCase {
 
@@ -176,6 +188,58 @@ class ServerModelTest extends AbstractClientSettingTestCase {
     } finally {
       MessageContext.setSenderNodeForThread(null);
     }
+  }
+
+  @Test
+  @Timeout(60)
+  void addsObserverOnceWhenItAsksAgainWhileItLoadsTheGame() throws Exception {
+    final LaunchAction launchAction = mock(LaunchAction.class);
+    when(launchAction.getFallbackConnection(any()))
+        .thenReturn(
+            Optional.of(ServerConnectionProps.builder().name("host").port(findFreePort()).build()));
+    final AtomicReference<IServerStartupRemote.ServerModelView> requestsOfClients =
+        new AtomicReference<>();
+    when(launchAction.getStartupRemote(any()))
+        .thenAnswer(
+            invocation -> {
+              requestsOfClients.set(invocation.getArgument(0));
+              return mock(IServerStartupRemote.class);
+            });
+    final ServerModel serverModel = new ServerModel(new GameSelectorModel(), launchAction);
+    assertThat(serverModel.initialize()).isTrue();
+    final IServerStartupRemote.ServerModelView view = requestsOfClients.get();
+    final INode observer = new Node("observer", InetAddress.getLoopbackAddress(), 3301);
+    final CountDownLatch gameLoaded = new CountDownLatch(1);
+    final CountDownLatch loading = new CountDownLatch(1);
+    final ServerLauncher launcher = mock(ServerLauncher.class);
+    doAnswer(
+            invocation -> {
+              loading.countDown();
+              return gameLoaded.await(20, TimeUnit.SECONDS);
+            })
+        .when(launcher)
+        .addObserver(any(), any(), eq(observer));
+    serverModel.setServerLauncher(launcher);
+
+    final var firstAnswer =
+        CompletableFuture.supplyAsync(
+            () -> view.isGameStarted(observer), Thread::startVirtualThread);
+    Interruptibles.await(loading);
+    try {
+      final var secondAnswer =
+          CompletableFuture.supplyAsync(
+              () -> view.isGameStarted(observer), Thread::startVirtualThread);
+      assertThat(secondAnswer)
+          .failsWithin(Duration.ofSeconds(5))
+          .withThrowableOfType(ExecutionException.class)
+          .withMessageContaining("Still answering the previous request of observer");
+    } finally {
+      gameLoaded.countDown();
+      serverModel.cancel();
+    }
+
+    assertThat(firstAnswer.join()).isTrue();
+    verify(launcher).addObserver(any(), any(), eq(observer));
   }
 
   private static int findFreePort() throws IOException {

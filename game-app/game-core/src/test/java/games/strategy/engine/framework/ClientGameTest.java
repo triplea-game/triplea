@@ -17,11 +17,18 @@ import games.strategy.net.Messengers;
 import games.strategy.triplea.delegate.PurchaseDelegate;
 import games.strategy.triplea.settings.AbstractClientSettingTestCase;
 import games.strategy.triplea.xml.TestMapGameData;
+import java.io.IOException;
+import java.nio.file.Path;
+import java.time.Duration;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.mockito.ArgumentCaptor;
 import org.triplea.io.IoUtils;
+import org.triplea.java.Interruptibles;
 import org.triplea.java.collections.IntegerMap;
 
 class ClientGameTest extends AbstractClientSettingTestCase {
@@ -81,5 +88,47 @@ class ClientGameTest extends AbstractClientSettingTestCase {
     assertThat(purchaseDelegate(clientData).getPendingProductionRules())
         .as("the Russians must not be offered the purchase of the Germans")
         .isNull();
+  }
+
+  /** The host refuses a second request while it answers the first. */
+  @Test
+  void asksForOneSaveAtATime(@TempDir final Path folder) {
+    final Messengers messengers = mock(Messengers.class);
+    when(messengers.getLocalNode()).thenReturn(mock(INode.class));
+    final AtomicInteger requests = new AtomicInteger();
+    final AtomicInteger mostRequests = new AtomicInteger();
+    final IServerRemote host =
+        () -> {
+          mostRequests.accumulateAndGet(requests.incrementAndGet(), Math::max);
+          Interruptibles.sleep(200);
+          requests.decrementAndGet();
+          return new byte[] {1, 2, 3};
+        };
+    when(messengers.getRemote(ServerGame.SERVER_REMOTE)).thenReturn(host);
+    final var game =
+        new ClientGame(TestMapGameData.MINIMAP.getGameData(), Set.of(), Map.of(), messengers);
+
+    final var saveFromMenu = saveInBackground(game, folder.resolve("menu"));
+    final var saveForForum = saveInBackground(game, folder.resolve("forum"));
+
+    assertThat(saveFromMenu).succeedsWithin(Duration.ofSeconds(30));
+    assertThat(saveForForum).succeedsWithin(Duration.ofSeconds(30));
+    assertThat(mostRequests).hasValue(1);
+    assertThat(folder.resolve("menu")).hasBinaryContent(new byte[] {1, 2, 3});
+    assertThat(folder.resolve("forum")).hasBinaryContent(new byte[] {1, 2, 3});
+  }
+
+  private static CompletableFuture<Void> saveInBackground(final IGame game, final Path file) {
+    final CompletableFuture<Void> save = new CompletableFuture<>();
+    Thread.startVirtualThread(
+        () -> {
+          try {
+            game.saveGame(file);
+            save.complete(null);
+          } catch (final IOException e) {
+            save.completeExceptionally(e);
+          }
+        });
+    return save;
   }
 }
