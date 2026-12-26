@@ -236,6 +236,11 @@ class TechPanel extends ActionPanel {
 
   @Override
   public void performDone() {
+    // There is no player before the first tech step, but Ctrl+Enter already works then.
+    if (getCurrentPlayer() != null && Properties.getWW2V3TechModel(getData().getProperties())) {
+      justRollTech.actionPerformed(null);
+      return;
+    }
     techRoll = null;
     release();
   }
