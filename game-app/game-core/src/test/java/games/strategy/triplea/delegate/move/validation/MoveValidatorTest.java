@@ -283,6 +283,28 @@ class MoveValidatorTest extends AbstractDelegateTestCase {
   }
 
   @Test
+  void bestRouteForSeaUnitsStaysOnWaterWhenLandIsBlockedToo() {
+    // With this property the Chinese may only enter Yunnan, Manchuria and Kwangtung
+    gameData.getProperties().set(Constants.MOVEMENT_BY_TERRITORY_RESTRICTED, true);
+    final GamePlayer chinese = GameDataTestUtil.chinese(gameData);
+    final Collection<Unit> transports = transport.create(1, chinese);
+    addTo(balticSeaZone, transports);
+
+    // The shortest route of all is Baltic Sea Zone, East Europe, Black Sea Zone
+    assertThat(
+            MoveValidator.getBestRoute(
+                balticSeaZone, blackSea, gameData, chinese, transports, true))
+        .contains(
+            new Route(
+                balticSeaZone,
+                northSea,
+                territory("West Spain Sea Zone", gameData),
+                territory("West Mediteranean Sea Zone", gameData),
+                territory("Central Mediteranean Sea Zone", gameData),
+                blackSea));
+  }
+
+  @Test
   void testStackingLimitOnMove() {
     MoveValidator moveValidator = new MoveValidator(gameData, true);
     Route r = new Route(westCanada, eastCanada);
