@@ -10,7 +10,7 @@ import static org.mockito.Mockito.when;
 import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
-import ch.qos.logback.core.AppenderBase;
+import ch.qos.logback.core.read.ListAppender;
 import games.strategy.engine.message.HubInvocationResults;
 import games.strategy.engine.message.IChannelSubscriber;
 import games.strategy.engine.message.RemoteActionCode;
@@ -20,6 +20,7 @@ import games.strategy.engine.message.RemoteName;
 import games.strategy.engine.message.SpokeInvoke;
 import games.strategy.net.IMessenger;
 import games.strategy.net.INode;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -89,30 +90,26 @@ class UnifiedMessengerTest {
     final var unifiedMessenger = new UnifiedMessenger(messenger);
     unifiedMessenger.addImplementor(
         new RemoteName("channel", ITextChannel.class), new FailingSubscriber(), true);
-    final var logged = new CopyOnWriteArrayList<ILoggingEvent>();
-    final var appender =
-        new AppenderBase<ILoggingEvent>() {
-          @Override
-          protected void append(final ILoggingEvent event) {
-            logged.add(event);
-          }
-        };
+    final var appender = new ListAppender<ILoggingEvent>();
+    appender.list = new CopyOnWriteArrayList<>();
     appender.start();
     final Logger logger = (Logger) LoggerFactory.getLogger(UnifiedMessenger.class);
     logger.setLevel(Level.INFO);
     logger.addAppender(appender);
+    final List<Level> levels = new ArrayList<>();
     try {
       for (final INode sender : List.of(otherClient, host)) {
         unifiedMessenger.messageReceived(
             new SpokeInvoke(null, false, callToReceive("go"), sender), host);
+        await().until(() -> !appender.list.isEmpty());
+        levels.add(appender.list.remove(0).getLevel());
       }
-      await().until(() -> logged.size() == 2);
     } finally {
       logger.detachAppender(appender);
       logger.setLevel(null);
     }
 
-    assertThat(logged).extracting(ILoggingEvent::getLevel).containsExactly(Level.INFO, Level.WARN);
+    assertThat(levels).containsExactly(Level.INFO, Level.WARN);
   }
 
   /** Public, because calls look for the method on its class. */
