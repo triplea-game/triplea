@@ -3,11 +3,14 @@ package games.strategy.engine.framework;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import games.strategy.engine.framework.startup.ui.PlayerTypes;
+import games.strategy.triplea.delegate.battle.BattleDelegate;
 import java.util.Locale;
 import javax.swing.UIManager;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 class I18nTest {
   private final Locale systemDisplayLocale = Locale.getDefault(Locale.Category.DISPLAY);
@@ -68,5 +71,16 @@ class I18nTest {
     assertThat(PlayerTypes.PRO_AI.getLabel()).isEqualTo("Hard (AI)");
     assertThat(PlayerTypes.PRO_AI).hasToString("Schwer (KI)");
     assertThat(PlayerTypes.getDisplayName("Unknown type")).isEqualTo("Unknown type");
+  }
+
+  /** An AI ignores only the message that another battle comes first, and knows it by its start. */
+  @ParameterizedTest
+  @EnumSource
+  void startOfMustCompleteBattleDiffersFromMustFinishBattle(final Language language) {
+    I18n.setLanguage(language);
+    assertThat(
+            BattleDelegate.isBattleDependencyErrorMessage(
+                I18n.text("rules.BattleDelegate.mustFinishBattle")))
+        .isFalse();
   }
 }
