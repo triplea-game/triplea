@@ -2,12 +2,9 @@ package games.strategy.triplea.delegate.remote;
 
 import games.strategy.engine.data.Territory;
 import games.strategy.engine.data.Unit;
-import games.strategy.engine.delegate.IDelegateBridge;
-import games.strategy.engine.message.IRemote;
 import games.strategy.engine.message.RemoteActionCode;
 import games.strategy.triplea.delegate.UndoablePlacement;
 import games.strategy.triplea.delegate.data.PlaceableUnits;
-import java.io.Serializable;
 import java.util.Collection;
 import java.util.Optional;
 import javax.annotation.Nullable;
@@ -49,13 +46,6 @@ public interface IAbstractPlaceDelegate extends IAbstractMoveDelegate<UndoablePl
   PlaceableUnits getPlaceableUnits(Collection<Unit> units, Territory at);
 
   /**
-   * Returns the number of placements made so far. this is not the number of units placed, but the
-   * number of times we have made successful placements.
-   */
-  @RemoteActionCode(7)
-  int getPlacementsMade();
-
-  /**
    * Get what air units must move before the end of the players turn.
    *
    * @return a list of Territories with air units that must move
@@ -67,48 +57,4 @@ public interface IAbstractPlaceDelegate extends IAbstractMoveDelegate<UndoablePl
   @Override
   @Nullable
   String undoMove(int moveIndex);
-
-  @RemoteActionCode(10)
-  @Override
-  void initialize(String name, String displayName);
-
-  @RemoteActionCode(15)
-  @Override
-  void setDelegateBridgeAndPlayer(IDelegateBridge delegateBridge);
-
-  @RemoteActionCode(16)
-  @Override
-  void start();
-
-  @RemoteActionCode(1)
-  @Override
-  void end();
-
-  @RemoteActionCode(5)
-  @Override
-  String getName();
-
-  @RemoteActionCode(3)
-  @Override
-  String getDisplayName();
-
-  @RemoteActionCode(2)
-  @Override
-  IDelegateBridge getBridge();
-
-  @RemoteActionCode(14)
-  @Override
-  Serializable saveState();
-
-  @RemoteActionCode(11)
-  @Override
-  void loadState(Serializable state);
-
-  @RemoteActionCode(8)
-  @Override
-  Class<? extends IRemote> getRemoteType();
-
-  @RemoteActionCode(0)
-  @Override
-  boolean delegateCurrentlyRequiresUserInput();
 }

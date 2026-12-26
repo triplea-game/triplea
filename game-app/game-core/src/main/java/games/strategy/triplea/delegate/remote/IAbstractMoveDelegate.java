@@ -1,10 +1,7 @@
 package games.strategy.triplea.delegate.remote;
 
-import games.strategy.engine.delegate.IDelegate;
-import games.strategy.engine.delegate.IDelegateBridge;
 import games.strategy.engine.message.IRemote;
 import games.strategy.engine.message.RemoteActionCode;
-import java.io.Serializable;
 import java.util.List;
 import javax.annotation.Nullable;
 
@@ -13,7 +10,7 @@ import javax.annotation.Nullable;
  *
  * @param <T> The type of the move (typically {@code UndoableMove} or {@code UndoablePlacement}).
  */
-public interface IAbstractMoveDelegate<T> extends IRemote, IDelegate {
+public interface IAbstractMoveDelegate<T> extends IRemote {
   /**
    * Get the moves already made.
    *
@@ -31,48 +28,4 @@ public interface IAbstractMoveDelegate<T> extends IRemote, IDelegate {
   @RemoteActionCode(12)
   @Nullable
   String undoMove(int moveIndex);
-
-  @RemoteActionCode(7)
-  @Override
-  void initialize(String name, String displayName);
-
-  @RemoteActionCode(10)
-  @Override
-  void setDelegateBridgeAndPlayer(IDelegateBridge delegateBridge);
-
-  @RemoteActionCode(11)
-  @Override
-  void start();
-
-  @RemoteActionCode(1)
-  @Override
-  void end();
-
-  @RemoteActionCode(5)
-  @Override
-  String getName();
-
-  @RemoteActionCode(3)
-  @Override
-  String getDisplayName();
-
-  @RemoteActionCode(2)
-  @Override
-  IDelegateBridge getBridge();
-
-  @RemoteActionCode(9)
-  @Override
-  Serializable saveState();
-
-  @RemoteActionCode(8)
-  @Override
-  void loadState(Serializable state);
-
-  @RemoteActionCode(6)
-  @Override
-  Class<? extends IRemote> getRemoteType();
-
-  @RemoteActionCode(0)
-  @Override
-  boolean delegateCurrentlyRequiresUserInput();
 }

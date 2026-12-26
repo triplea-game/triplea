@@ -19,8 +19,8 @@ import games.strategy.triplea.ai.pro.util.ProOddsCalculator;
 import games.strategy.triplea.ai.pro.util.ProPurchaseUtils;
 import games.strategy.triplea.ai.pro.util.ProUtils;
 import games.strategy.triplea.attachments.TerritoryAttachment;
+import games.strategy.triplea.delegate.AbstractMoveDelegate;
 import games.strategy.triplea.delegate.Matches;
-import games.strategy.triplea.delegate.remote.IMoveDelegate;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -556,7 +556,7 @@ final class ProBidPlanner {
       ids.add(units.get(0).getId());
     }
     copy.getSequence().setStepIndex(data.getSequence().getSteps().indexOf(combatStep));
-    final IMoveDelegate moveDel = copy.getMoveDelegate();
+    final AbstractMoveDelegate moveDel = copy.getMoveDelegate();
     moveDel.setDelegateBridgeAndPlayer(new ProDummyDelegateBridge(ai, playerCopy, copy));
     proData.initializeSimulation(ai, copy, playerCopy);
     final Map<Territory, ProTerritory> moveMap = combatMoveAi.doCombatMove(moveDel);

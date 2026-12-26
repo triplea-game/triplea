@@ -223,7 +223,7 @@ public class BattleDelegate extends BaseTripleADelegate implements IBattleDelega
   public boolean delegateCurrentlyRequiresUserInput() {
     final BattleListing battles = getBattleListing();
     if (battles.isEmpty()) {
-      final IBattle battle = getCurrentBattle();
+      final IBattle battle = currentBattle;
       return battle != null;
     }
     return true;
@@ -1588,11 +1588,6 @@ public class BattleDelegate extends BaseTripleADelegate implements IBattleDelega
   @Override
   public Class<? extends IRemote> getRemoteType() {
     return IBattleDelegate.class;
-  }
-
-  @Override
-  public IBattle getCurrentBattle() {
-    return currentBattle;
   }
 
   public void clearCurrentBattle(final IBattle battle) {

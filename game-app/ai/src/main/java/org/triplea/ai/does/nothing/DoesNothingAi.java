@@ -72,9 +72,8 @@ public class DoesNothingAi extends AbstractAi {
     final ResourceCollection resourceCollection = player.getResources();
     final Change removeChange = ChangeFactory.removeResourceCollection(player, resourceCollection);
     // shameless cheating... (do NOT do this, normally you are never supposed to access the
-    // IDelegateBridge from outside
-    // of a delegate)
-    final IDelegateBridge bridge = endTurnForumPosterDelegate.getBridge();
+    // IDelegateBridge from outside of a delegate). This works because AIs run on the host.
+    final IDelegateBridge bridge = getGameData().getSequence().getStep().getDelegate().getBridge();
     // resourceCollection is not yet a valid renderingObject
     bridge
         .getHistoryWriter()
