@@ -1,0 +1,15 @@
+<configuration>
+    <appender name="console" class="ch.qos.logback.core.ConsoleAppender">
+        <encoder>
+            <pattern>%d{HH:mm:ss.SSS} [%t] %-5level %logger{36} - %msg%n</pattern>
+        </encoder>
+    </appender>
+
+    <!-- Log bad data from clients as errors; it also reaches our own handler, which logs it as info. -->
+    <logger name="org.java_websocket.WebSocketImpl" level="off"/>
+    <logger name="org.java_websocket.drafts.Draft_6455" level="off"/>
+
+    <root level="info">
+        <appender-ref ref="console"/>
+    </root>
+</configuration>

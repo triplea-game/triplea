@@ -110,6 +110,15 @@ public class GameRelayServer {
     return standaloneWebsocketServer.getPort();
   }
 
+  /** Waits until the relay has ended, by {@link #stop} or after an error. */
+  public void awaitEnd() throws InterruptedException {
+    standaloneWebsocketServer.awaitEnd();
+  }
+
+  public int gameCount() {
+    return router.gameCount();
+  }
+
   /**
    * Halts the relay server and frees up the occupied network port. Note, the shutdown is async and
    * can be slow.

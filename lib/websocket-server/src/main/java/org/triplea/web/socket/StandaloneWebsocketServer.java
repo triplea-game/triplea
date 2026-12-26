@@ -7,6 +7,7 @@ import java.net.InetSocketAddress;
 import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
@@ -37,6 +38,7 @@ public class StandaloneWebsocketServer extends WebSocketServer {
   private final GenericWebSocket genericWebSocket;
   private final ConnectionAcceptor connectionAcceptor;
   private final CompletableFuture<Void> bound = new CompletableFuture<>();
+  private final CountDownLatch ended = new CountDownLatch(1);
 
   public StandaloneWebsocketServer(
       final GenericWebSocket genericWebSocket,
@@ -95,7 +97,16 @@ public class StandaloneWebsocketServer extends WebSocketServer {
       super.run();
     } finally {
       connectionCheck.interrupt();
+      ended.countDown();
     }
+  }
+
+  /**
+   * Waits until the server has ended, by {@link #shutdown()} or by itself: the library stops it
+   * after an error that it cannot go on from, but the process stays.
+   */
+  public void awaitEnd() throws InterruptedException {
+    ended.await();
   }
 
   private void checkConnections() {

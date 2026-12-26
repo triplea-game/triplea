@@ -13,6 +13,7 @@ import org.triplea.domain.data.PlayerChatId;
 import org.triplea.domain.data.SystemIdLoader;
 import org.triplea.domain.data.UserName;
 import org.triplea.http.client.ClientIdentifiers;
+import org.triplea.http.client.HttpClientConstants;
 import org.triplea.http.client.lobby.HttpLobbyClient;
 import org.triplea.http.client.lobby.game.lobby.watcher.GameListingClient;
 import org.triplea.http.client.lobby.game.lobby.watcher.LobbyGameListing;
@@ -52,7 +53,7 @@ public class PlayerToLobbyConnection {
             .headers(
                 Map.of(
                     ClientIdentifiers.VERSION_HEADER,
-                    ClientIdentifiers.CLIENT_VERSION,
+                    HttpClientConstants.CLIENT_VERSION,
                     ClientIdentifiers.SYSTEM_ID_HEADER,
                     SystemIdLoader.load().getValue()))
             .build();

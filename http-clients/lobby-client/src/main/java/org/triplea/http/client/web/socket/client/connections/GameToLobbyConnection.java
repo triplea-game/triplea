@@ -12,6 +12,7 @@ import org.triplea.domain.data.ApiKey;
 import org.triplea.domain.data.SystemIdLoader;
 import org.triplea.domain.data.UserName;
 import org.triplea.http.client.ClientIdentifiers;
+import org.triplea.http.client.HttpClientConstants;
 import org.triplea.http.client.lobby.HttpLobbyClient;
 import org.triplea.http.client.lobby.game.hosting.request.GameHostingResponse;
 import org.triplea.http.client.lobby.game.lobby.watcher.GamePostingRequest;
@@ -57,7 +58,7 @@ public class GameToLobbyConnection {
             .headers(
                 Map.of(
                     ClientIdentifiers.VERSION_HEADER,
-                    ClientIdentifiers.CLIENT_VERSION,
+                    HttpClientConstants.CLIENT_VERSION,
                     ClientIdentifiers.SYSTEM_ID_HEADER,
                     SystemIdLoader.load().getValue()))
             .build();
