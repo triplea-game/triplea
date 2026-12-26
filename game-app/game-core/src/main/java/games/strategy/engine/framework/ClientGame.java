@@ -4,7 +4,6 @@ import games.strategy.engine.data.Change;
 import games.strategy.engine.data.GameData;
 import games.strategy.engine.data.GameDataEvent;
 import games.strategy.engine.data.GamePlayer;
-import games.strategy.engine.data.GameSequence;
 import games.strategy.engine.data.GameStep;
 import games.strategy.engine.history.EventChild;
 import games.strategy.engine.message.RemoteName;
@@ -36,12 +35,13 @@ public class ClientGame extends AbstractGame {
       final Map<String, INode> remotePlayerMapping,
       final Messengers messengers) {
     super(data, gamePlayers, remotePlayerMapping, messengers);
+    markGameAsStarted();
     gameModifiedChannel =
         new IGameModifiedChannel() {
           @Override
           public void gameDataChanged(final Change change) {
             gameData.performChange(change);
-            gameData.getHistory().getHistoryWriter().addChange(change);
+            historyWriter.addChange(change);
           }
 
           @Override
@@ -54,19 +54,16 @@ public class ClientGame extends AbstractGame {
 
           @Override
           public void startHistoryEvent(final String event) {
-            gameData.getHistory().getHistoryWriter().startEvent(event);
+            historyWriter.startEvent(event);
           }
 
           @Override
           public void addChildToEvent(final String text, final Object renderingData) {
-            gameData
-                .getHistory()
-                .getHistoryWriter()
-                .addChildToEvent(new EventChild(text, renderingData));
+            historyWriter.addChildToEvent(new EventChild(text, renderingData));
           }
 
           private void setRenderingData(final Object renderingData) {
-            gameData.getHistory().getHistoryWriter().setRenderingData(renderingData);
+            historyWriter.setRenderingData(renderingData);
           }
 
           @Override
@@ -77,41 +74,14 @@ public class ClientGame extends AbstractGame {
               final int round,
               final String displayName,
               final boolean loadedFromSavedGame) {
-            // we want to skip the first iteration, since that simply advances us to step 0
-            if (firstRun) {
-              firstRun = false;
-            } else {
-              try (GameData.Unlocker ignored = gameData.acquireWriteLock()) {
-                final GameSequence sequence = gameData.getSequence();
-                do {
-                  if (sequence.next()) {
-                    if (sequence.getRound() > round) {
-                      throw new IllegalStateException(
-                          "No step " + stepName + " in round " + round + ", where the host is");
-                    }
-                    gameData.getHistory().getHistoryWriter().startNextRound(sequence.getRound());
-                  }
-                } while (!isStep(sequence.getStep(), stepName, delegateName, player));
-              }
+            try (GameData.Unlocker ignored = gameData.acquireWriteLock()) {
+              goToStep(stepName, delegateName, player, round);
             }
             if (!loadedFromSavedGame) {
-              gameData
-                  .getHistory()
-                  .getHistoryWriter()
-                  .startNextStep(stepName, delegateName, player, displayName);
+              historyWriter.startNextStep(stepName, delegateName, player, displayName);
             }
             CasualtySelector.clearOolCache();
             gameData.fireGameDataEvent(GameDataEvent.GAME_STEP_CHANGED);
-          }
-
-          private boolean isStep(
-              final GameStep step,
-              final String stepName,
-              final String delegateName,
-              final GamePlayer player) {
-            return step.getName().equals(stepName)
-                && Objects.equals(step.getPlayerId(), player)
-                && step.getDelegate().getName().equals(delegateName);
           }
 
           @Override
@@ -166,6 +136,31 @@ public class ClientGame extends AbstractGame {
       final IRemoteRandom remoteRandom = new RemoteRandom(this);
       messengers.registerRemote(remoteRandom, ServerGame.getRemoteRandomName(player));
     }
+  }
+
+  private void goToStep(
+      final String stepName, final String delegateName, final GamePlayer player, final int round) {
+    // The copy of the game that a client starts with can be at this step already
+    final boolean isThere = firstRun && isCurrentStep(stepName, delegateName, player);
+    firstRun = false;
+    if (isThere) {
+      return;
+    }
+    do {
+      goToNextStep();
+      if (gameData.getSequence().getRound() > round) {
+        throw new IllegalStateException(
+            "The host is in round " + round + ", which has no step " + stepName + " left");
+      }
+    } while (!isCurrentStep(stepName, delegateName, player));
+  }
+
+  private boolean isCurrentStep(
+      final String stepName, final String delegateName, final @Nullable GamePlayer player) {
+    final GameStep step = gameData.getSequence().getStep();
+    return step.getName().equals(stepName)
+        && step.getDelegateName().equals(delegateName)
+        && Objects.equals(step.getPlayerId(), player);
   }
 
   public static RemoteName getRemoteStepAdvancerName(final INode node) {
@@ -272,9 +267,7 @@ public class ClientGame extends AbstractGame {
               .orElseThrow(() -> new IllegalStateException("Could not copy the game"));
     }
     copy.resetDelegates();
-    // The host marks the game as started and counts each step's runs, but doesn't tell clients.
-    // Without these, loading would start a new game, and the next round would repeat its setup.
-    copy.getProperties().set(ServerGame.GAME_HAS_BEEN_SAVED_PROPERTY, true);
+    // A step that comes up only once, eg: a bid, isn't repeated if it was partly played.
     copy.resetStepRunCounts();
     return copy;
   }

@@ -8,6 +8,7 @@ import games.strategy.engine.data.UnitCollection;
 import games.strategy.engine.data.UnitHolder;
 import games.strategy.engine.data.UnitHolderType;
 import java.util.Collection;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -54,7 +55,11 @@ public class AddUnits extends Change {
     return units.stream()
         .collect(
             Collectors.toMap(
-                Unit::getId, u -> u.getOwner().getName(), (existing, duplicate) -> existing));
+                Unit::getId,
+                u -> u.getOwner().getName(),
+                (existing, duplicate) -> existing,
+                // Units join a territory in this order, which must be the same on each computer
+                LinkedHashMap::new));
   }
 
   @Override

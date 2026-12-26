@@ -9,6 +9,7 @@ import games.strategy.engine.data.CompositeChange;
 import games.strategy.engine.data.GameData;
 import games.strategy.engine.data.GameDataEvent;
 import games.strategy.engine.data.GamePlayer;
+import games.strategy.engine.data.GameSequence;
 import games.strategy.engine.data.GameStep;
 import games.strategy.engine.data.PlayerManager;
 import games.strategy.engine.data.changefactory.ChangeFactory;
@@ -26,7 +27,6 @@ import games.strategy.engine.history.DelegateHistoryWriter;
 import games.strategy.engine.history.Event;
 import games.strategy.engine.history.EventChild;
 import games.strategy.engine.history.HistoryNode;
-import games.strategy.engine.history.HistoryWriter;
 import games.strategy.engine.history.Step;
 import games.strategy.engine.message.ConnectionLostException;
 import games.strategy.engine.message.IRemote;
@@ -111,10 +111,6 @@ public class ServerGame extends AbstractGame {
     super(data, localPlayers, remotePlayerMapping, messengers);
     this.launchAction = launchAction;
     this.inGameLobbyWatcher = inGameLobbyWatcher;
-    // Keep a ref to the history writer. This not only makes the calls below more concise, but also
-    // prevents a need to grab the lock on gameData (as its history object can get reset temporarily
-    // during game cloning operations for the battle calculator, e.g. by AIs).
-    final HistoryWriter historyWriter = gameData.getHistory().getHistoryWriter();
     gameModifiedChannel =
         new IGameModifiedChannel() {
           @Override
@@ -332,11 +328,7 @@ public class ServerGame extends AbstractGame {
   public void setUpGameForRunningSteps() {
     // we don't want to notify that the step has been saved when reloading a saved game, since
     // in fact the step hasn't changed, we are just resuming where we left off
-    final boolean gameHasBeenSaved =
-        gameData.getProperties().get(GAME_HAS_BEEN_SAVED_PROPERTY, false);
-    if (!gameHasBeenSaved) {
-      gameData.getProperties().set(GAME_HAS_BEEN_SAVED_PROPERTY, Boolean.TRUE);
-    }
+    final boolean gameHasBeenSaved = !markGameAsStarted();
     startPersistentDelegates();
     if (gameHasBeenSaved) {
       runStep(true);
@@ -454,7 +446,7 @@ public class ServerGame extends AbstractGame {
 
   private void runStep(final boolean stepIsRestoredFromSavedGame) {
     if (getCurrentStep().hasReachedMaxRunCount()) {
-      gameData.getSequence().next();
+      goToNextStep();
       return;
     }
     if (isGameOver) {
@@ -481,25 +473,15 @@ public class ServerGame extends AbstractGame {
     if (isMoveStep && shouldAutoSaveAfterEnd(currentDelegate)) {
       autoSaveAfter(currentStep.getName());
     }
-    endStep();
+    final boolean isNewRound = endStep();
     if (isGameOver) {
       return;
     }
-    if (gameData.getSequence().next()) {
-      gameData.getHistory().getHistoryWriter().startNextRound(gameData.getSequence().getRound());
+    if (isNewRound) {
       saveGame(
           gameData.getSequence().getRound() % 2 == 0
               ? launchAction.getAutoSaveFileUtils().getEvenRoundAutoSaveFile()
               : launchAction.getAutoSaveFileUtils().getOddRoundAutoSaveFile());
-    }
-    // Turn off Edit Mode if we're transitioning to an AI player to prevent infinite round combats.
-    if (EditDelegate.getEditMode(gameData.getProperties())) {
-      GamePlayer newPlayer = gameData.getSequence().getStep().getPlayerId();
-      if (newPlayer != null && newPlayer.isAi() && !newPlayer.equals(currentStep.getPlayerId())) {
-        String text = "Turning off Edit Mode when switching to AI player";
-        gameData.getHistory().getHistoryWriter().startEvent(text);
-        gameData.getProperties().set(EDIT_MODE, false);
-      }
     }
     if (!isMoveStep && shouldAutoSaveAfterEnd(currentDelegate)) {
       autoSaveAfter(currentDelegate);
@@ -536,14 +518,54 @@ public class ServerGame extends AbstractGame {
     saveGame(launchAction.getAutoSaveFileUtils().getAfterStepAutoSaveFile(stepName));
   }
 
-  private void endStep() {
+  /**
+   * Ends the current step and goes to the next one, unless the game is over.
+   *
+   * @return whether a new round has begun.
+   */
+  private boolean endStep() {
+    // No save may come between these: a save of a step that has ended would end it again, eg: a
+    // player would get the turn's income twice.
     delegateExecutionManager.enterDelegateExecution();
     try {
       getCurrentStep().getDelegate().end();
+      if (isGameOver) {
+        return false;
+      }
+      turnOffEditModeBeforeAiTurn();
+      return super.goToNextStep();
     } finally {
       delegateExecutionManager.leaveDelegateExecution();
     }
-    getCurrentStep().incrementRunCount();
+  }
+
+  /** Prevents infinite round combats, which an AI would fight in edit mode. */
+  private void turnOffEditModeBeforeAiTurn() {
+    if (!EditDelegate.getEditMode(gameData.getProperties())) {
+      return;
+    }
+    final GameSequence sequence = gameData.getSequence();
+    final GamePlayer nextPlayer =
+        sequence.getStep((sequence.getStepIndex() + 1) % sequence.size()).getPlayerId();
+    if (nextPlayer == null
+        || !nextPlayer.isAi()
+        || nextPlayer.equals(getCurrentStep().getPlayerId())) {
+      return;
+    }
+    getGameModifiedBroadcaster()
+        .startHistoryEvent("Turning off Edit Mode when switching to AI player");
+    addChange(ChangeFactory.setProperty(EDIT_MODE, false, gameData));
+  }
+
+  @Override
+  boolean goToNextStep() {
+    // A joining observer's copy of the game must have all of this or none of it
+    delegateExecutionManager.enterDelegateExecution();
+    try {
+      return super.goToNextStep();
+    } finally {
+      delegateExecutionManager.leaveDelegateExecution();
+    }
   }
 
   private void startPersistentDelegates() {

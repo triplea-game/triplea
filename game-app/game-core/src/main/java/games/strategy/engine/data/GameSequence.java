@@ -107,14 +107,6 @@ public class GameSequence extends GameDataComponent implements Iterable<GameStep
     return false;
   }
 
-  /**
-   * Only tests to see if we are on the last step. Used for finding if we need to make a new round
-   * or not. Does not change any data or fields.
-   */
-  public synchronized boolean testWeAreOnLastStep() {
-    return currentIndex + 1 >= steps.size();
-  }
-
   public synchronized GameStep getStep() {
     // since we can now delete game steps mid game, it is a good idea to test if our index is out of
     // range

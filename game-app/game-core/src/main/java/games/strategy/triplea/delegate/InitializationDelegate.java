@@ -68,7 +68,7 @@ public class InitializationDelegate extends BaseTripleADelegate {
     initTwoHitBattleship(bridge);
     initOriginalOwner(bridge);
     initTech(bridge);
-    initSkipUnusedBids(bridge.getData());
+    skipUnusedBids(bridge.getData());
     initAiStartingBonusIncome(bridge);
     initDeleteAssetsOfDisabledPlayers(bridge);
     initTransportedLandUnits(bridge);
@@ -196,11 +196,12 @@ public class InitializationDelegate extends BaseTripleADelegate {
     }
   }
 
-  private static void initSkipUnusedBids(final GameState data) {
-    // we have a lot of bid steps, 12 for pact of steel
-    // in multi-player this can be time-consuming, since each vm
-    // must be notified (and have its ui) updated for each step,
-    // so remove the bid steps that aren't used
+  /**
+   * Skips the bid steps of players without a bid. There can be a dozen, and in a network game each
+   * would have to be shown to every player. No change tells clients of this, so for them it is done
+   * before they get the game.
+   */
+  public static void skipUnusedBids(final GameState data) {
     for (final GameStep step : data.getSequence()) {
       if ((step.getDelegate() instanceof BidPlaceDelegate
               || step.getDelegate() instanceof BidPurchaseDelegate)
