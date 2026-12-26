@@ -242,24 +242,7 @@ class ProPurchaseAi {
           purchaseOptions.getAirOptions(),
           true);
 
-      // Find strategic value for each territory
-      ProLogger.info("Find strategic value for place territories");
-      final Set<Territory> territoriesToCheck = new HashSet<>();
-      for (final ProPurchaseTerritory t : purchaseTerritories.values()) {
-        for (final ProPlaceTerritory ppt : t.getCanPlaceTerritories()) {
-          territoriesToCheck.add(ppt.getTerritory());
-        }
-      }
-      final Map<Territory, Double> territoryValueMap =
-          ProTerritoryValueUtils.findTerritoryValues(
-              proData, player, List.of(), List.of(), territoriesToCheck);
-      for (final ProPurchaseTerritory t : purchaseTerritories.values()) {
-        for (final ProPlaceTerritory ppt : t.getCanPlaceTerritories()) {
-          ppt.setStrategicValue(territoryValueMap.get(ppt.getTerritory()));
-          ProLogger.debug(
-              ppt.getTerritory() + ", strategicValue=" + territoryValueMap.get(ppt.getTerritory()));
-        }
-      }
+      findStrategicValues(purchaseTerritories);
 
       // Prioritize land place options purchase AA then land units
       final List<ProPlaceTerritory> prioritizedLandTerritories =
@@ -365,14 +348,7 @@ class ProPurchaseAi {
     if (ppt == null) {
       return;
     }
-    final ProPlaceTerritory place =
-        ppt.getCanPlaceTerritories().stream()
-            .filter(p -> p.getTerritory().equals(capital))
-            .findFirst()
-            .orElse(null);
-    if (place == null) {
-      return;
-    }
+    final ProPlaceTerritory place = ppt.getCanPlaceTerritories().getFirst();
     final List<GamePlayer> enemies = ProUtils.getEnemyPlayers(player);
     final int theirClock = ProClockUtils.timeToKill(data, enemies, capital, false, CLOCK_HORIZON);
     if (theirClock > COOKED_HORIZON) {
@@ -438,17 +414,8 @@ class ProPurchaseAi {
     final List<ProPurchaseOption> options =
         ProPurchaseValidationUtils.findPurchaseOptionsForTerritory(
             proData, player, purchaseOptions.getLandOptions(), t, isBid);
-    ProPurchaseValidationUtils.removeInvalidPurchaseOptions(
-        proData,
-        player,
-        startOfTurnData,
-        options,
-        resourceTracker,
-        ppt.getRemainingUnitProduction(),
-        List.of(),
-        purchaseTerritories,
-        0,
-        t);
+    removeInvalidPurchaseOptions(
+        options, ppt.getRemainingUnitProduction(), List.of(), purchaseTerritories, 0, t);
     return options.stream()
         .filter(o -> o.getCost() > 0 && o.getDefense() > 0)
         .max(
@@ -466,14 +433,11 @@ class ProPurchaseAi {
       final ProPurchaseOptionMap purchaseOptions) {
     final List<ProPlaceTerritory> places = new ArrayList<>();
     for (final ProPurchaseTerritory ppt : purchaseTerritories.values()) {
-      for (final ProPlaceTerritory place : ppt.getCanPlaceTerritories()) {
-        if (place.getTerritory().equals(ppt.getTerritory())
-            && !place.getTerritory().isWater()
-            && (place.getTerritory().equals(proData.getMyCapital())
-                || ProMatches.territoryHasInfraFactoryAndIsOwnedLand(player)
-                    .test(place.getTerritory()))) {
-          places.add(place);
-        }
+      final Territory t = ppt.getTerritory();
+      if (!t.isWater()
+          && (t.equals(proData.getMyCapital())
+              || ProMatches.territoryHasInfraFactoryAndIsOwnedLand(player).test(t))) {
+        places.add(ppt.getCanPlaceTerritories().getFirst());
       }
     }
     places.sort(
@@ -588,24 +552,7 @@ class ProPurchaseAi {
       purchaseDefenceAgainstCombinedAttacks(purchaseTerritories, purchaseOptions);
     }
 
-    // Find strategic value for each territory
-    ProLogger.info("Find strategic value for place territories");
-    final Set<Territory> territoriesToCheck = new HashSet<>();
-    for (final Territory t : purchaseTerritories.keySet()) {
-      for (final ProPlaceTerritory ppt : purchaseTerritories.get(t).getCanPlaceTerritories()) {
-        territoriesToCheck.add(ppt.getTerritory());
-      }
-    }
-    final Map<Territory, Double> territoryValueMap =
-        ProTerritoryValueUtils.findTerritoryValues(
-            proData, player, List.of(), List.of(), territoriesToCheck);
-    for (final Territory t : purchaseTerritories.keySet()) {
-      for (final ProPlaceTerritory ppt : purchaseTerritories.get(t).getCanPlaceTerritories()) {
-        ppt.setStrategicValue(territoryValueMap.get(ppt.getTerritory()));
-        ProLogger.debug(
-            ppt.getTerritory() + ", strategicValue=" + territoryValueMap.get(ppt.getTerritory()));
-      }
-    }
+    findStrategicValues(purchaseTerritories);
 
     // Prioritize land place options purchase AA then land units
     final List<ProPlaceTerritory> prioritizedLandTerritories =
@@ -813,24 +760,7 @@ class ProPurchaseAi {
         prioritizeTerritoriesToDefend(placeNonConstructionTerritories, false);
     placeDefenders(placeNonConstructionTerritories, needToDefendSeaTerritories, placeDelegate);
 
-    // Find strategic value for each territory
-    ProLogger.info("Find strategic value for place territories");
-    final Set<Territory> territoriesToCheck = new HashSet<>();
-    for (final ProPurchaseTerritory t : placeNonConstructionTerritories.values()) {
-      for (final ProPlaceTerritory ppt : t.getCanPlaceTerritories()) {
-        territoriesToCheck.add(ppt.getTerritory());
-      }
-    }
-    final Map<Territory, Double> territoryValueMap =
-        ProTerritoryValueUtils.findTerritoryValues(
-            proData, player, List.of(), List.of(), territoriesToCheck);
-    for (final ProPurchaseTerritory t : placeNonConstructionTerritories.values()) {
-      for (final ProPlaceTerritory ppt : t.getCanPlaceTerritories()) {
-        ppt.setStrategicValue(territoryValueMap.get(ppt.getTerritory()));
-        ProLogger.debug(
-            ppt.getTerritory() + ", strategicValue=" + territoryValueMap.get(ppt.getTerritory()));
-      }
-    }
+    findStrategicValues(placeNonConstructionTerritories);
 
     // Prioritize place territories
     final List<ProPlaceTerritory> prioritizedTerritories =
@@ -884,6 +814,25 @@ class ProPurchaseAi {
         final List<Unit> units = t.getMatches(Matches.isUnitAllied(player));
         placeTerritory.setDefendingUnits(units);
         ProLogger.debug(t + " has numDefenders=" + units.size());
+      }
+    }
+  }
+
+  private void findStrategicValues(final Map<Territory, ProPurchaseTerritory> purchaseTerritories) {
+    ProLogger.info("Find strategic value for place territories");
+    final Set<Territory> territoriesToCheck = new HashSet<>();
+    for (final ProPurchaseTerritory t : purchaseTerritories.values()) {
+      for (final ProPlaceTerritory ppt : t.getCanPlaceTerritories()) {
+        territoriesToCheck.add(ppt.getTerritory());
+      }
+    }
+    final Map<Territory, Double> territoryValueMap =
+        ProTerritoryValueUtils.findTerritoryValues(
+            proData, player, List.of(), List.of(), territoriesToCheck);
+    for (final ProPurchaseTerritory t : purchaseTerritories.values()) {
+      for (final ProPlaceTerritory ppt : t.getCanPlaceTerritories()) {
+        ppt.setStrategicValue(territoryValueMap.get(ppt.getTerritory()));
+        ProLogger.debug(ppt.getTerritory() + ", strategicValue=" + ppt.getStrategicValue());
       }
     }
   }
@@ -1105,12 +1054,8 @@ class ProPurchaseAi {
         // Purchase necessary defenders
         while (true) {
           // Select purchase option
-          ProPurchaseValidationUtils.removeInvalidPurchaseOptions(
-              proData,
-              player,
-              startOfTurnData,
+          removeInvalidPurchaseOptions(
               purchaseOptionsForTerritory,
-              resourceTracker,
               remainingUnitProduction,
               unitsToPlace,
               purchaseTerritories,
@@ -1119,11 +1064,7 @@ class ProPurchaseAi {
           final Map<ProPurchaseOption, Double> defenseEfficiencies = new HashMap<>();
           // Hard Beta scores defenders without the attack bonus they give, so it buys infantry
           // and armour rather than artillery for a territory it has to hold.
-          final boolean noAttackSupport =
-              proData.isBeta()
-                  && isLand
-                  && purchaseOptionsForTerritory.stream()
-                      .anyMatch(ProPurchaseOption::isAttackSupport);
+          final boolean noAttackSupport = proData.isBeta() && isLand;
           for (final ProPurchaseOption ppo : purchaseOptionsForTerritory) {
             if (noAttackSupport) {
               defenseEfficiencies.put(
@@ -1327,12 +1268,8 @@ class ProPurchaseAi {
       final List<ProPurchaseOption> purchaseOptionsForTerritory =
           ProPurchaseValidationUtils.findPurchaseOptionsForTerritory(
               proData, player, specialPurchaseOptions, t, isBid);
-      ProPurchaseValidationUtils.removeInvalidPurchaseOptions(
-          proData,
-          player,
-          startOfTurnData,
+      removeInvalidPurchaseOptions(
           purchaseOptionsForTerritory,
-          resourceTracker,
           remainingUnitProduction,
           List.of(),
           purchaseTerritories,
@@ -1463,39 +1400,12 @@ class ProPurchaseAi {
       boolean selectFodderUnit = true;
       while (true) {
         // Remove options that cost too much PUs or production
-        ProPurchaseValidationUtils.removeInvalidPurchaseOptions(
-            proData,
-            player,
-            startOfTurnData,
-            landFodderOptions,
-            resourceTracker,
-            remainingUnitProduction,
-            unitsToPlace,
-            purchaseTerritories,
-            0,
-            t);
-        ProPurchaseValidationUtils.removeInvalidPurchaseOptions(
-            proData,
-            player,
-            startOfTurnData,
-            landAttackOptions,
-            resourceTracker,
-            remainingUnitProduction,
-            unitsToPlace,
-            purchaseTerritories,
-            0,
-            t);
-        ProPurchaseValidationUtils.removeInvalidPurchaseOptions(
-            proData,
-            player,
-            startOfTurnData,
-            landDefenseOptions,
-            resourceTracker,
-            remainingUnitProduction,
-            unitsToPlace,
-            purchaseTerritories,
-            0,
-            t);
+        removeInvalidPurchaseOptions(
+            landFodderOptions, remainingUnitProduction, unitsToPlace, purchaseTerritories, 0, t);
+        removeInvalidPurchaseOptions(
+            landAttackOptions, remainingUnitProduction, unitsToPlace, purchaseTerritories, 0, t);
+        removeInvalidPurchaseOptions(
+            landDefenseOptions, remainingUnitProduction, unitsToPlace, purchaseTerritories, 0, t);
 
         // Select purchase option
         Optional<ProPurchaseOption> optionalSelectedOption = Optional.empty();
@@ -1589,12 +1499,10 @@ class ProPurchaseAi {
     // Only try to purchase a factory if all production was used in prioritized land territories
     for (final ProPlaceTerritory placeTerritory :
         slotConstrained ? List.<ProPlaceTerritory>of() : prioritizedLandTerritories) {
-      for (final Territory t : purchaseTerritories.keySet()) {
-        if (placeTerritory.getTerritory().equals(t)
-            && purchaseTerritories.get(t).getRemainingUnitProduction() > 0) {
-          ProLogger.debug("Not purchasing a factory since remaining land production in " + t);
-          return;
-        }
+      final Territory t = placeTerritory.getTerritory();
+      if (purchaseTerritories.get(t).getRemainingUnitProduction() > 0) {
+        ProLogger.debug("Not purchasing a factory since remaining land production in " + t);
+        return;
       }
     }
 
@@ -1720,7 +1628,7 @@ class ProPurchaseAi {
       ProPlaceTerritory maxPlacedTerritory = null;
       Unit maxPlacedUnit = null;
       for (final ProPlaceTerritory placeTerritory : prioritizedLandTerritories) {
-        for (final Unit u : findBoughtUnits(placeTerritory)) {
+        for (final Unit u : findBoughtUnits(placeTerritory.getPlaceUnits())) {
           for (final ProPurchaseOption ppo : purchaseOptions.getLandOptions()) {
             if (u.getType().equals(ppo.getUnitType())
                 && ppo.getQuantity() == 1
@@ -1738,17 +1646,8 @@ class ProPurchaseAi {
           ProPurchaseValidationUtils.findPurchaseOptionsForTerritory(
               proData, player, purchaseOptions.getFactoryOptions(), maxTerritory, isBid);
       resourceTracker.removeTempPurchase(maxPlacedOption);
-      ProPurchaseValidationUtils.removeInvalidPurchaseOptions(
-          proData,
-          player,
-          startOfTurnData,
-          purchaseOptionsForTerritory,
-          resourceTracker,
-          0,
-          List.of(),
-          purchaseTerritories,
-          1,
-          maxTerritory);
+      removeInvalidPurchaseOptions(
+          purchaseOptionsForTerritory, 0, List.of(), purchaseTerritories, 1, maxTerritory);
       resourceTracker.clearTempPurchases();
 
       // Determine most expensive factory option (currently doesn't buy mobile factories)
@@ -2064,12 +1963,8 @@ class ProPurchaseAi {
             }
 
             // Select purchase option
-            ProPurchaseValidationUtils.removeInvalidPurchaseOptions(
-                proData,
-                player,
-                startOfTurnData,
+            removeInvalidPurchaseOptions(
                 seaPurchaseOptionsForTerritory,
-                resourceTracker,
                 remainingUnitProduction,
                 unitsToPlace,
                 purchaseTerritories,
@@ -2294,12 +2189,8 @@ class ProPurchaseAi {
           }
 
           // Select purchase option
-          ProPurchaseValidationUtils.removeInvalidPurchaseOptions(
-              proData,
-              player,
-              startOfTurnData,
+          removeInvalidPurchaseOptions(
               seaPurchaseOptionsForTerritory,
-              resourceTracker,
               remainingUnitProduction,
               unitsToPlace,
               purchaseTerritories,
@@ -2464,12 +2355,8 @@ class ProPurchaseAi {
             // Purchase units until transport is full
             while (transportCapacity > 0) {
               // Select amphib purchase option and add units
-              ProPurchaseValidationUtils.removeInvalidPurchaseOptions(
-                  proData,
-                  player,
-                  startOfTurnData,
+              removeInvalidPurchaseOptions(
                   amphibPurchaseOptionsForTerritory,
-                  resourceTracker,
                   remainingUnitProduction,
                   amphibUnitsToPlace,
                   purchaseTerritories,
@@ -2515,12 +2402,8 @@ class ProPurchaseAi {
               break;
             }
             // Select purchase option
-            ProPurchaseValidationUtils.removeInvalidPurchaseOptions(
-                proData,
-                player,
-                startOfTurnData,
+            removeInvalidPurchaseOptions(
                 seaTransportPurchaseOptionsForTerritory,
-                resourceTracker,
                 remainingUnitProduction,
                 transportUnitsToPlace,
                 purchaseTerritories,
@@ -2589,12 +2472,8 @@ class ProPurchaseAi {
     int remaining = remainingUnitProduction;
     boolean pickFodder = true;
     while (remaining > 0) {
-      ProPurchaseValidationUtils.removeInvalidPurchaseOptions(
-          proData,
-          player,
-          startOfTurnData,
+      removeInvalidPurchaseOptions(
           amphibPurchaseOptions,
-          resourceTracker,
           remaining,
           amphibUnitsToPlace,
           purchaseTerritories,
@@ -2733,12 +2612,8 @@ class ProPurchaseAi {
       int remainingUnitProduction = purchaseTerritories.get(t).getRemainingUnitProduction();
       while (true) {
         // Remove options that cost too much PUs or production
-        ProPurchaseValidationUtils.removeInvalidPurchaseOptions(
-            proData,
-            player,
-            startOfTurnData,
+        removeInvalidPurchaseOptions(
             purchaseOptionsForTerritory,
-            resourceTracker,
             remainingUnitProduction,
             List.of(),
             purchaseTerritories,
@@ -2798,27 +2673,19 @@ class ProPurchaseAi {
       int remainingUnitProduction = purchaseTerritories.get(t).getRemainingUnitProduction();
       while (true) {
         // Select purchase option
-        ProPurchaseValidationUtils.removeInvalidPurchaseOptions(
-            proData,
-            player,
-            startOfTurnData,
+        removeInvalidPurchaseOptions(
             purchaseOptionsForTerritory,
-            resourceTracker,
             remainingUnitProduction,
             List.of(),
             purchaseTerritories,
             0,
             t);
         final Map<ProPurchaseOption, Double> defenseEfficiencies = new HashMap<>();
-        final boolean noAttackSupport =
-            proData.isBeta()
-                && purchaseOptionsForTerritory.stream()
-                    .anyMatch(ProPurchaseOption::isAttackSupport);
         for (final ProPurchaseOption ppo : purchaseOptionsForTerritory) {
           defenseEfficiencies.put(
               ppo,
               Math.pow(ppo.getCost(), 2)
-                  * (noAttackSupport
+                  * (proData.isBeta()
                       ? ppo.getDefenseEfficiencyWithoutAttackSupport(
                           1, data, ownedLocalUnits, placeTerritory.getPlaceUnits())
                       : ppo.getDefenseEfficiency(
@@ -2972,7 +2839,7 @@ class ProPurchaseAi {
 
         // Find cheapest placed purchase option
         ProPurchaseOption minPurchaseOption = null;
-        for (final Unit u : findBoughtUnits(placeTerritory)) {
+        for (final Unit u : findBoughtUnits(placeTerritory.getPlaceUnits())) {
           for (final ProPurchaseOption ppo : airAndLandPurchaseOptions) {
             if (u.getType().equals(ppo.getUnitType())
                 && (minPurchaseOption == null || ppo.getCost() < minPurchaseOption.getCost())) {
@@ -2986,17 +2853,8 @@ class ProPurchaseAi {
 
         // Remove options that cost too much PUs or production
         resourceTracker.removeTempPurchase(minPurchaseOption);
-        ProPurchaseValidationUtils.removeInvalidPurchaseOptions(
-            proData,
-            player,
-            startOfTurnData,
-            purchaseOptionsForTerritory,
-            resourceTracker,
-            1,
-            List.of(),
-            purchaseTerritories,
-            0,
-            t);
+        removeInvalidPurchaseOptions(
+            purchaseOptionsForTerritory, 1, List.of(), purchaseTerritories, 0, t);
         resourceTracker.clearTempPurchases();
         if (purchaseOptionsForTerritory.isEmpty()) {
           break;
@@ -3046,7 +2904,7 @@ class ProPurchaseAi {
         // Find units to remove
         final List<Unit> unitsToRemove = new ArrayList<>();
         int numUnitsToRemove = minPurchaseOption.getQuantity();
-        for (final Unit u : findBoughtUnits(placeTerritory)) {
+        for (final Unit u : findBoughtUnits(placeTerritory.getPlaceUnits())) {
           if (numUnitsToRemove <= 0) {
             break;
           }
@@ -3076,9 +2934,9 @@ class ProPurchaseAi {
   }
 
   /** The units to place that this purchase pays for, not those held from earlier turns. */
-  private List<Unit> findBoughtUnits(final ProPlaceTerritory placeTerritory) {
+  private List<Unit> findBoughtUnits(final Collection<Unit> unitsToPlace) {
     final Collection<Unit> heldUnits = player.getUnits();
-    return CollectionUtils.getMatches(placeTerritory.getPlaceUnits(), u -> !heldUnits.contains(u));
+    return CollectionUtils.getMatches(unitsToPlace, u -> !heldUnits.contains(u));
   }
 
   /**
@@ -3098,19 +2956,11 @@ class ProPurchaseAi {
       final ProPurchaseOptionMap purchaseOptions) {
 
     ProLogger.info("Populate production rule map");
-    final List<Unit> unplacedUnits = player.getMatches(Matches.unitIsNotSea());
+    final List<Unit> boughtUnits = findBoughtUnits(placedUnits(purchaseTerritories));
     final IntegerMap<ProductionRule> purchaseMap = new IntegerMap<>();
     for (final ProPurchaseOption ppo : purchaseOptions.getAllOptions()) {
       final int numUnits =
-          (int)
-              purchaseTerritories.values().stream()
-                  .map(ProPurchaseTerritory::getCanPlaceTerritories)
-                  .flatMap(Collection::stream)
-                  .map(ProPlaceTerritory::getPlaceUnits)
-                  .flatMap(Collection::stream)
-                  .filter(u -> u.getType().equals(ppo.getUnitType()))
-                  .filter(u -> !unplacedUnits.contains(u))
-                  .count();
+          CollectionUtils.countMatches(boughtUnits, u -> u.getType().equals(ppo.getUnitType()));
       if (numUnits > 0) {
         final int numProductionRule = numUnits / ppo.getQuantity();
         purchaseMap.put(ppo.getProductionRule(), numProductionRule);
@@ -3303,6 +3153,26 @@ class ProPurchaseAi {
         }
       }
     }
+  }
+
+  private void removeInvalidPurchaseOptions(
+      final List<ProPurchaseOption> purchaseOptions,
+      final int remainingUnitProduction,
+      final List<Unit> unitsToPlace,
+      final Map<Territory, ProPurchaseTerritory> purchaseTerritories,
+      final int remainingConstructions,
+      final Territory territory) {
+    ProPurchaseValidationUtils.removeInvalidPurchaseOptions(
+        proData,
+        player,
+        startOfTurnData,
+        purchaseOptions,
+        resourceTracker,
+        remainingUnitProduction,
+        unitsToPlace,
+        purchaseTerritories,
+        remainingConstructions,
+        territory);
   }
 
   private static List<ProPurchaseTerritory> getPurchaseTerritories(

@@ -16,6 +16,7 @@ import games.strategy.triplea.ai.pro.data.ProTerritoryManager;
 import games.strategy.triplea.ai.pro.logging.ProLogger;
 import games.strategy.triplea.ai.pro.simulate.ProDummyDelegateBridge;
 import games.strategy.triplea.ai.pro.util.ProOddsCalculator;
+import games.strategy.triplea.ai.pro.util.ProPurchaseUtils;
 import games.strategy.triplea.ai.pro.util.ProUtils;
 import games.strategy.triplea.delegate.Matches;
 import games.strategy.triplea.delegate.remote.IMoveDelegate;
@@ -35,6 +36,7 @@ import java.util.function.LongSupplier;
 import java.util.function.Predicate;
 import java.util.function.ToIntFunction;
 import javax.annotation.Nullable;
+import org.triplea.java.collections.CollectionUtils;
 
 /**
  * Spends a bid on units that change round-1 battles, instead of the stock bid's spread of one unit
@@ -165,7 +167,9 @@ final class ProBidPlanner {
     }
 
     final List<Territory> placeLand =
-        landPlaceTerritories(data, player, proData.getMyUnitTerritories());
+        CollectionUtils.getMatches(
+            ProPurchaseUtils.findBidPlaceTerritories(proData, player), Matches.territoryIsLand());
+    placeLand.sort(Comparator.comparing(Territory::getName));
     final List<ProPurchaseOption> landOptions = new ArrayList<>();
     for (final ProPurchaseOption o : proData.getPurchaseOptions().getLandOptions()) {
       if (!o.isConstruction() && !o.isConsumesUnits() && o.getCost() > 0) {
@@ -611,23 +615,5 @@ final class ProBidPlanner {
   private static boolean isCombatMove(final GameStep step) {
     return GameStep.isCombatMoveStepName(step.getName())
         && !GameStep.isAirborneCombatMoveStepName(step.getName());
-  }
-
-  /** Land territories a bid unit can be placed in. */
-  private static List<Territory> landPlaceTerritories(
-      final GameData data, final GamePlayer player, final Collection<Territory> unitTerritories) {
-    final Set<Territory> candidates = new HashSet<>(data.getMap().getTerritoriesOwnedBy(player));
-    candidates.addAll(unitTerritories);
-    final Predicate<Territory> placeable =
-        Matches.territoryIsPassableAndNotRestrictedAndOkByRelationships(
-            player, false, false, false, false, false);
-    final List<Territory> out = new ArrayList<>();
-    for (final Territory t : candidates) {
-      if (!t.isWater() && placeable.test(t)) {
-        out.add(t);
-      }
-    }
-    out.sort(Comparator.comparing(Territory::getName));
-    return out;
   }
 }
