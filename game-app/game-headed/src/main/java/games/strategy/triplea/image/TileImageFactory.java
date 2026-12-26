@@ -13,8 +13,6 @@ import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.net.URL;
 import java.util.Locale;
-import java.util.prefs.BackingStoreException;
-import java.util.prefs.Preferences;
 import javax.annotation.Nullable;
 import javax.imageio.ImageIO;
 import lombok.extern.slf4j.Slf4j;
@@ -26,17 +24,9 @@ public final class TileImageFactory {
       ExternalSetting.ofBoolean(TileImageFactory.class, "ShowRelief2", true);
   public static final ExternalSetting<Boolean> showMapBlends =
       ExternalSetting.ofBoolean(TileImageFactory.class, "ShowBlends", false);
-  private static final String SHOW_MAP_BLEND_MODE = "BlendMode";
-  private static String showMapBlendMode;
-  private static final String SHOW_MAP_BLEND_ALPHA = "BlendAlpha";
-  private static float showMapBlendAlpha;
+  private static String showMapBlendMode = "normal";
+  private static float showMapBlendAlpha = 1.0f;
   private ResourceLoader resourceLoader;
-
-  static {
-    final Preferences prefs = Preferences.userNodeForPackage(TileImageFactory.class);
-    showMapBlendMode = prefs.get(SHOW_MAP_BLEND_MODE, "normal");
-    showMapBlendAlpha = prefs.getFloat(SHOW_MAP_BLEND_ALPHA, 1.0f);
-  }
 
   public static boolean getShowReliefImages() {
     return showReliefImages.getValueOrThrow();
@@ -56,24 +46,10 @@ public final class TileImageFactory {
 
   public static void setShowMapBlendMode(final String showMapBlendMode) {
     TileImageFactory.showMapBlendMode = showMapBlendMode;
-    final Preferences prefs = Preferences.userNodeForPackage(TileImageFactory.class);
-    prefs.put(SHOW_MAP_BLEND_MODE, TileImageFactory.showMapBlendMode);
-    try {
-      prefs.flush();
-    } catch (final BackingStoreException ex) {
-      log.error("failed to save value: " + showMapBlendMode, ex);
-    }
   }
 
   public static void setShowMapBlendAlpha(final float showMapBlendAlpha) {
     TileImageFactory.showMapBlendAlpha = showMapBlendAlpha;
-    final Preferences prefs = Preferences.userNodeForPackage(TileImageFactory.class);
-    prefs.putFloat(SHOW_MAP_BLEND_ALPHA, TileImageFactory.showMapBlendAlpha);
-    try {
-      prefs.flush();
-    } catch (final BackingStoreException ex) {
-      log.error("failed to save value: " + showMapBlendAlpha, ex);
-    }
   }
 
   public void setResourceLoader(final ResourceLoader loader) {
