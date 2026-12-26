@@ -15,31 +15,21 @@ public final class OpenFileUtility {
   private OpenFileUtility() {}
 
   /**
-   * Opens the specified web page in the user's default browser.
-   *
-   * @param url A URL of a web page (ex: "http://www.google.com/").
-   * @param action What to do if no browser can be opened.
-   */
-  public static void openUrl(final String url, final Runnable action) {
-    if (Desktop.isDesktopSupported() && Desktop.getDesktop().isSupported(Desktop.Action.BROWSE)) {
-      try {
-        Desktop.getDesktop().browse(URI.create(url));
-      } catch (final IOException e) {
-        log.info("Could not open URL {}", url, e);
-        action.run();
-      }
-    } else {
-      action.run();
-    }
-  }
-
-  /**
-   * Opens the specified web page in the user's default browser.
+   * Opens the specified web page in the user's default browser, or shows its address if no browser
+   * can be opened.
    *
    * @param url A URL of a web page (ex: "http://www.google.com/")
    */
   public static void openUrl(final Component parentComponent, final String url) {
-    openUrl(url, () -> showUrl(parentComponent, url));
+    if (Desktop.isDesktopSupported() && Desktop.getDesktop().isSupported(Desktop.Action.BROWSE)) {
+      try {
+        Desktop.getDesktop().browse(URI.create(url));
+        return;
+      } catch (final IOException e) {
+        log.info("Could not open URL {}", url, e);
+      }
+    }
+    showUrl(parentComponent, url);
   }
 
   /**
