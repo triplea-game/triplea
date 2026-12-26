@@ -15,6 +15,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.jetbrains.annotations.NonNls;
 import org.triplea.http.client.lobby.maps.listing.MapDownloadItem;
 import org.triplea.io.FileUtils;
+import org.triplea.io.ZipExtractor;
 import org.triplea.java.Interruptibles;
 import org.triplea.java.ThreadRunner;
 import org.triplea.java.collections.CollectionUtils;
@@ -66,6 +67,19 @@ final class DownloadFile {
           boolean isInstalled = false;
           try {
             isInstalled = downloadAndInstall();
+          } catch (final ZipExtractor.ZipReadException e) {
+            log.warn(
+                "The downloaded file of the map {} is damaged and cannot be opened."
+                    + " Please download the map again.",
+                download.getMapName(),
+                e);
+          } catch (final ZipExtractor.FileSystemException | FileUtils.FileSystemException e) {
+            log.warn(
+                "The map {} could not be saved on your computer. Your disk may be full, or TripleA"
+                    + " may not be allowed to save files there. Free up some disk space, then"
+                    + " download the map again.",
+                download.getMapName(),
+                e);
           } catch (final RuntimeException e) {
             log.error("Failed to install map: {}", download.getMapName(), e);
           }
@@ -102,7 +116,9 @@ final class DownloadFile {
           .downloadToFile(download.getDownloadUrl(), targetTempFileToDownloadTo);
     } catch (final IOException e) {
       log.warn(
-          "Failed to download map: {}. Check your internet connection and try again.",
+          "The map {} could not be downloaded. Check that your internet connection works and that"
+              + " your disk is not full, then try again. If it still fails, the website that hosts"
+              + " the map may have a problem: try again later.",
           download.getMapName(),
           e);
       return false;
@@ -140,33 +156,29 @@ final class DownloadFile {
       // unzipped file contains a single folder that contains all the map files
       final Path uniqueSubFolder = CollectionUtils.getAny(extractedFiles);
       final Path nestedFolder = uniqueSubFolder.resolve(uniqueSubFolder.getFileName());
-      if (Files.isDirectory(nestedFolder)) {
-        // moving it up would collide with the folder it is in, so merge it into that folder first
-        try {
+      try {
+        if (Files.isDirectory(nestedFolder)) {
+          // moving it up would collide with the folder it is in, so merge it into that folder first
           for (Path nestedFile : FileUtils.listFiles(nestedFolder)) {
             retryOnAccessDenied(
                 () -> Files.move(nestedFile, uniqueSubFolder.resolve(nestedFile.getFileName())));
           }
           Files.delete(nestedFolder);
-        } catch (IOException e) {
-          log.error("Failed to merge folder: {} into {}", nestedFolder, uniqueSubFolder, e);
-          return true;
         }
-      }
-      for (Path containedFile : FileUtils.listFiles(uniqueSubFolder)) {
-        final Path levelUpFilePath =
-            Paths.get(installedMap.toString() + File.separator + containedFile.getFileName());
-        try {
+        for (Path containedFile : FileUtils.listFiles(uniqueSubFolder)) {
+          final Path levelUpFilePath =
+              Paths.get(installedMap.toString() + File.separator + containedFile.getFileName());
           retryOnAccessDenied(() -> Files.move(containedFile, levelUpFilePath));
-        } catch (IOException e) {
-          log.error("Failed to move file: {} to {}", containedFile, levelUpFilePath, e);
-          return true;
         }
-      }
-      try {
         Files.delete(uniqueSubFolder);
-      } catch (IOException e) {
-        log.error("Failed to delete subfolder: {}", uniqueSubFolder, e);
+      } catch (final IOException e) {
+        log.warn(
+            "The map was downloaded, but its files could not be moved within the folder {}."
+                + " Another program, such as a virus scanner, may be using them, or TripleA may not"
+                + " be allowed to change that folder. Close other programs, then download the map"
+                + " again.",
+            installedMap,
+            e);
         return true;
       }
     }

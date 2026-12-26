@@ -82,4 +82,13 @@ class ZipExtractorTest {
     // Folder creation outside of the extraction directory should be prevented!
     assertThat(exception.getMessage()).contains("..");
   }
+
+  @Test
+  void destinationThatCannotBeCreatedIsAFileSystemError() throws IOException {
+    final Path file = Files.createFile(destinationFolder.resolve("file"));
+
+    assertThrows(
+        ZipExtractor.FileSystemException.class,
+        () -> ZipExtractor.unzipFile(testDataFolder.resolve("test-data.zip"), file.resolve("map")));
+  }
 }

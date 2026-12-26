@@ -7,6 +7,10 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import com.sun.net.httpserver.HttpServer;
 import games.strategy.engine.framework.map.download.DownloadFile.DownloadState;
 import games.strategy.triplea.settings.AbstractClientSettingTestCase;
@@ -20,13 +24,32 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.slf4j.LoggerFactory;
 import org.triplea.http.client.lobby.maps.listing.MapDownloadItem;
 
 class DownloadFileTest extends AbstractClientSettingTestCase {
+  private final Logger logger = (Logger) LoggerFactory.getLogger(DownloadFile.class);
+  private final ListAppender<ILoggingEvent> logEvents = new ListAppender<>();
+
+  @BeforeEach
+  void captureLogEvents() {
+    logEvents.start();
+    logger.setLevel(Level.WARN);
+    logger.addAppender(logEvents);
+  }
+
+  @AfterEach
+  void stopCapturingLogEvents() {
+    logger.detachAppender(logEvents);
+    logger.setLevel(null);
+  }
+
   @Test
   void testBasicStartCancel() {
     final MapDownloadItem mapDownloadItem =
@@ -72,6 +95,7 @@ class DownloadFileTest extends AbstractClientSettingTestCase {
 
     assertThat(testObj.getDownloadState()).isEqualTo(DownloadState.FAILED);
     verify(listener).downloadFailed(mapDownloadItem);
+    assertThat(logEvents.list).extracting(ILoggingEvent::getLevel).containsExactly(Level.ERROR);
   }
 
   @Test
@@ -105,6 +129,7 @@ class DownloadFileTest extends AbstractClientSettingTestCase {
     assertThat(testObj.getDownloadState()).isEqualTo(DownloadState.FAILED);
     verify(listener).downloadFailed(mapDownloadItem);
     verify(listener, never()).downloadComplete(mapDownloadItem);
+    assertThat(logEvents.list).extracting(ILoggingEvent::getLevel).containsExactly(Level.WARN);
   }
 
   @Test
@@ -148,6 +173,19 @@ class DownloadFileTest extends AbstractClientSettingTestCase {
     assertThat(installedMap.resolve("map.yml")).exists();
     assertThat(installedMap.resolve("sibling0")).exists();
     assertThat(installedMap.resolve("map-master")).doesNotExist();
+  }
+
+  @Test
+  void filesThatCannotBeMovedAreAWarning(@TempDir final Path installedMap) throws IOException {
+    final Path outerFolder = installedMap.resolve("map-master");
+    final Path nestedFolder = outerFolder.resolve("map-master");
+    Files.createDirectories(nestedFolder);
+    Files.writeString(nestedFolder.resolve("map.yml"), "map: test");
+    Files.writeString(outerFolder.resolve("map.yml"), "already here");
+
+    assertThat(DownloadFile.moveUpSubfolderFilesHasErrors(installedMap)).isTrue();
+
+    assertThat(logEvents.list).extracting(ILoggingEvent::getLevel).containsExactly(Level.WARN);
   }
 
   @Test
