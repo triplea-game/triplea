@@ -604,7 +604,7 @@ public abstract class AbstractPlaceDelegate extends BaseTripleADelegate
   private static Optional<String> playerHasEnoughUnits(
       final Collection<Unit> units, final GamePlayer player) {
     // make sure the player has enough units in hand to place
-    if (!player.getUnits().containsAll(units)) {
+    if (!player.getUnits().containsAll(units) || units.stream().distinct().count() < units.size()) {
       return Optional.of(I18n.text("rules.AbstractPlaceDelegate.notEnoughUnits"));
     }
     return Optional.empty();

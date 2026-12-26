@@ -48,6 +48,18 @@ public abstract class PlaceDelegateTestCommon extends AbstractDelegateTestCase {
   }
 
   @Test
+  void refusesToPlaceUnitTwice() {
+    final Unit unit = create(british, infantry, 2).get(0);
+    final int unitsInHand = british.getUnitCollection().size();
+    final int unitsInUk = uk.getUnitCollection().size();
+
+    assertError(delegate.placeUnits(List.of(unit, unit), uk, NOT_BID));
+
+    assertThat(british.getUnitCollection()).hasSize(unitsInHand);
+    assertThat(uk.getUnitCollection()).hasSize(unitsInUk);
+  }
+
+  @Test
   void testOnlySeaInSeaZone() {
     final Optional<String> response =
         delegate.canUnitsBePlaced(northSea, create(british, infantry, 2), british);

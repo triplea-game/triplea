@@ -196,6 +196,9 @@ public class EditDelegate extends BasePersistentDelegate implements IEditDelegat
     }
     final Resource resource =
         getData().getResourceList().getResourceOptional(resourceName).orElse(null);
+    if (resource == null) {
+      return I18n.text("rules.EditDelegate.unknownResource", resourceName);
+    }
     final int oldTotal = player.getResources().getQuantity(resource);
     if (oldTotal == newTotal) {
       return I18n.text("rules.EditDelegate.resourceUnchanged", resourceName);

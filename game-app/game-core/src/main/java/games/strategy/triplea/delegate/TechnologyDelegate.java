@@ -329,7 +329,7 @@ public class TechnologyDelegate extends BaseTripleADelegate implements ITechDele
       return has >= cost;
     }
 
-    int runningTotal = 0;
+    long runningTotal = 0;
     for (final Entry<GamePlayer, Integer> entry : whoPaysHowMuch.entrySet()) {
       final int has = entry.getKey().getResources().getQuantity(pus);
       final int paying = entry.getValue();
