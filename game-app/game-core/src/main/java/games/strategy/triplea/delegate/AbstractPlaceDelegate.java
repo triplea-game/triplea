@@ -833,8 +833,7 @@ public abstract class AbstractPlaceDelegate extends BaseTripleADelegate
     // basis, which is not sufficient, since units may be mutually exclusive. So we need to also
     // check stacking limits over the full collection.
     Collection<Unit> filteredUnits =
-        UnitStackingLimitFilter.filterUnits(
-            units, PLACEMENT_LIMIT, player, to, produced.getOrDefault(to, List.of()));
+        UnitStackingLimitFilter.filterUnits(units, PLACEMENT_LIMIT, player, to);
     if (units.size() != filteredUnits.size()) {
       return Optional.of(String.format("Cannot place these units in %s", to.getName()));
     }
@@ -1044,8 +1043,7 @@ public abstract class AbstractPlaceDelegate extends BaseTripleADelegate
               CollectionUtils.getMatches(units, Matches.unitIsOfType(ut)),
               PLACEMENT_LIMIT,
               player,
-              to,
-              produced.getOrDefault(to, List.of())));
+              to));
     }
     return result;
   }
