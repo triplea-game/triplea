@@ -496,21 +496,14 @@ public class MoveDelegate extends AbstractMoveDelegate {
             new HashSet<>(newHitsMap.keySet()));
     bridge.addChange(ChangeFactory.unitsHit(newHitsMap, territoriesToNotify));
 
-    // now if damaged includes any carriers that are repairing, and have damaged abilities set for
-    // not allowing air
-    // units to leave while damaged, we need to remove those air units now
-    final Collection<Unit> damagedCarriers =
-        CollectionUtils.getMatches(
-            fullyRepaired.keySet(),
-            Matches.unitHasWhenCombatDamagedEffect(
-                UnitAttachment.UNITS_MAY_NOT_LEAVE_ALLIED_CARRIER));
-
-    // now cycle through those now-repaired carriers, and remove allied air from being dependent
+    // Damaged carriers may not let allied air units leave. The hits were removed above, so release
+    // the air units on board of carriers that are now repaired.
     final CompositeChange clearAlliedAir = new CompositeChange();
-    for (final Unit carrier : damagedCarriers) {
+    for (final Entry<Unit, Territory> repaired : fullyRepaired.entrySet()) {
+      final Unit unit = repaired.getKey();
       final CompositeChange change =
           TransportTracker.clearTransportedByForAlliedAirOnCarrier(
-              Set.of(carrier), fullyRepaired.get(carrier), carrier.getOwner(), data);
+              Set.of(unit), repaired.getValue(), unit.getOwner(), data);
       if (!change.isEmpty()) {
         clearAlliedAir.add(change);
       }
