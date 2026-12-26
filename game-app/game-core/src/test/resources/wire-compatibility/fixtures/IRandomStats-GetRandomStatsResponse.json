@@ -1,0 +1,14 @@
+{
+  "type": "randomStats.getRandomStatsResponse",
+  "payload": {
+    "rollsByPlayer": {
+      "Germans": {
+        "1": 2,
+        "6": 1
+      }
+    },
+    "otherRolls": {
+      "3": 1
+    }
+  }
+}

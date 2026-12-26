@@ -1,0 +1,10 @@
+{
+  "type": "stepAdvancer.startPlayerStepRequest",
+  "payload": {
+    "stepName": "germanCombatMove",
+    "player": {
+      "kind": "player",
+      "key": "Germans"
+    }
+  }
+}

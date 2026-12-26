@@ -1,0 +1,9 @@
+{
+  "type": "reply.intArrayResponse",
+  "payload": {
+    "values": [
+      1,
+      6
+    ]
+  }
+}

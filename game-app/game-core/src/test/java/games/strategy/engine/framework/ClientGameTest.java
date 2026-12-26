@@ -3,7 +3,9 @@ package games.strategy.engine.framework;
 import static games.strategy.triplea.delegate.GameDataTestUtil.germans;
 import static games.strategy.triplea.delegate.GameDataTestUtil.russians;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isA;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -104,7 +106,8 @@ class ClientGameTest extends AbstractClientSettingTestCase {
           requests.decrementAndGet();
           return new byte[] {1, 2, 3};
         };
-    when(messengers.getRemote(ServerGame.SERVER_REMOTE)).thenReturn(host);
+    when(messengers.invokeRemoteMessage(any(), isA(IServerRemote.GetSavedGameRequest.class), any()))
+        .thenAnswer(invocation -> new IServerRemote.GetSavedGameResponse(host.getSavedGame()));
     final var game =
         new ClientGame(TestMapGameData.MINIMAP.getGameData(), Set.of(), Map.of(), messengers);
 

@@ -4,6 +4,8 @@ import static games.strategy.triplea.delegate.GameDataTestUtil.battleDelegate;
 import static games.strategy.triplea.delegate.GameDataTestUtil.territory;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.isA;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -32,8 +34,13 @@ class ClientGameSaveTest extends AbstractClientSettingTestCase {
     when(messengers.getLocalNode()).thenReturn(mock(INode.class));
   }
 
+  private void hostAnswers(final IServerRemote host) {
+    when(messengers.invokeRemoteMessage(any(), isA(IServerRemote.GetSavedGameRequest.class), any()))
+        .thenAnswer(invocation -> new IServerRemote.GetSavedGameResponse(host.getSavedGame()));
+  }
+
   private void saveGame(final IServerRemote host, final Path file) throws IOException {
-    when(messengers.getRemote(ServerGame.SERVER_REMOTE)).thenReturn(host);
+    hostAnswers(host);
     new ClientGame(gameData, Set.of(), Map.of(), messengers).saveGame(file);
   }
 
@@ -76,8 +83,7 @@ class ClientGameSaveTest extends AbstractClientSettingTestCase {
   void savesOwnCopyOfAGameThatTheHostEndedThoughTheHostPlaysTheNextOne() throws Exception {
     final Path file = folder.resolve("save.tsvg");
     when(messengers.isConnected()).thenReturn(true);
-    when(messengers.getRemote(ServerGame.SERVER_REMOTE))
-        .thenReturn((IServerRemote) () -> new byte[] {1, 2, 3});
+    hostAnswers(() -> new byte[] {1, 2, 3});
     final ClientGame game = new ClientGame(gameData, Set.of(), Map.of(), messengers);
 
     game.gameModifiedChannel.shutDown();

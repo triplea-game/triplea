@@ -39,7 +39,8 @@ class WirePlainDataTest {
 
   /** Carry a whole game as bytes. */
   private static final Set<String> WHOLE_GAMES =
-      Set.of("client.doneSelectingPlayers", "observer.joinGameRequest");
+      Set.of(
+          "client.doneSelectingPlayers", "observer.joinGameRequest", "server.getSavedGameResponse");
 
   /** Go away together with the bots. */
   private static final Set<String> FOR_BOTS =

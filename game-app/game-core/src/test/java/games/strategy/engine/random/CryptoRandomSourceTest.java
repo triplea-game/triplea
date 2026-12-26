@@ -10,12 +10,18 @@ import static org.mockito.Mockito.after;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import games.strategy.engine.data.GamePlayer;
 import games.strategy.engine.framework.IGame;
+import games.strategy.engine.message.GameMessage;
+import games.strategy.engine.message.wire.IntArrayResponse;
+import games.strategy.engine.message.wire.VoidAck;
 import games.strategy.engine.vault.Vault;
+import games.strategy.engine.vault.VaultId;
+import games.strategy.net.INode;
 import games.strategy.net.Messengers;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
@@ -103,17 +109,29 @@ class CryptoRandomSourceTest {
   @Nested
   class Roll {
     private final IRemoteRandom remotePlayer = mock(IRemoteRandom.class);
+    private final Vault vault = mock(Vault.class);
     private final CryptoRandomSource randomSource =
         new CryptoRandomSource(mock(GamePlayer.class), newGame());
 
     private IGame newGame() {
       when(remotePlayer.generate(anyInt(), anyInt(), any(), any())).thenReturn(new int[] {0});
       final Messengers messengers = mock(Messengers.class);
-      when(messengers.getRemote(any())).thenReturn(remotePlayer);
+      when(messengers.invokeRemoteMessage(any(), any(), any()))
+          .thenAnswer(invocation -> answer(invocation.getArgument(1)));
       final IGame game = mock(IGame.class);
       when(game.getMessengers()).thenReturn(messengers);
-      when(game.getVault()).thenReturn(mock(Vault.class));
+      when(game.getVault()).thenReturn(vault);
+      when(vault.lock(any())).thenReturn(VaultId.of(mock(INode.class), 1));
       return game;
+    }
+
+    private GameMessage answer(final GameMessage request) {
+      if (request instanceof IRemoteRandom.GenerateRequest) {
+        return new IntArrayResponse(remotePlayer.generate(6, 1, "roll", null));
+      }
+      assertThat(request).isInstanceOf(IRemoteRandom.VerifyNumbersRequest.class);
+      remotePlayer.verifyNumbers();
+      return new VoidAck();
     }
 
     @Test
@@ -132,6 +150,20 @@ class CryptoRandomSourceTest {
           .generate(anyInt(), anyInt(), eq("second roll"), any());
       allowVerification.countDown();
       assertThat(secondRoll.join()).hasSize(1);
+    }
+
+    @Test
+    void releasesItsNumbersOnceTheRemotePlayerHasVerifiedThem() {
+      final CountDownLatch allowVerification = new CountDownLatch(1);
+      doAnswer(invocation -> allowVerification.await(10, TimeUnit.SECONDS))
+          .when(remotePlayer)
+          .verifyNumbers();
+
+      randomSource.getRandom(6, 1, "roll");
+
+      verify(vault, after(200).never()).release(any());
+      allowVerification.countDown();
+      verify(vault, timeout(10_000)).release(any());
     }
 
     @Test

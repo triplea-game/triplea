@@ -165,10 +165,7 @@ public final class ForumPosterComponent extends JPanel {
       historyLog.printProductionSummary(data);
     }
     if (showDiceStatisticsCheckBox.isSelected()) {
-      historyLog.printDiceStatistics(
-          data,
-          (IRandomStats)
-              frame.getGame().getMessengers().getRemote(IRandomStats.RANDOM_STATS_REMOTE_NAME));
+      historyLog.printDiceStatistics(IRandomStats.ofGame(frame.getGame()));
     }
     historyLog.requestFocus();
   }

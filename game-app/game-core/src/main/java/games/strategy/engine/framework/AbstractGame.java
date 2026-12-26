@@ -9,6 +9,8 @@ import games.strategy.engine.display.IDisplay;
 import games.strategy.engine.message.RemoteName;
 import games.strategy.engine.player.Player;
 import games.strategy.engine.player.PlayerBridge;
+import games.strategy.engine.random.IRandomStats;
+import games.strategy.engine.random.IRemoteRandom;
 import games.strategy.engine.vault.Vault;
 import games.strategy.net.INode;
 import games.strategy.net.Messengers;
@@ -72,6 +74,11 @@ public abstract class AbstractGame implements IGame {
   public static void registerMessageHandlers(final Messengers messengers, final GameData data) {
     IDisplay.registerHandlers(messengers, data);
     ISound.registerHandlers(messengers, data);
+    Vault.registerHandlers(messengers);
+    IRemoteRandom.registerHandlers(messengers);
+    IRandomStats.registerHandlers(messengers, data);
+    IGameStepAdvancer.registerHandlers(messengers, data);
+    IServerRemote.registerHandlers(messengers);
   }
 
   @Override
