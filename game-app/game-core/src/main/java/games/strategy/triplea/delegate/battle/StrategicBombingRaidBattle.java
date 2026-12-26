@@ -493,7 +493,8 @@ public class StrategicBombingRaidBattle extends AbstractBattle implements Battle
     Collection<Unit> validAttackingUnitsForThisRoll;
 
     FireAa(final Unit target) {
-      validAttackingUnitsForThisRoll = List.of();
+      // Only for older versions that load a save with this step: they fire at these units.
+      validAttackingUnitsForThisRoll = targetsForAaFire.get(target);
       this.target = target;
       determineAttackers = false;
     }
