@@ -8,6 +8,7 @@ import static org.mockito.Mockito.when;
 
 import games.strategy.engine.data.GameData;
 import games.strategy.engine.data.GamePlayer;
+import games.strategy.engine.history.HistoryNode;
 import games.strategy.net.INode;
 import games.strategy.net.Messengers;
 import games.strategy.triplea.settings.AbstractClientSettingTestCase;
@@ -34,5 +35,14 @@ class ClientGameTest extends AbstractClientSettingTestCase {
     channel.getValue().stepChanged("endRoundStep", "endRound", null, 1, "", false);
 
     assertThat(gameData.getSequence().getStep().getName()).isEqualTo("endRoundStep");
+    assertThat(roundOfLastStep(gameData)).isEqualTo("Round: 1");
+
+    channel.getValue().stepChanged("gameInitDelegate", "initDelegate", null, 2, "", false);
+
+    assertThat(roundOfLastStep(gameData)).isEqualTo("Round: 2");
+  }
+
+  private static String roundOfLastStep(final GameData gameData) {
+    return ((HistoryNode) gameData.getHistory().getLastNode().getParent()).getTitle();
   }
 }

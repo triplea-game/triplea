@@ -4,6 +4,8 @@ import games.strategy.engine.data.Change;
 import games.strategy.engine.data.GameData;
 import games.strategy.engine.data.GameDataEvent;
 import games.strategy.engine.data.GamePlayer;
+import games.strategy.engine.data.GameSequence;
+import games.strategy.engine.data.GameStep;
 import games.strategy.engine.history.EventChild;
 import games.strategy.engine.message.RemoteName;
 import games.strategy.engine.player.Player;
@@ -79,39 +81,16 @@ public class ClientGame extends AbstractGame {
               firstRun = false;
             } else {
               try (GameData.Unlocker ignored = gameData.acquireWriteLock()) {
-                gameData.getSequence().next();
-                final int ourOriginalCurrentRound = gameData.getSequence().getRound();
-                int currentRound = ourOriginalCurrentRound;
-                if (gameData.getSequence().testWeAreOnLastStep()) {
-                  gameData.getHistory().getHistoryWriter().startNextRound(++currentRound);
-                }
-                while (!gameData.getSequence().getStep().getName().equals(stepName)
-                    || !Objects.equals(gameData.getSequence().getStep().getPlayerId(), player)
-                    || !gameData
-                        .getSequence()
-                        .getStep()
-                        .getDelegate()
-                        .getName()
-                        .equals(delegateName)) {
-                  gameData.getSequence().next();
-                  if (gameData.getSequence().testWeAreOnLastStep()) {
-                    gameData.getHistory().getHistoryWriter().startNextRound(++currentRound);
+                final GameSequence sequence = gameData.getSequence();
+                do {
+                  if (sequence.next()) {
+                    if (sequence.getRound() > round) {
+                      throw new IllegalStateException(
+                          "No step " + stepName + " in round " + round + ", where the host is");
+                    }
+                    gameData.getHistory().getHistoryWriter().startNextRound(sequence.getRound());
                   }
-                }
-                // TODO: this is causing problems if the very last step is a client step. we end up
-                // creating a new round
-                // before the host's rounds has started.
-                // right now, fixing it with a hack. but in reality we probably need to have a
-                // better way of determining
-                // when a new round has started (like with a roundChanged listener).
-                if ((currentRound - 1 > round && ourOriginalCurrentRound >= round)
-                    || (currentRound > round && ourOriginalCurrentRound < round)) {
-                  throw new IllegalStateException(
-                      "Cannot create more rounds that host currently has. Host Round:"
-                          + round
-                          + " and new Client Round:"
-                          + currentRound);
-                }
+                } while (!isStep(sequence.getStep(), stepName, delegateName, player));
               }
             }
             if (!loadedFromSavedGame) {
@@ -122,6 +101,16 @@ public class ClientGame extends AbstractGame {
             }
             CasualtySelector.clearOolCache();
             gameData.fireGameDataEvent(GameDataEvent.GAME_STEP_CHANGED);
+          }
+
+          private boolean isStep(
+              final GameStep step,
+              final String stepName,
+              final String delegateName,
+              final GamePlayer player) {
+            return step.getName().equals(stepName)
+                && Objects.equals(step.getPlayerId(), player)
+                && step.getDelegate().getName().equals(delegateName);
           }
 
           @Override
