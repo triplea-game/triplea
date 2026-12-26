@@ -421,17 +421,8 @@ class ProPurchaseAi {
     final List<ProPurchaseOption> options =
         ProPurchaseValidationUtils.findPurchaseOptionsForTerritory(
             proData, player, purchaseOptions.getLandOptions(), t, isBid);
-    ProPurchaseValidationUtils.removeInvalidPurchaseOptions(
-        proData,
-        player,
-        startOfTurnData,
-        options,
-        resourceTracker,
-        ppt.getRemainingUnitProduction(),
-        List.of(),
-        purchaseTerritories,
-        0,
-        t);
+    removeInvalidPurchaseOptions(
+        options, ppt.getRemainingUnitProduction(), List.of(), purchaseTerritories, 0, t);
     return options.stream()
         .filter(o -> o.getCost() > 0 && o.getDefense() > 0)
         .max(
@@ -1073,12 +1064,8 @@ class ProPurchaseAi {
         // Purchase necessary defenders
         while (true) {
           // Select purchase option
-          ProPurchaseValidationUtils.removeInvalidPurchaseOptions(
-              proData,
-              player,
-              startOfTurnData,
+          removeInvalidPurchaseOptions(
               purchaseOptionsForTerritory,
-              resourceTracker,
               remainingUnitProduction,
               unitsToPlace,
               purchaseTerritories,
@@ -1295,12 +1282,8 @@ class ProPurchaseAi {
       final List<ProPurchaseOption> purchaseOptionsForTerritory =
           ProPurchaseValidationUtils.findPurchaseOptionsForTerritory(
               proData, player, specialPurchaseOptions, t, isBid);
-      ProPurchaseValidationUtils.removeInvalidPurchaseOptions(
-          proData,
-          player,
-          startOfTurnData,
+      removeInvalidPurchaseOptions(
           purchaseOptionsForTerritory,
-          resourceTracker,
           remainingUnitProduction,
           List.of(),
           purchaseTerritories,
@@ -1431,39 +1414,12 @@ class ProPurchaseAi {
       boolean selectFodderUnit = true;
       while (true) {
         // Remove options that cost too much PUs or production
-        ProPurchaseValidationUtils.removeInvalidPurchaseOptions(
-            proData,
-            player,
-            startOfTurnData,
-            landFodderOptions,
-            resourceTracker,
-            remainingUnitProduction,
-            unitsToPlace,
-            purchaseTerritories,
-            0,
-            t);
-        ProPurchaseValidationUtils.removeInvalidPurchaseOptions(
-            proData,
-            player,
-            startOfTurnData,
-            landAttackOptions,
-            resourceTracker,
-            remainingUnitProduction,
-            unitsToPlace,
-            purchaseTerritories,
-            0,
-            t);
-        ProPurchaseValidationUtils.removeInvalidPurchaseOptions(
-            proData,
-            player,
-            startOfTurnData,
-            landDefenseOptions,
-            resourceTracker,
-            remainingUnitProduction,
-            unitsToPlace,
-            purchaseTerritories,
-            0,
-            t);
+        removeInvalidPurchaseOptions(
+            landFodderOptions, remainingUnitProduction, unitsToPlace, purchaseTerritories, 0, t);
+        removeInvalidPurchaseOptions(
+            landAttackOptions, remainingUnitProduction, unitsToPlace, purchaseTerritories, 0, t);
+        removeInvalidPurchaseOptions(
+            landDefenseOptions, remainingUnitProduction, unitsToPlace, purchaseTerritories, 0, t);
 
         // Select purchase option
         Optional<ProPurchaseOption> optionalSelectedOption = Optional.empty();
@@ -1706,17 +1662,8 @@ class ProPurchaseAi {
           ProPurchaseValidationUtils.findPurchaseOptionsForTerritory(
               proData, player, purchaseOptions.getFactoryOptions(), maxTerritory, isBid);
       resourceTracker.removeTempPurchase(maxPlacedOption);
-      ProPurchaseValidationUtils.removeInvalidPurchaseOptions(
-          proData,
-          player,
-          startOfTurnData,
-          purchaseOptionsForTerritory,
-          resourceTracker,
-          0,
-          List.of(),
-          purchaseTerritories,
-          1,
-          maxTerritory);
+      removeInvalidPurchaseOptions(
+          purchaseOptionsForTerritory, 0, List.of(), purchaseTerritories, 1, maxTerritory);
       resourceTracker.clearTempPurchases();
 
       // Determine most expensive factory option (currently doesn't buy mobile factories)
@@ -2032,12 +1979,8 @@ class ProPurchaseAi {
             }
 
             // Select purchase option
-            ProPurchaseValidationUtils.removeInvalidPurchaseOptions(
-                proData,
-                player,
-                startOfTurnData,
+            removeInvalidPurchaseOptions(
                 seaPurchaseOptionsForTerritory,
-                resourceTracker,
                 remainingUnitProduction,
                 unitsToPlace,
                 purchaseTerritories,
@@ -2262,12 +2205,8 @@ class ProPurchaseAi {
           }
 
           // Select purchase option
-          ProPurchaseValidationUtils.removeInvalidPurchaseOptions(
-              proData,
-              player,
-              startOfTurnData,
+          removeInvalidPurchaseOptions(
               seaPurchaseOptionsForTerritory,
-              resourceTracker,
               remainingUnitProduction,
               unitsToPlace,
               purchaseTerritories,
@@ -2432,12 +2371,8 @@ class ProPurchaseAi {
             // Purchase units until transport is full
             while (transportCapacity > 0) {
               // Select amphib purchase option and add units
-              ProPurchaseValidationUtils.removeInvalidPurchaseOptions(
-                  proData,
-                  player,
-                  startOfTurnData,
+              removeInvalidPurchaseOptions(
                   amphibPurchaseOptionsForTerritory,
-                  resourceTracker,
                   remainingUnitProduction,
                   amphibUnitsToPlace,
                   purchaseTerritories,
@@ -2483,12 +2418,8 @@ class ProPurchaseAi {
               break;
             }
             // Select purchase option
-            ProPurchaseValidationUtils.removeInvalidPurchaseOptions(
-                proData,
-                player,
-                startOfTurnData,
+            removeInvalidPurchaseOptions(
                 seaTransportPurchaseOptionsForTerritory,
-                resourceTracker,
                 remainingUnitProduction,
                 transportUnitsToPlace,
                 purchaseTerritories,
@@ -2557,12 +2488,8 @@ class ProPurchaseAi {
     int remaining = remainingUnitProduction;
     boolean pickFodder = true;
     while (remaining > 0) {
-      ProPurchaseValidationUtils.removeInvalidPurchaseOptions(
-          proData,
-          player,
-          startOfTurnData,
+      removeInvalidPurchaseOptions(
           amphibPurchaseOptions,
-          resourceTracker,
           remaining,
           amphibUnitsToPlace,
           purchaseTerritories,
@@ -2701,12 +2628,8 @@ class ProPurchaseAi {
       int remainingUnitProduction = purchaseTerritories.get(t).getRemainingUnitProduction();
       while (true) {
         // Remove options that cost too much PUs or production
-        ProPurchaseValidationUtils.removeInvalidPurchaseOptions(
-            proData,
-            player,
-            startOfTurnData,
+        removeInvalidPurchaseOptions(
             purchaseOptionsForTerritory,
-            resourceTracker,
             remainingUnitProduction,
             List.of(),
             purchaseTerritories,
@@ -2766,12 +2689,8 @@ class ProPurchaseAi {
       int remainingUnitProduction = purchaseTerritories.get(t).getRemainingUnitProduction();
       while (true) {
         // Select purchase option
-        ProPurchaseValidationUtils.removeInvalidPurchaseOptions(
-            proData,
-            player,
-            startOfTurnData,
+        removeInvalidPurchaseOptions(
             purchaseOptionsForTerritory,
-            resourceTracker,
             remainingUnitProduction,
             List.of(),
             purchaseTerritories,
@@ -2954,17 +2873,8 @@ class ProPurchaseAi {
 
         // Remove options that cost too much PUs or production
         resourceTracker.removeTempPurchase(minPurchaseOption);
-        ProPurchaseValidationUtils.removeInvalidPurchaseOptions(
-            proData,
-            player,
-            startOfTurnData,
-            purchaseOptionsForTerritory,
-            resourceTracker,
-            1,
-            List.of(),
-            purchaseTerritories,
-            0,
-            t);
+        removeInvalidPurchaseOptions(
+            purchaseOptionsForTerritory, 1, List.of(), purchaseTerritories, 0, t);
         resourceTracker.clearTempPurchases();
         if (purchaseOptionsForTerritory.isEmpty()) {
           break;
@@ -3271,6 +3181,26 @@ class ProPurchaseAi {
         }
       }
     }
+  }
+
+  private void removeInvalidPurchaseOptions(
+      final List<ProPurchaseOption> purchaseOptions,
+      final int remainingUnitProduction,
+      final List<Unit> unitsToPlace,
+      final Map<Territory, ProPurchaseTerritory> purchaseTerritories,
+      final int remainingConstructions,
+      final Territory territory) {
+    ProPurchaseValidationUtils.removeInvalidPurchaseOptions(
+        proData,
+        player,
+        startOfTurnData,
+        purchaseOptions,
+        resourceTracker,
+        remainingUnitProduction,
+        unitsToPlace,
+        purchaseTerritories,
+        remainingConstructions,
+        territory);
   }
 
   private static List<ProPurchaseTerritory> getPurchaseTerritories(
