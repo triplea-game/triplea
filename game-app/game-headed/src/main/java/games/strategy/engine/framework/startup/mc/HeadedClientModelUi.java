@@ -167,11 +167,14 @@ Check:
   }
 
   @Override
-  public void showConnectionLost() {
+  public void showConnectionLost(final String reason) {
     EventThreadJOptionPane.showMessageDialog(
         ui,
+        "Connection to game host lost"
+            + (reason.isEmpty() ? "." : ": " + reason)
+            + "\n"
+            +
 """
-Connection to game host lost.
 
 If the game has started, you can still save your copy of it with File > Save,
 """

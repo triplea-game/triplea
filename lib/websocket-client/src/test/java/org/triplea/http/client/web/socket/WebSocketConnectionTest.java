@@ -47,7 +47,7 @@ class WebSocketConnectionTest {
 
     @BeforeEach
     void setUp() {
-      webSocketConnection = new WebSocketConnection(INVALID_URI, Map.of());
+      webSocketConnection = new WebSocketConnection(INVALID_URI, Map.of(), false);
       // Inject a mock client so connect() does no real network I/O; the connect attempt's future
       // stays pending and the tests drive the listener callbacks deterministically.
       webSocketConnection.setHttpClient(mock(OkHttpClient.class));
@@ -127,6 +127,50 @@ class WebSocketConnectionTest {
 
   @ExtendWith(MockitoExtension.class)
   @Nested
+  class WithoutReconnecting {
+    @Mock private WebSocketConnectionListener webSocketConnectionListener;
+    private WebSocketListener listener;
+
+    @BeforeEach
+    void setUp() {
+      final WebSocketConnection webSocketConnection =
+          new WebSocketConnection(INVALID_URI, Map.of(), true);
+      webSocketConnection.setHttpClient(mock(OkHttpClient.class));
+      webSocketConnection.connect(webSocketConnectionListener, err -> {});
+      listener = webSocketConnection.getInternalListener();
+      listener.onOpen(mock(WebSocket.class), null);
+    }
+
+    @Test
+    @DisplayName("The reason that the server gives for closing is passed on")
+    void closedByServer() {
+      listener.onClosed(mock(WebSocket.class), 1000, "Removed by host");
+
+      verify(webSocketConnectionListener).connectionTerminated("Removed by host");
+      verify(webSocketConnectionListener, never()).onReconnecting(anyInt());
+    }
+
+    @Test
+    @DisplayName("The server's reason is passed on if it is gone before we could answer")
+    void connectionBreaksWhileServerCloses() {
+      listener.onClosing(mock(WebSocket.class), 1000, "Removed by host");
+      listener.onFailure(mock(WebSocket.class), failure, null);
+
+      verify(webSocketConnectionListener).connectionTerminated("Removed by host");
+    }
+
+    @Test
+    @DisplayName("A connection that breaks is reported without a reason")
+    void connectionBreaks() {
+      listener.onFailure(mock(WebSocket.class), failure, null);
+
+      verify(webSocketConnectionListener).connectionTerminated("");
+      verify(webSocketConnectionListener, never()).onReconnecting(anyInt());
+    }
+  }
+
+  @ExtendWith(MockitoExtension.class)
+  @Nested
   class SendMessageAndConnect {
     @Mock private WebSocket webSocket;
     @Mock private Consumer<String> errorHandler;
@@ -136,7 +180,7 @@ class WebSocketConnectionTest {
 
     @BeforeEach
     void setUp() {
-      webSocketConnection = new WebSocketConnection(INVALID_URI, Map.of());
+      webSocketConnection = new WebSocketConnection(INVALID_URI, Map.of(), false);
     }
 
     @AfterEach

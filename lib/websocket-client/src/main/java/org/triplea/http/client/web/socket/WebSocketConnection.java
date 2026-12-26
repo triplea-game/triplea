@@ -87,7 +87,16 @@ class WebSocketConnection {
 
   private final URI serverUri;
 
+  /**
+   * Whether to report a lost connection with {@link
+   * WebSocketConnectionListener#connectionTerminated} rather than to connect again.
+   */
+  private final boolean terminateWhenLost;
+
   private boolean closed = false;
+
+  /** Why the server is closing the connection; empty if it is not, or gave no reason. */
+  private volatile String serverCloseReason = "";
 
   @Nullable private Thread reconnectThread;
 
@@ -104,9 +113,11 @@ class WebSocketConnection {
       onMethod_ = {@VisibleForTesting})
   private final WebSocketListener internalListener = new InternalWebSocketListener();
 
-  WebSocketConnection(URI serverUri, Map<String, String> headers) {
+  WebSocketConnection(
+      final URI serverUri, final Map<String, String> headers, final boolean terminateWhenLost) {
     this.serverUri = serverUri;
     this.headers = headers;
+    this.terminateWhenLost = terminateWhenLost;
   }
 
   @VisibleForTesting
@@ -306,7 +317,9 @@ class WebSocketConnection {
     @Override
     public void onClosing(final WebSocket webSocket, final int code, final String reason) {
       // The server initiated the close handshake; complete it so the socket shuts down cleanly.
-      // The reason-based handling happens in onClosed.
+      // The reason-based handling happens in onClosed, or in onFailure: a server that does not wait
+      // for our answer can be gone before it is sent.
+      serverCloseReason = reason;
       webSocket.close(NORMAL_CLOSURE, null);
     }
 
@@ -320,7 +333,7 @@ class WebSocketConnection {
         return;
       }
 
-      if (isRemovedByModerator(reason)) {
+      if (terminateWhenLost || isRemovedByModerator(reason)) {
         log.info("Connection terminated by server: {}", reason);
         listener.connectionTerminated(reason);
         return;
@@ -343,6 +356,9 @@ class WebSocketConnection {
       if (future != null && !future.isDone()) {
         // A connect/reconnect attempt failed; whoever awaits this future decides whether to retry.
         future.completeExceptionally(t);
+      } else if (!closed && terminateWhenLost) {
+        log.info("Websocket connection failed", t);
+        listener.connectionTerminated(serverCloseReason);
       } else if (!closed) {
         // An established connection dropped unexpectedly.
         log.info("Websocket connection failed, attempting to reconnect...", t);
