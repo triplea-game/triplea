@@ -33,8 +33,9 @@ OkHttp client can send, so do not lower it.
 
 A connection is a stranger until the application calls `WebSocketSession.admit()`: it
 may send small messages only, and is closed if it is not admitted in time.
-`ConnectionLimits` has the numbers. One client can have a number of strangers at a
-time; one more is closed without a reason, before it can become a websocket. The numbers of all connections and of all strangers are limited too, but
+`ConnectionLimits` has the numbers. One client can have a number of connections, and a
+smaller number of strangers; one more is closed without a reason, before it can become a
+websocket. The numbers of all connections and of all strangers are limited too, but
 there the oldest stranger is closed to make room for the new one, so that strangers
 from many addresses cannot keep others out.
 

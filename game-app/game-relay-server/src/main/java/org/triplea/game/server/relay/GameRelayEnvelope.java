@@ -36,6 +36,14 @@ public record GameRelayEnvelope(
   public static final String TYPE_JOIN = "JOIN";
 
   /**
+   * Relay -> joining client: prove that the pass is yours ({@link RelayControl.ChallengePayload}).
+   */
+  public static final String TYPE_CHALLENGE = "CHALLENGE";
+
+  /** Client -> relay: the answer to a challenge ({@link RelayControl.ProofPayload}). */
+  public static final String TYPE_PROOF = "PROOF";
+
+  /**
    * Relay -> joining client: assigned nodeId, host flag and member list ({@link
    * RelayControl.WelcomePayload}).
    */
