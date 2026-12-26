@@ -86,7 +86,7 @@ public final class GameDataManager {
       return loadGameUncompressed(input);
     } catch (final EOFException e) {
       log.warn("Bad save game file (corrupted or truncated) try redownloading the save file.", e);
-    } catch (final NewerSaveFormatException e) {
+    } catch (final SavedMapException | NewerSaveFormatException e) {
       log.warn(e.getMessage());
     } catch (final ZipException e) {
       log.warn(
@@ -234,7 +234,14 @@ public final class GameDataManager {
     }
   }
 
+  /**
+   * Always false on a bot. A restarted bot goes on with its autosave, and may have a newer map or
+   * engine by then. A text save would need a player to decide about that.
+   */
   private static boolean isTextSaveFormatEnabled() {
+    if (GameRunner.headless()) {
+      return false;
+    }
     try {
       return ClientSetting.writeTextSaveFormat.getSetting();
     } catch (final IllegalStateException e) {

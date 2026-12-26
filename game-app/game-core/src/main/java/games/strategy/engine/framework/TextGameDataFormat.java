@@ -16,12 +16,18 @@ import javax.annotation.Nullable;
  * <p>Layout of an (uncompressed) text save — one record per line:
  *
  * <pre>
- *   TRIPLEA-JSONL v1                                     &lt;- sentinel (not JSON)
+ *   TRIPLEA-JSONL v1                                &lt;- sentinel (not JSON)
  *   {"section":"header","gameName":..,"engineVersion":..}
- *   {"section":"gameData","encoding":"java","bytes":..}  &lt;- whole GameData graph, Java blob
+ *   {"section":"start","map":..,"units":..,"options":..}
+ *   {"node":..} or {"change":..}                    &lt;- the history, see HistoryRecords
+ *   {"section":"progress","round":..,"properties":..}
  *   {"section":"delegate","name":..,"displayName":..,"type":..,"state":STATE}
  *   {"section":"end"}
  * </pre>
+ *
+ * <p>{@code start} says how the game started. It doesn't hold the map, but its name and a hash of
+ * the game's XML file. {@code progress} has the values that change without being in the history. A
+ * game that can't be rebuilt from these is saved in the binary format.
  *
  * <p>STATE, for a delegate and for any state nested inside it, is one of:
  *
@@ -55,11 +61,10 @@ final class TextGameDataFormat {
 
   static final String SECTION = "section";
   static final String SECTION_HEADER = "header";
-  static final String SECTION_GAME_DATA = "gameData";
+  static final String SECTION_START = "start";
+  static final String SECTION_PROGRESS = "progress";
   static final String SECTION_DELEGATE = "delegate";
   static final String SECTION_END = "end";
-
-  static final String ENCODING_JAVA = "java";
 
   private static final byte[] SENTINEL_PREFIX =
       SENTINEL.substring(0, 8).getBytes(StandardCharsets.UTF_8);
@@ -92,7 +97,7 @@ final class TextGameDataFormat {
 
   static JsonObject endMarker() {
     final JsonObject json = new JsonObject();
-    json.addProperty("section", SECTION_END);
+    json.addProperty(SECTION, SECTION_END);
     return json;
   }
 }

@@ -123,7 +123,13 @@ public abstract class AbstractRulesAttachment extends AbstractConditionsAttachme
     return eachMultiple;
   }
 
-  protected boolean getCountEach() {
+  /** Restores what a condition that counts 'each' counted when it was last tested. */
+  public void setEachMultiple(final int eachMultiple) {
+    countEach = true;
+    this.eachMultiple = eachMultiple;
+  }
+
+  public boolean getCountEach() {
     return countEach;
   }
 

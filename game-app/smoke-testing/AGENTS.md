@@ -14,7 +14,7 @@ source — this module is tests only.
 | `GameSaveCompatibilityTest` | Deserializes the old `.tsvg` save files in `src/test/resources/save-games/`, asserting all major `GameData` accessors return non-null |
 | `SaveAfterHostLostTest` | Loses the host of a network game in the middle of a step, saves on the client, and plays on from that save |
 | `GameSaveTest` | Starts all-AI games on selected maps, damages and moves a unit, saves them, and verifies that the loaded game matches |
-| `TextSaveJavaPartsTest` | Writes every save file as a text save and pins, by name, which parts are still Java-serialized |
+| `MapPointerGamesTest` | Plays all-AI games on several maps and saves them as text at many points: the save holds neither the map nor anything Java-serialized, loads the same game field by field as a Java save, and goes on with the same result. A game of an older release is saved as Java |
 | `ChangeSaversHistoryTest` | Plays the history of every save file of this release forwards and backwards, once with the changes as they are and once with the changes read from JSON, all written at the end of the game as in a save, and compares the two games field by field |
 | `HistoryRecordsSaveTest` | Writes the history of every save file of this release as JSON records, adds them to the game at its start, and compares the two histories node by node and the two games at several nodes |
 | `UndoAfterTextSaveTest` | Undoes the moves and placements of two saves in different orders, once as saved and once with the delegates read from text, and compares the two games field by field |
