@@ -86,11 +86,7 @@ class RecordInfractionDialog {
     return new JPanelBuilder()
         .border(10)
         .borderLayout()
-        .addNorth(
-            new JTextAreaBuilder()
-                .readOnly()
-                .text(describeEarlierInfractions(player.getInfractions()))
-                .build())
+        .addNorth(buildEarlierInfractions(player.getInfractions()))
         .addCenter(levels.build())
         .addSouth(
             new JPanelBuilder()
@@ -127,6 +123,17 @@ class RecordInfractionDialog {
       case HOSTILE -> "Hostile (hounding someone, \"Hitler wasn't wrong about everything\")";
       case OUT -> "Out (praising Nazis, slurs, threats)";
     };
+  }
+
+  @VisibleForTesting
+  static Component buildEarlierInfractions(final List<Infraction> infractions) {
+    return SwingComponents.newJScrollPane(
+        new JTextAreaBuilder()
+            .readOnly()
+            .rows(8)
+            .columns(60)
+            .text(describeEarlierInfractions(infractions))
+            .build());
   }
 
   @VisibleForTesting
