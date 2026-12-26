@@ -29,6 +29,7 @@ import games.strategy.engine.history.change.units.TransformDamagedUnitsHistoryCh
 import games.strategy.engine.player.Player;
 import games.strategy.triplea.Properties;
 import games.strategy.triplea.UnitUtils;
+import games.strategy.triplea.attachments.TerritoryAttachment;
 import games.strategy.triplea.delegate.ExecutionStack;
 import games.strategy.triplea.delegate.IExecutable;
 import games.strategy.triplea.delegate.Matches;
@@ -855,10 +856,17 @@ public class MustFightBattle extends DependentBattle
                 Properties.getIgnoreTransportInMovement(gameData.getProperties()),
                 Matches.unitIsNotSeaTransportButCouldBeCombatSeaTransport())
             .build();
+    final Predicate<Unit> enemyNonAirUnitsThatPreventRetreat =
+        enemyUnitsThatPreventRetreat.and(Matches.unitIsAir().negate());
     Collection<Territory> possible =
         CollectionUtils.getMatches(
             attackingFromMap.keySet(),
-            Matches.territoryHasUnitsThatMatch(enemyUnitsThatPreventRetreat).negate());
+            t ->
+                t.getUnits().stream()
+                    .noneMatch(
+                        t.isWater()
+                            ? enemyNonAirUnitsThatPreventRetreat
+                            : enemyUnitsThatPreventRetreat));
     // A flight path cannot establish a land retreat route, even after the paratroopers land.
     final boolean ww2v3 = Properties.getWW2V3(gameData.getProperties());
     if (Properties.getWW2V2(gameData.getProperties()) || ww2v3) {
@@ -875,9 +883,27 @@ public class MustFightBattle extends DependentBattle
 
     // the air unit may have come from a conquered or enemy territory, don't allow retreating
     final Predicate<Territory> conqueredOrEnemy =
-        Matches.isTerritoryEnemyAndNotUnownedWaterOrImpassableOrRestricted(attacker)
-            .or(Matches.territoryIsWater().and(Matches.territoryWasFoughtOver(battleTracker)));
+        Matches.isTerritoryEnemyAndNotUnownedWaterOrImpassableOrRestricted(attacker);
     possible.removeAll(CollectionUtils.getMatches(possible, conqueredOrEnemy));
+
+    // Do not allow retreating into an embattled sea zone if at the start of the turn, there was at
+    // least one non-bypassable unit in the sea zone.
+    final Predicate<Territory> embattledSeaZone =
+        Matches.territoryIsWater()
+            .and(
+                Matches.territoryWasFoughtOverByNonBypassableUnits(
+                    battleTracker, gameData.getProperties()));
+    possible.removeAll(CollectionUtils.getMatches(possible, embattledSeaZone));
+    // Do not allow retreating into a sea zone captured this turn that has income or is a convoy
+    // route (has no income).
+    final Predicate<Territory> hasIncome = t -> TerritoryAttachment.getProduction(t) > 0;
+    final Predicate<Territory> isConvoyRoute =
+        t -> TerritoryAttachment.get(t).map(TerritoryAttachment::getConvoyRoute).orElse(false);
+    final Predicate<Territory> capturedConvoySeaZone =
+        Matches.territoryIsWater()
+            .and(battleTracker::wasConquered)
+            .and(hasIncome.or(isConvoyRoute));
+    possible.removeAll(CollectionUtils.getMatches(possible, capturedConvoySeaZone));
 
     // the battle site is in the attacking from if sea units are fighting a submerged sub
     possible.remove(battleSite);
