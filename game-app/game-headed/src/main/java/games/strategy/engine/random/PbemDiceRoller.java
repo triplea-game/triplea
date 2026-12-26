@@ -220,7 +220,7 @@ public class PbemDiceRoller implements IRandomSource {
       appendText(subjectMessage + "\n");
       appendText("Contacting " + diceServer.getDisplayName() + "\n");
       try {
-        final String text = diceServer.postRequest(sides, count);
+        final String text = diceServer.postRequest(sides, count, subjectMessage);
         if (text.isEmpty()) {
           appendText("Nothing could be read from dice server\n");
           appendText("Please check your firewall settings");
