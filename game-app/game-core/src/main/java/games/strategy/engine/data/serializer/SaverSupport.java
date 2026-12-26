@@ -91,6 +91,7 @@ public final class SaverSupport {
   private static JsonObject withMissingFields(
       final JsonObject state, final TextSaver<Object> saver, final GameRefResolver refs) {
     final JsonObject complete = defaultFields(saver, refs);
+    complete.keySet().removeIf(field -> !saver.hasDefault(field));
     state.entrySet().forEach(field -> complete.add(field.getKey(), field.getValue()));
     return complete;
   }

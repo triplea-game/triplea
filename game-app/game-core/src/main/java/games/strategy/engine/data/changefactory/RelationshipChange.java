@@ -6,12 +6,15 @@ import games.strategy.engine.data.GameState;
 import games.strategy.engine.data.RelationshipType;
 import games.strategy.engine.data.Territory;
 import games.strategy.triplea.delegate.Matches;
+import lombok.AccessLevel;
+import lombok.Getter;
 import org.triplea.java.collections.CollectionUtils;
 
 /**
  * RelationshipChange this creates a change in relationshipType between two players, for example
  * from Neutral to War.
  */
+@Getter(AccessLevel.PACKAGE)
 class RelationshipChange extends Change {
   private static final long serialVersionUID = 2694339584633196289L;
 
@@ -31,7 +34,7 @@ class RelationshipChange extends Change {
     newRelationshipTypeName = newRelationshipType.getName();
   }
 
-  private RelationshipChange(
+  RelationshipChange(
       final String player1Name,
       final String player2Name,
       final String oldRelationshipTypeName,

@@ -141,6 +141,16 @@ public class GamePlayer extends NamedAttachable implements NamedUnitHolder {
    *     (case-insensitive).
    */
   public void setWhoAmI(final String encodedType) {
+    checkWhoAmI(encodedType);
+    whoAmI = encodedType;
+  }
+
+  /**
+   * Checks a value for {@link #setWhoAmI}.
+   *
+   * @throws IllegalArgumentException If it is not valid there.
+   */
+  public static void checkWhoAmI(final String encodedType) {
     final List<String> tokens = tokenizeEncodedType(encodedType);
     checkArgument(
         tokens.size() == 2,
@@ -151,7 +161,6 @@ public class GamePlayer extends NamedAttachable implements NamedUnitHolder {
             || "Human".equalsIgnoreCase(typeId)
             || "null".equalsIgnoreCase(typeId),
         "whoAmI '" + encodedType + "' first part must be, ai or human or null");
-    whoAmI = encodedType;
   }
 
   private static List<String> tokenizeEncodedType(final String encodedType) {

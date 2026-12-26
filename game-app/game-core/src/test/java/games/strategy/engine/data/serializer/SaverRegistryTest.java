@@ -17,6 +17,7 @@ class SaverRegistryTest {
         .containsExactlyInAnyOrder(
             "BaseDelegateState",
             "BattleExtendedDelegateState",
+            "BattleRecords",
             "BidPurchaseExtendedDelegateState",
             "EndRoundExtendedDelegateState",
             "EndTurnExtendedDelegateState",

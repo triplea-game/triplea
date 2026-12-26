@@ -8,7 +8,6 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
 import com.google.gson.JsonPrimitive;
 import games.strategy.triplea.xml.TestMapGameData;
-import java.util.List;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Named;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -33,7 +32,7 @@ class SaverFieldsTest {
     assertThat(defaults.keySet()).isNotEmpty();
     final JsonObject changed = changePrimitives(defaults);
 
-    for (final String field : List.copyOf(defaults.keySet())) {
+    for (final String field : defaults.keySet().stream().filter(saver::hasDefault).toList()) {
       final JsonObject incomplete = changed.deepCopy();
       incomplete.remove(field);
       final JsonObject expected = changed.deepCopy();
@@ -42,6 +41,23 @@ class SaverFieldsTest {
       assertThat(readAndWrite(saver, incomplete))
           .as("saved without %s", field)
           .isEqualTo(GameDataOracle.normalizeBlobs(expected, refs));
+    }
+  }
+
+  @ParameterizedTest
+  @MethodSource("savers")
+  void missingFieldWithoutDefaultIsRefused(final TextSaver<Object> saver) {
+    final JsonObject complete = SaverSupport.defaultFields(saver, refs);
+
+    for (final String field :
+        complete.keySet().stream().filter(name -> !saver.hasDefault(name)).toList()) {
+      final JsonObject incomplete = complete.deepCopy();
+      incomplete.remove(field);
+
+      assertThatThrownBy(() -> readAndWrite(saver, incomplete))
+          .as("saved without %s", field)
+          .isInstanceOf(JsonParseException.class)
+          .hasMessageContaining("'" + field + "'");
     }
   }
 

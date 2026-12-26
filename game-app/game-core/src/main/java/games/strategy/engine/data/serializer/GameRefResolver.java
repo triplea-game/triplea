@@ -21,6 +21,7 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Function;
 import javax.annotation.Nullable;
+import lombok.Getter;
 
 /**
  * Resolves game entities to and from {@link SaveRef}s against a specific {@link GameData}. This is
@@ -35,7 +36,7 @@ import javax.annotation.Nullable;
  */
 public final class GameRefResolver {
 
-  private final GameData data;
+  @Getter private final GameData data;
 
   /** The units that {@link #readAddingUnits} has yet to add to the game; null outside of it. */
   private final @Nullable Map<UUID, Unit> newUnits;
