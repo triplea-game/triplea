@@ -1,5 +1,6 @@
 package games.strategy.engine.lobby.client.ui;
 
+import com.google.common.annotations.VisibleForTesting;
 import games.strategy.engine.framework.GameProcess;
 import games.strategy.engine.framework.startup.ui.ServerOptions;
 import games.strategy.engine.lobby.client.login.LoginResult;
@@ -300,11 +301,15 @@ class LobbyGamePanel extends JPanel {
         ClientSetting.lobbyUri.getValueOrThrow());
   }
 
-  private void bootGame() {
+  @VisibleForTesting
+  void bootGame() {
     final int selectedIndex = gameTable.getSelectedRow();
     if (selectedIndex == -1) {
       return;
     }
+    // The list keeps updating while the question is open, so the row can become another game.
+    final String gameId =
+        gameTableModel.getGameIdForRow(gameTable.convertRowIndexToModel(selectedIndex));
     final int result =
         JOptionPane.showConfirmDialog(
             null,
@@ -315,18 +320,19 @@ class LobbyGamePanel extends JPanel {
     if (result != JOptionPane.OK_OPTION) {
       return;
     }
-
-    final String gameId =
-        gameTableModel.getGameIdForRow(gameTable.convertRowIndexToModel(selectedIndex));
     gameListingModel.bootGame(gameId);
     JOptionPane.showMessageDialog(null, "The selected game's listing has been removed.");
   }
 
-  private void shutdownGame() {
+  @VisibleForTesting
+  void shutdownGame() {
     final int selectedIndex = gameTable.getSelectedRow();
     if (selectedIndex == -1) {
       return;
     }
+    // The list keeps updating while the question is open, so the row can become another game.
+    final String gameId =
+        gameTableModel.getGameIdForRow(gameTable.convertRowIndexToModel(selectedIndex));
     final int result =
         JOptionPane.showConfirmDialog(
             null,
@@ -336,9 +342,6 @@ class LobbyGamePanel extends JPanel {
     if (result != JOptionPane.OK_OPTION) {
       return;
     }
-
-    final String gameId =
-        gameTableModel.getGameIdForRow(gameTable.convertRowIndexToModel(selectedIndex));
     gameListingModel.sendShutdownRequest(gameId);
     JOptionPane.showMessageDialog(parent, "The selected game will shut down shortly.");
   }
