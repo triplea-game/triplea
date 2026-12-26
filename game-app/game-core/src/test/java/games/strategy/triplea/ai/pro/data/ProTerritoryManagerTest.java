@@ -8,6 +8,7 @@ import static games.strategy.triplea.delegate.GameDataTestUtil.germans;
 import static games.strategy.triplea.delegate.GameDataTestUtil.infantry;
 import static games.strategy.triplea.delegate.GameDataTestUtil.japanese;
 import static games.strategy.triplea.delegate.GameDataTestUtil.removeFrom;
+import static games.strategy.triplea.delegate.GameDataTestUtil.russians;
 import static games.strategy.triplea.delegate.GameDataTestUtil.territory;
 import static games.strategy.triplea.delegate.GameDataTestUtil.transport;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -184,15 +185,17 @@ class ProTerritoryManagerTest {
     addTo(territory("Persia", data), factory(data).create(1, british(data)));
   }
 
-  private static boolean japaneseCanLandAmphibiouslyAtPersia(final GameData data) {
-    return !japaneseLandingAt(territory("Persia", data), data).isEmpty();
+  private static boolean japaneseCanLandAmphibiouslyAtPersia(
+      final GameData data, final Territory... clearedTerritories) {
+    return !japaneseLandingAt(territory("Persia", data), data, clearedTerritories).isEmpty();
   }
 
-  private static List<Unit> japaneseLandingAt(final Territory target, final GameData data) {
+  private static List<Unit> japaneseLandingAt(
+      final Territory target, final GameData data, final Territory... clearedTerritories) {
     final ProData proData = new ProData();
     proData.initializeSimulation(null, data, british(data));
     final ProTerritoryManager manager = new ProTerritoryManager(null, proData);
-    manager.populateEnemyAttackOptions(List.of(), List.of(target));
+    manager.populateEnemyAttackOptions(List.of(clearedTerritories), List.of(target));
     return manager.getEnemyAttackOptions().getAll(target).stream()
         .flatMap(options -> options.getMaxAmphibUnits().stream())
         .filter(unit -> unit.isOwnedBy(japanese(data)))
@@ -208,6 +211,35 @@ class ProTerritoryManagerTest {
     }
 
     assertThat(japaneseCanLandAmphibiouslyAtPersia(revised)).isFalse();
+  }
+
+  @Test
+  void ownUnitsInClearedTerritoryKeepCanalClosed() {
+    final GameData revised = TestMapGameData.REVISED.getGameData();
+    final Territory angloEgypt = territory("Anglo Egypt", revised);
+    setUpJapaneseTransportAtSuez(revised);
+    addTo(angloEgypt, infantry(revised).create(40, british(revised)));
+
+    assertThat(japaneseCanLandAmphibiouslyAtPersia(revised, angloEgypt)).isFalse();
+  }
+
+  @Test
+  void clearedUnitsOfAThirdSideDoNotKeepCanalClosed() {
+    final GameData revised = TestMapGameData.REVISED.getGameData();
+    final GamePlayer russians = russians(revised);
+    final Territory angloEgypt = territory("Anglo Egypt", revised);
+    setUpJapaneseTransportAtSuez(revised);
+    revised
+        .getRelationshipTracker()
+        .setRelationship(
+            british(revised),
+            russians,
+            revised.getRelationshipTypeList().getDefaultWarRelationship());
+    removeFrom(angloEgypt, angloEgypt.getUnits());
+    angloEgypt.setOwner(russians);
+    addTo(angloEgypt, infantry(revised).create(40, russians));
+
+    assertThat(japaneseCanLandAmphibiouslyAtPersia(revised, angloEgypt)).isTrue();
   }
 
   @Test
