@@ -40,6 +40,8 @@ import games.strategy.triplea.delegate.GameDataTestUtil;
 import games.strategy.triplea.delegate.Matches;
 import games.strategy.triplea.delegate.PlaceDelegate;
 import games.strategy.triplea.delegate.PurchaseDelegate;
+import games.strategy.triplea.delegate.TechAdvance;
+import games.strategy.triplea.delegate.TechTracker;
 import games.strategy.triplea.settings.ClientSetting;
 import games.strategy.triplea.xml.TestMapGameData;
 import java.util.ArrayList;
@@ -52,6 +54,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 import org.sonatype.goodies.prefs.memory.MemoryPreferences;
+import org.triplea.java.collections.IntegerMap;
 
 public class ProPurchaseAiTest {
   private ProAi proAi;
@@ -314,6 +317,158 @@ public class ProPurchaseAiTest {
     }
 
     assertThat(germans.getUnits()).hasSize(10).noneMatch(Matches.unitIsAir());
+  }
+
+  @Test
+  void repairsAsMuchAsThePusPayFor() {
+    final GameData ww2v3 = TestMapGameData.WW2V3_1941.getGameData();
+    final Unit factory = damageFactory(territory("Germany", ww2v3), 20);
+
+    repairForGermany(ww2v3, 18);
+
+    assertThat(factory.getUnitDamage()).isEqualTo(2);
+    assertThat(germans(ww2v3).getResources().getQuantity(Constants.PUS)).isZero();
+  }
+
+  @Test
+  void repairsShareThePusBetweenFactories() {
+    final GameData ww2v3 = TestMapGameData.WW2V3_1941.getGameData();
+    final Territory france = territory("France", ww2v3);
+    addTo(france, factory(ww2v3).create(1, germans(ww2v3)));
+    final Unit frenchFactory = damageFactory(france, 10);
+    final Unit germanFactory = damageFactory(territory("Germany", ww2v3), 10);
+
+    repairForGermany(ww2v3, 15);
+
+    assertThat(frenchFactory.getUnitDamage() + germanFactory.getUnitDamage()).isEqualTo(5);
+    assertThat(germans(ww2v3).getResources().getQuantity(Constants.PUS)).isZero();
+  }
+
+  /// Each repair fixes 2 damage for 3 PUs and a tech token. There are PUs for 7 of them, but tokens
+  /// for only 4.
+  @Test
+  void repairsStayWithinEveryResourceTheirRuleCosts() {
+    final GameData ww2v3 = TestMapGameData.WW2V3_1941.getGameData();
+    final GamePlayer germans = germans(ww2v3);
+    final Unit factory = damageFactory(territory("Germany", ww2v3), 20);
+    final Resource pus = ww2v3.getResourceList().getResourceOrThrow(Constants.PUS);
+    final Resource tokens = ww2v3.getResourceList().getResourceOrThrow(Constants.TECH_TOKENS);
+    final var rule = germans.getRepairFrontier().getRules().getFirst();
+    rule.addResult(factory(ww2v3), 2);
+    rule.addCost(pus, 3);
+    rule.addCost(tokens, 1);
+    ww2v3.performChange(ChangeFactory.changeResourcesChange(germans, tokens, 4));
+
+    repairForGermany(ww2v3, 21);
+
+    assertThat(factory.getUnitDamage()).isEqualTo(12);
+    assertThat(germans.getResources().getQuantity(pus)).isEqualTo(9);
+    assertThat(germans.getResources().getQuantity(tokens)).isZero();
+  }
+
+  /// Improved factories halve the price of repairs.
+  @Test
+  void repairsUseTheTechDiscount() {
+    final GameData ww2v3 = TestMapGameData.WW2V3_1941.getGameData();
+    final GamePlayer germans = germans(ww2v3);
+    final Unit factory = damageFactory(territory("Germany", ww2v3), 20);
+    TechTracker.addAdvance(
+        germans,
+        newDelegateBridge(germans),
+        ww2v3
+            .getTechnologyFrontier()
+            .getAdvanceByProperty(TechAdvance.TECH_PROPERTY_INCREASED_FACTORY_PRODUCTION));
+
+    repairForGermany(ww2v3, 9);
+
+    assertThat(factory.getUnitDamage()).isEqualTo(2);
+  }
+
+  private static Unit damageFactory(final Territory territory, final int damage) {
+    final Unit factory = territory.getMatches(Matches.unitCanBeDamaged()).getFirst();
+    final IntegerMap<Unit> hits = new IntegerMap<>();
+    hits.put(factory, damage);
+    territory.getData().performChange(ChangeFactory.bombingUnitDamage(hits, List.of(territory)));
+    return factory;
+  }
+
+  private static void repairForGermany(final GameData ww2v3, final int pusToSpend) {
+    final GamePlayer germans = germans(ww2v3);
+    setPus(germans, pusToSpend);
+    final PurchaseDelegate purchase = (PurchaseDelegate) ww2v3.getDelegate("purchase");
+    purchase.setDelegateBridgeAndPlayer(newDelegateBridge(germans));
+    new ProPurchaseAi(new ProAi("Test Name", "Test Player Label"))
+        .repair(pusToSpend, purchase, ww2v3, germans);
+  }
+
+  private static void setPus(final GamePlayer player, final int amount) {
+    final Resource pus = player.getData().getResourceList().getResourceOrThrow(Constants.PUS);
+    player
+        .getData()
+        .performChange(
+            ChangeFactory.changeResourcesChange(
+                player, pus, amount - player.getResources().getQuantity(pus)));
+  }
+
+  /// The held infantry fills 5 of Russia's 6 slots. Swapping it for a fighter gives no PUs back.
+  @Test
+  void upgradesDoNotSpendTheCostOfHeldUnits() {
+    final GameData ww2v3 = TestMapGameData.WW2V3_1941.getGameData();
+    final List<Unit> held = infantry(ww2v3).create(5, russians(ww2v3));
+
+    purchaseForRussia(
+        ww2v3, held, 12, List.of("buyInfantry", "buyArtillery", "buyArmour", "buyFighter"));
+
+    assertThat(russians(ww2v3).getUnits()).hasSize(6).containsAll(held);
+  }
+
+  /// After an infantry for the last slot, 10 PUs are left. Giving up one of the held tanks doesn't
+  /// pay for a factory.
+  @Test
+  void factoriesDoNotSpendTheCostOfHeldUnits() {
+    final GameData ww2v3 = TestMapGameData.WW2V3_1941.getGameData();
+    final List<Unit> held = armour(ww2v3).create(5, russians(ww2v3));
+    ww2v3
+        .getProductionRuleList()
+        .getProductionRule("buyArmour")
+        .addCost(ww2v3.getResourceList().getResourceOrThrow(Constants.PUS), 14);
+
+    purchaseForRussia(ww2v3, held, 13, List.of("buyInfantry", "buyArmour", "buyFactory"));
+
+    assertThat(russians(ww2v3).getUnits()).hasSize(6).containsAll(held);
+  }
+
+  /// Russia has one factory, with 6 slots, and there are no other units on the map.
+  private static void purchaseForRussia(
+      final GameData ww2v3,
+      final List<Unit> held,
+      final int pusToSpend,
+      final List<String> productionRules) {
+    final GamePlayer russians = russians(ww2v3);
+    for (final Territory t : ww2v3.getMap().getTerritories()) {
+      removeFrom(t, t.getUnits());
+    }
+    addTo(territory("Russia", ww2v3), factory(ww2v3).create(1, russians));
+    ww2v3.performChange(ChangeFactory.addUnits(russians, held));
+    setPus(russians, pusToSpend);
+    final ProductionRuleList rules = ww2v3.getProductionRuleList();
+    russians.setProductionFrontier(
+        new ProductionFrontier(
+            "test", ww2v3, productionRules.stream().map(rules::getProductionRule).toList()));
+    final IDelegateBridge bridge = newDelegateBridge(russians);
+    advanceToStep(bridge, "russianPurchase");
+    final PurchaseDelegate purchase = (PurchaseDelegate) ww2v3.getDelegate("purchase");
+    purchase.setDelegateBridgeAndPlayer(bridge);
+    ClientSetting.setPreferences(new MemoryPreferences());
+    final ProAi ai = new ProAi("Test Name", "Test Player Label");
+    ai.prepareData(ww2v3);
+    ai.getProData().initializeSimulation(ai, ww2v3, russians);
+
+    try {
+      new ProPurchaseAi(ai).purchase(purchase, ww2v3);
+    } finally {
+      ai.stopGame();
+    }
   }
 
   @Test
