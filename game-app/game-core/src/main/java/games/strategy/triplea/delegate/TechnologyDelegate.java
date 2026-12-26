@@ -166,6 +166,9 @@ public class TechnologyDelegate extends BaseTripleADelegate implements ITechDele
       final TechnologyFrontier techToRollFor,
       final int newTokens,
       final IntegerMap<GamePlayer> whoPaysHowMuch) {
+    if (!isLegalRoll(techRolls, techToRollFor, newTokens, whoPaysHowMuch)) {
+      return new TechResults("May not make this tech roll right now.");
+    }
     int rollCount = techRolls;
     if (Properties.getWW2V3TechModel(getData().getProperties())) {
       rollCount = newTokens;
@@ -293,9 +296,38 @@ public class TechnologyDelegate extends BaseTripleADelegate implements ITechDele
     return new TechResults(random, remainder, techHits, advancesAsString);
   }
 
+  private boolean isLegalRoll(
+      final int techRolls,
+      final @Nullable TechnologyFrontier techToRollFor,
+      final int newTokens,
+      final @Nullable IntegerMap<GamePlayer> whoPaysHowMuch) {
+    if (techRolls < 0 || newTokens < 0) {
+      return false;
+    }
+    // Each token is one roll, and the player rolls all of them.
+    if (Properties.getWW2V3TechModel(getData().getProperties())
+        && techRolls - newTokens != player.getResources().getQuantity(Constants.TECH_TOKENS)) {
+      return false;
+    }
+    if (techToRollFor != null
+        && !player
+            .getTechnologyFrontierList()
+            .getAdvances()
+            .containsAll(techToRollFor.getTechs())) {
+      return false;
+    }
+    if (whoPaysHowMuch == null) {
+      return true;
+    }
+    final PlayerAttachment pa = PlayerAttachment.get(player);
+    final Collection<GamePlayer> helpPay = pa == null ? List.of() : pa.getHelpPayTechCost();
+    return whoPaysHowMuch.isPositive()
+        && whoPaysHowMuch.keySet().stream().allMatch(p -> p.equals(player) || helpPay.contains(p));
+  }
+
   boolean checkEnoughMoney(final int rolls, final IntegerMap<GamePlayer> whoPaysHowMuch) {
     final Resource pus = getData().getResourceList().getResourceOrThrow(Constants.PUS);
-    final int cost = rolls * getTechCost();
+    final long cost = (long) rolls * getTechCost();
     if (whoPaysHowMuch == null || whoPaysHowMuch.isEmpty()) {
       final int has = bridge.getGamePlayer().getResources().getQuantity(pus);
       return has >= cost;
