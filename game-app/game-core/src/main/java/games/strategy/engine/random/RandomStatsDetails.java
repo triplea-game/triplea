@@ -38,16 +38,16 @@ public class RandomStatsDetails implements Serializable {
     final double median;
     final double stdDeviation;
     final double variance;
-    if (stats.totalValues() != 0) {
-      int sumTotal = 0;
-      int localTotal = 0;
-      // TODO: does this need to be updated to take data.getDiceSides() ?
-      for (int i = 1; i <= diceSides; i++) {
-        sumTotal += i * stats.getInt(i);
-        localTotal += stats.getInt(i);
-      }
+    int sumTotal = 0;
+    int localTotal = 0;
+    // Higher rolls, eg: for the chance of a trigger, are not rolls of the map's dice.
+    for (int i = 1; i <= diceSides; i++) {
+      sumTotal += i * stats.getInt(i);
+      localTotal += stats.getInt(i);
+    }
+    if (localTotal != 0) {
       total = localTotal;
-      average = sumTotal / ((double) stats.totalValues());
+      average = sumTotal / (double) localTotal;
       // calculate median
       if (localTotal % 2 != 0) {
         median = calcMedian((localTotal / 2) + 1, diceSides, stats);
