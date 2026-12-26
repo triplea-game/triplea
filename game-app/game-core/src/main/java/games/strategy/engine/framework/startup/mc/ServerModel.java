@@ -530,8 +530,8 @@ then check your firewall rules.""",
   public Optional<ServerLauncher> getLauncher() {
     synchronized (this) {
       disallowRemoveConnections();
-      // -1 since we don't count ourselves
-      final int clientCount = serverMessenger.getNodes().size() - 1;
+      final Set<INode> clients = new HashSet<>(serverMessenger.getNodes());
+      clients.remove(serverMessenger.getLocalNode());
       final Map<String, INode> remotePlayers = new HashMap<>();
       for (final Entry<String, String> entry : playersToNodeListing.entrySet()) {
         final String playedBy = entry.getValue();
@@ -548,7 +548,7 @@ then check your firewall rules.""",
 
       final ServerLauncher serverLauncher =
           new ServerLauncher(
-              clientCount,
+              clients,
               messengers,
               gameSelectorModel,
               getPlayerListingInternal(),
