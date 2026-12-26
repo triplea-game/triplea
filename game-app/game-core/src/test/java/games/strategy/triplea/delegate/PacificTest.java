@@ -15,6 +15,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import games.strategy.engine.data.GameData;
 import games.strategy.engine.data.GamePlayer;
+import games.strategy.engine.data.MoveDescription;
 import games.strategy.engine.data.MutableProperty;
 import games.strategy.engine.data.Route;
 import games.strategy.engine.data.Territory;
@@ -26,6 +27,7 @@ import games.strategy.triplea.Properties;
 import games.strategy.triplea.attachments.TerritoryAttachment;
 import games.strategy.triplea.delegate.battle.BattleState;
 import games.strategy.triplea.delegate.dice.RollDiceFactory;
+import games.strategy.triplea.delegate.move.validation.MoveValidator;
 import games.strategy.triplea.delegate.power.calculator.CombatValueBuilder;
 import games.strategy.triplea.xml.TestMapGameData;
 import java.util.Collection;
@@ -393,6 +395,46 @@ class PacificTest {
     move(GameDataTestUtil.getUnits(oneCarrier, firstLeg.getStart()), firstLeg);
     final Route secondLegOver = new Route(sz4, sz10, sz14, sz30);
     assertMoveError(GameDataTestUtil.getUnits(oneCarrier, secondLegOver.getStart()), secondLegOver);
+  }
+
+  @Test
+  void clientCanFinishMultiLegMoveBetweenNavalBases() {
+    removeFrom(sz20, sz20.getUnits());
+    final List<Unit> ship = destroyer.create(1, americans);
+    addTo(sz5, ship);
+    advanceToStep(bridge, "americanNonCombatMove");
+    move(ship, new Route(sz5, sz7));
+    final List<UndoableMove> movesFetchedFromHost = delegate.getMovesMade();
+    // Moves are only recorded in the host's delegate, so a client's own one stays empty.
+    replaceMoveDelegate();
+
+    final var secondLeg = new MoveDescription(ship, new Route(sz7, sz8, sz20));
+    final var result =
+        new MoveValidator(gameData, true).validateMove(secondLeg, americans, movesFetchedFromHost);
+
+    assertThat(result.isMoveValid()).isTrue();
+  }
+
+  @Test
+  void movesLeftInClientDelegateDoNotGrantNavalBaseBonus() {
+    removeFrom(sz20, sz20.getUnits());
+    final List<Unit> ship = destroyer.create(1, americans);
+    addTo(sz5, ship);
+    advanceToStep(bridge, "americanNonCombatMove");
+    // A client that loads a save made after this move keeps it in its own delegate for good.
+    move(ship, new Route(sz5, sz7));
+
+    final var secondLeg = new MoveDescription(ship, new Route(sz7, sz8, sz20));
+    final var result =
+        new MoveValidator(gameData, true).validateMove(secondLeg, americans, List.of());
+
+    assertThat(result.isMoveValid()).isFalse();
+  }
+
+  private void replaceMoveDelegate() {
+    final MoveDelegate emptyDelegate = new MoveDelegate();
+    emptyDelegate.initialize("move", "MoveDelegate");
+    gameData.addDelegate(emptyDelegate);
   }
 
   @Test

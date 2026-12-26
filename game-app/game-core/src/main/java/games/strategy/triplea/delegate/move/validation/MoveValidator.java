@@ -142,11 +142,19 @@ public class MoveValidator {
     if (validateNonEnemyUnitsOnPath(units, route, player, result).hasError()) {
       return result;
     }
-    if (validateBasic(units, route, player, unitsToSeaTransports, airTransportDependents, result)
+    if (validateBasic(
+            undoableMoves,
+            units,
+            route,
+            player,
+            unitsToSeaTransports,
+            airTransportDependents,
+            result)
         .hasError()) {
       return result;
     }
-    if (AirMovementValidator.validateAirCanLand(units, route, player, result).hasError()) {
+    if (AirMovementValidator.validateAirCanLand(undoableMoves, units, route, player, result)
+        .hasError()) {
       return result;
     }
     if (validateTransport(undoableMoves, units, route, player, unitsToSeaTransports, result)
@@ -378,20 +386,17 @@ public class MoveValidator {
       return result;
     }
 
-    // If any units failed canal check then try to land transport them
+    // If any units failed canal check then try to land transport them. No earlier moves are needed:
+    // they only affect sea units, which can't be land transports or be land transported.
+    final Predicate<Unit> hasEnoughMovement =
+        Matches.unitHasEnoughMovementForRoute(route, List.of());
     final Set<Unit> potentialLandTransports =
         unitsWithoutDependents.stream()
-            .filter(
-                unit ->
-                    !unitsThatFailCanal.contains(unit)
-                        && Matches.unitHasEnoughMovementForRoute(route).test(unit))
+            .filter(unit -> !unitsThatFailCanal.contains(unit) && hasEnoughMovement.test(unit))
             .collect(Collectors.toSet());
     final Set<Unit> unitsToLandTransport =
         unitsWithoutDependents.stream()
-            .filter(
-                unit ->
-                    unitsThatFailCanal.contains(unit)
-                        || !Matches.unitHasEnoughMovementForRoute(route).test(unit))
+            .filter(unit -> unitsThatFailCanal.contains(unit) || !hasEnoughMovement.test(unit))
             .collect(Collectors.toSet());
     return checkLandTransports(player, potentialLandTransports, unitsToLandTransport).isEmpty()
         ? null
@@ -749,6 +754,7 @@ public class MoveValidator {
   }
 
   private MoveValidationResult validateBasic(
+      final List<UndoableMove> undoableMoves,
       final Collection<Unit> units,
       final Route route,
       final GamePlayer player,
@@ -788,11 +794,13 @@ public class MoveValidator {
           findNonDependentUnits(units, route, airTransportDependents);
       final Set<Unit> unitsWithEnoughMovement =
           unitsWithoutDependents.stream()
-              .filter(unit -> Matches.unitHasEnoughMovementForRoute(route).test(unit))
+              .filter(
+                  unit -> Matches.unitHasEnoughMovementForRoute(route, undoableMoves).test(unit))
               .collect(Collectors.toSet());
       final Set<Unit> unitsWithoutEnoughMovement =
           unitsWithoutDependents.stream()
-              .filter(unit -> !Matches.unitHasEnoughMovementForRoute(route).test(unit))
+              .filter(
+                  unit -> !Matches.unitHasEnoughMovementForRoute(route, undoableMoves).test(unit))
               .collect(Collectors.toSet());
       checkLandTransports(player, unitsWithEnoughMovement, unitsWithoutEnoughMovement)
           .forEach(unit -> result.addDisallowedUnit("Not all units have enough movement", unit));

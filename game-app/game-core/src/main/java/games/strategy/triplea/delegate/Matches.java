@@ -1103,7 +1103,14 @@ public final class Matches {
                     && ((DependentBattle) b).getAmphibiousAttackTerritories().contains(from));
   }
 
-  public static Predicate<Unit> unitHasEnoughMovementForRoute(final Route route) {
+  /**
+   * Whether a unit can still travel {@code route} this phase.
+   *
+   * @param undoableMoves the moves made this phase. On a network client they must come from the
+   *     host, since the client's own move delegate does not record them.
+   */
+  public static Predicate<Unit> unitHasEnoughMovementForRoute(
+      final Route route, final List<UndoableMove> undoableMoves) {
     return unit -> {
       BigDecimal left = unit.getMovementLeft();
       final UnitAttachment ua = unit.getUnitAttachment();
@@ -1120,7 +1127,8 @@ public final class Matches {
       if (ua.isSea() && unit.getData().getSequence().getStep().isNonCombat()) {
         // The bonus applies if the unit's overall journey this phase started adjacent to a friendly
         // naval base and ends adjacent to one — even if the journey was made in multiple legs.
-        final Territory journeyStart = findPhaseStartTerritory(unit, route.getStart());
+        final Territory journeyStart =
+            findPhaseStartTerritory(unit, route.getStart(), undoableMoves);
         if (hasNeighboringAlliedNavalBase(journeyStart, unit.getOwner())
             && hasNeighboringAlliedNavalBase(route.getEnd(), unit.getOwner())) {
           left = left.add(BigDecimal.ONE);
@@ -1159,21 +1167,16 @@ public final class Matches {
   }
 
   /**
-   * Returns the territory the unit started this move phase from. If the unit has already moved this
-   * phase, walks back through the move history; otherwise returns {@code currentLocation}.
+   * Returns the territory the unit started this move phase from, ie: the start of its first move in
+   * {@code undoableMoves}, or {@code currentLocation} if it has not moved.
    */
-  private static Territory findPhaseStartTerritory(Unit unit, Territory currentLocation) {
-    // Absent a move delegate (e.g. AI simulation or headless contexts operating on derived game
-    // data), fall back to the current location — the move history is unavailable there anyway.
-    if (unit.getData().getDelegateOptional("move").orElse(null)
-        instanceof AbstractMoveDelegate moveDelegate) {
-      for (final UndoableMove move : moveDelegate.getMovesMade()) {
-        if (move.getUnits().contains(unit)) {
-          return move.getRoute().getStart();
-        }
-      }
-    }
-    return currentLocation;
+  private static Territory findPhaseStartTerritory(
+      final Unit unit, final Territory currentLocation, final List<UndoableMove> undoableMoves) {
+    return undoableMoves.stream()
+        .filter(move -> move.getUnits().contains(unit))
+        .findFirst()
+        .map(move -> move.getRoute().getStart())
+        .orElse(currentLocation);
   }
 
   public static Predicate<Unit> unitHasMovementLeft() {
