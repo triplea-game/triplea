@@ -220,6 +220,13 @@ public class ChatPlayerPanel extends JPanel implements ChatPlayerListener {
                     }
                   });
 
+          final Action mute =
+              SwingAction.of(
+                  "Mute / Unmute " + clickedOn.getUserName(),
+                  e ->
+                      chat.getMessengers()
+                          .sendToServer(ModeratorMessage.newToggleMute(clickedOn.getUserName())));
+
           List<Action> availableActions = new ArrayList<>(List.of(slap, ignore));
 
           boolean currentPlayerIsModerator = false;
@@ -233,7 +240,7 @@ public class ChatPlayerPanel extends JPanel implements ChatPlayerListener {
 
           // these two go to the host of a game, and the lobby adds its own moderator actions
           if (chat.isGameChat() && currentPlayerIsModerator && !clickedOn.isModerator()) {
-            availableActions.addAll(List.of(disconnect, ban));
+            availableActions.addAll(List.of(mute, disconnect, ban));
           }
           return availableActions;
         });

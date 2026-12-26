@@ -20,6 +20,15 @@ public class ModeratorMessage implements Serializable {
     return new ModeratorMessage("ban", playerName);
   }
 
+  /** Mutes a player in the game's chat, or lets them talk again if they are muted. */
+  public static ModeratorMessage newToggleMute(String playerName) {
+    return new ModeratorMessage("toggleMute", playerName);
+  }
+
+  public boolean isToggleMute() {
+    return "toggleMute".equalsIgnoreCase(action);
+  }
+
   public boolean isBan() {
     return "ban".equalsIgnoreCase(action);
   }

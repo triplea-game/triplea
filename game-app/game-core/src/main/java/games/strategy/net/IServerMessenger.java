@@ -25,6 +25,11 @@ public interface IServerMessenger extends IMessenger {
     return false;
   }
 
+  /** Whether a moderator of this game has muted the player in the game's chat. */
+  default boolean isMuted(final INode node) {
+    return false;
+  }
+
   /** The address that players connect to. */
   default InetSocketAddress getHostingAddress() {
     return getLocalNode().getSocketAddress();
