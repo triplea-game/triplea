@@ -240,7 +240,7 @@ public class ClipPlayer {
                                   activePlayers.remove(advancedPlayer);
                                 }
                               } catch (final JavaLayerException e) {
-                                // eg: the system has no free audio line
+                                // eg: the audio device was removed; hasAudio() does not notice
                                 log.info("Unable to play: {}", clip, e);
                               } catch (final Exception e) {
                                 log.error("Failed to play: {}", clip, e);
