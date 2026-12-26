@@ -482,7 +482,7 @@ final class MatchesTest {
 
       @Test
       void matchesWhenSeaZoneContainsNonBypassableUnit() {
-        setProperty(Constants.IGNORE_TRANSPORT_IN_MOVEMENT, false);
+        setProperty(Constants.IGNORE_TRANSPORT_IN_MOVEMENT, true);
         when(battleTracker.wasBattleFought(territory)).thenReturn(true);
         when(battleTracker.getDefendingUnitsAtStartOfBattle(territory))
             .thenReturn(List.of(transport(), destroyer(), infantry()));
