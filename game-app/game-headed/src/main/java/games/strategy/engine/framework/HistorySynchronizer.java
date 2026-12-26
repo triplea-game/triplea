@@ -5,7 +5,6 @@ import games.strategy.engine.data.GameData;
 import games.strategy.engine.data.GamePlayer;
 import games.strategy.engine.history.EventChild;
 import games.strategy.engine.history.HistoryWriter;
-import java.util.ConcurrentModificationException;
 import javax.swing.SwingUtilities;
 
 /**
@@ -22,11 +21,16 @@ public class HistorySynchronizer {
   private final IGame game;
   private final IGameModifiedChannel gameModifiedChannelListener =
       new IGameModifiedChannel() {
+        // The arguments can hold live collections of the running game, which the game thread may
+        // modify once these methods return. So they are written out before returning, and only
+        // reading them into our data is left to the Swing thread.
+
         @Override
         public void gameDataChanged(final Change change) {
+          final byte[] changeBytes = GameDataUtils.gameObjectToBytes(change);
           SwingUtilities.invokeLater(
               () -> {
-                final Change localizedChange = (Change) translateIntoMyData(change);
+                final Change localizedChange = readIntoMyData(changeBytes);
                 gameData.getHistory().getHistoryWriter().addChange(localizedChange);
               });
         }
@@ -35,19 +39,14 @@ public class HistorySynchronizer {
         public void startHistoryEvent(final String event, final Object renderingData) {
           startHistoryEvent(event);
           if (renderingData != null) {
+            final byte[] renderingDataBytes = GameDataUtils.gameObjectToBytes(renderingData);
             SwingUtilities.invokeLater(
                 () -> {
-                  try {
-                    final Object translatedRenderingData = translateIntoMyData(renderingData);
-                    gameData
-                        .getHistory()
-                        .getHistoryWriter()
-                        .setRenderingData(translatedRenderingData);
-                  } catch (ConcurrentModificationException e) {
-                    // Instrumented to diagnose what exactly is causing this.
-                    throw new ConcurrentModificationException(
-                        "Failed to map renderingData=" + renderingData + " for event=" + event, e);
-                  }
+                  final Object translatedRenderingData = readIntoMyData(renderingDataBytes);
+                  gameData
+                      .getHistory()
+                      .getHistoryWriter()
+                      .setRenderingData(translatedRenderingData);
                 });
           }
         }
@@ -60,9 +59,10 @@ public class HistorySynchronizer {
 
         @Override
         public void addChildToEvent(final String text, final Object renderingData) {
+          final byte[] renderingDataBytes = GameDataUtils.gameObjectToBytes(renderingData);
           SwingUtilities.invokeLater(
               () -> {
-                final Object translatedRenderingData = translateIntoMyData(renderingData);
+                final Object translatedRenderingData = readIntoMyData(renderingDataBytes);
                 gameData
                     .getHistory()
                     .getHistoryWriter()
@@ -123,11 +123,11 @@ public class HistorySynchronizer {
   }
 
   /**
-   * Serializes the object and then deserializes it, resolving object references into gameData. Note
-   * the the history we are syncing may refer to a different game data than the GaneData held by the
-   * IGame. A clone is made so that we can walk up and down the history without changing the game.
+   * Deserializes the object, resolving object references into gameData. Note that the history we
+   * are syncing may refer to a different game data than the GameData held by the IGame. A clone is
+   * made so that we can walk up and down the history without changing the game.
    */
-  private Object translateIntoMyData(final Object msg) {
-    return GameDataUtils.translateIntoOtherGameData(msg, gameData);
+  private <T> T readIntoMyData(final byte[] bytes) {
+    return GameDataUtils.gameObjectFromBytes(bytes, gameData);
   }
 }

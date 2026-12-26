@@ -69,16 +69,30 @@ public final class GameDataUtils {
   }
 
   /// Translate units, territories and other game data objects from one game data into another.
-  @SuppressWarnings("unchecked")
   public static <T> T translateIntoOtherGameData(final T object, final GameData translateInto) {
+    return gameObjectFromBytes(gameObjectToBytes(object), translateInto);
+  }
+
+  /// Writes a game object so that {@link #gameObjectFromBytes} can translate it into another game
+  /// data. Nothing else may modify the object while this method runs.
+  static byte[] gameObjectToBytes(final Object object) {
     try {
-      final byte[] bytes =
-          IoUtils.writeToMemory(
-              os -> {
-                try (ObjectOutputStream out = new GameObjectOutputStream(os)) {
-                  out.writeObject(object);
-                }
-              });
+      return IoUtils.writeToMemory(
+          os -> {
+            try (ObjectOutputStream out = new GameObjectOutputStream(os)) {
+              out.writeObject(object);
+            }
+          });
+    } catch (final IOException e) {
+      throw new RuntimeException(e);
+    }
+  }
+
+  /// Reads an object written by {@link #gameObjectToBytes}, resolving the units, territories and
+  /// other game data objects it refers to in the given game data.
+  @SuppressWarnings("unchecked")
+  static <T> T gameObjectFromBytes(final byte[] bytes, final GameData translateInto) {
+    try {
       return IoUtils.readFromMemory(
           bytes,
           is -> {
