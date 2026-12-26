@@ -2,6 +2,12 @@
 <install4j version="13.0" transformSequenceNumber="13">
   <directoryPresets config=".triplea-root" />
   <application name="TripleA" applicationId="5251-3669-9623-1649" mediaDir="build/releases" mediaFilePattern="${compiler:sys.fullName}_${compiler:sys.version}_${compiler:sys.platform}" compression="9" lzmaCompression="true" pack200Compression="true" createChecksums="false" shortName="TripleA" publisher="TripleA Developer Team" publisherWeb="https://triplea-game.org" version="${compiler:sys.version}" allPathsRelative="true" autoSave="true" convertDotsToUnderscores="false" macVolumeId="af9346379363d40e" javaMinVersion="17" jdkMode="jdk">
+    <searchSequence>
+      <directory location="previous-jre" />
+      <registry />
+      <envVar name="JAVA_HOME" />
+      <envVar name="JDK_HOME" />
+    </searchSequence>
     <jreBundles jdkProviderId="Adoptium" release="25/jdk-25.0.5.1+2" />
   </application>
   <files>
@@ -264,6 +270,52 @@ return console.askOkCancel(message, true);
           </screen>
           <screen id="8" beanClass="com.install4j.runtime.beans.screens.InstallationScreen" rollbackBarrier="true">
             <actions>
+              <action name="Prepare the update" id="602" beanClass="com.install4j.runtime.beans.actions.control.RunScriptAction" actionElevationType="elevated" rollbackBarrierExitCode="0" failureStrategy="quit" errorMessage="TripleA's files could not be replaced. Close all TripleA windows, then update again.">
+                <serializedBean>
+                  <property name="script">
+                    <object class="com.install4j.api.beans.ScriptProperty">
+                      <property name="value" type="string">// An update installs the new version into 'next-version' and leaves the old one complete until
+// 'Switch to the new version', so an update that dies before that changes nothing.
+java.nio.file.Path installation = context.getInstallationDirectory().toPath();
+java.nio.file.Path next = installation.resolve("next-version");
+java.nio.file.Path previousJre = installation.resolve("previous-jre");
+if (!java.nio.file.Files.exists(installation.resolve("jre")) &amp;&amp; java.nio.file.Files.exists(previousJre)) {
+    java.nio.file.Files.move(previousJre, installation.resolve("jre"));
+}
+for (java.nio.file.Path rest : new java.nio.file.Path[] {next, previousJre}) {
+    if (java.nio.file.Files.exists(rest)) {
+        try (java.util.stream.Stream&lt;java.nio.file.Path&gt; all = java.nio.file.Files.walk(rest)) {
+            for (java.nio.file.Path path : all.sorted(java.util.Comparator.reverseOrder()).toList()) {
+                java.nio.file.Files.delete(path);
+            }
+        }
+    }
+}
+java.nio.file.Files.createDirectory(next);
+// tells the uninstaller to look for files that only an update has brought
+installation.resolve(".install4j/updated").toFile().createNewFile();
+java.nio.file.Path options = installation.resolve("TripleA.vmoptions");
+if (java.nio.file.Files.exists(options)) {
+    java.nio.file.Files.copy(options, next.resolve("TripleA.vmoptions"));
+}
+return true;</property>
+                    </object>
+                  </property>
+                </serializedBean>
+                <condition>"true".equals(context.getVariable("tripleaUpdate"))</condition>
+              </action>
+              <action name="Install into the folder next-version" id="603" beanClass="com.install4j.runtime.beans.actions.control.RunScriptAction" actionElevationType="none" rollbackBarrierExitCode="0" failureStrategy="quit" errorMessage="TripleA's files could not be replaced. Close all TripleA windows, then update again.">
+                <serializedBean>
+                  <property name="script">
+                    <object class="com.install4j.api.beans.ScriptProperty">
+                      <property name="value" type="string">context.getWizardContext().setControlButtonVisible(ControlButtonType.CANCEL, false);
+context.setInstallationDirectory(new File(context.getInstallationDirectory(), "next-version"));
+return true;</property>
+                    </object>
+                  </property>
+                </serializedBean>
+                <condition>"true".equals(context.getVariable("tripleaUpdate"))</condition>
+              </action>
               <action name="Remove the old game" id="600" beanClass="com.install4j.runtime.beans.actions.control.RunScriptAction" actionElevationType="elevated" rollbackBarrierExitCode="0" failureStrategy="quit" errorMessage="TripleA is still running. Close all of its windows, then install again.">
                 <serializedBean>
                   <property name="script">
@@ -304,25 +356,6 @@ return true;</property>
                   <property name="saveDownloadedFiles" type="boolean" value="true" />
                 </serializedBean>
               </action>
-              <action id="10" beanClass="com.install4j.runtime.beans.actions.desktop.CreateDefaultStartMenuEntriesAction" actionElevationType="elevated">
-                <serializedBean>
-                  <property name="categories" type="string">Game</property>
-                  <property name="folderName" type="string">${installer:sys.programGroupName}</property>
-                  <property name="linkDirectory" type="string">${installer:sys.symlinkDir}</property>
-                </serializedBean>
-                <condition>!context.getBooleanVariable("sys.programGroupDisabled")</condition>
-              </action>
-              <action id="554" beanClass="com.install4j.runtime.beans.actions.desktop.UrlHandlerAction" actionElevationType="elevated" rollbackBarrierExitCode="0">
-                <serializedBean>
-                  <property name="launcherId" type="string">33</property>
-                  <property name="scheme" type="string">triplea</property>
-                </serializedBean>
-              </action>
-              <action id="11" beanClass="com.install4j.runtime.beans.actions.desktop.RegisterAddRemoveAction" actionElevationType="elevated">
-                <serializedBean>
-                  <property name="itemName" type="string">${compiler:sys.fullName} ${compiler:sys.version}</property>
-                </serializedBean>
-              </action>
               <action id="457" beanClass="com.install4j.runtime.beans.actions.misc.AddVmOptionsAction" actionElevationType="elevated" rollbackBarrierExitCode="0" failureStrategy="quit">
                 <serializedBean>
                   <property name="launcherId" type="string">33</property>
@@ -347,6 +380,120 @@ if (java.nio.file.Files.exists(playerOptions)) {
 return true;</property>
                     </object>
                   </property>
+                </serializedBean>
+              </action>
+              <action name="Switch to the new version" id="604" beanClass="com.install4j.runtime.beans.actions.control.RunScriptAction" actionElevationType="elevated" rollbackBarrierExitCode="0" failureStrategy="quit" errorMessage="TripleA's files could not be replaced. Close all TripleA windows, then update again.">
+                <serializedBean>
+                  <property name="script">
+                    <object class="com.install4j.api.beans.ScriptProperty">
+                      <property name="value" type="string">// TripleA can start after every single step: each step is one rename, and while 'jre' is missing the
+// launcher uses 'previous-jre'. The new jar first takes the old one's name, so there is always exactly one.
+// The updater reads its own version from 'i4jparams.conf'. That comes last, or the updater would find
+// nothing to do when the player tries again.
+interface Move {
+    void run(java.nio.file.Path from, java.nio.file.Path to) throws Exception;
+}
+Move move = (from, to) -&gt; {
+    for (int triesLeft = 20; ; triesLeft--) {
+        try {
+            java.nio.file.Files.move(from, to, java.nio.file.StandardCopyOption.ATOMIC_MOVE);
+            return;
+        } catch (IOException e) {
+            // On Windows, a virus scanner can hold a file that was just written.
+            if (triesLeft == 0) {
+                throw e;
+            }
+            Thread.sleep(250);
+        }
+    }
+};
+java.nio.file.Path next = context.getInstallationDirectory().toPath();
+java.nio.file.Path installation = next.getParent();
+java.nio.file.Path version = java.nio.file.Path.of(".install4j", "i4jparams.conf");
+FilenameFilter isEngineJar = (folder, name) -&gt; name.contains("game-headed-") &amp;&amp; name.endsWith(".jar");
+java.util.List&lt;java.nio.file.Path&gt; files;
+try (java.util.stream.Stream&lt;java.nio.file.Path&gt; all = java.nio.file.Files.walk(next)) {
+    files = all.filter(path -&gt; !java.nio.file.Files.isDirectory(path)).map(next::relativize).sorted().toList();
+}
+
+if (java.nio.file.Files.exists(installation.resolve("jre"))) {
+    move.run(installation.resolve("jre"), installation.resolve("previous-jre"));
+}
+try {
+    move.run(next.resolve("jre"), installation.resolve("jre"));
+} catch (IOException e) {
+    move.run(installation.resolve("previous-jre"), installation.resolve("jre"));
+    throw e;
+}
+
+// sorted, so '.install4j' with the launcher's libraries comes before the launcher
+for (java.nio.file.Path file : files) {
+    if (!file.startsWith("jre") &amp;&amp; !file.equals(version) &amp;&amp; !isEngineJar.accept(null, file.getFileName().toString())) {
+        java.nio.file.Files.createDirectories(installation.resolve(file).getParent());
+        move.run(next.resolve(file), installation.resolve(file));
+    }
+}
+
+File newJar = next.resolve("bin").toFile().listFiles(isEngineJar)[0];
+File[] oldJars = installation.resolve("bin").toFile().listFiles(isEngineJar);
+for (int i = 1; i &lt; oldJars.length; i++) {
+    java.nio.file.Files.delete(oldJars[i].toPath());
+}
+move.run(newJar.toPath(), oldJars[0].toPath());
+move.run(oldJars[0].toPath(), oldJars[0].toPath().resolveSibling(newJar.getName()));
+move.run(next.resolve(version), installation.resolve(version));
+return true;</property>
+                    </object>
+                  </property>
+                </serializedBean>
+                <condition>"true".equals(context.getVariable("tripleaUpdate"))</condition>
+              </action>
+              <action name="Go back to the installation folder" id="605" beanClass="com.install4j.runtime.beans.actions.control.RunScriptAction" actionElevationType="none" rollbackBarrierExitCode="0" failureStrategy="quit" errorMessage="TripleA's files could not be replaced. Close all TripleA windows, then update again.">
+                <serializedBean>
+                  <property name="script">
+                    <object class="com.install4j.api.beans.ScriptProperty">
+                      <property name="value" type="string">context.setInstallationDirectory(context.getInstallationDirectory().getParentFile());
+return true;</property>
+                    </object>
+                  </property>
+                </serializedBean>
+                <condition>"true".equals(context.getVariable("tripleaUpdate"))</condition>
+              </action>
+              <action name="Delete what updates leave behind" id="606" beanClass="com.install4j.runtime.beans.actions.files.DeleteFileAction" actionElevationType="elevated" rollbackBarrierExitCode="0">
+                <serializedBean>
+                  <property name="backupForRollback" type="boolean" value="false" />
+                  <property name="files" type="array" class="java.io.File" length="2">
+                    <element index="0">
+                      <object class="java.io.File">
+                        <string>next-version</string>
+                      </object>
+                    </element>
+                    <element index="1">
+                      <object class="java.io.File">
+                        <string>previous-jre</string>
+                      </object>
+                    </element>
+                  </property>
+                  <property name="recursive" type="boolean" value="true" />
+                </serializedBean>
+              </action>
+              <action id="10" beanClass="com.install4j.runtime.beans.actions.desktop.CreateDefaultStartMenuEntriesAction" actionElevationType="elevated">
+                <serializedBean>
+                  <property name="categories" type="string">Game</property>
+                  <property name="folderName" type="string">${installer:sys.programGroupName}</property>
+                  <property name="linkDirectory" type="string">${installer:sys.symlinkDir}</property>
+                </serializedBean>
+                <condition>!context.getBooleanVariable("sys.programGroupDisabled") &amp;&amp; !"true".equals(context.getVariable("tripleaUpdate"))</condition>
+              </action>
+              <action id="554" beanClass="com.install4j.runtime.beans.actions.desktop.UrlHandlerAction" actionElevationType="elevated" rollbackBarrierExitCode="0">
+                <serializedBean>
+                  <property name="launcherId" type="string">33</property>
+                  <property name="scheme" type="string">triplea</property>
+                </serializedBean>
+              </action>
+              <action id="11" beanClass="com.install4j.runtime.beans.actions.desktop.RegisterAddRemoveAction" actionElevationType="elevated">
+                <serializedBean>
+                  <property name="itemName" type="string">${compiler:sys.fullName} ${compiler:sys.version}</property>
                 </serializedBean>
               </action>
             </actions>
@@ -430,6 +577,194 @@ return true;</property>
             </formComponents>
           </screen>
         </screens>
+      </application>
+      <application name="Updater" id="900" beanClass="com.install4j.runtime.beans.applications.CustomApplication">
+        <serializedBean>
+          <property name="customIconImageFiles">
+            <add>
+              <object class="com.install4j.api.beans.ExternalFile">
+                <string>./build/assets/icons/triplea_icon_256_256.png</string>
+              </object>
+            </add>
+          </property>
+          <property name="executableName" type="string">updater</property>
+          <property name="useCustomIcon" type="boolean" value="true" />
+        </serializedBean>
+        <startup>
+          <screen id="901" beanClass="com.install4j.runtime.beans.screens.StartupScreen" rollbackBarrierExitCode="0">
+            <actions>
+              <action name="Check that TripleA can be replaced" id="902" beanClass="com.install4j.runtime.beans.actions.control.RunScriptAction" rollbackBarrierExitCode="0" failureStrategy="quit" errorMessage="TripleA can't replace its files in ${installer:sys.contentDir}. Get the new version from https://triplea-game.org/download/">
+                <serializedBean>
+                  <property name="script">
+                    <object class="com.install4j.api.beans.ScriptProperty">
+                      <property name="value" type="string">// A read-only folder is a disk image that was not copied to 'Applications'.
+java.nio.file.Path folder = context.getContentDirectory().toPath();
+if (java.nio.file.Files.getFileStore(folder).isReadOnly()) {
+    return false;
+}
+if (Util.isMacOS()) {
+    // install4j replaces the whole app. It asks for a password if it may not, and closes TripleA
+    // without a word if the player cancels that.
+    while (folder != null &amp;&amp; !folder.toString().endsWith(".app")) {
+        folder = folder.getParent();
+    }
+    return folder != null &amp;&amp; java.nio.file.Files.isWritable(folder)
+        &amp;&amp; java.nio.file.Files.isWritable(folder.getParent());
+}
+// On Windows, the installer asks for the rights that it needs.
+return Util.isWindows() || java.nio.file.Files.isWritable(folder);</property>
+                    </object>
+                  </property>
+                </serializedBean>
+              </action>
+              <action name="Check the free space" id="913" beanClass="com.install4j.runtime.beans.actions.control.RunScriptAction" rollbackBarrierExitCode="0" failureStrategy="quit" errorMessage="An update needs 500 MB of free disk space, both in your home folder and where TripleA is installed. Make some room, then try again.">
+                <serializedBean>
+                  <property name="script">
+                    <object class="com.install4j.api.beans.ScriptProperty">
+                      <property name="value" type="string">// The download and what it unpacks go to the home folder, the new version next to the old one.
+long needed = 500L * 1024 * 1024;
+return context.getContentDirectory().getUsableSpace() &gt; needed
+    &amp;&amp; new File(System.getProperty("user.home")).getUsableSpace() &gt; needed;</property>
+                    </object>
+                  </property>
+                </serializedBean>
+              </action>
+              <action id="903" beanClass="com.install4j.runtime.beans.actions.update.CheckForUpdateAction" actionElevationType="none" failureStrategy="quit" errorMessage="Could not reach the TripleA server. Check your internet connection, or get the new version from https://triplea-game.org/download/">
+                <serializedBean>
+                  <property name="url" type="string">${installer:updatesUrl}</property>
+                  <property name="variable" type="string">updateDescriptor</property>
+                </serializedBean>
+              </action>
+              <action name="Find the update for this system" id="904" beanClass="com.install4j.runtime.beans.actions.control.RunScriptAction" rollbackBarrierExitCode="0" failureStrategy="quit" errorMessage="There is no update for this system yet. Try again later.">
+                <serializedBean>
+                  <property name="script">
+                    <object class="com.install4j.api.beans.ScriptProperty">
+                      <property name="value" type="string">UpdateDescriptorEntry entry = ((UpdateDescriptor)context.getVariable("updateDescriptor")).getPossibleUpdateEntry();
+if (entry == null) {
+    return false;
+}
+context.setVariable("updateEntry", entry);
+context.setVariable("updateVersion", entry.getNewVersion());
+context.setVariable("updateDownloadUrl", entry.getURL().toExternalForm());
+context.setVariable("updateFile", new File((String)context.getVariable("sys.updateStorageDir"), entry.getFileName()).getPath());
+return true;</property>
+                    </object>
+                  </property>
+                </serializedBean>
+              </action>
+              <action id="905" beanClass="com.install4j.runtime.beans.actions.net.DownloadFileAction" failureStrategy="quit" errorMessage="The download failed. Try again, or get the new version from https://triplea-game.org/download/">
+                <serializedBean>
+                  <property name="targetFile">
+                    <object class="java.io.File">
+                      <string>${installer:updateFile}</string>
+                    </object>
+                  </property>
+                  <property name="url" type="string">${installer:updateDownloadUrl}</property>
+                </serializedBean>
+              </action>
+              <action name="Check the SHA-256" id="906" beanClass="com.install4j.runtime.beans.actions.control.RunScriptAction" rollbackBarrierExitCode="0" failureStrategy="quit" errorMessage="The download is damaged and was not installed. Try again, or get the new version from https://triplea-game.org/download/">
+                <serializedBean>
+                  <property name="script">
+                    <object class="com.install4j.api.beans.ScriptProperty">
+                      <property name="value" type="string">File file = new File((String)context.getVariable("updateFile"));
+java.security.MessageDigest digest = java.security.MessageDigest.getInstance("SHA-256");
+try (InputStream in = new java.security.DigestInputStream(new FileInputStream(file), digest)) {
+    in.transferTo(OutputStream.nullOutputStream());
+}
+String expected = ((UpdateDescriptorEntry)context.getVariable("updateEntry")).getSha256Sum();
+if (!java.util.HexFormat.of().formatHex(digest.digest()).equalsIgnoreCase(expected)) {
+    file.delete();
+    return false;
+}
+// the Linux installer is started as a program
+return file.setExecutable(true);</property>
+                    </object>
+                  </property>
+                </serializedBean>
+              </action>
+              <action id="907" beanClass="com.install4j.runtime.beans.actions.update.ScheduleUpdateAction" actionElevationType="none" failureStrategy="quit">
+                <serializedBean>
+                  <property name="installerFile">
+                    <object class="java.io.File">
+                      <string>${installer:updateFile}</string>
+                    </object>
+                  </property>
+                  <property name="version" type="string">${installer:updateVersion}</property>
+                </serializedBean>
+                <condition>!((UpdateDescriptorEntry)context.getVariable("updateEntry")).isArchive()</condition>
+              </action>
+              <group name="Unpack the disk image" id="908" beanClass="com.install4j.runtime.beans.groups.ActionGroup">
+                <serializedBean>
+                  <property name="conditionExpression">
+                    <object class="com.install4j.api.beans.ScriptProperty">
+                      <property name="value" type="string">((UpdateDescriptorEntry)context.getVariable("updateEntry")).isArchive()</property>
+                    </object>
+                  </property>
+                </serializedBean>
+                <beans>
+                  <action name="Delete an older unpacked image" id="909" beanClass="com.install4j.runtime.beans.actions.files.DeleteFileAction" actionElevationType="none" rollbackBarrierExitCode="0">
+                    <serializedBean>
+                      <property name="backupForRollback" type="boolean" value="false" />
+                      <property name="files" type="array" class="java.io.File" length="1">
+                        <element index="0">
+                          <object class="java.io.File">
+                            <string>${installer:updateFile}_dir</string>
+                          </object>
+                        </element>
+                      </property>
+                      <property name="recursive" type="boolean" value="true" />
+                    </serializedBean>
+                  </action>
+                  <action id="910" beanClass="com.install4j.runtime.beans.actions.files.ExtractDmgFileAction" actionElevationType="none" rollbackBarrierExitCode="0" failureStrategy="quit">
+                    <serializedBean>
+                      <property name="archiveFile">
+                        <object class="java.io.File">
+                          <string>${installer:updateFile}</string>
+                        </object>
+                      </property>
+                      <property name="destinationDirectory">
+                        <object class="java.io.File">
+                          <string>${installer:updateFile}_dir</string>
+                        </object>
+                      </property>
+                      <property name="fileFilter">
+                        <object class="com.install4j.api.beans.ScriptProperty">
+                          <property name="value" type="string">// only the app, not what lies next to it on the image, eg the link to 'Applications'
+File onImage = new File(dmgMountPoint, file.getPath());
+return file.getParent() != null
+    || (file.getName().endsWith(".app") &amp;&amp; onImage.isDirectory()
+        &amp;&amp; !com.install4j.api.unix.UnixFileSystem.getFileInformation(onImage).isLink());</property>
+                        </object>
+                      </property>
+                    </serializedBean>
+                  </action>
+                  <action id="911" beanClass="com.install4j.runtime.beans.actions.update.ScheduleUpdateAction" actionElevationType="none" failureStrategy="quit">
+                    <serializedBean>
+                      <property name="installerFile">
+                        <object class="java.io.File">
+                          <string>${installer:updateFile}_dir</string>
+                        </object>
+                      </property>
+                      <property name="version" type="string">${installer:updateVersion}</property>
+                    </serializedBean>
+                  </action>
+                  <action name="Delete the disk image" id="912" beanClass="com.install4j.runtime.beans.actions.files.DeleteFileAction" actionElevationType="none" rollbackBarrierExitCode="0">
+                    <serializedBean>
+                      <property name="backupForRollback" type="boolean" value="false" />
+                      <property name="files" type="array" class="java.io.File" length="1">
+                        <element index="0">
+                          <object class="java.io.File">
+                            <string>${installer:updateFile}</string>
+                          </object>
+                        </element>
+                      </property>
+                    </serializedBean>
+                  </action>
+                </beans>
+              </group>
+            </actions>
+          </screen>
+        </startup>
       </application>
       <application id="uninstaller" beanClass="com.install4j.runtime.beans.applications.UninstallerApplication" styleId="325" launchInNewProcess="false">
         <serializedBean>
@@ -529,6 +864,26 @@ return console.askYesNo(message, true);
           <screen id="16" beanClass="com.install4j.runtime.beans.screens.UninstallationScreen">
             <actions>
               <action id="17" beanClass="com.install4j.runtime.beans.actions.UninstallFilesAction" actionElevationType="elevated" />
+              <action name="Remove what updates left behind" id="607" beanClass="com.install4j.runtime.beans.actions.control.RunScriptAction" actionElevationType="elevated" rollbackBarrierExitCode="0">
+                <serializedBean>
+                  <property name="script">
+                    <object class="com.install4j.api.beans.ScriptProperty">
+                      <property name="value" type="string">// what 'Uninstall files' does not know: files that came with updates, and the rest of an update that died
+File installation = context.getInstallationDirectory();
+for (String name : new String[] {"bin", "jre", "previous-jre", "next-version", ".install4j"}) {
+    if (new File(installation, name).exists()) {
+        try (java.util.stream.Stream&lt;java.nio.file.Path&gt; all = java.nio.file.Files.walk(new File(installation, name).toPath())) {
+            all.sorted(java.util.Comparator.reverseOrder()).forEach(path -&gt; path.toFile().delete());
+        }
+    }
+}
+installation.delete();
+return true;</property>
+                    </object>
+                  </property>
+                </serializedBean>
+                <condition>!context.isUninstallForUpgrade() &amp;&amp; new File(context.getInstallationDirectory(), ".install4j/updated").exists()</condition>
+              </action>
               <action name="Remove Windows Protocol Handler" id="176" beanClass="com.install4j.runtime.beans.actions.registry.DeleteRegistryItemAction" actionElevationType="elevated" errorMessage="Failed to unregister the protocol handler">
                 <serializedBean>
                   <property name="keyName" type="string">Software\Classes\triplea</property>

@@ -329,6 +329,28 @@ All players in the same game must have it set to the same value. Restart to full
     }
   },
 
+  USE_INSTALL4J_UPDATER_BINDING(
+      "Install Updates From Inside TripleA (Beta)",
+      SettingType.TESTING,
+      "Downloads and installs a new version for you, instead of opening the download page. Not for "
+          + "the zip version. To try it, use 'Check for Updates' on the start screen.") {
+    @Override
+    public SelectionComponent<JComponent> newSelectionComponent() {
+      return booleanRadioButtons(ClientSetting.useInstall4jUpdater);
+    }
+  },
+
+  UPDATE_TO_EVERY_BUILD_BINDING(
+      "Get Every New Build",
+      SettingType.TESTING,
+      "Offers each new build of TripleA when it starts, often several a day. When off, only the "
+          + "updates that every player should have are offered.") {
+    @Override
+    public SelectionComponent<JComponent> newSelectionComponent() {
+      return booleanRadioButtons(ClientSetting.updateToEveryBuild);
+    }
+  },
+
   LOBBY_URI_OVERRIDE_BINDING("Lobby URI Override", SettingType.TESTING, "Overrides the lobby URI") {
     @Override
     public SelectionComponent<JComponent> newSelectionComponent() {

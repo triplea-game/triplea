@@ -31,9 +31,16 @@ dependencies {
     implementation(project(":java-extras"))
     implementation(project(":swing-lib"))
     implementation(project(":websocket-client"))
+    // The installed game gets these classes from install4j's launcher
+    compileOnly(libs.install4j.runtime)
     testImplementation(project(":swing-lib-test-support"))
     testImplementation(project(":test-common"))
     testImplementation(testFixtures(project(":game-core")))
+}
+
+tasks.named<Test>("test") {
+    // EngineVersionCheckTest reads it
+    inputs.file("build.install4j").withPathSensitivity(PathSensitivity.RELATIVE)
 }
 
 tasks.named<Jar>("jar") {
