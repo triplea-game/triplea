@@ -553,6 +553,8 @@ final class MatchesTest {
     private void setProperty(final String property, final boolean value) {
       gameData.getProperties().set(property, value);
     }
+  }
+
   @Test
   void unitHasRepairRuleInMatchesOnlyUnitTypesTheFrontierRepairs() {
     final GameState gameData = TestMapGameData.BIG_WORLD_1942_V3.getGameData();
