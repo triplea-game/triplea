@@ -2,7 +2,7 @@ package games.strategy.net.websocket.transport;
 
 import com.google.gson.Gson;
 import games.strategy.net.INode;
-import java.util.ArrayDeque;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -10,7 +10,9 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Queue;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicLong;
 import org.triplea.game.server.relay.GameRelayEnvelope;
 import org.triplea.game.server.relay.RelayControl.BootPayload;
 import org.triplea.game.server.relay.RelayControl.MemberInfo;
@@ -27,9 +29,16 @@ final class FakeRelay {
   /** Whether the relay leaves players connected whom the host removes. */
   boolean ignoresBoot = false;
 
+  /** The time for all players, which only passes when a test says so. */
+  private final AtomicLong nanoTime = new AtomicLong();
+
+  /** For players who join from now on. The default is too long for any test. */
+  Duration checkpointInterval = Duration.ofDays(1);
+
   private final Map<String, Player> players = new LinkedHashMap<>();
 
-  private final Queue<Runnable> deliveries = new ArrayDeque<>();
+  /** Added to by the timers of players too. */
+  private final Queue<Runnable> deliveries = new ConcurrentLinkedQueue<>();
 
   /** A player's session, and all that it reported. */
   final class Player implements SignedRelaySession.Events {
@@ -56,7 +65,7 @@ final class FakeRelay {
 
     private Player(final RelayCredentials credentials) {
       this.credentials = credentials;
-      session = new SignedRelaySession(credentials, this);
+      session = new SignedRelaySession(credentials, this, checkpointInterval, nanoTime::get);
     }
 
     void send(final Player recipient, final String text) {
@@ -66,6 +75,11 @@ final class FakeRelay {
 
     void sendToAll(final String text) {
       session.send(null, text);
+      deliverAll();
+    }
+
+    void sendCheckpoints() {
+      session.sendCheckpoints();
       deliverAll();
     }
 
@@ -141,6 +155,10 @@ final class FakeRelay {
     final Player player = new Player(credentials);
     players.put(player.nodeId, player);
     return player;
+  }
+
+  void letTimePass(final Duration duration) {
+    nanoTime.addAndGet(duration.toNanos());
   }
 
   boolean isMember(final Player player) {

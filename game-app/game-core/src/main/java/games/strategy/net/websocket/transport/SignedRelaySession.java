@@ -1,16 +1,22 @@
 package games.strategy.net.websocket.transport;
 
+import com.google.common.annotations.VisibleForTesting;
 import com.google.common.base.Strings;
 import com.google.gson.Gson;
 import games.strategy.net.INode;
 import games.strategy.net.websocket.transport.MessageSignature.Purpose;
 import java.nio.ByteBuffer;
 import java.security.PublicKey;
+import java.time.Duration;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
+import java.util.function.LongSupplier;
 import javax.annotation.Nullable;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -38,7 +44,12 @@ import org.triplea.http.client.lobby.game.relay.JoinPass;
  *
  * <p><b>Order.</b> Messages to everyone and to one member are counted separately, because a
  * recipient does not see what goes to others. A message to one member states both counts, so it
- * reveals any message before it that is missing, repeated or out of place.
+ * reveals any message before it that is missing, repeated or out of place. Regular checkpoints do
+ * so when no other message follows.
+ *
+ * <p><b>Silence.</b> Members send each other a checkpoint twice a minute, so a relay that holds
+ * back all that goes to one member is noticed after ten minutes. Messages to everyone are no sign
+ * that the others arrive.
  *
  * <p><b>Failure.</b> A message that is not the next one, or not signed right, ends the connection
  * between the two members, because all that follows builds on what is missing. The recipient does
@@ -48,12 +59,17 @@ import org.triplea.http.client.lobby.game.relay.JoinPass;
  * <p>Envelopes must be handed in by one thread at a time, in order. Other methods are thread safe.
  */
 @Slf4j
-@RequiredArgsConstructor
 final class SignedRelaySession {
   private static final Gson GSON = new Gson();
+  private static final Duration CHECKPOINT_INTERVAL = Duration.ofSeconds(30);
+
+  /** Longer than the largest message takes on a slow connection, where all else waits behind it. */
+  private static final Duration MAX_SILENCE = Duration.ofMinutes(10);
 
   private final RelayCredentials credentials;
   private final Events events;
+  private final Duration checkpointInterval;
+  private final LongSupplier nanoTime;
 
   /** Made here rather than by the relay, which could give out the same one again. */
   private final String connection = UUID.randomUUID().toString();
@@ -66,6 +82,10 @@ final class SignedRelaySession {
 
   /** Connections that any member has had. Only the thread that hands in envelopes uses it. */
   private final Set<String> knownConnections = new HashSet<>();
+
+  private final ScheduledExecutorService timer =
+      Executors.newSingleThreadScheduledExecutor(
+          Thread.ofVirtual().name("relay-checkpoints").factory());
 
   private final Object sendLock = new Object();
 
@@ -112,6 +132,9 @@ final class SignedRelaySession {
     /** Whether it has sent something that is signed for our connection. */
     volatile boolean met;
 
+    /** When something came that only we get, or when the member joined. */
+    volatile long lastHeardNanos;
+
     // Used only by the thread that hands in envelopes
     long receivedToAll;
     long receivedToUs;
@@ -127,6 +150,22 @@ final class SignedRelaySession {
     UntrustedRelayException(final String message) {
       super(message);
     }
+  }
+
+  SignedRelaySession(final RelayCredentials credentials, final Events events) {
+    this(credentials, events, CHECKPOINT_INTERVAL, System::nanoTime);
+  }
+
+  @VisibleForTesting
+  SignedRelaySession(
+      final RelayCredentials credentials,
+      final Events events,
+      final Duration checkpointInterval,
+      final LongSupplier nanoTime) {
+    this.credentials = credentials;
+    this.events = events;
+    this.checkpointInterval = checkpointInterval;
+    this.nanoTime = nanoTime;
   }
 
   void onEnvelope(final GameRelayEnvelope envelope) {
@@ -184,6 +223,11 @@ final class SignedRelaySession {
       throw new UntrustedRelayException("it let us in without a host");
     }
     joined = true;
+    timer.scheduleWithFixedDelay(
+        this::checkConnections,
+        checkpointInterval.toMillis(),
+        checkpointInterval.toMillis(),
+        TimeUnit.MILLISECONDS);
     sendSigned(Purpose.HELLO, null, "");
     final INode localNode =
         toNode(credentials.getPlayerKeys().getPublic(), connection, ourPass().playerName());
@@ -221,6 +265,7 @@ final class SignedRelaySession {
     final Member member =
         new Member(
             info.nodeId(), pass, info.pass(), Ed25519.parsePublicKey(pass.playerPublicKey()));
+    member.lastHeardNanos = nanoTime.getAsLong();
     if (members.putIfAbsent(info.nodeId(), member) != null) {
       throw new UntrustedRelayException("it gave two players the same ID");
     }
@@ -261,6 +306,9 @@ final class SignedRelaySession {
         || !isNext(sender, signature, toAll)) {
       giveUpOn(sender, "a message was lost or changed on its way");
       return;
+    }
+    if (!toAll) {
+      sender.lastHeardNanos = nanoTime.getAsLong();
     }
     if (signature.purpose() == Purpose.HELLO) {
       meet(sender, signature.connection());
@@ -408,8 +456,35 @@ final class SignedRelaySession {
         new GameRelayEnvelope(ourPass().gameId(), null, null, type, GSON.toJson(payload)));
   }
 
+  private void checkConnections() {
+    try {
+      sendCheckpoints();
+      dropSilentMembers(MAX_SILENCE);
+    } catch (final RuntimeException e) {
+      // The timer would stop.
+      log.error("Failed to check the connections to the other players", e);
+    }
+  }
+
+  void sendCheckpoints() {
+    members.values().stream()
+        .filter(member -> member.connection != null)
+        .forEach(member -> sendSigned(Purpose.CHECKPOINT, member, ""));
+  }
+
+  /** Notices a relay that holds back everything from a member, its checkpoints included. */
+  void dropSilentMembers(final Duration maxSilence) {
+    final long now = nanoTime.getAsLong();
+    for (final Member member : members.values()) {
+      if (now - member.lastHeardNanos > maxSilence.toNanos()) {
+        giveUpOn(member, "nothing has arrived for " + maxSilence.toMinutes() + " minutes");
+      }
+    }
+  }
+
   void close() {
     closed = true;
+    timer.shutdown();
   }
 
   private JoinPass ourPass() {
