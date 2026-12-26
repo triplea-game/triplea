@@ -562,50 +562,16 @@ public class MoveDelegate extends AbstractMoveDelegate {
     }
   }
 
-  /** This has to be the exact same as Matches.UnitCanBeRepairedByFacilitiesInItsTerritory() */
   private static int getLargestRepairRateForThisUnit(
       final Unit unitToBeRepaired, final Territory territoryUnitIsIn, final GameState data) {
     if (!Properties.getTwoHitPointUnitsRequireRepairFacilities(data.getProperties())) {
       return 1;
     }
-    final GamePlayer owner = unitToBeRepaired.getOwner();
-    final Predicate<Unit> repairUnit =
-        Matches.alliedUnit(owner)
-            .and(Matches.unitCanRepairOthers())
-            .and(Matches.unitCanRepairThisUnit(unitToBeRepaired, territoryUnitIsIn));
-    final Set<Unit> repairUnitsForThisUnit =
-        new HashSet<>(territoryUnitIsIn.getMatches(repairUnit));
-    if (Matches.unitIsSea().test(unitToBeRepaired)) {
-      final Collection<Territory> neighbors =
-          data.getMap().getNeighbors(territoryUnitIsIn, Matches.territoryIsLand());
-      for (final Territory current : neighbors) {
-        final Predicate<Unit> repairUnitLand =
-            Matches.alliedUnit(owner)
-                .and(Matches.unitCanRepairOthers())
-                .and(Matches.unitCanRepairThisUnit(unitToBeRepaired, current))
-                .and(Matches.unitIsLand());
-        repairUnitsForThisUnit.addAll(current.getMatches(repairUnitLand));
-      }
-    } else if (Matches.unitIsLand().test(unitToBeRepaired)) {
-      final Collection<Territory> neighbors =
-          data.getMap().getNeighbors(territoryUnitIsIn, Matches.territoryIsWater());
-      for (final Territory current : neighbors) {
-        final Predicate<Unit> repairUnitSea =
-            Matches.alliedUnit(owner)
-                .and(Matches.unitCanRepairOthers())
-                .and(Matches.unitCanRepairThisUnit(unitToBeRepaired, current))
-                .and(Matches.unitIsSea());
-        repairUnitsForThisUnit.addAll(current.getMatches(repairUnitSea));
-      }
-    }
-    int largest = 0;
-    for (final Unit u : repairUnitsForThisUnit) {
-      final int repair = u.getUnitAttachment().getRepairsUnits().getInt(unitToBeRepaired.getType());
-      if (largest < repair) {
-        largest = repair;
-      }
-    }
-    return largest;
+    return Matches.getUnitsThatCanRepair(
+            unitToBeRepaired, territoryUnitIsIn, unitToBeRepaired.getOwner())
+        .mapToInt(u -> u.getUnitAttachment().getRepairsUnits().getInt(unitToBeRepaired.getType()))
+        .max()
+        .orElse(0);
   }
 
   @Override
