@@ -1,0 +1,9 @@
+{
+  "type": "move.getAirCantLandRequest",
+  "payload": {
+    "player": {
+      "kind": "player",
+      "key": "Germans"
+    }
+  }
+}
