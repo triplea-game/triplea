@@ -1,10 +1,12 @@
 package games.strategy.engine.framework;
 
+import com.google.common.collect.ImmutableSet;
 import games.strategy.engine.data.GameData;
 import games.strategy.engine.data.GamePlayer;
 import games.strategy.engine.data.Unit;
 import games.strategy.engine.data.UnitType;
 import games.strategy.engine.data.serializer.ObjectGraphDiff;
+import games.strategy.engine.data.serializer.ObjectGraphHashes;
 import games.strategy.engine.delegate.IDelegate;
 import games.strategy.triplea.attachments.UnitAttachment;
 import java.util.Arrays;
@@ -73,6 +75,17 @@ class SavedGameDiff {
         "data", data,
         "units", getUnits(data, rebuilt),
         "techAttachments", techAttachments);
+  }
+
+  /**
+   * Returns a hash for each field that {@link #between} compares, except for the history and the
+   * delegates. Those are in the save as they are, and don't depend on how a release builds a game.
+   */
+  static Map<String, String> hashFields(final GameData data) {
+    fillTargetCaches(data);
+    return ObjectGraphHashes.of(
+        data,
+        ImmutableSet.<String>builder().add(IGNORED_FIELDS).add("GameData.gameHistory").build());
   }
 
   /**

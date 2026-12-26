@@ -21,12 +21,14 @@ import javax.annotation.Nullable;
  *   {"section":"start","map":..,"units":..,"options":..}
  *   {"node":..} or {"change":..}                    &lt;- the history, see HistoryRecords
  *   {"section":"progress","round":..,"properties":..}
+ *   {"section":"hashes","fields":{"Unit.hits":..}}
  *   {"section":"delegate","name":..,"displayName":..,"type":..,"state":STATE}
  *   {"section":"end"}
  * </pre>
  *
  * <p>{@code start} says how the game started. It doesn't hold the map, but its name and a hash of
- * the game's XML file. {@code progress} has the values that change without being in the history. A
+ * the game's XML file. {@code progress} has the values that change without being in the history.
+ * {@code hashes} tells whether loading gives the same game again, see {@link GameHashRecord}. A
  * game that can't be rebuilt from these is saved in the binary format.
  *
  * <p>STATE, for a delegate and for any state nested inside it, is one of:
@@ -63,6 +65,7 @@ final class TextGameDataFormat {
   static final String SECTION_HEADER = "header";
   static final String SECTION_START = "start";
   static final String SECTION_PROGRESS = "progress";
+  static final String SECTION_HASHES = "hashes";
   static final String SECTION_DELEGATE = "delegate";
   static final String SECTION_END = "end";
 

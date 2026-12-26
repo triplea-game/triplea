@@ -133,6 +133,7 @@ final class TextGameDataWriter {
         Iterables.concat(
             List.of(header),
             recordsSinceStart(game),
+            List.of(GameHashRecord.write(game)),
             delegates,
             List.of(TextGameDataFormat.endMarker()))) {
       TextGameDataFormat.GSON.toJson(record, writer);

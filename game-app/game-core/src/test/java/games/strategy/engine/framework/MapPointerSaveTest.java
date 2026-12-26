@@ -8,6 +8,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.google.gson.JsonObject;
 import games.strategy.engine.data.Change;
 import games.strategy.engine.data.CompositeChange;
 import games.strategy.engine.data.GameData;
@@ -306,6 +307,52 @@ class MapPointerSaveTest extends AbstractClientSettingTestCase {
             "This save game was made with another version of the map 'Revised' "
                 + "than the one installed here.");
     assertThat(GameDataManager.loadGame(save)).isEmpty();
+  }
+
+  /** The hash in the save stands for the value that the property had in the other release. */
+  @Test
+  void valueThatAnotherReleaseSetsIsReported() throws Exception {
+    final String save =
+        replaceHash("UnitAttachment.bombingMaxDieSides", "UnitAttachment.bombingMaxDieSides", "0");
+
+    assertThatThrownBy(() -> load(save))
+        .isInstanceOfSatisfying(
+            SavedMapException.class,
+            e -> assertThat(e.getProblem()).isEqualTo(Problem.OTHER_ENGINE))
+        .hasMessage(
+            "This save game was made with another version of TripleA. "
+                + "The one installed here gives some of its units or rules other values.");
+  }
+
+  @Test
+  void valueThatAnotherReleaseSetsIsNamedForTheLog() {
+    final JsonObject hashes = GameHashRecord.write(game);
+    hashes.getAsJsonObject("fields").addProperty("UnitAttachment.bombingMaxDieSides", "0");
+
+    assertThat(GameHashRecord.findDifferences(hashes, game))
+        .containsExactly("UnitAttachment.bombingMaxDieSides");
+  }
+
+  @Test
+  void fieldThatOnlyOneReleaseHasMakesNoDifference() throws Exception {
+    final String save =
+        replaceHash(
+            "UnitAttachment.bombingMaxDieSides", "UnitAttachment.fieldOfAnotherRelease", "0");
+
+    assertThat(load(save).getMapName()).isEqualTo("Revised");
+  }
+
+  private String replaceHash(final String field, final String newField, final String newHash)
+      throws IOException {
+    final String save = unzip(saveAsText(game));
+    final String altered =
+        save.replaceFirst("\"" + field + "\":\"\\w+\"", "\"" + newField + "\":\"" + newHash + "\"");
+    assertThat(altered).isNotEqualTo(save);
+    return altered;
+  }
+
+  private static GameData load(final String save) throws IOException {
+    return TextGameDataReader.load(new ByteArrayInputStream(save.getBytes(StandardCharsets.UTF_8)));
   }
 
   private void updateMap(final String oldText, final String newText) throws IOException {

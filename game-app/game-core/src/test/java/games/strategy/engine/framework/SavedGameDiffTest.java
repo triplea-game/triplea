@@ -66,6 +66,16 @@ class SavedGameDiffTest {
     assertThat(SavedGameDiff.between(original, copy)).isNotEmpty();
   }
 
+  @ParameterizedTest
+  @MethodSource("alterations")
+  void hashesOfAlteredGameAreDifferent(final Consumer<GameData> alteration) {
+    assertThat(SavedGameDiff.hashFields(copy)).isEqualTo(SavedGameDiff.hashFields(original));
+
+    alteration.accept(copy);
+
+    assertThat(SavedGameDiff.hashFields(copy)).isNotEqualTo(SavedGameDiff.hashFields(original));
+  }
+
   static Stream<Named<Consumer<GameData>>> alterations() {
     return Stream.of(
         Named.of(
@@ -150,6 +160,7 @@ class SavedGameDiffTest {
   void valueWithoutEffectIsNoDifference(final Consumer<GameData> alteration) {
     alteration.accept(original);
 
+    assertThat(SavedGameDiff.hashFields(copy)).isEqualTo(SavedGameDiff.hashFields(original));
     assertThat(SavedGameDiff.between(original, copy)).isEmpty();
   }
 
@@ -230,6 +241,21 @@ class SavedGameDiffTest {
     germans(copy).getTechAttachment().setGenericTech("t", true);
 
     assertThat(SavedGameDiff.between(original, copy)).isNotEmpty();
+  }
+
+  /**
+   * Another computer must get the same hashes, so none of these may ever differ. The fields hold a
+   * number, a map of sets, entities, and a pair of players as a key.
+   */
+  @ParameterizedTest
+  @CsvSource({
+    "UnitAttachment.movement, 2f60f3",
+    "GameMap.connections, 32b2fd",
+    "ProductionFrontier.rules, a9fe3c",
+    "RelationshipTracker.relationships, dbf946",
+  })
+  void hashIsTheSameEverywhere(final String field, final String hash) {
+    assertThat(SavedGameDiff.hashFields(original)).containsEntry(field, hash);
   }
 
   /** Alters the text of a save instead of the game, as tests can't reach what a battle holds. */
