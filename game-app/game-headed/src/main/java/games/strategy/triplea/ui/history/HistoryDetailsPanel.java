@@ -44,6 +44,7 @@ public class HistoryDetailsPanel extends JPanel {
   private final MapPanel mapPanel;
   private final JTextArea title = new JTextArea();
   private final JPanel content = new ScrollableJPanel();
+  private HistoryNode node;
 
   public HistoryDetailsPanel(final GameData data, final MapPanel mapPanel) {
     this.data = data;
@@ -120,7 +121,7 @@ public class HistoryDetailsPanel extends JPanel {
 
   private void renderUnits(final GridBagConstraints mainConstraints, final Collection<Unit> units) {
     final SimpleUnitPanel unitsPanel = new SimpleUnitPanel(mapPanel.getUiContext());
-    unitsPanel.setUnits(List.copyOf(units));
+    data.getHistory().runAtTimeOf(node, () -> unitsPanel.setUnits(List.copyOf(units)));
     content.add(unitsPanel, mainConstraints);
   }
 }

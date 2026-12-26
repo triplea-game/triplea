@@ -142,6 +142,7 @@ public class HistoryWriter implements Serializable {
               + current);
       startEvent("Filler event for child: " + node);
     }
+    node.setChangeIndex(history.getNextNewChangeIndex());
     addToCurrent(node);
   }
 

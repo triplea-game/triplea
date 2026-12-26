@@ -278,6 +278,24 @@ public class History extends DefaultTreeModel {
     return getStep((HistoryNode) node.getFirstChild());
   }
 
+  /// Allows you to temporarily view an earlier state.
+  public synchronized void runAtTimeOf(final HistoryNode node, final Runnable action) {
+    assertCorrectThread();
+    if (!(node instanceof EventChild child)) {
+      action.run();
+      return;
+    }
+    try (GameData.Unlocker ignored = gameData.acquireWriteLock()) {
+      final Change delta = getDeltaTo(child.getChangeIndex());
+      gameData.performChange(delta);
+      try {
+        action.run();
+      } finally {
+        gameData.performChange(delta.invert());
+      }
+    }
+  }
+
   public Optional<HistoryNode> getNearestLeafAtOrBefore(HistoryNode node) {
     if (node.isLeaf()) {
       return Optional.of(node);

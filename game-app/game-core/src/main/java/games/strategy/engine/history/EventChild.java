@@ -8,6 +8,15 @@ public class EventChild extends HistoryNode implements Renderable {
   private static final long serialVersionUID = 2436212909638449323L;
   private final String text;
   private final Object renderingData;
+  private int changeIndex;
+
+  int getChangeIndex() {
+    return changeIndex;
+  }
+
+  void setChangeIndex(final int index) {
+    changeIndex = index;
+  }
 
   public EventChild(final String text, final Object renderingData) {
     super(text);
