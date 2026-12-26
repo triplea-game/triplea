@@ -1,5 +1,6 @@
 package org.triplea.debug;
 
+import com.google.common.base.Strings;
 import com.google.common.html.HtmlEscapers;
 import games.strategy.triplea.UrlConstants;
 import java.util.Optional;
@@ -12,11 +13,12 @@ class ErrorMessageFormatter implements Function<LoggerRecord, String> {
 
   @Override
   public String apply(final LoggerRecord logRecord) {
-    final Optional<KnownCause> knownCause = KnownCause.find(logRecord.getExceptions());
     final String result =
         "<html>"
-            + knownCause.map(cause -> format(cause, logRecord)).orElseGet(() -> format(logRecord))
-            + (logRecord.isWarning() || knownCause.isPresent()
+            + KnownCause.find(logRecord)
+                .map(cause -> format(cause, logRecord))
+                .orElseGet(() -> format(logRecord))
+            + (!KnownCause.canBeUploaded(logRecord)
                 ? "<br><br>If this problem happens frequently and is something you cannot fix,<br>"
                     + JEditorPaneWithClickableLinks.toLink(
                         "please report it to TripleA ", UrlConstants.GITHUB_ISSUES)
@@ -26,12 +28,24 @@ class ErrorMessageFormatter implements Function<LoggerRecord, String> {
     return result.replaceAll("\n", "<br/>");
   }
 
-  /** Says what is wrong, what failed because of it, and how to fix it. */
+  /**
+   * Says what is wrong, what failed because of it, and how to fix it. The message of the exception
+   * is included because it may be the only text that names the file or the server.
+   */
   private static String format(final KnownCause knownCause, final LoggerRecord logRecord) {
+    final String logMessage = Strings.nullToEmpty(logRecord.getLogMessage());
+    final String exceptionMessage =
+        logRecord.getExceptions().stream()
+            .filter(knownCause::matches)
+            .map(ExceptionDetails::getExceptionMessage)
+            .filter(message -> message != null && !logMessage.contains(message))
+            .findFirst()
+            .orElse("");
     return "<b>"
         + escape(knownCause.getTitle())
         + "</b>"
-        + (hasOwnLogMessage(logRecord) ? "\n\n" + escape(logRecord.getLogMessage()) : "")
+        + (logMessage.isEmpty() ? "" : "\n\n" + escape(logMessage))
+        + (exceptionMessage.isEmpty() ? "" : "\n\n" + escape(exceptionMessage))
         + "\n\nTo fix it: "
         + escape(knownCause.getHowToFix());
   }
@@ -68,10 +82,14 @@ class ErrorMessageFormatter implements Function<LoggerRecord, String> {
     // If there is no log message, or if the log message matches the error message
     // of the first exception, then our error message header will be 'unexpected error'.
     // Otherwise the error header is the (unique and non-null) log message.
-    if (hasOwnLogMessage(logRecord)) {
-      errorMessage.append("<b>").append(escape(logRecord.getLogMessage())).append("</b>");
-    } else {
+    if (logRecord.getLogMessage() == null
+        || (!logRecord.getExceptions().isEmpty()
+            && logRecord
+                .getLogMessage()
+                .equals(logRecord.getExceptions().get(0).getExceptionMessage()))) {
       errorMessage.append("<b>").append(UNEXPECTED_ERROR_TEXT).append("</b>");
+    } else {
+      errorMessage.append("<b>").append(escape(logRecord.getLogMessage())).append("</b>");
     }
 
     // Print nested exceptions
@@ -88,14 +106,6 @@ class ErrorMessageFormatter implements Function<LoggerRecord, String> {
     }
 
     return errorMessage.toString();
-  }
-
-  private static boolean hasOwnLogMessage(final LoggerRecord logRecord) {
-    return logRecord.getLogMessage() != null
-        && (logRecord.getExceptions().isEmpty()
-            || !logRecord
-                .getLogMessage()
-                .equals(logRecord.getExceptions().get(0).getExceptionMessage()));
   }
 
   private static String escape(final String text) {
