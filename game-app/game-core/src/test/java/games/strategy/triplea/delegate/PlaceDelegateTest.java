@@ -10,12 +10,16 @@ import static games.strategy.triplea.delegate.remote.IAbstractPlaceDelegate.BidM
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.endsWith;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import games.strategy.engine.data.GamePlayer;
 import games.strategy.engine.data.Territory;
 import games.strategy.engine.data.Unit;
 import games.strategy.engine.delegate.IDelegateBridge;
+import games.strategy.engine.history.IDelegateHistoryWriter;
 import games.strategy.triplea.delegate.data.PlaceableUnits;
 import java.util.Collection;
 import java.util.HashMap;
@@ -25,6 +29,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 
 // Note: This inherits from PlaceDelegateTestCommon and the tests defined there are included.
 class PlaceDelegateTest extends PlaceDelegateTestCommon {
@@ -200,5 +205,19 @@ class PlaceDelegateTest extends PlaceDelegateTestCommon {
             .map(UndoablePlacement::getProducerTerritory)
             .collect(Collectors.toSet());
     assertThat(producers).containsExactlyInAnyOrder(westCanada, eastCanada);
+  }
+
+  @Test
+  void historyKeepsTheUnitsThatWereNotPlaced() {
+    final IDelegateHistoryWriter history = mock(IDelegateHistoryWriter.class);
+    when(delegate.getBridge().getHistoryWriter()).thenReturn(history);
+    final List<Unit> unitsToPlace = List.copyOf(british.getUnits());
+
+    delegate.end();
+
+    final ArgumentCaptor<Object> shown = ArgumentCaptor.forClass(Object.class);
+    verify(history).startEvent(endsWith("were produced but were not placed"), shown.capture());
+    assertThat(british.getUnits()).isEmpty();
+    assertThat(shown.getValue()).isEqualTo(unitsToPlace);
   }
 }
