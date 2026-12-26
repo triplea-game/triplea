@@ -5,7 +5,8 @@ import lombok.Getter;
 
 /**
  * A save can't be opened because of the installed maps: the save doesn't contain its map, but
- * points to it. The message tells the player what is wrong.
+ * points to it. The game is built again from both, so a change in the engine matters as well. The
+ * message tells the player what is wrong.
  */
 @Getter
 public final class SavedMapException extends IOException {
@@ -14,7 +15,9 @@ public final class SavedMapException extends IOException {
   /** What is wrong with the map that the save needs. */
   public enum Problem {
     NOT_INSTALLED,
-    OTHER_VERSION
+    OTHER_VERSION,
+    /** The map is the same, but this release of the engine gives some fields other values. */
+    OTHER_ENGINE
   }
 
   private final Problem problem;
@@ -36,5 +39,10 @@ public final class SavedMapException extends IOException {
   static SavedMapException otherVersion(final String mapName) {
     return new SavedMapException(
         Problem.OTHER_VERSION, mapName, I18n.text("startup.SavedMap.OtherVersion", mapName));
+  }
+
+  static SavedMapException otherEngine(final String mapName) {
+    return new SavedMapException(
+        Problem.OTHER_ENGINE, mapName, I18n.text("startup.SavedMap.OtherEngine"));
   }
 }

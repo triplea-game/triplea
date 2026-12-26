@@ -13,13 +13,16 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 import javax.annotation.Nullable;
+import lombok.extern.slf4j.Slf4j;
 
 /**
  * Reads the experimental text (JSONL) save format written by {@link TextGameDataWriter}, one record
  * at a time. The game is up to date after each record, so that whoever gets the records of a
  * running game can keep a copy of it.
  */
+@Slf4j
 final class TextGameDataReader {
 
   private @Nullable GameRefResolver refs;
@@ -58,6 +61,7 @@ final class TextGameDataReader {
       case TextGameDataFormat.SECTION_START -> refs = new GameRefResolver(readStart(record));
       case TextGameDataFormat.SECTION_PROGRESS ->
           GameProgressRecord.read(record, requireGame(record));
+      case TextGameDataFormat.SECTION_HASHES -> checkHashes(record, requireGame(record).getData());
       case TextGameDataFormat.SECTION_DELEGATE -> readDelegate(record, requireGame(record));
       case TextGameDataFormat.SECTION_END -> ended = true;
       default -> throw new IOException("Unknown save section: " + section);
@@ -85,6 +89,16 @@ final class TextGameDataReader {
   private GameData readStart(final JsonObject record) throws IOException {
     final MapPointer map = MapPointer.fromJson(record.getAsJsonObject("map"));
     return GameStartRecord.read(record, map.findGameXml());
+  }
+
+  private void checkHashes(final JsonObject record, final GameData data) throws SavedMapException {
+    final List<String> differences = GameHashRecord.findDifferences(record, data);
+    if (differences.isEmpty()) {
+      return;
+    }
+    // only for developers, as the names of the fields mean little to a player
+    log.info("The game differs from the saved one: {}", differences);
+    throw SavedMapException.otherEngine(data.getMapName());
   }
 
   private static void readDelegate(final JsonObject record, final GameRefResolver refs)
