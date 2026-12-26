@@ -880,12 +880,7 @@ public class ProCombatMoveAi {
 
         // Determine counter-attack results to see if I can hold it
         final ProBattleResult result2 =
-            calc.calculateBattleResults(
-                proData,
-                t,
-                patd.getMaxEnemyUnits(),
-                remainingUnitsToDefendWith,
-                enemyAttackOptions.getMax(t).getMaxBombardUnits());
+            calc.calculateBattleResults(proData, patd, remainingUnitsToDefendWith);
         final boolean canHold = canHoldAgainstCounterAttack(t, result2);
         patd.setCanHold(canHold);
         ProLogger.debug(
@@ -1469,24 +1464,13 @@ public class ProCombatMoveAi {
               CollectionUtils.getMatches(
                   result.getAverageAttackersRemaining(), Matches.unitIsAir().negate());
           ProBattleResult result2 =
-              calc.calculateBattleResults(
-                  proData,
-                  t,
-                  patd.getMaxEnemyUnits(),
-                  remainingUnitsToDefendWith,
-                  patd.getMaxEnemyBombardUnits());
+              calc.calculateBattleResults(proData, patd, remainingUnitsToDefendWith);
           if (patd.isCanHold() && result2.getTuvSwing() > 0) {
             final List<Unit> unusedUnits = new ArrayList<>(patd.getMaxUnits());
             unusedUnits.addAll(patd.getMaxAmphibUnits());
             unusedUnits.removeAll(usedUnits);
             unusedUnits.addAll(remainingUnitsToDefendWith);
-            final ProBattleResult result3 =
-                calc.calculateBattleResults(
-                    proData,
-                    t,
-                    patd.getMaxEnemyUnits(),
-                    unusedUnits,
-                    patd.getMaxEnemyBombardUnits());
+            final ProBattleResult result3 = calc.calculateBattleResults(proData, patd, unusedUnits);
             if (result3.getTuvSwing() < result2.getTuvSwing()) {
               result2 = result3;
               remainingUnitsToDefendWith = unusedUnits;
@@ -1700,14 +1684,7 @@ public class ProCombatMoveAi {
     final List<Unit> leftThere =
         CollectionUtils.getMatches(result.getAverageAttackersRemaining(), Matches.unitIsNotAir());
     final ProBattleResult counter =
-        leftThere.isEmpty()
-            ? null
-            : calc.calculateBattleResults(
-                proData,
-                patd.getTerritory(),
-                patd.getMaxEnemyUnits(),
-                leftThere,
-                patd.getMaxEnemyBombardUnits());
+        leftThere.isEmpty() ? null : calc.calculateBattleResults(proData, patd, leftThere);
     return new TradeTrial(
         List.copyOf(attackers), result, counter, tradeValue(patd, result, counter));
   }
