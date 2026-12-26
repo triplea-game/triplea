@@ -55,6 +55,8 @@ class HeadedTurnPosterTest {
             poster, "Turn Summary", "Germans buy 2 infantry", true, delegate, game);
 
     assertThat(result).isEqualTo(new HeadedTurnPoster.Result(false, false));
+    assertThat(HeadedTurnPoster.describeResult(result, poster))
+        .contains("the save game could not be written");
     verify(poster, never()).post(any(), any());
     verify(delegate).setHasPostedTurnSummary(false);
   }
