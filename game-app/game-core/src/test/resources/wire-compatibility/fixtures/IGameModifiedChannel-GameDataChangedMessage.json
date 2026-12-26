@@ -1,0 +1,35 @@
+{
+  "type": "gameChange.gameDataChanged",
+  "payload": {
+    "change": {
+      "change": "composite",
+      "changes": [
+        {
+          "change": "addUnits",
+          "player": "Germans",
+          "setsOwner": true,
+          "units": [
+            {
+              "id": "88888888-8888-8888-8888-888888888888",
+              "type": "infantry",
+              "owner": "Germans"
+            }
+          ]
+        },
+        {
+          "change": "unitProperty",
+          "unit": "88888888-8888-8888-8888-888888888888",
+          "property": "transportedBy",
+          "newValue": {
+            "type": "ref",
+            "value": {
+              "kind": "UNIT",
+              "id": "22222222-2222-2222-2222-222222222222"
+            }
+          },
+          "oldValue": null
+        }
+      ]
+    }
+  }
+}

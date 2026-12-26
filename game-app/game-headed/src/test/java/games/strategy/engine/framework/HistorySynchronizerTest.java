@@ -135,8 +135,7 @@ class HistorySynchronizerTest extends AbstractClientSettingTestCase {
   }
 
   private IGameModifiedChannel broadcaster() {
-    return (IGameModifiedChannel)
-        game.getMessengers().getChannelBroadcaster(IGame.GAME_MODIFICATION_CHANNEL);
+    return new GameModifiedMessages(game.getMessengers(), liveData);
   }
 
   private static void whileSwingIsBusy(final Runnable gameThreadAction) throws Exception {

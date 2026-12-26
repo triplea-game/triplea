@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import games.strategy.engine.data.GameData;
 import games.strategy.engine.data.GameDataComponent;
+import games.strategy.engine.message.wire.SavedJson;
 import java.lang.reflect.Modifier;
 import java.lang.reflect.ParameterizedType;
 import java.lang.reflect.Type;
@@ -33,7 +34,9 @@ class WirePlainDataTest {
           Integer.class,
           long.class,
           double.class,
-          int[].class);
+          int[].class,
+          // JSON of a saver, which refuses labels and fields that it doesn't know
+          SavedJson.class);
 
   private static final Set<Class<?>> COLLECTIONS = Set.of(Collection.class, List.class, Set.class);
 

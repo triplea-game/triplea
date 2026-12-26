@@ -36,7 +36,7 @@ import lombok.experimental.UtilityClass;
  * change.
  */
 @UtilityClass
-class RenderingData {
+public class RenderingData {
   private static final String TYPE = "type";
   private static final String TERRITORY = "territory";
   private static final String UNITS = "units";
@@ -47,7 +47,7 @@ class RenderingData {
    *
    * @throws IllegalArgumentException if no event has data of this type.
    */
-  static JsonElement write(final @Nullable Object data, final GameRefResolver refs) {
+  public static JsonElement write(final @Nullable Object data, final GameRefResolver refs) {
     final SaveFields out = new SaveFields(refs);
     switch (data) {
       case null -> {
@@ -88,12 +88,18 @@ class RenderingData {
   }
 
   /**
-   * Returns the data written by {@link #write}. Units that the game does not have yet are created.
+   * Returns the data written by {@link #write}. Units that the game does not have yet are created,
+   * so the caller must not hold the read lock of the game, see {@link
+   * GameRefResolver#readAddingUnits}.
    *
    * @throws RuntimeException if the JSON has an unknown type, lacks a field, or refers to something
    *     unknown.
    */
-  static @Nullable Object read(final JsonElement json, final GameRefResolver refs) {
+  public static @Nullable Object read(final JsonElement json, final GameRefResolver refs) {
+    return refs.readAddingUnits(refsWithNewUnits -> readData(json, refsWithNewUnits));
+  }
+
+  private static @Nullable Object readData(final JsonElement json, final GameRefResolver refs) {
     if (json.isJsonNull()) {
       return null;
     }
