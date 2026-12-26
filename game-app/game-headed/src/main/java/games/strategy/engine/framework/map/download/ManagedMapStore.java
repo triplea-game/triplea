@@ -161,6 +161,15 @@ final class ManagedMapStore implements DownloadListener {
   }
 
   @Override
+  public void downloadFailed(MapDownloadItem download) {
+    getMapByName(download.getMapName())
+        .ifPresent(
+            map ->
+                EventQueue.invokeLater(
+                    () -> updateStatus(List.of(map), map.getStatusBeforeDownload())));
+  }
+
+  @Override
   public String toString() {
     return groupsByStatus.entrySet().stream()
         .map(groupEntry -> groupEntry.getKey() + ": " + groupEntry.getValue().size())

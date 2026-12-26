@@ -21,6 +21,7 @@ import games.strategy.engine.data.GamePlayer;
 import games.strategy.engine.data.Territory;
 import games.strategy.engine.data.Unit;
 import games.strategy.engine.data.UnitCollection;
+import games.strategy.engine.data.UnitHolderType;
 import games.strategy.engine.delegate.IDelegateBridge;
 import games.strategy.engine.display.IDisplay;
 import games.strategy.engine.history.IDelegateHistoryWriter;
@@ -213,6 +214,7 @@ class DefensiveSubsRetreatTest extends AbstractClientSettingTestCase {
       when(defender.getName()).thenReturn("defender");
       when(battleSite.getUnitCollection()).thenReturn(battleSiteCollection);
       when(battleSiteCollection.getHolder()).thenReturn(battleSite);
+      when(battleSite.getType()).thenReturn(UnitHolderType.TERRITORY);
     }
 
     @Test
@@ -227,6 +229,7 @@ class DefensiveSubsRetreatTest extends AbstractClientSettingTestCase {
       final UnitCollection retreatTerritoryCollection = mock(UnitCollection.class);
       when(retreatTerritory.getUnitCollection()).thenReturn(retreatTerritoryCollection);
       when(retreatTerritoryCollection.getHolder()).thenReturn(retreatTerritory);
+      when(retreatTerritory.getType()).thenReturn(UnitHolderType.TERRITORY);
 
       final BattleState battleState =
           spy(
@@ -262,6 +265,7 @@ class DefensiveSubsRetreatTest extends AbstractClientSettingTestCase {
       final UnitCollection retreatTerritoryCollection = mock(UnitCollection.class);
       when(retreatTerritory.getUnitCollection()).thenReturn(retreatTerritoryCollection);
       when(retreatTerritoryCollection.getHolder()).thenReturn(retreatTerritory);
+      when(retreatTerritory.getType()).thenReturn(UnitHolderType.TERRITORY);
 
       final GameData gameData =
           givenGameData()
@@ -304,6 +308,7 @@ class DefensiveSubsRetreatTest extends AbstractClientSettingTestCase {
       final UnitCollection retreatTerritoryCollection = mock(UnitCollection.class);
       when(retreatTerritory.getUnitCollection()).thenReturn(retreatTerritoryCollection);
       when(retreatTerritoryCollection.getHolder()).thenReturn(retreatTerritory);
+      when(retreatTerritory.getType()).thenReturn(UnitHolderType.TERRITORY);
 
       final GameData gameData =
           givenGameData()

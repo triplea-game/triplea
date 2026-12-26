@@ -1,5 +1,6 @@
 package games.strategy.engine.framework.startup.ui;
 
+import games.strategy.engine.auto.update.EngineVersionCheck;
 import games.strategy.engine.framework.HtmlUtils;
 import games.strategy.engine.framework.I18nEngineFramework;
 import games.strategy.engine.framework.I18nResourceBundle;
@@ -52,6 +53,9 @@ public class MetaSetupPanel extends MenuPanel {
             .build(),
         new JButtonBuilder(bundle.getText("startup.SetupPanelModel.btn.MapCreatorTools.Lbl"))
             .actionListener(MapCreator::openMapCreatorWindow)
+            .build(),
+        new JButtonBuilder(bundle.getText("startup.SetupPanelModel.btn.CheckForUpdates.Lbl"))
+            .actionListener(c -> EngineVersionCheck.checkNow(frameOf(c)))
             .build(),
         new JButtonBuilder(bundle.getText("startup.SetupPanelModel.btn.UserGuideHelp.Lbl"))
             .actionListener(

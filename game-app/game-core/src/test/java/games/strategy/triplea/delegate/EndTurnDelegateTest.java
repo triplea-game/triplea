@@ -15,16 +15,23 @@ import static games.strategy.triplea.delegate.MockDelegateBridge.newDelegateBrid
 import static games.strategy.triplea.delegate.MockDelegateBridge.whenGetRandom;
 import static games.strategy.triplea.delegate.MockDelegateBridge.withDiceValues;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.startsWith;
+import static org.mockito.Mockito.doAnswer;
 
 import games.strategy.engine.data.GameData;
 import games.strategy.engine.data.GamePlayer;
 import games.strategy.engine.data.Territory;
 import games.strategy.engine.data.properties.BooleanProperty;
 import games.strategy.engine.delegate.IDelegateBridge;
+import games.strategy.engine.framework.GameDataManager;
+import games.strategy.engine.player.Player;
 import games.strategy.triplea.settings.AbstractClientSettingTestCase;
 import games.strategy.triplea.xml.TestMapGameData;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.triplea.io.IoUtils;
 
 class EndTurnDelegateTest {
 
@@ -115,6 +122,55 @@ class EndTurnDelegateTest {
       endTurnDelegate(gameData, bridge).start();
 
       assertThat(pus(germans)).isEqualTo(pusBefore + 31 + 4);
+    }
+  }
+
+  /** Global 1940, where the British share their technology with UK_Pacific. */
+  @Nested
+  class WarBondsForAnAlly extends AbstractClientSettingTestCase {
+    private final AtomicReference<byte[]> save = new AtomicReference<>();
+
+    private GamePlayer ukPacific(final GameData gameData) {
+      return gameData.getPlayerList().getPlayerId("UK_Pacific");
+    }
+
+    /** Rolls a 4, and saves the game while the British read about it. */
+    private void startEndTurn(final GameData gameData) {
+      final IDelegateBridge bridge = newDelegateBridge(british(gameData));
+      final Player remotePlayer = bridge.getRemotePlayer();
+      whenGetRandom(bridge).thenAnswer(withDiceValues(4));
+      doAnswer(
+              invocation -> {
+                save.set(IoUtils.writeToMemory(os -> GameDataManager.saveGame(os, gameData)));
+                return null;
+              })
+          .when(remotePlayer)
+          .reportMessage(startsWith("British rolling to resolve War Bonds"), anyString());
+      endTurnDelegate(gameData, bridge).start();
+    }
+
+    @Test
+    void allyIsPaidOnceWhenGameSavedAtTheMessageIsLoaded() throws Exception {
+      final GameData gameData = TestMapGameData.GLOBAL1940.getGameData();
+      final IDelegateBridge bridge = newDelegateBridge(british(gameData));
+      advanceToStep(bridge, "britishEndTurn");
+      TechTracker.addAdvance(
+          british(gameData),
+          bridge,
+          TechAdvance.findAdvance(
+              TechAdvance.TECH_PROPERTY_WAR_BONDS,
+              gameData.getTechnologyFrontier(),
+              british(gameData)));
+      territory("United Kingdom", gameData).setOwner(germans(gameData));
+      final int pusBefore = pus(ukPacific(gameData));
+
+      startEndTurn(gameData);
+      final GameData loaded =
+          IoUtils.readFromMemory(save.get(), GameDataManager::loadGame).orElseThrow();
+      startEndTurn(loaded);
+
+      assertThat(pus(ukPacific(gameData))).isEqualTo(pusBefore + 4);
+      assertThat(pus(ukPacific(loaded))).isEqualTo(pusBefore + 4);
     }
   }
 

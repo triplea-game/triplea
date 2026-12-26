@@ -47,8 +47,9 @@ client versions.
 4. **Close (client-initiated)** — `close()` sends `NORMAL_CLOSURE` with reason
    `"Client disconnect."`. Triggers `connectionClosedListeners`.
 
-5. **Termination (server-initiated)** — Any close with a different reason
-   triggers `connectionTerminatedListeners` with the reason string.
+5. **Termination (server-initiated)** — A close whose reason says a moderator
+   banned or disconnected the player triggers `connectionTerminatedListeners`
+   with the reason string. Any other server close triggers the reconnect loop.
 
 6. **Errors** — WebSocket errors are logged and forwarded to the `errorHandler`
    consumer. `ServerErrorMessage` (auto-registered) also routes server error
@@ -71,7 +72,7 @@ client versions.
 - **Whole-message delivery** — OkHttp reassembles frames and delivers each
   complete text message once via `onMessage(String)`.
 - **Client vs. terminated distinction** — `connectionClosed` (client asked to
-  disconnect) and `connectionTerminated` (server dropped connection) are
+  disconnect) and `connectionTerminated` (moderator removed the player) are
   separate listener lists with different signatures.
 
 ## Gotchas

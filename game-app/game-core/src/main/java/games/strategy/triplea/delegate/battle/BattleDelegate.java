@@ -113,12 +113,12 @@ public class BattleDelegate extends BaseTripleADelegate implements IBattleDelega
     }
     battleTracker.fightAirRaidsAndStrategicBombing(bridge);
     if (needToFireRockets) {
-      // If we are loading a save-game created during battle and after the 'needToCreateRockets'
-      // phase, rocketHelper can be null here.
+      // older saves don't have the rocketHelper
       if (rocketHelper == null) {
         rocketHelper = RocketsFireHelper.setUpRockets(bridge);
       }
       rocketHelper.fireRockets(bridge);
+      rocketHelper = null;
       needToFireRockets = false;
     }
     battleTracker.fightDefenselessBattles(bridge);
@@ -170,6 +170,7 @@ public class BattleDelegate extends BaseTripleADelegate implements IBattleDelega
     state.needToRecordBattleStatistics = needToRecordBattleStatistics;
     state.needToCheckDefendingPlanesCanLand = needToCheckDefendingPlanesCanLand;
     state.needToCleanup = needToCleanup;
+    state.rocketHelper = rocketHelper;
     state.currentBattle = currentBattle;
     return state;
   }
@@ -189,6 +190,7 @@ public class BattleDelegate extends BaseTripleADelegate implements IBattleDelega
     needToRecordBattleStatistics = s.needToRecordBattleStatistics;
     needToCheckDefendingPlanesCanLand = s.needToCheckDefendingPlanesCanLand;
     needToCleanup = s.needToCleanup;
+    rocketHelper = s.rocketHelper;
     currentBattle = s.currentBattle;
   }
 

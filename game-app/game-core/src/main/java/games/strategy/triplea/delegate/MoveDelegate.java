@@ -211,7 +211,7 @@ public class MoveDelegate extends AbstractMoveDelegate {
     // WW2V1, fires at end of non combat move.
     // Other versions fire Rockets in BattleDelegate
     if (needToDoRockets && GameStepPropertiesHelper.isNonCombatMove(data, true)) {
-      RocketsFireHelper.fireWW2V1IfNeeded(bridge);
+      RocketsFireHelper.fireWW2V1IfNeeded(bridge, () -> needToDoRockets = false);
       needToDoRockets = false;
     }
 
@@ -549,7 +549,6 @@ public class MoveDelegate extends AbstractMoveDelegate {
       }
     }
     if (!unitsToRemove.isEmpty()) {
-      bridge.addChange(changes);
       final String removeText =
           MyFormatter.unitsToText(unitsToRemove) + " removed in " + territory.getName();
       bridge.getHistoryWriter().addChildToEvent(removeText, new ArrayList<>(unitsToRemove));
@@ -558,6 +557,8 @@ public class MoveDelegate extends AbstractMoveDelegate {
           MyFormatter.unitsToText(unitsToAdd) + " added in " + territory.getName();
       bridge.getHistoryWriter().addChildToEvent(addText, new ArrayList<>(unitsToAdd));
       bridge.addChange(ChangeFactory.addUnits(territory, unitsToAdd));
+      // Last, because the other computers in a network game don't know the new units until then
+      bridge.addChange(changes);
     }
   }
 

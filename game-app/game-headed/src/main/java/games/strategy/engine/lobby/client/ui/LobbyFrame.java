@@ -11,10 +11,12 @@ import java.awt.Dimension;
 import java.util.Optional;
 import javax.swing.JFrame;
 import javax.swing.JSplitPane;
+import javax.swing.SwingUtilities;
 import lombok.Getter;
 import org.triplea.game.client.HeadedGameRunner;
 import org.triplea.http.client.web.socket.WebSocket;
 import org.triplea.sound.ClipPlayer;
+import org.triplea.swing.DialogBuilder;
 import org.triplea.swing.SwingComponents;
 import org.triplea.swing.WindowAdapterFactory;
 
@@ -51,6 +53,18 @@ public class LobbyFrame extends JFrame implements QuitHandler {
             reconnectOverlay.dismiss();
           }
         });
+    connection.addConnectionTerminatedListener(
+        reason ->
+            SwingUtilities.invokeLater(
+                () -> {
+                  reconnectOverlay.dismiss();
+                  DialogBuilder.builder()
+                      .parent(this)
+                      .title("Connection to Lobby Closed")
+                      .errorMessage("Connection closed: " + reason)
+                      .showDialog();
+                  shutdown();
+                }));
 
     final ChatMessagePanel chatMessagePanel =
         new ChatMessagePanel(lobbyModel.getChat(), ChatSoundProfile.LOBBY, new ClipPlayer());

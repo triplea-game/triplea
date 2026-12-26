@@ -175,9 +175,10 @@ public class ClientModel implements IMessengerErrorListener {
       ui.showConnectionError(ioe.getMessage());
       return false;
     }
-    messenger.addErrorListener(this);
-
     this.messengers = new Messengers(messenger);
+    // After the messengers, which release callers that wait for the host: the UI thread can be one,
+    // and this listener waits for that thread.
+    messenger.addErrorListener(this);
     messengers.registerChannelSubscriber(channelListener, IClientChannel.CHANNEL_NAME);
 
     chatModel = launchAction.createChatModel(ServerModel.CHAT_NAME, messengers);

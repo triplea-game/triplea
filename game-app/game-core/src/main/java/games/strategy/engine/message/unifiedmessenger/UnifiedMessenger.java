@@ -25,6 +25,7 @@ import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import javax.annotation.Nullable;
 import lombok.extern.slf4j.Slf4j;
 import org.triplea.java.Interruptibles;
 import org.triplea.java.concurrency.AsyncRunner;
@@ -49,6 +50,9 @@ public class UnifiedMessenger {
   // after the remote has invoked, the results are placed here
   // access should be synchronized on pendingLock
   private final Map<UUID, RemoteMethodCallResults> results = new HashMap<>();
+  // why the connection to the server was lost, or null while there is one
+  // access should be synchronized on pendingLock
+  private @Nullable Throwable connectionLostCause;
   // only non null for the server
   private UnifiedMessengerHub hub;
 
@@ -69,6 +73,7 @@ public class UnifiedMessenger {
 
   private void messengerInvalid(final Throwable cause) {
     synchronized (pendingLock) {
+      connectionLostCause = cause;
       final Set<UUID> pendingInvocationsKeySet = Set.copyOf(pendingInvocations.keySet());
       for (final UUID id : pendingInvocationsKeySet) {
         final CountDownLatch latch = pendingInvocations.remove(id);
@@ -112,6 +117,10 @@ public class UnifiedMessenger {
     final UUID methodCallId = UUID.randomUUID();
     final CountDownLatch latch = new CountDownLatch(1);
     synchronized (pendingLock) {
+      // without a connection, the answer would never come
+      if (connectionLostCause != null) {
+        return new RemoteMethodCallResults(connectionLostCause);
+      }
       pendingInvocations.put(methodCallId, latch);
     }
     // invoke remotely
@@ -164,8 +173,19 @@ public class UnifiedMessenger {
       throw new IllegalArgumentException(
           implementor + " does not implement " + endPointDescriptor.getClazz());
     }
-    final EndPoint endPoint = getLocalEndPointOrCreate(endPointDescriptor, singleThreaded);
-    endPoint.addImplementor(implementor);
+    final String name = endPointDescriptor.getName();
+    final boolean isNew;
+    synchronized (endPointMutex) {
+      isNew = !localEndPoints.containsKey(name);
+      localEndPoints
+          .computeIfAbsent(
+              name, k -> new EndPoint(name, endPointDescriptor.getClazz(), singleThreaded))
+          .addImplementor(implementor);
+    }
+    // Last, because the hub can answer at once with calls it has held for the implementor
+    if (isNew) {
+      send(new HasEndPointImplementor(name), messenger.getServerNode());
+    }
   }
 
   public INode getLocalNode() {
@@ -214,22 +234,6 @@ public class UnifiedMessenger {
         send(new NoLongerHasEndPointImplementor(name), messenger.getServerNode());
       }
     }
-  }
-
-  private EndPoint getLocalEndPointOrCreate(
-      final RemoteName endPointDescriptor, final boolean singleThreaded) {
-    final EndPoint endPoint;
-    synchronized (endPointMutex) {
-      if (localEndPoints.containsKey(endPointDescriptor.getName())) {
-        return localEndPoints.get(endPointDescriptor.getName());
-      }
-      endPoint =
-          new EndPoint(endPointDescriptor.getName(), endPointDescriptor.getClazz(), singleThreaded);
-      localEndPoints.put(endPointDescriptor.getName(), endPoint);
-    }
-    final HasEndPointImplementor msg = new HasEndPointImplementor(endPointDescriptor.getName());
-    send(msg, messenger.getServerNode());
-    return endPoint;
   }
 
   private void send(final Serializable msg, final INode to) {

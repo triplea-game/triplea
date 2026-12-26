@@ -420,8 +420,12 @@ public class TripleAPlayer extends AbstractBasePlayer {
         && gamePlayer.getRepairFrontier().getRules() != null
         && !gamePlayer.getRepairFrontier().getRules().isEmpty()
         && Properties.getDamageFromBombingDoneToUnitsInsteadOfTerritories(data.getProperties())) {
+      final Collection<GamePlayer> repairPlayers =
+          GameStepPropertiesHelper.getRepairPlayers(data, gamePlayer);
       Predicate<Unit> myDamaged =
-          Matches.unitIsOwnedBy(gamePlayer).and(Matches.unitHasTakenSomeBombingUnitDamage());
+          Matches.unitIsOwnedByAnyOf(repairPlayers)
+              .and(Matches.unitHasTakenSomeBombingUnitDamage())
+              .and(Matches.unitHasRepairRuleIn(gamePlayer.getRepairFrontier()));
       if (isOnlyRepairIfDisabled) {
         myDamaged = myDamaged.and(Matches.unitIsDisabled());
       }
@@ -431,8 +435,7 @@ public class TripleAPlayer extends AbstractBasePlayer {
       }
       if (!damagedUnits.isEmpty()) {
         final Map<Unit, IntegerMap<RepairRule>> repair =
-            ui.getRepair(
-                gamePlayer, bid, GameStepPropertiesHelper.getRepairPlayers(data, gamePlayer));
+            ui.getRepair(gamePlayer, bid, repairPlayers);
         if (repair != null) {
           final IPurchaseDelegate purchaseDel;
           try {

@@ -3274,7 +3274,7 @@ public class UnitAttachment extends DefaultAttachment {
       }
     }
 
-    if (getGivesMovement().totalValues() > 0
+    if (!getGivesMovement().allValuesEqual(0)
         && Properties.getUnitsMayGiveBonusMovement(getData().getProperties())) {
       if (getGivesMovement().size() <= 4) {
         formatter.append(

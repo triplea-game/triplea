@@ -88,7 +88,7 @@ public final class HeadedTurnPoster {
             }
             try {
               saveGameFile = Files.createTempFile("triplea", GameDataFileUtils.getExtension());
-              game.saveGame(saveGameFile);
+              game.saveGameForOtherPlayers(saveGameFile);
               poster.setSaveGame(saveGameFile);
             } catch (final Exception e) {
               postOk = false;

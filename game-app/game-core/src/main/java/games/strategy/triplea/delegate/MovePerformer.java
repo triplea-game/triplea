@@ -157,8 +157,6 @@ public class MovePerformer implements Serializable {
             final Predicate<Territory> mustFightThrough = getMustFightThroughMatch(gamePlayer);
             final Collection<Unit> arrived =
                 Collections.unmodifiableList(CollectionUtils.intersection(units, arrivingUnits));
-            // Reset Optional
-            arrivingUnits = new ArrayList<>();
             final Collection<Unit> arrivedCopyForBattles = new ArrayList<>(arrived);
             final Map<Unit, Unit> transporting =
                 route.isSeaLoad()

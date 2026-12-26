@@ -1,6 +1,8 @@
 package games.strategy.triplea.delegate.battle;
 
+import static games.strategy.triplea.Constants.AIR_BATTLE_ATTACKERS_CAN_RETREAT;
 import static games.strategy.triplea.Constants.AIR_BATTLE_DEFENDERS_CAN_RETREAT;
+import static games.strategy.triplea.Constants.AIR_BATTLE_ROUNDS;
 import static games.strategy.triplea.Constants.RAIDS_MAY_BE_PRECEEDED_BY_AIR_BATTLES;
 import static games.strategy.triplea.delegate.GameDataTestUtil.addTo;
 import static games.strategy.triplea.delegate.GameDataTestUtil.bomber;
@@ -14,9 +16,11 @@ import static games.strategy.triplea.delegate.MockDelegateBridge.newDelegateBrid
 import static games.strategy.triplea.delegate.MockDelegateBridge.whenGetRandom;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -26,6 +30,7 @@ import games.strategy.engine.data.Route;
 import games.strategy.engine.data.Territory;
 import games.strategy.engine.data.Unit;
 import games.strategy.engine.delegate.IDelegateBridge;
+import games.strategy.engine.player.Player;
 import games.strategy.triplea.delegate.AbstractMoveDelegate;
 import games.strategy.triplea.delegate.battle.IBattle.BattleType;
 import games.strategy.triplea.settings.AbstractClientSettingTestCase;
@@ -36,6 +41,7 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 
 /** Russian planes attack the Italians. In the air, fighters attack at 1 and defend at 2. */
 class AirBattleTest extends AbstractClientSettingTestCase {
@@ -170,6 +176,25 @@ class AirBattleTest extends AbstractClientSettingTestCase {
       assertThat(airBattle.getWhoWon()).isEqualTo(IBattle.WhoWon.DRAW);
       assertThat(battleSite.getUnits()).contains(italianFighter).containsAll(fighters);
       assertThat(normalBattle().getAttackingUnits()).containsExactlyInAnyOrderElementsOf(fighters);
+    }
+
+    @Test
+    void everyRoundButTheLastAsksTheAttackerAndThenTheDefenderToRetreat() {
+      gameData.getProperties().set(AIR_BATTLE_ROUNDS, 3);
+      gameData.getProperties().set(AIR_BATTLE_ATTACKERS_CAN_RETREAT, true);
+      gameData.getProperties().set(AIR_BATTLE_DEFENDERS_CAN_RETREAT, true);
+      final IBattle airBattle = attackWith(fighter(gameData).create(2, russians));
+      final Player player = bridge.getRemotePlayer();
+      when(player.selectUnitsQuery(any(), any(), anyString())).thenReturn(List.of(italianFighter));
+      givenRolls(MISS, MISS);
+
+      airBattle.fight(bridge);
+
+      final ArgumentCaptor<String> questions = ArgumentCaptor.forClass(String.class);
+      verify(player, times(4)).retreatQuery(any(), anyBoolean(), any(), any(), questions.capture());
+      assertThat(questions.getAllValues())
+          .containsExactly(
+              "Russians retreat?", "Italians retreat?", "Russians retreat?", "Italians retreat?");
     }
 
     @Test

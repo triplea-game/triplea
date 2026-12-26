@@ -102,6 +102,7 @@ import java.awt.event.FocusEvent;
 import java.awt.event.FocusListener;
 import java.awt.event.KeyEvent;
 import java.awt.event.KeyListener;
+import java.awt.event.WindowAdapter;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.io.Serial;
@@ -316,9 +317,10 @@ public final class TripleAFrame extends JFrame implements QuitHandler {
     final Image small = uiContext.getMapImage().getSmallMapImage();
     smallView = new ImageScrollerSmallView(small, model, uiContext.getMapData());
     mapPanel = new MapPanel(data, smallView, uiContext, model, this::computeScrollSpeed);
-    addWindowListener(
-        WindowAdapterFactory.gainedFocusAndClosing(
-            mapPanel::requestFocusInWindow, this::leaveGame));
+    final WindowAdapter windowAdapter =
+        WindowAdapterFactory.gainedFocusAndClosing(mapPanel::requestFocusInWindow, this::leaveGame);
+    addWindowListener(windowAdapter);
+    addWindowFocusListener(windowAdapter);
     tooltipManager = new MapUnitTooltipManager(mapPanel);
     mapPanel.addMapSelectionListener(
         new DefaultMapSelectionListener() {
@@ -2068,7 +2070,7 @@ public final class TripleAFrame extends JFrame implements QuitHandler {
                           JOptionPane.WARNING_MESSAGE);
                     } else {
                       try (OutputStream fileOutputStream = Files.newOutputStream(f.get())) {
-                        GameDataManager.saveGame(fileOutputStream, gameDataForSave.get());
+                        GameDataManager.saveGameForFile(fileOutputStream, gameDataForSave.get());
                         JOptionPane.showMessageDialog(
                             TripleAFrame.this,
                             "Game Saved",
@@ -2296,6 +2298,7 @@ public final class TripleAFrame extends JFrame implements QuitHandler {
       TileImageFactory.setShowReliefImages(true);
     }
 
+    bottomBar.setUiContext(uiContext);
     mapPanel.setUiContext(uiContext);
     mapPanel.setGameData(data);
     // update map panels to use new image

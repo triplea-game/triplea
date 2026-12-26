@@ -163,6 +163,15 @@ public abstract class ClientSetting<T> implements GameSetting<T> {
       new BooleanClientSetting("SHOW_BETA_FEATURES");
   public static final ClientSetting<Boolean> useWebsocketTransport =
       new BooleanClientSetting("USE_WEBSOCKET_TRANSPORT");
+
+  /**
+   * When true, new save files are written in the experimental text (JSONL) format instead of Java
+   * serialization. Games sent to other players stay binary. Reading auto-detects the format
+   * regardless of this setting, so text and legacy saves always load.
+   */
+  public static final BooleanClientSetting writeTextSaveFormat =
+      new BooleanClientSetting("WRITE_TEXT_SAVE_FORMAT", false);
+
   public static final ClientSetting<Boolean> showSerializeFeatures =
       new BooleanClientSetting("SHOW_SERIALIZE_FEATURES");
   public static final BooleanClientSetting showChatTimeSettings =
@@ -171,8 +180,22 @@ public abstract class ClientSetting<T> implements GameSetting<T> {
       new BooleanClientSetting("SHOW_COMMENT_LOG");
   public static final BooleanClientSetting soundEnabled =
       new BooleanClientSetting("SOUND_ENABLED", true);
-  public static final ClientSetting<Long> lastCheckForEngineUpdate =
-      new LongClientSetting("LAST_CHECK_FOR_ENGINE_UPDATE_EPOCH_MILLI", 0);
+
+  /**
+   * When true, updates are installed from inside TripleA instead of only pointing to the download
+   * page. Lets players try this before it becomes the only way, which ends this setting.
+   */
+  public static final BooleanClientSetting useInstall4jUpdater =
+      new BooleanClientSetting("USE_INSTALL4J_UPDATER");
+
+  /** Set while an installer replaces this version. If the next start is still it, that failed. */
+  public static final ClientSetting<String> versionBeforeUpdate =
+      new StringClientSetting("VERSION_BEFORE_UPDATE");
+
+  /** When false, the engine offers only the updates that every player should have. */
+  public static final BooleanClientSetting updateToEveryBuild =
+      new BooleanClientSetting("UPDATE_TO_EVERY_BUILD");
+
   public static final ClientSetting<Long> lastCheckForMapUpdates =
       new LongClientSetting("TRIPLEA_LAST_CHECK_FOR_MAP_UPDATES_EPOCH_MILLI", 0);
   public static final ClientSetting<Boolean> promptToDownloadTutorialMap =

@@ -49,7 +49,11 @@ import org.triplea.java.collections.CollectionUtils;
 import org.triplea.java.collections.IntegerMap;
 import org.triplea.sound.SoundPath;
 
-/** Battle class used for air battles and interception before a standard battle. */
+/**
+ * Battle class used for air battles and interception before a standard battle.
+ *
+ * <p>Don't reorder anonymous steps or rename what they capture: saves rely on both, see AGENTS.md.
+ */
 @Slf4j
 public class AirBattle extends AbstractBattle {
   protected static final String AIR_BATTLE = "Air Battle";
@@ -172,137 +176,159 @@ public class AirBattle extends AbstractBattle {
       }
       steps.add(new AttackersFire());
       steps.add(new DefendersFire());
-      steps.add(
-          new IExecutable() { // just calculates lost TUV and kills off any suicide units
-            private static final long serialVersionUID = -5575569705493214941L;
-
-            @Override
-            public void execute(final ExecutionStack stack, final IDelegateBridge bridge) {
-              if (!intercept) {
-                return;
-              }
-              final IntegerMap<UnitType> defenderCosts = bridge.getCostsForTuv(defender);
-              final IntegerMap<UnitType> attackerCosts = bridge.getCostsForTuv(attacker);
-              // An air battle without attackers no longer blocks any battles, so tell the blocked
-              // battles about the losses before updating this one.
-              remove(attackingWaitingToDie, bridge, battleSite);
-              remove(defendingWaitingToDie, bridge, battleSite);
-              attackingUnits.removeAll(attackingWaitingToDie);
-              defendingUnits.removeAll(defendingWaitingToDie);
-              int tuvLostAttacker =
-                  TuvUtils.getTuv(attackingWaitingToDie, attacker, attackerCosts, gameData);
-              attackerLostTuv += tuvLostAttacker;
-              int tuvLostDefender =
-                  TuvUtils.getTuv(defendingWaitingToDie, defender, defenderCosts, gameData);
-              defenderLostTuv += tuvLostDefender;
-              attackingWaitingToDie.clear();
-              defendingWaitingToDie.clear();
-              // kill any suicide attackers (veqryn)
-              final Predicate<Unit> attackerSuicide =
-                  PredicateBuilder.of(Matches.unitIsSuicideOnAttack())
-                      .andIf(isBombingRun, not(Matches.unitIsStrategicBomber()))
-                      .build();
-              if (attackingUnits.stream().anyMatch(attackerSuicide)) {
-                final List<Unit> suicideUnits =
-                    CollectionUtils.getMatches(attackingUnits, Matches.unitIsSuicideOnAttack());
-                remove(suicideUnits, bridge, battleSite);
-                attackingUnits.removeAll(suicideUnits);
-                tuvLostAttacker = TuvUtils.getTuv(suicideUnits, attacker, attackerCosts, gameData);
-                attackerLostTuv += tuvLostAttacker;
-              }
-              if (defendingUnits.stream().anyMatch(Matches.unitIsSuicideOnDefense())) {
-                final List<Unit> suicideUnits =
-                    CollectionUtils.getMatches(defendingUnits, Matches.unitIsSuicideOnDefense());
-                defendingUnits.removeAll(suicideUnits);
-                remove(suicideUnits, bridge, battleSite);
-                tuvLostDefender = TuvUtils.getTuv(suicideUnits, defender, defenderCosts, gameData);
-                defenderLostTuv += tuvLostDefender;
-              }
-            }
-          });
+      steps.add(removeCasualtiesStep());
     }
-    steps.add(
-        new IExecutable() {
-          private static final long serialVersionUID = 3148193405425861565L;
-
-          @Override
-          public void execute(final ExecutionStack stack, final IDelegateBridge bridge) {
-            if (shouldFightAirBattle() && !shouldEndBattleDueToMaxRounds()) {
-              return;
-            }
-            makeBattle(bridge);
-          }
-        });
-    steps.add(
-        new IExecutable() {
-          private static final long serialVersionUID = 3148193405425861565L;
-
-          @Override
-          public void execute(final ExecutionStack stack, final IDelegateBridge bridge) {
-            if (shouldFightAirBattle() && !shouldEndBattleDueToMaxRounds()) {
-              return;
-            }
-            end(bridge);
-          }
-        });
-    steps.add(
-        new IExecutable() {
-          private static final long serialVersionUID = -5408702756335356985L;
-
-          @Override
-          public void execute(final ExecutionStack stack, final IDelegateBridge bridge) {
-            if (!isOver && canAttackerRetreat()) {
-              // planes retreat to the same square the battle is in, and then should move during
-              // non combat to their landing site, or be scrapped if they can't find one.
-              queryRetreat(false, bridge, battleSite);
-            }
-          }
-        });
-    steps.add(
-        new IExecutable() {
-          private static final long serialVersionUID = -7819137222487595113L;
-
-          @Override
-          public void execute(final ExecutionStack stack, final IDelegateBridge bridge) {
-            if (!isOver && canDefenderRetreat()) {
-              // planes retreat to the same square the battle is in, and then should move during
-              // non combat to their landing site, or be scrapped if they can't find one
-              queryRetreat(true, bridge, battleSite);
-            }
-          }
-        });
-    final IExecutable loop =
-        new IExecutable() {
-          private static final long serialVersionUID = -5408702756335356985L;
-
-          @Override
-          public void execute(final ExecutionStack stack, final IDelegateBridge bridge) {
-            pushFightLoopOnStack(false);
-          }
-        };
-    steps.add(
-        new IExecutable() {
-          private static final long serialVersionUID = -4136481765101946944L;
-
-          @Override
-          public void execute(final ExecutionStack stack, final IDelegateBridge bridge) {
-            if (!isOver) {
-              AirBattle.this.steps = determineStepStrings(false);
-              final IDisplay display = bridge.getDisplayChannelBroadcaster();
-              display.listBattleSteps(battleId, AirBattle.this.steps);
-              round++;
-              // continue fighting
-              // the recursive step
-              // this should always be the base of the stack
-              // when we execute the loop, it will populate the stack with the battle steps
-              if (!AirBattle.this.stack.isEmpty()) {
-                throw new IllegalStateException("Stack not empty: " + AirBattle.this.stack);
-              }
-              AirBattle.this.stack.push(loop);
-            }
-          }
-        });
+    steps.add(makeBattleStep());
+    steps.add(endStep());
+    steps.add(attackerRetreatStep());
+    steps.add(defenderRetreatStep());
+    steps.add(finishRoundStep());
     return steps;
+  }
+
+  /** Removes the planes shot down and any suicide units, and adds up the lost TUV. */
+  private IExecutable removeCasualtiesStep() {
+    return new IExecutable() {
+      private static final long serialVersionUID = -5575569705493214941L;
+
+      @Override
+      public void execute(final ExecutionStack stack, final IDelegateBridge bridge) {
+        if (!intercept) {
+          return;
+        }
+        final IntegerMap<UnitType> defenderCosts = bridge.getCostsForTuv(defender);
+        final IntegerMap<UnitType> attackerCosts = bridge.getCostsForTuv(attacker);
+        // An air battle without attackers no longer blocks any battles, so tell the blocked
+        // battles about the losses before updating this one.
+        remove(attackingWaitingToDie, bridge, battleSite);
+        remove(defendingWaitingToDie, bridge, battleSite);
+        attackingUnits.removeAll(attackingWaitingToDie);
+        defendingUnits.removeAll(defendingWaitingToDie);
+        int tuvLostAttacker =
+            TuvUtils.getTuv(attackingWaitingToDie, attacker, attackerCosts, gameData);
+        attackerLostTuv += tuvLostAttacker;
+        int tuvLostDefender =
+            TuvUtils.getTuv(defendingWaitingToDie, defender, defenderCosts, gameData);
+        defenderLostTuv += tuvLostDefender;
+        attackingWaitingToDie.clear();
+        defendingWaitingToDie.clear();
+        // kill any suicide attackers (veqryn)
+        final Predicate<Unit> attackerSuicide =
+            PredicateBuilder.of(Matches.unitIsSuicideOnAttack())
+                .andIf(isBombingRun, not(Matches.unitIsStrategicBomber()))
+                .build();
+        if (attackingUnits.stream().anyMatch(attackerSuicide)) {
+          final List<Unit> suicideUnits =
+              CollectionUtils.getMatches(attackingUnits, Matches.unitIsSuicideOnAttack());
+          remove(suicideUnits, bridge, battleSite);
+          attackingUnits.removeAll(suicideUnits);
+          tuvLostAttacker = TuvUtils.getTuv(suicideUnits, attacker, attackerCosts, gameData);
+          attackerLostTuv += tuvLostAttacker;
+        }
+        if (defendingUnits.stream().anyMatch(Matches.unitIsSuicideOnDefense())) {
+          final List<Unit> suicideUnits =
+              CollectionUtils.getMatches(defendingUnits, Matches.unitIsSuicideOnDefense());
+          defendingUnits.removeAll(suicideUnits);
+          remove(suicideUnits, bridge, battleSite);
+          tuvLostDefender = TuvUtils.getTuv(suicideUnits, defender, defenderCosts, gameData);
+          defenderLostTuv += tuvLostDefender;
+        }
+      }
+    };
+  }
+
+  private IExecutable makeBattleStep() {
+    return new IExecutable() {
+      private static final long serialVersionUID = 3148193405425861565L;
+
+      @Override
+      public void execute(final ExecutionStack stack, final IDelegateBridge bridge) {
+        if (shouldFightAirBattle() && !shouldEndBattleDueToMaxRounds()) {
+          return;
+        }
+        makeBattle(bridge);
+      }
+    };
+  }
+
+  private IExecutable endStep() {
+    return new IExecutable() {
+      private static final long serialVersionUID = 3148193405425861565L;
+
+      @Override
+      public void execute(final ExecutionStack stack, final IDelegateBridge bridge) {
+        if (shouldFightAirBattle() && !shouldEndBattleDueToMaxRounds()) {
+          return;
+        }
+        end(bridge);
+      }
+    };
+  }
+
+  private IExecutable attackerRetreatStep() {
+    return new IExecutable() {
+      private static final long serialVersionUID = -5408702756335356985L;
+
+      @Override
+      public void execute(final ExecutionStack stack, final IDelegateBridge bridge) {
+        if (!isOver && canAttackerRetreat()) {
+          // planes retreat to the same square the battle is in, and then should move during
+          // non combat to their landing site, or be scrapped if they can't find one.
+          queryRetreat(false, bridge, battleSite);
+        }
+      }
+    };
+  }
+
+  private IExecutable defenderRetreatStep() {
+    return new IExecutable() {
+      private static final long serialVersionUID = -7819137222487595113L;
+
+      @Override
+      public void execute(final ExecutionStack stack, final IDelegateBridge bridge) {
+        if (!isOver && canDefenderRetreat()) {
+          // planes retreat to the same square the battle is in, and then should move during
+          // non combat to their landing site, or be scrapped if they can't find one
+          queryRetreat(true, bridge, battleSite);
+        }
+      }
+    };
+  }
+
+  private IExecutable nextRoundStep() {
+    return new IExecutable() {
+      private static final long serialVersionUID = -5408702756335356985L;
+
+      @Override
+      public void execute(final ExecutionStack stack, final IDelegateBridge bridge) {
+        pushFightLoopOnStack(false);
+      }
+    };
+  }
+
+  private IExecutable finishRoundStep() {
+    final IExecutable loop = nextRoundStep();
+    return new IExecutable() {
+      private static final long serialVersionUID = -4136481765101946944L;
+
+      @Override
+      public void execute(final ExecutionStack stack, final IDelegateBridge bridge) {
+        if (!isOver) {
+          AirBattle.this.steps = determineStepStrings(false);
+          final IDisplay display = bridge.getDisplayChannelBroadcaster();
+          display.listBattleSteps(battleId, AirBattle.this.steps);
+          round++;
+          // continue fighting
+          // the recursive step
+          // this should always be the base of the stack
+          // when we execute the loop, it will populate the stack with the battle steps
+          if (!AirBattle.this.stack.isEmpty()) {
+            throw new IllegalStateException("Stack not empty: " + AirBattle.this.stack);
+          }
+          AirBattle.this.stack.push(loop);
+        }
+      }
+    };
   }
 
   private List<String> determineStepStrings(final boolean showFirstRun) {
@@ -663,72 +689,78 @@ public class AirBattle extends AbstractBattle {
       if (!intercept) {
         return;
       }
-      final IExecutable roll =
-          new IExecutable() {
-            private static final long serialVersionUID = 6579019987019614374L;
-
-            @Override
-            public void execute(final ExecutionStack stack, final IDelegateBridge bridge) {
-              dice =
-                  RollDiceFactory.rollBattleDice(
-                      attackingUnits,
-                      attacker,
-                      bridge,
-                      "Attackers Fire, ",
-                      CombatValueBuilder.airBattleCombatValue()
-                          .side(BattleState.Side.OFFENSE)
-                          .lhtrHeavyBombers(
-                              Properties.getLhtrHeavyBombers(bridge.getData().getProperties()))
-                          .gameDiceSides(bridge.getData().getDiceSides())
-                          .build());
-            }
-          };
-      final IExecutable calculateCasualties =
-          new IExecutable() {
-            private static final long serialVersionUID = 4556409970663527142L;
-
-            @Override
-            public void execute(final ExecutionStack stack, final IDelegateBridge bridge) {
-              details =
-                  CasualtySelector.selectCasualties(
-                      defender,
-                      defendingUnits,
-                      CombatValueBuilder.mainCombatValue()
-                          .enemyUnits(attackingUnits)
-                          .friendlyUnits(defendingUnits)
-                          .side(BattleState.Side.DEFENSE)
-                          .gameSequence(bridge.getData().getSequence())
-                          .supportAttachments(bridge.getData().getUnitTypeList().getSupportRules())
-                          .lhtrHeavyBombers(
-                              Properties.getLhtrHeavyBombers(bridge.getData().getProperties()))
-                          .gameDiceSides(bridge.getData().getDiceSides())
-                          .territoryEffects(List.of())
-                          .build(),
-                      battleSite,
-                      bridge,
-                      ATTACKERS_FIRE,
-                      dice,
-                      battleId,
-                      false,
-                      dice.getHits(),
-                      true);
-              defendingWaitingToDie.addAll(details.getKilled());
-              markDamaged(details.getDamaged(), bridge);
-            }
-          };
-      final IExecutable notifyCasualties =
-          new IExecutable() {
-            private static final long serialVersionUID = 4224354422817922451L;
-
-            @Override
-            public void execute(final ExecutionStack stack, final IDelegateBridge bridge) {
-              notifyCasualties(battleId, bridge, ATTACKERS_FIRE, dice, defender, attacker, details);
-            }
-          };
       // push in reverse order of execution
-      stack.push(notifyCasualties);
-      stack.push(calculateCasualties);
-      stack.push(roll);
+      stack.push(notifyCasualtiesStep());
+      stack.push(selectCasualtiesStep());
+      stack.push(rollStep());
+    }
+
+    private IExecutable rollStep() {
+      return new IExecutable() {
+        private static final long serialVersionUID = 6579019987019614374L;
+
+        @Override
+        public void execute(final ExecutionStack stack, final IDelegateBridge bridge) {
+          dice =
+              RollDiceFactory.rollBattleDice(
+                  attackingUnits,
+                  attacker,
+                  bridge,
+                  "Attackers Fire, ",
+                  CombatValueBuilder.airBattleCombatValue()
+                      .side(BattleState.Side.OFFENSE)
+                      .lhtrHeavyBombers(
+                          Properties.getLhtrHeavyBombers(bridge.getData().getProperties()))
+                      .gameDiceSides(bridge.getData().getDiceSides())
+                      .build());
+        }
+      };
+    }
+
+    private IExecutable selectCasualtiesStep() {
+      return new IExecutable() {
+        private static final long serialVersionUID = 4556409970663527142L;
+
+        @Override
+        public void execute(final ExecutionStack stack, final IDelegateBridge bridge) {
+          details =
+              CasualtySelector.selectCasualties(
+                  defender,
+                  defendingUnits,
+                  CombatValueBuilder.mainCombatValue()
+                      .enemyUnits(attackingUnits)
+                      .friendlyUnits(defendingUnits)
+                      .side(BattleState.Side.DEFENSE)
+                      .gameSequence(bridge.getData().getSequence())
+                      .supportAttachments(bridge.getData().getUnitTypeList().getSupportRules())
+                      .lhtrHeavyBombers(
+                          Properties.getLhtrHeavyBombers(bridge.getData().getProperties()))
+                      .gameDiceSides(bridge.getData().getDiceSides())
+                      .territoryEffects(List.of())
+                      .build(),
+                  battleSite,
+                  bridge,
+                  ATTACKERS_FIRE,
+                  dice,
+                  battleId,
+                  false,
+                  dice.getHits(),
+                  true);
+          defendingWaitingToDie.addAll(details.getKilled());
+          markDamaged(details.getDamaged(), bridge);
+        }
+      };
+    }
+
+    private IExecutable notifyCasualtiesStep() {
+      return new IExecutable() {
+        private static final long serialVersionUID = 4224354422817922451L;
+
+        @Override
+        public void execute(final ExecutionStack stack, final IDelegateBridge bridge) {
+          notifyCasualties(battleId, bridge, ATTACKERS_FIRE, dice, defender, attacker, details);
+        }
+      };
     }
   }
 
@@ -743,72 +775,78 @@ public class AirBattle extends AbstractBattle {
       if (!intercept) {
         return;
       }
-      final IExecutable roll =
-          new IExecutable() {
-            private static final long serialVersionUID = 5953506121350176595L;
-
-            @Override
-            public void execute(final ExecutionStack stack, final IDelegateBridge bridge) {
-              dice =
-                  RollDiceFactory.rollBattleDice(
-                      defendingUnits,
-                      defender,
-                      bridge,
-                      "Defenders Fire, ",
-                      CombatValueBuilder.airBattleCombatValue()
-                          .side(BattleState.Side.DEFENSE)
-                          .lhtrHeavyBombers(
-                              Properties.getLhtrHeavyBombers(bridge.getData().getProperties()))
-                          .gameDiceSides(bridge.getData().getDiceSides())
-                          .build());
-            }
-          };
-      final IExecutable calculateCasualties =
-          new IExecutable() {
-            private static final long serialVersionUID = 6658309931909306564L;
-
-            @Override
-            public void execute(final ExecutionStack stack, final IDelegateBridge bridge) {
-              details =
-                  CasualtySelector.selectCasualties(
-                      attacker,
-                      attackingUnits,
-                      CombatValueBuilder.mainCombatValue()
-                          .enemyUnits(defendingUnits)
-                          .friendlyUnits(attackingUnits)
-                          .side(BattleState.Side.OFFENSE)
-                          .gameSequence(bridge.getData().getSequence())
-                          .supportAttachments(bridge.getData().getUnitTypeList().getSupportRules())
-                          .lhtrHeavyBombers(
-                              Properties.getLhtrHeavyBombers(bridge.getData().getProperties()))
-                          .gameDiceSides(bridge.getData().getDiceSides())
-                          .territoryEffects(List.of())
-                          .build(),
-                      battleSite,
-                      bridge,
-                      DEFENDERS_FIRE,
-                      dice,
-                      battleId,
-                      false,
-                      dice.getHits(),
-                      true);
-              attackingWaitingToDie.addAll(details.getKilled());
-              markDamaged(details.getDamaged(), bridge);
-            }
-          };
-      final IExecutable notifyCasualties =
-          new IExecutable() {
-            private static final long serialVersionUID = 4461950841000674515L;
-
-            @Override
-            public void execute(final ExecutionStack stack, final IDelegateBridge bridge) {
-              notifyCasualties(battleId, bridge, DEFENDERS_FIRE, dice, attacker, defender, details);
-            }
-          };
       // push in reverse order of execution
-      stack.push(notifyCasualties);
-      stack.push(calculateCasualties);
-      stack.push(roll);
+      stack.push(notifyCasualtiesStep());
+      stack.push(selectCasualtiesStep());
+      stack.push(rollStep());
+    }
+
+    private IExecutable rollStep() {
+      return new IExecutable() {
+        private static final long serialVersionUID = 5953506121350176595L;
+
+        @Override
+        public void execute(final ExecutionStack stack, final IDelegateBridge bridge) {
+          dice =
+              RollDiceFactory.rollBattleDice(
+                  defendingUnits,
+                  defender,
+                  bridge,
+                  "Defenders Fire, ",
+                  CombatValueBuilder.airBattleCombatValue()
+                      .side(BattleState.Side.DEFENSE)
+                      .lhtrHeavyBombers(
+                          Properties.getLhtrHeavyBombers(bridge.getData().getProperties()))
+                      .gameDiceSides(bridge.getData().getDiceSides())
+                      .build());
+        }
+      };
+    }
+
+    private IExecutable selectCasualtiesStep() {
+      return new IExecutable() {
+        private static final long serialVersionUID = 6658309931909306564L;
+
+        @Override
+        public void execute(final ExecutionStack stack, final IDelegateBridge bridge) {
+          details =
+              CasualtySelector.selectCasualties(
+                  attacker,
+                  attackingUnits,
+                  CombatValueBuilder.mainCombatValue()
+                      .enemyUnits(defendingUnits)
+                      .friendlyUnits(attackingUnits)
+                      .side(BattleState.Side.OFFENSE)
+                      .gameSequence(bridge.getData().getSequence())
+                      .supportAttachments(bridge.getData().getUnitTypeList().getSupportRules())
+                      .lhtrHeavyBombers(
+                          Properties.getLhtrHeavyBombers(bridge.getData().getProperties()))
+                      .gameDiceSides(bridge.getData().getDiceSides())
+                      .territoryEffects(List.of())
+                      .build(),
+                  battleSite,
+                  bridge,
+                  DEFENDERS_FIRE,
+                  dice,
+                  battleId,
+                  false,
+                  dice.getHits(),
+                  true);
+          attackingWaitingToDie.addAll(details.getKilled());
+          markDamaged(details.getDamaged(), bridge);
+        }
+      };
+    }
+
+    private IExecutable notifyCasualtiesStep() {
+      return new IExecutable() {
+        private static final long serialVersionUID = 4461950841000674515L;
+
+        @Override
+        public void execute(final ExecutionStack stack, final IDelegateBridge bridge) {
+          notifyCasualties(battleId, bridge, DEFENDERS_FIRE, dice, attacker, defender, details);
+        }
+      };
     }
   }
 

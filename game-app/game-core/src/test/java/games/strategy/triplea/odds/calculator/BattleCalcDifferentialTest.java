@@ -17,6 +17,7 @@ import static games.strategy.triplea.delegate.GameDataTestUtil.submarine;
 import static games.strategy.triplea.delegate.GameDataTestUtil.territory;
 import static games.strategy.triplea.delegate.GameDataTestUtil.transport;
 import static games.strategy.triplea.odds.calculator.BattleCalcAgreement.assertIdenticalSurvivorsUnderAlwaysHits;
+import static games.strategy.triplea.odds.calculator.BattleCalcAgreement.countByType;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.within;
 
@@ -30,6 +31,7 @@ import games.strategy.engine.data.gameparser.GameParseException;
 import games.strategy.engine.data.properties.BooleanProperty;
 import games.strategy.engine.data.properties.IEditableProperty;
 import games.strategy.engine.random.PlainRandomSource;
+import games.strategy.engine.random.ScriptedRandomSource;
 import games.strategy.triplea.Constants;
 import games.strategy.triplea.attachments.UnitSupportAttachment;
 import games.strategy.triplea.delegate.TechAdvance;
@@ -37,6 +39,7 @@ import games.strategy.triplea.delegate.TerritoryEffectHelper;
 import games.strategy.triplea.odds.calculator.adapter.EngineRandomSource;
 import games.strategy.triplea.odds.calculator.adapter.GameDataBattleAdapter;
 import games.strategy.triplea.odds.calculator.context.model.BattleOptions;
+import games.strategy.triplea.odds.calculator.context.model.BattleResult;
 import games.strategy.triplea.odds.calculator.context.model.BattleScenario;
 import games.strategy.triplea.odds.calculator.context.reference.ReferenceBattleSimulator;
 import games.strategy.triplea.settings.AbstractClientSettingTestCase;
@@ -197,6 +200,127 @@ class BattleCalcDifferentialTest extends AbstractClientSettingTestCase {
         germany,
         attacking,
         infantry(gameData).create(3, germans(gameData)));
+  }
+
+  /**
+   * Infrastructure that fights, eg: a fort, rolls in main combat but is never a casualty of it. The
+   * defending artillery is made that fort, weaker than the infantry so the default casualty order
+   * would lose it first.
+   */
+  @Test
+  void hitsPassOverInfrastructureThatFights() {
+    final GameData gameData = TestMapGameData.REVISED.getGameData();
+    artillery(gameData).getUnitAttachment().setIsInfrastructure(true).setDefense(1);
+    final Collection<Unit> defending = infantry(gameData).create(2, germans(gameData));
+    defending.addAll(artillery(gameData).create(1, germans(gameData)));
+
+    assertIdenticalSurvivorsUnderAlwaysHits(
+        gameData,
+        russians(gameData),
+        germans(gameData),
+        territory("Germany", gameData),
+        infantry(gameData).create(2, russians(gameData)),
+        defending);
+  }
+
+  /**
+   * A cannon that attacks beside infantry, eg: in House of Habsburg, takes no hit but is lost with
+   * the attack once the infantry is dead.
+   */
+  @Test
+  void attackingInfrastructureIsLostWithTheBattle() {
+    final GameData gameData = TestMapGameData.REVISED.getGameData();
+
+    assertIdenticalSurvivorsUnderAlwaysHits(
+        gameData,
+        russians(gameData),
+        germans(gameData),
+        territory("Germany", gameData),
+        infantryAndInfrastructureArtillery(gameData, 1),
+        infantry(gameData).create(3, germans(gameData)));
+  }
+
+  @Test
+  void attackingInfrastructureIsLostWhenBothSidesDie() {
+    final GameData gameData = TestMapGameData.REVISED.getGameData();
+
+    assertIdenticalSurvivorsUnderAlwaysHits(
+        gameData,
+        russians(gameData),
+        germans(gameData),
+        territory("Germany", gameData),
+        infantryAndInfrastructureArtillery(gameData, 1),
+        infantry(gameData).create(2, germans(gameData)));
+  }
+
+  @Test
+  void attackingInfrastructureAloneIsLostWithoutABattle() {
+    final GameData gameData = TestMapGameData.REVISED.getGameData();
+
+    assertIdenticalSurvivorsUnderAlwaysHits(
+        gameData,
+        russians(gameData),
+        germans(gameData),
+        territory("Germany", gameData),
+        infantryAndInfrastructureArtillery(gameData, 0),
+        infantry(gameData).create(1, germans(gameData)));
+  }
+
+  /** The planes alone would leave the factory to the defender. */
+  @Test
+  void planesWithInfrastructureThatFightsCaptureTheFactory() {
+    final GameData gameData = TestMapGameData.REVISED.getGameData();
+    final Collection<Unit> attacking = infantryAndInfrastructureArtillery(gameData, 0);
+    attacking.addAll(fighter(gameData).create(2, russians(gameData)));
+    final Collection<Unit> defending = infantry(gameData).create(1, germans(gameData));
+    defending.addAll(units(gameData, Constants.UNIT_TYPE_FACTORY, 1, germans(gameData)));
+
+    assertIdenticalSurvivorsUnderAlwaysHits(
+        gameData,
+        russians(gameData),
+        germans(gameData),
+        territory("Germany", gameData),
+        attacking,
+        defending);
+  }
+
+  /** Each side scores two low-luck hits at most, so there is something left to retreat. */
+  @Test
+  void attackingInfrastructureThatRetreatsSurvives() {
+    final GameData gameData = TestMapGameData.REVISED.getGameData();
+    makeGameLowLuck(gameData);
+    final BattleOptions retreatAfterOneRound =
+        new BattleOptions(false, List.of(), List.of(), 1, -1, false, false);
+
+    final BattleResult result =
+        new ReferenceBattleSimulator()
+            .simulate(
+                new GameDataBattleAdapter()
+                    .toScenario(
+                        russians(gameData),
+                        germans(gameData),
+                        territory("Germany", gameData),
+                        infantryAndInfrastructureArtillery(gameData, 6),
+                        infantry(gameData).create(3, germans(gameData)),
+                        List.of(),
+                        List.of(),
+                        retreatAfterOneRound),
+                1,
+                new EngineRandomSource(ScriptedRandomSource.alwaysHits()))
+            .results()
+            .get(0);
+
+    assertThat(countByType(result.attackerSurvivors())).containsEntry("artillery", 1);
+    assertThat(countByType(result.defenderSurvivors())).containsOnlyKeys("infantry");
+  }
+
+  /** The Russian infantry and one artillery, which is made infrastructure that still fights. */
+  private static Collection<Unit> infantryAndInfrastructureArtillery(
+      final GameData gameData, final int infantry) {
+    artillery(gameData).getUnitAttachment().setIsInfrastructure(true);
+    final Collection<Unit> units = infantry(gameData).create(infantry, russians(gameData));
+    units.addAll(artillery(gameData).create(1, russians(gameData)));
+    return units;
   }
 
   /**

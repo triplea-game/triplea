@@ -2,7 +2,9 @@ package games.strategy.triplea.ui.unit.scroller;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.awt.Dimension;
 import java.awt.Point;
+import java.util.Collections;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -26,9 +28,10 @@ class AvatarCoordinateCalculatorTest {
           AvatarCoordinateCalculator.builder()
               .renderingHeight((int) (Math.random() * 100) + 20)
               .renderingWidth((int) (Math.random() * 100) + 20)
-              .unitImageCount(unitCount)
-              .unitImageHeight((int) (Math.random() * 5) + 5)
-              .unitImageWidth((int) (Math.random() * 5) + 5)
+              .unitImageSizes(
+                  Collections.nCopies(
+                      unitCount,
+                      new Dimension((int) (Math.random() * 5) + 5, (int) (Math.random() * 5) + 5)))
               .build();
 
       final List<Point> points = input.computeDrawCoordinates();
@@ -50,9 +53,7 @@ class AvatarCoordinateCalculatorTest {
           AvatarCoordinateCalculator.builder()
               .renderingHeight(100)
               .renderingWidth(100)
-              .unitImageCount(1)
-              .unitImageHeight(20)
-              .unitImageWidth(20)
+              .unitImageSizes(Collections.nCopies(1, new Dimension(20, 20)))
               .build()
               .computeDrawCoordinates();
 
@@ -68,9 +69,7 @@ class AvatarCoordinateCalculatorTest {
           AvatarCoordinateCalculator.builder()
               .renderingHeight(30)
               .renderingWidth(30)
-              .unitImageCount(1)
-              .unitImageHeight(10)
-              .unitImageWidth(10)
+              .unitImageSizes(Collections.nCopies(1, new Dimension(10, 10)))
               .build()
               .computeDrawCoordinates();
 
@@ -86,9 +85,7 @@ class AvatarCoordinateCalculatorTest {
           AvatarCoordinateCalculator.builder()
               .renderingHeight(100)
               .renderingWidth(100)
-              .unitImageCount(2)
-              .unitImageHeight(10)
-              .unitImageWidth(10)
+              .unitImageSizes(Collections.nCopies(2, new Dimension(10, 10)))
               .build()
               .computeDrawCoordinates();
 
@@ -106,9 +103,7 @@ class AvatarCoordinateCalculatorTest {
           AvatarCoordinateCalculator.builder()
               .renderingHeight(100)
               .renderingWidth(100)
-              .unitImageCount(4)
-              .unitImageHeight(10)
-              .unitImageWidth(10)
+              .unitImageSizes(Collections.nCopies(4, new Dimension(10, 10)))
               .build()
               .computeDrawCoordinates();
 
@@ -128,9 +123,7 @@ class AvatarCoordinateCalculatorTest {
           AvatarCoordinateCalculator.builder()
               .renderingHeight(100)
               .renderingWidth(100)
-              .unitImageCount(5)
-              .unitImageHeight(10)
-              .unitImageWidth(10)
+              .unitImageSizes(Collections.nCopies(5, new Dimension(10, 10)))
               .build()
               .computeDrawCoordinates();
 
@@ -163,14 +156,26 @@ class AvatarCoordinateCalculatorTest {
         AvatarCoordinateCalculator.builder()
             .renderingHeight(height)
             .renderingWidth(30)
-            .unitImageCount(unitCount)
-            .unitImageHeight(imageHeight)
-            .unitImageWidth(10)
+            .unitImageSizes(Collections.nCopies(unitCount, new Dimension(10, imageHeight)))
             .build()
             .computeDrawCoordinates();
 
     for (int i = 0; i < unitCount; i++) {
       assertThat(points.get(i).y).isEqualTo(height - imageHeight);
     }
+  }
+
+  @Test
+  @DisplayName("Images of different sizes are centered in their column and rest on the bottom")
+  void unitImagesOfDifferentSizes() {
+    final List<Point> points =
+        AvatarCoordinateCalculator.builder()
+            .renderingHeight(80)
+            .renderingWidth(300)
+            .unitImageSizes(List.of(new Dimension(48, 48), new Dimension(60, 80)))
+            .build()
+            .computeDrawCoordinates();
+
+    assertThat(points).containsExactly(new Point(100 - 24, 80 - 48), new Point(200 - 30, 0));
   }
 }

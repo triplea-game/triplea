@@ -59,7 +59,6 @@ import lombok.extern.slf4j.Slf4j;
 import org.triplea.java.RemoveOnNextMajorRelease;
 import org.triplea.java.collections.CollectionUtils;
 import org.triplea.java.collections.IntegerMap;
-import org.triplea.sound.ISound;
 import org.triplea.sound.SoundPath;
 import org.triplea.util.Tuple;
 
@@ -585,12 +584,27 @@ public class BattleTracker implements Serializable {
       final IDelegateBridge bridge,
       final @Nullable UndoableMove changeTracker,
       final @Nullable Collection<Unit> arrivingUnits) {
+    takeOverBeforeSound(territory, gamePlayer, bridge, changeTracker, arrivingUnits).run();
+  }
+
+  /**
+   * Does what {@link #takeOver} does, but leaves it to the caller to play the sound of the capture.
+   * The game can be saved while a sound is sent, so the caller has to finish its own work first.
+   *
+   * @return plays the sound, or does nothing if the territory has not changed hands
+   */
+  Runnable takeOverBeforeSound(
+      final Territory territory,
+      final GamePlayer gamePlayer,
+      final IDelegateBridge bridge,
+      final @Nullable UndoableMove changeTracker,
+      final @Nullable Collection<Unit> arrivingUnits) {
     // This could be NULL if unowned water
     final Optional<TerritoryAttachment> optionalTerritoryAttachment =
         TerritoryAttachment.get(territory);
     if (optionalTerritoryAttachment.isEmpty()) {
       // TODO: allow capture/destroy of infrastructure on unowned water
-      return;
+      return () -> {};
     }
     final TerritoryAttachment territoryAttachment = optionalTerritoryAttachment.get();
     final GameData data = bridge.getData();
@@ -604,7 +618,7 @@ public class BattleTracker implements Serializable {
     if (territory.isWater()
         && arrivedUnits != null
         && getAllAttachingSeaUnits(arrivedUnits, data) == 0) {
-      return;
+      return () -> {};
     }
     // If it was a Convoy Route - check ownership of the associated neighboring territory and set
     // message
@@ -660,15 +674,14 @@ public class BattleTracker implements Serializable {
               .map(captureOwnershipChange -> captureOwnershipChange.receivingPlayer)
               .orElse(newOwner);
     }
+    final Runnable playCaptureSound;
     if (isTerritoryOwnerAnEnemy) {
-      addChangeChangeOwnership(
-          territory,
-          newOwner,
-          territoryAttachment,
-          gamePlayer,
-          bridge,
-          changeTracker,
-          arrivedUnits);
+      addChangeChangeOwnership(territory, newOwner, bridge, changeTracker);
+      final String sound = getCaptureSound(territory, territoryAttachment, arrivedUnits);
+      playCaptureSound =
+          () -> bridge.getSoundChannelBroadcaster().playSoundForAll(sound, gamePlayer);
+    } else {
+      playCaptureSound = () -> {};
     }
     // Remove any bombing raids against captured territory
     if (territory.anyUnitsMatch(
@@ -697,6 +710,7 @@ public class BattleTracker implements Serializable {
       arrivedUnits.removeAll(CollectionUtils.getMatches(arrivedUnits, Matches.unitIsLand()));
     }
     markWasInCombat(arrivedUnits, bridge, changeTracker);
+    return playCaptureSound;
   }
 
   private static GamePlayer getNewOwnerForTakeOver(
@@ -926,14 +940,11 @@ public class BattleTracker implements Serializable {
     }
   }
 
-  private void addChangeChangeOwnership(
+  private static void addChangeChangeOwnership(
       Territory territory,
       GamePlayer newOwner,
-      TerritoryAttachment territoryAttachment,
-      GamePlayer gamePlayer,
       IDelegateBridge bridge,
-      @Nullable UndoableMove changeTracker,
-      Collection<Unit> arrivedUnits) {
+      @Nullable UndoableMove changeTracker) {
     final Change takeOver = ChangeFactory.changeOwner(territory, newOwner);
     bridge.getHistoryWriter().addChildToEvent(takeOver.toString());
     addChange(bridge, changeTracker, takeOver);
@@ -941,19 +952,21 @@ public class BattleTracker implements Serializable {
     if (changeTracker != null) {
       changeTracker.addToConquered(territory);
     }
-    // play a sound
-    ISound broadcaster = bridge.getSoundChannelBroadcaster();
+  }
+
+  private String getCaptureSound(
+      Territory territory, TerritoryAttachment territoryAttachment, Collection<Unit> arrivedUnits) {
     if (territory.isWater()) {
       // should probably see if there is something actually happening for water
-      broadcaster.playSoundForAll(SoundPath.CLIP_TERRITORY_CAPTURE_SEA, gamePlayer);
+      return SoundPath.CLIP_TERRITORY_CAPTURE_SEA;
     } else if (territoryAttachment.getCapital().isPresent()) {
-      broadcaster.playSoundForAll(SoundPath.CLIP_TERRITORY_CAPTURE_CAPITAL, gamePlayer);
+      return SoundPath.CLIP_TERRITORY_CAPTURE_CAPITAL;
     } else if (blitzed.contains(territory)
         && arrivedUnits != null
         && arrivedUnits.stream().anyMatch(Matches.unitCanBlitz())) {
-      broadcaster.playSoundForAll(SoundPath.CLIP_TERRITORY_CAPTURE_BLITZ, gamePlayer);
+      return SoundPath.CLIP_TERRITORY_CAPTURE_BLITZ;
     } else {
-      broadcaster.playSoundForAll(SoundPath.CLIP_TERRITORY_CAPTURE_LAND, gamePlayer);
+      return SoundPath.CLIP_TERRITORY_CAPTURE_LAND;
     }
   }
 

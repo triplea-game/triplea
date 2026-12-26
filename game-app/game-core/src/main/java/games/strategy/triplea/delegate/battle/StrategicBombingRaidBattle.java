@@ -58,7 +58,11 @@ import org.triplea.java.collections.CollectionUtils;
 import org.triplea.java.collections.IntegerMap;
 import org.triplea.sound.SoundPath;
 
-/** A strategic bombing raid (SBR) battle. */
+/**
+ * A strategic bombing raid (SBR) battle.
+ *
+ * <p>Don't reorder anonymous steps or rename what they capture: saves rely on both, see AGENTS.md.
+ */
 public class StrategicBombingRaidBattle extends AbstractBattle implements BattleStepStrings {
   private static final long serialVersionUID = 8490171037606078890L;
   private static final String RAID = "Strategic bombing raid";
@@ -491,105 +495,110 @@ public class StrategicBombingRaidBattle extends AbstractBattle implements Battle
     public void execute(final ExecutionStack stack, final IDelegateBridge bridge) {
       final boolean isEditMode = EditDelegate.getEditMode(bridge.getData().getProperties());
       for (final String currentTypeAa : aaTypes) {
-        final Collection<Unit> currentPossibleAa =
-            CollectionUtils.getMatches(defendingAa, Matches.unitIsAaOfTypeAa(currentTypeAa));
-        prepareValidAttackingUnitsForThisRoll(currentTypeAa, currentPossibleAa);
-
-        final IExecutable roll =
-            new IExecutable() {
-              private static final long serialVersionUID = 379538344036513009L;
-
-              @Override
-              public void execute(final ExecutionStack stack, final IDelegateBridge bridge) {
-                validAttackingUnitsForThisRoll.removeAll(casualtiesSoFar);
-                if (!validAttackingUnitsForThisRoll.isEmpty()) {
-                  // SBR AA currently doesn't take into account support so don't pass in
-                  // the enemyUnits or friendlyUnits
-                  dice =
-                      RollDiceFactory.rollAaDice(
-                          validAttackingUnitsForThisRoll,
-                          currentPossibleAa,
-                          bridge,
-                          battleSite,
-                          CombatValueBuilder.aaCombatValue()
-                              .enemyUnits(List.of())
-                              .friendlyUnits(List.of())
-                              .side(BattleState.Side.DEFENSE)
-                              .supportAttachments(
-                                  bridge.getData().getUnitTypeList().getSupportAaRules())
-                              .build());
-                  final var sound = bridge.getSoundChannelBroadcaster();
-                  if (currentTypeAa.equals("AA")) {
-                    sound.playSoundForAll(
-                        dice.getHits() > 0
-                            ? SoundPath.CLIP_BATTLE_AA_HIT
-                            : SoundPath.CLIP_BATTLE_AA_MISS,
-                        defender);
-                  } else {
-                    String prefix =
-                        SoundPath.CLIP_BATTLE_X_PREFIX + currentTypeAa.toLowerCase(Locale.ROOT);
-                    sound.playSoundForAll(
-                        prefix
-                            + (dice.getHits() > 0
-                                ? SoundPath.CLIP_BATTLE_X_HIT
-                                : SoundPath.CLIP_BATTLE_X_MISS),
-                        defender);
-                  }
-                }
-              }
-            };
-        final IExecutable calculateCasualties =
-            new IExecutable() {
-              private static final long serialVersionUID = -4658133491636765763L;
-
-              @Override
-              public void execute(final ExecutionStack stack, final IDelegateBridge bridge) {
-                if (!validAttackingUnitsForThisRoll.isEmpty()) {
-                  final CasualtyDetails details =
-                      calculateCasualties(
-                          validAttackingUnitsForThisRoll,
-                          currentPossibleAa,
-                          bridge,
-                          dice,
-                          currentTypeAa);
-                  markDamaged(details.getDamaged(), bridge);
-                  casualties = details;
-                  casualtiesSoFar.addAll(details.getKilled());
-                }
-              }
-            };
-        final IExecutable notifyCasualties =
-            new IExecutable() {
-              private static final long serialVersionUID = -4989154196975570919L;
-
-              @Override
-              public void execute(final ExecutionStack stack, final IDelegateBridge bridge) {
-                if (!validAttackingUnitsForThisRoll.isEmpty()) {
-                  notifyAaHits(bridge, dice, casualties, currentTypeAa);
-                }
-              }
-            };
-        final IExecutable removeHits =
-            new IExecutable() {
-              private static final long serialVersionUID = -3673833177336068509L;
-
-              @Override
-              public void execute(final ExecutionStack stack, final IDelegateBridge bridge) {
-                if (!validAttackingUnitsForThisRoll.isEmpty()) {
-                  removeAaHits(bridge, casualties, currentTypeAa);
-                }
-              }
-            };
         // In edit mode, AA dice are not rolled, so the rest of the AA-fire chain
         // is skipped.
         if (!isEditMode) {
           // push in reverse order of execution
-          stack.push(removeHits);
-          stack.push(notifyCasualties);
-          stack.push(calculateCasualties);
-          stack.push(roll);
+          stack.push(removeHitsStep(currentTypeAa));
+          stack.push(notifyCasualtiesStep(currentTypeAa));
+          stack.push(selectCasualtiesStep(currentTypeAa));
+          stack.push(rollStep(currentTypeAa));
         }
       }
+    }
+
+    private IExecutable rollStep(final String currentTypeAa) {
+      final Collection<Unit> currentPossibleAa = getPossibleAa(currentTypeAa);
+      return new IExecutable() {
+        private static final long serialVersionUID = 379538344036513009L;
+
+        @Override
+        public void execute(final ExecutionStack stack, final IDelegateBridge bridge) {
+          // the steps of all AA types share this field, so set it when it is this type's turn
+          prepareValidAttackingUnitsForThisRoll(currentTypeAa, currentPossibleAa);
+          validAttackingUnitsForThisRoll.removeAll(casualtiesSoFar);
+          if (!validAttackingUnitsForThisRoll.isEmpty()) {
+            // SBR AA currently doesn't take into account support so don't pass in
+            // the enemyUnits or friendlyUnits
+            dice =
+                RollDiceFactory.rollAaDice(
+                    validAttackingUnitsForThisRoll,
+                    currentPossibleAa,
+                    bridge,
+                    battleSite,
+                    CombatValueBuilder.aaCombatValue()
+                        .enemyUnits(List.of())
+                        .friendlyUnits(List.of())
+                        .side(BattleState.Side.DEFENSE)
+                        .supportAttachments(bridge.getData().getUnitTypeList().getSupportAaRules())
+                        .build());
+            final var sound = bridge.getSoundChannelBroadcaster();
+            if (currentTypeAa.equals("AA")) {
+              sound.playSoundForAll(
+                  dice.getHits() > 0 ? SoundPath.CLIP_BATTLE_AA_HIT : SoundPath.CLIP_BATTLE_AA_MISS,
+                  defender);
+            } else {
+              String prefix =
+                  SoundPath.CLIP_BATTLE_X_PREFIX + currentTypeAa.toLowerCase(Locale.ROOT);
+              sound.playSoundForAll(
+                  prefix
+                      + (dice.getHits() > 0
+                          ? SoundPath.CLIP_BATTLE_X_HIT
+                          : SoundPath.CLIP_BATTLE_X_MISS),
+                  defender);
+            }
+          }
+        }
+      };
+    }
+
+    private IExecutable selectCasualtiesStep(final String currentTypeAa) {
+      final Collection<Unit> currentPossibleAa = getPossibleAa(currentTypeAa);
+      return new IExecutable() {
+        private static final long serialVersionUID = -4658133491636765763L;
+
+        @Override
+        public void execute(final ExecutionStack stack, final IDelegateBridge bridge) {
+          if (!validAttackingUnitsForThisRoll.isEmpty()) {
+            final CasualtyDetails details =
+                calculateCasualties(
+                    validAttackingUnitsForThisRoll, currentPossibleAa, bridge, dice, currentTypeAa);
+            markDamaged(details.getDamaged(), bridge);
+            casualties = details;
+            casualtiesSoFar.addAll(details.getKilled());
+          }
+        }
+      };
+    }
+
+    private IExecutable notifyCasualtiesStep(final String currentTypeAa) {
+      return new IExecutable() {
+        private static final long serialVersionUID = -4989154196975570919L;
+
+        @Override
+        public void execute(final ExecutionStack stack, final IDelegateBridge bridge) {
+          if (!validAttackingUnitsForThisRoll.isEmpty()) {
+            notifyAaHits(bridge, dice, casualties, currentTypeAa);
+          }
+        }
+      };
+    }
+
+    private IExecutable removeHitsStep(final String currentTypeAa) {
+      return new IExecutable() {
+        private static final long serialVersionUID = -3673833177336068509L;
+
+        @Override
+        public void execute(final ExecutionStack stack, final IDelegateBridge bridge) {
+          if (!validAttackingUnitsForThisRoll.isEmpty()) {
+            removeAaHits(bridge, casualties, currentTypeAa);
+          }
+        }
+      };
+    }
+
+    private Collection<Unit> getPossibleAa(final String typeAa) {
+      return CollectionUtils.getMatches(defendingAa, Matches.unitIsAaOfTypeAa(typeAa));
     }
 
     private void prepareValidAttackingUnitsForThisRoll(
@@ -713,27 +722,31 @@ public class StrategicBombingRaidBattle extends AbstractBattle implements Battle
 
     @Override
     public void execute(final ExecutionStack stack, final IDelegateBridge bridge) {
-      final IExecutable rollDice =
-          new IExecutable() {
-            private static final long serialVersionUID = -4097858758514452368L;
-
-            @Override
-            public void execute(final ExecutionStack stack, final IDelegateBridge bridge) {
-              rollDice(bridge);
-            }
-          };
-      final IExecutable findCost =
-          new IExecutable() {
-            private static final long serialVersionUID = 8573539936364094095L;
-
-            @Override
-            public void execute(final ExecutionStack stack, final IDelegateBridge bridge) {
-              findCost(bridge);
-            }
-          };
       // push in reverse order of execution
-      StrategicBombingRaidBattle.this.stack.push(findCost);
-      StrategicBombingRaidBattle.this.stack.push(rollDice);
+      StrategicBombingRaidBattle.this.stack.push(findCostStep());
+      StrategicBombingRaidBattle.this.stack.push(rollDiceStep());
+    }
+
+    private IExecutable rollDiceStep() {
+      return new IExecutable() {
+        private static final long serialVersionUID = -4097858758514452368L;
+
+        @Override
+        public void execute(final ExecutionStack stack, final IDelegateBridge bridge) {
+          rollDice(bridge);
+        }
+      };
+    }
+
+    private IExecutable findCostStep() {
+      return new IExecutable() {
+        private static final long serialVersionUID = 8573539936364094095L;
+
+        @Override
+        public void execute(final ExecutionStack stack, final IDelegateBridge bridge) {
+          findCost(bridge);
+        }
+      };
     }
 
     private void rollDice(final IDelegateBridge bridge) {

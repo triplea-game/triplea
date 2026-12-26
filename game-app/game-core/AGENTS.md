@@ -357,12 +357,11 @@ The `map/` package handles map installation, discovery, and downloading.
 - **`listing/MapListingFetcher`** — Retrieves available maps from the server.
 - **`ZippedMapsExtractor`** — Extracts downloaded map ZIP files, auto-generates `map.yml` if missing.
 
-#### Map Download System (`map/download/`, 9 files; the download window is in game-headed)
+#### Map Download System (`map/download/`, 7 files; the download window is in game-headed)
 
 - **`DownloadCoordinator`** — Singleton managing concurrent downloads. Queue supports max 3 concurrent downloads. Methods: `accept(MapDownloadItem)`, `cancelDownloads()`, `pollTerminatedDownloads()`.
-- **`DownloadFile`** — Single download state machine (NOT_STARTED → DOWNLOADING → DONE/CANCELLED). Downloads to temp, extracts, validates, generates `map.yml` if missing, flattens nested folder structure.
+- **`DownloadFile`** — Single download state machine (NOT_STARTED → DOWNLOADING → DONE/FAILED/CANCELLED). Downloads to temp, extracts, validates, generates `map.yml` if missing, flattens nested folder structure.
 - **`ContentReader`** — HTTP file fetcher.
-- **`DownloadFileParser`** / **`DownloadFileDescription`** — Download metadata parsing and container.
 - **`FileSizeWatcher`** — Reports download progress by polling the file size.
 - **`DownloadConfiguration`** / **`DownloadListener`** / **`ManagedMap`** — Configuration, callbacks, and the installed/available map pairing.
 

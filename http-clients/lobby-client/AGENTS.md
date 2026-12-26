@@ -121,7 +121,7 @@ Clients without authentication (login, error reporting, maps, forgot-password) u
 |---|---|---|
 | `POST /support/error-report` | `ErrorReportClient` | `uploadErrorReport` |
 | `POST /support/error-report-check` | `ErrorReportClient` | `canUploadErrorReport` |
-| `GET /support/latest-version` | `LatestVersionClient` | `fetchLatestVersion` |
+| `GET /support/latest-version` | `LatestVersionClient` | `fetchLatestVersion`, `fetchLatestBuild` |
 
 ## WebSocket Connections
 

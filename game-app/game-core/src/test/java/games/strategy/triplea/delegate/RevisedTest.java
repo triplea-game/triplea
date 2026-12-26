@@ -34,6 +34,7 @@ import static games.strategy.triplea.delegate.MockDelegateBridge.advanceToStep;
 import static games.strategy.triplea.delegate.MockDelegateBridge.newDelegateBridge;
 import static games.strategy.triplea.delegate.MockDelegateBridge.thenGetRandomShouldHaveBeenCalled;
 import static games.strategy.triplea.delegate.MockDelegateBridge.whenGetRandom;
+import static games.strategy.triplea.delegate.MockDelegateBridge.withDiceValues;
 import static games.strategy.triplea.delegate.MockDelegateBridge.withValues;
 import static games.strategy.triplea.delegate.battle.BattleStepStrings.ATTACKER_WITHDRAW;
 import static games.strategy.triplea.delegate.battle.BattleStepStrings.REMOVE_CASUALTIES;
@@ -49,6 +50,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import games.strategy.engine.data.Change;
@@ -92,6 +94,7 @@ import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.mockito.stubbing.Answer;
 import org.triplea.java.collections.CollectionUtils;
 
@@ -1057,6 +1060,33 @@ class RevisedTest extends AbstractClientSettingTestCase {
       final int pusAfterRaid = getGermanPUs();
       // Total PU damage should be: 2 + 5 = 7.
       assertEquals(pusBeforeRaid - 7, pusAfterRaid);
+    }
+
+    @Test
+    void eachTypeOfAaFiresInTurnWithItsOwnGuns() throws Exception {
+      final UnitAttachment flak = armour(gameData).getUnitAttachment();
+      flak.getPropertyOrThrow("isAAforBombingThisUnitOnly").setValue(true);
+      flak.getPropertyOrThrow("typeAA").setValue("Flak");
+      flak.getPropertyOrThrow("maxAAattacks").setValue(1);
+      addTo(germany, armour(gameData).create(1, germans));
+      final IDelegateBridge bridge = addBombersAndCreateBridge(bomber(gameData).create(3, british));
+      // The AA gun fires at each of the three bombers and the flak once, and both hit one. The last
+      // bomber does 5 damage.
+      whenGetRandom(bridge)
+          .thenAnswer(withDiceValues(6, 1, 6))
+          .thenAnswer(withDiceValues(1))
+          .thenAnswer(withDiceValues(5));
+      final int pusBeforeRaid = getGermanPUs();
+
+      battle.fight(bridge);
+
+      final ArgumentCaptor<String> notifySteps = ArgumentCaptor.forClass(String.class);
+      verify(bridge.getDisplayChannelBroadcaster(), times(2))
+          .casualtyNotification(any(), notifySteps.capture(), any(), any(), any(), any(), any());
+      assertThat(notifySteps.getAllValues())
+          .containsExactly(" notify AA casualties", " notify Flak casualties");
+      assertEquals(1, getBritishBombersInGermany());
+      assertEquals(pusBeforeRaid - 5, getGermanPUs());
     }
 
     private IDelegateBridge addBombersAndCreateBridge(List<Unit> bombers) {

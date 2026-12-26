@@ -10,6 +10,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.triplea.swing.JEditorPaneWithClickableLinks;
 
 @ExtendWith(MockitoExtension.class)
 class ErrorMessageFormatterTest {
@@ -117,6 +118,28 @@ class ErrorMessageFormatterTest {
 
     assertThat(result)
         .isEqualTo("<html><b>" + LOG_MESSAGE + "</b><br/><br/>NullPointerException4444</html>");
+  }
+
+  @Test
+  void textsAreShownAsTheyAre() throws Exception {
+    lenient().when(logRecord.getLogMessage()).thenReturn("Expected <b> & found nothing");
+    lenient().when(logRecord.isError()).thenReturn(true);
+    lenient()
+        .when(logRecord.getExceptions())
+        .thenReturn(
+            List.of(
+                ExceptionDetails.builder()
+                    .exceptionClassName("java.io.IOException")
+                    .exceptionMessage("No such file: <map>.zip")
+                    .build()));
+
+    final var errorMessagePane =
+        new JEditorPaneWithClickableLinks(errorMessageFormatter.apply(logRecord));
+
+    assertThat(
+            errorMessagePane.getDocument().getText(0, errorMessagePane.getDocument().getLength()))
+        .contains("Expected <b> & found nothing")
+        .contains("IOException: No such file: <map>.zip");
   }
 
   @Test
