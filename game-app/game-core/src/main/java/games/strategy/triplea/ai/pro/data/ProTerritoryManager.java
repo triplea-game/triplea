@@ -585,7 +585,11 @@ public class ProTerritoryManager {
       for (final Territory canalTerritory : canalLandTerritories) {
         if (!enemyPlayer.isAllied(canalTerritory.getOwner())
             && isLikelyToBeCaptured(
-                enemyPlayer, canalTerritory, attackMap.get(canalTerritory), clearedTerritories)) {
+                player,
+                enemyPlayer,
+                canalTerritory,
+                attackMap.get(canalTerritory),
+                clearedTerritories)) {
           likelyCapturedCanalTerritories
               .computeIfAbsent(enemyPlayer, k -> new HashSet<>())
               .add(canalTerritory);
@@ -616,6 +620,7 @@ public class ProTerritoryManager {
   }
 
   private static boolean isLikelyToBeCaptured(
+      final GamePlayer player,
       final GamePlayer attacker,
       final Territory t,
       final ProTerritory attackOptions,
@@ -628,8 +633,10 @@ public class ProTerritoryManager {
     if (attackers.stream().noneMatch(Matches.unitIsLand())) {
       return false;
     }
-    final List<Unit> defenders =
-        clearedTerritories.contains(t) ? List.of() : t.getMatches(Matches.enemyUnit(attacker));
+    final List<Unit> defenders = new ArrayList<>(t.getMatches(Matches.enemyUnit(attacker)));
+    if (clearedTerritories.contains(t)) {
+      defenders.removeIf(Matches.enemyUnit(player));
+    }
     return ProBattleUtils.estimateStrengthDifference(t, attackers, defenders)
         > LIKELY_WIN_STRENGTH_DIFFERENCE;
   }
