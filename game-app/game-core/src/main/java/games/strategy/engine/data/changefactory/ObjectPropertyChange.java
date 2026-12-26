@@ -13,7 +13,9 @@ import lombok.Getter;
 public class ObjectPropertyChange extends Change {
   private static final long serialVersionUID = 4218093376094170940L;
 
+  @Getter(AccessLevel.PACKAGE)
   private final Unit object;
+
   @Getter private String property;
 
   @Getter(AccessLevel.PACKAGE)
@@ -29,7 +31,7 @@ public class ObjectPropertyChange extends Change {
     oldValue = object.getPropertyOrThrow(property).getValue();
   }
 
-  private ObjectPropertyChange(
+  ObjectPropertyChange(
       final Unit object, final String property, final Object newValue, final Object oldValue) {
     this.object = object;
     // prevent multiple copies of the property names being held in the game

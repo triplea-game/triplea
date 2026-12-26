@@ -13,6 +13,15 @@ import org.triplea.java.function.ThrowingFunction;
  * @param <T> The type of the property value.
  */
 public final class MutableProperty<T> {
+  private static final ThrowingConsumer<Object, Exception> NO_SETTER =
+      value -> {
+        throw new UnsupportedOperationException("No Setter has been defined!");
+      };
+  private static final Supplier<Object> NO_GETTER =
+      () -> {
+        throw new UnsupportedOperationException("No Getter has been defined!");
+      };
+
   private final ThrowingConsumer<T, Exception> setter;
   private final ThrowingConsumer<String, Exception> stringSetter;
   private final Supplier<T> getter;
@@ -29,10 +38,9 @@ public final class MutableProperty<T> {
     this.resetter = checkNotNull(resetter);
   }
 
+  @SuppressWarnings("unchecked")
   private static <T> ThrowingConsumer<T, Exception> noSetter() {
-    return value -> {
-      throw new UnsupportedOperationException("No Setter has been defined!");
-    };
+    return (ThrowingConsumer<T, Exception>) NO_SETTER;
   }
 
   private static ThrowingConsumer<String, Exception> noStringSetter() {
@@ -41,10 +49,9 @@ public final class MutableProperty<T> {
     };
   }
 
+  @SuppressWarnings("unchecked")
   private static <T> Supplier<T> noGetter() {
-    return () -> {
-      throw new UnsupportedOperationException("No Getter has been defined!");
-    };
+    return (Supplier<T>) NO_GETTER;
   }
 
   private static Runnable noResetter() {
@@ -101,6 +108,11 @@ public final class MutableProperty<T> {
 
   public T getValue() {
     return getter.get();
+  }
+
+  /** Whether the value can be both changed and read, as a change that can be undone requires. */
+  public boolean isReadWrite() {
+    return setter != NO_SETTER && getter != NO_GETTER;
   }
 
   public void resetValue() {

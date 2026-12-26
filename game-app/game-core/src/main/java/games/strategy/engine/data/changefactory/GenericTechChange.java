@@ -6,7 +6,10 @@ import games.strategy.engine.data.Attachable;
 import games.strategy.engine.data.Change;
 import games.strategy.engine.data.GameState;
 import games.strategy.triplea.attachments.TechAttachment;
+import lombok.AccessLevel;
+import lombok.Getter;
 
+@Getter(AccessLevel.PACKAGE)
 class GenericTechChange extends Change {
   private static final long serialVersionUID = -2439447526511535571L;
 

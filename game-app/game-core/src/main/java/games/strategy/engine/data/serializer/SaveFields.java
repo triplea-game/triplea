@@ -38,6 +38,10 @@ public record SaveFields(JsonObject json, GameRefResolver refs) {
     json.addProperty(field, value);
   }
 
+  public void put(final String field, final boolean value) {
+    json.addProperty(field, value);
+  }
+
   public void put(final String field, final @Nullable Enum<?> value) {
     json.addProperty(field, value == null ? null : value.name());
   }
@@ -102,6 +106,11 @@ public record SaveFields(JsonObject json, GameRefResolver refs) {
     json.add(field, object);
   }
 
+  /** Writes a property value, see {@link PropertyValues}. */
+  public void putValue(final String field, final @Nullable Object value) {
+    json.add(field, PropertyValues.write(value, refs));
+  }
+
   public boolean has(final String field) {
     return json.has(field);
   }
@@ -116,6 +125,10 @@ public record SaveFields(JsonObject json, GameRefResolver refs) {
 
   public int number(final String field) {
     return JsonValues.toInt(get(field));
+  }
+
+  public boolean flag(final String field) {
+    return JsonValues.toFlag(get(field));
   }
 
   public UUID id(final String field) {
@@ -189,6 +202,10 @@ public record SaveFields(JsonObject json, GameRefResolver refs) {
         (unitId, player) ->
             players.put(unitId, checkKnown(RefKind.PLAYER, JsonValues.toText(player))));
     return players;
+  }
+
+  public @Nullable Object value(final String field) {
+    return PropertyValues.read(get(field), refs);
   }
 
   public JsonArray array(final String field) {

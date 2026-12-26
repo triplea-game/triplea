@@ -15,8 +15,11 @@ source — this module is tests only.
 | `SaveAfterHostLostTest` | Loses the host of a network game in the middle of a step, saves on the client, and plays on from that save |
 | `GameSaveTest` | Starts all-AI games on selected maps, damages and moves a unit, saves them, and verifies that the loaded game matches |
 | `TextSaveJavaPartsTest` | Writes every save file as a text save and pins, by name, which parts are still Java-serialized |
+| `ChangeSaversHistoryTest` | Plays the history of every save file of this release forwards and backwards, once with the changes as they are and once with the changes read from JSON, all written at the end of the game as in a save, and compares the two games field by field |
+| `AttachmentValuesTest` | Writes the value of every attachment property that a map XML sets as JSON and reads it back, by itself and in a change of the property |
 | `AiGameTest` | Runs all-AI games (Pro AI) to completion on `Test1.xml` and `imperialism_1974_board_game.xml`, asserting victory conditions and unit counts |
 | `GameTestUtils` | Shared setup: configures headless mode, creates `ServerGame` with all Pro AI players, provides helpers for running game steps and counting units |
+| `GameRewinder` | Takes the game of a save back to its start |
 | `TestDataFileLister` | Lists files from a classpath directory for parameterized test providers |
 
 ## Build and Test Data

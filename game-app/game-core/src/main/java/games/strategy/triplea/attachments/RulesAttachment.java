@@ -530,7 +530,7 @@ public class RulesAttachment extends AbstractPlayerRulesAttachment {
     isAI = (s == null) ? null : getBool(s);
   }
 
-  private void setIsAI(final Boolean s) {
+  private void setIsAI(final @Nullable Boolean s) {
     isAI = s;
   }
 
