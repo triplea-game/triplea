@@ -31,7 +31,7 @@ public class GameReplay {
       return Optional.empty();
     }
     try {
-      final TextGameDataReader reader = new TextGameDataReader();
+      final TextGameDataReader reader = new TextGameDataReader(OtherMapVersion.REFUSED);
       for (final JsonObject record : TextGameDataWriter.recordsSinceStart(data)) {
         reader.apply(record);
       }

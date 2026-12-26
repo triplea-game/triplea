@@ -125,4 +125,78 @@ class InstalledMapsListingTest {
     assertThat(results.values()).extracting(InstalledMap::getMapName).doesNotContain("map-name0");
     assertThat(results.values()).extracting(InstalledMap::getMapName).contains("map-name1");
   }
+
+  @Test
+  void updateIsFoundForOutOfDateMap() {
+    final MapDownloadItem update = download("Map Name0", Instant.now().plus(1, ChronoUnit.DAYS));
+
+    assertThat(
+            installedMapsListing.findInstallOrUpdate(
+                "map-name0", List.of(download("map-name1", Instant.now()), update)))
+        .contains(update);
+  }
+
+  @Test
+  void noUpdateIsFoundForMapThatIsUpToDate() {
+    final MapDownloadItem older = download("map-name0", Instant.now().minus(1, ChronoUnit.DAYS));
+
+    assertThat(installedMapsListing.findInstallOrUpdate("map-name0", List.of(older))).isEmpty();
+  }
+
+  @Test
+  void noUpdateIsFoundOnceItWentToAnotherFolder() {
+    final Instant updated = Instant.now();
+    final InstalledMap old = installedIn("my_map", updated.minus(1, ChronoUnit.DAYS));
+    final InstalledMap current = installedIn("map", updated);
+    final MapDownloadItem download = download("map", updated);
+
+    assertThat(new InstalledMapsListing(List.of(old)).findInstallOrUpdate("map", List.of(download)))
+        .contains(download);
+    assertThat(
+            new InstalledMapsListing(List.of(old, current))
+                .findInstallOrUpdate("map", List.of(download)))
+        .isEmpty();
+  }
+
+  private static InstalledMap installedIn(final String folder, final Instant lastModified) {
+    return InstalledMap.builder()
+        .mapDescriptionYaml(
+            MapDescriptionYaml.builder()
+                .yamlFileLocation(Path.of("/path", folder, "map.yml"))
+                .mapName("map")
+                .game(
+                    MapDescriptionYaml.MapGame.builder()
+                        .gameName("game")
+                        .xmlFileName("game.xml")
+                        .build())
+                .build())
+        .lastModifiedDate(lastModified)
+        .build();
+  }
+
+  @Test
+  void downloadIsFoundForMissingMapWhateverItsAge() {
+    final MapDownloadItem old = download("missing-map", Instant.now().minus(1, ChronoUnit.DAYS));
+
+    assertThat(installedMapsListing.findInstallOrUpdate("Missing Map", List.of(old))).contains(old);
+  }
+
+  @Test
+  void nothingIsFoundForMapThatCannotBeDownloaded() {
+    assertThat(
+            installedMapsListing.findInstallOrUpdate(
+                "missing-map", List.of(download("map-name1", Instant.now()))))
+        .isEmpty();
+  }
+
+  private static MapDownloadItem download(final String mapName, final Instant lastCommitDate) {
+    return MapDownloadItem.builder()
+        .mapName(mapName)
+        .lastCommitDateEpochMilli(lastCommitDate.toEpochMilli())
+        .downloadUrl("url")
+        .description("description")
+        .previewImageUrl("url")
+        .downloadSizeInBytes(333L)
+        .build();
+  }
 }

@@ -43,7 +43,10 @@ class TextGameDataReaderTest extends AbstractClientSettingTestCase {
     final ByteArrayOutputStream save = new ByteArrayOutputStream();
     GameDataManager.saveGameUncompressed(save, gameData, GameDataManager.Options.forSaveGame());
 
-    assertThatThrownBy(() -> TextGameDataReader.load(new ByteArrayInputStream(save.toByteArray())))
+    assertThatThrownBy(
+            () ->
+                TextGameDataReader.load(
+                    new ByteArrayInputStream(save.toByteArray()), OtherMapVersion.REFUSED))
         .isInstanceOf(IOException.class)
         .hasMessageContaining("Not a text-format save");
   }

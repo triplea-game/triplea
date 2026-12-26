@@ -26,7 +26,6 @@ import games.strategy.triplea.settings.AbstractClientSettingTestCase;
 import games.strategy.triplea.settings.ClientSetting;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
-import java.io.InputStream;
 import java.io.OutputStream;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
@@ -237,7 +236,7 @@ class MapPointerSaveTest extends AbstractClientSettingTestCase {
     final Path save = Files.write(mapsFolder.resolve("save.tsvg"), saveAsText(game));
     FileUtils.deleteDirectory(mapsFolder.resolve("Revised"));
 
-    assertThatThrownBy(() -> loadFile(save))
+    assertThatThrownBy(() -> GameDataManager.loadGame(save, OtherMapVersion.ACCEPTED))
         .isInstanceOfSatisfying(
             SavedMapException.class,
             e -> {
@@ -257,7 +256,7 @@ class MapPointerSaveTest extends AbstractClientSettingTestCase {
     Files.writeString(
         mapYaml, Files.readString(mapYaml).replace("Game of Revised", "Renamed game"));
 
-    assertThatThrownBy(() -> loadFile(save))
+    assertThatThrownBy(() -> GameDataManager.loadGame(save, OtherMapVersion.ACCEPTED))
         .isInstanceOfSatisfying(
             SavedMapException.class,
             e -> assertThat(e.getProblem()).isEqualTo(Problem.NOT_INSTALLED));
@@ -276,7 +275,7 @@ class MapPointerSaveTest extends AbstractClientSettingTestCase {
     final Path otherVersion = installRevisedIn("copy");
     Files.copy(gameXml, otherVersion, StandardCopyOption.REPLACE_EXISTING);
 
-    final GameData loaded = loadFile(save);
+    final GameData loaded = GameDataManager.loadGame(save, OtherMapVersion.REFUSED).orElseThrow();
 
     assertThat(loaded.getGameXmlSha256()).isEqualTo(game.getGameXmlSha256());
     assertThat(isText(saveAsText(loaded))).isTrue();
@@ -296,7 +295,7 @@ class MapPointerSaveTest extends AbstractClientSettingTestCase {
     final Path save = Files.write(mapsFolder.resolve("save.tsvg"), saveAsText(game));
     updateMap("</game>", "<!-- new version --></game>");
 
-    assertThatThrownBy(() -> loadFile(save))
+    assertThatThrownBy(() -> GameDataManager.loadGame(save, OtherMapVersion.REFUSED))
         .isInstanceOfSatisfying(
             SavedMapException.class,
             e -> {
@@ -309,19 +308,51 @@ class MapPointerSaveTest extends AbstractClientSettingTestCase {
     assertThat(GameDataManager.loadGame(save)).isEmpty();
   }
 
+  @Test
+  void playerCanTryAnotherVersionOfTheMap() throws Exception {
+    playSomeMoves(game);
+    final Path save = Files.write(mapsFolder.resolve("save.tsvg"), saveAsText(game));
+    updateMap("</game>", "<!-- new version --></game>");
+
+    final GameData loaded = GameDataManager.loadGame(save, OtherMapVersion.ACCEPTED).orElseThrow();
+
+    assertThat(loaded.getMap().getTerritoryOrNull("Karelia S.S.R.").getOwner().getName())
+        .isEqualTo("Germans");
+    // from here on, the game belongs to the new version
+    assertThat(isText(saveAsText(loaded))).isTrue();
+  }
+
+  @Test
+  void otherVersionWithOtherUnitsAtTheStartDoesNotFit() throws Exception {
+    final Path save = Files.write(mapsFolder.resolve("save.tsvg"), saveAsText(game));
+    updateMap(
+        "</unitInitialize>",
+        "<unitPlacement unitType=\"infantry\" territory=\"Germany\" quantity=\"1\""
+            + " owner=\"Germans\"/></unitInitialize>");
+
+    assertThatThrownBy(() -> GameDataManager.loadGame(save, OtherMapVersion.ACCEPTED))
+        .isInstanceOfSatisfying(
+            SavedMapException.class,
+            e -> assertThat(e.getProblem()).isEqualTo(Problem.DOES_NOT_FIT))
+        .hasMessage(
+            "This save game was made with another version of the map 'Revised', "
+                + "and it does not work with the one installed here.");
+  }
+
   /** The hash in the save stands for the value that the property had in the other release. */
   @Test
   void valueThatAnotherReleaseSetsIsReported() throws Exception {
     final String save =
         replaceHash("UnitAttachment.bombingMaxDieSides", "UnitAttachment.bombingMaxDieSides", "0");
 
-    assertThatThrownBy(() -> load(save))
+    assertThatThrownBy(() -> load(save, OtherMapVersion.REFUSED))
         .isInstanceOfSatisfying(
             SavedMapException.class,
             e -> assertThat(e.getProblem()).isEqualTo(Problem.OTHER_ENGINE))
         .hasMessage(
             "This save game was made with another version of TripleA. "
                 + "The one installed here gives some of its units or rules other values.");
+    assertThat(load(save, OtherMapVersion.ACCEPTED).getMapName()).isEqualTo("Revised");
   }
 
   @Test
@@ -339,7 +370,7 @@ class MapPointerSaveTest extends AbstractClientSettingTestCase {
         replaceHash(
             "UnitAttachment.bombingMaxDieSides", "UnitAttachment.fieldOfAnotherRelease", "0");
 
-    assertThat(load(save).getMapName()).isEqualTo("Revised");
+    assertThat(load(save, OtherMapVersion.REFUSED).getMapName()).isEqualTo("Revised");
   }
 
   private String replaceHash(final String field, final String newField, final String newHash)
@@ -351,8 +382,10 @@ class MapPointerSaveTest extends AbstractClientSettingTestCase {
     return altered;
   }
 
-  private static GameData load(final String save) throws IOException {
-    return TextGameDataReader.load(new ByteArrayInputStream(save.getBytes(StandardCharsets.UTF_8)));
+  private static GameData load(final String save, final OtherMapVersion otherMapVersion)
+      throws IOException {
+    return TextGameDataReader.load(
+        new ByteArrayInputStream(save.getBytes(StandardCharsets.UTF_8)), otherMapVersion);
   }
 
   private void updateMap(final String oldText, final String newText) throws IOException {
@@ -402,13 +435,6 @@ class MapPointerSaveTest extends AbstractClientSettingTestCase {
 
   private static GameData load(final byte[] save) throws IOException {
     return IoUtils.readFromMemory(save, GameDataManager::loadGame).orElseThrow();
-  }
-
-  /** Unlike {@link GameDataManager#loadGame(Path)}, throws what is wrong. */
-  private static GameData loadFile(final Path save) throws IOException {
-    try (InputStream in = new GZIPInputStream(Files.newInputStream(save))) {
-      return TextGameDataReader.load(in);
-    }
   }
 
   private static boolean isText(final byte[] save) throws IOException {
