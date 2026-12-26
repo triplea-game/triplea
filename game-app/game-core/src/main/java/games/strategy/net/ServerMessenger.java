@@ -2,7 +2,6 @@ package games.strategy.net;
 
 import static com.google.common.base.Preconditions.checkNotNull;
 
-import com.google.common.base.Preconditions;
 import games.strategy.engine.framework.GameRunner;
 import games.strategy.engine.framework.startup.mc.messages.ModeratorPromoted;
 import games.strategy.net.nio.NioSocket;
@@ -20,7 +19,6 @@ import java.nio.channels.SocketChannel;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.Iterator;
-import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -58,7 +56,7 @@ public class ServerMessenger implements IServerMessenger, NioSocketListener {
   private final Map<INode, SocketChannel> nodeToChannel = new ConcurrentHashMap<>();
   private final Map<SocketChannel, INode> channelToNode = new ConcurrentHashMap<>();
   // list that keeps track of the order in which nodes have joined. Nodes are removed as they leave
-  private final List<INode> nodeJoinOrder = new LinkedList<>();
+  private final List<INode> nodeJoinOrder = new CopyOnWriteArrayList<>();
 
   private final Map<UserName, String> cachedMacAddresses = new ConcurrentHashMap<>();
   private final Set<String> miniBannedIpAddresses = new ConcurrentSkipListSet<>();
@@ -339,12 +337,7 @@ public class ServerMessenger implements IServerMessenger, NioSocketListener {
    * host player plus the next 'oldest' player.
    */
   private List<INode> getModerators() {
-    Preconditions.checkState(!nodeJoinOrder.isEmpty());
-    if (nodeJoinOrder.size() == 1) {
-      return List.of(nodeJoinOrder.get(0));
-    } else {
-      return List.of(nodeJoinOrder.get(0), nodeJoinOrder.get(1));
-    }
+    return nodeJoinOrder.stream().limit(2).toList();
   }
 
   /** Disconnects a player by player name. */
@@ -372,7 +365,7 @@ public class ServerMessenger implements IServerMessenger, NioSocketListener {
     boolean removingModerator = getModerators().contains(nodeToRemove);
     nodeJoinOrder.remove(nodeToRemove);
     if (removingModerator) {
-      INode newModerator = getModerators().get(getModerators().size() - 1);
+      INode newModerator = getModerators().getLast();
 
       nodeToChannel
           .keySet()
