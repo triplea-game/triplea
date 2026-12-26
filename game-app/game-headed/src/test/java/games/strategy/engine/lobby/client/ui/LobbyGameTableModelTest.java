@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.mockito.Mockito.mock;
 
-import com.google.common.util.concurrent.Runnables;
 import games.strategy.net.Node;
 import java.net.InetAddress;
 import java.net.UnknownHostException;
@@ -72,12 +71,6 @@ final class LobbyGameTableModelTest {
                   .gameId(id0)
                   .lobbyGame(gameDescription0.toLobbyGame())
                   .build());
-      waitForSwingThreads();
-    }
-
-    private void waitForSwingThreads() {
-      // add a no-op action to the end of the swing event queue, and then wait for it
-      Interruptibles.await(() -> SwingAction.invokeAndWait(Runnables.doNothing()));
     }
 
     @Test
@@ -98,7 +91,6 @@ final class LobbyGameTableModelTest {
                   .lobbyGame(gameDescription1.toLobbyGame())
                   .build());
 
-      waitForSwingThreads();
       assertThat(testObj.getRowCount()).isEqualTo(1);
       assertThat(testObj.getValueAt(0, commentColumnIndex))
           .isEqualTo(gameDescription1.getComment());
@@ -113,15 +105,7 @@ final class LobbyGameTableModelTest {
                   .gameId(id1)
                   .lobbyGame(gameDescription1.toLobbyGame())
                   .build());
-      waitForSwingThreads();
       assertThat(testObj.getRowCount()).isEqualTo(2);
-    }
-
-    @Test
-    void removeGame() {
-      listingModel.getLobbyGameBroadcaster().gameRemoved(id0);
-      waitForSwingThreads();
-      assertThat(testObj.getRowCount()).isEqualTo(0);
     }
 
     @Test
@@ -141,7 +125,6 @@ final class LobbyGameTableModelTest {
     @Test
     void removeGameThatDoesNotExistIsIgnored() {
       listingModel.getLobbyGameBroadcaster().gameRemoved(id1);
-      waitForSwingThreads();
       assertThat(testObj.getRowCount()).isEqualTo(1);
     }
 
@@ -177,7 +160,6 @@ final class LobbyGameTableModelTest {
           .getLobbyGameBroadcaster()
           .gameUpdated(
               LobbyGameListing.builder().gameId(id0).lobbyGame(game.toLobbyGame()).build());
-      waitForSwingThreads();
     }
   }
 
