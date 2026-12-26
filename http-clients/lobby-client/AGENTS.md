@@ -45,7 +45,7 @@ Clients without authentication (login, error reporting, maps, forgot-password) u
 
 ### Aggregator Classes
 
-- **`HttpLobbyClient`** — holds `ModeratorToolboxClient`, `ModeratorLobbyClient`, `UserAccountClient`, `RemoteActionsClient`, `PlayerLobbyActionsClient`; factory method `newGameListingClient()`
+- **`HttpLobbyClient`** — holds `ModeratorToolboxClient`, `ModeratorLobbyClient`, `UserAccountClient`, `RemoteActionsClient`, `PlayerLobbyActionsClient`, `RelayGameClient`; factory method `newGameListingClient()`
 - **`ModeratorToolboxClient`** — holds all `Toolbox*Client` instances (access logs, event logs, bans, bad words, moderator management)
 
 ## API Endpoints
@@ -72,6 +72,9 @@ Clients without authentication (login, error reporting, maps, forgot-password) u
 | `POST /lobby/games/keep-alive` | `LobbyWatcherClient` | `sendKeepAlive` |
 | `POST /lobby/games/player-joined` | `LobbyWatcherClient` | `playerJoined` |
 | `POST /lobby/games/player-left` | `LobbyWatcherClient` | `playerLeft` |
+| `POST /lobby/relay-games/reserve` | `RelayGameClient` | `reserveGame` |
+| `POST /lobby/relay-games/post` | `RelayGameClient` | `postGame` |
+| `POST /lobby/relay-games/join` | `RelayGameClient` | `joinGame` |
 
 ### Moderation
 | Endpoint | Client | Method |
