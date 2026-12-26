@@ -1,8 +1,12 @@
 package games.strategy.engine.framework.startup.login;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
 
 import games.strategy.engine.framework.startup.login.ClientLoginValidator.ErrorMessages;
+import games.strategy.net.IServerMessenger;
+import java.net.InetSocketAddress;
+import java.time.Duration;
 import java.util.Map;
 import org.jetbrains.annotations.NonNls;
 import org.junit.jupiter.api.Nested;
@@ -36,6 +40,47 @@ final class ClientLoginValidatorTest {
       final String errorMessage = ClientLoginValidator.authenticate(challenge, response, PASSWORD);
 
       assertThat(errorMessage).isEqualTo(ErrorMessages.INVALID_PASSWORD);
+    }
+  }
+
+  @Nested
+  final class WrongPasswordTest {
+    @Test
+    void nextLoginFromTheSameAddressHasToWait() throws Exception {
+      final var validator = newValidator(Duration.ofHours(1));
+
+      assertThat(login(validator, OTHER_PASSWORD, "192.0.2.1"))
+          .isEqualTo(ErrorMessages.INVALID_PASSWORD);
+
+      assertThat(login(validator, PASSWORD, "192.0.2.1"))
+          .isEqualTo(ErrorMessages.WAIT_AFTER_WRONG_PASSWORD);
+      assertThat(login(validator, PASSWORD, "192.0.2.2")).isEqualTo(ErrorMessages.NO_ERROR);
+    }
+
+    @Test
+    void loginWorksAgainAfterTheWait() throws Exception {
+      final var validator = newValidator(Duration.ZERO);
+
+      login(validator, OTHER_PASSWORD, "192.0.2.1");
+
+      assertThat(login(validator, PASSWORD, "192.0.2.1")).isEqualTo(ErrorMessages.NO_ERROR);
+    }
+
+    private ClientLoginValidator newValidator(final Duration waitAfterWrongPassword) {
+      return new ClientLoginValidator(
+          mock(IServerMessenger.class), PASSWORD, waitAfterWrongPassword);
+    }
+
+    private String login(
+        final ClientLoginValidator validator, final String password, final String ip)
+        throws Exception {
+      final Map<String, String> challenge = validator.getChallengeProperties("player");
+      return validator.verifyConnection(
+          challenge,
+          HmacSha512Authenticator.newResponse(password, challenge),
+          "player",
+          "mac",
+          new InetSocketAddress(ip, 1234));
     }
   }
 }
