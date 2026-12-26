@@ -89,6 +89,13 @@ player it banned, so the relay's own ban only has to outlast the passes from bef
 which work for five minutes. The lobby does not tell when it lifts a ban, so a longer one
 here could outlast the lobby's.
 
+### Draining
+
+After `GameRelayServer.startDraining`, the relay refuses to start a game, with or
+without a pass. The games it carries go on, and players can still join them. A host
+who drops can only come back until the relay notices the loss, because that ends the
+game.
+
 ### Limits
 
 `GameRelayServer` has the limits that apply to every relay: connections in total,
@@ -108,6 +115,9 @@ be told of it (`trustedProxies`), or the proxy counts as the client. See
 relay after twenty without one. It also listens on the lobby's websocket for game
 connections for `PlayerBannedMessage`. A ban that the lobby makes while that connection
 is down is lost: the player gets no new pass, but stays in a game already joined.
+
+Java ignores a second SIGTERM while it shuts down, so `RelayServerMain` handles signals
+itself.
 
 The game runs with this module on its classpath, so do not add a dependency that only the
 relay server needs. For the same reason, the relay server's `logback.xml` is not in the

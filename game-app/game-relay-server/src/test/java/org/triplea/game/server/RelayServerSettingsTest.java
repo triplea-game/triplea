@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.google.common.net.InetAddresses;
 import java.net.InetSocketAddress;
 import java.net.URI;
+import java.time.Duration;
 import java.util.HashMap;
 import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
@@ -56,6 +57,7 @@ class RelayServerSettingsTest {
                 "wss://relay.example.org/relay",
                 "s3cret",
                 100));
+    assertThat(settings.drainLimit()).isEqualTo(Duration.ofHours(4));
   }
 
   @Test
