@@ -23,6 +23,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import javax.annotation.Nullable;
+import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.Setter;
 import org.triplea.java.collections.CollectionUtils;
@@ -31,20 +33,34 @@ import org.triplea.java.collections.CollectionUtils;
 public class UndoableMove extends AbstractUndoableMove {
   @Serial private static final long serialVersionUID = 8490182214651531358L;
 
-  private String reasonCantUndo;
-  @Setter private String description;
+  private @Nullable String reasonCantUndo;
+
+  @Getter(AccessLevel.PACKAGE)
+  @Setter
+  private @Nullable String description;
+
   // this move is dependent on these moves
   // while these moves can't be undone until this one has been
+  @Getter(AccessLevel.PACKAGE)
   private final Set<UndoableMove> dependencies = new HashSet<>();
+
   // these moves depend on me,
   // we can't be undone until this is empty
+  @Getter(AccessLevel.PACKAGE)
   private final Set<UndoableMove> dependents = new HashSet<>();
+
   // list of countries we took over
+  @Getter(AccessLevel.PACKAGE)
   private final Set<Territory> conquered = new HashSet<>();
+
   // transports loaded by this move
+  @Getter(AccessLevel.PACKAGE)
   private final Set<Unit> loaded = new HashSet<>();
+
   // transports unloaded by this move
+  @Getter(AccessLevel.PACKAGE)
   private final Set<Unit> unloaded = new HashSet<>();
+
   @Getter private final Route route;
 
   public UndoableMove(final Collection<Unit> units, final Route route) {
@@ -71,7 +87,13 @@ public class UndoableMove extends AbstractUndoableMove {
     }
   }
 
-  public void setCantUndo(final String reason) {
+  /** The reason why this move can never be undone, or null if only dependents can prevent it. */
+  @Nullable
+  String getOwnReasonCantUndo() {
+    return reasonCantUndo;
+  }
+
+  public void setCantUndo(final @Nullable String reason) {
     reasonCantUndo = reason;
   }
 

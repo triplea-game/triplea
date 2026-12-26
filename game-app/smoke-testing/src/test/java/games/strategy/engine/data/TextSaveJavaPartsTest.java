@@ -33,11 +33,7 @@ class TextSaveJavaPartsTest {
     }
 
     assertThat(javaParts)
-        .containsExactlyInAnyOrder(
-            "gameData",
-            "BattleExtendedDelegateState.battles",
-            "MoveExtendedDelegateState.superState",
-            "SpecialMoveExtendedDelegateState.superState");
+        .containsExactlyInAnyOrder("gameData", "BattleExtendedDelegateState.battles");
   }
 
   /** Names each part by the type of the state it is in and the field that holds it. */

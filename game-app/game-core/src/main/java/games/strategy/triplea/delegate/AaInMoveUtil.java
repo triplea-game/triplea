@@ -44,8 +44,15 @@ class AaInMoveUtil implements Serializable {
 
   private transient IDelegateBridge bridge;
   private transient GamePlayer player;
-  private Collection<Unit> casualties = new ArrayList<>();
-  private final ExecutionStack executionStack = new ExecutionStack();
+  Collection<Unit> casualties = new ArrayList<>();
+  final ExecutionStack executionStack = new ExecutionStack();
+
+  /** The kinds of step of AA fire. A save can hold the names, so they never change. */
+  enum StepKind {
+    FIRE_IN_TERRITORY,
+    ROLL_DICE,
+    SELECT_CASUALTIES
+  }
 
   AaInMoveUtil() {}
 
@@ -130,13 +137,57 @@ class AaInMoveUtil implements Serializable {
     }
   }
 
+  /**
+   * Creates a step again, from the description that it gave of itself.
+   *
+   * @param currentMove the move that the AA fires at.
+   */
+  @SuppressWarnings("unchecked")
+  IExecutable createStep(final StepDescription step, final UndoableMove currentMove) {
+    final Territory territory = step.getShared(Territory.class);
+    return switch (StepKind.valueOf(step.name())) {
+      case FIRE_IN_TERRITORY -> fireInTerritoryStep(territory, getUnits(step, 1), currentMove);
+      case ROLL_DICE ->
+          rollDiceStep(
+              territory,
+              getUnits(step, 1),
+              getUnits(step, 2),
+              step.getShared(AtomicReference.class));
+      case SELECT_CASUALTIES ->
+          selectCasualtiesStep(
+              territory,
+              getUnits(step, 1),
+              getUnits(step, 2),
+              step.getShared(AtomicReference.class),
+              getUnits(step, 4),
+              getUnits(step, 5),
+              step.arguments().get(0));
+    };
+  }
+
+  /**
+   * Returns the units at this position among the shared objects of a step, which are in the order
+   * in which the step describes itself.
+   */
+  @SuppressWarnings("unchecked")
+  private static List<Unit> getUnits(final StepDescription step, final int position) {
+    return (List<Unit>) step.shared().get(position);
+  }
+
   private IExecutable rollDiceStep(
       final Territory territory,
       final Collection<Unit> currentPossibleAa,
       final Collection<Unit> validTargetedUnitsForThisRoll,
       final AtomicReference<DiceRoll> dice) {
-    return new IExecutable() {
+    return new DescribableStep() {
       private static final long serialVersionUID = 4714364489659654758L;
+
+      @Override
+      public StepDescription describe() {
+        return new StepDescription(
+            StepKind.ROLL_DICE,
+            List.of(territory, currentPossibleAa, validTargetedUnitsForThisRoll, dice));
+      }
 
       @Override
       public void execute(final ExecutionStack stack, final IDelegateBridge bridge) {
@@ -170,8 +221,22 @@ class AaInMoveUtil implements Serializable {
       final List<Unit> defendingAa,
       final Collection<Unit> units,
       final String currentTypeAa) {
-    return new IExecutable() {
+    return new DescribableStep() {
       private static final long serialVersionUID = -8633263235214834617L;
+
+      @Override
+      public StepDescription describe() {
+        return new StepDescription(
+            StepKind.SELECT_CASUALTIES,
+            List.of(
+                territory,
+                currentPossibleAa,
+                validTargetedUnitsForThisRoll,
+                dice,
+                defendingAa,
+                units),
+            currentTypeAa);
+      }
 
       @Override
       public void execute(final ExecutionStack stack, final IDelegateBridge bridge) {
@@ -248,8 +313,13 @@ class AaInMoveUtil implements Serializable {
 
   private IExecutable fireInTerritoryStep(
       final Territory location, final List<Unit> targets, final UndoableMove currentMove) {
-    return new IExecutable() {
+    return new DescribableStep() {
       private static final long serialVersionUID = -1545771595683434276L;
+
+      @Override
+      public StepDescription describe() {
+        return new StepDescription(StepKind.FIRE_IN_TERRITORY, List.of(location, targets));
+      }
 
       @Override
       public void execute(final ExecutionStack stack, final IDelegateBridge bridge) {

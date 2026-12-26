@@ -40,6 +40,9 @@ class UndoAfterTextSaveTest {
 
   @ParameterizedTest
   @CsvSource({
+    "2026-12_ww2v2_during_combat_move.tsvg, LATEST_FIRST",
+    "2026-12_ww2v2_during_combat_move.tsvg, EARLIEST_FIRST",
+    "2026-12_ww2v2_during_combat_move.tsvg, SHUFFLED",
     "2026-12_ww2v2_during_place.tsvg, LATEST_FIRST",
     "2026-12_ww2v2_during_place.tsvg, EARLIEST_FIRST",
     "2026-12_ww2v2_during_place.tsvg, SHUFFLED",

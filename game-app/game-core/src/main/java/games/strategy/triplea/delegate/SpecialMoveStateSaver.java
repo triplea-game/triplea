@@ -8,10 +8,8 @@ import games.strategy.engine.data.serializer.TextSaver;
 
 /**
  * Text serializer for {@code SpecialMoveExtendedDelegateState} (paratroop/airborne moves). Its own
- * state is a single flag; the {@code superState} (an {@code AbstractMoveExtendedDelegateState} with
- * the undo stack and any in-flight {@code MovePerformer}) rides through {@link
- * SaverSupport#writeNested} — natively once a saver exists for it, a legacy blob until then. That
- * blob is exactly the v0 save-boundary: active move resolution is not yet text-encoded.
+ * state is a single flag; the moves are in its {@code superState}, see {@link
+ * AbstractMoveStateSaver}.
  */
 public final class SpecialMoveStateSaver implements TextSaver<SpecialMoveExtendedDelegateState> {
 

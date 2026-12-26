@@ -12,6 +12,7 @@ import static org.mockito.Mockito.when;
 import games.strategy.engine.data.GameData;
 import games.strategy.engine.data.GamePlayer;
 import games.strategy.engine.data.Unit;
+import games.strategy.engine.data.serializer.ObjectGraphDiff;
 import games.strategy.engine.delegate.IDelegateBridge;
 import games.strategy.engine.display.IDisplay;
 import games.strategy.engine.framework.GameDataManager;
@@ -23,6 +24,8 @@ import java.io.InputStream;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Stream;
 import lombok.experimental.UtilityClass;
 
 /** What the tests that play on from a save made in the middle of a battle have in common. */
@@ -32,6 +35,34 @@ public class BattleSaves {
     try (InputStream save = BattleSaves.class.getResourceAsStream("/save-games/" + fileName)) {
       return GameDataManager.loadGame(save).orElseThrow();
     }
+  }
+
+  /** The fields that make no difference to a battle. */
+  static final Set<String> FIELDS_NOT_SAVED =
+      Set.of(
+          "AbstractBattle.headless",
+          "AbstractBattle.dependentUnits",
+          "AbstractBattle.amphibiousLandAttackers",
+          "DependentBattle.attackingFrom",
+          "MustFightBattle.defendingAa",
+          "MustFightBattle.offensiveAa",
+          "MustFightBattle.defendingAaTypes",
+          "MustFightBattle.offensiveAaTypes",
+          "StrategicBombingRaidBattle.targets");
+
+  /**
+   * Compares two battle trackers, or things in them, field by field. Returns a line for each
+   * difference, but for the ignored fields, {@link #FIELDS_NOT_SAVED} and the history of the game,
+   * which the tests don't write.
+   */
+  public static List<String> findDifferences(
+      final Object expected, final Object actual, final String... ignoredFields) {
+    return ObjectGraphDiff.between(
+        expected,
+        actual,
+        Stream.of(Set.of(ignoredFields), FIELDS_NOT_SAVED, Set.of("GameData.gameHistory"))
+            .flatMap(Set::stream)
+            .toArray(String[]::new));
   }
 
   /**
