@@ -36,8 +36,10 @@ public interface TextSaver<T> {
   /**
    * Reconstructs a {@code T} from JSON produced by {@link #write}, possibly in another version.
    * {@link SaverSupport#readNested} adds the fields that the save lacks, with the values they have
-   * in a new {@code T}, so implementations need not handle missing fields. That needs a no-argument
-   * constructor, of any visibility; without one every field is required. Ignore unknown fields.
+   * in a new {@code T}, so implementations need not handle missing fields. Give a new field the
+   * initial value that older saves should get: the delegate that takes the state over may start
+   * with another one. {@code T} needs a no-argument constructor, of any visibility. Ignore unknown
+   * fields.
    */
   T read(JsonObject json, GameRefResolver refs);
 }
