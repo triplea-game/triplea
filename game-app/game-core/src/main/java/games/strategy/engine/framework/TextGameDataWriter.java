@@ -111,7 +111,7 @@ final class TextGameDataWriter {
 
   private static GameData load(final Path file) throws IOException {
     try (InputStream in = new GZIPInputStream(Files.newInputStream(file))) {
-      return TextGameDataReader.load(in);
+      return TextGameDataReader.load(in, OtherMapVersion.REFUSED);
     }
   }
 

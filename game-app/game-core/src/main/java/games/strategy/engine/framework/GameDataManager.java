@@ -55,9 +55,28 @@ public final class GameDataManager {
     checkNotNull(file);
     checkArgument(Files.exists(file));
 
+    try {
+      return loadGame(file, OtherMapVersion.REFUSED);
+    } catch (final SavedMapException e) {
+      log.warn(e.getMessage());
+      return Optional.empty();
+    }
+  }
+
+  /**
+   * Like {@link #loadGame(Path)}, but leaves it to the caller to tell the player about a problem
+   * with the map, and to let the player try the installed version anyway.
+   *
+   * @throws SavedMapException if the save needs a map that is not installed, or that is installed
+   *     in another version, or if the engine changed so that the game differs from the saved one.
+   */
+  public static Optional<GameData> loadGame(final Path file, final OtherMapVersion otherMapVersion)
+      throws SavedMapException {
     try (InputStream fis = Files.newInputStream(file);
         InputStream is = new BufferedInputStream(fis)) {
-      return loadGame(is);
+      return loadGame(is, otherMapVersion);
+    } catch (final SavedMapException e) {
+      throw e;
     } catch (final IOException e) {
       log.error("Input stream error", e);
       return Optional.empty();
@@ -72,6 +91,16 @@ public final class GameDataManager {
    * @return The loaded game data, or an empty optional if an error occurs.
    */
   public static Optional<GameData> loadGame(final InputStream is) {
+    try {
+      return loadGame(is, OtherMapVersion.REFUSED);
+    } catch (final SavedMapException e) {
+      log.warn(e.getMessage());
+      return Optional.empty();
+    }
+  }
+
+  private static Optional<GameData> loadGame(
+      final InputStream is, final OtherMapVersion otherMapVersion) throws SavedMapException {
     try (GZIPInputStream gzip = new GZIPInputStream(is)) {
       // Both formats are GZIP-wrapped; the first decompressed bytes tell them apart: the text
       // format starts with an ASCII sentinel, a legacy save with the Java serialization magic.
@@ -81,12 +110,14 @@ public final class GameDataManager {
       final int read = input.readNBytes(prefix, 0, prefix.length);
       input.reset();
       if (read == prefix.length && TextGameDataFormat.startsWithSentinel(prefix)) {
-        return Optional.of(TextGameDataReader.load(input));
+        return Optional.of(TextGameDataReader.load(input, otherMapVersion));
       }
       return loadGameUncompressed(input);
     } catch (final EOFException e) {
       log.warn("Bad save game file (corrupted or truncated) try redownloading the save file.", e);
-    } catch (final SavedMapException | NewerSaveFormatException e) {
+    } catch (final SavedMapException e) {
+      throw e;
+    } catch (final NewerSaveFormatException e) {
       log.warn(e.getMessage());
     } catch (final ZipException e) {
       log.warn(

@@ -13,6 +13,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
 import java.util.List;
 import javax.annotation.Nullable;
 import lombok.extern.slf4j.Slf4j;
@@ -25,26 +26,44 @@ import lombok.extern.slf4j.Slf4j;
 @Slf4j
 final class TextGameDataReader {
 
+  private final OtherMapVersion otherMapVersion;
   private @Nullable GameRefResolver refs;
   private boolean ended;
+
+  /** Set if the installed map is in another version than the one that the game was started on. */
+  private @Nullable MapPointer otherVersionOfMap;
+
+  TextGameDataReader(final OtherMapVersion otherMapVersion) {
+    this.otherMapVersion = otherMapVersion;
+  }
 
   /**
    * Reads a text-format game from {@code source} (the decompressed stream, positioned at the
    * sentinel).
    */
-  static GameData load(final InputStream source) throws IOException {
+  static GameData load(final InputStream source, final OtherMapVersion otherMapVersion)
+      throws IOException {
     final BufferedReader lines =
         new BufferedReader(new InputStreamReader(source, StandardCharsets.UTF_8));
 
     TextGameDataFormat.checkSentinel(lines.readLine());
 
-    final TextGameDataReader reader = new TextGameDataReader();
-    for (String line = lines.readLine(); line != null; line = lines.readLine()) {
-      if (!line.isEmpty()) {
-        reader.apply(TextGameDataFormat.GSON.fromJson(line, JsonObject.class));
+    final TextGameDataReader reader = new TextGameDataReader(otherMapVersion);
+    try {
+      for (String line = lines.readLine(); line != null; line = lines.readLine()) {
+        if (!line.isEmpty()) {
+          reader.apply(TextGameDataFormat.GSON.fromJson(line, JsonObject.class));
+        }
       }
+      return reader.finish();
+    } catch (final IOException | RuntimeException e) {
+      if (reader.otherVersionOfMap != null) {
+        // the player only learns that the save doesn't fit, which could also be an error in here
+        log.info("The save doesn't fit the installed version of its map", e);
+        throw SavedMapException.doesNotFit(reader.otherVersionOfMap.mapName(), e);
+      }
+      throw e;
     }
-    return reader.finish();
   }
 
   /** Brings the game up to date with {@code record}, which is one line of the save. */
@@ -88,7 +107,11 @@ final class TextGameDataReader {
 
   private GameData readStart(final JsonObject record) throws IOException {
     final MapPointer map = MapPointer.fromJson(record.getAsJsonObject("map"));
-    return GameStartRecord.read(record, map.findGameXml());
+    final Path gameXml = map.findGameXml(otherMapVersion);
+    if (!map.isVersionOf(gameXml)) {
+      otherVersionOfMap = map;
+    }
+    return GameStartRecord.read(record, gameXml);
   }
 
   private void checkHashes(final JsonObject record, final GameData data) throws SavedMapException {
@@ -98,7 +121,9 @@ final class TextGameDataReader {
     }
     // only for developers, as the names of the fields mean little to a player
     log.info("The game differs from the saved one: {}", differences);
-    throw SavedMapException.otherEngine(data.getMapName());
+    if (otherMapVersion == OtherMapVersion.REFUSED) {
+      throw SavedMapException.otherEngine(data.getMapName());
+    }
   }
 
   private static void readDelegate(final JsonObject record, final GameRefResolver refs)

@@ -203,4 +203,17 @@ public class InstalledMapsListing {
     }
     return outOfDate;
   }
+
+  /**
+   * Finds the download that would install the map called {@code mapName}, or update it. Returns
+   * empty if there is none, or if the map is installed in any folder and not out of date there.
+   */
+  public Optional<MapDownloadItem> findInstallOrUpdate(
+      final String mapName, final Collection<MapDownloadItem> downloads) {
+    return downloads.stream()
+        .filter(download -> normalizeName(download.getMapName()).equals(normalizeName(mapName)))
+        .filter(
+            download -> findInstalledMapsByName(mapName).allMatch(map -> map.isOutOfDate(download)))
+        .findAny();
+  }
 }

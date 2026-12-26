@@ -1,8 +1,5 @@
 package games.strategy.engine.framework.startup.ui.panels.main.game.selector;
 
-import static org.triplea.swing.SwingComponents.DialogWithLinksParams;
-import static org.triplea.swing.SwingComponents.DialogWithLinksTypes;
-
 import com.google.common.base.Preconditions;
 import games.strategy.engine.data.GameData;
 import games.strategy.engine.data.properties.IEditableProperty;
@@ -20,9 +17,7 @@ import games.strategy.engine.framework.startup.ui.IGamePropertiesCache;
 import games.strategy.engine.framework.system.SystemProperties;
 import games.strategy.engine.framework.ui.GameChooser;
 import games.strategy.engine.framework.ui.background.BackgroundTaskRunner;
-import games.strategy.engine.framework.ui.background.TaskRunner;
 import games.strategy.triplea.EngineImageLoader;
-import games.strategy.triplea.UrlConstants;
 import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
 import java.awt.Insets;
@@ -46,7 +41,6 @@ import org.triplea.java.ThreadRunner;
 import org.triplea.swing.DialogBuilder;
 import org.triplea.swing.JButtonBuilder;
 import org.triplea.swing.SwingAction;
-import org.triplea.swing.SwingComponents;
 import org.triplea.swing.jpanel.GridBagConstraintsBuilder;
 
 /**
@@ -358,27 +352,7 @@ public final class GameSelectorPanel extends JPanel implements Observer {
   }
 
   public void loadSaveFile(final Path file) {
-    TaskRunner.builder()
-        .waitDialogTitle(I18n.text("setup.GameSelectorPanel.loadingSaveGame"))
-        .exceptionHandler(
-            e ->
-                SwingComponents.showDialogWithLinks(
-                    DialogWithLinksParams.builder()
-                        .title(I18n.text("setup.GameSelectorPanel.loadFailed.title"))
-                        .dialogType(DialogWithLinksTypes.ERROR)
-                        .dialogText(
-                            I18n.text(
-                                "setup.GameSelectorPanel.loadFailed",
-                                e.getMessage(),
-                                UrlConstants.GITHUB_ISSUES))
-                        .build()))
-        .build()
-        .run(
-            () -> {
-              if (model.loadSave(file)) {
-                setOriginalPropertiesMap(model.getGameData());
-              }
-            });
+    new SaveGameLoader(model, file, () -> setOriginalPropertiesMap(model.getGameData())).load();
   }
 
   private void selectGameFile() {

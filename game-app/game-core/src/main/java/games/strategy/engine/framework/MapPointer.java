@@ -46,9 +46,10 @@ record MapPointer(String mapName, String gameName, String gameXmlSha256) {
    * that. This is the only check of the version, so whatever else needs the same map on both sides,
    * eg: joining a network game, belongs here too.
    *
-   * @throws SavedMapException if the map is not installed, or only in another version.
+   * @throws SavedMapException if the map is not installed, or if it is installed in another version
+   *     and that is {@link OtherMapVersion#REFUSED}.
    */
-  Path findGameXml() throws IOException {
+  Path findGameXml(final OtherMapVersion otherMapVersion) throws IOException {
     final List<Path> gameXmls =
         InstalledMapsListing.parseMapFiles().findGameXmlPaths(mapName, gameName);
     if (gameXmls.isEmpty()) {
@@ -59,10 +60,13 @@ record MapPointer(String mapName, String gameName, String gameXmlSha256) {
         return gameXml;
       }
     }
-    throw SavedMapException.otherVersion(mapName);
+    if (otherMapVersion == OtherMapVersion.REFUSED) {
+      throw SavedMapException.otherVersion(mapName);
+    }
+    return gameXmls.getFirst();
   }
 
-  private boolean isVersionOf(final Path gameXml) throws IOException {
+  boolean isVersionOf(final Path gameXml) throws IOException {
     return gameXmlSha256.equals(GameParser.sha256(Files.readAllBytes(gameXml)));
   }
 }
