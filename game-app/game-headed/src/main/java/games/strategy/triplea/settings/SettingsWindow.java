@@ -9,6 +9,7 @@ import java.awt.Dialog;
 import java.awt.Dimension;
 import java.awt.Font;
 import java.awt.GraphicsEnvironment;
+import java.awt.Rectangle;
 import java.awt.Window;
 import java.awt.event.KeyEvent;
 import java.util.Arrays;
@@ -133,11 +134,12 @@ public enum SettingsWindow {
     close();
     dialog = new JDialog(owner, I18n.text("settings.SettingsWindow.title"));
     dialog.setContentPane(newContentPane());
-    dialog.setMinimumSize(UIScale.scale(new Dimension(WIDTH, 300)));
+    final Rectangle screen =
+        GraphicsEnvironment.getLocalGraphicsEnvironment().getMaximumWindowBounds();
+    dialog.setMinimumSize(
+        ScreenShareSize.fitToScreen(UIScale.scale(new Dimension(WIDTH, 300)), screen));
     dialog.setSize(
-        ScreenShareSize.fitToScreen(
-            UIScale.scale(new Dimension(WIDTH, HEIGHT)),
-            GraphicsEnvironment.getLocalGraphicsEnvironment().getMaximumWindowBounds()));
+        ScreenShareSize.fitToScreen(UIScale.scale(new Dimension(WIDTH, HEIGHT)), screen));
     dialog.setLocationRelativeTo(owner);
     SwingComponents.addWindowClosingListener(dialog, this::close);
     // the window also goes when its owner does, eg: at the end of the game
