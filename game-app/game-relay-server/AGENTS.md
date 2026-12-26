@@ -11,8 +11,8 @@ runs the relay in its own process, on the port it hosts on.
 
 A relay can also run as a public server that unrelated games share. It then has
 the lobby's public keys and admits only players with a pass from the lobby (see
-"Joining"). It needs no secret, no database and no calls to the lobby. The game
-client does not use passes yet.
+"Joining"), and registers itself with the lobby (see "Relay server"). It needs no
+database. The game client does not use passes yet.
 
 ## Architecture
 
@@ -27,8 +27,9 @@ GameRelayServer
 Main classes (`org.triplea.game.server`):
 - `GameRelayServer` — `start()` waits until the relay is listening and throws if
   the port is taken; port 0 picks a free one (`getPort()`).
-- `RelayServerMain` — runs a relay as its own process. The environment variable
-  `TRIPLEA_RELAY_LOBBY_PUBLIC_KEYS` makes it require passes.
+- `RelayServerMain` — runs a relay as its own process, with `RelayServerSettings`
+  from the environment (see README.md) and a `LobbyLink`. A player's in-process relay
+  uses none of the three.
 - `relay.GameRelayRouter` — the rules for joining and routing; no network code.
 - `relay.JoinProof` — how a player proves to own a pass; for client and relay.
 - `relay.GameRelayEnvelope` — the routing frame
@@ -95,6 +96,16 @@ there are none of these, because everybody at a LAN party can be behind one rout
 A client is an IPv4 address or an IPv6 /64, for bans too. See `lib/websocket-server`,
 also for the limits on memory.
 
-Not implemented: registering with the lobby, handing a game to another host, and
-signed game messages. Until then, clients take the relay's word for who hosts and which
-member sent a message.
+## Relay server
+
+`LobbyLink` sends the lobby a `RelayKeepAlive` every five seconds; the lobby forgets a
+relay after twenty without one.
+
+The game runs with this module on its classpath, so do not add a dependency that only the
+relay server needs. For the same reason, the relay server's `logback.xml` is not in the
+jar: the game has one of its own.
+
+## Not implemented
+
+Handing a game to another host, and signed game messages. Until then, clients take the
+relay's word for who hosts and which member sent a message.

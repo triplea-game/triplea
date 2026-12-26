@@ -5,12 +5,44 @@ connect to the relay as websocket clients. Messages reach only the members of
 the same game.
 
 The relay is launched by the game host when hosting with the websocket transport
-setting turned on. It can also be launched standalone (`RelayServerMain`), as a
-server that many games share. Set the environment variable
-`TRIPLEA_RELAY_LOBBY_PUBLIC_KEYS` to admit only players whom the lobby let in. It
-holds one or more Ed25519 public keys, separated by commas. To make a key pair:
+setting turned on. It can also run standalone (`RelayServerMain`), as a server that
+many games share.
+
+## Relay server
+
+Without any settings, anyone can host and join games on the relay. With the lobby's
+settings below, it registers itself with the lobby, which then places games on it, and
+admits only players whom the lobby let in.
+
+Environment variable | Default | Content
+--- | --- | ---
+`TRIPLEA_RELAY_LOBBY_URI` | | The lobby, eg: `https://prod.triplea-game.org`
+`TRIPLEA_RELAY_PUBLIC_URI` | | The websocket address at which players reach this relay, eg: `wss://relay1.example.org/relay`. Any path will do
+`TRIPLEA_RELAY_SECRET` | | The lobby's `RELAY_SECRET`
+`TRIPLEA_RELAY_LOBBY_PUBLIC_KEYS` | | The lobby's `RELAY_PASS_PUBLIC_KEYS`: one or more Ed25519 public keys, separated by commas
+`TRIPLEA_RELAY_CAPACITY` | 100 | How many games the lobby may place here
+`TRIPLEA_RELAY_PORT` | 6000 |
+`TRIPLEA_RELAY_BIND_ADDRESS` | all |
+
+The first four go together: the relay does not start with only some of them, except that
+the public keys work alone.
+
+To make the lobby's key pair:
 
 ```
 openssl genpkey -algorithm ed25519 -out lobby-key.pem
 openssl pkey -in lobby-key.pem -pubout -outform DER | base64 -w0
 ```
+
+### Memory
+
+Give the relay a heap of 768 MB, which is sized for 1,000 connections and for all that they
+can do to it: `java -Xmx768m -XX:+ExitOnOutOfMemoryError`. The second option ends the
+process when memory runs out. Without it, the process would stay, but might no longer carry
+games. Have Docker or systemd restart it.
+
+A third of the heap is for messages that wait for slow players, or are still arriving. With
+768 MB, that is 256 MB, or 21 players who wait for a saved game of 12 MB at the same moment.
+If it is not enough, the client that takes up the most is disconnected, and told why; the
+relay and the other games go on. A smaller heap means only that this happens sooner, but
+under about 128 MB, one large message can be too much.

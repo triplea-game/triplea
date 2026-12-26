@@ -55,7 +55,8 @@ Has a static `SUCCESS` singleton for the common case.
 
 ### HttpClientConstants
 
-Length limits for GitHub issue titles (125) and bodies (65 536).
+The client version that NGINX picks the server by, and length limits for GitHub issue
+titles (125) and bodies (65 536).
 
 ## Conventions
 
