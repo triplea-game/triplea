@@ -45,6 +45,10 @@ public class GameSelectorModel extends Observable implements GameSelector {
   @Getter private String gameName = "-";
   @Getter private String gameRound = "-";
   @Nullable private String fileName;
+
+  /** The game XML {@link #gameData} was parsed from; null for a save or data from a host. */
+  @Nullable private GameXml gameXml;
+
   @Getter private boolean canSelect = true;
   @Getter private boolean hostIsHeadlessBot = false;
   // just for host bots, so we can get the actions for loading/saving games on the bots from this
@@ -55,18 +59,35 @@ public class GameSelectorModel extends Observable implements GameSelector {
   // may "lose" the race and overwrite the loaded saved game.
   private final CountDownLatch readyForSaveLoad = new CountDownLatch(1);
 
+  /** A game XML as it was at one moment; a map update or a map maker's edit makes it differ. */
+  private record GameXml(Path file, long lastModified) {
+    static GameXml of(final Path file) {
+      final Path normalized = file.toAbsolutePath().normalize();
+      return new GameXml(normalized, normalized.toFile().lastModified());
+    }
+  }
+
   public GameSelectorModel() {}
 
   public boolean loadMap(Path xmlFile) {
     ensureExists(xmlFile);
     fileName = null;
+    final GameXml parsedXml = GameXml.of(xmlFile);
     GameData gameData = parseAndValidate(xmlFile);
     if (gameData != null && gameData.getGameName() == null) {
       gameData = null;
     }
-    setGameData(gameData);
+    setGameData(gameData, gameData == null ? null : parsedXml);
     this.setDefaultGame(xmlFile, gameData);
     return gameData != null;
+  }
+
+  /**
+   * Whether the selected game is a new, unsaved game parsed from the given game XML as it is now.
+   * Choosing that XML again would only throw away the setup.
+   */
+  public synchronized boolean isNewGameOf(final Path xmlFile) {
+    return GameXml.of(xmlFile).equals(gameXml);
   }
 
   public boolean loadSave(Path saveFile) {
@@ -151,6 +172,7 @@ public class GameSelectorModel extends Observable implements GameSelector {
   public void clearDataButKeepGameInfo(final String gameName, final String gameRound) {
     synchronized (this) {
       gameData = null;
+      gameXml = null;
       this.gameName = gameName;
       this.gameRound = gameRound;
     }
@@ -162,6 +184,10 @@ public class GameSelectorModel extends Observable implements GameSelector {
   }
 
   public void setGameData(final GameData data) {
+    setGameData(data, null);
+  }
+
+  private void setGameData(@Nullable final GameData data, @Nullable final GameXml xml) {
     synchronized (this) {
       if (data == null) {
         gameName = gameRound = "-";
@@ -170,6 +196,7 @@ public class GameSelectorModel extends Observable implements GameSelector {
         gameRound = "" + data.getSequence().getRound();
       }
       gameData = data;
+      gameXml = xml;
     }
     notifyObs();
   }
@@ -191,9 +218,13 @@ public class GameSelectorModel extends Observable implements GameSelector {
 
   /**
    * Runs the load default game logic in same thread. Default game is the one that we loaded on
-   * startup.
+   * startup. Does nothing while joined to a host, who picks the game: the game from before joining
+   * comes back on leaving.
    */
   public void loadDefaultGameSameThread() {
+    if (!canSelect) {
+      return;
+    }
     if (GameRunner.headless()
         && loadHeadlessAutoSave(new HeadlessAutoSaveFileUtils().getHeadlessAutoSaveFile())) {
       return;

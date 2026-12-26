@@ -265,4 +265,9 @@ public interface Constants {
   static String getPropertyNamePuIncomeBonusFor(final GamePlayer gamePlayer) {
     return String.format("%s PU Income Bonus", gamePlayer.getName());
   }
+
+  /** A bid is a game option the map declares, unlike the other per-player properties. */
+  static String getPropertyNameBidFor(final GamePlayer gamePlayer) {
+    return gamePlayer.getName() + " bid";
+  }
 }

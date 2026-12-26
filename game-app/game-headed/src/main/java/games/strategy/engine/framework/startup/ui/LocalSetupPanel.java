@@ -35,12 +35,14 @@ public class LocalSetupPanel extends SetupPanel implements Observer {
   }
 
   @Override
-  public boolean canGameStart() {
+  public Optional<String> getStartBlockedReason() {
     if (gameSelectorModel.getGameData() == null) {
-      return false;
+      return Optional.of("Select a game to play");
     }
-    // make sure at least 1 player is enabled
-    return playerTypes.stream().anyMatch(PlayerSelectorRow::isPlayerEnabled);
+    if (playerTypes.stream().noneMatch(PlayerSelectorRow::isPlayerEnabled)) {
+      return Optional.of("Enable at least one player");
+    }
+    return Optional.empty();
   }
 
   @Override

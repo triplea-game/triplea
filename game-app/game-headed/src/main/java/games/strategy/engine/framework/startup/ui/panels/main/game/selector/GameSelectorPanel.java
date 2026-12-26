@@ -3,10 +3,9 @@ package games.strategy.engine.framework.startup.ui.panels.main.game.selector;
 import static org.triplea.swing.SwingComponents.DialogWithLinksParams;
 import static org.triplea.swing.SwingComponents.DialogWithLinksTypes;
 
+import com.google.common.annotations.VisibleForTesting;
 import com.google.common.base.Preconditions;
 import games.strategy.engine.data.GameData;
-import games.strategy.engine.data.properties.IEditableProperty;
-import games.strategy.engine.data.properties.PropertiesUi;
 import games.strategy.engine.framework.map.download.DownloadMapsWindow;
 import games.strategy.engine.framework.map.file.system.loader.InstalledMapsListing;
 import games.strategy.engine.framework.network.ui.ChangeGameOptionsClientAction;
@@ -15,50 +14,61 @@ import games.strategy.engine.framework.network.ui.SetMapClientAction;
 import games.strategy.engine.framework.startup.mc.ClientModel;
 import games.strategy.engine.framework.startup.mc.IServerStartupRemote;
 import games.strategy.engine.framework.startup.ui.FileBackedGamePropertiesCache;
-import games.strategy.engine.framework.startup.ui.IGamePropertiesCache;
-import games.strategy.engine.framework.system.SystemProperties;
+import games.strategy.engine.framework.startup.ui.FileBackedGamePropertiesCache.Scope;
 import games.strategy.engine.framework.ui.GameChooser;
 import games.strategy.engine.framework.ui.background.BackgroundTaskRunner;
 import games.strategy.engine.framework.ui.background.TaskRunner;
-import games.strategy.triplea.EngineImageLoader;
 import games.strategy.triplea.UrlConstants;
-import java.awt.GridBagConstraints;
-import java.awt.GridBagLayout;
-import java.awt.Insets;
+import java.awt.BorderLayout;
+import java.awt.Cursor;
+import java.awt.FlowLayout;
+import java.awt.Font;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
+import java.awt.font.TextAttribute;
 import java.nio.file.Path;
-import java.util.HashMap;
 import java.util.Map;
 import java.util.Observable;
 import java.util.Observer;
-import javax.swing.ImageIcon;
+import javax.annotation.Nullable;
+import javax.swing.BorderFactory;
+import javax.swing.Box;
+import javax.swing.BoxLayout;
 import javax.swing.JButton;
-import javax.swing.JDialog;
 import javax.swing.JLabel;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
-import javax.swing.JScrollPane;
 import javax.swing.SwingUtilities;
-import org.triplea.config.product.ProductVersionReader;
 import org.triplea.java.ThreadRunner;
 import org.triplea.swing.DialogBuilder;
 import org.triplea.swing.JButtonBuilder;
+import org.triplea.swing.SectionHeader;
 import org.triplea.swing.SwingAction;
 import org.triplea.swing.SwingComponents;
-import org.triplea.swing.jpanel.GridBagConstraintsBuilder;
 
 /**
- * Left hand side panel of the launcher screen that has various info, like selected game and engine
- * version.
+ * Top of the game staging screens: a toolbar to pick the game, and a header naming the selected
+ * game. Also owns the {@link GameOptionsPanel} shown beside the setup panel.
  */
 public final class GameSelectorPanel extends JPanel implements Observer {
   private static final long serialVersionUID = -4598107601238030020L;
+  private static final int TITLE_GAP = 4;
 
   private final GameSelectorModel model;
-  private final IGamePropertiesCache gamePropertiesCache = new FileBackedGamePropertiesCache();
-  private final Map<String, Object> originalPropertiesMap = new HashMap<>();
+  private final FileBackedGamePropertiesCache gamePropertiesCache;
+  private final GameOptionsPanel gameOptionsPanel;
+  @Nullable private GameData lastUsedOptionsLoadedInto;
+  private Scope optionScope = Scope.SHARED;
+  private final JPanel toolbar = new JPanel(new FlowLayout(FlowLayout.LEFT, 10, 4));
   private final JLabel nameText = new JLabel();
   private final JLabel saveGameText = new JLabel();
   private final JLabel roundText = new JLabel();
+  private final MapThumbnail mapThumbnail;
+
+  /** Thumbnail and title: a mouse shortcut for Select Game, so it takes no keyboard focus. */
+  private final JPanel changeGameTarget = new JPanel(new BorderLayout());
+
+  private boolean changeGameTargetEnabled;
 
   private final JButton loadNewGame =
       new JButtonBuilder()
@@ -72,68 +82,23 @@ public final class GameSelectorPanel extends JPanel implements Observer {
           .toolTip("Open a game saved on your computer.")
           .build();
 
-  private final JButton mapOptions =
+  /** Options of a game hosted on a bot live on the bot, so they open in a dialog instead. */
+  private final JButton hostBotGameOptions =
       new JButtonBuilder()
           .title("Game Options")
-          .toolTip(
-              "<html>Set options for the currently selected game, <br>such as enabling/disabling "
-                  + "Low Luck, or Technology</html>")
+          .toolTip("Set options for the game on the bot, such as Low Luck or Technology")
           .build();
 
   public GameSelectorPanel(final GameSelectorModel model) {
+    this(model, new FileBackedGamePropertiesCache());
+  }
+
+  @VisibleForTesting
+  GameSelectorPanel(
+      final GameSelectorModel model, final FileBackedGamePropertiesCache gamePropertiesCache) {
     this.model = model;
-    final GameData data = model.getGameData();
-    if (data != null) {
-      setOriginalPropertiesMap(data);
-      gamePropertiesCache.loadCachedGamePropertiesInto(data);
-    }
-
-    setLayout(new GridBagLayout());
-
-    final JLabel logoLabel =
-        new JLabel(
-            new ImageIcon(EngineImageLoader.loadImage("launch_screens", "triplea-logo.png")));
-
-    int row = 0;
-    add(
-        logoLabel,
-        new GridBagConstraintsBuilder(0, row)
-            .gridWidth(2)
-            .insets(new Insets(10, 10, 3, 5))
-            .build());
-    row++;
-
-    add(new JLabel("Java Version:"), buildGridCell(0, row, new Insets(10, 10, 3, 5)));
-    add(
-        new JLabel(SystemProperties.getJavaVersion()),
-        buildGridCell(1, row, new Insets(10, 0, 3, 0)));
-    row++;
-
-    add(new JLabel("Engine Version:"), buildGridCell(0, row, new Insets(0, 10, 3, 5)));
-    add(
-        new JLabel(ProductVersionReader.getCurrentVersion().toString()),
-        buildGridCell(1, row, new Insets(0, 0, 3, 0)));
-    row++;
-
-    add(new JLabel("Game Name:"), buildGridCell(0, row, new Insets(0, 10, 3, 5)));
-    add(nameText, buildGridCell(1, row, new Insets(0, 0, 3, 0)));
-    row++;
-
-    add(new JLabel("Game Round:"), buildGridCell(0, row, new Insets(0, 10, 3, 5)));
-    add(roundText, buildGridCell(1, row, new Insets(0, 0, 3, 0)));
-    row++;
-
-    add(new JLabel("Loaded Savegame:"), buildGridCell(0, row, new Insets(20, 10, 3, 5)));
-    row++;
-
-    add(saveGameText, buildGridRow(0, row, new Insets(0, 10, 3, 5)));
-    row++;
-
-    add(loadNewGame, buildGridRow(0, row, new Insets(25, 10, 10, 10)));
-    row++;
-
-    add(loadSavedGame, buildGridRow(0, row, new Insets(0, 10, 10, 10)));
-    row++;
+    this.gamePropertiesCache = gamePropertiesCache;
+    gameOptionsPanel = new GameOptionsPanel(model);
 
     final JButton downloadMapButton =
         new JButtonBuilder()
@@ -141,39 +106,41 @@ public final class GameSelectorPanel extends JPanel implements Observer {
             .toolTip("Click this button to install additional maps")
             .actionListener(DownloadMapsWindow::showDownloadMapsWindow)
             .build();
-    add(downloadMapButton, buildGridRow(0, row, new Insets(0, 10, 10, 10)));
-    row++;
+    toolbar.add(loadNewGame);
+    toolbar.add(loadSavedGame);
+    toolbar.add(downloadMapButton);
+    toolbar.add(hostBotGameOptions);
+    toolbar.setBorder(SectionHeader.ruleBelow());
 
-    add(mapOptions, buildGridRow(0, row, new Insets(25, 10, 10, 10)));
-    row++;
+    nameText.setFont(nameText.getFont().deriveFont(Font.BOLD, nameText.getFont().getSize2D() + 10));
+    final JPanel titleBlock = new JPanel();
+    titleBlock.setLayout(new BoxLayout(titleBlock, BoxLayout.Y_AXIS));
+    titleBlock.add(nameText);
+    titleBlock.add(Box.createVerticalStrut(TITLE_GAP));
+    titleBlock.add(roundText);
+    titleBlock.add(saveGameText);
 
-    // spacer
-    add(
-        new JPanel(),
-        new GridBagConstraints(
-            0,
-            row,
-            2,
-            1,
-            1,
-            1,
-            GridBagConstraints.CENTER,
-            GridBagConstraints.BOTH,
-            new Insets(0, 0, 0, 0),
-            0,
-            0));
+    mapThumbnail =
+        new MapThumbnail(
+            nameText.getFontMetrics(nameText.getFont()).getHeight()
+                + TITLE_GAP
+                + roundText.getFontMetrics(roundText.getFont()).getHeight());
+    changeGameTarget.add(mapThumbnail.getComponent(), BorderLayout.WEST);
+    changeGameTarget.add(titleBlock, BorderLayout.CENTER);
+    changeGameTarget.setFocusable(false);
+    changeGameTarget.getAccessibleContext().setAccessibleName("Change game");
+    changeGameTarget.addMouseListener(newChangeGameMouseListener());
+    final JPanel header = new JPanel(new BorderLayout());
+    header.setBorder(BorderFactory.createEmptyBorder(8, 10, 10, 10));
+    // WEST keeps the click target to the width of its content
+    header.add(changeGameTarget, BorderLayout.WEST);
 
-    loadNewGame.addActionListener(
-        e -> {
-          if (canSelectLocalGameData()) {
-            selectGameFile();
-          } else if (canChangeHostBotGameData()) {
-            final ClientModel clientModelForHostBots = model.getClientModelForHostBots();
-            if (clientModelForHostBots != null) {
-              setHostBotMap(clientModelForHostBots);
-            }
-          }
-        });
+    setLayout(new BorderLayout());
+    setBorder(SectionHeader.ruleBelow());
+    add(toolbar, BorderLayout.NORTH);
+    add(header, BorderLayout.CENTER);
+
+    loadNewGame.addActionListener(e -> changeGame());
 
     loadSavedGame.addActionListener(
         e -> {
@@ -189,15 +156,11 @@ public final class GameSelectorPanel extends JPanel implements Observer {
           }
         });
 
-    mapOptions.addActionListener(
+    hostBotGameOptions.addActionListener(
         e -> {
-          if (canSelectLocalGameData()) {
-            selectGameOptions();
-          } else if (canChangeHostBotGameData()) {
-            final ClientModel clientModelForHostBots = model.getClientModelForHostBots();
-            if (clientModelForHostBots != null) {
-              changeHostBotGameOptions(clientModelForHostBots);
-            }
+          final ClientModel clientModelForHostBots = model.getClientModelForHostBots();
+          if (clientModelForHostBots != null) {
+            changeHostBotGameOptions(clientModelForHostBots);
           }
         });
 
@@ -224,96 +187,149 @@ public final class GameSelectorPanel extends JPanel implements Observer {
         });
   }
 
-  private static GridBagConstraints buildGridCell(final int x, final int y, final Insets insets) {
-    return buildGrid(x, y, insets, 1);
-  }
-
-  private static GridBagConstraints buildGridRow(final int x, final int y, final Insets insets) {
-    return buildGrid(x, y, insets, 2);
-  }
-
-  private static GridBagConstraints buildGrid(
-      final int x, final int y, final Insets insets, final int width) {
-    final int gridHeight = 1;
-    final double weightX = 0;
-    final double weightY = 0;
-    final int anchor = GridBagConstraints.WEST;
-    final int fill = GridBagConstraints.NONE;
-    final int ipadx = 0;
-    final int ipady = 0;
-
-    return new GridBagConstraints(
-        x, y, width, gridHeight, weightX, weightY, anchor, fill, insets, ipadx, ipady);
-  }
-
-  private void setOriginalPropertiesMap(final GameData data) {
-    originalPropertiesMap.clear();
-    if (data != null) {
-      for (final IEditableProperty<?> property : data.getProperties().getEditableProperties()) {
-        originalPropertiesMap.put(property.getName(), property.getValue());
-      }
-    }
-  }
-
-  private void selectGameOptions() {
-    // backup current game properties before showing dialog
-    final Map<String, Object> currentPropertiesMap = new HashMap<>();
-    for (final IEditableProperty<?> property :
-        model.getGameData().getProperties().getEditableProperties()) {
-      currentPropertiesMap.put(property.getName(), property.getValue());
-    }
-    final PropertiesUi panel = new PropertiesUi(model.getGameData().getProperties(), true);
-    final JScrollPane scroll = new JScrollPane(panel);
-    scroll.setBorder(null);
-    scroll.getViewport().setBorder(null);
-    final JOptionPane pane = new JOptionPane(scroll, JOptionPane.PLAIN_MESSAGE);
-    final String ok = "OK";
-    final String cancel = "Cancel";
-    final String makeDefault = "Make Default";
-    final String reset = "Reset";
-    pane.setOptions(new Object[] {ok, makeDefault, reset, cancel});
-    final JDialog window =
-        pane.createDialog(JOptionPane.getFrameForComponent(this), "Game Options");
-    window.setVisible(true);
-    final Object buttonPressed = pane.getValue();
-    if (buttonPressed == null || buttonPressed.equals(cancel)) {
-      // restore properties, if cancel was pressed, or window was closed
-      for (final IEditableProperty<?> property :
-          model.getGameData().getProperties().getEditableProperties()) {
-        property.validateAndSet(currentPropertiesMap.get(property.getName()));
-      }
-    } else if (buttonPressed.equals(reset)) {
-      if (!originalPropertiesMap.isEmpty()) {
-        // restore properties, if cancel was pressed, or window was closed
-        for (final IEditableProperty<?> property :
-            model.getGameData().getProperties().getEditableProperties()) {
-          property.validateAndSet(originalPropertiesMap.get(property.getName()));
+  private MouseAdapter newChangeGameMouseListener() {
+    return new MouseAdapter() {
+      @Override
+      public void mouseClicked(final MouseEvent e) {
+        if (changeGameTargetEnabled && SwingUtilities.isLeftMouseButton(e)) {
+          changeGame();
         }
-        selectGameOptions();
       }
-    } else if (buttonPressed.equals(makeDefault)) {
-      gamePropertiesCache.cacheGameProperties(model.getGameData());
+
+      @Override
+      public void mouseEntered(final MouseEvent e) {
+        setTitleUnderlined(changeGameTargetEnabled);
+      }
+
+      @Override
+      public void mouseExited(final MouseEvent e) {
+        setTitleUnderlined(false);
+      }
+    };
+  }
+
+  private void setTitleUnderlined(final boolean underlined) {
+    nameText.setFont(
+        nameText
+            .getFont()
+            .deriveFont(
+                Map.of(TextAttribute.UNDERLINE, underlined ? TextAttribute.UNDERLINE_ON : -1)));
+  }
+
+  private void changeGame() {
+    if (canSelectLocalGameData()) {
+      selectGameFile();
+    } else if (canChangeHostBotGameData()) {
+      final ClientModel clientModelForHostBots = model.getClientModelForHostBots();
+      if (clientModelForHostBots != null) {
+        setHostBotMap(clientModelForHostBots);
+      }
     }
+  }
+
+  public GameOptionsPanel getGameOptionsPanel() {
+    return gameOptionsPanel;
   }
 
   private void updateGameData() {
     SwingAction.invokeNowOrLater(
         () -> {
-          nameText.setText(model.getGameName());
-          roundText.setText(model.getGameRound());
-          saveGameText.setText(model.getFileName());
+          final String gameName = model.getGameName();
+          nameText.setText(isUnset(gameName) ? "No game selected" : gameName);
+          roundText.setText("Round " + model.getGameRound());
+          roundText.setVisible(!isUnset(model.getGameRound()));
+          saveGameText.setText("Saved game: " + model.getFileName());
+          saveGameText.setVisible(!isUnset(model.getFileName()));
+          final GameData gameData = model.getGameData();
+          if (gameData == null) {
+            mapThumbnail.clear();
+          } else {
+            mapThumbnail.showMap(gameData.getMapName());
+          }
 
-          final boolean canSelectGameData = canSelectLocalGameData();
           final boolean canChangeHostBotGameData = canChangeHostBotGameData();
-          loadSavedGame.setEnabled(canSelectGameData || canChangeHostBotGameData);
-          loadNewGame.setEnabled(canSelectGameData || canChangeHostBotGameData);
-          // Disable game options if there are none.
-          mapOptions.setEnabled(
-              canChangeHostBotGameData
-                  || (canSelectGameData
-                      && model.getGameData() != null
-                      && !model.getGameData().getProperties().getEditableProperties().isEmpty()));
+          final boolean canChangeGame = canSelectLocalGameData() || canChangeHostBotGameData;
+          // network clients can't change the game, but may need to download its map
+          loadNewGame.setVisible(canChangeGame);
+          loadSavedGame.setVisible(canChangeGame);
+          hostBotGameOptions.setVisible(canChangeHostBotGameData);
+          setChangeGameTargetEnabled(canChangeGame);
         });
+    gameOptionsPanel.update();
+    loadLastUsedOptions();
+  }
+
+  private void setChangeGameTargetEnabled(final boolean enabled) {
+    changeGameTargetEnabled = enabled;
+    changeGameTarget.setCursor(enabled ? Cursor.getPredefinedCursor(Cursor.HAND_CURSOR) : null);
+    changeGameTarget.setToolTipText(enabled ? "Change game…" : null);
+    if (!enabled) {
+      setTitleUnderlined(false);
+    }
+  }
+
+  /** Gives a newly loaded game the options it was last played with. */
+  private synchronized void loadLastUsedOptions() {
+    final GameData data = model.getGameData();
+    if (data == null || data == lastUsedOptionsLoadedInto || !canStartNewGame(data)) {
+      return;
+    }
+    gameOptionsPanel
+        .getOriginalValues(data)
+        .ifPresent(
+            defaults -> {
+              lastUsedOptionsLoadedInto = data;
+              gamePropertiesCache.loadOptionsInto(data, defaults, optionScope);
+              // the editors may have been built before the remembered values were set
+              gameOptionsPanel.refresh();
+            });
+  }
+
+  /**
+   * Sets which options the staging screen now shown remembers and loads: per-player options such as
+   * bids only for a game played on this computer, so a solo handicap never reaches an opponent.
+   */
+  public synchronized void setOptionScope(final Scope scope) {
+    final Scope previous = optionScope;
+    optionScope = scope;
+    final GameData data = model.getGameData();
+    if (scope == previous || data == null || data != lastUsedOptionsLoadedInto) {
+      return;
+    }
+    gameOptionsPanel
+        .getOriginalValues(data)
+        .ifPresent(
+            defaults -> {
+              if (scope == Scope.ALL) {
+                gamePropertiesCache.loadPerPlayerOptionsInto(data, defaults);
+              } else {
+                FileBackedGamePropertiesCache.restorePerPlayerDefaults(data, defaults);
+              }
+              gameOptionsPanel.refresh();
+            });
+  }
+
+  /**
+   * Remembers the options of the game about to start, so the game opens with them next time. Call
+   * it when the game starts; it does nothing for saved games or games set up by a host.
+   */
+  public synchronized void rememberGameOptions() {
+    final GameData data = model.getGameData();
+    if (data != null && canStartNewGame(data)) {
+      gameOptionsPanel
+          .getOriginalValues(data)
+          .ifPresent(defaults -> gamePropertiesCache.rememberOptions(data, defaults, optionScope));
+    }
+  }
+
+  /** A saved game keeps its own options, and a network client's options belong to the host. */
+  private boolean canStartNewGame(final GameData data) {
+    return model.isCanSelect() && data.getSaveGameFileName().isEmpty();
+  }
+
+  /** {@link GameSelectorModel} reports a missing name, round or file as "-". */
+  private static boolean isUnset(final String value) {
+    return "-".equals(value);
   }
 
   private boolean canSelectLocalGameData() {
@@ -362,12 +378,7 @@ public final class GameSelectorPanel extends JPanel implements Observer {
                                 e.getMessage(), UrlConstants.GITHUB_ISSUES))
                         .build()))
         .build()
-        .run(
-            () -> {
-              if (model.loadSave(file)) {
-                setOriginalPropertiesMap(model.getGameData());
-              }
-            });
+        .run(() -> model.loadSave(file));
   }
 
   private void selectGameFile() {
@@ -387,15 +398,10 @@ public final class GameSelectorPanel extends JPanel implements Observer {
   }
 
   public void gameSelected(final Path gameFile) {
-    BackgroundTaskRunner.runInBackground(
-        "Loading map...",
-        () -> {
-          if (model.loadMap(gameFile)) {
-            setOriginalPropertiesMap(model.getGameData());
-            // only for new games, not saved games, we set the default options, and set them only
-            // once (the first time it is loaded)
-            gamePropertiesCache.loadCachedGamePropertiesInto(model.getGameData());
-          }
-        });
+    // with a save loaded, the same map still loads: starting it afresh is a real change
+    if (model.isNewGameOf(gameFile)) {
+      return;
+    }
+    BackgroundTaskRunner.runInBackground("Loading map...", () -> model.loadMap(gameFile));
   }
 }
