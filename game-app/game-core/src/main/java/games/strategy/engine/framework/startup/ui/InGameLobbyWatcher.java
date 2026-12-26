@@ -1,6 +1,7 @@
 package games.strategy.engine.framework.startup.ui;
 
 import com.google.common.annotations.VisibleForTesting;
+import feign.FeignException;
 import games.strategy.engine.data.GameDataEvent;
 import games.strategy.engine.framework.IGame;
 import games.strategy.engine.framework.startup.SystemPropertyReader;
@@ -251,7 +252,12 @@ public class InGameLobbyWatcher {
       return;
     }
     gameDescription = newDescription;
-    gameToLobbyConnection.updateGame(gameId, gameDescription.toLobbyGame());
+    try {
+      gameToLobbyConnection.updateGame(gameId, gameDescription.toLobbyGame());
+    } catch (final FeignException e) {
+      // This runs on the game's own thread, the game must go on without the lobby.
+      log.info("Lobby did not accept the game update", e);
+    }
   }
 
   void shutDown() {

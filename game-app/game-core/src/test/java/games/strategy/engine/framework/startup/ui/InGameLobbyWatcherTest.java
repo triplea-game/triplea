@@ -3,15 +3,20 @@ package games.strategy.engine.framework.startup.ui;
 import static games.strategy.engine.framework.CliProperties.LOBBY_GAME_COMMENTS;
 import static games.strategy.engine.framework.startup.ui.InGameLobbyWatcher.getLobbySystemProperty;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atLeastOnce;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import feign.FeignException;
 import games.strategy.engine.framework.startup.WatcherThreadMessaging;
 import games.strategy.net.INode;
 import games.strategy.net.IServerMessenger;
@@ -128,6 +133,33 @@ final class InGameLobbyWatcherTest {
     verify(mockGamePostingResponse, atLeastOnce()).isConnectivityCheckSucceeded();
     verify(mockGamePostingResponse, atLeastOnce()).getGameId();
     verify(mockGameToLobbyConnection).disconnect(testGameId);
+  }
+
+  @Test
+  void gameGoesOnWhenLobbyRefusesAnUpdate() throws Exception {
+    System.setProperty(LOBBY_GAME_COMMENTS, "comment");
+    when(mockIServerMessenger.getLocalNode()).thenReturn(mockINode);
+    when(mockGameToLobbyConnection.getPublicVisibleIp()).thenReturn(InetAddress.getLocalHost());
+    when(mockGameToLobbyConnection.postGame(any(GamePostingRequest.class)))
+        .thenReturn(mockGamePostingResponse);
+    when(mockGamePostingResponse.isConnectivityCheckSucceeded()).thenReturn(true);
+    when(mockGamePostingResponse.getGameId()).thenReturn("game-id");
+    final InGameLobbyWatcher watcher =
+        InGameLobbyWatcher.newInGameLobbyWatcher(
+                mockIServerMessenger,
+                mockGameToLobbyConnection,
+                mockWatcherThreadMessaging,
+                null,
+                true)
+            .orElseThrow();
+    doThrow(mock(FeignException.Unauthorized.class))
+        .when(mockGameToLobbyConnection)
+        .updateGame(eq("game-id"), any());
+
+    assertThatCode(() -> watcher.setGameComments("new comment")).doesNotThrowAnyException();
+
+    verify(mockGameToLobbyConnection).updateGame(eq("game-id"), any());
+    watcher.shutDown();
   }
 
   @Nested
