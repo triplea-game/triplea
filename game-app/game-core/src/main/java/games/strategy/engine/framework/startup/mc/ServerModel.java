@@ -45,6 +45,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
+import java.util.Objects;
 import java.util.Observable;
 import java.util.Observer;
 import java.util.Optional;
@@ -52,6 +53,7 @@ import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BiConsumer;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import javax.annotation.Nullable;
 import lombok.Getter;
@@ -356,24 +358,38 @@ then check your firewall rules.""",
   }
 
   private void takePlayerInternal(final INode from, final boolean take, final String playerName) {
+    setPlayedBy(take ? from.getName() : null, playerName, playedBy -> true);
+  }
+
+  /**
+   * Does nothing unless the condition holds for the name of the node that plays the country now,
+   * which is null for a free country.
+   */
+  private void setPlayedBy(
+      final @Nullable String nodeName, final String playerName, final Predicate<String> condition) {
     // synchronize to make sure two adds aren't executed at once
     synchronized (this) {
-      if (!playersToNodeListing.containsKey(playerName)) {
+      if (!playersToNodeListing.containsKey(playerName)
+          || !condition.test(playersToNodeListing.get(playerName))) {
         return;
       }
-      playersToNodeListing.put(playerName, take ? from.getName() : null);
+      playersToNodeListing.put(playerName, nodeName);
     }
     notifyChannelPlayersChanged();
     remoteModelListener.playersTakenChanged();
   }
 
+  /**
+   * Does nothing if the map has every game played with this country, or if nothing would change. On
+   * a bot, a country is free once it has been enabled.
+   */
   private void setPlayerEnabled(final String playerName, final boolean enabled) {
-    takePlayerInternal(messengers.getLocalNode(), true, playerName);
-    // synchronize
     synchronized (this) {
-      if (!playersEnabledListing.containsKey(playerName)) {
+      if (!playersAllowedToBeDisabled.contains(playerName)
+          || playersEnabledListing.get(playerName) == enabled) {
         return;
       }
+      playersToNodeListing.put(playerName, messengers.getLocalNode().getName());
       playersEnabledListing.put(playerName, enabled);
       if (launchAction.shouldMinimizeExpensiveAiUse()) {
         // we do not want the host bot to actually play, so set to null if enabled,
@@ -583,12 +599,12 @@ then check your firewall rules.""",
 
     @Override
     public void takePlayer(final INode who, final String playerName) {
-      takePlayerInternal(who, true, playerName);
+      setPlayedBy(who.getName(), playerName, Objects::isNull);
     }
 
     @Override
     public void releasePlayer(final INode who, final String playerName) {
-      takePlayerInternal(who, false, playerName);
+      setPlayedBy(null, playerName, who.getName()::equals);
     }
 
     @Override
