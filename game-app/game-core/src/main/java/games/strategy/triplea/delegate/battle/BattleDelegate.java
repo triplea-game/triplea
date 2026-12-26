@@ -307,12 +307,11 @@ public class BattleDelegate extends BaseTripleADelegate implements IBattleDelega
     final Predicate<Unit> ownedAndCanBombard =
         Matches.unitCanBombard(attacker).and(Matches.unitIsOwnedBy(attacker));
     final Map<Territory, Collection<IBattle>> adjBombardment = getPossibleBombardingTerritories();
-    // A game saved during one of the questions below asks them all again when it is loaded, so the
-    // ships join the battles only after the last answer.
-    final Map<IBattle, List<Unit>> shipsByBattle = new HashMap<>();
+    // A game saved during one of the questions below holds the ships chosen so far, and asks all
+    // the questions again when it is loaded.
     adjBombardment.values().stream()
         .flatMap(Collection::stream)
-        .forEach(battle -> shipsByBattle.put(battle, new ArrayList<>()));
+        .forEach(battle -> ((MustFightBattle) battle).bombardingUnits.clear());
     for (final Territory t : adjBombardment.keySet()) {
       if (!battleTracker.hasPendingNonBombingBattle(t)) {
         Collection<IBattle> battles = adjBombardment.get(t);
@@ -326,26 +325,20 @@ public class BattleDelegate extends BaseTripleADelegate implements IBattleDelega
             continue;
           }
           for (final Unit u : listedBombardUnits) {
-            final IBattle battle = selectBombardingBattle(u, t, battles, shipsByBattle);
+            final IBattle battle = selectBombardingBattle(u, t, battles);
             if (battle != null) {
               if (Properties.getShoreBombardPerGroundUnitRestricted(getData().getProperties())
                   && battle.getAttackingUnits().stream().filter(Matches.unitWasAmphibious()).count()
-                      <= shipsByBattle.get(battle).size()) {
+                      <= battle.getBombardingUnits().size()) {
                 battles.remove(battle);
                 break;
               }
-              shipsByBattle.get(battle).add(u);
+              battle.addBombardingUnit(u);
             }
           }
         }
       }
     }
-    shipsByBattle.forEach(
-        (battle, ships) -> {
-          // Older versions added ships between the questions, so their saves can hold some already.
-          ((MustFightBattle) battle).bombardingUnits.clear();
-          ships.forEach(battle::addBombardingUnit);
-        });
   }
 
   /** Sort the specified units in preferred movement or unload order. */
@@ -395,10 +388,7 @@ public class BattleDelegate extends BaseTripleADelegate implements IBattleDelega
 
   /** Select which territory to bombard. */
   private IBattle selectBombardingBattle(
-      final Unit u,
-      final Territory unitTerritory,
-      final Collection<IBattle> battles,
-      final Map<IBattle, List<Unit>> shipsByBattle) {
+      final Unit u, final Territory unitTerritory, final Collection<IBattle> battles) {
     // If only one battle to select from just return that battle
     if (battles.size() == 1) {
       return CollectionUtils.getAny(battles);
@@ -409,7 +399,7 @@ public class BattleDelegate extends BaseTripleADelegate implements IBattleDelega
       // If Restricted & # of bombarding units => landing units, don't add territory to list to
       // bombard
       if (!Properties.getShoreBombardPerGroundUnitRestricted(getData().getProperties())
-          || (shipsByBattle.get(battle).size()
+          || (battle.getBombardingUnits().size()
               < battle.getAttackingUnits().stream().filter(Matches.unitWasAmphibious()).count())) {
         territories.add(battle.getTerritory());
       }
