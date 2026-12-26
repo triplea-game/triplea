@@ -20,12 +20,15 @@ import games.strategy.engine.data.GamePlayer;
 import games.strategy.engine.data.MutableProperty;
 import games.strategy.engine.data.RelationshipTracker;
 import games.strategy.engine.delegate.IDelegateBridge;
+import games.strategy.engine.framework.GameDataManager;
 import games.strategy.engine.player.Player;
 import games.strategy.triplea.attachments.PoliticalActionAttachment;
 import games.strategy.triplea.settings.AbstractClientSettingTestCase;
 import games.strategy.triplea.xml.TestMapGameData;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.triplea.io.IoUtils;
 
 /** Political actions of the Russians, who start Global 1940 neutral towards every major power. */
 class PoliticsDelegateTest extends AbstractClientSettingTestCase {
@@ -137,6 +140,44 @@ class PoliticsDelegateTest extends AbstractClientSettingTestCase {
     when(britishPlayer.acceptAction(eq(russians), any(), anyBoolean())).thenReturn(true);
     delegate.attemptAction(alliance);
     assertThat(relationship(russians, british)).isEqualTo("Allied");
+  }
+
+  @Test
+  void actionIsPaidOnceWhenGameSavedDuringTheAcceptanceQuestionIsLoaded() throws Exception {
+    final PoliticalActionAttachment alliance = action("Russians:British:Allied");
+    set(alliance, "actionAccept", "British");
+    set(alliance, "costResources", "5:PUs");
+    final int pusBefore = russianPus();
+    final AtomicReference<byte[]> save = new AtomicReference<>();
+    when(bridge.getRemotePlayer().acceptAction(any(), any(), anyBoolean()))
+        .thenAnswer(
+            invocation -> {
+              save.set(IoUtils.writeToMemory(os -> GameDataManager.saveGame(os, gameData)));
+              return true;
+            });
+    delegate.attemptAction(alliance);
+
+    final GameData loaded =
+        IoUtils.readFromMemory(save.get(), GameDataManager::loadGame).orElseThrow();
+    final GamePlayer loadedRussians = loaded.getPlayerList().getPlayerId("Russians");
+    final IDelegateBridge loadedBridge = newDelegateBridge(loadedRussians);
+    when(loadedBridge.getRemotePlayer().acceptAction(any(), any(), anyBoolean())).thenReturn(true);
+    final PoliticsDelegate loadedDelegate = (PoliticsDelegate) loaded.getDelegate("politics");
+    loadedDelegate.setDelegateBridgeAndPlayer(loadedBridge);
+    loadedDelegate.start();
+    final PoliticalActionAttachment loadedAlliance =
+        PoliticalActionAttachment.get(loadedRussians, alliance.getName());
+    assertThat(loadedDelegate.getValidActions()).contains(loadedAlliance);
+    loadedDelegate.attemptAction(loadedAlliance);
+
+    assertThat(
+            loaded
+                .getRelationshipTracker()
+                .getRelationshipType(loadedRussians, loaded.getPlayerList().getPlayerId("British"))
+                .getName())
+        .isEqualTo("Allied");
+    assertThat(loadedRussians.getResources().getQuantity(PUS)).isEqualTo(pusBefore - 5);
+    assertThat(loadedAlliance.hasAttemptsLeft()).isFalse();
   }
 
   @Test
