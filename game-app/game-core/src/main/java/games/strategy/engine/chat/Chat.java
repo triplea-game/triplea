@@ -79,8 +79,14 @@ public class Chat implements ChatClient {
 
   @Override
   public void connected(final List<ChatParticipant> chatters) {
+    final String previousStatus = getStatus(localUserName);
+    this.chatters.clear();
     this.chatters.addAll(chatters);
     updateConnections();
+    // The lobby forgets a player's status when their last connection drops.
+    if (!previousStatus.isEmpty() && getStatus(localUserName).isEmpty()) {
+      updateStatus(previousStatus);
+    }
   }
 
   @Override
