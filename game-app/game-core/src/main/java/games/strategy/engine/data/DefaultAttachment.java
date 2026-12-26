@@ -244,6 +244,7 @@ public abstract class DefaultAttachment extends GameDataComponent implements IAt
     return IntegerMap.unmodifiableViewOf(value);
   }
 
+  /** Returns a copy that can be changed without changing {@code value}, and the other way round. */
   @SuppressWarnings({"unchecked", "rawtypes"})
   public static Object copyPropertyValue(Object value) {
     if (value instanceof List list) {
@@ -253,7 +254,11 @@ public abstract class DefaultAttachment extends GameDataComponent implements IAt
     } else if (value instanceof Set set) {
       return new HashSet(set);
     } else if (value instanceof Map map) {
-      return new HashMap(map);
+      final Map copy = new HashMap(map);
+      copy.replaceAll((key, mapValue) -> copyPropertyValue(mapValue));
+      return copy;
+    } else if (value instanceof ResourceCollection resourceCollection) {
+      return new ResourceCollection(resourceCollection);
     }
     return value;
   }
