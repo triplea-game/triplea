@@ -22,7 +22,9 @@ import static org.mockito.Mockito.when;
 
 import games.strategy.engine.data.GameData;
 import games.strategy.engine.data.GamePlayer;
+import games.strategy.engine.data.ProductionFrontier;
 import games.strategy.engine.data.ProductionRule;
+import games.strategy.engine.data.ProductionRuleList;
 import games.strategy.engine.data.Resource;
 import games.strategy.engine.data.Territory;
 import games.strategy.engine.data.Unit;
@@ -521,6 +523,35 @@ public class ProPurchaseAiTest {
 
     assertThat(british.getUnits())
         .anyMatch(Matches.unitIsSea().and(Matches.unitIsNotSeaTransport()));
+  }
+
+  /// A transport has room for one tank, and infantry can't be shipped here.
+  @Test
+  void transportsGetOnlyCargoThatFits() throws Exception {
+    final GameData ww2v3 = TestMapGameData.WW2V3_1941.getGameData();
+    final GamePlayer british = british(ww2v3);
+    for (final Territory t : ww2v3.getMap().getTerritories()) {
+      removeFrom(t, t.getMatches(Matches.unitCanProduceUnits().negate()));
+    }
+    final ProductionRuleList rules = ww2v3.getProductionRuleList();
+    british.setProductionFrontier(
+        new ProductionFrontier(
+            "infantry, tanks, transports and destroyers",
+            ww2v3,
+            List.of(
+                rules.getProductionRule("buyInfantry"),
+                rules.getProductionRule("buyArmour"),
+                rules.getProductionRule("buyTransport"),
+                rules.getProductionRule("buyDestroyer"))));
+    infantry(ww2v3).getUnitAttachment().getPropertyOrThrow("transportCost").setValue(-1);
+
+    purchaseForBritain(ww2v3, false);
+
+    final int transports = british.getMatches(Matches.unitIsSeaTransport()).size();
+    assertThat(british.getMatches(Matches.unitIsLand()))
+        .isNotEmpty()
+        .hasSizeLessThanOrEqualTo(transports)
+        .allMatch(Matches.unitIsOfType(armour(ww2v3)));
   }
 
   private void setupShouldSaveUpForAFleetTest() {
