@@ -1,0 +1,9 @@
+{
+  "type": "player.selectAttackSubsRequest",
+  "payload": {
+    "unitTerritory": {
+      "kind": "territory",
+      "key": "Germany"
+    }
+  }
+}

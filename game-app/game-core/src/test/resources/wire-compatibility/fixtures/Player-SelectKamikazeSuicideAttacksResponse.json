@@ -1,0 +1,22 @@
+{
+  "type": "player.selectKamikazeSuicideAttacksResponse",
+  "payload": {
+    "attacks": [
+      {
+        "territory": {
+          "kind": "territory",
+          "key": "6 Sea Zone"
+        },
+        "unit": {
+          "kind": "unit",
+          "key": "11111111-1111-1111-1111-111111111111"
+        },
+        "resource": {
+          "kind": "resource",
+          "key": "SuicideAttackTokens"
+        },
+        "amount": 2
+      }
+    ]
+  }
+}

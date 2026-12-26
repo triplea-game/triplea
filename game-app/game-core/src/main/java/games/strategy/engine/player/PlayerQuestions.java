@@ -13,7 +13,6 @@ import games.strategy.engine.history.Event;
 import games.strategy.engine.history.EventChild;
 import games.strategy.engine.history.HistoryNode;
 import games.strategy.engine.message.RemoteFailureException;
-import games.strategy.triplea.ai.weak.WeakAi;
 import games.strategy.triplea.delegate.DiceRoll;
 import games.strategy.triplea.delegate.data.CasualtyDetails;
 import games.strategy.triplea.delegate.data.CasualtyList;
@@ -58,8 +57,7 @@ public class PlayerQuestions {
       final Function<Player, T> question,
       final Consumer<T> check,
       final Supplier<T> defaultAnswer) {
-    final Player remotePlayer =
-        player.isNull() ? new WeakAi(player.getName()) : bridge.getRemotePlayer(player);
+    final Player remotePlayer = bridge.getRemotePlayer(player);
     for (int attempt = 0; attempt < 2; attempt++) {
       final T answer;
       try {
@@ -73,9 +71,7 @@ public class PlayerQuestions {
         return answer;
       } catch (final RuntimeException e) {
         log.info("{} gave an impossible answer about {}", player.getName(), topic, e);
-        reportError(
-            remotePlayer,
-            player,
+        remotePlayer.reportError(
             String.format("Your answer about %s isn't possible: %s", topic, e.getMessage()));
       }
     }
@@ -85,15 +81,6 @@ public class PlayerQuestions {
             "%s gave no possible answer about %s, so the default was taken",
             player.getName(), topic));
     return defaultAnswer.get();
-  }
-
-  private static void reportError(
-      final Player remotePlayer, final GamePlayer player, final String error) {
-    try {
-      remotePlayer.reportError(error);
-    } catch (final RuntimeException e) {
-      rethrowUnlessPlayersProgramFailed(e, player, "an error");
-    }
   }
 
   private static void rethrowUnlessPlayersProgramFailed(

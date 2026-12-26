@@ -1,0 +1,22 @@
+{
+  "type": "player.retreatQueryRequest",
+  "payload": {
+    "battleId": "99999999-9999-9999-9999-999999999999",
+    "submerge": true,
+    "battleTerritory": {
+      "kind": "territory",
+      "key": "Karelia S.S.R."
+    },
+    "possibleTerritories": [
+      {
+        "kind": "territory",
+        "key": "Eastern Europe"
+      },
+      {
+        "kind": "territory",
+        "key": "Germany"
+      }
+    ],
+    "message": "Germans retreat?"
+  }
+}

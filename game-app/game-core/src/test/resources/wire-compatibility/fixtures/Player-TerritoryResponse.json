@@ -1,0 +1,9 @@
+{
+  "type": "player.territoryResponse",
+  "payload": {
+    "territory": {
+      "kind": "territory",
+      "key": "Germany"
+    }
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "type": "player.selectUnitsQueryRequest",
+  "payload": {
+    "current": {
+      "kind": "territory",
+      "key": "Germany"
+    },
+    "possible": [
+      {
+        "kind": "unit",
+        "key": "00000000-0000-0000-0000-000000000001"
+      }
+    ],
+    "message": "Select units"
+  }
+}

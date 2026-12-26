@@ -148,8 +148,8 @@ public class MarkCasualties implements BattleStep {
     // Always confirm casualties for AI to give them a chance to pause.
     if (fireRoundState.getCasualties().getAutoCalculated()
         || battleState.getPlayer(side.getOpposite()).isAi()) {
-      battleActions
-          .getRemotePlayer(battleState.getPlayer(side.getOpposite()), bridge)
+      bridge
+          .getRemotePlayer(battleState.getPlayer(side.getOpposite()))
           .confirmOwnCasualties(battleState.getBattleId(), "Press space to continue");
     }
 
@@ -158,8 +158,8 @@ public class MarkCasualties implements BattleStep {
         new Thread(
             () -> {
               try {
-                battleActions
-                    .getRemotePlayer(battleState.getPlayer(side), bridge)
+                bridge
+                    .getRemotePlayer(battleState.getPlayer(side))
                     .confirmEnemyCasualties(
                         battleState.getBattleId(),
                         "Press space to continue",

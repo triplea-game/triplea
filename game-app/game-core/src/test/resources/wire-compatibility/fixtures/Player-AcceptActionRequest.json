@@ -1,0 +1,11 @@
+{
+  "type": "player.acceptActionRequest",
+  "payload": {
+    "playerSendingProposal": {
+      "kind": "player",
+      "key": "Germans"
+    },
+    "acceptanceQuestion": "Do you approve?",
+    "politics": true
+  }
+}

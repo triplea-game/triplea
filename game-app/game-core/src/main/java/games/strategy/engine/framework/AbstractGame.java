@@ -74,6 +74,7 @@ public abstract class AbstractGame implements IGame {
   /** Registers the messages between the nodes of a game that runs. */
   public static void registerMessageHandlers(final Messengers messengers, final GameData data) {
     IDisplay.registerHandlers(messengers, data);
+    Player.registerHandlers(messengers, data);
     ISound.registerHandlers(messengers, data);
     Vault.registerHandlers(messengers);
     IRemoteRandom.registerHandlers(messengers);

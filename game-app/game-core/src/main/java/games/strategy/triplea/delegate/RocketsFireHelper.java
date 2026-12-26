@@ -11,7 +11,6 @@ import games.strategy.engine.data.Unit;
 import games.strategy.engine.data.UnitType;
 import games.strategy.engine.data.changefactory.ChangeFactory;
 import games.strategy.engine.delegate.IDelegateBridge;
-import games.strategy.engine.player.Player;
 import games.strategy.engine.player.PlayerQuestions;
 import games.strategy.engine.random.IRandomStats.DiceType;
 import games.strategy.triplea.Constants;
@@ -531,14 +530,10 @@ public class RocketsFireHelper implements Serializable {
       }
     }
     onFired.run();
-    getRemote(bridge).reportMessage(message, message);
+    bridge.getRemotePlayer().reportMessage(message, message);
     // play a sound
     if (cost > 0) {
       bridge.getSoundChannelBroadcaster().playSoundForAll(SoundPath.CLIP_BOMBING_ROCKET, player);
     }
-  }
-
-  private static Player getRemote(final IDelegateBridge bridge) {
-    return bridge.getRemotePlayer();
   }
 }

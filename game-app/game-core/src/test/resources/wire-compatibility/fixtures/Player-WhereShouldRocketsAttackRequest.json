@@ -1,0 +1,15 @@
+{
+  "type": "player.whereShouldRocketsAttackRequest",
+  "payload": {
+    "candidates": [
+      {
+        "kind": "territory",
+        "key": "Germany"
+      }
+    ],
+    "from": {
+      "kind": "territory",
+      "key": "Germany"
+    }
+  }
+}
