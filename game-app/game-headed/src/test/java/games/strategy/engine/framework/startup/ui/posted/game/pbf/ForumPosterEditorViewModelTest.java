@@ -1,10 +1,12 @@
 package games.strategy.engine.framework.startup.ui.posted.game.pbf;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -197,6 +199,32 @@ class ForumPosterEditorViewModelTest extends AbstractClientSettingTestCase {
     verify(testPostAction).accept("forumSelection", 20);
     // No Token to revoke
     verify(tokenGenerator, times(0)).revokeToken(any(), anyInt());
+  }
+
+  @Test
+  void savedTokenIsRevokedOnlyAfterLoginSucceeds() {
+    ClientSetting.tripleaForumToken.setValueAndFlush("old".toCharArray());
+    ClientSetting.tripleaForumUserId.setValueAndFlush(5);
+    final ForumPosterEditorViewModel viewModel = new ForumPosterEditorViewModel(() -> {});
+    viewModel.setForumSelection(NodeBbForumPoster.TRIPLEA_FORUM_DISPLAY_NAME);
+    viewModel.setForumUsername("username");
+    viewModel.setForumPassword("password".toCharArray());
+    final NodeBbTokenGenerator tokenGenerator = mock(NodeBbTokenGenerator.class);
+    viewModel.setTokenGeneratorSupplier(() -> tokenGenerator);
+    final NodeBbTokenGenerator.TokenInfo newToken = mock(NodeBbTokenGenerator.TokenInfo.class);
+    when(newToken.getToken()).thenReturn("new");
+    when(tokenGenerator.generateToken(any(), any(), any()))
+        .thenThrow(new IllegalStateException("no answer"))
+        .thenReturn(newToken);
+
+    assertThatThrownBy(viewModel::acquireTokenAndDeletePassword)
+        .isInstanceOf(IllegalStateException.class);
+    verify(tokenGenerator, never()).revokeToken(any(), anyInt());
+    assertThat(ClientSetting.tripleaForumToken.getValue()).hasValue("old".toCharArray());
+
+    viewModel.acquireTokenAndDeletePassword();
+    verify(tokenGenerator, timeout(5000)).revokeToken("old", 5);
+    assertThat(ClientSetting.tripleaForumToken.getValue()).hasValue("new".toCharArray());
   }
 
   @DisplayName("Ensure fields are valid if forum selection, topic id and credentials are set")
