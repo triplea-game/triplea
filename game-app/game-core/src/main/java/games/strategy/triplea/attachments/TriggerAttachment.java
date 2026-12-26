@@ -1362,13 +1362,13 @@ public class TriggerAttachment extends AbstractTriggerAttachment {
                   + ": "
                   + player.getName()
                   + " met a national objective for an additional "
-                  + t.getResourceCount()
+                  + toAdd
                   + " "
-                  + t.getResource()
+                  + resource
                   + "; end with "
                   + total
                   + " "
-                  + t.getResource();
+                  + resource;
           bridge.getHistoryWriter().startEvent(puMessage);
           endOfTurnReport.append(puMessage).append(" <br />");
         }

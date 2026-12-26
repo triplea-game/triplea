@@ -28,6 +28,19 @@ final class AbstractEndTurnDelegateTest {
       final int pus = results.getInt(new Resource(Constants.PUS, global40Data));
       assertEquals(40, pus);
     }
+
+    @Test
+    void objectivesAndTriggersAreLeftOutWhenNationalObjectivesAreOff() {
+      final GameData global40Data = TestMapGameData.GLOBAL1940.getGameData();
+      global40Data.getProperties().set(Constants.NATIONAL_OBJECTIVES, false);
+
+      final IntegerMap<Resource> results =
+          AbstractEndTurnDelegate.findEstimatedIncome(
+              GameDataTestUtil.germans(global40Data), global40Data);
+
+      // The territories. One objective and one trigger, for 5 PUs each, are met as well.
+      assertThat(results.getInt(new Resource(Constants.PUS, global40Data))).isEqualTo(30);
+    }
   }
 
   @Nested
