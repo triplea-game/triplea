@@ -1537,6 +1537,8 @@ public class MovePanel extends AbstractMovePanel {
   @Override
   protected final void undoMoveSpecific() {
     getMap().setRoute(null);
+    getMap().setUnitHighlight(Set.of());
+    isHighlightingUnits = false;
   }
 
   public final void setDisplayText(final String displayText) {
