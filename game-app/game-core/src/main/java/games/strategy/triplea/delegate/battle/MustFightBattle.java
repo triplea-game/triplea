@@ -30,12 +30,15 @@ import games.strategy.engine.player.Player;
 import games.strategy.triplea.Properties;
 import games.strategy.triplea.UnitUtils;
 import games.strategy.triplea.attachments.TerritoryAttachment;
+import games.strategy.triplea.delegate.DescribableStep;
 import games.strategy.triplea.delegate.ExecutionStack;
 import games.strategy.triplea.delegate.IExecutable;
 import games.strategy.triplea.delegate.Matches;
+import games.strategy.triplea.delegate.StepDescription;
 import games.strategy.triplea.delegate.TransportTracker;
 import games.strategy.triplea.delegate.battle.casualty.CasualtySortingUtil;
 import games.strategy.triplea.delegate.battle.steps.BattleStep;
+import games.strategy.triplea.delegate.battle.steps.BattleStepKind;
 import games.strategy.triplea.delegate.battle.steps.BattleSteps;
 import games.strategy.triplea.delegate.battle.steps.change.CheckGeneralBattleEndOld;
 import games.strategy.triplea.delegate.battle.steps.change.ClearAaCasualties;
@@ -79,6 +82,7 @@ import java.util.Set;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
+import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
 import org.triplea.java.PredicateBuilder;
@@ -99,6 +103,14 @@ public class MustFightBattle extends DependentBattle
     NONE
   }
 
+  /**
+   * The kinds of step a battle puts on its stack besides those of {@link BattleStepKind}. A save
+   * can hold the names, so they never change.
+   */
+  @VisibleForTesting static final String NEXT_ROUND = "NEXT_ROUND";
+
+  @VisibleForTesting static final String FINISH_ROUND = "FINISH_ROUND";
+
   /** Determines the type of retreat. */
   public enum RetreatType {
     DEFAULT,
@@ -109,7 +121,7 @@ public class MustFightBattle extends DependentBattle
 
   private static final long serialVersionUID = 5879502298361231540L;
 
-  private static final long MAX_ROUNDS = 10_000;
+  static final int MAX_ROUNDS = 10_000;
 
   private final Collection<Unit> attackingWaitingToDie = new ArrayList<>();
 
@@ -117,16 +129,18 @@ public class MustFightBattle extends DependentBattle
   // keep track of all the units that die in the battle to show in the history window
   private final Collection<Unit> killed = new ArrayList<>();
   // keep track of all the units that die this round to see if they change into another unit
-  @RemoveOnNextMajorRelease private final List<Unit> killedDuringCurrentRound = new ArrayList<>();
+  @RemoveOnNextMajorRelease final List<Unit> killedDuringCurrentRound = new ArrayList<>();
+
   // Our current execution state, we keep a stack of executables, this allows us to save our state
   // and resume while in the middle of a battle.
+  @Getter(AccessLevel.PACKAGE)
   private final ExecutionStack stack = new ExecutionStack();
 
   // Holds the Same Luck shared remainder die for the current round; reset when the round advances.
   // Not final: readObject backfills it for saves made before it existed.
   private SameLuckDiePool sameLuckDiePool = new SameLuckDiePool();
 
-  @Getter private List<String> stepStrings;
+  @Getter List<String> stepStrings;
   // Stores the firing units corresponding to the casualty steps in stepStrings. This is to fix a
   // "step name not found" error due to stepStrings being generated at the start of combat, but
   // actual steps being produced as we advance through combat. The error would happen when there are
@@ -921,6 +935,15 @@ public class MustFightBattle extends DependentBattle
     return steps;
   }
 
+  /** Creates a step of this battle again, from the description that it gave of itself. */
+  IExecutable createStep(final StepDescription step) {
+    return switch (step.name()) {
+      case NEXT_ROUND -> nextRoundStep();
+      case FINISH_ROUND -> finishRoundStep();
+      default -> BattleStepKind.valueOf(step.name()).create(this, this, step);
+    };
+  }
+
   /*
    *
    * <p> Save Game Compatibility Note:
@@ -1293,8 +1316,13 @@ public class MustFightBattle extends DependentBattle
   }
 
   private IExecutable nextRoundStep() {
-    return new IExecutable() {
+    return new DescribableStep() {
       private static final long serialVersionUID = 3118458517320468680L;
+
+      @Override
+      public StepDescription describe() {
+        return new StepDescription(NEXT_ROUND, List.of(), List.of());
+      }
 
       @Override
       public void execute(final ExecutionStack stack, final IDelegateBridge bridge) {
@@ -1305,8 +1333,13 @@ public class MustFightBattle extends DependentBattle
 
   private IExecutable finishRoundStep() {
     final IExecutable loop = nextRoundStep();
-    return new IExecutable() {
+    return new DescribableStep() {
       private static final long serialVersionUID = -3993599528368570254L;
+
+      @Override
+      public StepDescription describe() {
+        return new StepDescription(FINISH_ROUND, List.of(), List.of());
+      }
 
       @Override
       public void execute(final ExecutionStack stack, final IDelegateBridge bridge) {

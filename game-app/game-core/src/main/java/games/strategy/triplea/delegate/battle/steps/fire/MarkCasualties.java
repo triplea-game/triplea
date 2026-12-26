@@ -12,10 +12,12 @@ import games.strategy.engine.data.Unit;
 import games.strategy.engine.delegate.IDelegateBridge;
 import games.strategy.triplea.delegate.ExecutionStack;
 import games.strategy.triplea.delegate.Matches;
+import games.strategy.triplea.delegate.StepDescription;
 import games.strategy.triplea.delegate.battle.BattleActions;
 import games.strategy.triplea.delegate.battle.BattleState;
 import games.strategy.triplea.delegate.battle.MustFightBattle;
 import games.strategy.triplea.delegate.battle.steps.BattleStep;
+import games.strategy.triplea.delegate.battle.steps.BattleStepKind;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
@@ -48,6 +50,30 @@ public class MarkCasualties implements BattleStep {
 
   @RemoveOnNextMajorRelease("This is ReturnFire.ALL or null for everything except old saves")
   private final MustFightBattle.ReturnFire returnFire;
+
+  /** Creates a step again, from the description that it gave of itself. */
+  public static MarkCasualties create(
+      final BattleState battleState,
+      final BattleActions battleActions,
+      final StepDescription description) {
+    return new MarkCasualties(
+        battleState,
+        battleActions,
+        BattleState.Side.valueOf(description.arguments().get(0)),
+        description.getShared(FiringGroup.class),
+        description.getShared(FireRoundState.class),
+        MustFightBattle.ReturnFire.valueOf(description.arguments().get(1)));
+  }
+
+  @Override
+  public StepDescription describe() {
+    return new StepDescription(
+        BattleStepKind.MARK_CASUALTIES,
+        List.of(firingGroup, fireRoundState),
+        side.name(),
+        // null means the same as ALL
+        Optional.ofNullable(returnFire).orElse(MustFightBattle.ReturnFire.ALL).name());
+  }
 
   @Override
   public List<StepDetails> getAllStepDetails() {

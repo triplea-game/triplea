@@ -8,10 +8,12 @@ import games.strategy.engine.delegate.IDelegateBridge;
 import games.strategy.triplea.Properties;
 import games.strategy.triplea.delegate.ExecutionStack;
 import games.strategy.triplea.delegate.Matches;
+import games.strategy.triplea.delegate.StepDescription;
 import games.strategy.triplea.delegate.battle.BattleActions;
 import games.strategy.triplea.delegate.battle.BattleState;
 import games.strategy.triplea.delegate.battle.MustFightBattle.ReturnFire;
 import games.strategy.triplea.delegate.battle.steps.BattleStep;
+import games.strategy.triplea.delegate.battle.steps.BattleStepKind;
 import games.strategy.triplea.delegate.battle.steps.fire.FireRoundStepsFactory;
 import games.strategy.triplea.delegate.battle.steps.fire.MainDiceRoller;
 import games.strategy.triplea.delegate.battle.steps.fire.SelectMainBattleCasualties;
@@ -49,6 +51,13 @@ public class DefensiveFirstStrike implements BattleStep {
     this.state = calculateState();
   }
 
+  private DefensiveFirstStrike(
+      final BattleState battleState, final BattleActions battleActions, final State state) {
+    this.battleState = battleState;
+    this.battleActions = battleActions;
+    this.state = state;
+  }
+
   /** Constructor for save compatibility */
   public DefensiveFirstStrike(
       final BattleState battleState,
@@ -58,6 +67,21 @@ public class DefensiveFirstStrike implements BattleStep {
     this.battleActions = battleActions;
     this.state = State.FIRST_STRIKE;
     this.returnFire = returnFire;
+  }
+
+  /** Creates a step again, from the description that it gave of itself. */
+  public static DefensiveFirstStrike create(
+      final BattleState battleState,
+      final BattleActions battleActions,
+      final StepDescription description) {
+    return new DefensiveFirstStrike(
+        battleState, battleActions, State.valueOf(description.arguments().get(0)));
+  }
+
+  /** Includes the state, because the units that decided it may be dead by now. */
+  @Override
+  public StepDescription describe() {
+    return new StepDescription(BattleStepKind.DEFENSIVE_FIRST_STRIKE, List.of(), state.name());
   }
 
   private State calculateState() {

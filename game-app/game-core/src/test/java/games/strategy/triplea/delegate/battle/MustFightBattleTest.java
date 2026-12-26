@@ -59,9 +59,12 @@ import games.strategy.engine.framework.GameObjectStreamFactory;
 import games.strategy.triplea.Constants;
 import games.strategy.triplea.attachments.UnitSupportAttachment;
 import games.strategy.triplea.delegate.AbstractMoveDelegate;
+import games.strategy.triplea.delegate.DescribableStep;
 import games.strategy.triplea.delegate.GameDataTestUtil;
+import games.strategy.triplea.delegate.IExecutable;
 import games.strategy.triplea.delegate.Matches;
 import games.strategy.triplea.delegate.MoveDelegate;
+import games.strategy.triplea.delegate.StepDescription;
 import games.strategy.triplea.delegate.data.BattleRecords;
 import games.strategy.triplea.settings.AbstractClientSettingTestCase;
 import games.strategy.triplea.xml.TestMapGameData;
@@ -79,6 +82,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.stubbing.Answer;
 import org.triplea.io.IoUtils;
 import org.triplea.java.collections.CollectionUtils;
@@ -86,6 +90,19 @@ import org.triplea.sound.ISound;
 import org.triplea.sound.SoundPath;
 
 class MustFightBattleTest extends AbstractClientSettingTestCase {
+  @ParameterizedTest
+  @ValueSource(strings = {MustFightBattle.NEXT_ROUND, MustFightBattle.FINISH_ROUND})
+  void stepBetweenRoundsIsCreatedAgainFromItsDescription(final String name) {
+    final GameData gameData = TestMapGameData.REVISED.getGameData();
+    final MustFightBattle battle =
+        new MustFightBattle(
+            territory("Germany", gameData), british(gameData), gameData, new BattleTracker());
+
+    final IExecutable step = battle.createStep(new StepDescription(name, List.of(), List.of()));
+
+    assertThat(((DescribableStep) step).describe().name()).isEqualTo(name);
+  }
+
   @Test
   void testFightWithIsSuicideOnHit() {
     final GameData twwGameData = TestMapGameData.TWW.getGameData();

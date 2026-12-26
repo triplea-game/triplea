@@ -12,6 +12,8 @@ import games.strategy.triplea.delegate.battle.AirBattle.AttackersFire;
 import games.strategy.triplea.delegate.battle.AirBattle.DefendersFire;
 import games.strategy.triplea.delegate.battle.StrategicBombingRaidBattle.ConductBombing;
 import games.strategy.triplea.delegate.battle.StrategicBombingRaidBattle.FireAa;
+import games.strategy.triplea.delegate.battle.steps.fire.FireRoundState;
+import games.strategy.triplea.delegate.battle.steps.fire.FiringGroup;
 import games.strategy.triplea.delegate.data.CasualtyDetails;
 import java.util.Collection;
 import java.util.List;
@@ -72,6 +74,33 @@ final class StepSavers {
                 fire.dice = readDice(in);
                 fire.details = readCasualties(in);
                 return fire;
+              }),
+          new SharedSaver<>(
+              "firingGroup",
+              FiringGroup.class,
+              (group, battle, out) -> {
+                out.put("displayName", group.getDisplayName());
+                out.put("groupName", group.getGroupName());
+                out.putEntities("firingUnits", group.getFiringUnits());
+                out.putEntities("targetUnits", group.getTargetUnits());
+                out.put("suicideOnHit", group.isSuicideOnHit());
+              },
+              (battle, in) ->
+                  new FiringGroup(
+                      in.string("displayName"),
+                      in.string("groupName"),
+                      in.entities("firingUnits", Unit.class),
+                      in.entities("targetUnits", Unit.class),
+                      in.flag("suicideOnHit"))),
+          new SharedSaver<>(
+              "fireRound",
+              FireRoundState.class,
+              (round, battle, out) -> writeResults(round.getDice(), round.getCasualties(), out),
+              (battle, in) -> {
+                final FireRoundState round = new FireRoundState();
+                round.setDice(readDice(in));
+                round.setCasualties(readCasualties(in));
+                return round;
               }));
 
   private StepSavers() {}
