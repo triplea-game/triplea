@@ -1,7 +1,6 @@
 package games.strategy.engine.lobby.client.ui.action;
 
 import java.awt.Frame;
-import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
 import javax.annotation.Nonnull;
@@ -9,7 +8,6 @@ import javax.swing.JComboBox;
 import javax.swing.JDialog;
 import javax.swing.JSpinner;
 import javax.swing.SpinnerNumberModel;
-import lombok.AllArgsConstructor;
 import lombok.Builder;
 import org.triplea.swing.JButtonBuilder;
 import org.triplea.swing.JLabelBuilder;
@@ -17,23 +15,15 @@ import org.triplea.swing.jpanel.JPanelBuilder;
 import org.triplea.swing.key.binding.KeyCode;
 import org.triplea.swing.key.binding.SwingKeyBinding;
 
-/** A UI-Utility class that can be used to prompt the user for a timespan. */
+/** A UI-Utility class that can be used to prompt the user for how long to ban somebody. */
 @Builder
 public final class ActionDurationDialog {
   private static final long serialVersionUID = 1367343948352548021L;
   private static final String TITLE = "Select Timespan";
 
-  @Builder.Default private int maxDuration = 10_000_000;
-  @Builder.Default private List<ActionTimeUnit> timeUnits = List.of(ActionTimeUnit.values());
-  @Nonnull private final ActionName actionName;
-  @Nonnull private final Frame parent;
+  private static final int MAX_DURATION = 10_000_000;
 
-  @AllArgsConstructor
-  public enum ActionName {
-    BAN("ban"),
-    MUTE("mute");
-    private final String label;
-  }
+  @Nonnull private final Frame parent;
 
   private enum Result {
     OK,
@@ -49,9 +39,8 @@ public final class ActionDurationDialog {
 
     final AtomicReference<Result> result = new AtomicReference<>(Result.CANCEL);
 
-    final JComboBox<ActionTimeUnit> timeUnitComboBox =
-        new JComboBox<>(timeUnits.toArray(ActionTimeUnit[]::new));
-    final JSpinner durationSpinner = new JSpinner(new SpinnerNumberModel(15, 1, maxDuration, 1));
+    final JComboBox<ActionTimeUnit> timeUnitComboBox = new JComboBox<>(ActionTimeUnit.values());
+    final JSpinner durationSpinner = new JSpinner(new SpinnerNumberModel(15, 1, MAX_DURATION, 1));
 
     dialog
         .getContentPane()
@@ -62,10 +51,7 @@ public final class ActionDurationDialog {
                 .add(
                     new JPanelBuilder()
                         .boxLayoutHorizontal()
-                        .add(
-                            JLabelBuilder.builder()
-                                .text("Select duration to " + actionName.label)
-                                .build())
+                        .add(JLabelBuilder.builder().text("Select duration to ban").build())
                         .addHorizontalGlue()
                         .build())
                 .addVerticalStrut(10)

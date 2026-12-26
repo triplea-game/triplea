@@ -27,4 +27,8 @@ public interface ToolboxUserBanClient {
 
   @RequestLine("POST " + ServerPaths.BAN_USER_PATH)
   void banUser(UserBanParams banUserParams);
+
+  /** Refused with status 400 unless the ban waits for a moderator other than the current one. */
+  @RequestLine("POST " + ServerPaths.CONFIRM_USER_BAN_PATH)
+  void confirmUserBan(String banId);
 }

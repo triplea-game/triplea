@@ -2,7 +2,6 @@ package games.strategy.engine.lobby.moderator.toolbox.tabs.access.log;
 
 import games.strategy.engine.lobby.client.ui.action.ActionDuration;
 import games.strategy.engine.lobby.client.ui.action.ActionDurationDialog;
-import games.strategy.engine.lobby.client.ui.action.ActionDurationDialog.ActionName;
 import games.strategy.engine.lobby.moderator.toolbox.MessagePopup;
 import games.strategy.engine.lobby.moderator.toolbox.tabs.Pager;
 import java.util.List;
@@ -99,7 +98,6 @@ class AccessLogTabActions {
     return (rowNumber, tableModel) ->
         ActionDurationDialog.builder()
             .parent(parentFrame)
-            .actionName(ActionName.BAN)
             .build()
             .prompt()
             .map(
