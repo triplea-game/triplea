@@ -158,11 +158,22 @@ public class UnifiedMessenger {
       final long number = endPoint.takeANumber();
       final List<RemoteMethodCallResults> results =
           endPoint.invokeLocal(call, number, getLocalNode());
-      for (final RemoteMethodCallResults r : results) {
-        if (r.getException() != null) {
-          log.warn(
-              "Remote method call exception: " + r.getException().getMessage(), r.getException());
-        }
+      logExceptions(results, getLocalNode());
+    }
+  }
+
+  /** For calls that nobody waits for, so that a failure doesn't go unnoticed. */
+  private void logExceptions(final List<RemoteMethodCallResults> results, final INode sender) {
+    for (final RemoteMethodCallResults r : results) {
+      if (r.getException() == null) {
+        continue;
+      }
+      if (sender.equals(getLocalNode()) || sender.equals(messenger.getServerNode())) {
+        log.warn(
+            "Remote method call exception: " + r.getException().getMessage(), r.getException());
+      } else {
+        // A warning would show a dialog for whatever another player's program gets wrong
+        log.info("Failed to handle a call from {}", sender.getName(), r.getException());
       }
     }
   }
@@ -331,6 +342,8 @@ public class UnifiedMessenger {
                                   results.size(), local)));
                 }
                 send(new HubInvocationResults(result, invoke.methodCallId), from);
+              } else {
+                logExceptions(results, invoke.getInvoker());
               }
             },
             threadPool)

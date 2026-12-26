@@ -12,7 +12,6 @@ import java.util.Set;
 import java.util.concurrent.CopyOnWriteArraySet;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.Collectors;
-import lombok.extern.slf4j.Slf4j;
 import org.triplea.java.collections.CollectionUtils;
 
 /**
@@ -20,7 +19,6 @@ import org.triplea.java.collections.CollectionUtils;
  * name that are local to this node. You can invoke the method and get the results for all the
  * implementors.
  */
-@Slf4j
 class EndPoint {
   // the next number we are going to give
   private final AtomicLong nextGivenNumber = new AtomicLong();
@@ -143,7 +141,6 @@ class EndPoint {
     } catch (final InvocationTargetException e) {
       return new RemoteMethodCallResults(e.getTargetException());
     } catch (final IllegalAccessException | IllegalArgumentException e) {
-      log.error("error in call: " + call, e);
       return new RemoteMethodCallResults(e);
     } finally {
       MessageContext.setSenderNodeForThread(null);

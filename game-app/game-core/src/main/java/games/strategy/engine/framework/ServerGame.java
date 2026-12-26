@@ -252,7 +252,8 @@ public class ServerGame extends AbstractGame {
             blockingObserver.joinGame(bytes, playerManager.getPlayerMapping());
           } catch (final Exception e) {
             if (e.getCause() instanceof ConnectionLostException) {
-              log.error("Connection lost to observer while joining: " + newNode.getName(), e);
+              // An error would show a dialog to this player
+              log.info("Connection lost to observer while joining: {}", newNode.getName(), e);
             } else {
               log.error("Failed to join game", e);
             }
