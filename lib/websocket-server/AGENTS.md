@@ -11,6 +11,7 @@ All classes are in `org.triplea.web.socket`. The layering is:
 StandaloneWebsocketServer (extends org.java_websocket.server.WebSocketServer)
   ├── ConnectionAcceptor        — limits on connections
   │     └── ServerConnection    — one client: LimitedDraft reads, PacedSender sends
+  ├── MemoryBudget              — what all connections together keep in memory
   └── GenericWebSocket          — lifecycle dispatch + bad-message protection
         └── WebSocketMessagingBus — listener registry, send/broadcast API
               ├── MessageBroadcaster — fan-out to all sessions (parallelStream)
@@ -50,6 +51,31 @@ ends expect a pong in time, but a pong waits behind data that is already queued,
 so `PacedSender` sends in fragments, the socket's send buffer is capped, and any
 received data counts as proof that a client is alive.
 
+#### Memory
+
+Clients must not be able to use up the server's memory, so nothing that they cause
+may grow without a limit:
+
+- `LimitedDraft` takes memory for a message as it arrives. The library would take the
+  announced size up front.
+- Up to 33 MiB wait for one client, which is room for two messages of the largest size.
+  Beyond that, `PacedSender` disconnects the client. It also does so if the client takes
+  nothing for a minute.
+- `MemoryBudget` lets all connections together keep a third of Java's heap, arriving and
+  waiting messages added up. Beyond that, the client that holds the most loses its
+  largest connection. It gets the reason; nobody else notices.
+- Handling a message takes many times its size until it is passed on. Messages over 256 KiB
+  therefore wait for each other, and another third of the heap covers one of them.
+- Replies to pings are left out if the client does not read them.
+
+#### Closing
+
+A close ends within some five seconds, whatever the client does. Messages from before it
+have two seconds to leave; then the reason is sent, also in the middle of a message, and
+after three more seconds the connection is cut. `ServerConnection.closeIfOverdue` does
+the latter for every close, and also ends connections that send no handshake or are not
+admitted in time.
+
 ### GenericWebSocket
 Central lifecycle handler. Two modes of construction:
 
@@ -60,11 +86,11 @@ Central lifecycle handler. Two modes of construction:
    Currently unused externally but the registry exists for JSR 356 endpoint
    support.
 
-Handles incoming JSON with Gson. Malformed messages, and payloads that are malformed or
-missing, increment a bad message counter per session (Caffeine cache, 30 s TTL). When the
-bad message count **exceeds** `MAX_BAD_MESSAGES` (2) — i.e., after 3 bad messages on a
-connection — all subsequent messages on that connection are silently dropped. It is not
-counted per IP, because players behind one router share theirs.
+Handles incoming JSON with Gson, in strict mode. Malformed messages, and payloads that are
+malformed or missing, increment a bad message counter per session (Caffeine cache, 30 s
+TTL). When the bad message count **exceeds** `MAX_BAD_MESSAGES` (2) — i.e., after 3 bad
+messages on a connection — all subsequent messages on that connection are silently dropped.
+It is not counted per IP, because players behind one router share theirs.
 
 Supports an optional `Predicate<InetAddress>` ban check; banned sessions are
 disconnected on open with a `NORMAL_CLOSURE` close reason.
@@ -85,14 +111,16 @@ The core message routing hub. Provides:
 
 ### WebSocketSession / WebSocketSessionAdapter
 `WebSocketSession` is the internal session interface (`isOpen`,
-`getRemoteAddress`, `close`, `sendText`, `getId`, `admit`). `WebSocketSessionAdapter`
-provides two factory methods:
+`getRemoteAddress`, `close`, `sendText`, `send`, `getId`, `admit`).
+`WebSocketSessionAdapter` provides two factory methods:
 
 - `fromWebSocket(WebSocket)` — for `org.java_websocket` (standalone server).
   Generates a random UUID as the session ID. The session is cached as the
   connection's attachment, so open/message/close events share one instance.
-  `sendText` queues the message on the connection's `PacedSender`; do not send on
-  the `WebSocket` directly, or the message lands between another one's fragments.
+  `sendText` and `send` queue the message on the connection's `PacedSender`; do not
+  send on the `WebSocket` directly, or the message lands between another one's
+  fragments. Use `send` with one `OutgoingMessage` for several sessions, which then
+  share the memory.
 - `fromSession(Session)` — for `javax.websocket` (JSR 356 / container-managed).
   Uses `InetExtractor` to parse the IP from session user properties.
 

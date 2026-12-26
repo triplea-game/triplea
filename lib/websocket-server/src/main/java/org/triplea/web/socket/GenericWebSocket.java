@@ -5,7 +5,9 @@ import com.github.benmanes.caffeine.cache.Caffeine;
 import com.google.common.annotations.VisibleForTesting;
 import com.google.common.base.Preconditions;
 import com.google.gson.Gson;
+import com.google.gson.GsonBuilder;
 import com.google.gson.JsonParseException;
+import com.google.gson.Strictness;
 import java.net.InetAddress;
 import java.time.Duration;
 import java.util.HashMap;
@@ -33,7 +35,11 @@ import org.triplea.http.client.web.socket.messages.envelopes.ServerErrorMessage;
 public class GenericWebSocket {
   @VisibleForTesting static final int MAX_BAD_MESSAGES = 2;
 
-  private static final Gson GSON = new Gson();
+  /**
+   * Strict, because a sender could otherwise leave out escapes, which make a message several times
+   * longer when it is passed on.
+   */
+  private static final Gson GSON = new GsonBuilder().setStrictness(Strictness.STRICT).create();
 
   /**
    * Bad messages by session ID. Not by address, which players behind one router share: one of them
@@ -118,7 +124,7 @@ public class GenericWebSocket {
         .ifPresent(
             envelope -> {
               try {
-                webSocketMessagingBus.onMessage(session, envelope);
+                webSocketMessagingBus.onMessage(session, envelope, message.length());
               } catch (final JsonParseException e) {
                 handleBadMessage(session, message, badMessageCache);
               }

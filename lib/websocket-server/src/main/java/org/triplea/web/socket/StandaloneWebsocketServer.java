@@ -14,6 +14,8 @@ import lombok.extern.slf4j.Slf4j;
 import org.java_websocket.WebSocket;
 import org.java_websocket.drafts.Draft;
 import org.java_websocket.exceptions.InvalidDataException;
+import org.java_websocket.exceptions.WebsocketNotConnectedException;
+import org.java_websocket.framing.Framedata;
 import org.java_websocket.handshake.ClientHandshake;
 import org.java_websocket.handshake.ServerHandshakeBuilder;
 import org.java_websocket.server.WebSocketServer;
@@ -26,6 +28,9 @@ public class StandaloneWebsocketServer extends WebSocketServer {
   /** The largest message that our client can send: OkHttp's limit on its send queue. */
   @VisibleForTesting static final int MAX_MESSAGE_BYTES = 16 * 1024 * 1024;
 
+  /** More than are ever queued for a client that reads. */
+  private static final int MAX_WAITING_PONGS = 16;
+
   private static final Duration OVERDUE_CHECK_INTERVAL = Duration.ofMillis(500);
 
   private final LimitedLog clientLog = new LimitedLog(StandaloneWebsocketServer.class);
@@ -37,13 +42,27 @@ public class StandaloneWebsocketServer extends WebSocketServer {
       final GenericWebSocket genericWebSocket,
       final InetSocketAddress bindAddress,
       final ConnectionLimits limits) {
-    super(bindAddress, List.of(new LimitedDraft()));
+    this(
+        genericWebSocket,
+        bindAddress,
+        limits,
+        // Handling one message of the largest size can take another third of what Java may use.
+        new MemoryBudget(Runtime.getRuntime().maxMemory() / 3));
+  }
+
+  @VisibleForTesting
+  StandaloneWebsocketServer(
+      final GenericWebSocket genericWebSocket,
+      final InetSocketAddress bindAddress,
+      final ConnectionLimits limits,
+      final MemoryBudget memoryBudget) {
+    super(bindAddress, List.of(new LimitedDraft(new Object())));
     this.genericWebSocket = genericWebSocket;
     // Otherwise a small message waits until the client has confirmed the one before it.
     setTcpNoDelay(true);
     // Lets a server restart on the port of one that has just stopped.
     setReuseAddr(true);
-    connectionAcceptor = new ConnectionAcceptor(limits);
+    connectionAcceptor = new ConnectionAcceptor(limits, memoryBudget);
     setWebSocketFactory(connectionAcceptor);
   }
 
@@ -112,6 +131,19 @@ public class StandaloneWebsocketServer extends WebSocketServer {
   @Override
   public void onMessage(final WebSocket webSocket, final String message) {
     genericWebSocket.onMessage(webSocket, message);
+  }
+
+  /** Leaves out the reply if too many wait already, because the client does not read them. */
+  @Override
+  public void onWebsocketPing(final WebSocket webSocket, final Framedata ping) {
+    if (((ServerConnection) webSocket).outQueue.size() < MAX_WAITING_PONGS) {
+      try {
+        super.onWebsocketPing(webSocket, ping);
+      } catch (final WebsocketNotConnectedException e) {
+        // The library would log this as an error.
+        log.debug("Connection closed before the reply to a ping", e);
+      }
+    }
   }
 
   @Override

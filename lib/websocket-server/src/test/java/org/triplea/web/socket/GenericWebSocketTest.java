@@ -2,6 +2,7 @@ package org.triplea.web.socket;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
@@ -104,7 +105,19 @@ class GenericWebSocketTest {
     genericWebSocket.onMessage(session, message, cache);
 
     assertThat(cache.getIfPresent("session-1").get()).isEqualTo(1);
-    verify(webSocketMessagingBus, never()).onMessage(any(), any());
+    verify(webSocketMessagingBus, never()).onMessage(any(), any(), anyInt());
+  }
+
+  @Test
+  @DisplayName("JSON with a character that must be escaped counts as a bad message")
+  void missingEscapeIsABadMessage() {
+    when(session.getId()).thenReturn("session-1");
+    final String json = new Gson().toJson(new ExampleMessage("a\u0001b").toEnvelope());
+
+    genericWebSocket.onMessage(session, json.replace("\\\\u0001", "\u0001"), cache);
+
+    assertThat(cache.getIfPresent("session-1").get()).isEqualTo(1);
+    verify(webSocketMessagingBus, never()).onMessage(any(), any(), anyInt());
   }
 
   @Test
@@ -114,7 +127,7 @@ class GenericWebSocketTest {
     final MessageEnvelope envelope = new ExampleMessage("status").toEnvelope();
     doThrow(new JsonSyntaxException("bad payload"))
         .when(webSocketMessagingBus)
-        .onMessage(session, envelope);
+        .onMessage(session, envelope, new Gson().toJson(envelope).length());
 
     genericWebSocket.onMessage(session, new Gson().toJson(envelope), cache);
 
@@ -142,7 +155,7 @@ class GenericWebSocketTest {
 
     genericWebSocket.onMessage(session, message, cache);
 
-    verify(webSocketMessagingBus, never()).onMessage(any(), any());
+    verify(webSocketMessagingBus, never()).onMessage(any(), any(), anyInt());
   }
 
   @SuppressWarnings("unused")
@@ -167,7 +180,8 @@ class GenericWebSocketTest {
 
     genericWebSocket.onMessage(session, new Gson().toJson(messageEnvelope));
 
-    verify(webSocketMessagingBus).onMessage(session, messageEnvelope);
+    verify(webSocketMessagingBus)
+        .onMessage(session, messageEnvelope, new Gson().toJson(messageEnvelope).length());
   }
 
   @Test
@@ -182,7 +196,8 @@ class GenericWebSocketTest {
     genericWebSocket.onMessage(session, new Gson().toJson(envelope), cache);
     genericWebSocket.onMessage(other, new Gson().toJson(envelope), cache);
 
-    verify(webSocketMessagingBus, never()).onMessage(session, envelope);
-    verify(webSocketMessagingBus).onMessage(other, envelope);
+    verify(webSocketMessagingBus, never())
+        .onMessage(session, envelope, new Gson().toJson(envelope).length());
+    verify(webSocketMessagingBus).onMessage(other, envelope, new Gson().toJson(envelope).length());
   }
 }

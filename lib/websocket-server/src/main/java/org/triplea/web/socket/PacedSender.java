@@ -1,14 +1,16 @@
 package org.triplea.web.socket;
 
-import java.nio.ByteBuffer;
-import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.ArrayDeque;
+import java.util.List;
 import java.util.Queue;
+import javax.annotation.Nullable;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.java_websocket.WebSocket;
 import org.java_websocket.enums.Opcode;
 import org.java_websocket.exceptions.WebsocketNotConnectedException;
+import org.java_websocket.framing.CloseFrame;
 import org.triplea.java.Interruptibles;
 
 /**
@@ -16,88 +18,185 @@ import org.triplea.java.Interruptibles;
  * pings and pongs behind all data that is already queued, and both ends drop a connection whose
  * pong is late. Queueing little at a time lets those through while a slow peer receives a large
  * message.
+ *
+ * <p>Disconnects a peer that is hopelessly behind, or does not read at all.
  */
 @Slf4j
 @RequiredArgsConstructor
 class PacedSender {
-  /** Characters per fragment, and roughly the most data that is queued in the library at once. */
+  /** Bytes per fragment, and roughly the most data that is queued in the library at once. */
   private static final int FRAGMENT_LENGTH = 64 * 1024;
 
-  private static final int POLL_INTERVAL_MILLIS = 5;
+  /**
+   * Room for two messages of the largest size. At 1 Mbit/s, this much takes more than four minutes.
+   */
+  static final long MAX_WAITING_BYTES = 33 * 1024 * 1024;
+
+  /** The longest that a line can be interrupted, or take for one fragment. */
+  private static final Duration MAX_STALL = Duration.ofSeconds(60);
+
+  /** How long the messages from before a close can still be sent. */
+  private static final Duration CLOSE_PATIENCE = Duration.ofSeconds(2);
+
+  private static final int MIN_POLL_MILLIS = 5;
+  private static final int MAX_POLL_MILLIS = 100;
 
   private final WebSocket webSocket;
+  private final MemoryBudget.Share memory;
+  private final Duration maxStall;
 
-  /** Sends and closes that wait for earlier sends to finish. */
-  private final Queue<Runnable> pending = new ArrayDeque<>();
+  private record Close(int code, String reason, long deadlineNanos) {}
 
-  /** Whether a thread is working through {@link #pending}. */
+  /** While a thread is sending, the first one is what it sends. */
+  private final Queue<OutgoingMessage> waiting = new ArrayDeque<>();
+
+  private long waitingBytes = 0;
+
+  /** Whether a thread is working through {@link #waiting}. */
   private boolean sending = false;
 
-  /** Length of what was queued since the library's queue was last seen empty. */
-  private int unflushedLength = 0;
+  /** Null until the connection is to be closed. From then on, no message is taken. */
+  @Nullable private volatile Close close = null;
+
+  /** Bytes that were queued since the library's queue was last seen empty. */
+  private int unflushedBytes = 0;
+
+  PacedSender(final WebSocket webSocket, final MemoryBudget.Share memory) {
+    this(webSocket, memory, MAX_STALL);
+  }
 
   /** Queues the message and returns; it is dropped if the connection closes before it is sent. */
-  synchronized void send(final String text) {
-    pending.add(() -> sendInFragments(text));
-    if (!sending) {
-      sending = true;
-      Thread.startVirtualThread(this::runPending);
+  void send(final OutgoingMessage message) {
+    memory.hold(message);
+    if (add(message)) {
+      // Without our lock, because this can cut off any connection.
+      memory.makeRoom();
+    } else {
+      memory.release(message);
+      abort("Your connection is too slow for this game");
     }
   }
 
-  /** Closes the connection once earlier messages are sent; at once if there are none. */
+  private synchronized boolean add(final OutgoingMessage message) {
+    final boolean isBehind =
+        !waiting.isEmpty() && waitingBytes + message.size() > MAX_WAITING_BYTES;
+    if (close != null || isBehind) {
+      return false;
+    }
+    waiting.add(message);
+    waitingBytes += message.size();
+    if (!sending) {
+      sending = true;
+      Thread.startVirtualThread(this::sendWaiting);
+    }
+    return true;
+  }
+
+  /** Closes the connection once earlier messages are sent, or after two seconds. */
   void close(final int code, final String reason) {
     synchronized (this) {
+      if (close != null) {
+        return;
+      }
+      close = new Close(code, reason, System.nanoTime() + CLOSE_PATIENCE.toNanos());
       if (sending) {
-        pending.add(() -> webSocket.close(code, reason));
         return;
       }
     }
     webSocket.close(code, reason);
   }
 
-  private void runPending() {
-    for (Runnable next = nextPending(); next != null; next = nextPending()) {
+  /**
+   * Drops all messages, and closes the connection from another thread, since closing takes the
+   * connection's lock. Does nothing but drop the messages if the connection is closing already.
+   */
+  void abort(final String reason) {
+    final List<OutgoingMessage> dropped;
+    synchronized (this) {
+      final Close earlier = close;
+      close =
+          new Close(
+              earlier == null ? CloseFrame.POLICY_VALIDATION : earlier.code,
+              earlier == null ? reason : earlier.reason,
+              System.nanoTime());
+      dropped = List.copyOf(waiting);
+      waiting.clear();
+      waitingBytes = 0;
+      if (!sending) {
+        sending = true;
+        Thread.startVirtualThread(this::sendWaiting);
+      }
+    }
+    dropped.forEach(memory::release);
+  }
+
+  private void sendWaiting() {
+    for (OutgoingMessage next = peek(); next != null; next = peek()) {
       try {
-        next.run();
+        sendInFragments(next);
       } catch (final WebsocketNotConnectedException e) {
         log.debug("Dropping message to a connection that has closed", e);
       }
+      if (remove(next)) {
+        memory.release(next);
+      }
+    }
+    final Close requested = close;
+    if (requested != null) {
+      webSocket.close(requested.code, requested.reason);
     }
   }
 
-  private synchronized Runnable nextPending() {
-    final Runnable next = pending.poll();
+  private synchronized @Nullable OutgoingMessage peek() {
+    final OutgoingMessage next = waiting.peek();
     sending = next != null;
     return next;
   }
 
-  private void sendInFragments(final String text) {
-    int start = 0;
-    do {
-      final int end = fragmentEnd(text, start);
-      awaitRoomInQueue();
-      final byte[] fragment = text.substring(start, end).getBytes(StandardCharsets.UTF_8);
-      webSocket.sendFragmentedFrame(Opcode.TEXT, ByteBuffer.wrap(fragment), end == text.length());
-      unflushedLength += end - start;
-      start = end;
-    } while (start < text.length());
+  /** Returns false if the message was dropped while it was sent. */
+  private synchronized boolean remove(final OutgoingMessage sent) {
+    if (waiting.peek() != sent) {
+      return false;
+    }
+    waiting.remove();
+    waitingBytes -= sent.size();
+    return true;
   }
 
-  /** Keeps surrogate pairs together, because each fragment is encoded on its own. */
-  private static int fragmentEnd(final String text, final int start) {
-    final int end = Math.min(text.length(), start + FRAGMENT_LENGTH);
-    return end < text.length() && Character.isHighSurrogate(text.charAt(end - 1)) ? end - 1 : end;
+  private void sendInFragments(final OutgoingMessage message) {
+    int start = 0;
+    do {
+      awaitRoomInQueue();
+      if (isOutOfTime()) {
+        return;
+      }
+      final int end = message.endOfPart(start, FRAGMENT_LENGTH);
+      webSocket.sendFragmentedFrame(Opcode.TEXT, message.part(start, end), end == message.length());
+      unflushedBytes += end - start;
+      start = end;
+    } while (start < message.length());
+  }
+
+  /** Whether the connection must close now, even in the middle of a message. */
+  private boolean isOutOfTime() {
+    final Close requested = close;
+    return requested != null && System.nanoTime() - requested.deadlineNanos >= 0;
   }
 
   private void awaitRoomInQueue() {
-    if (unflushedLength < FRAGMENT_LENGTH) {
+    if (unflushedBytes < FRAGMENT_LENGTH) {
       return;
     }
+    final long start = System.nanoTime();
+    int pauseMillis = MIN_POLL_MILLIS;
     // The library has no callback for a queue that has emptied.
-    while (webSocket.hasBufferedData() && webSocket.isOpen()) {
-      Interruptibles.sleep(POLL_INTERVAL_MILLIS);
+    while (webSocket.hasBufferedData() && webSocket.isOpen() && !isOutOfTime()) {
+      if (System.nanoTime() - start > maxStall.toNanos()) {
+        abort("Your connection was interrupted for too long");
+      }
+      Interruptibles.sleep(pauseMillis);
+      pauseMillis = Math.min(2 * pauseMillis, MAX_POLL_MILLIS);
     }
-    unflushedLength = 0;
+    unflushedBytes = 0;
   }
 }

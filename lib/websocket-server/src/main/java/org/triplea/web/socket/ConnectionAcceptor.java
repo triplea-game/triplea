@@ -28,13 +28,14 @@ class ConnectionAcceptor extends DefaultWebSocketServerFactory {
   private final LimitedLog clientLog = new LimitedLog(ConnectionAcceptor.class);
 
   private final ConnectionLimits limits;
+  private final MemoryBudget memoryBudget;
 
   /** All that are open, the oldest first. */
   private final Set<ServerConnection> connections = new LinkedHashSet<>();
 
   @Override
   public WebSocketImpl createWebSocket(final WebSocketAdapter adapter, final List<Draft> drafts) {
-    return new ServerConnection(adapter, drafts, limits, this::remove);
+    return new ServerConnection(adapter, drafts, limits, memoryBudget, this::remove);
   }
 
   private synchronized void remove(final ServerConnection connection) {
