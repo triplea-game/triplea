@@ -1,5 +1,6 @@
 package org.triplea.http.client.lobby.moderator;
 
+import javax.annotation.Nullable;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.EqualsAndHashCode;
@@ -16,7 +17,15 @@ import lombok.ToString;
 public class RecordInfractionRequest {
   public static final int MAX_REASON_LENGTH = 200;
 
-  private String playerChatId;
+  /** Identifies a player who is in the lobby. */
+  @Nullable private String playerChatId;
+
+  /** Name, system id and IP identify a player who may have left, if there is no chat id. */
+  @Nullable private String username;
+
+  @Nullable private String systemId;
+  @Nullable private String ip;
+
   private InfractionLevel level;
 
   /** Shown to the player. */
