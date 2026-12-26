@@ -61,6 +61,24 @@ class JoinWithPassTest {
   }
 
   @Test
+  @DisplayName("A ban by the lobby ends the client's games, and keeps it out of all games")
+  void lobbyBan() {
+    final FakeSession host = joinAsHost("10.0.0.1", "game", "host");
+    final FakeSession banned = joinAsGuest("10.0.0.2", "game", "banned");
+    final FakeSession bannedHost = joinAsHost("10.0.0.2", "other-game", "banned host");
+    final FakeSession guest = joinAsGuest("10.0.0.3", "other-game", "guest of the banned host");
+
+    router.banFromAllGames(banned.getRemoteAddress());
+
+    awaitClosed(banned, "You have been banned");
+    awaitClosed(bannedHost, "You have been banned");
+    awaitClosed(guest, "The host left the game");
+    assertThat(host.isOpen()).isTrue();
+    awaitClosed(joinAsHost("10.0.0.2", "third-game", "again"), "You have been banned");
+    assertThat(router.gameCount()).isEqualTo(1);
+  }
+
+  @Test
   @DisplayName("A connection is admitted when the player has joined, not when it shows a pass")
   void admittedOnlyAfterProof() {
     final FakeSession session = new FakeSession("10.0.0.1");

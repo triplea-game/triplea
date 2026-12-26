@@ -125,6 +125,11 @@ public class GameRelayServer {
     standaloneWebsocketServer.awaitEnd();
   }
 
+  /** See {@link GameRelayRouter#banFromAllGames}. */
+  public void banFromAllGames(final InetAddress address) {
+    router.banFromAllGames(address);
+  }
+
   public int gameCount() {
     return router.gameCount();
   }
