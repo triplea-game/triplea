@@ -79,6 +79,9 @@ public class UnitAttachment extends DefaultAttachment {
 
   @Serial private static final long serialVersionUID = -2946748686268541820L;
 
+  /** Unit help names the unit types that get a support or movement bonus only up to this many. */
+  private static final int MAX_BONUS_UNIT_TYPES_LISTED = 25;
+
   // movement related
   @Accessors(fluent = true)
   @Getter
@@ -3128,7 +3131,7 @@ public class UnitAttachment extends DefaultAttachment {
                 + (support.getAllied() && support.getEnemy()
                     ? " Allied & Enemy "
                     : (support.getAllied() ? " Allied " : " Enemy "))
-                + (support.getUnitType().size() > 25
+                + (support.getUnitType().size() > MAX_BONUS_UNIT_TYPES_LISTED
                     ? "Units"
                     : MyFormatter.defaultNamedToTextList(support.getUnitType()));
         formatter.append(key, text);
@@ -3276,7 +3279,7 @@ public class UnitAttachment extends DefaultAttachment {
 
     if (!getGivesMovement().allValuesEqual(0)
         && Properties.getUnitsMayGiveBonusMovement(getData().getProperties())) {
-      if (getGivesMovement().size() <= 4) {
+      if (getGivesMovement().size() <= MAX_BONUS_UNIT_TYPES_LISTED) {
         formatter.append(
             "Can Modify Unit Movement",
             MyFormatter.integerDefaultNamedMapToString(getGivesMovement(), " ", "=", false));
