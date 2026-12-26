@@ -84,26 +84,6 @@ public class ResourceLoader implements Closeable {
     this.assetPaths = List.of();
   }
 
-  /**
-   * Searches from a starting directory for a given directory. If not found, recursively goes up to
-   * parent directories searching for the given directory.
-   *
-   * @param startFolder The start of the search path.
-   * @param targetFolderName The name of the directory to find (must be a directory, not a file)
-   * @return Path of the directory as found, otherwise empty.
-   */
-  @VisibleForTesting
-  static Optional<Path> findDirectory(final Path startFolder, final String targetFolderName) {
-    for (Path currentDir = startFolder; currentDir != null; currentDir = currentDir.getParent()) {
-      final Path targetDir = currentDir.resolve(targetFolderName);
-      if (Files.isDirectory(targetDir)) {
-        return Optional.of(targetDir);
-      }
-    }
-
-    return Optional.empty();
-  }
-
   @Override
   public void close() {
     try {

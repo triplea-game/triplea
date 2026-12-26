@@ -10,7 +10,6 @@ import java.net.URLClassLoader;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
-import java.util.Optional;
 import java.util.Properties;
 import java.util.jar.JarEntry;
 import java.util.jar.JarOutputStream;
@@ -24,60 +23,6 @@ import org.junit.jupiter.api.io.TempDir;
 /** Unit tests for the {@link ResourceLoader} class. */
 @SuppressWarnings("InnerClassMayBeStatic")
 final class ResourceLoaderTest {
-  @Nested
-  final class FindDirectoryTest {
-    private static final String TARGET_DIR_NAME = "182c91fa8e";
-
-    private Path startDir;
-
-    @BeforeEach
-    void createStartDir(@TempDir final Path tempDirPath) throws Exception {
-      startDir = Files.createTempDirectory(tempDirPath, null);
-    }
-
-    @Test
-    void shouldReturnDirWhenTargetDirExistsInStartDir() throws Exception {
-      final Path targetDir = startDir.resolve(TARGET_DIR_NAME);
-      Files.createDirectories(targetDir);
-
-      assertThat(ResourceLoader.findDirectory(startDir, TARGET_DIR_NAME))
-          .isEqualTo(Optional.of(targetDir));
-    }
-
-    @Test
-    void shouldReturnEmptyWhenTargetFileExistsInStartDir() throws Exception {
-      final Path targetDir = startDir.resolve(TARGET_DIR_NAME);
-      Files.createFile(targetDir);
-
-      assertThat(ResourceLoader.findDirectory(startDir, TARGET_DIR_NAME))
-          .isEqualTo(Optional.empty());
-    }
-
-    @Test
-    void shouldReturnDirWhenTargetDirExistsInParentDir() throws Exception {
-      final Path targetDir = startDir.resolveSibling(TARGET_DIR_NAME);
-      Files.createDirectories(targetDir);
-
-      assertThat(ResourceLoader.findDirectory(startDir, TARGET_DIR_NAME))
-          .isEqualTo(Optional.of(targetDir));
-    }
-
-    @Test
-    void shouldReturnEmptyWhenTargetFileExistsInParentDir() throws Exception {
-      final Path targetDir = startDir.resolveSibling(TARGET_DIR_NAME);
-      Files.createFile(targetDir);
-
-      assertThat(ResourceLoader.findDirectory(startDir, TARGET_DIR_NAME))
-          .isEqualTo(Optional.empty());
-    }
-
-    @Test
-    void shouldReturnEmptyWhenTargetDirDoesNotExist() {
-      assertThat(ResourceLoader.findDirectory(startDir, TARGET_DIR_NAME))
-          .isEqualTo(Optional.empty());
-    }
-  }
-
   @Nested
   class PropertyParserTest {
 
