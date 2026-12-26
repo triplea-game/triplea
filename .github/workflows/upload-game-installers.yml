@@ -3,7 +3,7 @@ on:
   schedule:
     # Off the full hour, when GitHub delays or drops scheduled runs.
     - cron: '17 9 * * *'
-  # Releases right away, eg: an urgent fix or a revert.
+  # Does the same right away, eg: for an urgent fix or a revert.
   workflow_dispatch:
 permissions:
   contents: write
@@ -23,7 +23,9 @@ jobs:
         id: diff
         run: |
           latest=$(gh release view --json tagName --jq .tagName)
-          if git diff --quiet "$latest" HEAD -- build.gradle.kts game-app gradle http-clients lib; then
+          if git diff --quiet "$latest" HEAD -- \
+              build.gradle.kts game-app gradle http-clients lib \
+              .github/workflows/upload-game-installers.yml; then
             changed=false
           else
             changed=true
@@ -61,6 +63,10 @@ jobs:
         uses: ncipollo/release-action@339a81892b84b4eeb0f6e744e4574d79d0d9b8dd # v1.21.0
         with:
           artifacts: build/artifacts/*
+          # Publishes only once every file is uploaded. A failed upload leaves a draft, which the
+          # check above does not count as a release, so the next run tries again.
+          artifactErrorsFailBuild: true
+          immutableCreate: true
           tag: ${{ env.build_version }}
           name: ${{ env.release_name }}
           prerelease: false
