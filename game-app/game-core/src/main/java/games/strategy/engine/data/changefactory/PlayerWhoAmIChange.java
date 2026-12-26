@@ -3,7 +3,10 @@ package games.strategy.engine.data.changefactory;
 import games.strategy.engine.data.Change;
 import games.strategy.engine.data.GamePlayer;
 import games.strategy.engine.data.GameState;
+import lombok.AccessLevel;
+import lombok.Getter;
 
+@Getter(AccessLevel.PACKAGE)
 class PlayerWhoAmIChange extends Change {
   private static final long serialVersionUID = -1486914230174337300L;
 

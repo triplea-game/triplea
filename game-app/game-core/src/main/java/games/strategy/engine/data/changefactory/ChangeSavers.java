@@ -1,6 +1,7 @@
 package games.strategy.engine.data.changefactory;
 
 import static com.google.common.base.Preconditions.checkNotNull;
+import static games.strategy.engine.data.TechnologyFrontierList.getTechnologyFrontierOrThrow;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
@@ -8,6 +9,9 @@ import com.google.gson.JsonPrimitive;
 import games.strategy.engine.data.Change;
 import games.strategy.engine.data.CompositeChange;
 import games.strategy.engine.data.GamePlayer;
+import games.strategy.engine.data.ProductionFrontier;
+import games.strategy.engine.data.ProductionRule;
+import games.strategy.engine.data.TechnologyFrontier;
 import games.strategy.engine.data.Unit;
 import games.strategy.engine.data.UnitHolderType;
 import games.strategy.engine.data.UnitType;
@@ -16,6 +20,9 @@ import games.strategy.engine.data.changefactory.units.UnitDamageReceivedChange;
 import games.strategy.engine.data.serializer.GameRefResolver;
 import games.strategy.engine.data.serializer.SaveFields;
 import games.strategy.engine.data.serializer.SaveRef.RefKind;
+import games.strategy.triplea.delegate.TechAdvance;
+import games.strategy.triplea.delegate.data.BattleRecords;
+import games.strategy.triplea.delegate.data.BattleRecordsSaver;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashMap;
@@ -25,6 +32,7 @@ import java.util.UUID;
 import java.util.function.BiConsumer;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import javax.annotation.Nullable;
 import org.triplea.java.collections.IntegerMap;
 
 /**
@@ -127,7 +135,93 @@ public final class ChangeSavers {
                   new OwnerChange(
                       in.name(RefKind.TERRITORY, "territory"),
                       in.nameOrNull(RefKind.PLAYER, "newOwner"),
-                      in.nameOrNull(RefKind.PLAYER, "oldOwner"))));
+                      in.nameOrNull(RefKind.PLAYER, "oldOwner"))),
+          new Saver<>(
+              "resource",
+              ChangeResourceChange.class,
+              (change, out) -> {
+                out.put("player", change.getPlayerName());
+                out.put("resource", change.getResourceName());
+                out.put("quantity", change.getQuantity());
+              },
+              in ->
+                  new ChangeResourceChange(
+                      in.name(RefKind.PLAYER, "player"),
+                      in.name(RefKind.RESOURCE, "resource"),
+                      in.number("quantity"))),
+          new Saver<>(
+              "relationship",
+              RelationshipChange.class,
+              (change, out) -> {
+                out.put("player1", change.getPlayer1Name());
+                out.put("player2", change.getPlayer2Name());
+                out.put("newRelationship", change.getNewRelationshipTypeName());
+                out.put("oldRelationship", change.getOldRelationshipTypeName());
+              },
+              in ->
+                  new RelationshipChange(
+                      in.name(RefKind.PLAYER, "player1"),
+                      in.name(RefKind.PLAYER, "player2"),
+                      in.name(RefKind.RELATIONSHIP_TYPE, "oldRelationship"),
+                      in.name(RefKind.RELATIONSHIP_TYPE, "newRelationship"))),
+          new Saver<>(
+              "whoAmI",
+              PlayerWhoAmIChange.class,
+              (change, out) -> {
+                out.put("player", change.getPlayerName());
+                out.put("newWhoAmI", change.getEndWhoAmI());
+                out.put("oldWhoAmI", change.getStartWhoAmI());
+              },
+              in ->
+                  new PlayerWhoAmIChange(
+                      checkWhoAmI(in.stringOrNull("oldWhoAmI")),
+                      checkWhoAmI(in.string("newWhoAmI")),
+                      in.name(RefKind.PLAYER, "player"))),
+          new Saver<>(
+              "productionFrontier",
+              ProductionFrontierChange.class,
+              (change, out) -> {
+                out.put("player", change.getPlayerName());
+                out.put("newFrontier", change.getEndFrontierName());
+                out.put("oldFrontier", change.getStartFrontierName());
+              },
+              in ->
+                  new ProductionFrontierChange(
+                      in.name(RefKind.PRODUCTION_FRONTIER, "oldFrontier"),
+                      in.name(RefKind.PRODUCTION_FRONTIER, "newFrontier"),
+                      in.name(RefKind.PLAYER, "player"))),
+          new Saver<>(
+              "addProductionRule",
+              AddProductionRule.class,
+              (change, out) -> writeRule(change.getRule(), change.getFrontier(), out),
+              in -> new AddProductionRule(readRule(in), readFrontier(in))),
+          new Saver<>(
+              "removeProductionRule",
+              RemoveProductionRule.class,
+              (change, out) -> writeRule(change.getRule(), change.getFrontier(), out),
+              in -> new RemoveProductionRule(readRule(in), readFrontier(in))),
+          new Saver<>(
+              "addAvailableTech",
+              AddAvailableTech.class,
+              (change, out) ->
+                  writeTech(change.getPlayer(), change.getFrontier(), change.getTech(), out),
+              in -> new AddAvailableTech(readTechFrontier(in), readTech(in), readPlayer(in))),
+          new Saver<>(
+              "removeAvailableTech",
+              RemoveAvailableTech.class,
+              (change, out) ->
+                  writeTech(change.getPlayer(), change.getFrontier(), change.getTech(), out),
+              in -> new RemoveAvailableTech(readTechFrontier(in), readTech(in), readPlayer(in))),
+          new Saver<>(
+              "addBattleRecords",
+              AddBattleRecordsChange.class,
+              (change, out) -> writeRecords(change.getRecordsToAdd(), change.getRound(), out),
+              in -> new AddBattleRecordsChange(readRecords(in), in.number("round"))),
+          new Saver<>(
+              "removeBattleRecords",
+              RemoveBattleRecordsChange.class,
+              (change, out) -> writeRecords(change.getRecordsToRemove(), change.getRound(), out),
+              in -> new RemoveBattleRecordsChange(readRecords(in), in.number("round"))));
 
   private static final Map<String, Saver<?>> SAVERS_BY_LABEL =
       SAVERS.stream().collect(Collectors.toUnmodifiableMap(Saver::label, saver -> saver));
@@ -283,6 +377,59 @@ public final class ChangeSavers {
         new IntegerMap<>(in.numbersByUnit("newDamage")),
         new IntegerMap<>(in.numbersByUnit("oldDamage")),
         in.names(RefKind.TERRITORY, "territories"));
+  }
+
+  private static void writeRule(
+      final ProductionRule rule, final ProductionFrontier frontier, final SaveFields out) {
+    out.putName("rule", rule);
+    out.putName("frontier", frontier);
+  }
+
+  private static ProductionRule readRule(final SaveFields in) {
+    return (ProductionRule) in.entity(RefKind.PRODUCTION_RULE, "rule");
+  }
+
+  private static ProductionFrontier readFrontier(final SaveFields in) {
+    return (ProductionFrontier) in.entity(RefKind.PRODUCTION_FRONTIER, "frontier");
+  }
+
+  private static void writeTech(
+      final GamePlayer player,
+      final TechnologyFrontier frontier,
+      final TechAdvance tech,
+      final SaveFields out) {
+    out.putName("player", player);
+    out.put("frontier", frontier.getName());
+    out.putName("tech", tech);
+  }
+
+  private static GamePlayer readPlayer(final SaveFields in) {
+    return (GamePlayer) in.entity(RefKind.PLAYER, "player");
+  }
+
+  private static TechnologyFrontier readTechFrontier(final SaveFields in) {
+    return getTechnologyFrontierOrThrow(readPlayer(in), in.string("frontier"));
+  }
+
+  private static TechAdvance readTech(final SaveFields in) {
+    return (TechAdvance) in.entity(RefKind.TECH_ADVANCE, "tech");
+  }
+
+  private static @Nullable String checkWhoAmI(final @Nullable String whoAmI) {
+    if (whoAmI != null) {
+      GamePlayer.checkWhoAmI(whoAmI);
+    }
+    return whoAmI;
+  }
+
+  private static void writeRecords(
+      final BattleRecords records, final int round, final SaveFields out) {
+    out.put("round", round);
+    out.json().add("records", new BattleRecordsSaver().write(records, out.refs()));
+  }
+
+  private static BattleRecords readRecords(final SaveFields in) {
+    return new BattleRecordsSaver().read(in.object("records"), in.refs());
   }
 
   private static Map<String, String> withTextKeys(final Map<UUID, String> namesById) {

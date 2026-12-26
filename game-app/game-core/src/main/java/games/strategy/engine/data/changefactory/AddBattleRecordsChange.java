@@ -5,7 +5,10 @@ import games.strategy.engine.data.Change;
 import games.strategy.engine.data.GameState;
 import games.strategy.triplea.delegate.data.BattleRecords;
 import java.util.Map;
+import lombok.AccessLevel;
+import lombok.Getter;
 
+@Getter(AccessLevel.PACKAGE)
 class AddBattleRecordsChange extends Change {
   private static final long serialVersionUID = -6927678548172402611L;
 

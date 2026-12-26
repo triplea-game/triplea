@@ -14,7 +14,7 @@ public class BattleResults extends GameDataComponent {
   @Getter private final int battleRoundsFought;
   @Getter private final Collection<Unit> remainingAttackingUnits;
   @Getter private final Collection<Unit> remainingDefendingUnits;
-  private final WhoWon whoWon;
+  @Getter private final WhoWon whoWon;
 
   // FYI: do not save the battle in BattleResults. It is both too much memory overhead, and also
   // causes problems with
@@ -43,6 +43,20 @@ public class BattleResults extends GameDataComponent {
     remainingAttackingUnits = battle.getRemainingAttackingUnits();
     remainingDefendingUnits = battle.getRemainingDefendingUnits();
     whoWon = scriptedWhoWon;
+  }
+
+  /** Rebuilds the results of a battle from a save. */
+  public BattleResults(
+      final int battleRoundsFought,
+      final Collection<Unit> remainingAttackingUnits,
+      final Collection<Unit> remainingDefendingUnits,
+      final WhoWon whoWon,
+      final GameData data) {
+    super(data);
+    this.battleRoundsFought = battleRoundsFought;
+    this.remainingAttackingUnits = remainingAttackingUnits;
+    this.remainingDefendingUnits = remainingDefendingUnits;
+    this.whoWon = whoWon;
   }
 
   // These could easily screw up an AI into thinking it has won when it really hasn't. Must make

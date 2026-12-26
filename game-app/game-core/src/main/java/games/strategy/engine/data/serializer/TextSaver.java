@@ -38,8 +38,17 @@ public interface TextSaver<T> {
    * {@link SaverSupport#readNested} adds the fields that the save lacks, with the values they have
    * in a new {@code T}, so implementations need not handle missing fields. Give a new field the
    * initial value that older saves should get: the delegate that takes the state over may start
-   * with another one. {@code T} needs a no-argument constructor, of any visibility. Ignore unknown
-   * fields.
+   * with another one. A field without a {@link #hasDefault default} is required. {@code T} needs a
+   * no-argument constructor, of any visibility. Ignore unknown fields.
    */
   T read(JsonObject json, GameRefResolver refs);
+
+  /**
+   * Whether a save that lacks {@code field} is read with the value from a new {@code T}. Return
+   * false for a field whose loss would change the game unnoticed. {@link #read} then finds it
+   * missing and has to fail.
+   */
+  default boolean hasDefault(final String field) {
+    return true;
+  }
 }

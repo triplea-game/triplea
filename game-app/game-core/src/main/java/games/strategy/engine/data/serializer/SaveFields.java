@@ -38,6 +38,10 @@ public record SaveFields(JsonObject json, GameRefResolver refs) {
     json.addProperty(field, value);
   }
 
+  public void put(final String field, final @Nullable Enum<?> value) {
+    json.addProperty(field, value == null ? null : value.name());
+  }
+
   public void putName(final String field, final Named entity) {
     json.addProperty(field, entity.getName());
   }
@@ -45,6 +49,22 @@ public record SaveFields(JsonObject json, GameRefResolver refs) {
   /** Writes names, ids or other texts. */
   public void putNames(final String field, final @Nullable Collection<String> names) {
     putAll(field, names, JsonPrimitive::new);
+  }
+
+  /** Writes a reference to an entity, see {@link SaveRef}. */
+  public void putEntity(final String field, final @Nullable Object entity) {
+    json.add(field, SaverSupport.writeRefOrNull(entity, refs));
+  }
+
+  /** Writes a reference to each entity, see {@link SaveRef}. */
+  public void putEntities(final String field, final @Nullable Collection<?> entities) {
+    putAll(field, entities, refs::writeRef);
+  }
+
+  /** Writes an object with fields of its own. */
+  public <T> void putObject(
+      final String field, final @Nullable T value, final BiConsumer<T, SaveFields> writer) {
+    json.add(field, value == null ? JsonNull.INSTANCE : writeObject(value, writer));
   }
 
   /** Writes a list of objects with fields of their own. */
@@ -90,8 +110,25 @@ public record SaveFields(JsonObject json, GameRefResolver refs) {
     return JsonValues.toText(get(field));
   }
 
+  public @Nullable String stringOrNull(final String field) {
+    return get(field).isJsonNull() ? null : string(field);
+  }
+
+  public int number(final String field) {
+    return JsonValues.toInt(get(field));
+  }
+
   public UUID id(final String field) {
     return UUID.fromString(string(field));
+  }
+
+  public <E extends Enum<E>> E constant(final String field, final Class<E> type) {
+    return Enum.valueOf(type, string(field));
+  }
+
+  /** Reads what {@link #putEntity} wrote. Refuses an entity of another type. */
+  public <T> T entity(final String field, final Class<T> type) {
+    return toEntity(get(field), type);
   }
 
   public Object entity(final RefKind kind, final String field) {
@@ -112,6 +149,11 @@ public record SaveFields(JsonObject json, GameRefResolver refs) {
     return names;
   }
 
+  /** Reads what {@link #putEntities} wrote. Refuses entities of another type. */
+  public <T> List<T> entities(final String field, final Class<T> type) {
+    return readAll(field, entity -> toEntity(entity, type));
+  }
+
   /** Reads an object with fields of its own. */
   public SaveFields fields(final String field) {
     return new SaveFields(object(field), refs);
@@ -125,6 +167,11 @@ public record SaveFields(JsonObject json, GameRefResolver refs) {
   /** Reads a list of objects with fields of their own, one after the other. */
   public void forEach(final String field, final Consumer<SaveFields> reader) {
     array(field).forEach(value -> reader.accept(new SaveFields(value.getAsJsonObject(), refs)));
+  }
+
+  /** Reads a field that may hold null, eg: {@code in.orNull("steps", in::strings)}. */
+  public <T> @Nullable T orNull(final String field, final Function<String, T> reader) {
+    return get(field).isJsonNull() ? null : reader.apply(field);
   }
 
   /** Reads a map from unit ids to numbers. */
@@ -171,6 +218,10 @@ public record SaveFields(JsonObject json, GameRefResolver refs) {
     final List<T> values = new ArrayList<>();
     array(field).forEach(value -> values.add(reader.apply(value)));
     return values;
+  }
+
+  private <T> T toEntity(final JsonElement reference, final Class<T> type) {
+    return type.cast(refs.readRef(reference.getAsJsonObject()));
   }
 
   private String checkKnown(final RefKind kind, final String name) {
