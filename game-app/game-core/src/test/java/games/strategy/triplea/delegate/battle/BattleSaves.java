@@ -27,8 +27,8 @@ import lombok.experimental.UtilityClass;
 
 /** What the tests that play on from a save made in the middle of a battle have in common. */
 @UtilityClass
-class BattleSaves {
-  static GameData loadSave(final String fileName) throws IOException {
+public class BattleSaves {
+  public static GameData loadSave(final String fileName) throws IOException {
     try (InputStream save = BattleSaves.class.getResourceAsStream("/save-games/" + fileName)) {
       return GameDataManager.loadGame(save).orElseThrow();
     }

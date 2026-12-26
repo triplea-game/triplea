@@ -5,6 +5,7 @@ import static games.strategy.triplea.delegate.GameDataTestUtil.russians;
 import static games.strategy.triplea.delegate.GameDataTestUtil.territory;
 import static games.strategy.triplea.delegate.MockDelegateBridge.newDelegateBridge;
 import static games.strategy.triplea.delegate.MockDelegateBridge.whenGetRandom;
+import static games.strategy.triplea.delegate.battle.BattleSaves.loadSave;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.RETURNS_DEFAULTS;
@@ -14,14 +15,11 @@ import static org.mockito.Mockito.when;
 import games.strategy.engine.data.GameData;
 import games.strategy.engine.data.Unit;
 import games.strategy.engine.delegate.IDelegateBridge;
-import games.strategy.engine.framework.GameDataManager;
 import games.strategy.engine.history.IDelegateHistoryWriter;
 import games.strategy.engine.player.Player;
 import games.strategy.triplea.delegate.battle.casualty.CasualtySelector;
 import games.strategy.triplea.delegate.data.CasualtyDetails;
 import games.strategy.triplea.settings.AbstractClientSettingTestCase;
-import java.io.IOException;
-import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
@@ -99,12 +97,6 @@ class MoveSaveTest extends AbstractClientSettingTestCase {
         .singleElement()
         .hasToString(
             "UndoableMove index;0 description: 3 infantry moved from red north 1 to sea zone 1");
-  }
-
-  private static GameData loadSave(final String fileName) throws IOException {
-    try (InputStream save = MoveSaveTest.class.getResourceAsStream("/save-games/" + fileName)) {
-      return GameDataManager.loadGame(save).orElseThrow();
-    }
   }
 
   /**

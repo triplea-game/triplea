@@ -28,7 +28,6 @@ import java.io.Serializable;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
@@ -173,8 +172,7 @@ public class MovePerformer implements Serializable {
         // on (note water could have enemy, but it's not owned)
         final GameData data = bridge.getData();
         final Predicate<Territory> mustFightThrough = getMustFightThroughMatch(gamePlayer);
-        final Collection<Unit> arrived =
-            Collections.unmodifiableList(CollectionUtils.intersection(units, arrivingUnits));
+        final Collection<Unit> arrived = CollectionUtils.intersection(units, arrivingUnits);
         final Collection<Unit> arrivedCopyForBattles = new ArrayList<>(arrived);
         final Map<Unit, Unit> transporting =
             route.isSeaLoad()
