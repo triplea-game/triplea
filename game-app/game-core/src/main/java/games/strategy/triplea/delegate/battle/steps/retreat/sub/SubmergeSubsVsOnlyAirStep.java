@@ -6,7 +6,9 @@ import static games.strategy.triplea.delegate.battle.BattleState.UnitBattleFilte
 import static games.strategy.triplea.delegate.battle.BattleStepStrings.SUBMERGE_SUBS_VS_AIR_ONLY;
 
 import games.strategy.engine.data.Unit;
+import games.strategy.engine.data.properties.GameProperties;
 import games.strategy.engine.delegate.IDelegateBridge;
+import games.strategy.triplea.Properties;
 import games.strategy.triplea.delegate.ExecutionStack;
 import games.strategy.triplea.delegate.Matches;
 import games.strategy.triplea.delegate.battle.BattleActions;
@@ -42,16 +44,16 @@ public class SubmergeSubsVsOnlyAirStep implements BattleStep {
   }
 
   private boolean valid() {
-    return (sideOnlyHasAirThatCanNotTargetSubs(OFFENSE)
-        || sideOnlyHasAirThatCanNotTargetSubs(DEFENSE));
+    return (sideOnlyHasAirThatCanNotTargetSubs(battleState, OFFENSE)
+        || sideOnlyHasAirThatCanNotTargetSubs(battleState, DEFENSE));
   }
 
   @Override
   public void execute(final ExecutionStack stack, final IDelegateBridge bridge) {
     final BattleState.Side submergingSide;
-    if (sideOnlyHasAirThatCanNotTargetSubs(OFFENSE)) {
+    if (sideOnlyHasAirThatCanNotTargetSubs(battleState, OFFENSE)) {
       submergingSide = DEFENSE;
-    } else if (sideOnlyHasAirThatCanNotTargetSubs(DEFENSE)) {
+    } else if (sideOnlyHasAirThatCanNotTargetSubs(battleState, DEFENSE)) {
       submergingSide = OFFENSE;
     } else {
       return;
@@ -69,7 +71,23 @@ public class SubmergeSubsVsOnlyAirStep implements BattleStep {
             .build());
   }
 
-  private boolean sideOnlyHasAirThatCanNotTargetSubs(final BattleState.Side sideWithAir) {
+  /**
+   * Returns true if the sub retreat step comes before this step and this step is going to submerge
+   * every unit that the player could submerge there, ie: the player has no real choice.
+   */
+  public static boolean willSubmergeAllEvadersAfterRetreat(
+      final BattleState battleState, final BattleState.Side side) {
+    final GameProperties properties = battleState.getGameData().getProperties();
+    return Properties.getSubRetreatBeforeBattle(properties)
+        && Properties.getSubmersibleSubs(properties)
+        && sideOnlyHasAirThatCanNotTargetSubs(battleState, side.getOpposite())
+        && battleState.filterUnits(ALIVE, side).stream()
+            .filter(Matches.unitCanEvade())
+            .allMatch(canNotBeTargetedByAllMatch);
+  }
+
+  private static boolean sideOnlyHasAirThatCanNotTargetSubs(
+      final BattleState battleState, final BattleState.Side sideWithAir) {
     return !battleState.filterUnits(ALIVE, sideWithAir).isEmpty()
         && battleState.filterUnits(ALIVE, sideWithAir).stream().allMatch(Matches.unitIsAir())
         && !battleState.filterUnits(ALIVE, sideWithAir.getOpposite()).isEmpty()
