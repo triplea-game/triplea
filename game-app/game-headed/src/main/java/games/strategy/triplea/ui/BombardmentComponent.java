@@ -3,6 +3,7 @@ package games.strategy.triplea.ui;
 import games.strategy.engine.data.Territory;
 import games.strategy.engine.data.Unit;
 import games.strategy.engine.data.UnitType;
+import games.strategy.engine.framework.I18n;
 import games.strategy.triplea.image.UnitImageFactory.ImageKey;
 import games.strategy.triplea.ui.panels.map.MapPanel;
 import games.strategy.ui.ScrollableTextField;
@@ -45,9 +46,10 @@ class BombardmentComponent extends JPanel {
       final Collection<Unit> ships,
       final Collection<Territory> targets,
       final Map<Territory, Integer> shipLimits,
+      final Map<Unit, Territory> chosenTargets,
       final MapPanel mapPanel) {
     super(new BorderLayout(0, 10));
-    allocation = new BombardmentAllocation(ships, targets, shipLimits);
+    allocation = new BombardmentAllocation(ships, targets, shipLimits, chosenTargets);
 
     add(new JLabel(getInstructions(seaZone, shipLimits)), BorderLayout.NORTH);
     addShipTypeRow(ships, mapPanel);
@@ -73,13 +75,14 @@ class BombardmentComponent extends JPanel {
 
   private static String getInstructions(
       final Territory seaZone, final Map<Territory, Integer> shipLimits) {
-    final String question =
-        "How many ships in " + seaZone.getName() + " should bombard each territory?";
+    final String question = I18n.text("actions.BombardmentComponent.question", seaZone.getName());
     return shipLimits.isEmpty()
         ? question
         : "<html>"
             + question
-            + "<br>A territory can take at most one ship per unit landed there.</html>";
+            + "<br>"
+            + I18n.text("actions.BombardmentComponent.limit")
+            + "</html>";
   }
 
   private void addShipTypeRow(final Collection<Unit> ships, final MapPanel mapPanel) {
@@ -92,7 +95,7 @@ class BombardmentComponent extends JPanel {
       label.setVerticalTextPosition(SwingConstants.BOTTOM);
       addToGrid(label, getColumn(type), 0);
     }
-    addToGrid(new JLabel("Total"), getTotalColumn(), 0);
+    addToGrid(new JLabel(I18n.text("actions.BombardmentComponent.total")), getTotalColumn(), 0);
   }
 
   private void addTargetRow(
@@ -111,6 +114,7 @@ class BombardmentComponent extends JPanel {
     for (final UnitType type : allocation.getShipTypes()) {
       final ScrollableTextField field =
           new ScrollableTextField(0, allocation.getMaxAssignable(target, type));
+      field.setValue(allocation.getAssigned(target, type));
       field.addChangeListener(
           changed -> {
             allocation.setAssigned(target, type, changed.getValue());
@@ -129,14 +133,14 @@ class BombardmentComponent extends JPanel {
     final int total = allocation.getTotalAssigned(target);
     return allocation
         .getShipLimit(target)
-        .map(limit -> total + " of max " + limit)
+        .map(limit -> I18n.text("actions.BombardmentComponent.totalOfMax", total, limit))
         .orElse(String.valueOf(total));
   }
 
   private void addUnassignedRow() {
     final int row = 1 + allocation.getTargets().size();
     grid.add(
-        new JLabel("Not bombarding"),
+        new JLabel(I18n.text("actions.BombardmentComponent.notBombarding")),
         new GridBagConstraintsBuilder(0, row).insets(5, 0, 5, 15).build());
     for (final UnitType type : allocation.getShipTypes()) {
       final JLabel unassigned = new JLabel();

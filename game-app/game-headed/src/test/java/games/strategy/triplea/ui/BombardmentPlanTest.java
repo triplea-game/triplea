@@ -36,6 +36,7 @@ import games.strategy.triplea.settings.AbstractClientSettingTestCase;
 import games.strategy.triplea.xml.TestMapGameData;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -53,7 +54,7 @@ class BombardmentPlanTest extends AbstractClientSettingTestCase {
     final List<Collection<Unit>> shipsAskedAbout = new ArrayList<>();
     final var plan =
         new BombardmentPlan(
-            (zone, shipsToPlace, targets) -> {
+            (zone, shipsToPlace, targets, chosen) -> {
               shipsAskedAbout.add(shipsToPlace);
               return Map.of(ships.get(0), egypt, ships.get(1), transJordan);
             });
@@ -71,7 +72,7 @@ class BombardmentPlanTest extends AbstractClientSettingTestCase {
     final List<Collection<Unit>> shipsAskedAbout = new ArrayList<>();
     final var plan =
         new BombardmentPlan(
-            (zone, shipsToPlace, targets) -> {
+            (zone, shipsToPlace, targets, chosen) -> {
               shipsAskedAbout.add(shipsToPlace);
               return targets.contains(egypt)
                   ? Map.of(ships.get(0), egypt, ships.get(1), egypt, ships.get(2), egypt)
@@ -87,12 +88,36 @@ class BombardmentPlanTest extends AbstractClientSettingTestCase {
   }
 
   @Test
+  void asksAgainWithTheChosenTargetsThatStillStand() {
+    final List<Unit> ships = battleship(gameData).create(4, italians(gameData));
+    final Map<Unit, Territory> firstChoice =
+        Map.of(
+            ships.get(0), transJordan,
+            ships.get(1), egypt,
+            ships.get(2), transJordan,
+            ships.get(3), egypt);
+    final List<Map<Unit, Territory>> chosenTargets = new ArrayList<>();
+    final var plan =
+        new BombardmentPlan(
+            (zone, shipsToPlace, targets, chosen) -> {
+              chosenTargets.add(chosen);
+              return chosenTargets.size() == 1 ? firstChoice : chosen;
+            });
+    plan.getTarget(ships.get(0), seaZone, ships, List.of(egypt, transJordan));
+
+    plan.getTarget(ships.get(1), seaZone, ships, List.of(transJordan));
+
+    assertThat(chosenTargets)
+        .isEqualTo(List.of(Map.of(), Map.of(ships.get(0), transJordan, ships.get(2), transJordan)));
+  }
+
+  @Test
   void asksAnewAfterClear() {
     final List<Unit> ships = battleship(gameData).create(1, italians(gameData));
     final List<Territory> choices = new ArrayList<>(List.of(egypt, transJordan));
     final var plan =
         new BombardmentPlan(
-            (zone, shipsToPlace, targets) -> Map.of(ships.get(0), choices.remove(0)));
+            (zone, shipsToPlace, targets, chosen) -> Map.of(ships.get(0), choices.remove(0)));
     final List<Territory> targets = List.of(egypt, transJordan);
     plan.getTarget(ships.get(0), seaZone, ships, targets);
 
@@ -109,7 +134,8 @@ class BombardmentPlanTest extends AbstractClientSettingTestCase {
    * (1) Italy lands a transport of infantry in each of Egypt and Trans-Jordan from 15 Sea Zone,
    *     with two battleships and a cruiser alongside
    * (2) the player picks a battleship for Egypt and the cruiser for Trans-Jordan
-   * (3) each battle has exactly the ship picked for it, after a single question
+   * (3) each battle has exactly the ship picked for it, after a single question that could offer
+   *     each territory one ship per landed infantry
    * </pre>
    */
   @Test
@@ -157,10 +183,14 @@ class BombardmentPlanTest extends AbstractClientSettingTestCase {
     moveDelegate(gameData).end();
 
     final List<Collection<Unit>> shipsAskedAbout = new ArrayList<>();
+    final Map<Territory, Integer> shipLimits = new HashMap<>();
     final var plan =
         new BombardmentPlan(
-            (zone, ships, targets) -> {
+            (zone, ships, targets, chosen) -> {
               shipsAskedAbout.add(ships);
+              shipLimits.putAll(
+                  BombardmentAllocation.getOneShipPerLandedUnitLimits(
+                      italians, ships, targets, chosen));
               return Map.of(battleships.get(1), egypt, cruisers.get(0), transJordan);
             });
     when(player.selectShoreBombard(any())).thenReturn(true);
@@ -171,7 +201,7 @@ class BombardmentPlanTest extends AbstractClientSettingTestCase {
               return plan.getTarget(
                       question.getArgument(0),
                       zone,
-                      zone.getUnitCollection().getMatches(Matches.unitCanBombard(italians)),
+                      BattleDelegate.getShipsThatCanBombard(zone, italians),
                       question.getArgument(2))
                   .orElse(null);
             });
@@ -194,5 +224,6 @@ class BombardmentPlanTest extends AbstractClientSettingTestCase {
                 .getBombardingUnits())
         .containsExactly(cruisers.get(0));
     assertThat(shipsAskedAbout).hasSize(1);
+    assertThat(shipLimits).isEqualTo(Map.of(egypt, 2, transJordan, 2));
   }
 }
