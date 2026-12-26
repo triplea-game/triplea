@@ -1,7 +1,7 @@
 # Runs when main branch is updated.
-# Creates & pushes a docker container for bots.
+# Creates & pushes docker containers for bots and for relay servers.
 
-name: Main Branch Build - Build Bot Docker Container
+name: Main Branch Build - Build Docker Containers
 on:
   push:
     branches:
@@ -51,3 +51,14 @@ jobs:
             --label gitSha="$(git rev-parse --short HEAD)"
           docker push ghcr.io/triplea-game/bot:latest
           docker push ghcr.io/triplea-game/bot:sha-${{ github.sha }}
+      - name: build relay docker container
+        if: ${{ env.IS_MAIN_BUILD }}
+        run: |
+          ./gradlew :game-relay-server:shadowJar
+
+          docker build game-app/game-relay-server \
+            --tag ghcr.io/triplea-game/relay:latest \
+            --tag ghcr.io/triplea-game/relay:sha-${{ github.sha }} \
+            --label gitSha="$(git rev-parse --short HEAD)"
+          docker push ghcr.io/triplea-game/relay:latest
+          docker push ghcr.io/triplea-game/relay:sha-${{ github.sha }}
