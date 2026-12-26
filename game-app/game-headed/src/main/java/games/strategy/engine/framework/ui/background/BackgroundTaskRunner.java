@@ -6,10 +6,9 @@ import static com.google.common.base.Preconditions.checkState;
 import com.google.common.base.Throwables;
 import java.util.Optional;
 import java.util.concurrent.ExecutionException;
-import java.util.concurrent.Future;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
-import java.util.function.Predicate;
+import java.util.function.Function;
 import java.util.function.Supplier;
 import javax.annotation.Nullable;
 import javax.swing.JFrame;
@@ -35,8 +34,8 @@ public final class BackgroundTaskRunner {
    *
    * <p>{@code backgroundAction} is run on a background (non-UI) thread. While the background action
    * is running, a dialog is displayed with the specified message. When the background action is
-   * complete, the dialog is removed. If the user cancels, the dialog is removed at once, and the
-   * background action goes on to its end, since stopping it halfway could leave broken files.
+   * complete, the dialog is removed. It has no Cancel button: an action without a result changes
+   * something, eg: files, so stopping it halfway could leave them broken.
    *
    * @param message The message displayed to the user while the background action is running.
    * @param backgroundAction The action to run in the background.
@@ -49,14 +48,13 @@ public final class BackgroundTaskRunner {
                     Interruptibles.await(
                         () ->
                             runInBackgroundAndReturn(
-                                message,
                                 () -> {
                                   backgroundAction.run();
                                   return null;
                                 },
                                 null,
                                 RuntimeException.class,
-                                worker -> worker.cancel(false)))));
+                                cancelAction -> new WaitDialog(mainFrame, message)))));
   }
 
   /**
@@ -121,30 +119,27 @@ public final class BackgroundTaskRunner {
       final Consumer<T> runOnEdtBeforeDialogClose,
       final Class<E> exceptionType)
       throws E, InterruptedException {
+    checkNotNull(message);
     return runInBackgroundAndReturn(
-        message,
         backgroundAction,
         runOnEdtBeforeDialogClose,
         exceptionType,
-        worker -> worker.cancel(true));
+        cancelAction -> new WaitDialog(mainFrame, message, cancelAction));
   }
 
   private static <T, E extends Exception> T runInBackgroundAndReturn(
-      final String message,
       final ThrowingSupplier<T, E> backgroundAction,
       final Consumer<T> runOnEdtBeforeDialogClose,
       final Class<E> exceptionType,
-      final Predicate<Future<T>> canceller)
+      final Function<Runnable, WaitDialog> createDialog)
       throws E, InterruptedException {
-    checkNotNull(message);
     checkNotNull(backgroundAction);
     checkNotNull(exceptionType);
 
     final AtomicReference<T> resultRef = new AtomicReference<>();
     final AtomicReference<Throwable> exceptionRef = new AtomicReference<>();
     final AtomicReference<Runnable> cancelActionRef = new AtomicReference<>();
-    final WaitDialog waitDialog =
-        new WaitDialog(mainFrame, message, () -> cancelActionRef.get().run());
+    final WaitDialog waitDialog = createDialog.apply(() -> cancelActionRef.get().run());
     final SwingWorker<T, Void> worker =
         new SwingWorker<>() {
           @Override
@@ -175,7 +170,7 @@ public final class BackgroundTaskRunner {
         };
     cancelActionRef.set(
         () -> {
-          if (canceller.test(worker)) {
+          if (worker.cancel(true)) {
             waitDialog.dispose();
           }
         });

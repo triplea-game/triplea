@@ -6,8 +6,9 @@ import com.google.common.util.concurrent.Uninterruptibles;
 import java.awt.BorderLayout;
 import java.awt.Window;
 import java.util.Arrays;
+import java.util.Optional;
 import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 import javax.swing.JButton;
 import javax.swing.Timer;
 import org.junit.jupiter.api.Test;
@@ -42,36 +43,41 @@ class BackgroundTaskRunnerTest {
   }
 
   @Test
-  void actionWithoutResultGoesOnAfterCancel() throws Exception {
-    final CountDownLatch cancelled = new CountDownLatch(1);
-    final CountDownLatch ended = new CountDownLatch(1);
-    clickCancelOnceShown();
+  void actionWithoutResultCannotBeCancelled() {
+    final AtomicReference<WaitDialog> dialog = new AtomicReference<>();
 
     BackgroundTaskRunner.runInBackground(
         "message",
-        () -> {
-          if (Interruptibles.await(cancelled)) {
-            ended.countDown();
-          }
-        });
-    cancelled.countDown();
+        // Runs on the UI thread, thus once the dialog is shown.
+        () ->
+            Interruptibles.await(
+                () -> SwingAction.invokeAndWait(() -> dialog.set(shownDialog().orElseThrow()))));
 
-    assertThat(ended.await(5, TimeUnit.SECONDS)).isTrue();
+    assertThat(cancelButton(dialog.get())).isEmpty();
   }
 
   private static void clickCancelOnceShown() {
     final Timer timer = new Timer(50, null);
     timer.addActionListener(
         e ->
-            Arrays.stream(Window.getWindows())
-                .filter(window -> window instanceof WaitDialog && window.isVisible())
-                .forEach(
-                    window -> {
+            shownDialog()
+                .ifPresent(
+                    dialog -> {
                       timer.stop();
-                      final BorderLayout layout =
-                          (BorderLayout) ((WaitDialog) window).getContentPane().getLayout();
-                      ((JButton) layout.getLayoutComponent(BorderLayout.SOUTH)).doClick();
+                      cancelButton(dialog).orElseThrow().doClick();
                     }));
     timer.start();
+  }
+
+  private static Optional<WaitDialog> shownDialog() {
+    return Arrays.stream(Window.getWindows())
+        .filter(window -> window instanceof WaitDialog && window.isVisible())
+        .map(WaitDialog.class::cast)
+        .findAny();
+  }
+
+  private static Optional<JButton> cancelButton(final WaitDialog dialog) {
+    final BorderLayout layout = (BorderLayout) dialog.getContentPane().getLayout();
+    return Optional.ofNullable((JButton) layout.getLayoutComponent(BorderLayout.SOUTH));
   }
 }
