@@ -13,6 +13,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
 import javax.annotation.Nullable;
 import javax.swing.JComponent;
 import javax.swing.JFrame;
@@ -43,8 +44,11 @@ public final class HeadedTurnPoster {
    * Posts a game turn summary (and optionally the associated save game) to the specified email
    * service (if provided) and forum (if provided). The user is first prompted to confirm they wish
    * to perform the action before the turn is posted.
+   *
+   * @return Completes once the delegate has recorded the outcome, or at once if the user declines.
+   *     Never fails.
    */
-  public static void postTurn(
+  public static CompletableFuture<Void> postTurn(
       final PbemMessagePoster poster,
       final String title,
       final HistoryLog historyLog,
@@ -84,7 +88,7 @@ public final class HeadedTurnPoster {
       final ProgressWindow progressWindow =
           new ProgressWindow(frame, I18n.text("setup.PbemMessagePoster.posting", displayTitle));
       progressWindow.setVisible(true);
-      ThreadRunner.runInNewThread(
+      final Runnable post =
           () -> {
             final Result result =
                 postAndRecord(
@@ -110,8 +114,15 @@ public final class HeadedTurnPoster {
                       I18n.text("setup.PbemMessagePoster.result.title", displayTitle),
                       result.isOk() ? JOptionPane.INFORMATION_MESSAGE : JOptionPane.ERROR_MESSAGE);
                 });
-          });
+          };
+      return CompletableFuture.runAsync(post, ThreadRunner::runInNewThread)
+          .exceptionally(
+              e -> {
+                log.error("Failed to post " + title, e);
+                return null;
+              });
     }
+    return CompletableFuture.completedFuture(null);
   }
 
   record Result(boolean isTried, boolean isOk) {}

@@ -12,6 +12,7 @@ import games.strategy.triplea.ui.ActionPanel;
 import games.strategy.triplea.ui.TripleAFrame;
 import games.strategy.triplea.ui.panels.map.MapPanel;
 import javax.swing.SwingUtilities;
+import org.triplea.swing.SwingAction;
 
 abstract class AbstractForumPosterPanel extends ActionPanel {
   private static final long serialVersionUID = -5084680807785728744L;
@@ -20,6 +21,7 @@ abstract class AbstractForumPosterPanel extends ActionPanel {
   PbemMessagePoster pbemMessagePoster;
   final ForumPosterComponent forumPosterComponent;
   private TripleAFrame tripleAFrame;
+  private boolean doneWaitsForPost = false;
 
   AbstractForumPosterPanel(final GameData data, final MapPanel map) {
     super(data, map);
@@ -46,6 +48,30 @@ abstract class AbstractForumPosterPanel extends ActionPanel {
                 gamePlayer.getName() + " " + PbemMessagePoster.getDisplayTitle(getTitle())));
   }
 
+  /**
+   * Waits for a post that is under way, because the delegate records its outcome only until the
+   * step ends.
+   */
+  @Override
+  public final void performDone() {
+    if (doneWaitsForPost) {
+      return;
+    }
+    doneWaitsForPost = true;
+    forumPosterComponent
+        .getPosting()
+        .thenRun(
+            () ->
+                SwingAction.invokeNowOrLater(
+                    () -> {
+                      doneWaitsForPost = false;
+                      endStep();
+                    }));
+  }
+
+  /** What happens on 'Done', unless the player changes their mind. */
+  protected abstract void endStep();
+
   protected abstract boolean includeDetailsAndSummary();
 
   protected abstract boolean skipPosting();
@@ -65,8 +91,9 @@ abstract class AbstractForumPosterPanel extends ActionPanel {
       return;
     }
 
-    final boolean hasPosted =
-        ((IAbstractForumPosterDelegate) playerBridge.getRemoteDelegate()).getHasPostedTurnSummary();
+    final IAbstractForumPosterDelegate forumPosterDelegate =
+        (IAbstractForumPosterDelegate) playerBridge.getRemoteDelegate();
+    final boolean hasPosted = forumPosterDelegate.getHasPostedTurnSummary();
 
     SwingUtilities.invokeLater(
         () -> {
@@ -75,7 +102,7 @@ abstract class AbstractForumPosterPanel extends ActionPanel {
           add(
               forumPosterComponent.layoutComponents(
                   pbemMessagePoster,
-                  (IAbstractForumPosterDelegate) playerBridge.getRemoteDelegate(),
+                  forumPosterDelegate,
                   tripleAFrame,
                   hasPosted,
                   includeDetailsAndSummary()));
