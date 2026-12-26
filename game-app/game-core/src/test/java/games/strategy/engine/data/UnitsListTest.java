@@ -5,6 +5,10 @@ import static games.strategy.triplea.delegate.GameDataTestUtil.infantry;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import games.strategy.triplea.xml.TestMapGameData;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.ObjectInputStream;
+import java.io.ObjectOutputStream;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import org.junit.jupiter.api.Test;
@@ -44,5 +48,33 @@ class UnitsListTest {
     }
 
     assertThat(misses).isZero();
+  }
+
+  @Test
+  void canBeReadIfUnitsWereAddedWhileItWasWritten() throws Exception {
+    others.subList(0, 100).forEach(units::put);
+    final var bytes = new ByteArrayOutputStream();
+    try (var out =
+        new ObjectOutputStream(bytes) {
+          {
+            enableReplaceObject(true);
+          }
+
+          /** Writes only the ID of a unit, since the unit itself brings its whole game along. */
+          @Override
+          protected Object replaceObject(final Object object) {
+            if (object instanceof Unit unit) {
+              others.subList(100, 1000).forEach(units::put);
+              return unit.getId();
+            }
+            return object;
+          }
+        }) {
+      out.writeObject(units);
+    }
+
+    try (var in = new ObjectInputStream(new ByteArrayInputStream(bytes.toByteArray()))) {
+      assertThat(((UnitsList) in.readObject()).getUnits()).hasSize(100);
+    }
   }
 }

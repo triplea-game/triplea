@@ -1,5 +1,8 @@
 package games.strategy.engine.data;
 
+import java.io.IOException;
+import java.io.ObjectOutputStream;
+import java.io.Serial;
 import java.io.Serializable;
 import java.util.Collection;
 import java.util.HashMap;
@@ -37,5 +40,15 @@ public class UnitsList implements Serializable, Iterable<Unit> {
   @Override
   public Iterator<Unit> iterator() {
     return getUnits().iterator();
+  }
+
+  /** Writes a copy, so that units can be added while the whole game is being written. */
+  @Serial
+  private void writeObject(final ObjectOutputStream out) throws IOException {
+    final ObjectOutputStream.PutField fields = out.putFields();
+    synchronized (this) {
+      fields.put("allUnits", new HashMap<>(allUnits));
+    }
+    out.writeFields();
   }
 }
