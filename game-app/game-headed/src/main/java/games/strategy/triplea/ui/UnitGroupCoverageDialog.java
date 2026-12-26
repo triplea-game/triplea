@@ -34,8 +34,13 @@ class UnitGroupCoverageDialog {
   private static final int MAX_VIEW_HEIGHT = 440;
   private static final Color MAP_IMAGE_BACKGROUND = new Color(255, 236, 179);
 
-  /** Returns true if the player chose to use the group. */
-  static boolean confirm(
+  enum Choice {
+    USE_GROUP,
+    MAP_DEFAULT,
+    CANCEL
+  }
+
+  static Choice ask(
       final Component parent,
       final UiContext uiContext,
       final GameData data,
@@ -48,7 +53,7 @@ class UnitGroupCoverageDialog {
                 + group
                 + " has images for "
                 + percent
-                + "% of the units on this map.<br>"
+                + "% of the units on the board.<br>"
                 + "Shaded pieces have no image in it and keep the map's own image.</html>"),
         BorderLayout.NORTH);
     panel.add(newGrid(uiContext, data, group), BorderLayout.CENTER);
@@ -65,7 +70,11 @@ class UnitGroupCoverageDialog {
             null,
             new Object[] {use, keep},
             use);
-    return choice == 0;
+    return switch (choice) {
+      case 0 -> Choice.USE_GROUP;
+      case 1 -> Choice.MAP_DEFAULT;
+      default -> Choice.CANCEL;
+    };
   }
 
   /**

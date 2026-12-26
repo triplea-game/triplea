@@ -57,35 +57,30 @@ public class UnitGroups {
         .toList();
   }
 
-  public static boolean hasImage(
-      final String group, final String playerName, final String unitTypeName) {
-    return findImageUrl(group, playerName, unitTypeName).isPresent();
-  }
-
+  /** Finds the image for a unit type name as it is, such as battleship_hit for a damaged one. */
   static Optional<URL> findImageUrl(
       final String group, final String playerName, final String unitTypeName) {
     return findImageUrl(getUserGroupsFolder(), group, playerName, unitTypeName);
   }
 
-  /**
-   * Damaged and disabled variants use their own image when there is one (such as battleship_hit),
-   * otherwise the base image.
-   */
   @VisibleForTesting
   static Optional<URL> findImageUrl(
       final Path userGroupsFolder,
       final String group,
       final String playerName,
       final String unitTypeName) {
-    final String suffix =
-        UNIT_TYPE_IMAGE_SUFFIXES.stream().filter(unitTypeName::endsWith).findFirst().orElse("");
+    final String suffix = getStateSuffix(unitTypeName);
     final String baseName = unitTypeName.substring(0, unitTypeName.length() - suffix.length());
     final String alias = UNIT_TYPE_ALIASES.getOrDefault(baseName, baseName);
-    return Stream.of(baseName + suffix, alias + suffix, baseName, alias)
+    return Stream.of(baseName + suffix, alias + suffix)
         .distinct()
         .map(name -> group + "/" + playerName + "/" + name + ".png")
         .flatMap(path -> findImageFile(userGroupsFolder, path).stream())
         .findFirst();
+  }
+
+  private static String getStateSuffix(final String unitTypeName) {
+    return UNIT_TYPE_IMAGE_SUFFIXES.stream().filter(unitTypeName::endsWith).findFirst().orElse("");
   }
 
   /**

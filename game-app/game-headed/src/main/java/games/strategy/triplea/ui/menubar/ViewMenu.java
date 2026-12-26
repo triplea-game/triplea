@@ -24,7 +24,9 @@ import java.text.NumberFormat;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Enumeration;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import javax.swing.AbstractAction;
 import javax.swing.AbstractButton;
@@ -230,6 +232,7 @@ final class ViewMenu {
     unitGroupMenu.add(mapDefault);
 
     final GameData data = frame.getGame().getData();
+    final Map<String, JMenuItem> groupItems = new HashMap<>();
     for (final String unitGroup : UnitGroups.getGroupNames()) {
       final int percent = UnitGroups.getSupportedPercent(unitGroup, data);
       final JMenuItem menuItem =
@@ -238,14 +241,13 @@ final class ViewMenu {
               currentGroup.filter(unitGroup::equals).isPresent());
       menuItem.setEnabled(percent > 0);
       menuItem.addActionListener(
-          e -> {
-            if (frame.confirmUnitGroup(unitGroup, percent)) {
-              frame.changeUnitGroup(unitGroup);
-            } else {
-              mapDefault.setSelected(true);
-              frame.changeUnitGroup(null);
-            }
-          });
+          e ->
+              frame
+                  .pickUnitGroup(unitGroup, percent)
+                  .map(groupItems::get)
+                  .orElse(mapDefault)
+                  .setSelected(true));
+      groupItems.put(unitGroup, menuItem);
       buttonGroup.add(menuItem);
       unitGroupMenu.add(menuItem);
     }

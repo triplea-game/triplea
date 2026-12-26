@@ -2289,12 +2289,22 @@ public final class TripleAFrame extends JFrame implements QuitHandler {
   }
 
   /**
-   * Returns true if the unit group covers the whole map, or the player chose to use it after seeing
-   * what it leaves out.
+   * Switches to the unit group, first showing a preview if it lacks images for some units. Returns
+   * the group in use afterwards, which is unchanged if the player closed the preview.
    */
-  public boolean confirmUnitGroup(final String unitGroup, final int percent) {
-    return percent >= 100
-        || UnitGroupCoverageDialog.confirm(this, uiContext, data, unitGroup, percent);
+  public Optional<String> pickUnitGroup(final String unitGroup, final int percent) {
+    final UnitGroupCoverageDialog.Choice choice =
+        UnitGroups.getMissingImages(unitGroup, data).isEmpty()
+            ? UnitGroupCoverageDialog.Choice.USE_GROUP
+            : UnitGroupCoverageDialog.ask(this, uiContext, data, unitGroup, percent);
+    switch (choice) {
+      case USE_GROUP -> changeUnitGroup(unitGroup);
+      case MAP_DEFAULT -> changeUnitGroup(null);
+      case CANCEL -> {
+        // keeps the group in use
+      }
+    }
+    return uiContext.getUnitImageFactory().getUnitGroup();
   }
 
   /** Changes the unit group used on this map, null to use the map's own unit images. */

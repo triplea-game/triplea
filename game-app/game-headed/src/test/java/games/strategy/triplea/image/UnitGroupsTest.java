@@ -7,6 +7,7 @@ import java.io.IOException;
 import java.net.URL;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -41,13 +42,19 @@ class UnitGroupsTest {
   }
 
   @Test
-  void damagedAndDisabledVariantsWithoutAnImageUseTheBaseImage() {
-    assertThat(find(WOODEN, "British", "carrier_hit"))
-        .isEqualTo(find(WOODEN, "British", "carrier"))
-        .isPresent();
-    assertThat(find(WOODEN, "Russians", "aaGun_disabled"))
-        .isEqualTo(find(WOODEN, "Russians", "aaGun"))
-        .isPresent();
+  void everyNationHasADamagedCarrier() {
+    for (final String nation :
+        List.of("Americans", "British", "Chinese", "Germans", "Italians", "Japanese", "Russians")) {
+      assertThat(find(WOODEN, nation, "carrier_hit"))
+          .hasValueSatisfying(
+              url -> assertThat(url.toString()).endsWith(nation + "/carrier_hit.png"));
+    }
+  }
+
+  @Test
+  void damagedAndDisabledVariantsWithoutAnImageHaveNoImage() {
+    assertThat(find(WOODEN, "British", "super_carrier_hit")).isEmpty();
+    assertThat(find(WOODEN, "Russians", "aaGun_disabled")).isEmpty();
   }
 
   @Test

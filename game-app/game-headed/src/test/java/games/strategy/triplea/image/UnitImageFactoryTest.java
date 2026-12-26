@@ -18,6 +18,9 @@ import games.strategy.triplea.attachments.TechAttachment;
 import games.strategy.triplea.attachments.UnitAttachment;
 import games.strategy.triplea.ui.mapdata.MapData;
 import java.awt.Image;
+import java.net.MalformedURLException;
+import java.net.URI;
+import java.net.URL;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
@@ -440,5 +443,54 @@ class UnitImageFactoryTest {
 
     assertThat(image.getWidth(null)).isEqualTo(32);
     assertThat(image.getHeight(null)).isEqualTo(32);
+  }
+
+  @Nested
+  class DamagedUnitWithAUnitGroup {
+    private final ResourceLoader resourceLoader = mock(ResourceLoader.class);
+    private final UnitImageFactory factory =
+        new UnitImageFactory(resourceLoader, 1.0, mock(MapData.class), "Wooden Throwback");
+
+    @BeforeEach
+    void setupGameData() {
+      when(gameData.getTechnologyFrontier()).thenReturn(new TechnologyFrontier("Tech", gameData));
+      lenient().when(gameData.getDiceSides()).thenReturn(6);
+      lenient().when(gameData.getProperties()).thenReturn(new GameProperties(gameData));
+    }
+
+    private UnitImageFactory.ImageKey damaged(final String unitTypeName) {
+      final UnitType type = new UnitType(unitTypeName, gameData);
+      type.addAttachment(
+          Constants.UNIT_ATTACHMENT_NAME, new UnitAttachment("unitAttachment", type, gameData));
+      final GamePlayer germans = new GamePlayer("Germans", gameData);
+      germans.addAttachment(
+          Constants.TECH_ATTACHMENT_NAME, new TechAttachment("techAttachment", germans, gameData));
+      return UnitImageFactory.ImageKey.builder().type(type).player(germans).damaged(true).build();
+    }
+
+    @Test
+    void usesTheGroupsDamagedImage() {
+      assertThat(factory.getPossiblyTransformedImageUrl(damaged("carrier")))
+          .hasValueSatisfying(
+              url -> assertThat(url.toString()).endsWith("Germans/carrier_hit.png"));
+    }
+
+    @Test
+    void keepsTheMapsDamagedImageWhenTheGroupHasNone() throws MalformedURLException {
+      final URL mapImage = URI.create("file:/map/units/Germans/super_carrier_hit.png").toURL();
+      when(resourceLoader.getResource(
+              "units/Germans/super_carrier_hit.png", "units/super_carrier_hit.png"))
+          .thenReturn(mapImage);
+
+      assertThat(factory.getPossiblyTransformedImageUrl(damaged("super_carrier")))
+          .hasValue(mapImage);
+    }
+
+    @Test
+    void usesTheGroupsIntactImageWhenNeitherHasADamagedOne() {
+      assertThat(factory.getPossiblyTransformedImageUrl(damaged("super_carrier")))
+          .hasValueSatisfying(
+              url -> assertThat(url.toString()).endsWith("Germans/super_carrier.png"));
+    }
   }
 }

@@ -342,12 +342,21 @@ public class UnitImageFactory {
     return getUnitGroupImageUrl(imageKey).or(() -> getMapImageUrl(imageKey));
   }
 
+  // A damaged or disabled unit keeps the map's image for that state when the group has none, so
+  // the damage still shows. The group's intact piece is used only when the map has none either.
   private Optional<URL> getUnitGroupImageUrl(final ImageKey imageKey) {
+    final String playerName = imageKey.getPlayer().getName();
+    final String name = imageKey.getUnitGroupImageName();
     return getUnitGroup()
         .flatMap(
             group ->
-                UnitGroups.findImageUrl(
-                    group, imageKey.getPlayer().getName(), imageKey.getUnitGroupImageName()));
+                UnitGroups.findImageUrl(group, playerName, name)
+                    .or(
+                        () ->
+                            getMapImageUrl(imageKey).isPresent()
+                                ? Optional.empty()
+                                : UnitGroups.findImageUrl(
+                                    group, playerName, imageKey.getType().getName())));
   }
 
   private Optional<URL> getMapImageUrl(final ImageKey imageKey) {
