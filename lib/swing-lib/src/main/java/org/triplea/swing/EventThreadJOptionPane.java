@@ -32,6 +32,7 @@ import javax.swing.UIManager;
 import javax.swing.event.AncestorEvent;
 import javax.swing.event.AncestorListener;
 import lombok.AllArgsConstructor;
+import org.triplea.java.Interruptibles;
 import org.triplea.java.concurrency.CountDownLatchHandler;
 
 /** Blocking JOptionPane calls that do their work in the swing event thread (to be thread safe). */
@@ -328,12 +329,8 @@ public final class EventThreadJOptionPane {
           });
 
       latchHandler.addShutdownLatch(latch);
-      try {
-        // start blocking, wait for the dialog property event to fire to clear this latch
-        latch.await();
-      } catch (final InterruptedException e) {
-        Thread.currentThread().interrupt();
-      }
+      // start blocking, wait for the dialog property event to fire to clear this latch
+      Interruptibles.await(latch);
       latchHandler.removeShutdownLatch(latch);
 
       // Without an answer the dialog is still open, unless its parent window closed it.
