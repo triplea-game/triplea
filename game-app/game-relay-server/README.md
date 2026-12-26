@@ -4,9 +4,9 @@ Passes network game traffic between a game's host and its clients, which all
 connect to the relay as websocket clients. Messages reach only the members of
 the same game.
 
-The relay is launched by the game host when hosting with the websocket transport
-setting turned on. It can also run standalone (`RelayServerMain`), as a server that
-many games share.
+With the websocket transport setting turned on, the host of a direct or LAN game launches
+the relay. It can also run standalone (`RelayServerMain`), as a server that many games
+from the lobby share.
 
 ## Relay server
 

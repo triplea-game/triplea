@@ -58,7 +58,8 @@ final class NetworkMenu {
                         Mnemonic.BAN_PLAYER.getMnemonicCode())
                     .build())
         .addMenuItemIf(
-            watcher.isPresent(),
+            // The lobby takes the password of a game on a relay server only when it is reserved.
+            watcher.isPresent() && !getServerMessenger(game).isOnRelayServer(),
             () ->
                 new JMenuItemBuilder(
                         new SetPasswordAction(

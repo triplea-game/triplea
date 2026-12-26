@@ -6,13 +6,13 @@ id. It routes on message headers and never reads the game payload.
 
 Used by the websocket transport in game-core
 (`games.strategy.net.websocket.transport`), behind the
-`ClientSetting.useWebsocketTransport` setting, which is off by default. The host
-runs the relay in its own process, on the port it hosts on.
+`ClientSetting.useWebsocketTransport` setting, which is off by default. In a direct or
+LAN game, the host runs the relay in its own process, on the port it hosts on.
 
 A relay can also run as a public server that unrelated games share. It then has
 the lobby's public keys and admits only players with a pass from the lobby (see
 "Joining"), and registers itself with the lobby (see "Relay server"). It needs no
-database. The lobby window does not use passes yet.
+database. Games hosted from the lobby use such a server; see "Lobby games".
 
 ## Architecture
 
@@ -90,6 +90,35 @@ of no use.
   joined.
 - When the host removes or bans a guest, it takes nothing more from the guest, whether the
   relay disconnects the guest or not. It remembers the key of a banned guest.
+
+### Lobby games
+
+The lobby window (`LobbyGameLauncher` in game-headed) gets the player a pass and hands it
+to the game's process. The classes for that are in game-core's
+`games.strategy.engine.framework.relay`.
+
+- `RelayPassRequester` asks the lobby for the pass: `relay-games/reserve` to host,
+  `relay-games/join` to join. Nothing else does. A `PlayerKeyProof` shows the lobby that the
+  player owns the key; otherwise anyone could get a pass with another player's key.
+- `PlayerKeyFile` keeps the player's key pair in the user's TripleA folder, where only the
+  user can read it. It is the same for all games, so that a player who comes back can be
+  recognised by it; anybody can use the name of a player without a lobby account.
+- `RelayGame` holds the pass, the keys and what the host needs to list the game. The game's
+  process gets it on its standard input. It must not be on the command line, which other
+  users of the computer can read. The player's lobby login stays in the lobby window.
+
+What follows from it:
+- The host's process joins the relay, then lists the game with `relay-games/post` and the
+  key that came with the reservation (`GameToLobbyConnection.forRelayGame`). It delists
+  the game when it loses the relay.
+- A player who dropped out joins again from the lobby window, which gets a new pass.
+- The lobby checks the game's password, and takes it only with the reservation. So the
+  host can't change it later, and the menus don't offer to.
+- If no relay has room, the game is hosted with sockets, as with the setting off. So a
+  lobby game is on a relay server or uses sockets, whatever the setting of the player who
+  joins: `LobbyGame.relayed` tells which.
+- With the setting off, a player sees relay games in the lobby but can't join them, and
+  is told which setting it takes.
 
 ### Signed messages
 
