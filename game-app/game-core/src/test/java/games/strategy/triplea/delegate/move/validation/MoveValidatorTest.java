@@ -28,6 +28,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
 class MoveValidatorTest extends AbstractDelegateTestCase {
@@ -297,5 +298,182 @@ class MoveValidatorTest extends AbstractDelegateTestCase {
     westCanada.getUnitCollection().addAll(unit);
     result = moveValidator.validateMove(new MoveDescription(units, r), british);
     assertFalse(result.isMoveValid());
+  }
+
+  @Nested
+  class SeaTransportLoad {
+    private final Route route = new Route(westCanada, westCanadaSeaZone);
+    private final MoveValidator moveValidator = new MoveValidator(gameData, false);
+
+    // A transport of this map has room for 2 infantry or 1 armour.
+    private Unit addTransport(final GamePlayer owner) {
+      final Unit added = transport.create(owner);
+      addTo(westCanadaSeaZone, List.of(added));
+      return added;
+    }
+
+    @Test
+    void unitsThatDoNotFitCannotLoad() {
+      final Unit ship = addTransport(british);
+      final List<Unit> units = infantry.create(3, british);
+      addTo(westCanada, units);
+
+      final var move =
+          new MoveDescription(
+              units, route, Map.of(units.get(0), ship, units.get(1), ship, units.get(2), ship));
+
+      assertThat(moveValidator.validateMove(move, british).isMoveValid()).isFalse();
+    }
+
+    @Test
+    void partlyFullTransportCanTakeOneMore() {
+      final Unit ship = addTransport(british);
+      final Unit aboard = infantry.create(british);
+      addTo(westCanadaSeaZone, List.of(aboard));
+      aboard.setTransportedBy(ship);
+      final Unit unit = infantry.create(british);
+      addTo(westCanada, List.of(unit));
+
+      final var move = new MoveDescription(List.of(unit), route, Map.of(unit, ship));
+
+      assertThat(moveValidator.validateMove(move, british).isMoveValid()).isTrue();
+    }
+
+    @Test
+    void unitsAboardTakeUpRoom() {
+      final Unit ship = addTransport(british);
+      final Unit aboard = infantry.create(british);
+      addTo(westCanadaSeaZone, List.of(aboard));
+      aboard.setTransportedBy(ship);
+      final List<Unit> units = infantry.create(2, british);
+      addTo(westCanada, units);
+
+      final var move =
+          new MoveDescription(units, route, Map.of(units.get(0), ship, units.get(1), ship));
+
+      assertThat(moveValidator.validateMove(move, british).isMoveValid()).isFalse();
+    }
+
+    @Test
+    void unitsUnloadedThisTurnTakeUpRoom() throws Exception {
+      gameData.getSequence().setRoundAndStep(1, "britishNonCombatMove", "", british);
+      final Unit ship = addTransport(british);
+      final Unit unloaded = infantry.create(british);
+      addTo(eastCanada, List.of(unloaded));
+      unloaded.getProperty(Unit.PropertyName.UNLOADED_TO).orElseThrow().setValue(eastCanada);
+      ship.setUnloaded(List.of(unloaded));
+      final List<Unit> units = infantry.create(2, british);
+      addTo(westCanada, units);
+
+      final var oneUnit =
+          new MoveDescription(units.subList(0, 1), route, Map.of(units.get(0), ship));
+      final var twoUnits =
+          new MoveDescription(units, route, Map.of(units.get(0), ship, units.get(1), ship));
+
+      final MoveValidator nonCombatValidator = new MoveValidator(gameData, true);
+      assertThat(nonCombatValidator.validateMove(oneUnit, british).isMoveValid()).isTrue();
+      assertThat(nonCombatValidator.validateMove(twoUnits, british).isMoveValid()).isFalse();
+    }
+
+    @Test
+    void severalTransportsCanBeLoadedInOneMove() {
+      final Unit ship1 = addTransport(british);
+      final Unit ship2 = addTransport(british);
+      final List<Unit> units = new ArrayList<>(infantry.create(2, british));
+      units.addAll(armour.create(1, british));
+      addTo(westCanada, units);
+
+      final var move =
+          new MoveDescription(
+              units, route, Map.of(units.get(0), ship1, units.get(1), ship1, units.get(2), ship2));
+
+      assertThat(moveValidator.validateMove(move, british).isMoveValid()).isTrue();
+    }
+
+    @Test
+    void alliedTransportCanBeLoaded() {
+      final Unit ship = addTransport(russians);
+      final Unit unit = infantry.create(british);
+      addTo(westCanada, List.of(unit));
+
+      final var move = new MoveDescription(List.of(unit), route, Map.of(unit, ship));
+
+      assertThat(moveValidator.validateMove(move, british).isMoveValid()).isTrue();
+    }
+
+    @Test
+    void enemyTransportCannotBeLoaded() {
+      gameData.getProperties().set(Constants.UNITS_CAN_LOAD_IN_HOSTILE_SEA_ZONES, true);
+      final Unit ship = addTransport(germans);
+      final Unit unit = infantry.create(british);
+      addTo(westCanada, List.of(unit));
+
+      final var move = new MoveDescription(List.of(unit), route, Map.of(unit, ship));
+
+      assertThat(moveValidator.validateMove(move, british).isMoveValid()).isFalse();
+    }
+
+    @Test
+    void truckAboardShipCannotBeLoaded() {
+      final GameData twwGameData = TestMapGameData.TWW.getGameData();
+      final GamePlayer germany = GameDataTestUtil.germany(twwGameData);
+      final Territory northernGermany = territory("Northern Germany", twwGameData);
+      final Territory sz27 = territory("27 Sea Zone", twwGameData);
+      final Unit truck = GameDataTestUtil.truck(twwGameData).create(germany);
+      addTo(sz27, List.of(truck));
+      final Unit unit = GameDataTestUtil.germanInfantry(twwGameData).create(germany);
+      addTo(northernGermany, List.of(unit));
+
+      final var move =
+          new MoveDescription(List.of(unit), new Route(northernGermany, sz27), Map.of(unit, truck));
+
+      assertThat(new MoveValidator(twwGameData, false).validateMove(move, germany).isMoveValid())
+          .isFalse();
+    }
+
+    @Test
+    void unitThatDoesNotMoveCannotLoad() {
+      final Unit ship = addTransport(british);
+      final List<Unit> units = infantry.create(2, british);
+      addTo(westCanada, units);
+
+      final var move =
+          new MoveDescription(
+              units.subList(0, 1), route, Map.of(units.get(0), ship, units.get(1), ship));
+
+      assertThat(moveValidator.validateMove(move, british).isMoveValid()).isFalse();
+    }
+
+    @Test
+    void unitThatCannotBeTransportedDoesNotAddRoom() {
+      addTo(westCanadaSeaZone, carrier.create(1, british));
+      final Unit ship = addTransport(british);
+      final List<Unit> units = new ArrayList<>(infantry.create(3, british));
+      units.addAll(fighter.create(1, british));
+      addTo(westCanada, units);
+
+      final var move =
+          new MoveDescription(
+              units,
+              route,
+              Map.of(
+                  units.get(0), ship, units.get(1), ship, units.get(2), ship, units.get(3), ship));
+
+      assertThat(moveValidator.validateMove(move, british).isMoveValid()).isFalse();
+    }
+
+    @Test
+    void editModeDoesNotLimitTheLoad() {
+      gameData.getProperties().set(Constants.EDIT_MODE, true);
+      final Unit ship = addTransport(british);
+      final List<Unit> units = infantry.create(3, british);
+      addTo(westCanada, units);
+
+      final var move =
+          new MoveDescription(
+              units, route, Map.of(units.get(0), ship, units.get(1), ship, units.get(2), ship));
+
+      assertThat(moveValidator.validateMove(move, british).isMoveValid()).isTrue();
+    }
   }
 }

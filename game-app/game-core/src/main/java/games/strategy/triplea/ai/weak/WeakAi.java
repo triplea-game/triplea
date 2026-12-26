@@ -1,5 +1,6 @@
 package games.strategy.triplea.ai.weak;
 
+import com.google.common.annotations.VisibleForTesting;
 import com.google.common.collect.Streams;
 import games.strategy.engine.data.GameData;
 import games.strategy.engine.data.GamePlayer;
@@ -154,7 +155,8 @@ public class WeakAi extends AbstractAi {
     doMove(calculateCombatMoveSea(data, player), moveDel);
   }
 
-  private List<MoveDescription> calculateTransportLoad(
+  @VisibleForTesting
+  static List<MoveDescription> calculateTransportLoad(
       final GameState data, final GamePlayer player) {
     if (!isAmphibAttack(player, data)) {
       return List.of();
@@ -170,14 +172,16 @@ public class WeakAi extends AbstractAi {
         capitol.getMatches(
             Matches.unitIsInfrastructure()
                 .negate()
-                .and(Matches.unitIsOwnedBy(this.getGamePlayer())));
+                .and(Matches.unitIsOwnedBy(player))
+                .and(Matches.unitCanBeTransported()));
     for (final Territory neighbor : data.getMap().getNeighbors(capitol)) {
       if (!neighbor.isWater()) {
         continue;
       }
       final List<Unit> units = new ArrayList<>();
       final Map<Unit, Unit> unitsToSeaTransports = new HashMap<>();
-      for (final Unit transport : neighbor.getMatches(Matches.unitIsOwnedBy(player))) {
+      for (final Unit transport :
+          neighbor.getMatches(Matches.unitIsSeaTransport().and(Matches.unitIsOwnedBy(player)))) {
         int free = TransportTracker.getAvailableCapacity(transport);
         if (free <= 0) {
           continue;
