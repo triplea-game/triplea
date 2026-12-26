@@ -6,6 +6,7 @@ import java.util.Map;
 import java.util.concurrent.Executor;
 import java.util.concurrent.Executors;
 import java.util.function.Consumer;
+import javax.annotation.Nullable;
 import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
 import org.triplea.domain.data.ApiKey;
@@ -19,6 +20,7 @@ import org.triplea.http.client.lobby.game.lobby.watcher.GamePostingRequest;
 import org.triplea.http.client.lobby.game.lobby.watcher.GamePostingResponse;
 import org.triplea.http.client.lobby.game.lobby.watcher.LobbyGame;
 import org.triplea.http.client.lobby.game.lobby.watcher.LobbyWatcherClient;
+import org.triplea.http.client.lobby.game.relay.RelayGamePostingRequest;
 import org.triplea.http.client.web.socket.GenericWebSocketClient;
 import org.triplea.http.client.web.socket.WebSocket;
 import org.triplea.http.client.web.socket.WebsocketPaths;
@@ -44,12 +46,30 @@ public class GameToLobbyConnection {
   private final Executor gameUpdateExecutor =
       Executors.newSingleThreadExecutor(Thread.ofVirtual().name("lobby-game-updates").factory());
 
+  /** Set only for a game on a relay server, which has its ID before it is posted. */
+  @Nullable private final String relayGameId;
+
   public GameToLobbyConnection(
       final URI lobbyUri,
       final GameHostingResponse gameHostingResponse,
       final Consumer<String> errorHandler) {
-    publicVisibleIp = IpAddressParser.fromString(gameHostingResponse.getPublicVisibleIp());
-    lobbyClient = HttpLobbyClient.newClient(lobbyUri, ApiKey.of(gameHostingResponse.getApiKey()));
+    this(
+        lobbyUri,
+        ApiKey.of(gameHostingResponse.getApiKey()),
+        IpAddressParser.fromString(gameHostingResponse.getPublicVisibleIp()),
+        null,
+        errorHandler);
+  }
+
+  private GameToLobbyConnection(
+      final URI lobbyUri,
+      final ApiKey apiKey,
+      final InetAddress publicVisibleIp,
+      @Nullable final String relayGameId,
+      final Consumer<String> errorHandler) {
+    this.publicVisibleIp = publicVisibleIp;
+    this.relayGameId = relayGameId;
+    lobbyClient = HttpLobbyClient.newClient(lobbyUri, apiKey);
 
     webSocket =
         GenericWebSocketClient.builder()
@@ -67,13 +87,46 @@ public class GameToLobbyConnection {
         LobbyWatcherClient.newClient(lobbyClient.getLobbyUri(), lobbyClient.getApiKey());
   }
 
+  /**
+   * Creates the connection of a game that was reserved on a relay server. The lobby lists the
+   * relay's address with it, so this computer's address is neither known here nor sent.
+   *
+   * @param hostApiKey The key that came with the reservation.
+   */
+  public static GameToLobbyConnection forRelayGame(
+      final URI lobbyUri,
+      final ApiKey hostApiKey,
+      final String gameId,
+      final Consumer<String> errorHandler) {
+    return new GameToLobbyConnection(
+        lobbyUri, hostApiKey, InetAddress.getLoopbackAddress(), gameId, errorHandler);
+  }
+
   public <T extends WebSocketMessage> void addMessageListener(
       final MessageType<T> messageType, final Consumer<T> messageHandler) {
     webSocket.addListener(messageType, messageHandler);
   }
 
+  /**
+   * Lists the game in the lobby. The lobby refuses if it can't connect to the game or, on a relay
+   * server, if it does not know the reservation anymore.
+   */
   public GamePostingResponse postGame(final GamePostingRequest gamePostingRequest) {
-    return lobbyWatcherClient.postGame(gamePostingRequest);
+    if (relayGameId == null) {
+      return lobbyWatcherClient.postGame(gamePostingRequest);
+    }
+    return GamePostingResponse.builder()
+        .gameId(relayGameId)
+        .connectivityCheckSucceeded(
+            lobbyClient
+                .getRelayGameClient()
+                .postGame(
+                    RelayGamePostingRequest.builder()
+                        .gameId(relayGameId)
+                        .lobbyGame(gamePostingRequest.getLobbyGame())
+                        .playerNames(gamePostingRequest.getPlayerNames())
+                        .build()))
+        .build();
   }
 
   public boolean sendKeepAlive(final String gameId) {

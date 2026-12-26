@@ -1,16 +1,28 @@
 package games.strategy.engine.framework.startup.mc;
 
+import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
+import static com.github.tomakehurst.wiremock.client.WireMock.anyUrl;
+import static com.github.tomakehurst.wiremock.client.WireMock.containing;
+import static com.github.tomakehurst.wiremock.client.WireMock.equalTo;
+import static com.github.tomakehurst.wiremock.client.WireMock.matchingJsonPath;
+import static com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor;
+import static com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo;
+import static games.strategy.engine.framework.CliProperties.LOBBY_GAME_COMMENTS;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.startsWith;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.github.tomakehurst.wiremock.WireMockServer;
+import com.github.tomakehurst.wiremock.client.WireMock;
 import games.strategy.engine.data.GameData;
 import games.strategy.engine.data.GamePlayer;
+import games.strategy.engine.framework.relay.RelayGame;
 import games.strategy.engine.framework.startup.launcher.LaunchAction;
 import games.strategy.engine.framework.startup.launcher.ServerLauncher;
 import games.strategy.engine.framework.startup.login.ClientLogin;
@@ -26,26 +38,34 @@ import games.strategy.net.INode;
 import games.strategy.net.MessengerTestUtils;
 import games.strategy.net.Messengers;
 import games.strategy.net.Node;
+import games.strategy.net.websocket.transport.FakeLobby;
 import games.strategy.triplea.settings.AbstractClientSettingTestCase;
 import games.strategy.triplea.settings.ClientSetting;
 import games.strategy.triplea.xml.TestMapGameData;
 import java.io.IOException;
 import java.net.InetAddress;
+import java.net.InetSocketAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
+import java.net.URI;
 import java.time.Duration;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.triplea.domain.data.SystemId;
+import org.triplea.game.server.GameRelayServer;
 import org.triplea.java.Interruptibles;
 
 class ServerModelTest extends AbstractClientSettingTestCase {
@@ -285,6 +305,101 @@ class ServerModelTest extends AbstractClientSettingTestCase {
 
     assertThat(firstAnswer.join()).isTrue();
     verify(launcher).addObserver(any(), eq(observer));
+  }
+
+  /** Hosts over a real relay, with an HTTP server in place of the lobby. */
+  @Nested
+  class GameOnRelayServer {
+    private final FakeLobby lobby = new FakeLobby();
+    private final WireMockServer lobbyServer = new WireMockServer(0);
+    private final LaunchAction launchAction = mock(LaunchAction.class);
+    private GameRelayServer relay;
+    private ServerModel serverModel;
+
+    @BeforeEach
+    void startServers() throws IOException {
+      System.setProperty(LOBBY_GAME_COMMENTS, "comments");
+      lobbyServer.start();
+      lobbyServer.stubFor(WireMock.any(anyUrl()).willReturn(aResponse().withBody("true")));
+      relay =
+          new GameRelayServer(
+              new InetSocketAddress(InetAddress.getLoopbackAddress(), 0),
+              lobby.passVerifier,
+              Set.of());
+      relay.start();
+    }
+
+    @AfterEach
+    void stopAll() {
+      serverModel.cancel();
+      relay.stop();
+      lobbyServer.stop();
+      System.clearProperty(LOBBY_GAME_COMMENTS);
+    }
+
+    private boolean host() {
+      final RelayGame relayGame =
+          lobby.relayGameToHost(
+              GameRelayServer.createLocalhostConnectionUri(relay.getPort()),
+              URI.create(lobbyServer.baseUrl()),
+              "reserved-id",
+              "ann");
+      when(launchAction.getFallbackConnection(any()))
+          .thenReturn(Optional.of(ServerConnectionProps.forRelayGame(relayGame)));
+      when(launchAction.getStartupRemote(any())).thenReturn(mock(IServerStartupRemote.class));
+      serverModel = new ServerModel(new GameSelectorModel(), launchAction);
+      return serverModel.initialize();
+    }
+
+    @Test
+    @DisplayName("The host lists the game under the ID and with the key from the reservation")
+    void listsGame() {
+      assertThat(host()).isTrue();
+
+      assertThat(serverModel.getMessenger().isOnRelayServer()).isTrue();
+      assertThat(serverModel.getMessenger().getLocalNode().getName()).isEqualTo("ann");
+      lobbyServer.verify(
+          1,
+          postRequestedFor(urlEqualTo("/lobby/relay-games/post"))
+              .withHeader("Authorization", equalTo("Bearer host-api-key"))
+              .withRequestBody(matchingJsonPath("$.gameId", equalTo("reserved-id")))
+              .withRequestBody(matchingJsonPath("$.lobbyGame.comments", equalTo("comments"))));
+      lobbyServer.verify(0, postRequestedFor(urlEqualTo("/lobby/games/post-game")));
+    }
+
+    @Test
+    @DisplayName("When the host loses the relay, the game leaves the lobby and the player is told")
+    void relayLost() {
+      host();
+
+      relay.stop();
+
+      await()
+          .atMost(Duration.ofSeconds(10))
+          .untilAsserted(
+              () ->
+                  lobbyServer.verify(
+                      postRequestedFor(urlEqualTo("/lobby/games/remove-game"))
+                          .withRequestBody(containing("reserved-id"))));
+      await()
+          .atMost(Duration.ofSeconds(10))
+          .untilAsserted(
+              () -> verify(launchAction).handleError(startsWith("Your game has lost its")));
+    }
+
+    @Test
+    @DisplayName("A host whom the relay refuses is told why, and the game is not listed")
+    void relayRefuses() {
+      relay.startDraining();
+
+      assertThat(host()).isFalse();
+
+      verify(launchAction)
+          .handleError(
+              "Could not host the game: This server is about to restart and takes no new games."
+                  + " Start again from the lobby.");
+      lobbyServer.verify(0, postRequestedFor(urlEqualTo("/lobby/relay-games/post")));
+    }
   }
 
   private static int findFreePort() throws IOException {

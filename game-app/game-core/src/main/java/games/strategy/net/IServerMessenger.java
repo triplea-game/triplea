@@ -35,6 +35,14 @@ public interface IServerMessenger extends IMessenger {
     return getLocalNode().getSocketAddress();
   }
 
+  /**
+   * Whether the game runs over a relay server. Nobody connects to this computer then, and the lobby
+   * keeps the game's password.
+   */
+  default boolean isOnRelayServer() {
+    return false;
+  }
+
   /** Get a list of nodes. */
   Set<INode> getNodes();
 

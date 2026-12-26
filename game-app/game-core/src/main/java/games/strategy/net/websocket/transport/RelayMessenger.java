@@ -5,6 +5,7 @@ import games.strategy.engine.message.GameMessenger;
 import games.strategy.engine.message.json.JsonMessenger;
 import games.strategy.engine.message.json.MessageFrames;
 import games.strategy.engine.message.unifiedmessenger.TypedMessageRegistry;
+import games.strategy.net.CouldNotLogInException;
 import games.strategy.net.IConnectionChangeListener;
 import games.strategy.net.IMessageListener;
 import games.strategy.net.IMessenger;
@@ -131,8 +132,7 @@ abstract class RelayMessenger implements IMessenger {
             .build();
     client.addListener(GameRelayEnvelope.TYPE, this::onEnvelope);
     client.addConnectionTerminatedListener(
-        reason ->
-            onConnectionLost(reason.isBlank() ? "Connection to the game relay was lost" : reason));
+        reason -> onConnectionLost(reason.isBlank() ? "No connection to the game server" : reason));
     client.connect();
     sendToRelay(null, GameRelayEnvelope.TYPE_JOIN, GSON.toJson(join));
     awaitHandshake();
@@ -152,6 +152,10 @@ abstract class RelayMessenger implements IMessenger {
     final String error = handshakeError.get();
     if (error != null) {
       shutDown();
+      if (signedSession != null) {
+        throw new CouldNotLogInException(
+            (isServer() ? "Could not host the game: " : "Could not join the game: ") + error);
+      }
       throw new IOException("Failed to connect to game relay: " + error);
     }
   }
@@ -355,6 +359,10 @@ abstract class RelayMessenger implements IMessenger {
     } catch (final IllegalStateException e) {
       log.info("Dropping message, the relay connection was closed while sending it", e);
     }
+  }
+
+  public boolean isOnRelayServer() {
+    return signedSession != null;
   }
 
   /** Asks the relay to disconnect a node. The relay ignores this unless we are the host. */

@@ -282,6 +282,7 @@ The messaging layer sits on top of a lower-level network transport:
 - **`ServerMessenger`** / **`ClientMessenger`** — Server and client implementations using NIO sockets.
 - **`nio/`** — NIO socket implementation: `NioSocket`, `NioReader`, `NioWriter`, `Encoder`, `Decoder`.
 - **`QuarantineConversation`** — Login/authentication handshake before a client is accepted.
+- **`websocket/transport/`** — The alternative to sockets, off by default: `WebsocketServerMessenger` / `WebsocketClientMessenger` exchange messages through a relay (see `game-relay-server/AGENTS.md`). Given `RelayCredentials`, they sign their messages and check everyone else's (`SignedRelaySession`); a direct or LAN game has none. Which transport a lobby game uses depends on its host and on the lobby, not on the setting of the player who joins (`ClientMessengerFactory`).
 - **`LocalNoOpMessenger`** — Stub for single-player (no network).
 
 ## Engine Framework
@@ -330,7 +331,7 @@ The `startup/` package manages everything from game selection through network se
 
 #### Server/Client Models (`startup/mc/`)
 
-- **`ServerModel`** — Network server state machine. Manages `ServerMessenger`, player-to-node mappings, player enable/disable states, chat, moderator actions, and lobby watcher connections. Creates `ServerLauncher` when all clients are ready.
+- **`ServerModel`** — Network server state machine. Manages the `IServerMessenger`, player-to-node mappings, player enable/disable states, chat, moderator actions, and lobby watcher connections. Creates `ServerLauncher` when all clients are ready.
 - **`ClientModel`** — Network client state machine. Connects via `ClientMessenger`, implements `IMessengerErrorListener`, creates `ClientGame` with remote player data, detects headless bot servers.
 - **`GameSelector`** — Game selection state holder.
 - **`IClientChannel`** / **`IServerStartupRemote`** — Remote interfaces for client/server startup communication.

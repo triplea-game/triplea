@@ -8,6 +8,7 @@ import org.triplea.http.client.lobby.game.relay.Ed25519;
 import org.triplea.http.client.lobby.game.relay.JoinPass;
 import org.triplea.http.client.lobby.game.relay.JoinPassSigner;
 import org.triplea.http.client.lobby.game.relay.JoinPassVerifier;
+import org.triplea.http.client.lobby.game.relay.RelayGameJoinResponse;
 import org.triplea.http.client.lobby.game.relay.RelayGameReservationResponse;
 
 /** Signs passes with keys of its own, as the lobby does. */
@@ -48,6 +49,20 @@ public final class FakeLobby {
             .build(),
         host.getPlayerKeys(),
         lobbyUri);
+  }
+
+  /** What the lobby window hands to the process of a player who joins. */
+  public RelayGame relayGameToJoin(
+      final URI relayUri, final String gameId, final String playerName) {
+    final RelayCredentials guest = guestPass(gameId, playerName);
+    return RelayGame.toJoin(
+        RelayGameJoinResponse.builder()
+            .result(RelayGameJoinResponse.Result.ADMITTED)
+            .relayUri(relayUri.toString())
+            .playerPass(guest.getSignedPass())
+            .lobbyPublicKeys(List.of(Ed25519.toText(keys.getPublic())))
+            .build(),
+        guest.getPlayerKeys());
   }
 
   private RelayCredentials credentials(
