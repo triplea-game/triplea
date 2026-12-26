@@ -4,7 +4,6 @@ import com.google.common.annotations.VisibleForTesting;
 import games.strategy.engine.framework.map.file.system.loader.ZippedMapsExtractor;
 import java.io.File;
 import java.io.IOException;
-import java.nio.file.AccessDeniedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
@@ -16,10 +15,8 @@ import org.jetbrains.annotations.NonNls;
 import org.triplea.http.client.lobby.maps.listing.MapDownloadItem;
 import org.triplea.io.FileUtils;
 import org.triplea.io.ZipExtractor;
-import org.triplea.java.Interruptibles;
 import org.triplea.java.ThreadRunner;
 import org.triplea.java.collections.CollectionUtils;
-import org.triplea.java.function.ThrowingRunnable;
 import org.triplea.map.description.file.MapDescriptionYaml;
 
 /**
@@ -160,7 +157,7 @@ final class DownloadFile {
         if (Files.isDirectory(nestedFolder)) {
           // moving it up would collide with the folder it is in, so merge it into that folder first
           for (Path nestedFile : FileUtils.listFiles(nestedFolder)) {
-            retryOnAccessDenied(
+            FileUtils.retryOnAccessDenied(
                 () -> Files.move(nestedFile, uniqueSubFolder.resolve(nestedFile.getFileName())));
           }
           Files.delete(nestedFolder);
@@ -168,7 +165,7 @@ final class DownloadFile {
         for (Path containedFile : FileUtils.listFiles(uniqueSubFolder)) {
           final Path levelUpFilePath =
               Paths.get(installedMap.toString() + File.separator + containedFile.getFileName());
-          retryOnAccessDenied(() -> Files.move(containedFile, levelUpFilePath));
+          FileUtils.retryOnAccessDenied(() -> Files.move(containedFile, levelUpFilePath));
         }
         Files.delete(uniqueSubFolder);
       } catch (final IOException e) {
@@ -183,24 +180,6 @@ final class DownloadFile {
       }
     }
     return false;
-  }
-
-  /**
-   * Runs the file operation again for up to two seconds while access is denied: on Windows, another
-   * process that has a file open, eg: a virus scanner, blocks moving the folder that contains it.
-   */
-  @VisibleForTesting
-  static void retryOnAccessDenied(final ThrowingRunnable<IOException> fileOperation)
-      throws IOException {
-    for (int retriesLeft = 4; retriesLeft > 0; retriesLeft--) {
-      try {
-        fileOperation.run();
-        return;
-      } catch (final AccessDeniedException e) {
-        Interruptibles.sleep(500);
-      }
-    }
-    fileOperation.run();
   }
 
   /**

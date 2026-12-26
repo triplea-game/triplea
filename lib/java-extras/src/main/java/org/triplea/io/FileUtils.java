@@ -6,6 +6,7 @@ import java.net.MalformedURLException;
 import java.net.URL;
 import java.nio.charset.MalformedInputException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.AccessDeniedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
@@ -19,6 +20,8 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import lombok.experimental.UtilityClass;
 import lombok.extern.slf4j.Slf4j;
+import org.triplea.java.Interruptibles;
+import org.triplea.java.function.ThrowingRunnable;
 
 /** A collection of useful methods related to files. */
 @UtilityClass
@@ -264,6 +267,23 @@ public final class FileUtils {
 
   public static void deleteDirectory(final Path path) throws IOException {
     org.apache.commons.io.FileUtils.deleteDirectory(path.toFile());
+  }
+
+  /**
+   * Runs the file operation again for up to two seconds while access is denied: on Windows, another
+   * process that has a file open, eg: a virus scanner, blocks moving the folder that contains it.
+   */
+  public static void retryOnAccessDenied(final ThrowingRunnable<IOException> fileOperation)
+      throws IOException {
+    for (int retriesLeft = 4; retriesLeft > 0; retriesLeft--) {
+      try {
+        fileOperation.run();
+        return;
+      } catch (final AccessDeniedException e) {
+        Interruptibles.sleep(500);
+      }
+    }
+    fileOperation.run();
   }
 
   /**
