@@ -19,6 +19,7 @@ import games.strategy.engine.data.UnitType;
 import games.strategy.engine.data.changefactory.ChangeFactory;
 import games.strategy.engine.delegate.AutoSave;
 import games.strategy.engine.delegate.IDelegateBridge;
+import games.strategy.engine.history.change.HistoryChange;
 import games.strategy.engine.history.change.HistoryChangeFactory;
 import games.strategy.engine.message.IRemote;
 import games.strategy.engine.player.Player;
@@ -54,6 +55,7 @@ import java.util.Map.Entry;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Predicate;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import lombok.Getter;
 import org.triplea.java.collections.CollectionUtils;
@@ -100,8 +102,29 @@ public class BattleDelegate extends BaseTripleADelegate implements IBattleDelega
       needToCreateRockets = false;
     }
     if (needToKamikazeSuicideAttacks) {
-      doKamikazeSuicideAttacks();
+      final List<KamikazeResult> results = askAndRollKamikazeSuicideAttacks();
+      // A game saved during a question, a roll or a message starts over with the attacks when it is
+      // loaded, unless they are marked as done. So apply them all at once, after the last question
+      // and roll and before the first message.
+      for (final KamikazeResult result : results) {
+        bridge.getHistoryWriter().startEvent(result.title + result.dice, result.unitUnderFire);
+        result.damage().ifPresent(damage -> damage.perform(bridge));
+        bridge.addChange(result.resourceCost);
+        // kamikaze suicide attacks, even if unsuccessful, deny the ability to bombard from this sea
+        // zone
+        battleTracker.addNoBombardAllowedFromHere(result.location);
+      }
       needToKamikazeSuicideAttacks = false;
+      // TODO: display this as actual dice for both players
+      for (final KamikazeResult result : results) {
+        bridge
+            .getDisplayChannelBroadcaster()
+            .reportMessageToPlayers(
+                List.of(player, result.firingEnemy),
+                null,
+                result.title + result.dice,
+                result.title);
+      }
     }
     if (needToClearEmptyAirBattleAttacks) {
       clearEmptyAirBattleAttacks(battleTracker, bridge);
@@ -1226,11 +1249,13 @@ public class BattleDelegate extends BaseTripleADelegate implements IBattleDelega
    * units with any number of resource tokens. The units are then attacked individually by each
    * resource token (meaning that casualties do not get selected because the attacks are targeted).
    * The enemies of current player should decide all their attacks before the attacks are rolled.
+   *
+   * @return What the attacks did. The caller applies it to the game.
    */
-  private void doKamikazeSuicideAttacks() {
+  private List<KamikazeResult> askAndRollKamikazeSuicideAttacks() {
     final GameState data = getData();
     if (!Properties.getUseKamikazeSuicideAttacks(data.getProperties())) {
-      return;
+      return List.of();
     }
     // the current player is not the one who is doing these attacks, it is the all the enemies of
     // this player who will
@@ -1238,7 +1263,7 @@ public class BattleDelegate extends BaseTripleADelegate implements IBattleDelega
     final Collection<GamePlayer> enemies =
         CollectionUtils.getMatches(data.getPlayerList().getPlayers(), Matches.isAtWar(player));
     if (enemies.isEmpty()) {
-      return;
+      return List.of();
     }
     final Predicate<Unit> canBeAttackedDefault =
         Matches.unitIsOwnedBy(player)
@@ -1307,8 +1332,9 @@ public class BattleDelegate extends BaseTripleADelegate implements IBattleDelega
       }
     }
     if (kamikazeZonesByEnemy.isEmpty()) {
-      return;
+      return List.of();
     }
+    final List<Supplier<KamikazeResult>> allAttacks = new ArrayList<>();
     for (final Entry<GamePlayer, Collection<Territory>> entry : kamikazeZonesByEnemy.entrySet()) {
       final GamePlayer currentEnemy = entry.getKey();
       final PlayerAttachment pa = PlayerAttachment.get(currentEnemy);
@@ -1380,20 +1406,49 @@ public class BattleDelegate extends BaseTripleADelegate implements IBattleDelega
           if (numberOfAttacks != null
               && !numberOfAttacks.isEmpty()
               && numberOfAttacks.totalValues() > 0) {
-            fireKamikazeSuicideAttacks(
-                unitUnderFire, numberOfAttacks, resourcesAndAttackValues, currentEnemy, location);
+            allAttacks.add(
+                () ->
+                    rollKamikazeSuicideAttacks(
+                        unitUnderFire,
+                        numberOfAttacks,
+                        resourcesAndAttackValues,
+                        currentEnemy,
+                        location));
           }
         }
       }
     }
+    return allAttacks.stream().map(Supplier::get).toList();
+  }
+
+  private record KamikazeResult(
+      Unit unitUnderFire,
+      GamePlayer firingEnemy,
+      Territory location,
+      Change resourceCost,
+      int hits,
+      String title,
+      String dice) {
+
+    /** Removes the unit if the hits kill it, else damages it. Empty if nothing hit. */
+    Optional<HistoryChange> damage() {
+      if (hits == 0) {
+        return Optional.empty();
+      }
+      final int hitPoints = unitUnderFire.getUnitAttachment().getHitPoints();
+      return Optional.of(
+          hitPoints <= unitUnderFire.getHits() + hits
+              ? HistoryChangeFactory.removeUnitsFromTerritory(location, List.of(unitUnderFire))
+              : HistoryChangeFactory.damageUnits(
+                  location, IntegerMap.of(Map.of(unitUnderFire, hits))));
+    }
   }
 
   /**
-   * This rolls the dice and validates them to see if units died or not. It will use LowLuck or
-   * normal dice. If any units die, we remove them from the game, and if units take damage but live,
-   * we also do that here.
+   * This rolls the dice and validates them to see how often the unit is hit. It will use LowLuck or
+   * normal dice.
    */
-  private void fireKamikazeSuicideAttacks(
+  private KamikazeResult rollKamikazeSuicideAttacks(
       final Unit unitUnderFire,
       final IntegerMap<Resource> numberOfAttacks,
       final IntegerMap<Resource> resourcesAndAttackValues,
@@ -1462,31 +1517,7 @@ public class BattleDelegate extends BaseTripleADelegate implements IBattleDelega
     final String title =
         "Kamikaze Suicide Attack attacks " + MyFormatter.unitsToText(Set.of(unitUnderFire));
     final String dice = " scoring " + hits + " hits.  Rolls: " + MyFormatter.asDice(rolls);
-    bridge.getHistoryWriter().startEvent(title + dice, unitUnderFire);
-    if (hits > 0) {
-      final UnitAttachment ua = unitUnderFire.getUnitAttachment();
-      final int currentHits = unitUnderFire.getHits();
-      if (ua.getHitPoints() <= currentHits + hits) {
-        HistoryChangeFactory.removeUnitsFromTerritory(location, List.of(unitUnderFire))
-            .perform(bridge);
-      } else {
-        HistoryChangeFactory.damageUnits(location, IntegerMap.of(Map.of(unitUnderFire, hits)))
-            .perform(bridge);
-      }
-    }
-    if (!change.isEmpty()) {
-      bridge.addChange(change);
-    }
-    // kamikaze suicide attacks, even if unsuccessful, deny the ability to bombard from this sea
-    // zone
-    battleTracker.addNoBombardAllowedFromHere(location);
-    // TODO: display this as actual dice for both players
-    final Collection<GamePlayer> playersInvolved = new ArrayList<>();
-    playersInvolved.add(player);
-    playersInvolved.add(firingEnemy);
-    bridge
-        .getDisplayChannelBroadcaster()
-        .reportMessageToPlayers(playersInvolved, null, title + dice, title);
+    return new KamikazeResult(unitUnderFire, firingEnemy, location, change, hits, title, dice);
   }
 
   public static void markDamaged(
