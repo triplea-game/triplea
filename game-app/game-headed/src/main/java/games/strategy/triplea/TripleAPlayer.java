@@ -83,7 +83,8 @@ public class TripleAPlayer extends AbstractBasePlayer {
   private boolean soundPlayedAlreadyPlacement = false;
   private final BombardmentPlan bombardmentPlan =
       new BombardmentPlan(
-          (seaZone, ships, targets) -> ui.getBattlePanel().getBombardment(seaZone, ships, targets));
+          (seaZone, ships, targets, chosen) ->
+              ui.getBattlePanel().getBombardment(seaZone, ships, targets, chosen));
   private final ActionListener editModeAction =
       e -> {
         final boolean editMode = ((ButtonModel) e.getSource()).isSelected();
@@ -537,15 +538,7 @@ public class TripleAPlayer extends AbstractBasePlayer {
 
   private Collection<Unit> getShipsThatCanBombard(final Territory seaZone) {
     try (GameData.Unlocker ignored = getGameData().acquireReadLock()) {
-      final List<Unit> ships =
-          new ArrayList<>(
-              seaZone
-                  .getUnitCollection()
-                  .getMatches(
-                      Matches.unitCanBombard(getGamePlayer())
-                          .and(Matches.unitIsOwnedBy(getGamePlayer()))));
-      BattleDelegate.sortUnitsToBombard(ships);
-      return ships;
+      return BattleDelegate.getShipsThatCanBombard(seaZone, getGamePlayer());
     }
   }
 

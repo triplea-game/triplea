@@ -21,11 +21,18 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class BombardmentPlan {
 
-  /** Asks the player to split ships between targets; ships absent from the result do not fire. */
+  /**
+   * Asks the player to split ships between targets; ships absent from the result do not fire. The
+   * chosen targets are those that still stand from an earlier question: of ships asked about again,
+   * and of ships that already bombard.
+   */
   @FunctionalInterface
   public interface Chooser {
     Map<Unit, Territory> choose(
-        Territory seaZone, Collection<Unit> ships, Collection<Territory> targets);
+        Territory seaZone,
+        Collection<Unit> ships,
+        Collection<Territory> targets,
+        Map<Unit, Territory> chosenTargets);
   }
 
   private final Chooser chooser;
@@ -51,10 +58,13 @@ public class BombardmentPlan {
     final boolean decided =
         planned.containsKey(ship) && planned.get(ship).map(targets::contains).orElse(true);
     if (!decided) {
-      final List<Unit> undecidedShips =
+      final List<Unit> openShips =
           shipsInSeaZone.stream().filter(s -> !answered.contains(s)).toList();
-      final Map<Unit, Territory> chosen = chooser.choose(seaZone, undecidedShips, targets);
-      undecidedShips.forEach(s -> planned.put(s, Optional.ofNullable(chosen.get(s))));
+      final Map<Unit, Territory> chosenBefore = new HashMap<>();
+      planned.forEach(
+          (s, target) -> target.filter(targets::contains).ifPresent(t -> chosenBefore.put(s, t)));
+      final Map<Unit, Territory> chosen = chooser.choose(seaZone, openShips, targets, chosenBefore);
+      openShips.forEach(s -> planned.put(s, Optional.ofNullable(chosen.get(s))));
     }
     answered.add(ship);
     return planned.getOrDefault(ship, Optional.empty());

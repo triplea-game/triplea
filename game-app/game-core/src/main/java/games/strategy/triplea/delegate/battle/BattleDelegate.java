@@ -279,19 +279,14 @@ public class BattleDelegate extends BaseTripleADelegate implements IBattleDelega
   public void addBombardmentSources() {
     final GamePlayer attacker = bridge.getGamePlayer();
     final Player remotePlayer = bridge.getRemotePlayer();
-    final Predicate<Unit> ownedAndCanBombard =
-        Matches.unitCanBombard(attacker).and(Matches.unitIsOwnedBy(attacker));
     final Map<Territory, Collection<IBattle>> adjBombardment = getPossibleBombardingTerritories();
     for (final Territory t : adjBombardment.keySet()) {
       if (!battleTracker.hasPendingNonBombingBattle(t)) {
         Collection<IBattle> battles = adjBombardment.get(t);
         if (!battles.isEmpty()) {
-          final Collection<Unit> bombardUnits =
-              t.getUnitCollection().getMatches(ownedAndCanBombard);
-          final List<Unit> listedBombardUnits = new ArrayList<>(bombardUnits);
-          sortUnitsToBombard(listedBombardUnits);
+          final List<Unit> listedBombardUnits = getShipsThatCanBombard(t, attacker);
           // if bombarding, ask if they want to bombard
-          if (!bombardUnits.isEmpty() && !remotePlayer.selectShoreBombard(t)) {
+          if (!listedBombardUnits.isEmpty() && !remotePlayer.selectShoreBombard(t)) {
             continue;
           }
           for (final Unit u : listedBombardUnits) {
@@ -309,6 +304,18 @@ public class BattleDelegate extends BaseTripleADelegate implements IBattleDelega
         }
       }
     }
+  }
+
+  /** The attacker's ships that can bombard from a sea zone, in the order the player is asked. */
+  public static List<Unit> getShipsThatCanBombard(
+      final Territory seaZone, final GamePlayer attacker) {
+    final List<Unit> ships =
+        new ArrayList<>(
+            seaZone
+                .getUnitCollection()
+                .getMatches(Matches.unitCanBombard(attacker).and(Matches.unitIsOwnedBy(attacker))));
+    sortUnitsToBombard(ships);
+    return ships;
   }
 
   /** Sort the specified units in preferred movement or unload order. */

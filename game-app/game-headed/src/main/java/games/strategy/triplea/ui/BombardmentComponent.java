@@ -45,9 +45,10 @@ class BombardmentComponent extends JPanel {
       final Collection<Unit> ships,
       final Collection<Territory> targets,
       final Map<Territory, Integer> shipLimits,
+      final Map<Unit, Territory> chosenTargets,
       final MapPanel mapPanel) {
     super(new BorderLayout(0, 10));
-    allocation = new BombardmentAllocation(ships, targets, shipLimits);
+    allocation = new BombardmentAllocation(ships, targets, shipLimits, chosenTargets);
 
     add(new JLabel(getInstructions(seaZone, shipLimits)), BorderLayout.NORTH);
     addShipTypeRow(ships, mapPanel);
@@ -79,7 +80,8 @@ class BombardmentComponent extends JPanel {
         ? question
         : "<html>"
             + question
-            + "<br>A territory can take at most one ship per unit landed there.</html>";
+            + "<br>A territory can take at most one ship per unit landed there, "
+            + "including ships from other sea zones.</html>";
   }
 
   private void addShipTypeRow(final Collection<Unit> ships, final MapPanel mapPanel) {
@@ -111,6 +113,7 @@ class BombardmentComponent extends JPanel {
     for (final UnitType type : allocation.getShipTypes()) {
       final ScrollableTextField field =
           new ScrollableTextField(0, allocation.getMaxAssignable(target, type));
+      field.setValue(allocation.getAssigned(target, type));
       field.addChangeListener(
           changed -> {
             allocation.setAssigned(target, type, changed.getValue());

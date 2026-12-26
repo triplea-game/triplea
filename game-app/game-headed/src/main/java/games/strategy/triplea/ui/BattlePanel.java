@@ -7,7 +7,6 @@ import games.strategy.engine.data.Unit;
 import games.strategy.triplea.Properties;
 import games.strategy.triplea.delegate.DiceRoll;
 import games.strategy.triplea.delegate.Die;
-import games.strategy.triplea.delegate.Matches;
 import games.strategy.triplea.delegate.battle.IBattle.BattleType;
 import games.strategy.triplea.delegate.data.BattleListing;
 import games.strategy.triplea.delegate.data.CasualtyDetails;
@@ -24,10 +23,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
-import java.util.function.Function;
-import java.util.function.Predicate;
 import java.util.function.Supplier;
-import java.util.stream.Collectors;
 import javax.annotation.Nullable;
 import javax.swing.JButton;
 import javax.swing.JDialog;
@@ -349,13 +345,17 @@ public final class BattlePanel extends ActionPanel {
   /**
    * Asks which territories the ships of a sea zone bombard.
    *
+   * @param chosenTargets see {@link BombardmentPlan.Chooser}
    * @return the target of each bombarding ship; ships that do not bombard are absent
    */
   public Map<Unit, Territory> getBombardment(
-      final Territory seaZone, final Collection<Unit> ships, final Collection<Territory> targets) {
-    final Map<Territory, Integer> shipLimits = getBombardmentLimits(ships, targets);
+      final Territory seaZone,
+      final Collection<Unit> ships,
+      final Collection<Territory> targets,
+      final Map<Unit, Territory> chosenTargets) {
+    final Map<Territory, Integer> shipLimits = getBombardmentLimits(ships, targets, chosenTargets);
     final Supplier<BombardmentComponent> action =
-        () -> new BombardmentComponent(seaZone, ships, targets, shipLimits, map);
+        () -> new BombardmentComponent(seaZone, ships, targets, shipLimits, chosenTargets, map);
     return Interruptibles.awaitResult(() -> SwingAction.invokeAndWaitResult(action))
         .result
         .filter(
@@ -375,20 +375,16 @@ public final class BattlePanel extends ActionPanel {
         .orElse(Map.of());
   }
 
-  /** The host enforces the same limit; it is computed here so the dialog can show it. */
   private Map<Territory, Integer> getBombardmentLimits(
-      final Collection<Unit> ships, final Collection<Territory> targets) {
+      final Collection<Unit> ships,
+      final Collection<Territory> targets,
+      final Map<Unit, Territory> chosenTargets) {
     try (GameData.Unlocker ignored = getData().acquireReadLock()) {
       if (!Properties.getShoreBombardPerGroundUnitRestricted(getData().getProperties())) {
         return Map.of();
       }
-      final Predicate<Unit> landed =
-          Matches.unitIsOwnedBy(CollectionUtils.getAny(ships).getOwner())
-              .and(Matches.unitWasAmphibious());
-      return targets.stream()
-          .collect(
-              Collectors.toMap(
-                  Function.identity(), target -> target.getUnitCollection().countMatches(landed)));
+      return BombardmentAllocation.getOneShipPerLandedUnitLimits(
+          CollectionUtils.getAny(ships).getOwner(), ships, targets, chosenTargets);
     }
   }
 
