@@ -33,11 +33,10 @@ class ProcessRunnerUtil {
             .map(s -> s.substring(4))
             .findFirst();
     maxMemory.ifPresent(max -> commands.add("-Xmx" + max));
-    Optional<String> maxStackSize =
-        ManagementFactory.getRuntimeMXBean().getInputArguments().stream()
-            .filter(s -> s.toLowerCase(Locale.ROOT).startsWith("-xss"))
-            .findFirst();
-    maxStackSize.ifPresent(commands::add);
+    // all of them: the last one counts, and a player's own comes after the launcher's
+    ManagementFactory.getRuntimeMXBean().getInputArguments().stream()
+        .filter(s -> s.toLowerCase(Locale.ROOT).startsWith("-xss"))
+        .forEach(commands::add);
     if (SystemProperties.isMac()) {
       commands.add("-Dapple.laf.useScreenMenuBar=true");
       commands.add("-Xdock:name=\"TripleA\"");

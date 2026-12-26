@@ -25,7 +25,7 @@
           <versionLine x="144" y="22" text="version ${compiler:sys.version}" />
         </text>
       </splashScreen>
-      <java mainClass="org.triplea.game.client.HeadedGameRunner" vmParameters="--add-opens=java.desktop/com.apple.eawt.event=ALL-UNNAMED">
+      <java mainClass="org.triplea.game.client.HeadedGameRunner" vmParameters="-Xss2048K --add-opens=java.desktop/com.apple.eawt.event=ALL-UNNAMED">
         <classPath>
           <scanDirectory location="bin" failOnError="false" />
         </classPath>
