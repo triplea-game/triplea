@@ -49,7 +49,7 @@ public class PlayerUnitsPanel extends JPanel {
   }
 
   public void clear() {
-    unitPanels.forEach(p -> p.setCount(0));
+    unitPanels.forEach(UnitPanel::clear);
   }
 
   public List<Unit> getUnits() {
@@ -59,10 +59,19 @@ public class PlayerUnitsPanel extends JPanel {
         .collect(Collectors.toList());
   }
 
+  /** The units on the panel and, in a sea battle, the land units aboard them. */
+  List<Unit> getUnitsWithCargo() {
+    return unitPanels.stream()
+        .map(UnitPanel::getUnitsWithCargo)
+        .flatMap(Collection::stream)
+        .collect(Collectors.toList());
+  }
+
   /** Sets up components to an initial state. */
   public void init(
       @Nonnull final GamePlayer panelPlayer,
       final List<Unit> units,
+      final Collection<Unit> cargo,
       final boolean isLandBattle,
       @Nullable final Territory territory) {
     this.isLandBattle = isLandBattle;
@@ -98,7 +107,7 @@ public class PlayerUnitsPanel extends JPanel {
           previousPlayer = category.getOwner();
         }
         if (panel != null) {
-          final var unitPanel = new UnitPanel(uiContext, category, costs);
+          final var unitPanel = new UnitPanel(uiContext, category, cargo, costs);
           unitPanel.addChangeListener(this::notifyListeners);
           panel.add(unitPanel);
           unitPanels.add(unitPanel);

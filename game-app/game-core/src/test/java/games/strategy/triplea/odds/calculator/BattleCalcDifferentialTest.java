@@ -1130,12 +1130,12 @@ class BattleCalcDifferentialTest extends AbstractClientSettingTestCase {
 
     /**
      * The restriction composed with the eligibility-overflow cargo cascade: two subs put two hits
-     * on a destroyer plus two transports, all cargo loaded on the first transport. The escort
-     * saturates the first hit; the second overflows onto a transport, and when that transport dies
-     * its {@code IS_DEPENDENT} cargo must cascade off with it while the surviving transport is left
-     * — restricted {@code {transport=1}} versus the unrestricted counterfactual that kills the two
-     * cheaper transports and spares the destroyer ({@code {destroyer=1}}). Pins that overflow onto
-     * a transport still cascades its cargo and that cargo never itself soaks the restriction; red
+     * on a destroyer plus two transports with an infantry each. The escort saturates the first hit;
+     * the second overflows onto a transport, and when that transport dies its {@code IS_DEPENDENT}
+     * cargo must cascade off with it while the other transport keeps its own — restricted {@code
+     * {transport=1, infantry=1}} versus the unrestricted counterfactual that kills the two cheaper
+     * transports and spares the destroyer ({@code {destroyer=1}}). Pins that overflow onto a
+     * transport still cascades its cargo and that cargo never itself soaks the restriction; red
      * until the restriction is wired, green with it.
      */
     @Test
@@ -1145,13 +1145,9 @@ class BattleCalcDifferentialTest extends AbstractClientSettingTestCase {
       final Territory seaZone = territory("1 Sea Zone", gameData);
 
       final List<Unit> transportUnit = transport(gameData).create(2, germans(gameData));
-      final Collection<Unit> cargo = infantry(gameData).create(2, germans(gameData));
-      // Green is fixture-dependent: all cargo rides transportUnit[0], the transport the engine's
-      // limitTransportsToSelect().limit(1) picks first, so its cargo cascades on both paths.
-      // Loading transportUnit[1] instead would diverge — the adapter pools cargo per side while the
-      // engine links it per unit (the §E.1 v1 gap), so the pooled cascade would sink the wrong
-      // transport's cargo.
-      cargo.forEach(unit -> unit.setTransportedBy(transportUnit.get(0)));
+      final List<Unit> cargo = infantry(gameData).create(2, germans(gameData));
+      cargo.get(0).setTransportedBy(transportUnit.get(0));
+      cargo.get(1).setTransportedBy(transportUnit.get(1));
       final Collection<Unit> defenders = new ArrayList<>(transportUnit);
       defenders.addAll(cargo);
       defenders.addAll(destroyer(gameData).create(1, germans(gameData)));

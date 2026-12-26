@@ -8,6 +8,7 @@ import games.strategy.engine.data.Unit;
 import games.strategy.engine.random.IRandomSource;
 import games.strategy.engine.random.PlainRandomSource;
 import games.strategy.triplea.odds.calculator.adapter.BoundedContextAggregateResults;
+import games.strategy.triplea.odds.calculator.adapter.CargoSurvivors;
 import games.strategy.triplea.odds.calculator.adapter.EngineRandomSource;
 import games.strategy.triplea.odds.calculator.adapter.GameDataBattleAdapter;
 import games.strategy.triplea.odds.calculator.context.model.BattleOptions;
@@ -102,7 +103,8 @@ class BoundedContextBattleCalculator implements IBattleCalculator {
             bombarding,
             territoryEffects,
             options);
-    final SimulationResults results = simulate(scenario, runCount);
+    final SimulationResults results =
+        CargoSurvivors.settle(simulate(scenario, runCount), scenario, attacking, defending);
     final AggregateResults aggregateResults =
         new BoundedContextAggregateResults(results, attacking, defending);
     aggregateResults.setTime(System.currentTimeMillis() - start);
