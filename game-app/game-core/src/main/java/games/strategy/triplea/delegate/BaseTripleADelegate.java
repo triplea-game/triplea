@@ -50,11 +50,7 @@ public abstract class BaseTripleADelegate extends AbstractDelegate {
       triggerEffects.run();
       PoliticsDelegate.chainAlliancesTogether(bridge);
     }
-    // these should probably be somewhere else, but we are relying on the fact that reloading a save
-    // go into the start
-    // step,
-    // but nothing goes into the end step, and therefore there is no way to save then have the end
-    // step repeat itself
+    // the step is over, so its triggers fire again the next time it is played
     startBaseStepsFinished = false;
     endBaseStepsFinished = false;
   }
