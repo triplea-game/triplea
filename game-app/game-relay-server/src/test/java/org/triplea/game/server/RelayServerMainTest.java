@@ -9,6 +9,7 @@ import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.KeyPair;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -18,8 +19,13 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.triplea.game.server.relay.GameRelayEnvelope;
+import org.triplea.game.server.relay.JoinProof;
+import org.triplea.game.server.relay.RelayControl.ChallengePayload;
 import org.triplea.game.server.relay.RelayControl.JoinPayload;
+import org.triplea.game.server.relay.RelayControl.ProofPayload;
 import org.triplea.http.client.lobby.game.relay.Ed25519;
+import org.triplea.http.client.lobby.game.relay.JoinPass;
+import org.triplea.http.client.lobby.game.relay.JoinPassSigner;
 import org.triplea.http.client.web.socket.GenericWebSocketClient;
 
 /**
@@ -34,6 +40,7 @@ class RelayServerMainTest {
   private FakeLobby lobby;
   private int relayPort;
   private Process relay;
+  private final List<Player> players = new CopyOnWriteArrayList<>();
 
   @BeforeEach
   void startLobbyAndRelay() throws IOException {
@@ -59,6 +66,8 @@ class RelayServerMainTest {
                 "wss://relay.example.org/relay",
                 "TRIPLEA_RELAY_SECRET",
                 "the secret",
+                "TRIPLEA_RELAY_TRUSTED_PROXIES",
+                "127.0.0.1",
                 "TRIPLEA_RELAY_PORT",
                 String.valueOf(relayPort),
                 "TRIPLEA_RELAY_BIND_ADDRESS",
@@ -68,15 +77,22 @@ class RelayServerMainTest {
             .redirectErrorStream(true)
             .redirectOutput(tempDir.resolve("relay.log").toFile())
             .start();
-    await().until(() -> !lobby.acceptedKeepAlives.isEmpty());
+    await().until(() -> !lobby.acceptedKeepAlives.isEmpty() && lobby.banConnectionCount() == 1);
   }
 
   @AfterEach
   void stopAll() throws IOException, InterruptedException {
+    players.forEach(player -> player.client.shutdown());
     relay.destroyForcibly();
     lobby.close();
     // Shown only if the test failed.
     System.out.println(Files.readString(tempDir.resolve("relay.log")));
+  }
+
+  private Player join(final String address, final String gameId, final String name, boolean host) {
+    final Player player = new Player(address, gameId, name, host);
+    players.add(player);
+    return player;
   }
 
   /**
@@ -94,13 +110,30 @@ class RelayServerMainTest {
   }
 
   @Test
+  @DisplayName("The lobby's ban hits the player at that address, not others behind the same proxy")
+  void ban() throws Exception {
+    final Player host = join("192.0.2.1", "game", "host", true);
+    await().until(() -> host.has(GameRelayEnvelope.TYPE_WELCOME));
+    final Player guest = join("192.0.2.2", "game", "guest", false);
+    await().until(() -> guest.has(GameRelayEnvelope.TYPE_WELCOME));
+
+    lobby.sendBan("192.0.2.2");
+
+    await().until(() -> guest.closedForever);
+    assertThat(host.client.isOpen()).isTrue();
+    final Player guestAgain = join("192.0.2.2", "game", "guest", false);
+    await().until(() -> guestAgain.closedForever);
+    assertThat(guestAgain.has(GameRelayEnvelope.TYPE_WELCOME)).isFalse();
+  }
+
+  @Test
   @DisplayName("Given the lobby's keys, the relay lets in nobody without a pass from the lobby")
   void passIsNeeded() {
     final GenericWebSocketClient stranger =
         GenericWebSocketClient.builder()
             .websocketUri(URI.create("ws://localhost:" + relayPort))
             .errorHandler(error -> {})
-            .headers(Map.of())
+            .headers(Map.of("X-Forwarded-For", "192.0.2.9"))
             .terminateWhenLost(true)
             .build();
     final List<GameRelayEnvelope> received = new CopyOnWriteArrayList<>();
@@ -117,5 +150,51 @@ class RelayServerMainTest {
     assertThat(closeReasons)
         .containsExactly("No valid pass for this game. Join it again from the lobby.");
     assertThat(received).isEmpty();
+  }
+
+  /** Joins a game with a pass from the lobby, through a proxy that says it is at an address. */
+  private final class Player {
+    private final GenericWebSocketClient client;
+    private final List<GameRelayEnvelope> received = new CopyOnWriteArrayList<>();
+    private volatile boolean closedForever = false;
+
+    Player(final String address, final String gameId, final String name, final boolean host) {
+      final KeyPair keys = Ed25519.generateKeyPair();
+      final long now = Instant.now().getEpochSecond();
+      final String pass =
+          new JoinPassSigner(lobbyKeys.getPrivate(), lobbyKeys.getPublic())
+              .sign(
+                  new JoinPass(
+                      gameId, name, host, Ed25519.toText(keys.getPublic()), now, now + 300));
+      client =
+          GenericWebSocketClient.builder()
+              .websocketUri(URI.create("ws://localhost:" + relayPort))
+              .errorHandler(error -> {})
+              .headers(Map.of("X-Forwarded-For", address))
+              .build();
+      client.addConnectionTerminatedListener(reason -> closedForever = true);
+      client.addListener(
+          GameRelayEnvelope.TYPE,
+          message -> {
+            received.add(message);
+            if (GameRelayEnvelope.TYPE_CHALLENGE.equals(message.type())) {
+              final String challenge =
+                  GSON.fromJson(message.payload(), ChallengePayload.class).challenge();
+              send(
+                  GameRelayEnvelope.TYPE_PROOF,
+                  new ProofPayload(JoinProof.sign(keys.getPrivate(), gameId, challenge)));
+            }
+          });
+      client.connect();
+      send(GameRelayEnvelope.TYPE_JOIN, new JoinPayload(null, pass));
+    }
+
+    private void send(final String type, final Object payload) {
+      client.sendMessage(new GameRelayEnvelope(null, null, null, type, GSON.toJson(payload)));
+    }
+
+    private boolean has(final String type) {
+      return received.stream().anyMatch(message -> type.equals(message.type()));
+    }
   }
 }
