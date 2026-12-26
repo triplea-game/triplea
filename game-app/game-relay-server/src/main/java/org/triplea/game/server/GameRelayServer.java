@@ -63,8 +63,7 @@ public class GameRelayServer {
                 context.getSenderSession(), context.getMessage(), context.getReceivedLength()));
     webSocketMessagingBus.addSessionDisconnectListener(
         (bus, session) -> router.onDisconnect(session));
-    final GenericWebSocket genericWebSocket =
-        new GenericWebSocket(webSocketMessagingBus, router::isIpBanned);
+    final GenericWebSocket genericWebSocket = new GenericWebSocket(webSocketMessagingBus);
     standaloneWebsocketServer =
         new StandaloneWebsocketServer(genericWebSocket, bindAddress, LIMITS);
   }

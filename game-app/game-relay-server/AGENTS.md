@@ -37,7 +37,7 @@ Main classes (`org.triplea.game.server`):
 | `WELCOME` | relay → joiner | Its node id, whether it is host, and the members in join order (host first) |
 | `MEMBER_JOINED`, `MEMBER_LEFT` | relay → others | Membership changes |
 | `GAME` | client → relay → members | Game traffic: to one member, or to all others if `to` is absent |
-| `BOOT` | host → relay | Disconnect a member, optionally banning its IP |
+| `BOOT` | host → relay | Disconnect a member, optionally banning its IP from this game |
 
 - Messages from one sender arrive in the order it sent them. Game state depends
   on this, so the router must not send through `WebSocketMessagingBus`, which
@@ -52,6 +52,10 @@ Main classes (`org.triplea.game.server`):
 - A client that is refused or removed gets the reason in the close frame, which holds
   at most 123 bytes. Players see it, so write it for them.
 
+### Bans
+
+A host's ban applies to its game id and lasts until the relay stops.
+
 ### Limits
 
 `GameRelayServer` has the limits: connections in total, connections that have not joined
@@ -60,5 +64,4 @@ players from one address has no limit, because everybody at a LAN party can be b
 router. See `lib/websocket-server` for how the limits work.
 
 Not implemented: join authentication (anyone who can reach the relay can join), and
-handing a game to another host. A ban applies to the whole relay, not only to the game it
-was made in.
+handing a game to another host.

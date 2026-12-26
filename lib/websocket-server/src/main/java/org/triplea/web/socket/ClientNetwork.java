@@ -11,9 +11,9 @@ import lombok.experimental.UtilityClass;
  * IPv4. With IPv6 it is a /64, because one client usually has all addresses in one.
  */
 @UtilityClass
-class ClientNetwork {
+public class ClientNetwork {
   /** Returns the same for each address of a client: with IPv6, the first one of its /64. */
-  static InetAddress of(final InetAddress address) {
+  public static InetAddress of(final InetAddress address) {
     if (!(address instanceof Inet6Address)) {
       return address;
     }
