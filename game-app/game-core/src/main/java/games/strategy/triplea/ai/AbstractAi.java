@@ -580,7 +580,7 @@ public abstract class AbstractAi extends AbstractBasePlayer {
       final int numRolls, final int hitAt, final String message, final int diceSides) {
     final int[] dice = new int[numRolls];
     for (int i = 0; i < numRolls; i++) {
-      dice[i] = (int) Math.ceil(AiRandom.get().nextDouble() * diceSides);
+      dice[i] = AiRandom.get().nextInt(diceSides);
     }
     return dice;
   }
