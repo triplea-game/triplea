@@ -2397,6 +2397,8 @@ class ProPurchaseAi {
         final List<ProPurchaseOption> amphibPurchaseOptionsForTerritory =
             ProPurchaseValidationUtils.findPurchaseOptionsForTerritory(
                 proData, player, purchaseOptions.getLandOptions(), landTerritory, isBid);
+        // Units that can't be shipped, or take up no room, are not cargo
+        amphibPurchaseOptionsForTerritory.removeIf(ppo -> ppo.getTransportCost() <= 0);
 
         // Find transports that need loaded and units to ignore that are already paired up
         final List<Unit> transportsThatNeedUnits = new ArrayList<>();
@@ -2447,7 +2449,6 @@ class ProPurchaseAi {
         final int smallestCargo =
             amphibPurchaseOptionsForTerritory.stream()
                 .mapToInt(ProPurchaseOption::getTransportCost)
-                .filter(c -> c > 0)
                 .min()
                 .orElse(Integer.MAX_VALUE);
         final List<Unit> amphibUnitsToPlace = new ArrayList<>();
@@ -2483,7 +2484,7 @@ class ProPurchaseAi {
                   t);
               final Map<ProPurchaseOption, Double> amphibEfficiencies = new HashMap<>();
               for (final ProPurchaseOption ppo : amphibPurchaseOptionsForTerritory) {
-                if (ppo.getTransportCost() > 0 && ppo.getTransportCost() <= transportCapacity) {
+                if (ppo.getTransportCost() <= transportCapacity) {
                   amphibEfficiencies.put(
                       ppo,
                       ppo.getAmphibEfficiency(data, ownedLocalAmphibUnits, amphibUnitsToPlace));
@@ -2615,13 +2616,11 @@ class ProPurchaseAi {
       final int minTransportCost =
           amphibPurchaseOptions.stream()
               .mapToInt(ProPurchaseOption::getTransportCost)
-              .filter(c -> c > 0)
               .min()
               .orElse(0);
       final Map<ProPurchaseOption, Double> amphibEfficiencies = new HashMap<>();
       for (final ProPurchaseOption ppo : amphibPurchaseOptions) {
-        if (ppo.getTransportCost() <= 0
-            || pickFodder != (ppo.getTransportCost() == minTransportCost)) {
+        if (pickFodder != (ppo.getTransportCost() == minTransportCost)) {
           continue;
         }
         amphibEfficiencies.put(
@@ -2634,10 +2633,8 @@ class ProPurchaseAi {
       }
       if (amphibEfficiencies.isEmpty()) {
         for (final ProPurchaseOption ppo : amphibPurchaseOptions) {
-          if (ppo.getTransportCost() > 0) {
-            amphibEfficiencies.put(
-                ppo, ppo.getAmphibEfficiency(data, ownedLocalAmphibUnits, amphibUnitsToPlace));
-          }
+          amphibEfficiencies.put(
+              ppo, ppo.getAmphibEfficiency(data, ownedLocalAmphibUnits, amphibUnitsToPlace));
         }
       }
       pickFodder = !pickFodder;
