@@ -1,6 +1,5 @@
 package games.strategy.engine.chat;
 
-import games.strategy.engine.framework.startup.mc.messages.ModeratorPromoted;
 import games.strategy.triplea.settings.ClientSetting;
 import java.awt.BorderLayout;
 import java.awt.Container;
@@ -87,12 +86,7 @@ public class ChatMessagePanel extends JPanel implements ChatMessageListener {
     init();
     setChat(chat);
 
-    chat.addMessengersListener(
-        (msg, from) -> {
-          if (msg instanceof ModeratorPromoted msgModeratorPromoted) {
-            addGenericMessage("Moderator Promoted: " + msgModeratorPromoted.getPlayerName());
-          }
-        });
+    chat.addModeratorListener(name -> addGenericMessage("Moderator Promoted: " + name));
   }
 
   private void init() {

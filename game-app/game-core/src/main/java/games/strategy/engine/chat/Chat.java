@@ -2,7 +2,7 @@ package games.strategy.engine.chat;
 
 import com.google.common.collect.EvictingQueue;
 import com.google.common.collect.Sets;
-import games.strategy.net.IMessageListener;
+import games.strategy.engine.framework.startup.mc.messages.ModeratorPromoted;
 import games.strategy.net.Messengers;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -13,6 +13,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.BiConsumer;
+import java.util.function.Consumer;
 import java.util.stream.Collectors;
 import javax.annotation.Nonnull;
 import lombok.AccessLevel;
@@ -27,7 +28,6 @@ import org.triplea.http.client.lobby.web.socket.messages.envelopes.chat.ChatPart
  */
 @SuppressWarnings("UnstableApiUsage")
 public class Chat implements ChatClient {
-
   private final ChatTransmitter chatTransmitter;
 
   private final List<ChatMessageListener> chatMessageListeners = new CopyOnWriteArrayList<>();
@@ -60,11 +60,17 @@ public class Chat implements ChatClient {
     updateConnections();
   }
 
-  public void addMessengersListener(IMessageListener messageListener) {
-    if (isGameChat()) {
-      ((MessengersChatTransmitter) chatTransmitter)
-          .getMessengers()
-          .addMessageListener(messageListener);
+  /** The listener gets the name of each player whom the host makes a moderator. */
+  public void addModeratorListener(final Consumer<String> listener) {
+    if (chatTransmitter instanceof MessengersChatTransmitter messengersChatTransmitter) {
+      final Messengers messengers = messengersChatTransmitter.getMessengers();
+      messengers.addMessageListener(
+          (msg, from) -> {
+            if (msg instanceof ModeratorPromoted promoted
+                && from.equals(messengers.getServerNode())) {
+              listener.accept(promoted.getPlayerName());
+            }
+          });
     }
   }
 
