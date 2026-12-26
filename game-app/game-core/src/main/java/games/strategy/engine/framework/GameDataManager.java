@@ -79,7 +79,10 @@ public final class GameDataManager {
     } catch (final EOFException e) {
       log.warn("Bad save game file (corrupted or truncated) try redownloading the save file.", e);
     } catch (final ZipException e) {
-      log.error("Unzipping the file has failed. Check that the correct file was selected.", e);
+      log.warn(
+          "Not a valid TripleA save game: the file is corrupted or is a different kind of file. "
+              + "Check that the correct file was selected.",
+          e);
     } catch (final Exception e) {
       log.error("Error loading game data", e);
     }
