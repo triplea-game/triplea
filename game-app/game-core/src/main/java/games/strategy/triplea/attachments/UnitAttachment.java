@@ -2543,6 +2543,8 @@ public class UnitAttachment extends DefaultAttachment {
     } else if (isSea) {
       if (canBlitz
           || isStrategicBomber
+          || canScramble()
+          || maxScrambleDistance != -1
           || carrierCost != -1
           || transportCost != -1
           || isMarine != 0
@@ -2555,6 +2557,8 @@ public class UnitAttachment extends DefaultAttachment {
       }
     } else { // if land
       if (canBombard
+          || canScramble()
+          || maxScrambleDistance != -1
           || carrierCapacity != -1
           || bombard != -1
           || isAirTransport
