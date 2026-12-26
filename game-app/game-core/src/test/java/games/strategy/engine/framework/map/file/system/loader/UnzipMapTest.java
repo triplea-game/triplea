@@ -73,6 +73,16 @@ class UnzipMapTest extends AbstractClientSettingTestCase {
   }
 
   @Test
+  void newMapThatCannotBeMovedIsUnzippedIntoPlace() throws IOException {
+    final Path missingFolder = mapsFolder.resolve("map.unzipping");
+
+    ZippedMapsExtractor.moveOrUnzip(
+        missingFolder, mapsFolder.resolve("map"), zipWithFile("new.txt"));
+
+    assertThat(mapsFolder.resolve("map/new.txt")).exists();
+  }
+
+  @Test
   void installedMapIsPutBackWhenTheNewOneCannotBeMoved() throws IOException {
     final Path installedMap = Files.createDirectory(mapsFolder.resolve("map"));
     Files.writeString(installedMap.resolve("old.txt"), "");

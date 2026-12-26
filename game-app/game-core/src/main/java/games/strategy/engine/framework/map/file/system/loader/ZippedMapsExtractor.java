@@ -142,7 +142,11 @@ public class ZippedMapsExtractor {
       FileUtils.deleteDirectory(unzipFolder);
       try {
         ZipExtractor.unzipFile(mapZip, unzipFolder);
-        replaceMap(extractionTarget, unzipFolder);
+        if (Files.exists(extractionTarget)) {
+          replaceMap(extractionTarget, unzipFolder);
+        } else {
+          moveOrUnzip(unzipFolder, extractionTarget, mapZip);
+        }
       } finally {
         deleteUnzipFolder(unzipFolder);
       }
@@ -167,6 +171,18 @@ public class ZippedMapsExtractor {
     }
   }
 
+  /** Installs a map that isn't installed yet, so there is none that a failure could break. */
+  @VisibleForTesting
+  static void moveOrUnzip(final Path newMap, final Path installedMap, final Path mapZip) {
+    try {
+      FileUtils.retryOnAccessDenied(() -> Files.move(newMap, installedMap));
+    } catch (final IOException e) {
+      // On Windows, a virus scanner that is reading the new files blocks the move.
+      log.info("Could not move {}, unzipping again", newMap.toAbsolutePath(), e);
+      ZipExtractor.unzipFile(mapZip, installedMap);
+    }
+  }
+
   /**
    * Puts the new map in the place of the installed one. The installed map is renamed, and deleted
    * only when the new one is in place: a delete that fails halfway would leave a broken map.
@@ -175,16 +191,12 @@ public class ZippedMapsExtractor {
   static void replaceMap(final Path installedMap, final Path newMap) throws IOException {
     final Path oldMap =
         installedMap.resolveSibling(installedMap.getFileName() + ".old" + UNZIP_FOLDER_SUFFIX);
-    if (Files.exists(installedMap)) {
-      deleteUnzipFolder(oldMap);
-      FileUtils.retryOnAccessDenied(() -> Files.move(installedMap, oldMap));
-    }
+    deleteUnzipFolder(oldMap);
+    FileUtils.retryOnAccessDenied(() -> Files.move(installedMap, oldMap));
     try {
       FileUtils.retryOnAccessDenied(() -> Files.move(newMap, installedMap));
     } catch (final IOException e) {
-      if (Files.exists(oldMap)) {
-        FileUtils.retryOnAccessDenied(() -> Files.move(oldMap, installedMap));
-      }
+      FileUtils.retryOnAccessDenied(() -> Files.move(oldMap, installedMap));
       throw e;
     }
     deleteUnzipFolder(oldMap);
