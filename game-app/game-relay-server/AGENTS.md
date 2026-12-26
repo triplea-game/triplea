@@ -9,6 +9,11 @@ Used by the websocket transport in game-core
 `ClientSetting.useWebsocketTransport` setting, which is off by default. The host
 runs the relay in its own process, on the port it hosts on.
 
+A relay can also run as a public server that unrelated games share. It then has
+the lobby's public keys and admits only players with a pass from the lobby (see
+"Joining"). It needs no secret, no database and no calls to the lobby. The game
+client does not use passes yet.
+
 ## Architecture
 
 ```
@@ -22,8 +27,10 @@ GameRelayServer
 Main classes (`org.triplea.game.server`):
 - `GameRelayServer` — `start()` waits until the relay is listening and throws if
   the port is taken; port 0 picks a free one (`getPort()`).
-- `RelayServerMain` — runs a relay as its own process.
-- `relay.GameRelayRouter` — the routing rules; no network code.
+- `RelayServerMain` — runs a relay as its own process. The environment variable
+  `TRIPLEA_RELAY_LOBBY_PUBLIC_KEYS` makes it require passes.
+- `relay.GameRelayRouter` — the rules for joining and routing; no network code.
+- `relay.JoinProof` — how a player proves to own a pass; for client and relay.
 - `relay.GameRelayEnvelope` — the routing frame
   `{gameId, to, from, type, payload}`.
 - `relay.RelayControl` — payloads of the messages the relay itself reads or
@@ -33,7 +40,9 @@ Main classes (`org.triplea.game.server`):
 
 | Type | Direction | Meaning |
 |------|-----------|---------|
-| `JOIN` | client → relay | Join a game. The first to join is its host |
+| `JOIN` | client → relay | Join a game, by game id and name or by pass |
+| `CHALLENGE` | relay → joiner | Random text to sign. Only with passes |
+| `PROOF` | joiner → relay | The signed challenge. Only with passes |
 | `WELCOME` | relay → joiner | Its node id, whether it is host, and the members in join order (host first) |
 | `MEMBER_JOINED`, `MEMBER_LEFT` | relay → others | Membership changes |
 | `GAME` | client → relay → members | Game traffic: to one member, or to all others if `to` is absent |
@@ -52,16 +61,39 @@ Main classes (`org.triplea.game.server`):
 - A client that is refused or removed gets the reason in the close frame, which holds
   at most 123 bytes. Players see it, so write it for them.
 
+### Joining
+
+Without lobby keys (direct and LAN games), anyone may join any game under any free
+name, and the first to join a game is its host.
+
+With lobby keys, a client sends a `JoinPass` (in `lobby-client-data`): game id,
+player name, host or not, the player's public key and an expiry, signed by the
+lobby. The relay takes all of these from the pass and ignores what the client
+says. The client then signs a challenge with its private key, so a copied pass is
+of no use.
+- A pass works any number of times until it expires, so that a player who drops can
+  rejoin. The new connection replaces an old one with the same name and key; a host who
+  rejoins ends the old game and starts anew. Somebody with the name of a member, but
+  another key, is refused: the lobby lets anyone use a name that has no account. So a
+  player who rejoins from another computer has to wait until the relay notices that the
+  old connection is lost, for two and a half minutes at most.
+- A player who arrives before the host is refused.
+
 ### Bans
 
 A host's ban applies to its game id and lasts until the relay stops.
 
 ### Limits
 
-`GameRelayServer` has the limits: connections in total, connections that have not joined
-yet, the time allowed for joining and the size of messages before joining. The number of
-players from one address has no limit, because everybody at a LAN party can be behind one
-router. See `lib/websocket-server` for how the limits work.
+`GameRelayServer` has the limits that apply to every relay: connections in total,
+connections that have not joined yet, the time allowed for joining and the size of
+messages before joining. With passes, the connections of one client are limited too, and
+`GameRelayRouter` limits the members that one client can have in a game, and the games that
+one player (key) can be in. Without passes there are none of these, because everybody at a LAN party can be behind one router.
 
-Not implemented: join authentication (anyone who can reach the relay can join), and
-handing a game to another host.
+A client is an IPv4 address or an IPv6 /64, for bans too. See `lib/websocket-server`,
+also for the limits on memory.
+
+Not implemented: registering with the lobby, handing a game to another host, and
+signed game messages. Until then, clients take the relay's word for who hosts and which
+member sent a message.

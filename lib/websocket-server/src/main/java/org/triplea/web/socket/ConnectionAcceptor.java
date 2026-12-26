@@ -87,11 +87,13 @@ class ConnectionAcceptor extends DefaultWebSocketServerFactory {
       final Collection<ServerConnection> connections,
       final ConnectionLimits limits) {
     final InetAddress client = ClientNetwork.of(address);
-    return connections.stream()
-            .filter(ServerConnection::isStranger)
+    final List<ServerConnection> current =
+        connections.stream()
             .filter(connection -> ClientNetwork.of(connection.getClientAddress()).equals(client))
-            .count()
-        >= limits.maxStrangersPerClient();
+            .toList();
+    return current.size() >= limits.maxConnectionsPerClient()
+        || current.stream().filter(ServerConnection::isStranger).count()
+            >= limits.maxStrangersPerClient();
   }
 
   private boolean isFull() {
