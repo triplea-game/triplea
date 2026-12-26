@@ -3,10 +3,13 @@ package games.strategy.net.websocket.transport;
 import com.google.common.base.Strings;
 import com.google.gson.Gson;
 import games.strategy.net.INode;
-import java.util.ArrayList;
-import java.util.List;
+import games.strategy.net.websocket.transport.MessageSignature.Purpose;
+import java.nio.ByteBuffer;
+import java.security.PublicKey;
+import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import javax.annotation.Nullable;
 import lombok.RequiredArgsConstructor;
@@ -19,11 +22,28 @@ import org.triplea.game.server.relay.RelayControl.MemberInfo;
 import org.triplea.game.server.relay.RelayControl.MemberLeftPayload;
 import org.triplea.game.server.relay.RelayControl.ProofPayload;
 import org.triplea.game.server.relay.RelayControl.WelcomePayload;
+import org.triplea.http.client.lobby.game.relay.Ed25519;
 import org.triplea.http.client.lobby.game.relay.JoinPass;
 
 /**
- * One member's side of a game on a relay server. The relay has to pass messages on, but who the
- * members are and who hosts comes from their passes, which the lobby has signed.
+ * One member's side of a game on a relay server. The relay has to pass messages on, but its word is
+ * not taken for anything: who the members are and who hosts comes from their passes, and who sent a
+ * message from its {@link MessageSignature}.
+ *
+ * <p><b>Meeting.</b> A member that joins says hello to everyone, with a new ID for its connection.
+ * Each of the others answers with a checkpoint, and gets one back. A checkpoint, like any message
+ * to one member, is signed for the recipient's connection, so whoever gets one knows that its
+ * sender is there now. Until two members have met, they take nothing from each other. Otherwise the
+ * relay could give a member who just joined what others sent before.
+ *
+ * <p><b>Order.</b> Messages to everyone and to one member are counted separately, because a
+ * recipient does not see what goes to others. A message to one member states both counts, so it
+ * reveals any message before it that is missing, repeated or out of place.
+ *
+ * <p><b>Failure.</b> A message that is not the next one, or not signed right, ends the connection
+ * between the two members, because all that follows builds on what is missing. The recipient does
+ * not leave the game, unless the sender is the host: the fault may be the sender's rather than the
+ * relay's, and any player could otherwise drive the others out.
  *
  * <p>Envelopes must be handed in by one thread at a time, in order. Other methods are thread safe.
  */
@@ -35,16 +55,29 @@ final class SignedRelaySession {
   private final RelayCredentials credentials;
   private final Events events;
 
-  /** The other members by node ID. */
+  /** Made here rather than by the relay, which could give out the same one again. */
+  private final String connection = UUID.randomUUID().toString();
+
+  /** The other members by node ID, without those that this member has given up on. */
   private final Map<String, Member> members = new ConcurrentHashMap<>();
 
   /** Keys of guests whom this member, as the host, has banned. */
   private final Set<String> bannedKeys = ConcurrentHashMap.newKeySet();
 
+  /** Connections that any member has had. Only the thread that hands in envelopes uses it. */
+  private final Set<String> knownConnections = new HashSet<>();
+
+  private final Object sendLock = new Object();
+
+  /** Guarded by {@link #sendLock}. */
+  private long sentToAll;
+
   private volatile boolean joined;
   private volatile boolean closed;
 
-  /** What the session needs done or has found out. Called without holding a lock. */
+  /**
+   * What the session needs done or has found out. Called without holding a lock, except to send.
+   */
   interface Events {
     /** Must not block, and must keep the order of the calls. */
     void sendToRelay(GameRelayEnvelope envelope);
@@ -65,8 +98,27 @@ final class SignedRelaySession {
     void mustLeave(String reason);
   }
 
-  /** Another member. */
-  private record Member(String nodeId, JoinPass pass) {}
+  /** Another member, and how far the messages between the two of us have got. */
+  @RequiredArgsConstructor
+  private static final class Member {
+    final String nodeId;
+    final JoinPass pass;
+    final String signedPass;
+    final PublicKey key;
+
+    /** Null until the member has told it. */
+    @Nullable volatile String connection;
+
+    /** Whether it has sent something that is signed for our connection. */
+    volatile boolean met;
+
+    // Used only by the thread that hands in envelopes
+    long receivedToAll;
+    long receivedToUs;
+
+    /** Guarded by {@link SignedRelaySession#sendLock}. */
+    long sentToMember;
+  }
 
   /** The relay said something that no relay in order would say. */
   private static class UntrustedRelayException extends RuntimeException {
@@ -121,32 +173,30 @@ final class SignedRelaySession {
     if (joined) {
       throw new UntrustedRelayException("it let us in twice");
     }
-    final List<Member> others = new ArrayList<>();
     for (final MemberInfo member : welcome.members()) {
       if (!member.nodeId().equals(welcome.nodeId())) {
-        others.add(addMember(member));
+        addMember(member);
       } else if (!credentials.getSignedPass().equals(member.pass())) {
         throw new UntrustedRelayException("it changed our pass");
       }
     }
-    if (!isHost() && others.stream().noneMatch(member -> member.pass.host())) {
+    if (!isHost() && members.values().stream().noneMatch(member -> member.pass.host())) {
       throw new UntrustedRelayException("it let us in without a host");
     }
     joined = true;
-    final INode localNode = RelayNodeIdentity.toNode(welcome.nodeId(), ourPass().playerName());
+    sendSigned(Purpose.HELLO, null, "");
+    final INode localNode =
+        toNode(credentials.getPlayerKeys().getPublic(), connection, ourPass().playerName());
     events.joined(welcome.nodeId(), localNode);
     if (isHost()) {
       events.hostFound(localNode);
     }
-    others.forEach(this::announce);
   }
 
   private void onMemberJoined(final MemberInfo info) {
     final Member member = addMember(info);
     if (bannedKeys.contains(member.pass.playerPublicKey())) {
       remove(member.nodeId, true);
-    } else {
-      announce(member);
     }
   }
 
@@ -168,19 +218,13 @@ final class SignedRelaySession {
         || members.values().stream().anyMatch(m -> m.pass.playerName().equals(pass.playerName()))) {
       throw new UntrustedRelayException("it let in two players with the same name");
     }
-    final Member member = new Member(info.nodeId(), pass);
+    final Member member =
+        new Member(
+            info.nodeId(), pass, info.pass(), Ed25519.parsePublicKey(pass.playerPublicKey()));
     if (members.putIfAbsent(info.nodeId(), member) != null) {
       throw new UntrustedRelayException("it gave two players the same ID");
     }
     return member;
-  }
-
-  private void announce(final Member member) {
-    final INode node = RelayNodeIdentity.toNode(member.nodeId, member.pass.playerName());
-    events.memberAdded(member.nodeId, node);
-    if (member.pass.host()) {
-      events.hostFound(node);
-    }
   }
 
   private void onMemberLeft(final MemberLeftPayload left) {
@@ -190,15 +234,104 @@ final class SignedRelaySession {
     }
     if (member.pass.host()) {
       leave("The host left the game");
-    } else {
+    } else if (member.met) {
       events.memberRemoved(member.nodeId);
     }
   }
 
   private void onMemberMessage(final GameRelayEnvelope envelope) {
-    final String sender = Strings.nullToEmpty(envelope.from());
-    if (members.containsKey(sender)) {
-      events.messageReceived(sender, envelope.payload());
+    final Member sender = members.get(Strings.nullToEmpty(envelope.from()));
+    if (sender == null) {
+      // Still on its way when we gave up on the sender.
+      return;
+    }
+    final boolean toAll = envelope.to() == null;
+    final MessageSignature signature = MessageSignature.parse(envelope.signature()).orElse(null);
+    if (toAll && !sender.met && signature != null && signature.purpose() == Purpose.GAME_MESSAGE) {
+      // Sent before the sender knew of us. Its checkpoint tells which message is our first.
+      return;
+    }
+    if (signature == null
+        || !signature.isValid(
+            sender.key,
+            sender.signedPass,
+            ourPass().gameId(),
+            toAll ? MessageSignature.EVERYONE : recipient(ourKey(), connection),
+            envelope.payload())
+        || !isNext(sender, signature, toAll)) {
+      giveUpOn(sender, "a message was lost or changed on its way");
+      return;
+    }
+    if (signature.purpose() == Purpose.HELLO) {
+      meet(sender, signature.connection());
+      return;
+    }
+    if (toAll) {
+      sender.receivedToAll++;
+    } else {
+      sender.receivedToUs++;
+    }
+    if (signature.purpose() == Purpose.GAME_MESSAGE) {
+      events.messageReceived(sender.nodeId, envelope.payload());
+    } else if (!sender.met) {
+      sender.receivedToAll = signature.sentToAll();
+      if (sender.connection == null) {
+        meet(sender, signature.connection());
+      }
+      sender.met = true;
+      final INode node = toNode(sender.key, signature.connection(), sender.pass.playerName());
+      events.memberAdded(sender.nodeId, node);
+      if (sender.pass.host()) {
+        events.hostFound(node);
+      }
+    }
+  }
+
+  /** Whether this is the message that must come next, as far as its counts tell. */
+  private boolean isNext(
+      final Member sender, final MessageSignature signature, final boolean toAll) {
+    final boolean connectionIsRight =
+        sender.connection == null
+            ? !knownConnections.contains(signature.connection())
+            : sender.connection.equals(signature.connection());
+    if (!connectionIsRight) {
+      return false;
+    }
+    return switch (signature.purpose()) {
+      case HELLO -> toAll && sender.connection == null;
+      case CHECKPOINT ->
+          !toAll
+              && signature.sentToRecipient() == sender.receivedToUs + 1
+              && (!sender.met || signature.sentToAll() == sender.receivedToAll);
+      case GAME_MESSAGE ->
+          sender.met
+              && signature.sentToRecipient() == (toAll ? 0 : sender.receivedToUs + 1)
+              && signature.sentToAll() == sender.receivedToAll + (toAll ? 1 : 0);
+    };
+  }
+
+  /** Notes the member's connection, and shows the member that we are there. */
+  private void meet(final Member member, final String memberConnection) {
+    knownConnections.add(memberConnection);
+    member.connection = memberConnection;
+    sendSigned(Purpose.CHECKPOINT, member, "");
+  }
+
+  /** Ends the connection to one member. */
+  private void giveUpOn(final Member member, final String problem) {
+    if (!members.remove(member.nodeId, member)) {
+      return;
+    }
+    if (member.pass.host()) {
+      leave("The connection to the host is broken: " + problem);
+      return;
+    }
+    log.info("Dropping {}: {}", member.pass.playerName(), problem);
+    if (isHost()) {
+      sendToRelay(GameRelayEnvelope.TYPE_BOOT, new BootPayload(member.nodeId, false));
+    }
+    if (member.met) {
+      events.memberRemoved(member.nodeId);
     }
   }
 
@@ -217,7 +350,9 @@ final class SignedRelaySession {
       bannedKeys.add(member.pass.playerPublicKey());
     }
     sendToRelay(GameRelayEnvelope.TYPE_BOOT, new BootPayload(nodeId, ban));
-    events.memberRemoved(nodeId);
+    if (member.met) {
+      events.memberRemoved(nodeId);
+    }
   }
 
   private void leave(final String reason) {
@@ -227,9 +362,45 @@ final class SignedRelaySession {
 
   /** Sends a game message to one member, or to everyone if the node ID is null. */
   void send(@Nullable final String toNodeId, final String payload) {
-    events.sendToRelay(
-        new GameRelayEnvelope(
-            ourPass().gameId(), toNodeId, null, GameRelayEnvelope.TYPE_GAME, payload));
+    final Member recipient = toNodeId == null ? null : members.get(toNodeId);
+    if (toNodeId == null || (recipient != null && recipient.met)) {
+      sendSigned(Purpose.GAME_MESSAGE, recipient, payload);
+    }
+  }
+
+  private void sendSigned(
+      final Purpose purpose, @Nullable final Member recipient, final String payload) {
+    final String text = MessageSignature.asSent(payload);
+    final byte[] hash = MessageSignature.hash(text);
+    // Messages must leave in the order of their numbers.
+    synchronized (sendLock) {
+      if (recipient != null) {
+        recipient.sentToMember++;
+      } else if (purpose == Purpose.GAME_MESSAGE) {
+        sentToAll++;
+      }
+      final MessageSignature signature =
+          MessageSignature.sign(
+              credentials.getPlayerKeys().getPrivate(),
+              credentials.getSignedPass(),
+              purpose,
+              ourPass().gameId(),
+              recipient == null
+                  ? MessageSignature.EVERYONE
+                  : recipient(recipient.key, recipient.connection),
+              connection,
+              sentToAll,
+              recipient == null ? 0 : recipient.sentToMember,
+              hash);
+      events.sendToRelay(
+          new GameRelayEnvelope(
+              ourPass().gameId(),
+              recipient == null ? null : recipient.nodeId,
+              null,
+              GameRelayEnvelope.TYPE_GAME,
+              text,
+              signature.toText()));
+    }
   }
 
   private void sendToRelay(final String type, final Object payload) {
@@ -245,7 +416,28 @@ final class SignedRelaySession {
     return credentials.getPass();
   }
 
+  private PublicKey ourKey() {
+    return credentials.getPlayerKeys().getPublic();
+  }
+
   private boolean isHost() {
     return ourPass().host();
+  }
+
+  /**
+   * Names one connection of one player. The key alone would let the relay give a player who rejoins
+   * what was sent to the lost connection, and the ID alone could be another player's.
+   */
+  private static String recipient(final PublicKey playerKey, final String connection) {
+    return Ed25519.toText(playerKey) + "/" + connection;
+  }
+
+  /** Every member gets the same result, whichever node IDs the relay has told them. */
+  private static INode toNode(
+      final PublicKey playerKey, final String connection, final String playerName) {
+    final ByteBuffer hash =
+        ByteBuffer.wrap(MessageSignature.hash(recipient(playerKey, connection)));
+    return RelayNodeIdentity.toNode(
+        new UUID(hash.getLong(), hash.getLong()).toString(), playerName);
   }
 }

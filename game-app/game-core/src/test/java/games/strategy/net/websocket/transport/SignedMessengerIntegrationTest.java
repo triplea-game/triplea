@@ -3,6 +3,8 @@ package games.strategy.net.websocket.transport;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
+import static org.junit.jupiter.api.Named.named;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 import games.strategy.engine.message.IRemote;
 import games.strategy.engine.message.RemoteActionCode;
@@ -11,7 +13,10 @@ import games.strategy.net.DefaultObjectStreamFactory;
 import games.strategy.net.INode;
 import games.strategy.net.Messengers;
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.ObjectInputStream;
 import java.io.Serializable;
+import java.io.UncheckedIOException;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.URI;
@@ -19,12 +24,20 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Function;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.triplea.game.server.GameRelayServer;
+import org.triplea.game.server.relay.GameRelayEnvelope;
 
 /**
  * Runs the messengers with passes over a real relay server. {@link SignedRelaySessionTest} has the
@@ -106,6 +119,27 @@ class SignedMessengerIntegrationTest {
   }
 
   @Test
+  @DisplayName("Messages sent by several threads at once are numbered in the order they leave")
+  void concurrentSenders() throws IOException {
+    final WebsocketServerMessenger host = host(relayUri, lobby.hostPass("game", "host"));
+    final WebsocketClientMessenger ann = join(relayUri, lobby.guestPass("game", "ann"));
+    await().atMost(TIMEOUT).until(() -> host.getNodes().size() == 2);
+    final List<String> receivedByAnn = collectMessages(ann);
+
+    for (int i = 0; i < 4; i++) {
+      Thread.startVirtualThread(
+          () -> {
+            for (int message = 0; message < 100; message++) {
+              host.send("x", message % 2 == 0 ? ann.getLocalNode() : null);
+            }
+          });
+    }
+
+    await().atMost(TIMEOUT).until(() -> receivedByAnn.size() == 400);
+    assertThat(ann.isConnected()).isTrue();
+  }
+
+  @Test
   @DisplayName("A large message arrives")
   void largeMessage() throws IOException {
     final WebsocketServerMessenger host = host(relayUri, lobby.hostPass("game", "host"));
@@ -153,6 +187,66 @@ class SignedMessengerIntegrationTest {
   }
 
   @Test
+  @DisplayName("The host takes nothing from a player it removed, also if the relay does not act")
+  void removalWithoutTheRelay() throws IOException {
+    try (TamperingProxy proxy = new TamperingProxy(relayUri)) {
+      final WebsocketServerMessenger host = host(proxy.getUri(), lobby.hostPass("game", "host"));
+      final WebsocketClientMessenger ann = join(relayUri, lobby.guestPass("game", "ann"));
+      final WebsocketClientMessenger bob = join(relayUri, lobby.guestPass("game", "bob"));
+      await().atMost(TIMEOUT).until(() -> host.getNodes().size() == 3);
+      final List<String> receivedByHost = collectMessages(host);
+      proxy.passesToRelay = envelope -> !GameRelayEnvelope.TYPE_BOOT.equals(envelope.type());
+
+      host.removeConnection(ann.getLocalNode());
+      assertThat(host.getNodes()).doesNotContain(ann.getLocalNode());
+      ann.send("from ann", ann.getServerNode());
+      bob.send("from bob", bob.getServerNode());
+
+      await().atMost(TIMEOUT).until(() -> !receivedByHost.isEmpty());
+      assertThat(ann.isConnected()).isTrue();
+      ann.send("again", ann.getServerNode());
+      bob.send("bob again", bob.getServerNode());
+      await().atMost(TIMEOUT).until(() -> receivedByHost.contains("bob: bob again"));
+      assertThat(receivedByHost).containsExactly("bob: from bob", "bob: bob again");
+    }
+  }
+
+  /** The caller asks for the server node right away, and remote calls go to it. */
+  @Test
+  @DisplayName("Joining takes until the host has answered, not only the relay")
+  void joiningWaitsForTheHost() throws Exception {
+    final WebsocketServerMessenger host = host(relayUri, lobby.hostPass("game", "host"));
+    try (TamperingProxy proxy = new TamperingProxy(relayUri)) {
+      final List<GameRelayEnvelope> held = new CopyOnWriteArrayList<>();
+      proxy.toPlayer =
+          envelope -> {
+            if (GameRelayEnvelope.TYPE_GAME.equals(envelope.type())) {
+              held.add(envelope);
+              return List.of();
+            }
+            return List.of(envelope);
+          };
+
+      final CompletableFuture<WebsocketClientMessenger> joining =
+          CompletableFuture.supplyAsync(
+              () -> {
+                try {
+                  return join(proxy.getUri(), lobby.guestPass("game", "ann"));
+                } catch (final IOException e) {
+                  throw new UncheckedIOException(e);
+                }
+              });
+      await().atMost(TIMEOUT).until(() -> held.size() == 1);
+      Thread.sleep(500);
+      assertThat(joining).isNotDone();
+
+      proxy.toPlayer = envelope -> List.of(held.get(0), envelope);
+      host.send("anything", null);
+      assertThat(joining.get(10, TimeUnit.SECONDS).getServerNode()).isEqualTo(host.getLocalNode());
+    }
+  }
+
+  @Test
   @DisplayName("A player can rejoin with the same pass, also while the old connection is open")
   void rejoin() throws IOException {
     final WebsocketServerMessenger host = host(relayUri, lobby.hostPass("game", "host"));
@@ -179,6 +273,127 @@ class SignedMessengerIntegrationTest {
         .isInstanceOf(IllegalArgumentException.class);
     assertThatThrownBy(() -> join(relayUri, lobby.hostPass("game", "host")))
         .isInstanceOf(IllegalArgumentException.class);
+  }
+
+  /** The host sends "one", "two", "three", and each case is what a relay does to them. */
+  @SuppressWarnings("unused")
+  private static List<Arguments> tampering() {
+    final AtomicInteger dropped = new AtomicInteger();
+    final AtomicInteger repeated = new AtomicInteger();
+    final List<GameRelayEnvelope> waiting = new CopyOnWriteArrayList<>();
+    return List.of(
+        tampering(
+            "alters",
+            0,
+            envelope -> {
+              final String payload = envelope.payload();
+              final String altered =
+                  payload.substring(0, payload.length() - 8) + "AAAA" + payload.substring(4, 8);
+              return List.of(copy(envelope, envelope.to(), altered));
+            }),
+        tampering(
+            "drops the first",
+            0,
+            envelope -> dropped.getAndIncrement() == 0 ? List.of() : List.of(envelope)),
+        tampering(
+            "repeats the first",
+            1,
+            envelope ->
+                repeated.getAndIncrement() == 0 ? List.of(envelope, envelope) : List.of(envelope)),
+        tampering(
+            "swaps the first two",
+            0,
+            envelope -> {
+              waiting.add(envelope);
+              return waiting.size() == 2 ? List.of(envelope, waiting.get(0)) : List.of();
+            }),
+        tampering(
+            "passes them off as sent to everyone",
+            0,
+            envelope -> List.of(copy(envelope, null, envelope.payload()))));
+  }
+
+  private static Arguments tampering(
+      final String name,
+      final int expectedMessages,
+      final Function<GameRelayEnvelope, List<GameRelayEnvelope>> change) {
+    return arguments(named(name, change), expectedMessages);
+  }
+
+  @ParameterizedTest
+  @MethodSource
+  @DisplayName("A tampered message is not even read, and the guest leaves with a clear message")
+  void tampering(
+      final Function<GameRelayEnvelope, List<GameRelayEnvelope>> change, final int expectedMessages)
+      throws IOException {
+    final AtomicInteger read = new AtomicInteger();
+    final WebsocketServerMessenger host = host(relayUri, lobby.hostPass("game", "host"));
+    try (TamperingProxy proxy = new TamperingProxy(relayUri)) {
+      final WebsocketClientMessenger ann =
+          new WebsocketClientMessenger(
+              proxy.getUri(),
+              lobby.guestPass("game", "ann"),
+              new DefaultObjectStreamFactory() {
+                @Override
+                public ObjectInputStream create(final InputStream stream) throws IOException {
+                  read.incrementAndGet();
+                  return super.create(stream);
+                }
+              });
+      messengers.add(ann);
+      final List<String> errors = collectErrors(ann);
+      await().atMost(TIMEOUT).until(() -> host.getNodes().size() == 2);
+      proxy.toPlayer =
+          envelope ->
+              GameRelayEnvelope.TYPE_GAME.equals(envelope.type())
+                  ? change.apply(envelope)
+                  : List.of(envelope);
+
+      host.send("one", ann.getLocalNode());
+      host.send("two", ann.getLocalNode());
+      host.send("three", ann.getLocalNode());
+
+      await().atMost(TIMEOUT).until(() -> errors.size() == 1);
+      assertThat(errors)
+          .containsExactly(
+              "The connection to the host is broken: a message was lost or changed on its way");
+      assertThat(read).hasValue(expectedMessages);
+      assertThat(ann.isConnected()).isFalse();
+      // The others learn of it, instead of waiting for a player who is gone.
+      await().atMost(TIMEOUT).until(() -> host.getNodes().size() == 1);
+    }
+  }
+
+  @Test
+  @DisplayName("A host whose guest's message was tampered with removes that guest only")
+  void tamperingOnTheWayToTheHost() throws IOException {
+    try (TamperingProxy proxy = new TamperingProxy(relayUri)) {
+      final WebsocketServerMessenger host = host(proxy.getUri(), lobby.hostPass("game", "host"));
+      final WebsocketClientMessenger ann = join(relayUri, lobby.guestPass("game", "ann"));
+      final WebsocketClientMessenger bob = join(relayUri, lobby.guestPass("game", "bob"));
+      await().atMost(TIMEOUT).until(() -> host.getNodes().size() == 3);
+      final List<String> errors = collectErrors(ann);
+      proxy.toPlayer =
+          envelope ->
+              GameRelayEnvelope.TYPE_GAME.equals(envelope.type())
+                  ? List.of(copy(envelope, envelope.to(), "AAAA"))
+                  : List.of(envelope);
+
+      ann.send("one", ann.getServerNode());
+
+      await().atMost(TIMEOUT).until(() -> errors.size() == 1);
+      assertThat(errors).containsExactly("Removed by host");
+      assertThat(host.getNodes())
+          .containsExactlyInAnyOrder(host.getLocalNode(), bob.getLocalNode());
+      assertThat(host.isConnected()).isTrue();
+      assertThat(bob.isConnected()).isTrue();
+    }
+  }
+
+  private static GameRelayEnvelope copy(
+      final GameRelayEnvelope envelope, final String to, final String payload) {
+    return new GameRelayEnvelope(
+        envelope.gameId(), to, envelope.from(), envelope.type(), payload, envelope.signature());
   }
 
   private static List<String> collectMessages(final RelayMessenger messenger) {

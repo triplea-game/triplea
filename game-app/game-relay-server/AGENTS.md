@@ -33,7 +33,8 @@ Main classes (`org.triplea.game.server`):
 - `relay.GameRelayRouter` — the rules for joining and routing; no network code.
 - `relay.JoinProof` — how a player proves to own a pass; for client and relay.
 - `relay.GameRelayEnvelope` — the routing frame
-  `{gameId, to, from, type, payload}`.
+  `{gameId, to, from, type, payload, signature}`. The relay passes `signature` on
+  without reading it; see "Signed messages".
 - `relay.RelayControl` — payloads of the messages the relay itself reads or
   writes.
 
@@ -87,6 +88,39 @@ of no use.
 - When the host removes or bans a guest, it takes nothing more from the guest, whether the
   relay disconnects the guest or not. It remembers the key of a banned guest.
 
+### Signed messages
+
+With passes, clients trust the relay to deliver messages and for nothing else.
+`SignedRelaySession` in game-core does this; the relay has no part in it and needs no
+update when it changes. Without passes, nothing is signed.
+
+- A message is signed with the key from the sender's pass, over that pass, the message's
+  purpose, the game id, the recipient (key and connection, or "everyone"), the sender's
+  connection, two counts and the payload. The pass is covered because the lobby gives
+  passes with one key to several names. A connection id is a UUID that the client makes
+  up when it joins, so messages from before a rejoin are not valid after it.
+- `signature` is `<purpose>.<connection>.<sent to all>.<sent to recipient>.<Ed25519
+  signature>`. The counts include the message itself. A message to one member states
+  both, so it reveals anything before it that is missing, repeated or out of place. A
+  message to everyone reveals only that about messages to everyone.
+- Three purposes, all sent as type `GAME`: `hello`, to everyone on joining;
+  `checkpoint`, to one member, without a payload; and `game-message`. Members answer a
+  hello with a checkpoint, and get one back. Until then they take no messages from each
+  other: a checkpoint is signed for the recipient's new connection, which proves that
+  it is not an old one.
+- A message that is not valid, or not the next one, is dropped unread, and so is
+  everything after it from that sender. A guest leaves the game if the sender is the
+  host. The host removes a guest (`BOOT`), as if the guest had dropped out. Guests
+  among themselves only stop listening. They must not leave, because the sender may be
+  at fault, and any player could then drive the others out.
+- Players are identified (`INode`) by key and connection, not by the relay's node ids,
+  which it could give out differently to each member.
+
+What this does not cover: the relay can still disconnect anyone, hold back all messages
+from a member, and choose the order in which messages of different senders arrive. The
+host passes on what guests tell each other, such as chat, and signs it as its own. A guest
+whom the host removed can still reach the other guests if the relay lets it.
+
 ### Bans
 
 A host's ban applies to its game id and lasts until the relay stops.
@@ -133,5 +167,4 @@ jar: the game has one of its own. `shadowJar` and the `Dockerfile` make the imag
 
 ## Not implemented
 
-Handing a game to another host, and signed game messages. Until then, clients take the
-relay's word for which member sent a message.
+Handing a game to another host.

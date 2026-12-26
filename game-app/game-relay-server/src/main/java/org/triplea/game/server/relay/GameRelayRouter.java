@@ -456,7 +456,8 @@ public class GameRelayRouter {
                 envelope.to(),
                 sender.nodeId,
                 GameRelayEnvelope.TYPE_GAME,
-                envelope.payload()));
+                envelope.payload(),
+                envelope.signature()));
     final OutgoingMessage message = new OutgoingMessage(text);
     synchronized (this) {
       if (!membersBySessionId.containsKey(session.getId())) {

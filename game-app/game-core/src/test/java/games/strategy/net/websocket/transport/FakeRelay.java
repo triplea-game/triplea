@@ -10,6 +10,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Queue;
 import java.util.UUID;
+import java.util.concurrent.CopyOnWriteArrayList;
 import org.triplea.game.server.relay.GameRelayEnvelope;
 import org.triplea.game.server.relay.RelayControl.BootPayload;
 import org.triplea.game.server.relay.RelayControl.MemberInfo;
@@ -17,8 +18,8 @@ import org.triplea.game.server.relay.RelayControl.MemberLeftPayload;
 import org.triplea.game.server.relay.RelayControl.WelcomePayload;
 
 /**
- * Passes messages between {@link SignedRelaySession}s on the calling thread, as the relay does. A
- * test makes it dishonest by handing a player other messages.
+ * Passes messages between {@link SignedRelaySession}s on the calling thread, as the relay does. To
+ * make it dishonest, a test tells it to hold a player's messages, and hands the player others.
  */
 final class FakeRelay {
   private static final Gson GSON = new Gson();
@@ -42,10 +43,16 @@ final class FakeRelay {
     final Map<String, INode> others = new LinkedHashMap<>();
     INode localNode;
     INode host;
-    String leftBecause;
+    volatile String leftBecause;
 
     /** All that this player has sent to the relay. */
-    final List<GameRelayEnvelope> sent = new ArrayList<>();
+    final List<GameRelayEnvelope> sent = new CopyOnWriteArrayList<>();
+
+    /** The messages of other members that were delivered. */
+    final List<GameRelayEnvelope> delivered = new ArrayList<>();
+
+    /** Envelopes that the relay keeps instead of delivering them, or null if it delivers. */
+    List<GameRelayEnvelope> held;
 
     private Player(final RelayCredentials credentials) {
       this.credentials = credentials;
@@ -185,7 +192,12 @@ final class FakeRelay {
       case GameRelayEnvelope.TYPE_GAME -> {
         final GameRelayEnvelope stamped =
             new GameRelayEnvelope(
-                "game", envelope.to(), sender.nodeId, envelope.type(), envelope.payload());
+                "game",
+                envelope.to(),
+                sender.nodeId,
+                envelope.type(),
+                envelope.payload(),
+                envelope.signature());
         players.values().stream()
             .filter(player -> player != sender)
             .filter(player -> envelope.to() == null || envelope.to().equals(player.nodeId))
@@ -196,7 +208,17 @@ final class FakeRelay {
   }
 
   private void deliver(final Player player, final GameRelayEnvelope envelope) {
-    deliveries.add(() -> player.session.onEnvelope(envelope));
+    deliveries.add(
+        () -> {
+          if (player.held != null) {
+            player.held.add(envelope);
+            return;
+          }
+          player.session.onEnvelope(envelope);
+          if (GameRelayEnvelope.TYPE_GAME.equals(envelope.type())) {
+            player.delivered.add(envelope);
+          }
+        });
   }
 
   private void deliverAll() {
