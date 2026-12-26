@@ -187,12 +187,6 @@ public class ClientSetupPanel extends SetupPanel {
   }
 
   @Override
-  public boolean canGameStart() {
-    // our server must handle this
-    return false;
-  }
-
-  @Override
   public Optional<String> getStartBlockedReason() {
     return Optional.of("The host starts the game");
   }

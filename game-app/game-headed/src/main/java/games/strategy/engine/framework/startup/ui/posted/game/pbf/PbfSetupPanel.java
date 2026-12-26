@@ -187,16 +187,6 @@ public class PbfSetupPanel extends SetupPanel implements Observer {
     gameSelectorModel.deleteObserver(this);
   }
 
-  /** Called when the observers detect change, to see if the game is in a start-able state. */
-  @Override
-  public boolean canGameStart() {
-    final boolean diceServerValid = diceServerEditor.areFieldsValid();
-    final boolean forumValid = forumPosterEditorViewModel.areFieldsValid();
-    final boolean ready = diceServerValid && forumValid && gameSelectorModel.getGameData() != null;
-    // make sure at least 1 player is enabled
-    return ready && playerTypes.stream().anyMatch(PlayerSelectorRow::isPlayerEnabled);
-  }
-
   @Override
   public Optional<String> getStartBlockedReason() {
     if (gameSelectorModel.getGameData() == null) {

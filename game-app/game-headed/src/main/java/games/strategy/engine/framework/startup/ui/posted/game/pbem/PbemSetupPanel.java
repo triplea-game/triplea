@@ -172,17 +172,6 @@ public class PbemSetupPanel extends SetupPanel implements Observer {
     gameSelectorModel.deleteObserver(this);
   }
 
-  /** Called when the observers detect change, to see if the game is in a start-able state. */
-  @Override
-  public boolean canGameStart() {
-    final boolean diceServerValid = diceServerEditor.areFieldsValid();
-    final boolean emailFieldsValid = emailSenderEditor.areFieldsValid();
-    final boolean gameSelected = emailFieldsValid && gameSelectorModel.getGameData() != null;
-    final boolean atLeastOnePlayerIsEnabled =
-        playerTypes.stream().anyMatch(PlayerSelectorRow::isPlayerEnabled);
-    return diceServerValid && emailFieldsValid && gameSelected && atLeastOnePlayerIsEnabled;
-  }
-
   @Override
   public Optional<String> getStartBlockedReason() {
     if (gameSelectorModel.getGameData() == null) {

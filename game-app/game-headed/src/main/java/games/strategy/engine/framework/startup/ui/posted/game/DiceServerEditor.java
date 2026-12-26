@@ -220,6 +220,8 @@ public class DiceServerEditor extends JPanel {
             0));
 
     new DocumentListenerBuilder(this::checkFieldsAndNotify).attachTo(toAddress, ccAddress);
+    // marks the empty fields and disables the test button until they are filled in
+    areFieldsValid();
   }
 
   private void checkFieldsAndNotify() {

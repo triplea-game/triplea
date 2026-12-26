@@ -323,11 +323,6 @@ public class ServerSetupPanel extends SetupPanel implements IRemoteModelListener
   }
 
   @Override
-  public boolean canGameStart() {
-    return SetupModel.staticCanGameStart(gameSelectorModel, model);
-  }
-
-  @Override
   public Optional<String> getStartBlockedReason() {
     if (gameSelectorModel.getGameData() == null) {
       return Optional.of("Select a game to play");

@@ -58,9 +58,15 @@ public abstract class SetupPanel extends JPanel implements SetupModel {
     return null;
   }
 
+  /** The game can start once nothing blocks it, so a disabled Play button always has a reason. */
+  @Override
+  public boolean canGameStart() {
+    return getStartBlockedReason().isEmpty();
+  }
+
   /**
    * Says why the game can't start yet, for display beside the disabled Play button. Empty while the
-   * game can start, or when there is nothing the user can do about it.
+   * game can start.
    */
   public Optional<String> getStartBlockedReason() {
     return Optional.empty();
