@@ -26,7 +26,7 @@ import games.strategy.engine.history.IDelegateHistoryWriter;
 import games.strategy.engine.history.change.HistoryChangeFactory;
 import games.strategy.engine.history.change.units.RemoveUnitsHistoryChange;
 import games.strategy.engine.history.change.units.TransformDamagedUnitsHistoryChange;
-import games.strategy.engine.player.Player;
+import games.strategy.engine.player.PlayerQuestions;
 import games.strategy.triplea.Properties;
 import games.strategy.triplea.UnitUtils;
 import games.strategy.triplea.attachments.TerritoryAttachment;
@@ -84,7 +84,6 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import lombok.AccessLevel;
 import lombok.Getter;
-import lombok.extern.slf4j.Slf4j;
 import org.triplea.java.PredicateBuilder;
 import org.triplea.java.RemoveOnNextMajorRelease;
 import org.triplea.java.collections.CollectionUtils;
@@ -92,7 +91,6 @@ import org.triplea.java.collections.IntegerMap;
 import org.triplea.sound.SoundPath;
 
 /** Handles logic for battles in which fighting actually occurs. */
-@Slf4j
 public class MustFightBattle extends DependentBattle
     implements BattleStepStrings, BattleActions, BattleState {
 
@@ -328,32 +326,24 @@ public class MustFightBattle extends DependentBattle
       final GamePlayer retreatingPlayer,
       final Collection<Territory> availableTerritories,
       final String text) {
-    return retreatQuery(
-        battleState, getRemote(retreatingPlayer, bridge), availableTerritories, false, text);
+    return retreatQuery(battleState, bridge, retreatingPlayer, availableTerritories, false, text);
   }
 
   private Optional<Territory> retreatQuery(
       final BattleState battleState,
-      final Player remotePlayer,
+      final IDelegateBridge bridge,
+      final GamePlayer retreatingPlayer,
       final Collection<Territory> availableTerritories,
       final boolean submerge,
       final String text) {
-    final Optional<Territory> optionalRetreatTo =
-        remotePlayer.retreatQuery(
-            battleState.getBattleId(),
-            submerge,
-            battleState.getBattleSite(),
-            availableTerritories,
-            text);
-    if (optionalRetreatTo.isPresent() && !availableTerritories.contains(optionalRetreatTo.get())) {
-      log.error(
-          "Invalid retreat selection: "
-              + optionalRetreatTo.get()
-              + " not in "
-              + MyFormatter.defaultNamedToTextList(availableTerritories));
-      return Optional.empty();
-    }
-    return optionalRetreatTo;
+    return PlayerQuestions.retreatQuery(
+        bridge,
+        retreatingPlayer,
+        battleState.getBattleId(),
+        submerge,
+        battleState.getBattleSite(),
+        availableTerritories,
+        text);
   }
 
   @Override
@@ -363,8 +353,7 @@ public class MustFightBattle extends DependentBattle
       final GamePlayer retreatingPlayer,
       final Collection<Territory> availableTerritories,
       final String text) {
-    return retreatQuery(
-        battleState, getRemote(retreatingPlayer, bridge), availableTerritories, true, text);
+    return retreatQuery(battleState, bridge, retreatingPlayer, availableTerritories, true, text);
   }
 
   @Override

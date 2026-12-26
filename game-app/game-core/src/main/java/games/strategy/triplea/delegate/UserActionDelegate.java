@@ -6,6 +6,7 @@ import games.strategy.engine.data.GamePlayer;
 import games.strategy.engine.data.Resource;
 import games.strategy.engine.data.ResourceCollection;
 import games.strategy.engine.data.changefactory.ChangeFactory;
+import games.strategy.engine.player.PlayerQuestions;
 import games.strategy.triplea.attachments.AbstractConditionsAttachment;
 import games.strategy.triplea.attachments.ICondition;
 import games.strategy.triplea.attachments.UserActionAttachment;
@@ -169,7 +170,11 @@ public class UserActionDelegate extends BaseTripleADelegate implements IUserActi
             // String is ignored if getResourceLoader() returns empty Optional.
             .orElse("");
     for (final GamePlayer player : userActionAttachment.getActionAccept()) {
-      if (!getRemotePlayer(player).acceptAction(this.player, acceptanceQuestion, false)) {
+      if (!PlayerQuestions.askYesOrNo(
+          bridge,
+          player,
+          "the proposal of " + this.player.getName(),
+          remote -> remote.acceptAction(this.player, acceptanceQuestion, false))) {
         return false;
       }
     }

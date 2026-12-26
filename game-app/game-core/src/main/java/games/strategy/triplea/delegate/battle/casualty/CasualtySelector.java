@@ -1,5 +1,7 @@
 package games.strategy.triplea.delegate.battle.casualty;
 
+import static com.google.common.base.Preconditions.checkArgument;
+
 import games.strategy.engine.data.GameData;
 import games.strategy.engine.data.GamePlayer;
 import games.strategy.engine.data.Territory;
@@ -7,9 +9,8 @@ import games.strategy.engine.data.Unit;
 import games.strategy.engine.data.UnitType;
 import games.strategy.engine.data.properties.GameProperties;
 import games.strategy.engine.delegate.IDelegateBridge;
-import games.strategy.engine.player.Player;
+import games.strategy.engine.player.PlayerQuestions;
 import games.strategy.triplea.Properties;
-import games.strategy.triplea.ai.weak.WeakAi;
 import games.strategy.triplea.attachments.UnitAttachment;
 import games.strategy.triplea.delegate.DiceRoll;
 import games.strategy.triplea.delegate.EditDelegate;
@@ -17,12 +18,12 @@ import games.strategy.triplea.delegate.Matches;
 import games.strategy.triplea.delegate.data.CasualtyDetails;
 import games.strategy.triplea.delegate.data.CasualtyList;
 import games.strategy.triplea.delegate.power.calculator.CombatValue;
-import games.strategy.triplea.formatter.MyFormatter;
 import games.strategy.triplea.util.UnitCategory;
 import games.strategy.triplea.util.UnitSeparator;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -68,8 +69,6 @@ public class CasualtySelector {
     }
     final GameData data = bridge.getData();
 
-    final Player tripleaPlayer =
-        player.isNull() ? new WeakAi(player.getName()) : bridge.getRemotePlayer(player);
     final Map<Unit, Collection<Unit>> dependents =
         headLess ? Map.of() : CasualtyUtil.getDependents(targetsToPickFrom);
 
@@ -78,23 +77,23 @@ public class CasualtySelector {
             ? extraHits
             : dice.getHits();
 
-    // The null player (neutrals) is played by the WeakAi created above, but isAi() is false for it.
+    // The WeakAi plays the null player (neutrals), but isAi() is false for it.
     if (EditDelegate.getEditMode(data.getProperties()) && !player.isAi() && !player.isNull()) {
-      return tripleaPlayer.selectCasualties(
+      return PlayerQuestions.selectCasualties(
+          bridge,
+          player,
           targetsToPickFrom,
           dependents,
           hitsRemaining,
           text,
           dice,
-          player,
           combatValue.getFriendUnits(),
           combatValue.getEnemyUnits(),
-          false,
-          List.of(),
           new CasualtyDetails(),
           battleId,
           battleSite,
-          allowMultipleHitsPerUnit);
+          allowMultipleHitsPerUnit,
+          casualties -> checkCasualties(casualties, targetsToPickFrom, allowMultipleHitsPerUnit));
     }
 
     if (dice.getHits() == 0) {
@@ -150,25 +149,31 @@ public class CasualtySelector {
               dice,
               allowMultipleHitsPerUnit);
       log.error(diagnostic);
-      tripleaPlayer.reportError(diagnostic);
+      bridge.getRemotePlayer(player).reportError(diagnostic);
       casualtyDetails = new CasualtyDetails(defaultCasualties, true);
     } else {
       casualtyDetails =
-          tripleaPlayer.selectCasualties(
+          PlayerQuestions.selectCasualties(
+              bridge,
+              player,
               sortedTargetsToPickFrom,
               dependents,
               hitsRemaining,
               text,
               dice,
-              player,
               combatValue.getFriendUnits(),
               combatValue.getEnemyUnits(),
-              false,
-              List.of(),
               defaultCasualties,
               battleId,
               battleSite,
-              allowMultipleHitsPerUnit);
+              allowMultipleHitsPerUnit,
+              casualties -> {
+                checkCasualties(casualties, sortedTargetsToPickFrom, allowMultipleHitsPerUnit);
+                final List<Unit> damaged = getDamaged(casualties, allowMultipleHitsPerUnit);
+                checkArgument(
+                    countHits(casualties.getKilled(), damaged) == hitsRemaining,
+                    "Wrong number of casualties selected");
+              });
     }
 
     if (!Properties.getPartialAmphibiousRetreat(data.getProperties())) {
@@ -190,72 +195,51 @@ public class CasualtySelector {
         Matches.unitIsAir(),
         Comparator.comparing(Unit::getMovementLeft).reversed());
 
-    final List<Unit> damaged = casualtyDetails.getDamaged();
-    final List<Unit> killed = casualtyDetails.getKilled();
-    int numhits = killed.size();
-    if (!allowMultipleHitsPerUnit) {
-      damaged.clear();
-    } else {
-      for (final Unit unit : killed) {
-        final UnitAttachment ua = unit.getUnitAttachment();
-        final int damageToUnit = Collections.frequency(damaged, unit);
-        // allowed damage
-        numhits += Math.max(0, Math.min(damageToUnit, (ua.getHitPoints() - (1 + unit.getHits()))));
-        // remove from damaged list, since they will die
-        damaged.removeIf(unit::equals);
-      }
-    }
-
-    // check right number
-    if (numhits + damaged.size() != Math.min(hitsRemaining, totalHitpoints)) {
-      tripleaPlayer.reportError("Wrong number of casualties selected");
-      if (headLess) {
-        log.error(
-            "Possible Infinite Loop: Wrong number of casualties selected: number of hits on units "
-                + (numhits + damaged.size())
-                + " != number of hits to take "
-                + Math.min(hitsRemaining, totalHitpoints)
-                + ", for "
-                + casualtyDetails);
-      }
-      return selectCasualties(
-          player,
-          sortedTargetsToPickFrom,
-          combatValue,
-          battleSite,
-          bridge,
-          text,
-          dice,
-          battleId,
-          headLess,
-          extraHits,
-          allowMultipleHitsPerUnit);
-    }
-    // check we have enough of each type
-    if (!sortedTargetsToPickFrom.containsAll(killed)
-        || !sortedTargetsToPickFrom.containsAll(damaged)) {
-      tripleaPlayer.reportError("Cannot remove enough units of those types");
-      if (headLess) {
-        log.error(
-            "Possible Infinite Loop: Cannot remove enough units of those types: targets "
-                + MyFormatter.unitsToTextNoOwner(sortedTargetsToPickFrom)
-                + ", for "
-                + casualtyDetails);
-      }
-      return selectCasualties(
-          player,
-          sortedTargetsToPickFrom,
-          combatValue,
-          battleSite,
-          bridge,
-          text,
-          dice,
-          battleId,
-          headLess,
-          extraHits,
-          allowMultipleHitsPerUnit);
-    }
+    // They die, so the hits that only damaged them don't matter
+    casualtyDetails.getDamaged().removeIf(casualtyDetails.getKilled()::contains);
     return casualtyDetails;
+  }
+
+  /**
+   * Throws an exception with the reason if a player can't choose these casualties, whatever the
+   * number of hits.
+   */
+  private static void checkCasualties(
+      final CasualtyDetails casualties,
+      final Collection<Unit> targets,
+      final boolean allowMultipleHitsPerUnit) {
+    final List<Unit> damaged = getDamaged(casualties, allowMultipleHitsPerUnit);
+    final Set<Unit> killed = new HashSet<>(casualties.getKilled());
+    checkArgument(killed.size() == casualties.getKilled().size(), "A unit can't be lost twice");
+    final Set<Unit> offered = new HashSet<>(targets);
+    checkArgument(
+        offered.containsAll(killed) && offered.containsAll(damaged),
+        "Cannot remove enough units of those types");
+    for (final Unit unit : new HashSet<>(damaged)) {
+      checkArgument(
+          killed.contains(unit) || Collections.frequency(damaged, unit) <= getHitsToSurvive(unit),
+          "A unit can't survive that many hits");
+    }
+  }
+
+  /** The damaged units of a player's answer, which only count if a unit can take several hits. */
+  private static List<Unit> getDamaged(
+      final CasualtyDetails casualties, final boolean allowMultipleHitsPerUnit) {
+    return allowMultipleHitsPerUnit ? casualties.getDamaged() : List.of();
+  }
+
+  private static int countHits(final Collection<Unit> killedUnits, final List<Unit> damaged) {
+    final Set<Unit> killed = new HashSet<>(killedUnits);
+    int hits = killed.size();
+    for (final Unit unit : new HashSet<>(damaged)) {
+      final int hitsOnUnit = Collections.frequency(damaged, unit);
+      hits += killed.contains(unit) ? Math.min(hitsOnUnit, getHitsToSurvive(unit)) : hitsOnUnit;
+    }
+    return hits;
+  }
+
+  private static int getHitsToSurvive(final Unit unit) {
+    return Math.max(0, unit.getUnitAttachment().getHitPoints() - 1 - unit.getHits());
   }
 
   /**

@@ -155,6 +155,20 @@ class PlaceDelegateTest extends PlaceDelegateTestCommon {
     assertEquals(0, response.getMaxUnits());
   }
 
+  @Test
+  void noMoreFightersMoveToANewCarrierThanFitOnIt() {
+    advanceToStep(delegate.getBridge(), "britishPlace");
+    gameData.getProperties().set(MOVE_EXISTING_FIGHTERS_TO_NEW_CARRIERS, true);
+    uk.getUnitCollection().addAll(create(british, fighter, 3));
+    when(delegate.getBridge().getRemotePlayer().getNumberOfFightersToMoveToNewCarrier(any(), any()))
+        .thenAnswer(invocation -> invocation.<Collection<Unit>>getArgument(0));
+
+    assertValid(delegate.placeUnits(create(british, carrier, 1), northSea, NOT_BID));
+
+    assertThat(northSea.getMatches(Matches.unitIsOfType(fighter))).hasSize(2);
+    assertThat(uk.getMatches(Matches.unitIsOfType(fighter))).hasSize(1);
+  }
+
   // Regression test for https://github.com/triplea-game/triplea/issues/8434.
   // When "Move existing fighters to new carriers" is enabled, placing a carrier may move a
   // previously-placed fighter onto it. Undoing the fighter placement first would otherwise

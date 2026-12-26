@@ -17,6 +17,7 @@ import games.strategy.engine.delegate.IDelegateBridge;
 import games.strategy.engine.display.IDisplay;
 import games.strategy.engine.history.change.HistoryChangeFactory;
 import games.strategy.engine.history.change.units.RemoveUnitsHistoryChange;
+import games.strategy.engine.player.PlayerQuestions;
 import games.strategy.triplea.Properties;
 import games.strategy.triplea.attachments.UnitAttachment;
 import games.strategy.triplea.delegate.DescribableStep;
@@ -484,14 +485,13 @@ public class AirBattle extends AbstractBattle {
               CollectionUtils.getMatches(
                   enemyTargetsTotal, Matches.unitIsLegalBombingTargetBy(unit));
           if (!enemyTargets.isEmpty()) {
-            Unit target = null;
+            final Unit target;
             if (enemyTargets.size() > 1
                 && Properties.getDamageFromBombingDoneToUnitsInsteadOfTerritories(
                     gameData.getProperties())) {
-              while (target == null) {
-                target =
-                    getRemote(bridge).whatShouldBomberBomb(battleSite, enemyTargets, List.of(unit));
-              }
+              target =
+                  PlayerQuestions.whatMustBomberBomb(
+                      bridge, bridge.getGamePlayer(), battleSite, enemyTargets, List.of(unit));
             } else {
               target = CollectionUtils.getAny(enemyTargets);
             }
@@ -609,16 +609,12 @@ public class AirBattle extends AbstractBattle {
     final GamePlayer retreatingPlayer = defender ? this.defender : attacker;
     final String text = retreatingPlayer.getName() + " retreat?";
     final Optional<Territory> optionalRetreatTo =
-        getRemote(retreatingPlayer, bridge)
-            .retreatQuery(battleId, false, battleSite, List.of(battleSite), text);
+        PlayerQuestions.retreatQuery(
+            bridge, retreatingPlayer, battleId, false, battleSite, List.of(battleSite), text);
     if (optionalRetreatTo.isEmpty()) {
       return;
     }
     final Territory retreatTo = optionalRetreatTo.get();
-    if (!retreatTo.equals(battleSite)) {
-      log.error("Invalid retreat selection : {} does not equal {}", retreatTo, battleSite);
-      return;
-    }
     if (!headless) {
       bridge
           .getSoundChannelBroadcaster()
@@ -715,9 +711,13 @@ public class AirBattle extends AbstractBattle {
       if (isBombingRun) {
         // if bombing run, ask who will intercept
         interceptors =
-            getRemote(defender, bridge)
-                .selectUnitsQuery(
-                    battleSite, new ArrayList<>(defendingUnits), "Select Air to Intercept");
+            PlayerQuestions.selectUnitsQuery(
+                bridge,
+                defender,
+                battleSite,
+                new ArrayList<>(defendingUnits),
+                getMaxInterceptionCount(battleSite, defendingUnits),
+                "Select Air to Intercept");
         groundedPlanesRetreated = false;
       } else {
         // if normal battle, we may choose to withdraw some air units (keep them grounded for both
@@ -725,9 +725,13 @@ public class AirBattle extends AbstractBattle {
         // subsequent normal battle) instead of launching
         if (Properties.getAirBattleDefendersCanRetreat(gameData.getProperties())) {
           interceptors =
-              getRemote(defender, bridge)
-                  .selectUnitsQuery(
-                      battleSite, new ArrayList<>(defendingUnits), "Select Air to Intercept");
+              PlayerQuestions.selectUnitsQuery(
+                  bridge,
+                  defender,
+                  battleSite,
+                  new ArrayList<>(defendingUnits),
+                  getMaxInterceptionCount(battleSite, defendingUnits),
+                  "Select Air to Intercept");
           groundedPlanesRetreated = true;
         } else {
           // if not allowed to withdraw, we must commit all air
@@ -735,17 +739,10 @@ public class AirBattle extends AbstractBattle {
           groundedPlanesRetreated = false;
         }
       }
-      if (interceptors != null
-          && (!defendingUnits.containsAll(interceptors)
-              || interceptors.size() > getMaxInterceptionCount(battleSite, defendingUnits))) {
-        throw new IllegalStateException("Interceptors choose from outside of available units");
-      }
       final Collection<Unit> beingRemoved = new ArrayList<>(defendingUnits);
       defendingUnits.clear();
-      if (interceptors != null) {
-        beingRemoved.removeAll(interceptors);
-        defendingUnits.addAll(interceptors);
-      }
+      beingRemoved.removeAll(interceptors);
+      defendingUnits.addAll(interceptors);
       bridge
           .getDisplayChannelBroadcaster()
           .changedUnitsNotification(battleId, defender, beingRemoved, null, null);

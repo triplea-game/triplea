@@ -12,6 +12,7 @@ import games.strategy.engine.data.Territory;
 import games.strategy.engine.data.Unit;
 import games.strategy.engine.data.changefactory.ChangeFactory;
 import games.strategy.engine.delegate.IDelegateBridge;
+import games.strategy.engine.player.PlayerQuestions;
 import games.strategy.triplea.Properties;
 import games.strategy.triplea.attachments.FireTriggerParams;
 import games.strategy.triplea.attachments.ICondition;
@@ -199,7 +200,11 @@ public class PoliticsDelegate extends BaseTripleADelegate implements IPoliticsDe
     if (!Properties.getAlliancesCanChainTogether(data.getProperties())
         || !intoAlliedChainOrIntoOrOutOfWar.test(paa)) {
       for (final GamePlayer player : paa.getActionAccept()) {
-        if (!getRemotePlayer(player).acceptAction(this.player, acceptanceQuestion, true)) {
+        if (!PlayerQuestions.askYesOrNo(
+            bridge,
+            player,
+            "the proposal of " + this.player.getName(),
+            remote -> remote.acceptAction(this.player, acceptanceQuestion, true))) {
           return false;
         }
       }
@@ -239,12 +244,20 @@ public class PoliticsDelegate extends BaseTripleADelegate implements IPoliticsDe
                   + ", the following question: \r\n "
                   + acceptanceQuestion;
         }
-        if (!getRemotePlayer(player).acceptAction(this.player, actionText, true)) {
+        if (!PlayerQuestions.askYesOrNo(
+            bridge,
+            player,
+            "the proposal of " + this.player.getName(),
+            remote -> remote.acceptAction(this.player, actionText, true))) {
           return false;
         }
       }
       for (final GamePlayer player : paa.getActionAccept()) {
-        if (!getRemotePlayer(player).acceptAction(this.player, acceptanceQuestion, true)) {
+        if (!PlayerQuestions.askYesOrNo(
+            bridge,
+            player,
+            "the proposal of " + this.player.getName(),
+            remote -> remote.acceptAction(this.player, acceptanceQuestion, true))) {
           return false;
         }
       }

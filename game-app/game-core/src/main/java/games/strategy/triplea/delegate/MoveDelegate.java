@@ -13,6 +13,7 @@ import games.strategy.engine.data.UnitType;
 import games.strategy.engine.data.changefactory.ChangeFactory;
 import games.strategy.engine.delegate.AutoSave;
 import games.strategy.engine.delegate.IDelegateBridge;
+import games.strategy.engine.player.PlayerQuestions;
 import games.strategy.triplea.Properties;
 import games.strategy.triplea.UnitUtils;
 import games.strategy.triplea.attachments.AbstractTriggerAttachment;
@@ -591,7 +592,12 @@ public class MoveDelegate extends AbstractMoveDelegate {
     if (getKamikazeAir || move.getUnits().stream().anyMatch(Matches.unitIsKamikaze())) {
       final String notAllAirUnitsCanLand = AirMovementValidator.getNotAllAirUnitsCanLandText();
       kamikazeUnits = result.getUnresolvedUnits(notAllAirUnitsCanLand);
-      if (!kamikazeUnits.isEmpty() && bridge.getRemotePlayer().confirmMoveKamikaze()) {
+      if (!kamikazeUnits.isEmpty()
+          && PlayerQuestions.askYesOrNo(
+              bridge,
+              bridge.getGamePlayer(),
+              "a move of air units that can't land",
+              remote -> remote.confirmMoveKamikaze())) {
         for (final Unit unit : kamikazeUnits) {
           if (getKamikazeAir || Matches.unitIsKamikaze().test(unit)) {
             result.removeUnresolvedUnit(notAllAirUnitsCanLand, unit);
@@ -611,7 +617,11 @@ public class MoveDelegate extends AbstractMoveDelegate {
     final Collection<Territory> aaFiringTerritores =
         aaInMoveUtil.getTerritoriesWhereAaWillFire(move.getRoute(), move.getUnits());
     if (!aaFiringTerritores.isEmpty()
-        && !bridge.getRemotePlayer().confirmMoveInFaceOfAa(aaFiringTerritores)) {
+        && !PlayerQuestions.askYesOrNo(
+            bridge,
+            bridge.getGamePlayer(),
+            "a move under fire",
+            remote -> remote.confirmMoveInFaceOfAa(aaFiringTerritores))) {
       return Optional.empty();
     }
 

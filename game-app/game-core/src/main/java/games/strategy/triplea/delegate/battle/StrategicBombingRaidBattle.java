@@ -14,6 +14,7 @@ import games.strategy.engine.data.changefactory.ChangeFactory;
 import games.strategy.engine.delegate.IDelegateBridge;
 import games.strategy.engine.history.change.HistoryChangeFactory;
 import games.strategy.engine.player.Player;
+import games.strategy.engine.player.PlayerQuestions;
 import games.strategy.engine.random.IRandomStats.DiceType;
 import games.strategy.triplea.Constants;
 import games.strategy.triplea.Properties;
@@ -885,9 +886,22 @@ public class StrategicBombingRaidBattle extends AbstractBattle implements Battle
             MessageFormat.format(
                 "{0} fixing dice to allocate cost of strategic bombing raid against {1} in {2}",
                 attacker.getName(), defender.getName(), battleSite.getName());
-        final Player attacker = bridge.getRemotePlayer(StrategicBombingRaidBattle.this.attacker);
         // does not take into account bombers with dice sides higher than getDiceSides
-        dice = attacker.selectFixedDice(rollCount, 0, annotation, gameData.getDiceSides());
+        dice =
+            PlayerQuestions.selectFixedDice(
+                bridge,
+                attacker,
+                rollCount,
+                0,
+                annotation,
+                gameData.getDiceSides(),
+                () ->
+                    bridge.getRandom(
+                        gameData.getDiceSides(),
+                        rollCount,
+                        attacker,
+                        DiceType.BOMBING,
+                        annotation));
         return;
       }
 
