@@ -1,5 +1,6 @@
 package games.strategy.triplea.image;
 
+import com.google.common.annotations.VisibleForTesting;
 import games.strategy.engine.data.GamePlayer;
 import games.strategy.engine.data.Unit;
 import games.strategy.engine.data.UnitType;
@@ -338,16 +339,26 @@ public class UnitImageFactory {
     return image;
   }
 
-  private Optional<URL> getBaseImageUrl(final ImageKey imageKey) {
+  @VisibleForTesting
+  Optional<URL> getBaseImageUrl(final ImageKey imageKey) {
     return getUnitGroupImageUrl(imageKey).or(() -> getMapImageUrl(imageKey));
   }
 
-  // A damaged or disabled unit keeps the map's image for that state when the group has none, so
-  // the damage still shows. The group's intact piece is used only when the map has none either.
+  // A group replaces the map's images, so it adds no unit the map doesn't draw. A damaged or
+  // disabled unit keeps the map's image for that state when the group has none, so the damage
+  // still shows. The group's intact piece is used only when the map has none either.
   private Optional<URL> getUnitGroupImageUrl(final ImageKey imageKey) {
     final String playerName = imageKey.getPlayer().getName();
     final String name = imageKey.getUnitGroupImageName();
     return getUnitGroup()
+        .filter(
+            group ->
+                getMapImageUrl(
+                        ImageKey.builder()
+                            .type(imageKey.getType())
+                            .player(imageKey.getPlayer())
+                            .build())
+                    .isPresent())
         .flatMap(
             group ->
                 UnitGroups.findImageUrl(group, playerName, name)
@@ -380,15 +391,18 @@ public class UnitImageFactory {
   public Optional<URL> getPossiblyTransformedImageUrl(final ImageKey imageKey) {
     clearCacheIfUnitGroupChanged();
     final Optional<URL> url = getBaseImageUrl(imageKey);
-    if (url.isEmpty() || !shouldTransformImage(imageKey)) {
+    // Group images are fitted to the map's unit size, so they go through a copy too.
+    if (url.isEmpty()
+        || !(shouldTransformImage(imageKey) || getUnitGroupImageUrl(imageKey).isPresent())) {
       return url;
     }
     return Optional.of(
         colorizedTempFiles.computeIfAbsent(
             imageKey,
             key -> {
-              // The cast is safe because we use BufferedImage when transforming images.
-              BufferedImage bufferedImage = (BufferedImage) loadImageAndTransform(url.get(), key);
+              final Image image = loadImageAndTransform(url.get(), key);
+              final BufferedImage bufferedImage =
+                  image instanceof BufferedImage buffered ? buffered : createImageCopy(image);
               try {
                 // Create a temp file that can be used in URLs. Note: JEditorPane doesn't support
                 // base64-encoded data: URLs, so we need to actually have a file on disk. We use

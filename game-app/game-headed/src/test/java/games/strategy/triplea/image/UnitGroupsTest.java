@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import games.strategy.engine.data.GameData;
 import games.strategy.triplea.xml.TestMapGameData;
+import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.net.URL;
 import java.nio.file.Files;
@@ -11,6 +12,7 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import javax.imageio.ImageIO;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -26,7 +28,8 @@ class UnitGroupsTest {
   private URL givenUserImage(final String path) throws IOException {
     final Path file = userGroups.resolve(path);
     Files.createDirectories(file.getParent());
-    return Files.createFile(file).toFile().toURI().toURL();
+    ImageIO.write(new BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB), "png", file.toFile());
+    return file.toFile().toURI().toURL();
   }
 
   @Test
@@ -185,5 +188,30 @@ class UnitGroupsTest {
 
     assertThat(UnitGroups.getSupportedPercent(userGroups, "NoInfantry", data))
         .isLessThan(UnitGroups.getSupportedPercent(userGroups, "NoDamagedBattleship", data));
+  }
+
+  @Test
+  void userFileThatIsNotAnImageCountsAsMissing() throws IOException {
+    final Path file = userGroups.resolve("Plastic/Germans/infantry.png");
+    Files.createDirectories(file.getParent());
+    Files.writeString(file, "not a picture");
+
+    assertThat(find("Plastic", "Germans", "infantry")).isEmpty();
+  }
+
+  @Test
+  void userImageTheGameCannotDrawCountsAsMissing() throws IOException {
+    final Path file = userGroups.resolve("Plastic/Germans/infantry.png");
+    Files.createDirectories(file.getParent());
+    ImageIO.write(new BufferedImage(2, 2, BufferedImage.TYPE_INT_RGB), "bmp", file.toFile());
+
+    assertThat(find("Plastic", "Germans", "infantry")).isEmpty();
+  }
+
+  @Test
+  void aaGunsCountAsUnitsNotBuildings() {
+    assertThat(UnitGroups.getPieces(TestMapGameData.PACT_OF_STEEL_2.getGameData()).get("Germans"))
+        .contains("aaGun")
+        .doesNotContain("factory");
   }
 }

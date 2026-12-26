@@ -9,17 +9,23 @@ import games.strategy.engine.data.Unit;
 import games.strategy.engine.data.UnitType;
 import games.strategy.triplea.delegate.Matches;
 import java.io.File;
+import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.net.MalformedURLException;
 import java.net.URL;
 import java.nio.file.Path;
+import java.util.Iterator;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
+import javax.imageio.ImageIO;
+import javax.imageio.ImageReader;
+import javax.imageio.stream.ImageInputStream;
 import lombok.experimental.UtilityClass;
 import org.jetbrains.annotations.NonNls;
 
@@ -37,6 +43,7 @@ public class UnitGroups {
   private static final List<String> BUNDLED_GROUPS = List.of("Wooden Throwback");
 
   private static final String DAMAGED_SUFFIX = "_hit";
+  private static final Set<String> DRAWABLE_FORMATS = Set.of("png", "gif", "jpeg");
   private static final List<String> UNIT_TYPE_IMAGE_SUFFIXES = List.of(DAMAGED_SUFFIX, "_disabled");
 
   // Japan-only copies of standard units in Pact of Steel 2.
@@ -209,19 +216,16 @@ public class UnitGroups {
         .map(Unit::getType);
   }
 
-  // Buildings are drawn in the map's style, so a group doesn't need images for them.
+  // Buildings are drawn in the map's style, so a group doesn't need images for them. Units that
+  // move, such as AA guns, count even where the map treats them as infrastructure.
   private static boolean isBuilding(final UnitType type, final GamePlayer player) {
-    return Matches.unitTypeIsInfrastructure()
-        .or(Matches.unitTypeIsConstruction())
-        .or(Matches.unitTypeCanProduceUnits())
-        .or(Matches.unitTypeIsStatic(player))
-        .test(type);
+    return Matches.unitTypeCanProduceUnits().or(Matches.unitTypeIsStatic(player)).test(type);
   }
 
   private static Optional<URL> findImageFile(final Path userGroupsFolder, final String path) {
     // File rather than Path, as player names may have characters that Path rejects.
     final File userFile = new File(userGroupsFolder.toFile(), path);
-    if (userFile.isFile()) {
+    if (userFile.isFile() && isReadableImage(userFile)) {
       try {
         return Optional.of(userFile.toURI().toURL());
       } catch (final MalformedURLException e) {
@@ -230,6 +234,30 @@ public class UnitGroups {
     }
     return Optional.ofNullable(
         UnitGroups.class.getClassLoader().getResource(UNIT_GROUPS_FOLDER + "/" + path));
+  }
+
+  // A file the game can't draw would leave the unit invisible, so it counts as missing. The game
+  // draws only PNG, GIF and JPEG, though Java can read more.
+  private static boolean isReadableImage(final File file) {
+    try (ImageInputStream in = ImageIO.createImageInputStream(file)) {
+      final Iterator<ImageReader> readers = in == null ? null : ImageIO.getImageReaders(in);
+      if (readers == null || !readers.hasNext()) {
+        return false;
+      }
+      final ImageReader reader = readers.next();
+      if (!DRAWABLE_FORMATS.contains(reader.getFormatName().toLowerCase(Locale.ROOT))) {
+        reader.dispose();
+        return false;
+      }
+      try {
+        reader.setInput(in);
+        return reader.getWidth(0) > 0 && reader.getHeight(0) > 0;
+      } finally {
+        reader.dispose();
+      }
+    } catch (final IOException e) {
+      return false;
+    }
   }
 
   private static Path getUserGroupsFolder() {

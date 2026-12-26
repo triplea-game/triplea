@@ -2,6 +2,7 @@ package games.strategy.triplea.image;
 
 import static games.strategy.triplea.delegate.battle.steps.MockGameData.givenGameData;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -18,10 +19,12 @@ import games.strategy.triplea.attachments.TechAttachment;
 import games.strategy.triplea.attachments.UnitAttachment;
 import games.strategy.triplea.ui.mapdata.MapData;
 import java.awt.Image;
+import java.io.IOException;
 import java.net.MalformedURLException;
 import java.net.URI;
 import java.net.URL;
 import java.util.List;
+import javax.imageio.ImageIO;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -424,55 +427,44 @@ class UnitImageFactoryTest {
     assertThat(scaledCopy.getUnitGroup()).hasValue("Wooden Throwback");
   }
 
-  @Test
-  void unitGroupImageTakesTheMapUnitSize() {
-    final MapData mapData = mock(MapData.class);
-    when(mapData.getDefaultUnitWidth()).thenReturn(32);
-    when(mapData.getDefaultUnitHeight()).thenReturn(32);
-    final GamePlayer germans = mock(GamePlayer.class);
-    when(germans.getName()).thenReturn("Germans");
-    final var factory =
-        new UnitImageFactory(mock(ResourceLoader.class), 1.0, mapData, "Wooden Throwback");
-
-    final Image image =
-        factory.getImage(
-            UnitImageFactory.ImageKey.builder()
-                .type(new UnitType("infantry", gameData))
-                .player(germans)
-                .build());
-
-    assertThat(image.getWidth(null)).isEqualTo(32);
-    assertThat(image.getHeight(null)).isEqualTo(32);
-  }
-
   @Nested
-  class DamagedUnitWithAUnitGroup {
+  class WithAUnitGroup {
     private final ResourceLoader resourceLoader = mock(ResourceLoader.class);
+    private final MapData mapData = mock(MapData.class);
     private final UnitImageFactory factory =
-        new UnitImageFactory(resourceLoader, 1.0, mock(MapData.class), "Wooden Throwback");
+        new UnitImageFactory(resourceLoader, 1.0, mapData, "Wooden Throwback");
 
     @BeforeEach
-    void setupGameData() {
+    void givenAMapWithIntactImagesButNoJapaneseFighterForGermany() {
+      lenient()
+          .when(resourceLoader.getResource(anyString(), anyString()))
+          .thenAnswer(
+              invocation -> {
+                final String path = invocation.getArgument(0);
+                return path.endsWith("_hit.png") || path.contains("jp_fighter")
+                    ? null
+                    : URI.create("file:/map/" + path).toURL();
+              });
       when(gameData.getTechnologyFrontier()).thenReturn(new TechnologyFrontier("Tech", gameData));
       lenient().when(gameData.getDiceSides()).thenReturn(6);
       lenient().when(gameData.getProperties()).thenReturn(new GameProperties(gameData));
     }
 
-    private UnitImageFactory.ImageKey damaged(final String unitTypeName) {
+    private UnitImageFactory.ImageKey.ImageKeyBuilder germans(final String unitTypeName) {
       final UnitType type = new UnitType(unitTypeName, gameData);
       type.addAttachment(
           Constants.UNIT_ATTACHMENT_NAME, new UnitAttachment("unitAttachment", type, gameData));
       final GamePlayer germans = new GamePlayer("Germans", gameData);
       germans.addAttachment(
           Constants.TECH_ATTACHMENT_NAME, new TechAttachment("techAttachment", germans, gameData));
-      return UnitImageFactory.ImageKey.builder().type(type).player(germans).damaged(true).build();
+      return UnitImageFactory.ImageKey.builder().type(type).player(germans);
     }
 
     @Test
     void usesTheGroupsDamagedImage() {
-      assertThat(factory.getPossiblyTransformedImageUrl(damaged("carrier")))
+      assertThat(factory.getBaseImageUrl(germans("carrier").damaged(true).build()))
           .hasValueSatisfying(
-              url -> assertThat(url.toString()).endsWith("Germans/carrier_hit.png"));
+              url -> assertThat(url.toString()).endsWith("Throwback/Germans/carrier_hit.png"));
     }
 
     @Test
@@ -482,15 +474,35 @@ class UnitImageFactoryTest {
               "units/Germans/super_carrier_hit.png", "units/super_carrier_hit.png"))
           .thenReturn(mapImage);
 
-      assertThat(factory.getPossiblyTransformedImageUrl(damaged("super_carrier")))
+      assertThat(factory.getBaseImageUrl(germans("super_carrier").damaged(true).build()))
           .hasValue(mapImage);
     }
 
     @Test
     void usesTheGroupsIntactImageWhenNeitherHasADamagedOne() {
-      assertThat(factory.getPossiblyTransformedImageUrl(damaged("super_carrier")))
+      assertThat(factory.getBaseImageUrl(germans("super_carrier").damaged(true).build()))
           .hasValueSatisfying(
-              url -> assertThat(url.toString()).endsWith("Germans/super_carrier.png"));
+              url -> assertThat(url.toString()).endsWith("Throwback/Germans/super_carrier.png"));
+    }
+
+    @Test
+    void addsNoUnitTheMapDoesNotDraw() {
+      assertThat(factory.hasImage(germans("jp_fighter").build())).isFalse();
+    }
+
+    @Test
+    void groupImageTakesTheMapUnitSize() throws IOException {
+      when(mapData.getDefaultUnitWidth()).thenReturn(32);
+      when(mapData.getDefaultUnitHeight()).thenReturn(32);
+      final var smallUnits = new UnitImageFactory(resourceLoader, 1.0, mapData, "Wooden Throwback");
+      final UnitImageFactory.ImageKey infantry = germans("infantry").build();
+
+      final Image image = smallUnits.getImage(infantry);
+      final URL helpImage = smallUnits.getPossiblyTransformedImageUrl(infantry).orElseThrow();
+
+      assertThat(image.getWidth(null)).isEqualTo(32);
+      assertThat(image.getHeight(null)).isEqualTo(32);
+      assertThat(ImageIO.read(helpImage).getWidth()).isEqualTo(32);
     }
   }
 }
