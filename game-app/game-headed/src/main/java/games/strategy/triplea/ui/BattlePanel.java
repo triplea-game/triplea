@@ -1,5 +1,6 @@
 package games.strategy.triplea.ui;
 
+import games.strategy.engine.data.GameData;
 import games.strategy.engine.data.GamePlayer;
 import games.strategy.engine.data.Territory;
 import games.strategy.engine.data.Unit;
@@ -32,6 +33,7 @@ import javax.swing.SwingUtilities;
 import javax.swing.WindowConstants;
 import lombok.extern.slf4j.Slf4j;
 import org.triplea.java.Interruptibles;
+import org.triplea.java.collections.CollectionUtils;
 import org.triplea.swing.EventThreadJOptionPane;
 import org.triplea.swing.EventThreadJOptionPane.ConfirmDialogType;
 import org.triplea.swing.JButtonBuilder;
@@ -340,38 +342,50 @@ public final class BattlePanel extends ActionPanel {
     return fightBattleMessage;
   }
 
-  /** Ask user which territory to bombard with a given unit. */
-  public @Nullable Territory getBombardment(
-      final Unit unit, final Territory unitTerritory, final Collection<Territory> territories) {
-    final Supplier<SelectTerritoryComponent> action =
-        () -> {
-          final var panel = new SelectTerritoryComponent(unitTerritory, territories, map);
-          final String unitName = unit.getType().getName() + " in " + unitTerritory;
-          panel.setLabelText("Which territory should " + unitName + " bombard?");
-          return panel;
-        };
+  /**
+   * Asks which territories the ships of a sea zone bombard.
+   *
+   * @param chosenTargets see {@link BombardmentPlan.Chooser}
+   * @return the target of each bombarding ship; ships that do not bombard are absent
+   */
+  public Map<Unit, Territory> getBombardment(
+      final Territory seaZone,
+      final Collection<Unit> ships,
+      final Collection<Territory> targets,
+      final Map<Unit, Territory> chosenTargets) {
+    final Map<Territory, Integer> shipLimits = getBombardmentLimits(ships, targets, chosenTargets);
+    final Supplier<BombardmentComponent> action =
+        () -> new BombardmentComponent(seaZone, ships, targets, shipLimits, chosenTargets, map);
     return Interruptibles.awaitResult(() -> SwingAction.invokeAndWaitResult(action))
         .result
-        .map(
-            panel -> {
-              int choice =
-                  EventThreadJOptionPane.showOptionDialog(
-                      this,
-                      panel,
-                      "Bombardment Territory Selection",
-                      JOptionPane.OK_CANCEL_OPTION,
-                      JOptionPane.PLAIN_MESSAGE,
-                      null,
-                      new String[] {"OK", "None"},
-                      null,
-                      getMap().getUiContext().getCountDownLatchHandler());
-              if (choice != JOptionPane.OK_OPTION) {
-                // User selected the "None" option.
-                return null;
-              }
-              return panel.getSelection();
-            })
-        .orElse(null);
+        .filter(
+            panel ->
+                EventThreadJOptionPane.showOptionDialog(
+                        this,
+                        panel,
+                        "Bombardment Territory Selection",
+                        JOptionPane.OK_CANCEL_OPTION,
+                        JOptionPane.PLAIN_MESSAGE,
+                        null,
+                        new String[] {"OK", "None"},
+                        null,
+                        getMap().getUiContext().getCountDownLatchHandler())
+                    == JOptionPane.OK_OPTION)
+        .map(BombardmentComponent::getShipTargets)
+        .orElse(Map.of());
+  }
+
+  private Map<Territory, Integer> getBombardmentLimits(
+      final Collection<Unit> ships,
+      final Collection<Territory> targets,
+      final Map<Unit, Territory> chosenTargets) {
+    try (GameData.Unlocker ignored = getData().acquireReadLock()) {
+      if (!Properties.getShoreBombardPerGroundUnitRestricted(getData().getProperties())) {
+        return Map.of();
+      }
+      return BombardmentAllocation.getOneShipPerLandedUnitLimits(
+          CollectionUtils.getAny(ships).getOwner(), ships, targets, chosenTargets);
+    }
   }
 
   public boolean getAttackSubs(final Territory terr) {

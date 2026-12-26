@@ -17,6 +17,7 @@ import games.strategy.triplea.attachments.UserActionAttachment;
 import games.strategy.triplea.delegate.DiceRoll;
 import games.strategy.triplea.delegate.GameStepPropertiesHelper;
 import games.strategy.triplea.delegate.Matches;
+import games.strategy.triplea.delegate.battle.BattleDelegate;
 import games.strategy.triplea.delegate.data.BattleListing;
 import games.strategy.triplea.delegate.data.CasualtyDetails;
 import games.strategy.triplea.delegate.data.CasualtyList;
@@ -35,6 +36,7 @@ import games.strategy.triplea.delegate.remote.IUserActionDelegate;
 import games.strategy.triplea.formatter.MyFormatter;
 import games.strategy.triplea.player.AbstractBasePlayer;
 import games.strategy.triplea.settings.ClientSetting;
+import games.strategy.triplea.ui.BombardmentPlan;
 import games.strategy.triplea.ui.PlaceData;
 import games.strategy.triplea.ui.TripleAFrame;
 import java.awt.event.ActionListener;
@@ -79,6 +81,10 @@ public class TripleAPlayer extends AbstractBasePlayer {
   private boolean soundPlayedAlreadyBattle = false;
   private boolean soundPlayedAlreadyEndTurn = false;
   private boolean soundPlayedAlreadyPlacement = false;
+  private final BombardmentPlan bombardmentPlan =
+      new BombardmentPlan(
+          (seaZone, ships, targets, chosen) ->
+              ui.getBattlePanel().getBombardment(seaZone, ships, targets, chosen));
   private final ActionListener editModeAction =
       e -> {
         final boolean editMode = ((ButtonModel) e.getSource()).isSelected();
@@ -528,7 +534,15 @@ public class TripleAPlayer extends AbstractBasePlayer {
       final Territory unitTerritory,
       final Collection<Territory> territories,
       final boolean noneAvailable) {
-    return ui.getBattlePanel().getBombardment(unit, unitTerritory, territories);
+    return bombardmentPlan
+        .getTarget(unit, unitTerritory, getShipsThatCanBombard(unitTerritory), territories)
+        .orElse(null);
+  }
+
+  private Collection<Unit> getShipsThatCanBombard(final Territory seaZone) {
+    try (GameData.Unlocker ignored = getGameData().acquireReadLock()) {
+      return BattleDelegate.getShipsThatCanBombard(seaZone, getGamePlayer());
+    }
   }
 
   @Override
@@ -548,6 +562,7 @@ public class TripleAPlayer extends AbstractBasePlayer {
 
   @Override
   public boolean selectShoreBombard(final Territory unitTerritory) {
+    bombardmentPlan.clear();
     return ui.getBattlePanel().getShoreBombard(unitTerritory);
   }
 
