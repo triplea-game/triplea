@@ -6,7 +6,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import lombok.experimental.UtilityClass;
 
-/** Installs the XML file of a game as a map, so that a save can point to it. */
+/** Installs the XML file of a game as a map. */
 @UtilityClass
 public final class TestMapInstaller {
 
@@ -18,20 +18,6 @@ public final class TestMapInstaller {
    */
   public static Path installMap(
       final Path mapsFolder, final String mapName, final String xmlResource) throws IOException {
-    try (InputStream xml =
-        TestMapInstaller.class.getClassLoader().getResourceAsStream(xmlResource)) {
-      return installMap(mapsFolder, mapName, xml.readAllBytes());
-    }
-  }
-
-  /** Like {@link #installMap(Path, String, String)}, for any XML file. */
-  public static Path installMap(final Path mapsFolder, final String mapName, final Path xml)
-      throws IOException {
-    return installMap(mapsFolder, mapName, Files.readAllBytes(xml));
-  }
-
-  private static Path installMap(final Path mapsFolder, final String mapName, final byte[] xml)
-      throws IOException {
     final Path mapFolder = mapsFolder.resolve(mapName);
     final Path games = Files.createDirectories(mapFolder.resolve("map").resolve("games"));
     Files.writeString(
@@ -43,6 +29,9 @@ public final class TestMapInstaller {
           file_name: game.xml
         """
             .formatted(mapName, mapName));
-    return Files.write(games.resolve("game.xml"), xml);
+    try (InputStream xml =
+        TestMapInstaller.class.getClassLoader().getResourceAsStream(xmlResource)) {
+      return Files.write(games.resolve("game.xml"), xml.readAllBytes());
+    }
   }
 }
