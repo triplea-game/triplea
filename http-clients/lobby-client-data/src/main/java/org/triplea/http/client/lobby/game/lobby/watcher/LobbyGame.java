@@ -1,5 +1,6 @@
 package org.triplea.http.client.lobby.game.lobby.watcher;
 
+import javax.annotation.Nullable;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.EqualsAndHashCode;
@@ -26,4 +27,10 @@ public class LobbyGame {
   private Boolean passworded;
   private String status;
   @With private String comments;
+
+  /**
+   * Players can join only if their version of the game has the same number. Null, meaning 1, from
+   * hosts and lobbies that don't know this field.
+   */
+  @Nullable private Integer networkVersion;
 }
