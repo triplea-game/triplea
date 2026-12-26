@@ -111,7 +111,7 @@ public final class ForumPosterComponent extends JPanel {
       add(showDiceStatisticsCheckBox);
     }
 
-    includeSavegameCheckBox.setSelected(data.getProperties().get("INCLUDE_SAVEGAME", false));
+    includeSavegameCheckBox.setSelected(poster.includeSaveGameByDefault());
     add(includeSavegameCheckBox);
     repostTurnSummaryCheckBox.setSelected(!hasPosted);
     add(repostTurnSummaryCheckBox);
