@@ -3,6 +3,7 @@ package games.strategy.triplea.delegate;
 import com.google.gson.JsonObject;
 import games.strategy.engine.data.GamePlayer;
 import games.strategy.engine.data.serializer.GameRefResolver;
+import games.strategy.engine.data.serializer.JsonValues;
 import games.strategy.engine.data.serializer.SaverSupport;
 import games.strategy.engine.data.serializer.TextSaver;
 
@@ -33,7 +34,7 @@ public final class EndRoundStateSaver implements TextSaver<EndRoundExtendedDeleg
   public EndRoundExtendedDelegateState read(final JsonObject json, final GameRefResolver refs) {
     final EndRoundExtendedDelegateState state = new EndRoundExtendedDelegateState();
     state.superState = SaverSupport.readNested(json.getAsJsonObject("superState"), refs);
-    state.gameOver = json.get("gameOver").getAsBoolean();
+    state.gameOver = JsonValues.toFlag(json.get("gameOver"));
     state.winners =
         SaverSupport.readRefList(json.getAsJsonArray("winners"), refs, GamePlayer.class);
     return state;

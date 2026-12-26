@@ -131,7 +131,7 @@ public final class SaverSupport {
     for (final var element : array) {
       final JsonObject object = element.getAsJsonObject();
       final T key = valueType.cast(refs.readRef(object.getAsJsonObject("ref")));
-      map.put(key, object.get("value").getAsInt());
+      map.put(key, JsonValues.toInt(object.get("value")));
     }
     return map;
   }

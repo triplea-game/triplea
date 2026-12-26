@@ -3,6 +3,7 @@ package games.strategy.triplea.delegate;
 import com.google.gson.JsonObject;
 import games.strategy.engine.data.Territory;
 import games.strategy.engine.data.serializer.GameRefResolver;
+import games.strategy.engine.data.serializer.JsonValues;
 import games.strategy.engine.data.serializer.SaverSupport;
 import games.strategy.engine.data.serializer.TextSaver;
 
@@ -34,8 +35,8 @@ public final class MoveStateSaver implements TextSaver<MoveExtendedDelegateState
   public MoveExtendedDelegateState read(final JsonObject json, final GameRefResolver refs) {
     final MoveExtendedDelegateState s = new MoveExtendedDelegateState();
     s.superState = SaverSupport.readNested(json.getAsJsonObject("superState"), refs);
-    s.needToInitialize = json.get("needToInitialize").getAsBoolean();
-    s.needToDoRockets = json.get("needToDoRockets").getAsBoolean();
+    s.needToInitialize = JsonValues.toFlag(json.get("needToInitialize"));
+    s.needToDoRockets = JsonValues.toFlag(json.get("needToDoRockets"));
     s.pusLost =
         SaverSupport.readEntityIntegerMap(json.getAsJsonArray("pusLost"), refs, Territory.class);
     return s;

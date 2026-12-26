@@ -3,14 +3,18 @@ package games.strategy.engine.data.serializer;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import games.strategy.engine.data.GameData;
+import games.strategy.engine.data.Resource;
 import games.strategy.engine.data.Territory;
 import games.strategy.engine.data.Unit;
 import games.strategy.triplea.xml.TestMapGameData;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
+import org.triplea.java.collections.IntegerMap;
 
 class SaverSupportTest {
 
@@ -58,5 +62,19 @@ class SaverSupportTest {
         .isInstanceOf(IllegalStateException.class)
         .hasMessage(
             "Save contains an unknown type: games.strategy.triplea.delegate.BaseDelegateState");
+  }
+
+  @Test
+  void numberOfAnEntityThatIsNoIntIsRefused() {
+    final GameData data = TestMapGameData.REVISED.getGameData();
+    final GameRefResolver refs = new GameRefResolver(data);
+    final Resource pus = data.getResourceList().getResourceOrThrow("PUs");
+    final JsonArray json =
+        SaverSupport.writeEntityIntegerMap(new IntegerMap<>(Map.of(pus, 7)), refs);
+    // Gson reads this as 7
+    json.get(0).getAsJsonObject().addProperty("value", 4294967303L);
+
+    assertThatThrownBy(() -> SaverSupport.readEntityIntegerMap(json, refs, Resource.class))
+        .isInstanceOf(ArithmeticException.class);
   }
 }

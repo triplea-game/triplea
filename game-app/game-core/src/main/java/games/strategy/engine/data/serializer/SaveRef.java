@@ -48,8 +48,8 @@ public record SaveRef(RefKind kind, String id, @Nullable SaveRef owner) {
   }
 
   static SaveRef fromJson(final JsonObject json) {
-    final RefKind kind = RefKind.valueOf(json.get("kind").getAsString());
-    final String id = json.get("id").getAsString();
+    final RefKind kind = RefKind.valueOf(JsonValues.toText(json.get("kind")));
+    final String id = JsonValues.toText(json.get("id"));
     final SaveRef owner = json.has("owner") ? fromJson(json.getAsJsonObject("owner")) : null;
     return new SaveRef(kind, id, owner);
   }

@@ -2,6 +2,7 @@ package games.strategy.triplea.delegate;
 
 import com.google.gson.JsonObject;
 import games.strategy.engine.data.serializer.GameRefResolver;
+import games.strategy.engine.data.serializer.JsonValues;
 import games.strategy.engine.data.serializer.SaverSupport;
 import games.strategy.engine.data.serializer.TextSaver;
 
@@ -32,9 +33,9 @@ public final class BidPurchaseStateSaver implements TextSaver<BidPurchaseExtende
   public BidPurchaseExtendedDelegateState read(final JsonObject json, final GameRefResolver refs) {
     final BidPurchaseExtendedDelegateState state = new BidPurchaseExtendedDelegateState();
     state.superState = SaverSupport.readNested(json.getAsJsonObject("superState"), refs);
-    state.bid = json.get("bid").getAsInt();
-    state.spent = json.get("spent").getAsInt();
-    state.hasBid = json.get("hasBid").getAsBoolean();
+    state.bid = JsonValues.toInt(json.get("bid"));
+    state.spent = JsonValues.toInt(json.get("spent"));
+    state.hasBid = JsonValues.toFlag(json.get("hasBid"));
     return state;
   }
 }
