@@ -64,7 +64,7 @@ public final class PlaceStateSaver implements TextSaver<PlaceExtendedDelegateSta
 
   private static Map<Territory, Collection<Unit>> readProduced(
       final JsonElement element, final GameRefResolver refs) {
-    if (element == null || element.isJsonNull()) {
+    if (element.isJsonNull()) {
       return null;
     }
     final Map<Territory, Collection<Unit>> produced = new LinkedHashMap<>();

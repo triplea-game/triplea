@@ -3,6 +3,8 @@ package games.strategy.engine.data.serializer;
 import com.google.common.reflect.ClassPath;
 import java.io.IOException;
 import java.lang.reflect.Modifier;
+import java.util.Collection;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
@@ -14,8 +16,9 @@ import lombok.extern.slf4j.Slf4j;
  *
  * <p>Savers are discovered <b>additively</b>: on first use the registry scans the class path for
  * {@code *Saver} classes that implement {@link TextSaver} and have a public no-argument
- * constructor, registering each by its {@link TextSaver#type()}. A new unit therefore only adds its
- * own saver class — no central dispatch file or service index is edited.
+ * constructor, registering each by its {@link TextSaver#type()} and {@link TextSaver#label()}. A
+ * new unit therefore only adds its own saver class — no central dispatch file or service index is
+ * edited.
  *
  * <p>The scan is broad ({@code games.strategy}) and savers live in the same package as the type
  * they serialize, because many serialized types (e.g. delegate state classes) are package-private
@@ -29,19 +32,36 @@ public final class SaverRegistry {
   private static final String SAVER_SUFFIX = "Saver";
 
   private static final Map<Class<?>, TextSaver<?>> byType = new ConcurrentHashMap<>();
+  private static final Map<String, TextSaver<?>> byLabel = new ConcurrentHashMap<>();
   private static volatile boolean scanned = false;
 
   private SaverRegistry() {}
 
   private static <T> void register(final TextSaver<T> saver) {
     byType.put(saver.type(), saver);
+    final TextSaver<?> other = byLabel.put(saver.label(), saver);
+    if (other != null && other.getClass() != saver.getClass()) {
+      throw new IllegalStateException(
+          "Two savers have the label "
+              + saver.label()
+              + ": "
+              + other.getClass().getName()
+              + " and "
+              + saver.getClass().getName());
+    }
   }
 
-  /** Returns the saver for exactly {@code type}, if one is registered. */
+  /** Returns the saver whose {@link TextSaver#label()} is {@code label}, if one is registered. */
   @SuppressWarnings("unchecked")
-  public static <T> Optional<TextSaver<T>> forType(final Class<T> type) {
+  static Optional<TextSaver<Object>> forLabel(final String label) {
     ensureScanned();
-    return Optional.ofNullable((TextSaver<T>) byType.get(type));
+    return Optional.ofNullable((TextSaver<Object>) byLabel.get(label));
+  }
+
+  /** Every registered saver. */
+  static Collection<TextSaver<?>> all() {
+    ensureScanned();
+    return List.copyOf(byLabel.values());
   }
 
   /** Returns the saver for {@code value}'s exact runtime class, if one is registered. */

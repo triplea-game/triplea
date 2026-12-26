@@ -57,7 +57,7 @@ public final class TechnologyStateSaver implements TextSaver<TechnologyExtendedD
     state.superState = SaverSupport.readNested(json.getAsJsonObject("superState"), refs);
     state.needToInitialize = json.get("needToInitialize").getAsBoolean();
     final JsonElement techs = json.get("techs");
-    if (techs == null || techs.isJsonNull()) {
+    if (techs.isJsonNull()) {
       state.techs = null;
     } else {
       final Map<GamePlayer, Collection<TechAdvance>> map = new HashMap<>();

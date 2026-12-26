@@ -14,6 +14,7 @@ import java.io.ObjectOutputStream;
 import java.io.OutputStream;
 import java.io.Serializable;
 import java.io.UncheckedIOException;
+import java.lang.reflect.Constructor;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.Collection;
@@ -35,7 +36,7 @@ public final class SaverSupport {
   static final String ENCODING_TEXT = "text";
   static final String ENCODING_JAVA = "java";
   static final String ENCODING_NONE = "none";
-  static final String STATE_CLASS = "stateClass";
+  static final String TYPE = "type";
   static final String STATE = "state";
   static final String BYTES = "bytes";
 
@@ -56,7 +57,7 @@ public final class SaverSupport {
     final Optional<TextSaver<Object>> saver = SaverRegistry.forInstance(state);
     if (saver.isPresent()) {
       json.addProperty(ENCODING, ENCODING_TEXT);
-      json.addProperty(STATE_CLASS, state.getClass().getName());
+      json.addProperty(TYPE, saver.get().label());
       json.add(STATE, saver.get().write(state, refs));
     } else {
       json.addProperty(ENCODING, ENCODING_JAVA);
@@ -73,20 +74,35 @@ public final class SaverSupport {
       case ENCODING_NONE:
         return null;
       case ENCODING_TEXT:
-        final Class<?> stateClass = loadClass(json.get(STATE_CLASS).getAsString());
-        @SuppressWarnings("unchecked")
+        final String label = json.get(TYPE).getAsString();
         final TextSaver<Object> saver =
-            (TextSaver<Object>)
-                SaverRegistry.forType(stateClass)
-                    .orElseThrow(
-                        () ->
-                            new IllegalStateException(
-                                "No TextSaver for nested state " + stateClass.getName()));
-        return (Serializable) saver.read(json.getAsJsonObject(STATE), refs);
+            SaverRegistry.forLabel(label)
+                .orElseThrow(
+                    () -> new IllegalStateException("Save contains an unknown type: " + label));
+        return (Serializable)
+            saver.read(withMissingFields(json.getAsJsonObject(STATE), saver, refs), refs);
       case ENCODING_JAVA:
         return (Serializable) fromBlob(json.get(BYTES).getAsString(), refs);
       default:
         throw new IllegalArgumentException("Unknown nested encoding: " + encoding);
+    }
+  }
+
+  private static JsonObject withMissingFields(
+      final JsonObject state, final TextSaver<Object> saver, final GameRefResolver refs) {
+    final JsonObject complete = defaultFields(saver, refs);
+    state.entrySet().forEach(field -> complete.add(field.getKey(), field.getValue()));
+    return complete;
+  }
+
+  /** What {@code saver} writes for a new object. */
+  static <T> JsonObject defaultFields(final TextSaver<T> saver, final GameRefResolver refs) {
+    try {
+      final Constructor<T> constructor = saver.type().getDeclaredConstructor();
+      constructor.setAccessible(true);
+      return saver.write(constructor.newInstance(), refs);
+    } catch (final ReflectiveOperationException e) {
+      throw new IllegalStateException("Cannot create a new " + saver.label(), e);
     }
   }
 
@@ -221,14 +237,6 @@ public final class SaverSupport {
       return value instanceof BlobRef ref
           ? refs.readRef(JsonParser.parseString(ref.json()).getAsJsonObject())
           : value;
-    }
-  }
-
-  private static Class<?> loadClass(final String name) {
-    try {
-      return Class.forName(name);
-    } catch (final ClassNotFoundException e) {
-      throw new IllegalStateException(e);
     }
   }
 }
