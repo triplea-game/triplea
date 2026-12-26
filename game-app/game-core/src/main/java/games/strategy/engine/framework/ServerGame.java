@@ -506,15 +506,6 @@ public class ServerGame extends AbstractGame {
               ? launchAction.getAutoSaveFileUtils().getEvenRoundAutoSaveFile()
               : launchAction.getAutoSaveFileUtils().getOddRoundAutoSaveFile());
     }
-    // Turn off Edit Mode if we're transitioning to an AI player to prevent infinite round combats.
-    if (EditDelegate.getEditMode(gameData.getProperties())) {
-      GamePlayer newPlayer = gameData.getSequence().getStep().getPlayerId();
-      if (newPlayer != null && newPlayer.isAi() && !newPlayer.equals(currentStep.getPlayerId())) {
-        String text = "Turning off Edit Mode when switching to AI player";
-        gameData.getHistory().getHistoryWriter().startEvent(text);
-        gameData.getProperties().set(EDIT_MODE, false);
-      }
-    }
     if (!isMoveStep && shouldAutoSaveAfterEnd(currentDelegate)) {
       autoSaveAfter(currentDelegate);
     }
@@ -615,11 +606,21 @@ public class ServerGame extends AbstractGame {
     notifyGameStepChanged(stepIsRestoredFromSavedGame && isCurrentStepInHistory());
     delegateExecutionManager.enterDelegateExecution();
     try {
+      turnOffEditModeForAi(bridge);
       final IDelegate delegate = getCurrentStep().getDelegate();
       delegate.setDelegateBridgeAndPlayer(bridge);
       delegate.start();
     } finally {
       delegateExecutionManager.leaveDelegateExecution();
+    }
+  }
+
+  /** An AI player would fight battles without end. */
+  private void turnOffEditModeForAi(final IDelegateBridge bridge) {
+    final GamePlayer player = getCurrentStep().getPlayerId();
+    if (player != null && player.isAi() && EditDelegate.getEditMode(gameData.getProperties())) {
+      bridge.getHistoryWriter().startEvent("Turning off Edit Mode when switching to AI player");
+      bridge.addChange(ChangeFactory.setProperty(EDIT_MODE, false, gameData));
     }
   }
 
