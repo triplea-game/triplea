@@ -13,8 +13,11 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import lombok.AccessLevel;
+import lombok.Getter;
 
 /** Add units. */
+@Getter(AccessLevel.PACKAGE)
 public class AddUnits extends Change {
   private static final long serialVersionUID = 2694342784633196289L;
 

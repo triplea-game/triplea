@@ -9,12 +9,13 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Collectors;
-import lombok.AccessLevel;
 import lombok.AllArgsConstructor;
+import lombok.Getter;
 import org.triplea.java.collections.IntegerMap;
 
 /** A game data change that captures the damage done to a collection of units. */
-@AllArgsConstructor(access = AccessLevel.PRIVATE)
+@AllArgsConstructor
+@Getter
 public class UnitDamageReceivedChange extends Change {
   private static final long serialVersionUID = 4151013799362826142L;
 
