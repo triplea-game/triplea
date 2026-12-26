@@ -315,6 +315,11 @@ public class History extends DefaultTreeModel {
     }
   }
 
+  /// Returns the nodes and changes in an order in which adding them gives this history again.
+  public List<SerializationWriter> getRecords() {
+    return new SerializedHistory(this, gameData, changes).getWriters();
+  }
+
   private Object writeReplace() {
     return new SerializedHistory(this, gameData, changes);
   }
