@@ -2,6 +2,7 @@ package games.strategy.engine.framework.startup.ui.panels.main.game.selector;
 
 import games.strategy.engine.data.GameData;
 import games.strategy.engine.framework.GameDataFileUtils;
+import games.strategy.engine.framework.IGame;
 import games.strategy.triplea.settings.ClientSetting;
 import java.awt.FileDialog;
 import java.awt.Frame;
@@ -13,6 +14,8 @@ import java.util.Optional;
 import java.util.StringJoiner;
 import java.util.function.Consumer;
 import javax.annotation.Nonnull;
+import javax.annotation.Nullable;
+import javax.swing.JOptionPane;
 import lombok.Builder;
 import org.triplea.swing.FileChooser;
 
@@ -23,6 +26,22 @@ import org.triplea.swing.FileChooser;
 @Builder
 public final class GameFileSelector {
   @Nonnull private final Consumer<Path> fileDoesNotExistAction;
+
+  /**
+   * Saves the game to a file that the user selects.
+   *
+   * @return False if the user cancelled the operation.
+   */
+  public static boolean saveGame(final @Nullable Frame frame, final IGame game) {
+    final Optional<Path> file = getSaveGameLocation(frame, game.getData());
+    file.ifPresent(
+        path -> {
+          game.saveGame(path);
+          JOptionPane.showMessageDialog(
+              frame, "Game Saved", "Game Saved", JOptionPane.INFORMATION_MESSAGE);
+        });
+    return file.isPresent();
+  }
 
   /**
    * Displays a file chooser dialog for the user to select the file to which the current game should

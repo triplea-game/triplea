@@ -62,6 +62,20 @@ class ClientGameSaveTest extends AbstractClientSettingTestCase {
   }
 
   @Test
+  void savesOwnCopyOfAGameThatTheHostEndedThoughTheHostPlaysTheNextOne() throws Exception {
+    final Path file = folder.resolve("save.tsvg");
+    when(messengers.isConnected()).thenReturn(true);
+    when(messengers.getRemote(ServerGame.SERVER_REMOTE))
+        .thenReturn((IServerRemote) () -> new byte[] {1, 2, 3});
+    final ClientGame game = new ClientGame(gameData, Set.of(), Map.of(), messengers);
+
+    game.gameModifiedChannel.shutDown();
+    game.saveGame(file);
+
+    assertThat(GameDataManager.loadGame(file)).isPresent();
+  }
+
+  @Test
   void saveWithoutTheHostForgetsWhatDelegatesDidBeforeTheGameWasSentHere() throws Exception {
     final Path file = folder.resolve("save.tsvg");
     when(messengers.isConnected()).thenReturn(false);

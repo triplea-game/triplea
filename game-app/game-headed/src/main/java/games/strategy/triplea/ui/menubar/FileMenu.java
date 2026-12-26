@@ -3,7 +3,6 @@ package games.strategy.triplea.ui.menubar;
 import games.strategy.engine.data.GameData;
 import games.strategy.engine.data.GamePlayer;
 import games.strategy.engine.data.GameStep;
-import games.strategy.engine.framework.IGame;
 import games.strategy.engine.framework.startup.ui.panels.main.game.selector.GameFileSelector;
 import games.strategy.engine.framework.system.SystemProperties;
 import games.strategy.engine.posted.game.pbem.HeadedTurnPoster;
@@ -12,11 +11,8 @@ import games.strategy.triplea.delegate.GameStepPropertiesHelper;
 import games.strategy.triplea.ui.MacOsIntegration;
 import games.strategy.triplea.ui.TripleAFrame;
 import games.strategy.triplea.ui.history.HistoryLog;
-import java.nio.file.Path;
-import java.util.Optional;
 import javax.swing.JMenu;
 import javax.swing.JMenuItem;
-import javax.swing.JOptionPane;
 import lombok.AccessLevel;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
@@ -69,16 +65,7 @@ final class FileMenu {
   private JMenuItem newSaveMenuItem(final TripleAFrame frame) {
     return new JMenuItemBuilder("Save", Mnemonic.SAVE.getMnemonicCode())
         .accelerator(KeyCode.S)
-        .actionListener(
-            () -> {
-              IGame game = frame.getGame();
-              final Optional<Path> f = GameFileSelector.getSaveGameLocation(frame, game.getData());
-              if (f.isPresent()) {
-                game.saveGame(f.get());
-                JOptionPane.showMessageDialog(
-                    frame, "Game Saved", "Game Saved", JOptionPane.INFORMATION_MESSAGE);
-              }
-            })
+        .actionListener(() -> GameFileSelector.saveGame(frame, frame.getGame()))
         .build();
   }
 

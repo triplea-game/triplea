@@ -12,6 +12,7 @@ import games.strategy.engine.random.IRemoteRandom;
 import games.strategy.engine.random.RemoteRandom;
 import games.strategy.net.INode;
 import games.strategy.net.Messengers;
+import games.strategy.triplea.delegate.EndRoundDelegate;
 import games.strategy.triplea.delegate.battle.casualty.CasualtySelector;
 import java.io.IOException;
 import java.io.OutputStream;
@@ -212,6 +213,19 @@ public class ClientGame extends AbstractGame {
     gameData.getGameLoader().shutDown();
   }
 
+  /**
+   * Whether the game has begun, has a player on this computer, and nobody has won it. The host
+   * doesn't tell clients about a victory, but a game that is won stays in the step that checks for
+   * it, where no player acts.
+   */
+  public boolean isWorthSaving() {
+    try (GameData.Unlocker ignored = gameData.acquireReadLock()) {
+      return !firstRun
+          && !gamePlayers.isEmpty()
+          && !(gameData.getSequence().getStep().getDelegate() instanceof EndRoundDelegate);
+    }
+  }
+
   @Override
   public void addChange(final Change change) {
     throw new UnsupportedOperationException();
@@ -239,6 +253,10 @@ public class ClientGame extends AbstractGame {
   }
 
   private byte[] getSavedGame() {
+    if (isGameOver) {
+      // The host may play another game by now, and would send that one
+      return copyGameToPlayWithoutHost().toBytes();
+    }
     final IServerRemote server = (IServerRemote) messengers.getRemote(ServerGame.SERVER_REMOTE);
     try {
       return server.getSavedGame();
