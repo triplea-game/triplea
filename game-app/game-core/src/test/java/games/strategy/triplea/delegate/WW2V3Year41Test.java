@@ -75,8 +75,11 @@ import games.strategy.triplea.attachments.TerritoryAttachment;
 import games.strategy.triplea.attachments.UnitAttachment;
 import games.strategy.triplea.delegate.battle.BattleDelegate;
 import games.strategy.triplea.delegate.battle.BattleState;
+import games.strategy.triplea.delegate.battle.BattleTracker;
+import games.strategy.triplea.delegate.battle.FinishedBattle;
 import games.strategy.triplea.delegate.battle.IBattle.BattleType;
 import games.strategy.triplea.delegate.battle.MustFightBattle;
+import games.strategy.triplea.delegate.battle.NonFightingBattle;
 import games.strategy.triplea.delegate.battle.casualty.AaCasualtySelector;
 import games.strategy.triplea.delegate.battle.steps.BattleStepsTest;
 import games.strategy.triplea.delegate.battle.steps.change.LandParatroopers;
@@ -102,6 +105,8 @@ import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.stubbing.Answer;
 import org.triplea.java.collections.CollectionUtils;
 import org.triplea.java.collections.IntegerMap;
@@ -539,6 +544,29 @@ class WW2V3Year41Test extends AbstractClientSettingTestCase {
         (MustFightBattle)
             AbstractMoveDelegate.getBattleTracker(gameData).getPendingNonBombingBattle(ukraine);
     assertFalse(battle.getAttackerRetreatTerritories().contains(eastPoland));
+  }
+
+  @ParameterizedTest
+  @ValueSource(booleans = {true, false})
+  void landingInEmptyTerritoryWaitsForPossibleScramble(final boolean scrambling) {
+    gameData.getProperties().set(Constants.SCRAMBLE_RULES_IN_EFFECT, scrambling);
+    final GamePlayer germans = germans(gameData);
+    final Territory balticStates = getTerritory("Baltic States");
+    balticStates.getUnitCollection().clear();
+    final BattleTracker battleTracker = battleDelegate(gameData).getBattleTracker();
+
+    battleTracker.addBattle(
+        new Route(getTerritory("5 Sea Zone"), balticStates),
+        infantry(gameData).create(1, germans),
+        germans,
+        newDelegateBridge(germans),
+        null,
+        null);
+
+    assertThat(battleTracker.getPendingBattle(balticStates, BattleType.NORMAL))
+        .isInstanceOf(scrambling ? NonFightingBattle.class : FinishedBattle.class);
+    assertThat(battleTracker.wasConquered(balticStates)).isEqualTo(!scrambling);
+    assertThat(balticStates.isOwnedBy(germans)).isEqualTo(!scrambling);
   }
 
   @Test
