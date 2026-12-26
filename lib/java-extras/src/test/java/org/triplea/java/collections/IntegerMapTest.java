@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.google.common.collect.ImmutableMap;
 import java.util.Iterator;
+import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -27,6 +28,14 @@ class IntegerMapTest {
     final IntegerMap<Object> actual = new IntegerMap<>(ImmutableMap.of(k1, 1, k2, 2, k3, 3));
 
     assertThat(actual).isEqualTo(expected);
+  }
+
+  @Test
+  void countsHowOftenEachMappedValueOccurs() {
+    final IntegerMap<Integer> wordsByLength =
+        new IntegerMap<>(List.of("a", "bb", "cc", "dd", "e"), String::length);
+
+    assertThat(wordsByLength).isEqualTo(IntegerMap.of(Map.of(1, 2, 2, 3)));
   }
 
   @Nested
