@@ -19,10 +19,12 @@ import games.strategy.engine.history.change.HistoryChangeFactory;
 import games.strategy.engine.history.change.units.RemoveUnitsHistoryChange;
 import games.strategy.triplea.Properties;
 import games.strategy.triplea.attachments.UnitAttachment;
+import games.strategy.triplea.delegate.DescribableStep;
 import games.strategy.triplea.delegate.DiceRoll;
 import games.strategy.triplea.delegate.ExecutionStack;
 import games.strategy.triplea.delegate.IExecutable;
 import games.strategy.triplea.delegate.Matches;
+import games.strategy.triplea.delegate.StepDescription;
 import games.strategy.triplea.delegate.battle.casualty.CasualtySelector;
 import games.strategy.triplea.delegate.battle.casualty.CasualtySortingUtil;
 import games.strategy.triplea.delegate.data.BattleRecord;
@@ -41,6 +43,8 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Predicate;
+import lombok.AccessLevel;
+import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
 import org.triplea.java.Interruptibles;
 import org.triplea.java.PredicateBuilder;
@@ -63,13 +67,38 @@ public class AirBattle extends AbstractBattle {
   public static final String DEFENDERS_WITHDRAW = "Defenders Withdraw?";
   private static final long serialVersionUID = 4686241714027216395L;
 
+  @Getter(AccessLevel.PACKAGE)
   protected final ExecutionStack stack = new ExecutionStack();
+
   protected List<String> steps;
   protected final Collection<Unit> defendingWaitingToDie = new ArrayList<>();
   protected final Collection<Unit> attackingWaitingToDie = new ArrayList<>();
   protected boolean intercept = false;
   // -1 would mean forever until one side is eliminated. (default is 1 round)
   protected final int maxRounds;
+
+  /**
+   * The kinds of step an air battle puts on its stack. A save can hold the names, so they never
+   * change.
+   */
+  enum StepKind {
+    INTERCEPTORS_LAUNCH,
+    ATTACKERS_FIRE,
+    ATTACKERS_FIRE_ROLL,
+    ATTACKERS_FIRE_SELECT_CASUALTIES,
+    ATTACKERS_FIRE_NOTIFY_CASUALTIES,
+    DEFENDERS_FIRE,
+    DEFENDERS_FIRE_ROLL,
+    DEFENDERS_FIRE_SELECT_CASUALTIES,
+    DEFENDERS_FIRE_NOTIFY_CASUALTIES,
+    REMOVE_CASUALTIES,
+    MAKE_BATTLE,
+    END,
+    ATTACKER_RETREAT,
+    DEFENDER_RETREAT,
+    NEXT_ROUND,
+    FINISH_ROUND
+  }
 
   AirBattle(
       final Territory battleSite,
@@ -185,10 +214,41 @@ public class AirBattle extends AbstractBattle {
     return steps;
   }
 
+  /** Creates a step of this battle again, from the description that it gave of itself. */
+  IExecutable createStep(final StepDescription step) {
+    return switch (StepKind.valueOf(step.name())) {
+      case INTERCEPTORS_LAUNCH -> new InterceptorsLaunch();
+      case ATTACKERS_FIRE -> step.getShared(AttackersFire.class);
+      case ATTACKERS_FIRE_ROLL -> step.getShared(AttackersFire.class).rollStep();
+      case ATTACKERS_FIRE_SELECT_CASUALTIES ->
+          step.getShared(AttackersFire.class).selectCasualtiesStep();
+      case ATTACKERS_FIRE_NOTIFY_CASUALTIES ->
+          step.getShared(AttackersFire.class).notifyCasualtiesStep();
+      case DEFENDERS_FIRE -> step.getShared(DefendersFire.class);
+      case DEFENDERS_FIRE_ROLL -> step.getShared(DefendersFire.class).rollStep();
+      case DEFENDERS_FIRE_SELECT_CASUALTIES ->
+          step.getShared(DefendersFire.class).selectCasualtiesStep();
+      case DEFENDERS_FIRE_NOTIFY_CASUALTIES ->
+          step.getShared(DefendersFire.class).notifyCasualtiesStep();
+      case REMOVE_CASUALTIES -> removeCasualtiesStep();
+      case MAKE_BATTLE -> makeBattleStep();
+      case END -> endStep();
+      case ATTACKER_RETREAT -> attackerRetreatStep();
+      case DEFENDER_RETREAT -> defenderRetreatStep();
+      case NEXT_ROUND -> nextRoundStep();
+      case FINISH_ROUND -> finishRoundStep();
+    };
+  }
+
   /** Removes the planes shot down and any suicide units, and adds up the lost TUV. */
   private IExecutable removeCasualtiesStep() {
-    return new IExecutable() {
+    return new DescribableStep() {
       private static final long serialVersionUID = -5575569705493214941L;
+
+      @Override
+      public StepDescription describe() {
+        return new StepDescription(StepKind.REMOVE_CASUALTIES);
+      }
 
       @Override
       public void execute(final ExecutionStack stack, final IDelegateBridge bridge) {
@@ -237,8 +297,13 @@ public class AirBattle extends AbstractBattle {
   }
 
   private IExecutable makeBattleStep() {
-    return new IExecutable() {
+    return new DescribableStep() {
       private static final long serialVersionUID = 3148193405425861565L;
+
+      @Override
+      public StepDescription describe() {
+        return new StepDescription(StepKind.MAKE_BATTLE);
+      }
 
       @Override
       public void execute(final ExecutionStack stack, final IDelegateBridge bridge) {
@@ -251,8 +316,13 @@ public class AirBattle extends AbstractBattle {
   }
 
   private IExecutable endStep() {
-    return new IExecutable() {
+    return new DescribableStep() {
       private static final long serialVersionUID = 3148193405425861565L;
+
+      @Override
+      public StepDescription describe() {
+        return new StepDescription(StepKind.END);
+      }
 
       @Override
       public void execute(final ExecutionStack stack, final IDelegateBridge bridge) {
@@ -265,8 +335,13 @@ public class AirBattle extends AbstractBattle {
   }
 
   private IExecutable attackerRetreatStep() {
-    return new IExecutable() {
+    return new DescribableStep() {
       private static final long serialVersionUID = -5408702756335356985L;
+
+      @Override
+      public StepDescription describe() {
+        return new StepDescription(StepKind.ATTACKER_RETREAT);
+      }
 
       @Override
       public void execute(final ExecutionStack stack, final IDelegateBridge bridge) {
@@ -280,8 +355,13 @@ public class AirBattle extends AbstractBattle {
   }
 
   private IExecutable defenderRetreatStep() {
-    return new IExecutable() {
+    return new DescribableStep() {
       private static final long serialVersionUID = -7819137222487595113L;
+
+      @Override
+      public StepDescription describe() {
+        return new StepDescription(StepKind.DEFENDER_RETREAT);
+      }
 
       @Override
       public void execute(final ExecutionStack stack, final IDelegateBridge bridge) {
@@ -295,8 +375,13 @@ public class AirBattle extends AbstractBattle {
   }
 
   private IExecutable nextRoundStep() {
-    return new IExecutable() {
+    return new DescribableStep() {
       private static final long serialVersionUID = -5408702756335356985L;
+
+      @Override
+      public StepDescription describe() {
+        return new StepDescription(StepKind.NEXT_ROUND);
+      }
 
       @Override
       public void execute(final ExecutionStack stack, final IDelegateBridge bridge) {
@@ -307,8 +392,13 @@ public class AirBattle extends AbstractBattle {
 
   private IExecutable finishRoundStep() {
     final IExecutable loop = nextRoundStep();
-    return new IExecutable() {
+    return new DescribableStep() {
       private static final long serialVersionUID = -4136481765101946944L;
+
+      @Override
+      public StepDescription describe() {
+        return new StepDescription(StepKind.FINISH_ROUND);
+      }
 
       @Override
       public void execute(final ExecutionStack stack, final IDelegateBridge bridge) {
@@ -595,8 +685,13 @@ public class AirBattle extends AbstractBattle {
     return result;
   }
 
-  class InterceptorsLaunch implements IExecutable {
+  class InterceptorsLaunch implements DescribableStep {
     private static final long serialVersionUID = 4300406315014471768L;
+
+    @Override
+    public StepDescription describe() {
+      return new StepDescription(StepKind.INTERCEPTORS_LAUNCH);
+    }
 
     @Override
     public void execute(final ExecutionStack stack, final IDelegateBridge bridge) {
@@ -678,11 +773,16 @@ public class AirBattle extends AbstractBattle {
     }
   }
 
-  class AttackersFire implements IExecutable {
+  class AttackersFire implements DescribableStep {
     private static final long serialVersionUID = -5289634214875797408L;
 
     DiceRoll dice;
     CasualtyDetails details;
+
+    @Override
+    public StepDescription describe() {
+      return new StepDescription(StepKind.ATTACKERS_FIRE, List.of(this));
+    }
 
     @Override
     public void execute(final ExecutionStack stack, final IDelegateBridge bridge) {
@@ -696,8 +796,13 @@ public class AirBattle extends AbstractBattle {
     }
 
     private IExecutable rollStep() {
-      return new IExecutable() {
+      return new DescribableStep() {
         private static final long serialVersionUID = 6579019987019614374L;
+
+        @Override
+        public StepDescription describe() {
+          return new StepDescription(StepKind.ATTACKERS_FIRE_ROLL, List.of(AttackersFire.this));
+        }
 
         @Override
         public void execute(final ExecutionStack stack, final IDelegateBridge bridge) {
@@ -718,8 +823,14 @@ public class AirBattle extends AbstractBattle {
     }
 
     private IExecutable selectCasualtiesStep() {
-      return new IExecutable() {
+      return new DescribableStep() {
         private static final long serialVersionUID = 4556409970663527142L;
+
+        @Override
+        public StepDescription describe() {
+          return new StepDescription(
+              StepKind.ATTACKERS_FIRE_SELECT_CASUALTIES, List.of(AttackersFire.this));
+        }
 
         @Override
         public void execute(final ExecutionStack stack, final IDelegateBridge bridge) {
@@ -753,8 +864,14 @@ public class AirBattle extends AbstractBattle {
     }
 
     private IExecutable notifyCasualtiesStep() {
-      return new IExecutable() {
+      return new DescribableStep() {
         private static final long serialVersionUID = 4224354422817922451L;
+
+        @Override
+        public StepDescription describe() {
+          return new StepDescription(
+              StepKind.ATTACKERS_FIRE_NOTIFY_CASUALTIES, List.of(AttackersFire.this));
+        }
 
         @Override
         public void execute(final ExecutionStack stack, final IDelegateBridge bridge) {
@@ -764,11 +881,16 @@ public class AirBattle extends AbstractBattle {
     }
   }
 
-  class DefendersFire implements IExecutable {
+  class DefendersFire implements DescribableStep {
     private static final long serialVersionUID = -7277182945495744003L;
 
     DiceRoll dice;
     CasualtyDetails details;
+
+    @Override
+    public StepDescription describe() {
+      return new StepDescription(StepKind.DEFENDERS_FIRE, List.of(this));
+    }
 
     @Override
     public void execute(final ExecutionStack stack, final IDelegateBridge bridge) {
@@ -782,8 +904,13 @@ public class AirBattle extends AbstractBattle {
     }
 
     private IExecutable rollStep() {
-      return new IExecutable() {
+      return new DescribableStep() {
         private static final long serialVersionUID = 5953506121350176595L;
+
+        @Override
+        public StepDescription describe() {
+          return new StepDescription(StepKind.DEFENDERS_FIRE_ROLL, List.of(DefendersFire.this));
+        }
 
         @Override
         public void execute(final ExecutionStack stack, final IDelegateBridge bridge) {
@@ -804,8 +931,14 @@ public class AirBattle extends AbstractBattle {
     }
 
     private IExecutable selectCasualtiesStep() {
-      return new IExecutable() {
+      return new DescribableStep() {
         private static final long serialVersionUID = 6658309931909306564L;
+
+        @Override
+        public StepDescription describe() {
+          return new StepDescription(
+              StepKind.DEFENDERS_FIRE_SELECT_CASUALTIES, List.of(DefendersFire.this));
+        }
 
         @Override
         public void execute(final ExecutionStack stack, final IDelegateBridge bridge) {
@@ -839,8 +972,14 @@ public class AirBattle extends AbstractBattle {
     }
 
     private IExecutable notifyCasualtiesStep() {
-      return new IExecutable() {
+      return new DescribableStep() {
         private static final long serialVersionUID = 4461950841000674515L;
+
+        @Override
+        public StepDescription describe() {
+          return new StepDescription(
+              StepKind.DEFENDERS_FIRE_NOTIFY_CASUALTIES, List.of(DefendersFire.this));
+        }
 
         @Override
         public void execute(final ExecutionStack stack, final IDelegateBridge bridge) {

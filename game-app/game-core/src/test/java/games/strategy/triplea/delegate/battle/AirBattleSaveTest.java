@@ -7,17 +7,22 @@ import static games.strategy.triplea.delegate.MockDelegateBridge.whenGetRandom;
 import static games.strategy.triplea.delegate.MockDelegateBridge.withDiceValues;
 import static games.strategy.triplea.delegate.battle.BattleSaves.loadSave;
 import static games.strategy.triplea.delegate.battle.BattleSaves.newRecordingBridge;
+import static games.strategy.triplea.delegate.battle.BattleSaves.readStepsFromText;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import games.strategy.engine.data.GameData;
 import games.strategy.engine.data.Territory;
 import games.strategy.engine.delegate.IDelegateBridge;
 import games.strategy.triplea.delegate.Matches;
+import games.strategy.triplea.delegate.battle.BattleSaves.Steps;
 import games.strategy.triplea.delegate.battle.IBattle.BattleType;
 import games.strategy.triplea.settings.AbstractClientSettingTestCase;
 import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.Parameter;
+import org.junit.jupiter.params.ParameterizedClass;
+import org.junit.jupiter.params.provider.EnumSource;
 
 /**
  * Plays on from saves made during an air battle of two rounds: a Russian bomber that can choose
@@ -35,7 +40,10 @@ import org.junit.jupiter.api.Test;
  *       questions to the players.
  * </ul>
  */
+@ParameterizedClass
+@EnumSource
 class AirBattleSaveTest extends AbstractClientSettingTestCase {
+  @Parameter private Steps steps;
   private final List<String> events = new ArrayList<>();
 
   @Test
@@ -122,10 +130,16 @@ class AirBattleSaveTest extends AbstractClientSettingTestCase {
     assertBomberGoesOnToBombAndEachSideHasOneFighterLeft(gameData);
   }
 
-  private static void fightAirBattle(final GameData gameData, final IDelegateBridge bridge) {
+  private void fightAirBattle(final GameData gameData, final IDelegateBridge bridge) {
     final BattleDelegate battleDelegate = gameData.getBattleDelegate();
     battleDelegate.setDelegateBridgeAndPlayer(bridge);
-    battleDelegate.fightBattle(territory("blue capitol", gameData), true, BattleType.AIR_RAID);
+    final Territory site = territory("blue capitol", gameData);
+    if (steps == Steps.CREATED_AGAIN) {
+      final AirBattle battle =
+          (AirBattle) battleDelegate.getBattleTracker().getPendingBattle(site, BattleType.AIR_RAID);
+      readStepsFromText(battle, battle.getStack(), battle::createStep);
+    }
+    battleDelegate.fightBattle(site, true, BattleType.AIR_RAID);
   }
 
   private static void assertBomberGoesOnToBombAndEachSideHasOneFighterLeft(

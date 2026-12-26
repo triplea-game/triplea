@@ -35,6 +35,10 @@ import games.strategy.engine.delegate.IDelegateBridge;
 import games.strategy.engine.framework.GameDataManager;
 import games.strategy.engine.player.Player;
 import games.strategy.triplea.delegate.AbstractMoveDelegate;
+import games.strategy.triplea.delegate.DescribableStep;
+import games.strategy.triplea.delegate.IExecutable;
+import games.strategy.triplea.delegate.StepDescription;
+import games.strategy.triplea.delegate.battle.AirBattle.StepKind;
 import games.strategy.triplea.delegate.battle.IBattle.BattleType;
 import games.strategy.triplea.settings.AbstractClientSettingTestCase;
 import games.strategy.triplea.xml.TestMapGameData;
@@ -45,6 +49,8 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.ArgumentCaptor;
 import org.triplea.io.IoUtils;
 
@@ -75,6 +81,25 @@ class AirBattleTest extends AbstractClientSettingTestCase {
                   rolls, (annotation.contains("Attackers Fire") ? attackerRoll : defenderRoll) - 1);
               return rolls;
             });
+  }
+
+  @ParameterizedTest
+  @EnumSource
+  void stepCreatedFromADescriptionIsOfTheDescribedKind(final StepKind kind) {
+    final AirBattle battle =
+        new AirBattle(
+            territory("blue middle 2", gameData),
+            BattleType.AIR_BATTLE,
+            gameData,
+            russians,
+            tracker);
+
+    final IExecutable step =
+        battle.createStep(
+            new StepDescription(
+                kind, List.of(battle.new AttackersFire(), battle.new DefendersFire())));
+
+    assertThat(((DescribableStep) step).describe().name()).isEqualTo(kind.name());
   }
 
   @Nested
