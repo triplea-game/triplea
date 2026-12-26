@@ -234,16 +234,12 @@ final class ViewMenu {
     final GameData data = frame.getGame().getData();
     final Map<String, JMenuItem> groupItems = new HashMap<>();
     for (final String unitGroup : UnitGroups.getGroupNames()) {
-      final int percent = UnitGroups.getSupportedPercent(unitGroup, data);
       final JMenuItem menuItem =
-          new JRadioButtonMenuItem(
-              unitGroup + " [" + percent + "%]",
-              currentGroup.filter(unitGroup::equals).isPresent());
-      menuItem.setEnabled(percent > 0);
+          new JRadioButtonMenuItem(unitGroup, currentGroup.filter(unitGroup::equals).isPresent());
       menuItem.addActionListener(
           e ->
               frame
-                  .pickUnitGroup(unitGroup, percent)
+                  .pickUnitGroup(unitGroup)
                   .map(groupItems::get)
                   .orElse(mapDefault)
                   .setSelected(true));
@@ -251,6 +247,25 @@ final class ViewMenu {
       buttonGroup.add(menuItem);
       unitGroupMenu.add(menuItem);
     }
+    // Coverage changes as units are bought and hit points change, so it is worked out on opening.
+    unitGroupMenu.addMenuListener(
+        new MenuListener() {
+          @Override
+          public void menuSelected(final MenuEvent e) {
+            groupItems.forEach(
+                (unitGroup, menuItem) -> {
+                  final int percent = UnitGroups.getSupportedPercent(unitGroup, data);
+                  menuItem.setText(unitGroup + " [" + percent + "%]");
+                  menuItem.setEnabled(percent > 0);
+                });
+          }
+
+          @Override
+          public void menuDeselected(final MenuEvent e) {}
+
+          @Override
+          public void menuCanceled(final MenuEvent e) {}
+        });
     return unitGroupMenu;
   }
 

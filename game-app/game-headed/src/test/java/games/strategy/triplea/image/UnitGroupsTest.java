@@ -2,12 +2,14 @@ package games.strategy.triplea.image;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import games.strategy.engine.data.GameData;
 import games.strategy.triplea.xml.TestMapGameData;
 import java.io.IOException;
 import java.net.URL;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -143,5 +145,45 @@ class UnitGroupsTest {
 
     assertThat(pieces.get("Japanese")).contains("jp_fighter", "infantry").doesNotContain("factory");
     assertThat(pieces.get("Germans")).contains("fighter").doesNotContain("jp_fighter");
+  }
+
+  @Test
+  void unitsThatTakeMoreThanOneHitAlsoNeedADamagedImage() {
+    final var pieces = UnitGroups.getPieces(TestMapGameData.PACT_OF_STEEL_2.getGameData());
+
+    assertThat(pieces.get("Germans"))
+        .contains("battleship", "battleship_hit")
+        .doesNotContain("infantry_hit", "carrier_hit");
+  }
+
+  private void givenGroupWithEveryPieceBut(
+      final GameData data, final String group, final String left) throws IOException {
+    for (final var nation : UnitGroups.getPieces(data).entrySet()) {
+      for (final String piece : nation.getValue()) {
+        if (!(nation.getKey() + "/" + piece).equals(left)) {
+          givenUserImage(group + "/" + nation.getKey() + "/" + piece + ".png");
+        }
+      }
+    }
+  }
+
+  @Test
+  void anyMissingImageKeepsTheShareBelow100() throws IOException {
+    final GameData data = TestMapGameData.PACT_OF_STEEL_2.getGameData();
+    givenGroupWithEveryPieceBut(data, "Plastic", "Germans/battleship_hit");
+
+    assertThat(UnitGroups.getMissingImages(userGroups, "Plastic", data))
+        .isEqualTo(Map.of("Germans", List.of("battleship_hit")));
+    assertThat(UnitGroups.getSupportedPercent(userGroups, "Plastic", data)).isEqualTo(99);
+  }
+
+  @Test
+  void piecesOnTheBoardWeighMoreThanOnesANationCanOnlyBuy() throws IOException {
+    final GameData data = TestMapGameData.PACT_OF_STEEL_2.getGameData();
+    givenGroupWithEveryPieceBut(data, "NoInfantry", "Germans/infantry");
+    givenGroupWithEveryPieceBut(data, "NoDamagedBattleship", "Germans/battleship_hit");
+
+    assertThat(UnitGroups.getSupportedPercent(userGroups, "NoInfantry", data))
+        .isLessThan(UnitGroups.getSupportedPercent(userGroups, "NoDamagedBattleship", data));
   }
 }

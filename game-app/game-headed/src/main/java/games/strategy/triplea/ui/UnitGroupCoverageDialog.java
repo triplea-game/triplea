@@ -53,8 +53,9 @@ class UnitGroupCoverageDialog {
                 + group
                 + " has images for "
                 + percent
-                + "% of the units on the board.<br>"
-                + "Shaded pieces have no image in it and keep the map's own image.</html>"),
+                + "% of the pieces below: each nation's units, and the damaged version of units"
+                + " that take more than one hit.<br>"
+                + "Shaded pieces are missing from it, so the map's own image is used.</html>"),
         BorderLayout.NORTH);
     panel.add(newGrid(uiContext, data, group), BorderLayout.CENTER);
 
@@ -92,12 +93,13 @@ class UnitGroupCoverageDialog {
             Math.max(MIN_CELL_WIDTH, groupImages.getUnitImageWidth() + 8),
             Math.max(MIN_CELL_HEIGHT, groupImages.getUnitImageHeight() + 8));
 
-    final List<UnitType> units;
+    final List<Column> units;
     final List<GamePlayer> nations;
     try (GameData.Unlocker ignored = data.acquireReadLock()) {
       units =
           data.getUnitTypeList().stream()
-              .filter(type -> pieces.values().stream().anyMatch(l -> l.contains(type.getName())))
+              .flatMap(type -> UnitGroups.getPieceNames(type).map(name -> new Column(type, name)))
+              .filter(column -> pieces.values().stream().anyMatch(l -> l.contains(column.name())))
               .toList();
       // Nations the group draws come first; those it leaves out entirely follow.
       nations =
@@ -118,18 +120,18 @@ class UnitGroupCoverageDialog {
         unit ->
             columnHeader.add(
                 headerLabel(
-                    unit.getName(), SwingConstants.CENTER, new Dimension(cellSize.width, 20))));
+                    unit.name(), SwingConstants.CENTER, new Dimension(cellSize.width, 20))));
     for (final GamePlayer nation : nations) {
       rowHeader.add(
           headerLabel(nation.getName(), SwingConstants.LEFT, new Dimension(0, cellSize.height)));
       final List<String> nationPieces = pieces.get(nation.getName());
       final List<String> nationMissing = missing.getOrDefault(nation.getName(), List.of());
-      for (final UnitType unit : units) {
+      for (final Column unit : units) {
         final JLabel cell =
-            nationPieces.contains(unit.getName())
+            nationPieces.contains(unit.name())
                 ? cell(groupImages, nation, unit, cellSize)
                 : new JLabel();
-        if (nationMissing.contains(unit.getName())) {
+        if (nationMissing.contains(unit.name())) {
           cell.setOpaque(true);
           cell.setBackground(MAP_IMAGE_BACKGROUND);
         }
@@ -166,13 +168,25 @@ class UnitGroupCoverageDialog {
   private static JLabel cell(
       final UnitImageFactory images,
       final GamePlayer player,
-      final UnitType type,
+      final Column column,
       final Dimension size) {
     final JLabel cell =
         new JLabel(
-            images.getIcon(UnitImageFactory.ImageKey.builder().player(player).type(type).build()));
+            images.getIcon(
+                UnitImageFactory.ImageKey.builder()
+                    .player(player)
+                    .type(column.type())
+                    .damaged(column.isDamaged())
+                    .build()));
     cell.setPreferredSize(size);
-    cell.setToolTipText(player.getName() + " " + type.getName());
+    cell.setToolTipText(player.getName() + " " + column.name());
     return cell;
+  }
+
+  // A unit, or its damaged version, named as UnitGroups names its pieces.
+  private record Column(UnitType type, String name) {
+    boolean isDamaged() {
+      return !name.equals(type.getName());
+    }
   }
 }

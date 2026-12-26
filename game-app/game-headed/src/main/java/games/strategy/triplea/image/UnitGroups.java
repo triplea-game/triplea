@@ -5,7 +5,6 @@ import games.strategy.engine.ClientFileSystemHelper;
 import games.strategy.engine.data.GameData;
 import games.strategy.engine.data.GamePlayer;
 import games.strategy.engine.data.ProductionFrontier;
-import games.strategy.engine.data.Territory;
 import games.strategy.engine.data.Unit;
 import games.strategy.engine.data.UnitType;
 import games.strategy.triplea.delegate.Matches;
@@ -37,7 +36,8 @@ public class UnitGroups {
   // Folders inside a jar can't be listed, so bundled groups are named here.
   private static final List<String> BUNDLED_GROUPS = List.of("Wooden Throwback");
 
-  private static final List<String> UNIT_TYPE_IMAGE_SUFFIXES = List.of("_hit", "_disabled");
+  private static final String DAMAGED_SUFFIX = "_hit";
+  private static final List<String> UNIT_TYPE_IMAGE_SUFFIXES = List.of(DAMAGED_SUFFIX, "_disabled");
 
   // Japan-only copies of standard units in Pact of Steel 2.
   private static final Map<String, String> UNIT_TYPE_ALIASES =
@@ -84,10 +84,10 @@ public class UnitGroups {
   }
 
   /**
-   * Returns the share of the units on the board, buildings aside, that the group has an image for,
-   * so a nation counts by how many units it has. Rounded down, so 100 means nothing is missing, but
+   * Returns the share of the pieces in {@link #getPieces} that the group has an image for. A piece
+   * weighs as many units of it as are on the board, or one if there are none, so a nation's few
+   * unusual units don't drag the share down. Rounded down, so 100 means nothing is missing, but
    * never down to 0 when the group has any image for the map, so 0 means it has nothing to show.
-   * Falls back to counting unit types per nation when the board has no units.
    */
   public static int getSupportedPercent(final String group, final GameData data) {
     return getSupportedPercent(getUserGroupsFolder(), group, data);
@@ -96,35 +96,36 @@ public class UnitGroups {
   @VisibleForTesting
   static int getSupportedPercent(
       final Path userGroupsFolder, final String group, final GameData data) {
-    long onBoard = 0;
+    final Map<String, Map<String, Long>> onBoard = countPiecesOnBoard(data);
+    long total = 0;
     long withImage = 0;
-    try (GameData.Unlocker ignored = data.acquireReadLock()) {
-      for (final Territory territory : data.getMap().getTerritories()) {
-        for (final Unit unit : territory.getUnits()) {
-          if (!unit.getOwner().isNull() && !isBuilding(unit.getType(), unit.getOwner())) {
-            onBoard++;
-            if (findImageUrl(
-                    userGroupsFolder, group, unit.getOwner().getName(), unit.getType().getName())
-                .isPresent()) {
-              withImage++;
-            }
-          }
+    for (final Map.Entry<String, List<String>> nation : getPieces(data).entrySet()) {
+      final Map<String, Long> counts = onBoard.getOrDefault(nation.getKey(), Map.of());
+      for (final String piece : nation.getValue()) {
+        final long weight = Math.max(1, counts.getOrDefault(piece, 0L));
+        total += weight;
+        if (findImageUrl(userGroupsFolder, group, nation.getKey(), piece).isPresent()) {
+          withImage += weight;
         }
       }
     }
-    if (onBoard > 0) {
-      return percent(withImage, onBoard);
+    return total == 0 ? 0 : percent(withImage, total);
+  }
+
+  private static Map<String, Map<String, Long>> countPiecesOnBoard(final GameData data) {
+    try (GameData.Unlocker ignored = data.acquireReadLock()) {
+      return data.getMap().getTerritories().stream()
+          .flatMap(territory -> territory.getUnits().stream())
+          .filter(unit -> !unit.getOwner().isNull())
+          .flatMap(
+              unit ->
+                  getPieceNames(unit.getType())
+                      .map(piece -> Map.entry(unit.getOwner().getName(), piece)))
+          .collect(
+              Collectors.groupingBy(
+                  Map.Entry::getKey,
+                  Collectors.groupingBy(Map.Entry::getValue, Collectors.counting())));
     }
-    final Map<String, List<String>> pieces = getPieces(data);
-    final long total = pieces.values().stream().mapToLong(List::size).sum();
-    if (total == 0) {
-      return 0;
-    }
-    final long missing =
-        getMissingImages(userGroupsFolder, group, data).values().stream()
-            .mapToLong(List::size)
-            .sum();
-    return percent(total - missing, total);
   }
 
   private static int percent(final long part, final long total) {
@@ -161,7 +162,8 @@ public class UnitGroups {
 
   /**
    * Returns, for each nation on the map, the units other than buildings that it can buy or has on
-   * the board. Nations with neither are left out.
+   * the board, each followed by its damaged version (such as carrier_hit) if it can take more than
+   * one hit. Nations with neither are left out.
    */
   public static Map<String, List<String>> getPieces(final GameData data) {
     try (GameData.Unlocker ignored = data.acquireReadLock()) {
@@ -175,7 +177,7 @@ public class UnitGroups {
             data.getUnitTypeList().stream()
                 .filter(owned::contains)
                 .filter(type -> !isBuilding(type, player))
-                .map(UnitType::getName)
+                .flatMap(UnitGroups::getPieceNames)
                 .toList();
         if (!player.isNull() && !pieces.isEmpty()) {
           result.put(player.getName(), pieces);
@@ -183,6 +185,15 @@ public class UnitGroups {
       }
       return result;
     }
+  }
+
+  /**
+   * The pieces a unit type needs: itself, and its damaged version if it can take more than one hit.
+   */
+  public static Stream<String> getPieceNames(final UnitType type) {
+    return Matches.unitTypeHasMoreThanOneHitPointTotal().test(type)
+        ? Stream.of(type.getName(), type.getName() + DAMAGED_SUFFIX)
+        : Stream.of(type.getName());
   }
 
   private static Stream<UnitType> getBuyableUnitTypes(final GamePlayer player) {

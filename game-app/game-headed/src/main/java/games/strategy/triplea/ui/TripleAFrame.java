@@ -2292,9 +2292,10 @@ public final class TripleAFrame extends JFrame implements QuitHandler {
    * Switches to the unit group, first showing a preview if it lacks images for some units. Returns
    * the group in use afterwards, which is unchanged if the player closed the preview.
    */
-  public Optional<String> pickUnitGroup(final String unitGroup, final int percent) {
+  public Optional<String> pickUnitGroup(final String unitGroup) {
+    final int percent = UnitGroups.getSupportedPercent(unitGroup, data);
     final UnitGroupCoverageDialog.Choice choice =
-        UnitGroups.getMissingImages(unitGroup, data).isEmpty()
+        percent >= 100
             ? UnitGroupCoverageDialog.Choice.USE_GROUP
             : UnitGroupCoverageDialog.ask(this, uiContext, data, unitGroup, percent);
     switch (choice) {
