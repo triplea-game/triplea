@@ -1,6 +1,7 @@
 package games.strategy.triplea.delegate.battle;
 
 import static games.strategy.triplea.delegate.GameDataTestUtil.addTo;
+import static games.strategy.triplea.delegate.GameDataTestUtil.armour;
 import static games.strategy.triplea.delegate.GameDataTestUtil.artillery;
 import static games.strategy.triplea.delegate.GameDataTestUtil.battleDelegate;
 import static games.strategy.triplea.delegate.GameDataTestUtil.britain;
@@ -9,6 +10,7 @@ import static games.strategy.triplea.delegate.GameDataTestUtil.britishArtillery;
 import static games.strategy.triplea.delegate.GameDataTestUtil.britishInfantry;
 import static games.strategy.triplea.delegate.GameDataTestUtil.carrier;
 import static games.strategy.triplea.delegate.GameDataTestUtil.chinese;
+import static games.strategy.triplea.delegate.GameDataTestUtil.destroyer;
 import static games.strategy.triplea.delegate.GameDataTestUtil.factory;
 import static games.strategy.triplea.delegate.GameDataTestUtil.fighter;
 import static games.strategy.triplea.delegate.GameDataTestUtil.french;
@@ -30,6 +32,7 @@ import static games.strategy.triplea.delegate.MockDelegateBridge.thenGetRandomSh
 import static games.strategy.triplea.delegate.MockDelegateBridge.whenGetRandom;
 import static games.strategy.triplea.delegate.MockDelegateBridge.withDiceValues;
 import static games.strategy.triplea.delegate.MockDelegateBridge.withValues;
+import static games.strategy.triplea.delegate.battle.BattleStepStrings.ATTACKER_WITHDRAW;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -71,6 +74,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.mockito.stubbing.Answer;
@@ -537,6 +541,53 @@ class MustFightBattleTest extends AbstractClientSettingTestCase {
 
       assertThat(recordedAttackerLosses(gameData)).isEqualTo(3);
       assertThat(recordedAttackerLosses(loaded)).isEqualTo(3);
+    }
+  }
+
+  /** A tank attacks Karelia over land while infantry lands there from the sea. */
+  @Nested
+  class LandingBesideALandAttack {
+    private final GameData gameData = TestMapGameData.REVISED.getGameData();
+    private final GamePlayer germans = germans(gameData);
+    private final Territory seaZone5 = territory("5 Sea Zone", gameData);
+    private final Territory seaZone6 = territory("6 Sea Zone", gameData);
+    private final Territory karelia = territory("Karelia S.S.R.", gameData);
+    private final Unit transport = transport(gameData).create(1, germans).get(0);
+    private final List<Unit> cargo = infantry(gameData).create(2, germans);
+    private final IDelegateBridge bridge = newDelegateBridge(germans);
+
+    @BeforeEach
+    void attackWithTank() {
+      removeFrom(seaZone5, List.copyOf(seaZone5.getUnits()));
+      removeFrom(seaZone6, List.copyOf(seaZone6.getUnits()));
+      cargo.forEach(unit -> unit.setTransportedBy(transport));
+      advanceToStep(bridge, "CombatMove");
+      moveDelegate(gameData).setDelegateBridgeAndPlayer(bridge);
+      moveDelegate(gameData).start();
+      final Territory easternEurope = territory("Eastern Europe", gameData);
+      final List<Unit> tank = armour(gameData).create(1, germans);
+      addTo(easternEurope, tank);
+      move(tank, new Route(easternEurope, karelia));
+    }
+
+    private MustFightBattle battleInKarelia() {
+      return (MustFightBattle)
+          AbstractMoveDelegate.getBattleTracker(gameData).getPendingNonBombingBattle(karelia);
+    }
+
+    @Test
+    void tankCanRetreatWhenTheLandedUnitsAreLostWithTheirTransport() {
+      addTo(seaZone5, destroyer(gameData).create(1, british(gameData)));
+      addTo(seaZone6, List.of(transport));
+      addTo(seaZone6, cargo);
+      move(List.copyOf(seaZone6.getUnits()), new Route(seaZone6, seaZone5));
+      move(cargo, new Route(seaZone5, karelia));
+      final MustFightBattle battle = battleInKarelia();
+      assertThat(battle.determineStepStrings()).doesNotContain("Germans" + ATTACKER_WITHDRAW);
+
+      battle.unitsLostInPrecedingBattle(List.of(transport), bridge, false);
+
+      assertThat(battle.determineStepStrings()).contains("Germans" + ATTACKER_WITHDRAW);
     }
   }
 
