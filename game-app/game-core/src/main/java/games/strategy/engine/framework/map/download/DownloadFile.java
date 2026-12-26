@@ -63,7 +63,12 @@ final class DownloadFile {
     state = DownloadState.DOWNLOADING;
     executor.execute(
         () -> {
-          final boolean isInstalled = downloadAndInstall();
+          boolean isInstalled = false;
+          try {
+            isInstalled = downloadAndInstall();
+          } catch (final RuntimeException e) {
+            log.error("Failed to install map: {}", download.getMapName(), e);
+          }
           if (state == DownloadState.CANCELLED) {
             return;
           }
@@ -110,19 +115,14 @@ final class DownloadFile {
 
   /** Extracts the map, and generates a 'map.yml' file if it does not have one. */
   private static boolean install(final Path mapZip) {
-    try {
-      final Optional<Path> installedMap = ZippedMapsExtractor.unzipMap(mapZip);
-      if (installedMap.isEmpty() || moveUpSubfolderFilesHasErrors(installedMap.get())) {
-        return false;
-      }
-      if (MapDescriptionYaml.fromMap(installedMap.get()).isEmpty()) {
-        MapDescriptionYaml.generateForMap(installedMap.get());
-      }
-      return true;
-    } catch (final RuntimeException e) {
-      log.error("Failed to extract: {}", mapZip.getFileName(), e);
+    final Optional<Path> installedMap = ZippedMapsExtractor.unzipMap(mapZip);
+    if (installedMap.isEmpty() || moveUpSubfolderFilesHasErrors(installedMap.get())) {
       return false;
     }
+    if (MapDescriptionYaml.fromMap(installedMap.get()).isEmpty()) {
+      MapDescriptionYaml.generateForMap(installedMap.get());
+    }
+    return true;
   }
 
   /**

@@ -55,6 +55,26 @@ class DownloadFileTest extends AbstractClientSettingTestCase {
   }
 
   @Test
+  void unexpectedErrorIsReportedAsFailed() {
+    final MapDownloadItem mapDownloadItem =
+        MapDownloadItem.builder()
+            .downloadUrl("not a valid url")
+            .previewImageUrl("preview-url")
+            .description("description")
+            .mapName("mapName")
+            .lastCommitDateEpochMilli(60L)
+            .downloadSizeInBytes(100L)
+            .build();
+    final DownloadListener listener = mock(DownloadListener.class);
+    final DownloadFile testObj = new DownloadFile(mapDownloadItem, listener);
+
+    testObj.startAsyncDownload(Runnable::run);
+
+    assertThat(testObj.getDownloadState()).isEqualTo(DownloadState.FAILED);
+    verify(listener).downloadFailed(mapDownloadItem);
+  }
+
+  @Test
   void mapThatCannotBeExtractedIsReportedAsFailed(@TempDir final Path mapsFolder)
       throws IOException {
     ClientSetting.mapFolderOverride.setValue(mapsFolder);
