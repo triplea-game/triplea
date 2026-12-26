@@ -81,13 +81,13 @@ public class StrategicBombingRaidBattle extends AbstractBattle implements Battle
   @Getter(AccessLevel.PACKAGE)
   private final ExecutionStack stack = new ExecutionStack();
 
-  private final IntegerMap<Unit> bombingRaidDamage = new IntegerMap<>();
-  private List<String> steps;
-  private List<Unit> defendingAa;
-  private List<String> aaTypes;
-  private int bombingRaidTotal;
+  final IntegerMap<Unit> bombingRaidDamage = new IntegerMap<>();
+  List<String> steps;
+  List<Unit> defendingAa;
+  List<String> aaTypes;
+  int bombingRaidTotal;
   // text and title of the messages that tell the attacker about the damage
-  private List<Tuple<String, String>> damageMessages = new ArrayList<>();
+  List<Tuple<String, String>> damageMessages = new ArrayList<>();
 
   /**
    * The kinds of step a raid puts on its stack. A save can hold the names, so they never change.
@@ -113,6 +113,11 @@ public class StrategicBombingRaidBattle extends AbstractBattle implements Battle
     super(battleSite, attacker, battleTracker, BattleType.BOMBING_RAID, data);
     isAmphibious = false;
     updateDefendingUnits();
+  }
+
+  /** Restores a raid from a save. */
+  StrategicBombingRaidBattle(final SavedBattle saved) {
+    super(saved);
   }
 
   private void readObject(ObjectInputStream in) throws IOException, ClassNotFoundException {

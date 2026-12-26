@@ -6,6 +6,7 @@ import static games.strategy.triplea.delegate.MockDelegateBridge.whenGetRandom;
 import static games.strategy.triplea.delegate.MockDelegateBridge.withDiceValues;
 import static games.strategy.triplea.delegate.battle.BattleSaves.loadSave;
 import static games.strategy.triplea.delegate.battle.BattleSaves.newRecordingBridge;
+import static games.strategy.triplea.delegate.battle.BattleSaves.readFromText;
 import static games.strategy.triplea.delegate.battle.BattleSaves.readStepsFromText;
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -179,6 +180,9 @@ class MustFightBattleSaveTest extends AbstractClientSettingTestCase {
   private void fight(
       final String battleSite, final GameData gameData, final IDelegateBridge bridge) {
     final BattleDelegate battleDelegate = gameData.getBattleDelegate();
+    if (steps == Steps.FROM_TEXT) {
+      readFromText(gameData);
+    }
     battleDelegate.setDelegateBridgeAndPlayer(bridge);
     final Territory site = territory(battleSite, gameData);
     if (steps == Steps.CREATED_AGAIN) {

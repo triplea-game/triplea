@@ -19,6 +19,7 @@ class SaverRegistryTest {
             "BaseDelegateState",
             "BattleExtendedDelegateState",
             "BattleRecords",
+            "BattleTracker",
             "BidPurchaseExtendedDelegateState",
             "EndRoundExtendedDelegateState",
             "EndTurnExtendedDelegateState",

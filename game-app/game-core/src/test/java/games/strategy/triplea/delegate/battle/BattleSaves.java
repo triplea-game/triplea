@@ -17,6 +17,7 @@ import games.strategy.engine.data.Unit;
 import games.strategy.engine.data.serializer.GameRefResolver;
 import games.strategy.engine.data.serializer.ObjectGraphDiff;
 import games.strategy.engine.data.serializer.SaveFields;
+import games.strategy.engine.data.serializer.SaverSupport;
 import games.strategy.engine.delegate.IDelegateBridge;
 import games.strategy.engine.display.IDisplay;
 import games.strategy.engine.framework.GameDataManager;
@@ -43,7 +44,9 @@ public class BattleSaves {
   enum Steps {
     FROM_THE_SAVE,
     /** Created again from the text of the ones from the save. */
-    CREATED_AGAIN
+    CREATED_AGAIN,
+    /** From a text save, in which the whole battle and its tracker are read again. */
+    FROM_TEXT
   }
 
   public static GameData loadSave(final String fileName) throws IOException {
@@ -52,7 +55,7 @@ public class BattleSaves {
     }
   }
 
-  /** The fields that make no difference to a battle. */
+  /** The fields that {@link BattleSavers} leaves out, and explains why. */
   static final Set<String> FIELDS_NOT_SAVED =
       Set.of(
           "AbstractBattle.headless",
@@ -89,6 +92,17 @@ public class BattleSaves {
     StepSavers.write(stack, battle, out);
     final JsonObject json = JsonParser.parseString(out.json().toString()).getAsJsonObject();
     StepSavers.read(new SaveFields(json, out.refs()), battle, stack, createStep);
+  }
+
+  /** Replaces all that the battle delegate knows with what is read when it is saved as text. */
+  static void readFromText(final GameData gameData) {
+    final BattleDelegate battleDelegate = gameData.getBattleDelegate();
+    final JsonObject json =
+        SaverSupport.writeNested(battleDelegate.saveState(), new GameRefResolver(gameData));
+    battleDelegate.loadState(
+        SaverSupport.readNested(
+            JsonParser.parseString(json.toString()).getAsJsonObject(),
+            new GameRefResolver(gameData)));
   }
 
   /**

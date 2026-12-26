@@ -31,7 +31,7 @@ import org.triplea.java.collections.IntegerMap;
 public class FinishedBattle extends AbstractBattle {
   private static final long serialVersionUID = -5852495231826940879L;
 
-  private final Collection<Territory> amphibiousAttackFrom = new HashSet<>();
+  final Collection<Territory> amphibiousAttackFrom = new HashSet<>();
   // maps Territory-> units (stores a collection of who is attacking from where, needed for undoing
   // moves)
   private final Map<Territory, Collection<Unit>> attackingFromMap = new HashMap<>();
@@ -47,6 +47,11 @@ public class FinishedBattle extends AbstractBattle {
     super(battleSite, attacker, battleTracker, battleType, data);
     this.battleResultDescription = battleResultDescription;
     this.whoWon = whoWon;
+  }
+
+  /** Restores a battle from a save. */
+  FinishedBattle(final SavedBattle saved) {
+    super(saved);
   }
 
   @Override
