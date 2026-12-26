@@ -60,6 +60,7 @@ import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
 import lombok.extern.slf4j.Slf4j;
 import org.jetbrains.annotations.NonNls;
+import org.slf4j.event.Level;
 import org.triplea.generic.xml.reader.XmlMapper;
 import org.triplea.generic.xml.reader.exceptions.XmlParsingException;
 import org.triplea.io.FileUtils;
@@ -91,18 +92,27 @@ public final class GameParser {
   private GameDataVariables variables;
   private final boolean collectAttachmentOrderAndValues;
   private final Supplier<UUID> unitIdSource;
+  private final Purpose purpose;
   private final List<UUID> startingUnitIds = new ArrayList<>();
+
+  /** What the game is parsed for. */
+  private enum Purpose {
+    PLAYING,
+    CONVERTING_OLD_SAVE
+  }
 
   private GameParser(
       final Path xmlUri,
       final XmlGameElementMapper xmlGameElementMapper,
       final boolean collectAttachmentOrderAndValues,
-      final Supplier<UUID> unitIdSource) {
+      final Supplier<UUID> unitIdSource,
+      final Purpose purpose) {
     data = new GameData();
     this.xmlUri = xmlUri;
     this.xmlGameElementMapper = xmlGameElementMapper;
     this.collectAttachmentOrderAndValues = collectAttachmentOrderAndValues;
     this.unitIdSource = unitIdSource;
+    this.purpose = purpose;
   }
 
   /**
@@ -114,7 +124,16 @@ public final class GameParser {
    */
   public static Optional<GameData> parse(
       final Path xmlFile, boolean collectAttachmentOrderAndValues) {
-    return parseAndName(xmlFile, collectAttachmentOrderAndValues, Unit::newId);
+    return parseAndName(xmlFile, collectAttachmentOrderAndValues, Unit::newId, Purpose.PLAYING);
+  }
+
+  /**
+   * Like {@link #parse(Path, boolean)}, but skips the options of attachments that this release
+   * doesn't know, instead of failing: the game of an old save can't have used them. If it fails for
+   * another reason, only the log tells, as an old save can be opened without its map.
+   */
+  public static Optional<GameData> parseForOldSave(final Path xmlFile) {
+    return parseAndName(xmlFile, false, Unit::newId, Purpose.CONVERTING_OLD_SAVE);
   }
 
   /**
@@ -123,16 +142,23 @@ public final class GameParser {
    */
   public static Optional<GameData> parse(final Path xmlFile, final List<UUID> unitIds) {
     final Iterator<UUID> ids = unitIds.iterator();
-    return parseAndName(xmlFile, false, () -> ids.hasNext() ? ids.next() : Unit.newId());
+    return parseAndName(
+        xmlFile, false, () -> ids.hasNext() ? ids.next() : Unit.newId(), Purpose.PLAYING);
   }
 
   private static Optional<GameData> parseAndName(
       final Path xmlFile,
       final boolean collectAttachmentOrderAndValues,
-      final Supplier<UUID> unitIdSource) {
+      final Supplier<UUID> unitIdSource,
+      final Purpose purpose) {
     log.debug("Parsing game XML: {}", xmlFile.toAbsolutePath());
     final Optional<GameData> gameData =
-        parse(xmlFile, new XmlGameElementMapper(), collectAttachmentOrderAndValues, unitIdSource);
+        parse(
+            xmlFile,
+            new XmlGameElementMapper(),
+            collectAttachmentOrderAndValues,
+            unitIdSource,
+            purpose);
 
     // if parsed, find the 'map.yml' from a parent folder and set the 'mapName' property
     // using the 'map name' from 'map.yml'
@@ -157,14 +183,20 @@ public final class GameParser {
       final Path xmlFile,
       final XmlGameElementMapper xmlGameElementMapper,
       final boolean collectAttachmentOrderAndValues) {
-    return parse(xmlFile, xmlGameElementMapper, collectAttachmentOrderAndValues, Unit::newId);
+    return parse(
+        xmlFile,
+        xmlGameElementMapper,
+        collectAttachmentOrderAndValues,
+        Unit::newId,
+        Purpose.PLAYING);
   }
 
   private static Optional<GameData> parse(
       final Path xmlFile,
       final XmlGameElementMapper xmlGameElementMapper,
       final boolean collectAttachmentOrderAndValues,
-      final Supplier<UUID> unitIdSource) {
+      final Supplier<UUID> unitIdSource,
+      final Purpose purpose) {
     return UrlStreams.openStream(
         xmlFile.toUri(),
         inputStream -> {
@@ -173,19 +205,24 @@ public final class GameParser {
             final byte[] xml = inputStream.readAllBytes();
             final GameParser parser =
                 new GameParser(
-                    xmlFile, xmlGameElementMapper, collectAttachmentOrderAndValues, unitIdSource);
+                    xmlFile,
+                    xmlGameElementMapper,
+                    collectAttachmentOrderAndValues,
+                    unitIdSource,
+                    purpose);
             final GameData gameData = parser.parse(new ByteArrayInputStream(xml));
             gameData.setStartedFrom(sha256(xml), parser.startingUnitIds);
             return gameData;
           } catch (final Exception e) {
             // The thread is interrupted if the user cancelled, who then needs no error message.
             if (!Thread.currentThread().isInterrupted()) {
-              log.warn(
-                  "Failed to load map. Be sure to use the latest TripleA. Failed parsing:"
-                      + xmlFile
-                      + ", "
-                      + e.getMessage(),
-                  e);
+              log.atLevel(purpose == Purpose.PLAYING ? Level.WARN : Level.INFO)
+                  .setCause(e)
+                  .log(
+                      "Failed to load map. Be sure to use the latest TripleA. Failed parsing:"
+                          + xmlFile
+                          + ", "
+                          + e.getMessage());
             }
             return null;
           }
@@ -951,6 +988,10 @@ public final class GameParser {
       final String countAndValue = Strings.isNullOrEmpty(count) ? value : (count + ":" + value);
       if (containsEmptyForeachVariable(countAndValue, foreach)) {
         continue; // Skip adding option if contains empty foreach variable
+      }
+      if (purpose == Purpose.CONVERTING_OLD_SAVE && attachment.getProperty(name).isEmpty()) {
+        log.info("Skipping option '{}' of '{}', which is unknown", name, attachment);
+        continue;
       }
       final String valueWithForeach = variables.replaceForeachVariables(countAndValue, foreach);
       final String interpolatedValue = variables.replaceVariables(valueWithForeach);

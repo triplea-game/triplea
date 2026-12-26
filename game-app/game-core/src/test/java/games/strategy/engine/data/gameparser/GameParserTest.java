@@ -120,6 +120,26 @@ final class GameParserTest {
     assertThat(describeUnits(copy)).isEqualTo(describeUnits(original));
   }
 
+  @Test
+  @DisplayName("Option that only later releases know is skipped only if the caller wants that")
+  void unknownOption(@TempDir final Path folder) throws Exception {
+    final Path xml = TestMapInstaller.installMap(folder, "Revised", "revised_test.xml");
+    final String known = "<option name=\"transportCost\" value=\"2\"/>";
+    final String text = Files.readString(xml);
+    assertThat(text).contains(known);
+    Files.writeString(
+        xml, text.replace(known, "<option name=\"optionOfTheFuture\" value=\"1\"/>" + known));
+
+    assertThat(GameParser.parse(xml, false)).isEmpty();
+    assertThat(GameParser.parse(xml, List.of())).isEmpty();
+    assertThat(GameParser.parseForOldSave(xml).orElseThrow())
+        .extracting(
+            data -> data.getUnitTypeList().getUnitTypeOrThrow("infantry").getUnitAttachment())
+        .extracting(UnitAttachment::getTransportCost)
+        .as("the options after it are read")
+        .isEqualTo(2);
+  }
+
   private static List<String> describeUnits(final GameData gameData) {
     return Stream.<NamedUnitHolder>concat(
             gameData.getMap().getTerritories().stream(),
