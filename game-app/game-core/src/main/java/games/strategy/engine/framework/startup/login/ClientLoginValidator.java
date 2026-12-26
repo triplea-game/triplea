@@ -6,7 +6,9 @@ import com.google.common.annotations.VisibleForTesting;
 import com.google.common.base.Strings;
 import games.strategy.net.ILoginValidator;
 import games.strategy.net.IServerMessenger;
+import java.net.InetAddress;
 import java.net.InetSocketAddress;
+import java.nio.ByteBuffer;
 import java.time.Duration;
 import java.util.HashMap;
 import java.util.Map;
@@ -30,10 +32,10 @@ public final class ClientLoginValidator implements ILoginValidator {
   @Nullable private String password;
 
   /**
-   * Addresses that just sent a wrong password. Their logins are refused without looking at the
+   * Networks that just sent a wrong password. Their logins are refused without looking at the
    * password, which slows down guessing it.
    */
-  private final Cache<String, Boolean> recentWrongPasswords;
+  private final Cache<ByteBuffer, Boolean> recentWrongPasswords;
 
   @Builder
   public ClientLoginValidator(
@@ -102,18 +104,25 @@ public final class ClientLoginValidator implements ILoginValidator {
     }
 
     if (Boolean.TRUE.toString().equals(propertiesSentToClient.get(PASSWORD_REQUIRED_PROPERTY))) {
-      if (recentWrongPasswords.getIfPresent(remoteIp) != null) {
+      final ByteBuffer remoteNetwork = getNetwork(remoteAddress.getAddress());
+      if (recentWrongPasswords.getIfPresent(remoteNetwork) != null) {
         return ErrorMessages.WAIT_AFTER_WRONG_PASSWORD;
       }
       final String errorMessage =
           authenticate(propertiesSentToClient, propertiesReadFromClient, password);
       if (!Objects.equals(errorMessage, ErrorMessages.NO_ERROR)) {
-        recentWrongPasswords.put(remoteIp, true);
+        recentWrongPasswords.put(remoteNetwork, true);
         return errorMessage;
       }
     }
 
     return ErrorMessages.NO_ERROR;
+  }
+
+  /** The whole IPv4 address, or the 64 bits of an IPv6 address that name the network. */
+  private static ByteBuffer getNetwork(final InetAddress address) {
+    final byte[] bytes = address.getAddress();
+    return ByteBuffer.wrap(bytes, 0, Math.min(bytes.length, 8));
   }
 
   @VisibleForTesting

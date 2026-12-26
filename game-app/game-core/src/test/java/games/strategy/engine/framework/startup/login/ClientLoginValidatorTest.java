@@ -58,6 +58,17 @@ final class ClientLoginValidatorTest {
     }
 
     @Test
+    void addressesOfOneIpv6NetworkWaitTogether() throws Exception {
+      final var validator = newValidator(Duration.ofHours(1));
+
+      login(validator, OTHER_PASSWORD, "2001:db8:0:1::1");
+
+      assertThat(login(validator, PASSWORD, "2001:db8:0:1::2"))
+          .isEqualTo(ErrorMessages.WAIT_AFTER_WRONG_PASSWORD);
+      assertThat(login(validator, PASSWORD, "2001:db8:0:2::1")).isEqualTo(ErrorMessages.NO_ERROR);
+    }
+
+    @Test
     void loginWorksAgainAfterTheWait() throws Exception {
       final var validator = newValidator(Duration.ZERO);
 

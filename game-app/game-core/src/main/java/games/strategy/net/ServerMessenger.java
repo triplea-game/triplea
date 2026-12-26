@@ -2,6 +2,8 @@ package games.strategy.net;
 
 import static com.google.common.base.Preconditions.checkNotNull;
 
+import com.github.benmanes.caffeine.cache.Cache;
+import com.github.benmanes.caffeine.cache.Caffeine;
 import games.strategy.engine.framework.GameRunner;
 import games.strategy.engine.framework.startup.mc.messages.ModeratorPromoted;
 import games.strategy.net.nio.NioSocket;
@@ -10,12 +12,14 @@ import games.strategy.net.nio.QuarantineConversation;
 import games.strategy.net.nio.ServerQuarantineConversation;
 import java.io.IOException;
 import java.io.Serializable;
+import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.nio.channels.ClosedChannelException;
 import java.nio.channels.SelectionKey;
 import java.nio.channels.Selector;
 import java.nio.channels.ServerSocketChannel;
 import java.nio.channels.SocketChannel;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.Iterator;
@@ -64,6 +68,10 @@ public class ServerMessenger implements IServerMessenger, NioSocketListener {
   // names, because players in one household share an IP
   private final Set<String> mutedPlayers = new ConcurrentSkipListSet<>();
   private final Set<String> lobbyBannedIpAddresses = new ConcurrentSkipListSet<>();
+
+  /** Addresses the lobby is not asked about again for now. It reports new bans on its own. */
+  private final Cache<String, Boolean> recentlyNotBanned =
+      Caffeine.newBuilder().expireAfterWrite(Duration.ofMinutes(1)).build();
 
   @Setter @Nullable private GameToLobbyConnection gameToLobbyConnection;
 
@@ -188,21 +196,34 @@ public class ServerMessenger implements IServerMessenger, NioSocketListener {
    * The lobby can take many seconds to answer, so this runs on the thread that accepts connections:
    * the thread that checks logins also reads all game messages.
    *
-   * @return whether the lobby could be asked.
+   * @return false if the lobby gave no answer.
    */
   private boolean updateLobbyBan(final SocketChannel channel) {
     try {
       final String ip = channel.socket().getInetAddress().getHostAddress();
-      if (gameToLobbyConnection != null && gameToLobbyConnection.isPlayerBanned(ip)) {
+      if (gameToLobbyConnection == null || recentlyNotBanned.getIfPresent(ip) != null) {
+        return true;
+      }
+      final boolean wasBanned = lobbyBannedIpAddresses.contains(ip);
+      if (gameToLobbyConnection.isPlayerBanned(ip)) {
         lobbyBannedIpAddresses.add(ip);
       } else {
-        lobbyBannedIpAddresses.remove(ip);
+        // keeps a ban that the lobby reported while it was being asked
+        if (wasBanned) {
+          lobbyBannedIpAddresses.remove(ip);
+        }
+        recentlyNotBanned.put(ip, true);
       }
       return true;
     } catch (final RuntimeException e) {
       log.error("Could not ask the lobby whether a player is banned", e);
       return false;
     }
+  }
+
+  /** Refuses logins from an address the lobby has just banned. */
+  public void addLobbyBan(final InetAddress ip) {
+    lobbyBannedIpAddresses.add(ip.getHostAddress());
   }
 
   @Override

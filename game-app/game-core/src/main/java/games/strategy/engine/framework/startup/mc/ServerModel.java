@@ -36,6 +36,7 @@ import games.strategy.net.websocket.transport.WebsocketTransport;
 import games.strategy.triplea.settings.ClientSetting;
 import java.io.IOException;
 import java.net.BindException;
+import java.net.InetAddress;
 import java.net.URI;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -277,9 +278,11 @@ public class ServerModel extends Observable implements IConnectionChangeListener
 
         gameToLobbyConnection.addMessageListener(
             PlayerBannedMessage.TYPE,
-            bannedPlayerMessage ->
-                new PlayerDisconnectAction(serverMessenger, this::cancel)
-                    .accept(IpAddressParser.fromString(bannedPlayerMessage.getIpAddress())));
+            bannedPlayerMessage -> {
+              final InetAddress ip = IpAddressParser.fromString(bannedPlayerMessage.getIpAddress());
+              socketMessenger.addLobbyBan(ip);
+              new PlayerDisconnectAction(serverMessenger, this::cancel).accept(ip);
+            });
 
         ExitStatus.addExitAction(this::cancel);
         gameToLobbyConnection.addMessageListener(
