@@ -170,7 +170,10 @@ public class WeakAi extends AbstractAi {
     final var moves = new ArrayList<MoveDescription>();
     final List<Unit> unitsToLoad =
         capitol.getMatches(
-            Matches.unitIsInfrastructure().negate().and(Matches.unitIsOwnedBy(player)));
+            Matches.unitIsInfrastructure()
+                .negate()
+                .and(Matches.unitIsOwnedBy(player))
+                .and(Matches.unitCanBeTransported()));
     for (final Territory neighbor : data.getMap().getNeighbors(capitol)) {
       if (!neighbor.isWater()) {
         continue;
