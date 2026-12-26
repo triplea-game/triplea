@@ -212,22 +212,21 @@ public abstract class AbstractPlaceDelegate extends BaseTripleADelegate
     if (error.isPresent()) {
       return error;
     }
-    final List<Territory> producers = getAllProducers(at, player, units);
-    producers.sort(getBestProducerComparator(at, units, player));
     final IntegerMap<Territory> maxPlaceableMap = getMaxUnitsToBePlacedMap(units, at, player);
 
-    // sort both producers and units so that the "to/at" territory comes first, and so that all
-    // constructions come first
+    // both producers and units are sorted so that the "to/at" territory comes first, and so that
+    // all constructions come first
     // this is because the PRODUCER for ALL CONSTRUCTIONS must be the SAME as the TERRITORY they are
     // going into
     final List<Unit> unitsLeftToPlace = new ArrayList<>(units);
     unitsLeftToPlace.sort(getUnitConstructionComparator());
 
-    while (!unitsLeftToPlace.isEmpty() && !producers.isEmpty()) {
-      // Get next producer territory
-      final Territory producer = producers.removeFirst();
-
-      int maxPlaceable = maxPlaceableMap.getInt(producer);
+    for (final Entry<Territory, Integer> entry : maxPlaceableMap.entrySet()) {
+      if (unitsLeftToPlace.isEmpty()) {
+        break;
+      }
+      final Territory producer = entry.getKey();
+      int maxPlaceable = entry.getValue();
       if (maxPlaceable == 0) {
         continue;
       }
@@ -798,8 +797,6 @@ public abstract class AbstractPlaceDelegate extends BaseTripleADelegate
     if (producers.isEmpty()) {
       return Optional.of(String.format("No factory in or adjacent to %s", to.getName()));
     }
-    // if it's an original factory then unlimited production
-    producers.sort(getBestProducerComparator(to, units, player));
     if (!getCanAllUnitsWithRequiresUnitsBePlacedCorrectly(units, to)) {
       return Optional.of(
           "Cannot place more units which require units, than production capacity of "
@@ -1098,14 +1095,14 @@ public abstract class AbstractPlaceDelegate extends BaseTripleADelegate
     return production;
   }
 
-  /** Returns -1 somewhere in the map if we can place unlimited units. */
+  /**
+   * Returns the producers for {@code to}, best one first, with how many units each can place; -1
+   * means unlimited.
+   */
   private IntegerMap<Territory> getMaxUnitsToBePlacedMap(
       final Collection<Unit> units, final Territory to, final GamePlayer player) {
     final IntegerMap<Territory> maxUnitsToBePlacedMap = new IntegerMap<>();
     final List<Territory> producers = getAllProducers(to, player, units);
-    if (producers.isEmpty()) {
-      return maxUnitsToBePlacedMap;
-    }
     producers.sort(getBestProducerComparator(to, units, player));
     final Collection<Territory> notUsableAsOtherProducers = new ArrayList<>(producers);
     final Map<Territory, Integer> currentAvailablePlacementForOtherProducers = new HashMap<>();
@@ -1547,29 +1544,19 @@ public abstract class AbstractPlaceDelegate extends BaseTripleADelegate
         || units.stream().noneMatch(Matches.unitRequiresUnitsOnCreation())) {
       return List.of();
     }
-    final IntegerMap<Territory> producersMap = getMaxUnitsToBePlacedMap(units, to, player);
-    final List<Territory> producers = getAllProducers(to, player, units);
-    if (producers.isEmpty()) {
-      return units;
-    }
-    producers.sort(getBestProducerComparator(to, units, player));
     final Collection<Unit> unitsLeftToPlace = new ArrayList<>(units);
-    for (final Territory t : producers) {
-      if (unitsLeftToPlace.isEmpty()) {
-        return List.of();
-      }
-      final int productionHere = producersMap.getInt(t);
+    for (final Entry<Territory, Integer> entry :
+        getMaxUnitsToBePlacedMap(units, to, player).entrySet()) {
+      final int productionHere = entry.getValue();
       final List<Unit> canBePlacedHere =
           CollectionUtils.getMatches(
-              unitsLeftToPlace, unitWhichRequiresUnitsHasRequiredUnits(t, false));
+              unitsLeftToPlace, unitWhichRequiresUnitsHasRequiredUnits(entry.getKey(), false));
       if (productionHere == -1 || productionHere >= canBePlacedHere.size()) {
         unitsLeftToPlace.removeAll(canBePlacedHere);
         continue;
       }
       canBePlacedHere.sort(getHardestToPlaceWithRequiresUnitsRestrictions());
-      final Collection<Unit> placedHere =
-          CollectionUtils.getNMatches(canBePlacedHere, productionHere, it -> true);
-      unitsLeftToPlace.removeAll(placedHere);
+      unitsLeftToPlace.removeAll(canBePlacedHere.subList(0, productionHere));
     }
     return unitsLeftToPlace;
   }
