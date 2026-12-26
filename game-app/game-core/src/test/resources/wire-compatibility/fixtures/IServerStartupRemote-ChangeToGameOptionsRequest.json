@@ -1,0 +1,6 @@
+{
+  "type": "gameSetup.changeToGameOptionsRequest",
+  "payload": {
+    "bytes": "AQID"
+  }
+}

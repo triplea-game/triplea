@@ -1,0 +1,6 @@
+{
+  "type": "gameSetup.disablePlayerRequest",
+  "payload": {
+    "playerName": "Germans"
+  }
+}

@@ -19,6 +19,7 @@ import games.strategy.engine.framework.GameRunner;
 import games.strategy.engine.framework.GameState;
 import games.strategy.engine.framework.message.PlayerListing;
 import games.strategy.engine.framework.startup.LobbyWatcherThread;
+import games.strategy.engine.framework.startup.launcher.IServerReady;
 import games.strategy.engine.framework.startup.launcher.LaunchAction;
 import games.strategy.engine.framework.startup.launcher.ServerLauncher;
 import games.strategy.engine.framework.startup.mc.messages.ModeratorMessage;
@@ -261,6 +262,7 @@ public class ServerModel extends Observable implements IConnectionChangeListener
       }
 
       messengers = new Messengers(serverMessenger);
+      registerMessageHandlers(messengers);
       messengers.registerRemote(
           launchAction.getStartupRemote(new DefaultServerModelView()), SERVER_REMOTE_NAME);
 
@@ -346,6 +348,14 @@ then check your firewall rules.""",
         objectStreamFactory);
   }
 
+  /** Registers the messages between the host and its clients while a game is set up. */
+  public static void registerMessageHandlers(final Messengers messengers) {
+    IServerStartupRemote.registerHandlers(messengers);
+    IClientChannel.registerHandlers(messengers);
+    IObserverWaitingToJoin.registerHandlers(messengers);
+    IServerReady.registerHandlers(messengers);
+  }
+
   private PlayerListing getPlayerListingInternal() {
     synchronized (this) {
       if (data == null) {
@@ -423,12 +433,14 @@ then check your firewall rules.""",
   private void notifyChannelPlayersChanged() {
     Optional.ofNullable(messengers)
         .ifPresent(
-            messenger -> {
-              final IClientChannel channel =
-                  (IClientChannel) messenger.getChannelBroadcaster(IClientChannel.CHANNEL_NAME);
-              AsyncRunner.runAsync(() -> channel.playerListingChanged(getPlayerListingInternal()))
-                  .exceptionally(e -> log.warn("Network communication error", e));
-            });
+            messenger ->
+                AsyncRunner.runAsync(
+                        () ->
+                            messenger.sendChannelMessage(
+                                IClientChannel.CHANNEL_NAME,
+                                new IClientChannel.PlayerListingChangedMessage(
+                                    getPlayerListingInternal())))
+                    .exceptionally(e -> log.warn("Network communication error", e)));
   }
 
   public void takePlayer(final String playerName) {
@@ -582,10 +594,9 @@ then check your firewall rules.""",
 
   public void newGame() {
     serverMessenger.setAcceptNewConnections(true);
-    final IClientChannel channel =
-        (IClientChannel) messengers.getChannelBroadcaster(IClientChannel.CHANNEL_NAME);
     notifyChannelPlayersChanged();
-    channel.gameReset();
+    messengers.sendChannelMessage(
+        IClientChannel.CHANNEL_NAME, new IClientChannel.GameResetMessage());
   }
 
   public void setServerLauncher(final ServerLauncher launcher) {
@@ -640,12 +651,8 @@ then check your firewall rules.""",
     private boolean addObserverIfGameStarted(final INode newNode) {
       if (serverLauncher != null) {
         final RemoteName remoteName = getObserverWaitingToStartName(newNode);
-        final IObserverWaitingToJoin observerWaitingToJoinBlocking =
-            (IObserverWaitingToJoin) messengers.getRemote(remoteName);
-        final IObserverWaitingToJoin observerWaitingToJoinNonBlocking =
-            (IObserverWaitingToJoin) messengers.getRemote(remoteName, true);
         serverLauncher.addObserver(
-            observerWaitingToJoinBlocking, observerWaitingToJoinNonBlocking, newNode);
+            IObserverWaitingToJoin.sendingTo(remoteName, messengers), newNode);
         return true;
       }
       return false;

@@ -9,6 +9,7 @@ import games.strategy.engine.message.IChannelMessenger;
 import games.strategy.engine.message.IChannelSubscriber;
 import games.strategy.engine.message.IRemote;
 import games.strategy.engine.message.IRemoteMessenger;
+import games.strategy.engine.message.MessageContext;
 import games.strategy.engine.message.RemoteMessenger;
 import games.strategy.engine.message.RemoteName;
 import games.strategy.engine.message.unifiedmessenger.TypedMessageHandler;
@@ -70,18 +71,28 @@ public class Messengers implements IMessenger, IRemoteMessenger, IChannelMesseng
 
   /** Broadcasts a message to every subscriber of the channel. */
   public void sendChannelMessage(final RemoteName channel, final GameMessage message) {
-    messageRegistry.handle(message, getChannelBroadcaster(channel));
+    makeCall(message, getChannelBroadcaster(channel));
   }
 
   /** Sends a request without waiting for it, ignoring its reply. */
   public void sendRemoteMessage(final RemoteName remote, final GameMessage request) {
-    messageRegistry.handle(request, getRemote(remote, true));
+    makeCall(request, getRemote(remote, true));
   }
 
   /** Sends a request, which can be to this node, and waits for its reply. */
   public <R extends GameMessage> R invokeRemoteMessage(
       final RemoteName remote, final GameMessage request, final GameMessageType<R> replyType) {
-    return replyType.getPayloadType().cast(messageRegistry.handle(request, getRemote(remote)));
+    return replyType.getPayloadType().cast(makeCall(request, getRemote(remote)));
+  }
+
+  private GameMessage makeCall(final GameMessage message, final Object proxy) {
+    final INode outerSender = MessageContext.getSender();
+    MessageContext.setSenderNodeForThread(getLocalNode());
+    try {
+      return messageRegistry.handle(message, proxy);
+    } finally {
+      MessageContext.setSenderNodeForThread(outerSender);
+    }
   }
 
   // TODO: API could be improved, perhaps return an optional, and/or store exact instance types from

@@ -17,11 +17,14 @@ import games.strategy.engine.framework.startup.login.ClientLogin;
 import games.strategy.engine.framework.startup.login.ClientLoginUi;
 import games.strategy.engine.framework.startup.ui.panels.main.game.selector.GameSelectorModel;
 import games.strategy.engine.message.MessageContext;
+import games.strategy.engine.message.wire.BooleanResponse;
+import games.strategy.engine.message.wire.VoidAck;
 import games.strategy.net.ClientMessenger;
 import games.strategy.net.DefaultObjectStreamFactory;
 import games.strategy.net.IMessenger;
 import games.strategy.net.INode;
 import games.strategy.net.MessengerTestUtils;
+import games.strategy.net.Messengers;
 import games.strategy.net.Node;
 import games.strategy.triplea.settings.AbstractClientSettingTestCase;
 import games.strategy.triplea.settings.ClientSetting;
@@ -70,6 +73,48 @@ class ServerModelTest extends AbstractClientSettingTestCase {
 
     assertThat(hosting).isFalse();
     await().atMost(Duration.ofSeconds(5)).until(() -> canListenOn(port));
+  }
+
+  @Test
+  void playersAreTakenForTheNodeThatAsks() throws Exception {
+    final int port = findFreePort();
+    final LaunchAction launchAction = mock(LaunchAction.class);
+    when(launchAction.getFallbackConnection(any()))
+        .thenReturn(Optional.of(ServerConnectionProps.builder().name("host").port(port).build()));
+    final IServerStartupRemote startupRemote = mock(IServerStartupRemote.class);
+    when(launchAction.getStartupRemote(any())).thenReturn(startupRemote);
+    final ServerModel serverModel = new ServerModel(new GameSelectorModel(), launchAction);
+    assertThat(serverModel.initialize()).isTrue();
+    final ClientMessenger clientMessenger =
+        new ClientMessenger("localhost", port, "client", SystemId.of("client"));
+    try {
+      final Messengers client = new Messengers(clientMessenger);
+      ServerModel.registerMessageHandlers(client);
+      when(startupRemote.isGameStarted(client.getLocalNode())).thenReturn(true);
+
+      client.invokeRemoteMessage(
+          ServerModel.SERVER_REMOTE_NAME,
+          new IServerStartupRemote.TakePlayerRequest("Germans"),
+          VoidAck.TYPE);
+      client.invokeRemoteMessage(
+          ServerModel.SERVER_REMOTE_NAME,
+          new IServerStartupRemote.ReleasePlayerRequest("Italians"),
+          VoidAck.TYPE);
+      final boolean gameStarted =
+          client
+              .invokeRemoteMessage(
+                  ServerModel.SERVER_REMOTE_NAME,
+                  new IServerStartupRemote.IsGameStartedRequest(),
+                  BooleanResponse.TYPE)
+              .isValue();
+
+      verify(startupRemote).takePlayer(client.getLocalNode(), "Germans");
+      verify(startupRemote).releasePlayer(client.getLocalNode(), "Italians");
+      assertThat(gameStarted).isTrue();
+    } finally {
+      clientMessenger.shutDown();
+      serverModel.cancel();
+    }
   }
 
   @Test
@@ -218,7 +263,7 @@ class ServerModelTest extends AbstractClientSettingTestCase {
               return gameLoaded.await(20, TimeUnit.SECONDS);
             })
         .when(launcher)
-        .addObserver(any(), any(), eq(observer));
+        .addObserver(any(), eq(observer));
     serverModel.setServerLauncher(launcher);
 
     final var firstAnswer =
@@ -239,7 +284,7 @@ class ServerModelTest extends AbstractClientSettingTestCase {
     }
 
     assertThat(firstAnswer.join()).isTrue();
-    verify(launcher).addObserver(any(), any(), eq(observer));
+    verify(launcher).addObserver(any(), eq(observer));
   }
 
   private static int findFreePort() throws IOException {

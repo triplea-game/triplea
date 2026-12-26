@@ -136,8 +136,10 @@ public class ServerLauncher implements ILauncher {
               inGameLobbyWatcher);
       launchAction.onLaunch(serverGame);
       // tell the clients to start, later we will wait for them to all signal that they are ready.
-      ((IClientChannel) messengers.getChannelBroadcaster(IClientChannel.CHANNEL_NAME))
-          .doneSelectingPlayers(gameDataAsBytes, serverGame.getPlayerManager().getPlayerMapping());
+      messengers.sendChannelMessage(
+          IClientChannel.CHANNEL_NAME,
+          new IClientChannel.DoneSelectingPlayersMessage(
+              gameDataAsBytes, serverGame.getPlayerManager().getPlayerMapping()));
 
       final boolean useSecureRandomSource = !remotePlayers.isEmpty();
       if (useSecureRandomSource) {
@@ -232,16 +234,13 @@ public class ServerLauncher implements ILauncher {
     }
   }
 
-  public void addObserver(
-      final IObserverWaitingToJoin blockingObserver,
-      final IObserverWaitingToJoin nonBlockingObserver,
-      final INode newNode) {
+  public void addObserver(final IObserverWaitingToJoin observer, final INode newNode) {
     if (isLaunching) {
       observersThatTriedToJoinDuringStartup.add(newNode);
-      nonBlockingObserver.cannotJoinGame("Game is launching, try again soon");
+      observer.cannotJoinGame("Game is launching, try again soon");
       return;
     }
-    serverGame.addObserver(blockingObserver, nonBlockingObserver, newNode);
+    serverGame.addObserver(observer, newNode);
   }
 
   /**
