@@ -23,12 +23,11 @@ import games.strategy.triplea.xml.TestMapGameData;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 /**
- * A bomber and a tactical bomber raid the airfield of the United Kingdom, whose AA can only hit
- * bombers. All AA shots hit.
+ * A bomber and a tactical bomber raid the airfield or harbour of the United Kingdom, which both
+ * have AA of their own. All AA shots hit.
  */
 class BombingRaidTargetWithAaTest extends AbstractClientSettingTestCase {
   private final GameData gameData = TestMapGameData.GLOBAL1940.getGameData();
@@ -47,17 +46,12 @@ class BombingRaidTargetWithAaTest extends AbstractClientSettingTestCase {
     unitType(unitType, gameData).getUnitAttachment().getPropertyOrThrow(name).setValue(value);
   }
 
-  @BeforeEach
-  void airfieldCanOnlyHitBombers() throws Exception {
-    setProperty("airfield", "targetsAA", "bomber");
-  }
-
-  private void raidAirfield() {
+  private void raid(final String targetType) {
     final IDelegateBridge bridge = newDelegateBridge(germans(gameData));
     advanceToStep(bridge, "germansBattle");
     whenGetRandom(bridge).thenAnswer(everyDieHits -> new int[everyDieHits.<Integer>getArgument(1)]);
-    final Unit airfield =
-        unitedKingdom.getMatches(unit -> unit.getType().getName().equals("airfield")).get(0);
+    final Unit target =
+        unitedKingdom.getMatches(unit -> unit.getType().getName().equals(targetType)).get(0);
     final BattleTracker tracker = AbstractMoveDelegate.getBattleTracker(gameData);
     tracker.addBattle(
         new Route(territory("Germany", gameData), unitedKingdom),
@@ -67,26 +61,39 @@ class BombingRaidTargetWithAaTest extends AbstractClientSettingTestCase {
         bridge,
         null,
         List.of(),
-        Map.of(airfield, Set.of(bomber, tacticalBomber)),
+        Map.of(target, Set.of(bomber, tacticalBomber)),
         true);
     tracker.getPendingBattle(unitedKingdom, BattleType.BOMBING_RAID).fight(bridge);
   }
 
   @Test
-  void aaOfTheTargetOnlyHitsUnitsItCanTarget() {
-    raidAirfield();
+  void aaOfTheTargetOnlyHitsUnitsItCanTarget() throws Exception {
+    setProperty("airfield", "targetsAA", "bomber");
+
+    raid("airfield");
+
+    assertThat(unitedKingdom.getUnits()).contains(tacticalBomber).doesNotContain(bomber);
+  }
+
+  @Test
+  void whatTheAaOfTheTargetHitsDoesNotDependOnOtherUnitsWithTheSameTypeOfAa() throws Exception {
+    setProperty("airfield", "targetsAA", "tactical_bomber");
+    setProperty("harbour", "targetsAA", "bomber");
+
+    raid("harbour");
 
     assertThat(unitedKingdom.getUnits()).contains(tacticalBomber).doesNotContain(bomber);
   }
 
   @Test
   void otherKindOfAaHitsTheUnitsThatTheAaOfTheTargetCannot() throws Exception {
+    setProperty("airfield", "targetsAA", "bomber");
     setProperty("aaGun", "isAAforBombingThisUnitOnly", "true");
     setProperty("aaGun", "typeAA", "flak");
     setProperty("aaGun", "targetsAA", "tactical_bomber");
     addUnit("aaGun", british(gameData));
 
-    raidAirfield();
+    raid("airfield");
 
     assertThat(unitedKingdom.getUnits()).doesNotContain(bomber, tacticalBomber);
   }

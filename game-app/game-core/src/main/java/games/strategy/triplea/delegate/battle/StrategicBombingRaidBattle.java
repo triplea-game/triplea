@@ -271,9 +271,8 @@ public class StrategicBombingRaidBattle extends AbstractBattle implements Battle
     if (hasAa) {
       // global1940 rules - each target type fires an AA shot against the planes bombing it
       fightSteps.addAll(
-          targetsForAaFire.entrySet().stream()
-              .filter(entry -> entry.getKey().getUnitAttachment().isAaForBombingThisUnitOnly())
-              .map(Entry::getValue)
+          targetsForAaFire.keySet().stream()
+              .filter(Matches.unitIsAaForBombingThisUnitOnly())
               .map(FireAa::new)
               .toList());
 
@@ -478,21 +477,21 @@ public class StrategicBombingRaidBattle extends AbstractBattle implements Battle
     private static final long serialVersionUID = -4667856856747597406L;
     final Collection<Unit> casualtiesSoFar = new ArrayList<>();
     final boolean determineAttackers;
-    // the units that bomb one of the targets, or null to fire at the whole raid
-    final @Nullable Collection<Unit> attackersOfTarget;
+    // the target whose attackers are fired at, or null to fire at the whole raid
+    final @Nullable Unit target;
     DiceRoll dice;
     CasualtyDetails casualties;
     Collection<Unit> validAttackingUnitsForThisRoll;
 
-    FireAa(final Collection<Unit> attackers) {
-      validAttackingUnitsForThisRoll = attackers;
-      attackersOfTarget = attackers;
+    FireAa(final Unit target) {
+      validAttackingUnitsForThisRoll = List.of();
+      this.target = target;
       determineAttackers = false;
     }
 
     FireAa() {
       validAttackingUnitsForThisRoll = List.of();
-      attackersOfTarget = null;
+      target = null;
       determineAttackers = true;
     }
 
@@ -608,26 +607,29 @@ public class StrategicBombingRaidBattle extends AbstractBattle implements Battle
 
     private void prepareValidAttackingUnitsForThisRoll(
         String currentTypeAa, Collection<Unit> currentPossibleAa) {
+      if (!determineAttackers && target == null) {
+        // older saves have no target, but validAttackingUnitsForThisRoll has its attackers
+        return;
+      }
+      // units with the same type of AA can differ in what they hit, so the target's own AA decides
+      final Unit aa =
+          target != null && Matches.unitIsAaOfTypeAa(currentTypeAa).test(target)
+              ? target
+              : CollectionUtils.getAny(currentPossibleAa);
       final Set<UnitType> targetUnitTypesForThisTypeAa =
-          CollectionUtils.getAny(currentPossibleAa)
-              .getUnitAttachment()
-              .getTargetsAa(gameData.getUnitTypeList());
+          aa.getUnitAttachment().getTargetsAa(gameData.getUnitTypeList());
 
       final Set<UnitType> airborneTypesTargetedToo =
           TechAbilityAttachment.getAirborneTargettedByAa(
                   TechTracker.getCurrentTechAdvances(attacker, gameData.getTechnologyFrontier()))
               .get(currentTypeAa);
-      final Collection<Unit> attackers = determineAttackers ? attackingUnits : attackersOfTarget;
-      // attackersOfTarget is missing in older saves, where validAttackingUnitsForThisRoll has them
-      if (attackers != null) {
-        validAttackingUnitsForThisRoll =
-            CollectionUtils.getMatches(
-                attackers,
-                Matches.unitIsOfTypes(targetUnitTypesForThisTypeAa)
-                    .or(
-                        Matches.unitIsAirborne()
-                            .and(Matches.unitIsOfTypes(airborneTypesTargetedToo))));
-      }
+      validAttackingUnitsForThisRoll =
+          CollectionUtils.getMatches(
+              target == null ? attackingUnits : targetsForAaFire.getOrDefault(target, Set.of()),
+              Matches.unitIsOfTypes(targetUnitTypesForThisTypeAa)
+                  .or(
+                      Matches.unitIsAirborne()
+                          .and(Matches.unitIsOfTypes(airborneTypesTargetedToo))));
     }
   }
 
