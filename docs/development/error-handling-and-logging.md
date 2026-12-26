@@ -15,9 +15,10 @@ so try to help them out as much as possible.
 ## Error Notifications and Pop-ups
 
 - Severe logging will be displayed in a swing dialog with a "report to triplea" button. Use
-this for unrecoverable and true game crashes. We'll strive to fix these. The button is left out
-when the exception, or one that caused it, is a problem on the user's side that we know, like a full
-disk: the dialog then says what is wrong and how to fix it. `KnownCause` lists these problems.
+this for unrecoverable and true game crashes. We'll strive to fix these. When the
+exception, or one that caused it, is a known problem that the user can fix, like a full disk, the
+dialog says what is wrong and how to fix it. It has no button then, unless the problem may also be a
+bug, like running out of memory. `KnownCause` lists these problems.
 
 - Warning logging will only be displayed in a swing dialog. Use this to notify users
 of expected problems, like "no network available," "could not open port 3300, port is

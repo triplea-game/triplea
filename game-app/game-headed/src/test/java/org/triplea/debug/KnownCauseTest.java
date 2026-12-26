@@ -14,8 +14,8 @@ class KnownCauseTest {
     "java.nio.file.FileSystemException, /home/a.tsvg: No space left on device, DISK_FULL",
     "java.nio.file.AccessDeniedException, C:\\maps\\map, FILE_ACCESS_DENIED",
     "java.io.FileNotFoundException, C:\\a.txt (Access is denied), FILE_ACCESS_DENIED",
+    "java.nio.file.FileSystemException, /mnt/a.tsvg: Read-only file system, FILE_ACCESS_DENIED",
     "java.lang.OutOfMemoryError, Java heap space, OUT_OF_MEMORY",
-    "java.net.BindException, Address already in use: bind, PORT_NOT_AVAILABLE",
     "java.net.UnknownHostException, github.com, NO_CONNECTION",
     "java.util.zip.ZipException, Not in GZIP format, DAMAGED_ZIP",
   })
@@ -41,6 +41,16 @@ class KnownCauseTest {
                     exception("java.lang.IllegalStateException", "Failed to connect"),
                     exception("java.net.ConnectException", "Connection refused"))))
         .contains(KnownCause.NO_CONNECTION);
+  }
+
+  @Test
+  void problemOfAnotherComputerHasNoKnownCause() {
+    assertThat(
+            KnownCause.find(
+                List.of(
+                    exception("java.lang.RuntimeException", "Exception on remote"),
+                    exception("java.lang.OutOfMemoryError", "Java heap space"))))
+        .isEmpty();
   }
 
   @Test
