@@ -95,18 +95,10 @@ public final class SaverSupport {
     return complete;
   }
 
-  /**
-   * What {@code saver} writes for a new object, or nothing if its type has no no-argument
-   * constructor.
-   */
+  /** What {@code saver} writes for a new object. */
   static <T> JsonObject defaultFields(final TextSaver<T> saver, final GameRefResolver refs) {
-    final Constructor<T> constructor;
     try {
-      constructor = saver.type().getDeclaredConstructor();
-    } catch (final NoSuchMethodException e) {
-      return new JsonObject();
-    }
-    try {
+      final Constructor<T> constructor = saver.type().getDeclaredConstructor();
       constructor.setAccessible(true);
       return saver.write(constructor.newInstance(), refs);
     } catch (final ReflectiveOperationException e) {

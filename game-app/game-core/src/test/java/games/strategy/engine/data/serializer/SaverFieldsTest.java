@@ -5,7 +5,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
-import games.strategy.engine.data.Change;
 import games.strategy.triplea.xml.TestMapGameData;
 import java.util.List;
 import java.util.stream.Stream;
@@ -15,16 +14,14 @@ import org.junit.jupiter.params.provider.MethodSource;
 
 /**
  * Checks, for every registered saver, that a save from a version with fewer or more fields can be
- * read. A {@link Change} is left out because it has no meaningful defaults.
+ * read.
  */
 class SaverFieldsTest {
 
   private final GameRefResolver refs = new GameRefResolver(TestMapGameData.REVISED.getGameData());
 
   static Stream<Named<TextSaver<?>>> savers() {
-    return SaverRegistry.all().stream()
-        .filter(saver -> !Change.class.isAssignableFrom(saver.type()))
-        .map(saver -> Named.of(saver.label(), saver));
+    return SaverRegistry.all().stream().map(saver -> Named.of(saver.label(), saver));
   }
 
   @ParameterizedTest
