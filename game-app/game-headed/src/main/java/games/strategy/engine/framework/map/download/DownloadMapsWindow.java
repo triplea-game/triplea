@@ -3,6 +3,7 @@ package games.strategy.engine.framework.map.download;
 import static com.google.common.base.Preconditions.checkNotNull;
 import static com.google.common.base.Preconditions.checkState;
 
+import com.google.common.annotations.VisibleForTesting;
 import games.strategy.engine.framework.lookandfeel.LookAndFeelSwingFrameListener;
 import games.strategy.engine.framework.map.download.DownloadFile.DownloadState;
 import games.strategy.engine.framework.map.file.system.loader.InstalledMapsListing;
@@ -137,7 +138,15 @@ public class DownloadMapsWindow extends JFrame {
         });
   }
 
-  private void handleMapStatusChange(ManagedMapStatus oldStatus, ManagedMapStatus newStatus) {
+  @VisibleForTesting
+  void handleMapStatusChange(ManagedMapStatus oldStatus, ManagedMapStatus newStatus) {
+    if (oldStatus == ManagedMapStatus.UPDATE_AVAILABLE) {
+      outOfDateMapTab.refreshFromStore();
+      updateTabTitleUpdatesAvailable();
+    } else if (oldStatus == ManagedMapStatus.AVAILABLE) {
+      availableMapTab.refreshFromStore();
+      updateTabTitleNewMaps();
+    }
     switch (newStatus) {
       case ManagedMapStatus.AVAILABLE -> {
         updateTabTitleNewMaps();
@@ -150,22 +159,13 @@ public class DownloadMapsWindow extends JFrame {
         installedMapTab.setDirty();
         installedMapTab.refreshFromStore();
       }
-      case ManagedMapStatus.DOWNLOADING -> {
-        if (oldStatus == ManagedMapStatus.UPDATE_AVAILABLE) {
-          outOfDateMapTab.refreshFromStore();
-          updateTabTitleUpdatesAvailable();
-        } else {
-          availableMapTab.refreshFromStore();
-          updateTabTitleNewMaps();
-        }
-      }
       case ManagedMapStatus.UPDATE_AVAILABLE -> {
         updateTabTitleUpdatesAvailable();
         updateTabTitleInstalled();
         outOfDateMapTab.refreshFromStore();
         installedMapTab.setDirty();
       }
-      case ManagedMapStatus.ERROR -> {}
+      case ManagedMapStatus.DOWNLOADING, ManagedMapStatus.ERROR -> {}
     }
   }
 
@@ -287,7 +287,8 @@ public class DownloadMapsWindow extends JFrame {
     return getMapStore().getMapByName(normalizedName);
   }
 
-  private JTabbedPane newAvailableInstalledTabbedPanel() {
+  @VisibleForTesting
+  JTabbedPane newAvailableInstalledTabbedPanel() {
 
     final JTabbedPane tabbedPane = new JTabbedPane();
 
