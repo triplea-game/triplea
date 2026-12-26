@@ -218,19 +218,16 @@ public class ServerGame extends AbstractGame {
    * state is copied. Changes made while the observer downloads and loads that copy are held, and
    * sent once the observer is ready for them.
    */
-  public void addObserver(
-      final IObserverWaitingToJoin blockingObserver,
-      final IObserverWaitingToJoin nonBlockingObserver,
-      final INode newNode) {
+  public void addObserver(final IObserverWaitingToJoin observer, final INode newNode) {
     final byte[] bytes;
     try {
       if (!delegateExecutionManager.blockDelegateExecution(2000)) {
-        nonBlockingObserver.cannotJoinGame("Could not block delegate execution");
+        observer.cannotJoinGame("Could not block delegate execution");
         return;
       }
     } catch (final InterruptedException e) {
       Thread.currentThread().interrupt();
-      nonBlockingObserver.cannotJoinGame(e.getMessage());
+      observer.cannotJoinGame(e.getMessage());
       return;
     }
     try {
@@ -239,24 +236,21 @@ public class ServerGame extends AbstractGame {
     } catch (final Exception e) {
       log.error("Failed to join game", e);
       messengers.discardHeldBroadcasts(IGame.GAME_MODIFICATION_CHANNEL, newNode);
-      nonBlockingObserver.cannotJoinGame(e.getMessage());
+      observer.cannotJoinGame(e.getMessage());
       return;
     } finally {
       delegateExecutionManager.resumeDelegateExecution();
     }
-    sendGameToObserver(bytes, blockingObserver, nonBlockingObserver, newNode);
+    sendGameToObserver(bytes, observer, newNode);
   }
 
   private void sendGameToObserver(
-      final byte[] bytes,
-      final IObserverWaitingToJoin blockingObserver,
-      final IObserverWaitingToJoin nonBlockingObserver,
-      final INode newNode) {
+      final byte[] bytes, final IObserverWaitingToJoin observer, final INode newNode) {
     final CountDownLatch waitOnObserver = new CountDownLatch(1);
     ThreadRunner.runInNewThread(
         () -> {
           try {
-            blockingObserver.joinGame(bytes, playerManager.getPlayerMapping());
+            observer.joinGame(bytes, playerManager.getPlayerMapping());
           } catch (final Exception e) {
             if (e.getCause() instanceof ConnectionLostException) {
               // An error would show a dialog to this player
@@ -273,11 +267,11 @@ public class ServerGame extends AbstractGame {
     try {
       if (!waitOnObserver.await(
           ClientSetting.serverObserverJoinWaitTime.getValueOrThrow(), TimeUnit.SECONDS)) {
-        nonBlockingObserver.cannotJoinGame("Taking too long to join.");
+        observer.cannotJoinGame("Taking too long to join.");
       }
     } catch (final InterruptedException e) {
       Thread.currentThread().interrupt();
-      nonBlockingObserver.cannotJoinGame(e.getMessage());
+      observer.cannotJoinGame(e.getMessage());
     }
   }
 

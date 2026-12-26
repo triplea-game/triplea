@@ -1,0 +1,6 @@
+{
+  "type": "gameSetup.changeServerGameToRequest",
+  "payload": {
+    "gameName": "270BC"
+  }
+}

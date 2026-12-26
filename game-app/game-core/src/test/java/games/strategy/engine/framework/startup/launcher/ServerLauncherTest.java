@@ -2,6 +2,7 @@ package games.strategy.engine.framework.startup.launcher;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.verify;
@@ -44,9 +45,7 @@ class ServerLauncherTest extends AbstractClientSettingTestCase {
     when(serverModel.getPlayersToNodeListing())
         .thenReturn(new HashMap<>(Map.of("Russians", "host")))
         .thenReturn(Map.of());
-    final IClientChannel clients = mock(IClientChannel.class);
     final Messengers messengers = mock(Messengers.class);
-    when(messengers.getChannelBroadcaster(IClientChannel.CHANNEL_NAME)).thenReturn(clients);
     when(messengers.getChannelBroadcaster(IGame.GAME_MODIFICATION_CHANNEL))
         .thenReturn(mock(IGameModifiedChannel.class));
     final ServerLauncher launcher =
@@ -61,9 +60,10 @@ class ServerLauncherTest extends AbstractClientSettingTestCase {
             null);
 
     final var launch = CompletableFuture.runAsync(launcher::launch, Thread::startVirtualThread);
-    verify(clients, timeout(10_000)).doneSelectingPlayers(any(), any());
-    final IObserverWaitingToJoin observer = mock(IObserverWaitingToJoin.class);
-    launcher.addObserver(observer, observer, client);
+    verify(messengers, timeout(10_000))
+        .sendChannelMessage(
+            eq(IClientChannel.CHANNEL_NAME), any(IClientChannel.DoneSelectingPlayersMessage.class));
+    launcher.addObserver(mock(IObserverWaitingToJoin.class), client);
     assertThat(launch).as("the host waits for its client").failsWithin(Duration.ofSeconds(1));
 
     launcher.connectionLost(client);

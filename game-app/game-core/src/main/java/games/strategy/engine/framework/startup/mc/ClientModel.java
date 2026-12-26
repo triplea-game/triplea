@@ -22,6 +22,7 @@ import games.strategy.engine.framework.startup.login.ClientLogin;
 import games.strategy.engine.framework.startup.ui.PlayerTypes;
 import games.strategy.engine.framework.startup.ui.panels.main.game.selector.GameSelectorModel;
 import games.strategy.engine.message.RemoteName;
+import games.strategy.engine.message.wire.VoidAck;
 import games.strategy.engine.player.Player;
 import games.strategy.net.ClientMessengerFactory;
 import games.strategy.net.CouldNotLogInException;
@@ -206,6 +207,7 @@ public class ClientModel implements IMessengerErrorListener {
       return false;
     }
     this.messengers = new Messengers(messenger);
+    ServerModel.registerMessageHandlers(messengers);
     // After the messengers, which release callers that wait for the host: the UI thread can be one,
     // and this listener waits for that thread.
     messenger.addErrorListener(this);
@@ -232,7 +234,7 @@ public class ClientModel implements IMessengerErrorListener {
   }
 
   public IServerStartupRemote getServerStartup() {
-    return (IServerStartupRemote) messengers.getRemote(ServerModel.SERVER_REMOTE_NAME);
+    return new ServerStartupMessages(messengers);
   }
 
   /** Resets stats and nulls out references, keeps chat alive. */
@@ -298,7 +300,12 @@ public class ClientModel implements IMessengerErrorListener {
               }
             }
             if (!gameRunning) {
-              notifyServerReady((IServerReady) messengers.getRemote(CLIENT_READY_CHANNEL));
+              notifyServerReady(
+                  () ->
+                      messengers.invokeRemoteMessage(
+                          CLIENT_READY_CHANNEL,
+                          new IServerReady.ClientReadyRequest(),
+                          VoidAck.TYPE));
             }
           } finally {
             ui.hideGameLoading();
@@ -320,9 +327,9 @@ public class ClientModel implements IMessengerErrorListener {
    * error here because {@link #messengerInvalid} already tells the user about it.
    */
   @VisibleForTesting
-  static void notifyServerReady(final IServerReady serverReady) {
+  static void notifyServerReady(final Runnable clientReady) {
     try {
-      serverReady.clientReady();
+      clientReady.run();
     } catch (final RuntimeException e) {
       if (!(e.getCause() instanceof IOException)) {
         throw e;

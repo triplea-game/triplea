@@ -1,0 +1,6 @@
+{
+  "type": "gameSetup.getGameOptionsResponse",
+  "payload": {
+    "gameOptions": "AQID"
+  }
+}

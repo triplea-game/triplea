@@ -37,6 +37,17 @@ class WirePlainDataTest {
 
   private static final Set<Class<?>> COLLECTIONS = Set.of(Collection.class, List.class, Set.class);
 
+  /** Carry a whole game as bytes. */
+  private static final Set<String> WHOLE_GAMES =
+      Set.of("client.doneSelectingPlayers", "observer.joinGameRequest");
+
+  /** Go away together with the bots. */
+  private static final Set<String> FOR_BOTS =
+      Set.of(
+          "gameSetup.changeToGameSaveRequest",
+          "gameSetup.changeToGameOptionsRequest",
+          "gameSetup.getGameOptionsResponse");
+
   @Test
   void messagesHoldPlainDataOnly() {
     final Map<String, String> notPlain = new TreeMap<>();
@@ -45,6 +56,9 @@ class WirePlainDataTest {
           .ifPresent(problem -> notPlain.put(type.getMessageTypeId(), problem));
     }
 
+    assertThat(notPlain.keySet()).containsAll(WHOLE_GAMES).containsAll(FOR_BOTS);
+    notPlain.keySet().removeAll(WHOLE_GAMES);
+    notPlain.keySet().removeAll(FOR_BOTS);
     assertThat(notPlain).as("message -> its first field that is not plain data").isEmpty();
   }
 

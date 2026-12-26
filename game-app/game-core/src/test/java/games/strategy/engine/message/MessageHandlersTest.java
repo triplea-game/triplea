@@ -12,6 +12,8 @@ import com.google.gson.JsonObject;
 import games.strategy.engine.chat.IChatChannel;
 import games.strategy.engine.chat.IChatController;
 import games.strategy.engine.data.DefaultNamed;
+import games.strategy.engine.framework.startup.mc.IObserverWaitingToJoin;
+import games.strategy.engine.framework.startup.mc.ServerModel;
 import games.strategy.net.INode;
 import games.strategy.net.Messengers;
 import games.strategy.net.Node;
@@ -87,7 +89,9 @@ class MessageHandlersTest {
     final String text = "x".repeat(10_000);
     return Stream.of(
         arguments(new IChatChannel.ChatMessage(text), "chatOccurred(%s)", 200),
-        arguments(new IChatController.SetChatStatusMessage(text), "setStatus(%s)", 200));
+        arguments(new IChatController.SetChatStatusMessage(text), "setStatus(%s)", 200),
+        arguments(
+            new IObserverWaitingToJoin.CannotJoinGameRequest(text), "cannotJoinGame(%s)", 1000));
   }
 
   @ParameterizedTest
@@ -136,6 +140,7 @@ class MessageHandlersTest {
   private static void registerHandlers(final Messengers messengers) {
     IChatChannel.registerHandlers(messengers);
     IChatController.registerHandlers(messengers);
+    ServerModel.registerMessageHandlers(messengers);
   }
 
   private static class Called extends RuntimeException {

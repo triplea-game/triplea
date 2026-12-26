@@ -1,0 +1,7 @@
+{
+  "type": "gameSetup.changeToGameSaveRequest",
+  "payload": {
+    "bytes": "AQID",
+    "fileName": "game.tsvg"
+  }
+}
