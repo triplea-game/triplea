@@ -27,7 +27,10 @@ public final class RelayServerMain {
   private static GameRelayServer createRelay(final RelayServerSettings settings) {
     return settings
         .passVerifier()
-        .map(passVerifier -> new GameRelayServer(settings.bindAddress(), passVerifier))
+        .map(
+            passVerifier ->
+                new GameRelayServer(
+                    settings.bindAddress(), passVerifier, settings.trustedProxies()))
         .orElseGet(
             () -> {
               log.warn(

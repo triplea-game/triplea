@@ -3,6 +3,7 @@ package org.triplea.game.server;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.google.common.net.InetAddresses;
 import java.net.InetSocketAddress;
 import java.net.URI;
 import java.util.HashMap;
@@ -38,6 +39,7 @@ class RelayServerSettingsTest {
 
     assertThat(settings.passVerifier()).isEmpty();
     assertThat(settings.lobby()).isEmpty();
+    assertThat(settings.trustedProxies()).isEmpty();
     assertThat(settings.bindAddress()).isEqualTo(new InetSocketAddress(6000));
   }
 
@@ -54,6 +56,25 @@ class RelayServerSettingsTest {
                 "wss://relay.example.org/relay",
                 "s3cret",
                 100));
+  }
+
+  @Test
+  @DisplayName("Several proxies can be trusted")
+  void trustedProxies() {
+    final RelayServerSettings settings =
+        RelayServerSettings.read(completeWith("TRIPLEA_RELAY_TRUSTED_PROXIES", "127.0.0.1, ::1"));
+
+    assertThat(settings.trustedProxies())
+        .containsExactlyInAnyOrder(
+            InetAddresses.forString("127.0.0.1"), InetAddresses.forString("::1"));
+  }
+
+  @Test
+  @DisplayName("Trusting a proxy without requiring passes is refused")
+  void trustedProxyWithoutPasses() {
+    assertThatThrownBy(
+            () -> RelayServerSettings.read(Map.of("TRIPLEA_RELAY_TRUSTED_PROXIES", "127.0.0.1")))
+        .hasMessage("TRIPLEA_RELAY_LOBBY_PUBLIC_KEYS is missing");
   }
 
   @ParameterizedTest

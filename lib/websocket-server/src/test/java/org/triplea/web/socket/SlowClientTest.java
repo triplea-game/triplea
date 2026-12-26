@@ -12,6 +12,7 @@ import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 import org.java_websocket.WebSocket;
@@ -49,6 +50,7 @@ class SlowClientTest {
             new GenericWebSocket(messagingBus),
             new InetSocketAddress(InetAddress.getLoopbackAddress(), 0),
             limits,
+            Set.of(),
             memoryBudget);
     server.startAndAwaitBind();
     return server.getPort();

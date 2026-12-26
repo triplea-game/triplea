@@ -21,17 +21,36 @@ Environment variable | Default | Content
 `TRIPLEA_RELAY_SECRET` | | The lobby's `RELAY_SECRET`
 `TRIPLEA_RELAY_LOBBY_PUBLIC_KEYS` | | The lobby's `RELAY_PASS_PUBLIC_KEYS`: one or more Ed25519 public keys, separated by commas
 `TRIPLEA_RELAY_CAPACITY` | 100 | How many games the lobby may place here
+`TRIPLEA_RELAY_TRUSTED_PROXIES` | none | IP addresses of the reverse proxies in front of the relay, separated by commas
 `TRIPLEA_RELAY_PORT` | 6000 |
 `TRIPLEA_RELAY_BIND_ADDRESS` | all |
 
 The first four go together: the relay does not start with only some of them, except that
-the public keys work alone.
+the public keys work alone. Trusted proxies need the public keys too.
 
 To make the lobby's key pair:
 
 ```
 openssl genpkey -algorithm ed25519 -out lobby-key.pem
 openssl pkey -in lobby-key.pem -pubout -outform DER | base64 -w0
+```
+
+### Behind nginx
+
+TLS ends at nginx. It has to pass on the player's address, and the relay has to trust
+nginx (`TRIPLEA_RELAY_TRUSTED_PROXIES`). Otherwise all players share the limits for one
+address, and a ban of one bans them all.
+
+```
+location /relay {
+  proxy_pass          http://127.0.0.1:6000;
+  proxy_http_version  1.1;
+  proxy_set_header    Upgrade $http_upgrade;
+  proxy_set_header    Connection "upgrade";
+  proxy_set_header    X-Forwarded-For $remote_addr;
+  # Longer than the 30 seconds between the pings of a player's client
+  proxy_read_timeout  90;
+}
 ```
 
 ### Memory

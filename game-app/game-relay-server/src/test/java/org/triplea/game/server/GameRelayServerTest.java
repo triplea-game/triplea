@@ -16,6 +16,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -199,7 +200,8 @@ class GameRelayServerTest {
     final GameRelayServer relay =
         new GameRelayServer(
             new InetSocketAddress(InetAddress.getLoopbackAddress(), 0),
-            new JoinPassVerifier(List.of(lobbyKeys.getPublic())));
+            new JoinPassVerifier(List.of(lobbyKeys.getPublic())),
+            Set.of());
     relay.start();
     return relay;
   }
