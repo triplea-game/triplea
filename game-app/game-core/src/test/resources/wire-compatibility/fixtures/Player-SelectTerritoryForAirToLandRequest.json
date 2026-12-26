@@ -1,0 +1,16 @@
+{
+  "type": "player.selectTerritoryForAirToLandRequest",
+  "payload": {
+    "candidates": [
+      {
+        "kind": "territory",
+        "key": "Germany"
+      }
+    ],
+    "currentTerritory": {
+      "kind": "territory",
+      "key": "Germany"
+    },
+    "unitMessage": "Select territory"
+  }
+}

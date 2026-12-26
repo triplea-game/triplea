@@ -1,0 +1,19 @@
+{
+  "type": "player.scrambleUnitsQueryResponse",
+  "payload": {
+    "scrambled": [
+      {
+        "territory": {
+          "kind": "territory",
+          "key": "United Kingdom"
+        },
+        "units": [
+          {
+            "kind": "unit",
+            "key": "22222222-2222-2222-2222-222222222222"
+          }
+        ]
+      }
+    ]
+  }
+}

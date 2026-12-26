@@ -1100,7 +1100,8 @@ public class AirBattle extends AbstractBattle {
         new Thread(
             () -> {
               try {
-                getRemote(firingPlayer, bridge)
+                bridge
+                    .getRemotePlayer(firingPlayer)
                     .confirmEnemyCasualties(battleId, "Press space to continue", hitPlayer);
               } catch (final Exception e) {
                 log.error("Error during casualty notification", e);
@@ -1108,7 +1109,7 @@ public class AirBattle extends AbstractBattle {
             },
             "Click to continue waiter");
     t.start();
-    getRemote(hitPlayer, bridge).confirmOwnCasualties(battleId, "Press space to continue");
+    bridge.getRemotePlayer(hitPlayer).confirmOwnCasualties(battleId, "Press space to continue");
     bridge.leaveDelegateExecution();
     Interruptibles.join(t);
     bridge.enterDelegateExecution();

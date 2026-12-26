@@ -1,0 +1,6 @@
+{
+  "type": "player.reportErrorRequest",
+  "payload": {
+    "error": "An error occurred"
+  }
+}

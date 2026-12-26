@@ -356,7 +356,8 @@ public class StrategicBombingRaidBattle extends AbstractBattle implements Battle
       public void execute(final ExecutionStack stack, final IDelegateBridge bridge) {
         bridge.getDisplayChannelBroadcaster().gotoBattleStep(battleId, RAID);
         damageMessages.forEach(
-            message -> getRemote(bridge).reportMessage(message.getFirst(), message.getSecond()));
+            message ->
+                bridge.getRemotePlayer().reportMessage(message.getFirst(), message.getSecond()));
         addPostBombingToHistory(bridge);
         // TODO remove the reference to the constant.japanese- replace with a rule
         if ((Properties.getPacificTheater(gameData.getProperties())

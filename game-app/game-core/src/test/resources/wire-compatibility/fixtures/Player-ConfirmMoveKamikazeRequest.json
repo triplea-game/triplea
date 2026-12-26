@@ -1,0 +1,4 @@
+{
+  "type": "player.confirmMoveKamikazeRequest",
+  "payload": {}
+}
