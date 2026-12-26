@@ -128,10 +128,15 @@ class ProductionPanel extends JPanel {
       final GamePlayer player, final IntegerMap<ProductionRule> initialPurchase) {
     try (GameData.Unlocker ignored = this.data.acquireReadLock()) {
       gamePlayer = player;
+      final ResourceCollection resources = getResources();
+      final ResourceCollection spent = new ResourceCollection(data);
       for (final ProductionRule productionRule : player.getProductionFrontier()) {
         final Rule rule = new Rule(productionRule, player);
-        final int initialQuantity = initialPurchase.getInt(productionRule);
-        rule.setQuantity(initialQuantity);
+        // The player may have fewer resources now than when the initial purchase was selected, eg:
+        // after loading a save game and paying for repairs, or after an edit.
+        final int affordableQuantity = resources.difference(spent).fitsHowOften(rule.getCost());
+        rule.setQuantity(Math.min(initialPurchase.getInt(productionRule), affordableQuantity));
+        spent.add(rule.getCost(), rule.getQuantity());
         rules.add(rule);
       }
     }

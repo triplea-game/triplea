@@ -1,6 +1,7 @@
 package games.strategy.triplea.ui;
 
 import static games.strategy.triplea.Constants.UNIT_ATTACHMENT_NAME;
+import static games.strategy.triplea.delegate.GameDataTestUtil.germans;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -14,16 +15,21 @@ import games.strategy.engine.data.ProductionRule;
 import games.strategy.engine.data.Resource;
 import games.strategy.engine.data.ResourceCollection;
 import games.strategy.engine.data.UnitType;
+import games.strategy.engine.data.changefactory.ChangeFactory;
+import games.strategy.triplea.Constants;
 import games.strategy.triplea.attachments.UnitAttachment;
 import games.strategy.triplea.image.ResourceImageFactory;
+import games.strategy.triplea.xml.TestMapGameData;
 import games.strategy.ui.ScrollableTextField;
 import java.lang.reflect.Field;
+import java.util.Map;
 import java.util.Set;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.triplea.java.collections.IntegerMap;
 
 final class ProductionPanelTest {
   private final GameData gameData = new GameData();
@@ -171,6 +177,70 @@ final class ProductionPanelTest {
       panel.calculateLimits();
 
       assertThat(getBuildLimitLabelText(purchase)).isEqualTo("<html>Owned: 1/5</html>");
+    }
+  }
+
+  @Nested
+  final class RestoredPurchaseTest {
+    private final GameData ww2v3 = TestMapGameData.WW2V3_1941.getGameData();
+    private final GamePlayer germans = germans(ww2v3);
+
+    private ProductionPanel openPanel(final IntegerMap<ProductionRule> initialPurchase) {
+      final UiContext uiContext = mock(UiContext.class);
+      final ResourceImageFactory resourceImageFactory = mock(ResourceImageFactory.class);
+      when(uiContext.getResourceImageFactory()).thenReturn(resourceImageFactory);
+      when(resourceImageFactory.getResourcesPanel(any(ResourceCollection.class), eq(germans)))
+          .thenReturn(new JPanel());
+      final ProductionPanel panel = new ProductionPanel(uiContext);
+      panel.data = ww2v3;
+      panel.initRules(germans, initialPurchase);
+      panel.calculateLimits();
+      return panel;
+    }
+
+    private ProductionRule productionRule(final String name) {
+      return ww2v3.getProductionRuleList().getProductionRule(name);
+    }
+
+    private ProductionPanel.Rule findRule(final ProductionPanel panel, final String name) {
+      return panel.rules.stream()
+          .filter(rule -> rule.getProductionRule().equals(productionRule(name)))
+          .findAny()
+          .orElseThrow();
+    }
+
+    @Test
+    void shouldReduceRestoredPurchaseToWhatIsAffordable() throws ReflectiveOperationException {
+      // A restored purchase can cost more than is left, e.g. after the player paid for repairs.
+      ww2v3.performChange(
+          ChangeFactory.changeResourcesChange(
+              germans, ww2v3.getResourceList().getResourceOrThrow(Constants.PUS), -9));
+      assertThat(germans.getResources().getQuantity("PUs")).isEqualTo(22);
+
+      final ProductionPanel panel =
+          openPanel(IntegerMap.of(Map.of(productionRule("buyInfantry"), 10)));
+
+      // 22 PUs pay for 7 infantry at 3 PUs each, and the last PU buys nothing else.
+      final ProductionPanel.Rule infantry = findRule(panel, "buyInfantry");
+      assertThat(infantry.getQuantity()).isEqualTo(7);
+      assertThat(calculateMax(panel, infantry)).isEqualTo(7);
+      assertThat(calculateMax(panel, findRule(panel, "buyArtillery"))).isZero();
+    }
+
+    @Test
+    void shouldKeepRestoredPurchaseThatIsStillAffordable() throws ReflectiveOperationException {
+      final ProductionPanel panel =
+          openPanel(
+              IntegerMap.of(
+                  Map.of(productionRule("buyInfantry"), 7, productionRule("buyFighter"), 1)));
+
+      // 31 PUs - 7 * 3 PUs - 10 PUs leaves nothing to spend.
+      final ProductionPanel.Rule infantry = findRule(panel, "buyInfantry");
+      final ProductionPanel.Rule fighter = findRule(panel, "buyFighter");
+      assertThat(infantry.getQuantity()).isEqualTo(7);
+      assertThat(fighter.getQuantity()).isEqualTo(1);
+      assertThat(calculateMax(panel, infantry)).isEqualTo(7);
+      assertThat(calculateMax(panel, fighter)).isEqualTo(1);
     }
   }
 }
