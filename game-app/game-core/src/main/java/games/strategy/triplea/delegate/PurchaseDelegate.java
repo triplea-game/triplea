@@ -268,8 +268,7 @@ public class PurchaseDelegate extends BaseTripleADelegate
     final Collection<GamePlayer> repairPlayers =
         GameStepPropertiesHelper.getRepairPlayers(getData(), player);
     for (final Unit unit : repairRules.keySet()) {
-      // The AIs repair their own units even if the step's list leaves them out.
-      if (!unit.isOwnedBy(player) && !repairPlayers.contains(unit.getOwner())) {
+      if (!repairPlayers.contains(unit.getOwner())) {
         return "May not repair units of " + unit.getOwner().getName() + " right now";
       }
     }
