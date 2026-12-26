@@ -55,12 +55,12 @@ import org.triplea.sound.SoundPath;
  */
 @Slf4j
 public class AirBattle extends AbstractBattle {
-  protected static final String AIR_BATTLE = "Air Battle";
-  protected static final String INTERCEPTORS_LAUNCH = "Defender Launches Interceptors";
-  protected static final String ATTACKERS_FIRE = "Attackers Fire";
-  protected static final String DEFENDERS_FIRE = "Defenders Fire";
-  protected static final String ATTACKERS_WITHDRAW = "Attackers Withdraw?";
-  protected static final String DEFENDERS_WITHDRAW = "Defenders Withdraw?";
+  public static final String AIR_BATTLE = "Air Battle";
+  public static final String INTERCEPTORS_LAUNCH = "Defender Launches Interceptors";
+  public static final String ATTACKERS_FIRE = "Attackers Fire";
+  public static final String DEFENDERS_FIRE = "Defenders Fire";
+  public static final String ATTACKERS_WITHDRAW = "Attackers Withdraw?";
+  public static final String DEFENDERS_WITHDRAW = "Defenders Withdraw?";
   private static final long serialVersionUID = 4686241714027216395L;
 
   protected final ExecutionStack stack = new ExecutionStack();

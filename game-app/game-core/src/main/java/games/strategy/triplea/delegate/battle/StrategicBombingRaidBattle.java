@@ -66,7 +66,7 @@ import org.triplea.util.Tuple;
  */
 public class StrategicBombingRaidBattle extends AbstractBattle implements BattleStepStrings {
   private static final long serialVersionUID = 8490171037606078890L;
-  private static final String RAID = "Strategic bombing raid";
+  public static final String RAID = "Strategic bombing raid";
 
   // these would be the factories or other targets. does not include aa.
   // 2026: renaming from targets > targetsForAaFire required dropping the final property for now

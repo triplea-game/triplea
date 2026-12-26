@@ -22,7 +22,9 @@ import static games.strategy.triplea.delegate.battle.BattleStepStrings.SUBS_WITH
 import static games.strategy.triplea.delegate.battle.BattleStepStrings.UNITS;
 
 import games.strategy.engine.framework.I18n;
+import games.strategy.triplea.delegate.battle.AirBattle;
 import games.strategy.triplea.delegate.battle.BattleStepStrings;
+import games.strategy.triplea.delegate.battle.StrategicBombingRaidBattle;
 import java.util.List;
 import java.util.Map;
 import lombok.experimental.UtilityClass;
@@ -48,15 +50,14 @@ class BattleStepNames {
           Map.entry(
               REMOVE_UNESCORTED_TRANSPORTS, "actions.BattleStepNames.removeUnescortedTransports"),
           Map.entry(SUBMERGE_SUBS_VS_AIR_ONLY, "actions.BattleStepNames.submergeSubsVsOnlyAir"),
-          // from AirBattle
-          Map.entry("Air Battle", "actions.BattleStepNames.airBattle"),
-          Map.entry("Defender Launches Interceptors", "actions.BattleStepNames.interceptorsLaunch"),
-          Map.entry("Attackers Fire", "actions.BattleStepNames.attackersFire"),
-          Map.entry("Defenders Fire", "actions.BattleStepNames.defendersFire"),
-          Map.entry("Attackers Withdraw?", "actions.BattleStepNames.attackersWithdraw"),
-          Map.entry("Defenders Withdraw?", "actions.BattleStepNames.defendersWithdraw"),
-          // from StrategicBombingRaidBattle
-          Map.entry("Strategic bombing raid", "actions.BattleStepNames.strategicBombingRaid"));
+          Map.entry(AirBattle.AIR_BATTLE, "actions.BattleStepNames.airBattle"),
+          Map.entry(AirBattle.INTERCEPTORS_LAUNCH, "actions.BattleStepNames.interceptorsLaunch"),
+          Map.entry(AirBattle.ATTACKERS_FIRE, "actions.BattleStepNames.attackersFire"),
+          Map.entry(AirBattle.DEFENDERS_FIRE, "actions.BattleStepNames.defendersFire"),
+          Map.entry(AirBattle.ATTACKERS_WITHDRAW, "actions.BattleStepNames.attackersWithdraw"),
+          Map.entry(AirBattle.DEFENDERS_WITHDRAW, "actions.BattleStepNames.defendersWithdraw"),
+          Map.entry(
+              StrategicBombingRaidBattle.RAID, "actions.BattleStepNames.strategicBombingRaid"));
 
   /** Keys of the groups of firing units. A unit type can follow the name of a group. */
   private static final Map<String, String> GROUP_KEYS =

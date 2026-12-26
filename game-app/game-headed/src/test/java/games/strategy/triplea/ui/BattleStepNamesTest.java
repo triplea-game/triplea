@@ -19,15 +19,25 @@ class BattleStepNamesTest {
     Locale.setDefault(systemLocale);
   }
 
+  /** Literals, so that a renamed step of the server fails here: its translation needs a look. */
   @ParameterizedTest
   @ValueSource(
       strings = {
         "Air Battle",
+        "Defender Launches Interceptors",
+        "Attackers Fire",
+        "Defenders Fire",
         "Attackers Withdraw?",
+        "Defenders Withdraw?",
         "Strategic bombing raid",
+        "Air attack non subs",
+        "Air defend non subs",
+        "Land Paratroopers",
+        "Remove bombardment casualties",
         "Remove casualties",
         "Remove sneak attack casualties",
-        "Land Paratroopers",
+        "Remove unescorted transports",
+        "Submerge subs against only air units",
         "Germans fire",
         "Germans units fire",
         "Germans first strike units fire",
@@ -39,20 +49,28 @@ class BattleStepNamesTest {
         "Germans notify first strike units casualties",
         "Germans submerge subs?",
         "Germans withdraw subs?",
-        "Germans withdraw?",
-        "A step that nobody knows"
+        "Germans withdraw?"
       })
-  void englishNamesAreThoseOfTheServer(final String step) {
+  void stepsOfTheServerStayTheSameInEnglishAndAreTranslated(final String step) {
     assertThat(BattleStepNames.getDisplayName(step)).isEqualTo(step);
+
+    I18n.setLanguage(Language.GERMAN);
+
+    assertThat(BattleStepNames.getDisplayName(step)).isNotEqualTo(step);
   }
 
   @Test
-  void translatesTheStepButNotThePlayer() {
+  void doesNotTranslateThePlayer() {
     I18n.setLanguage(Language.GERMAN);
 
     assertThat(BattleStepNames.getDisplayName("Germans fire")).contains("Germans");
-    assertThat(BattleStepNames.getDisplayName("Germans fire")).isNotEqualTo("Germans fire");
-    assertThat(BattleStepNames.getDisplayName("Remove casualties"))
-        .isNotEqualTo("Remove casualties");
+  }
+
+  @Test
+  void unknownStepsStayAsTheyAre() {
+    I18n.setLanguage(Language.GERMAN);
+
+    assertThat(BattleStepNames.getDisplayName("A step that nobody knows"))
+        .isEqualTo("A step that nobody knows");
   }
 }
