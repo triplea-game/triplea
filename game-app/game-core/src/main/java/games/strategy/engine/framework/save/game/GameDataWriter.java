@@ -8,6 +8,7 @@ import java.io.OutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.util.UUID;
 import lombok.experimental.UtilityClass;
 import org.triplea.io.IoUtils;
 import org.triplea.java.function.ThrowingConsumer;
@@ -49,8 +50,9 @@ public class GameDataWriter {
   public static void writeToFile(
       final Path file, final ThrowingConsumer<OutputStream, IOException> writer)
       throws IOException {
+    // Not Files#createTempFile, which on Linux and macOS makes a file that only its owner can read.
     final Path tempFile =
-        Files.createTempFile(file.getParent(), file.getFileName().toString(), ".tmp");
+        file.resolveSibling(file.getFileName() + "." + UUID.randomUUID() + ".tmp");
     try {
       try (OutputStream out = Files.newOutputStream(tempFile)) {
         writer.accept(out);

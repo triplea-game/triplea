@@ -13,6 +13,8 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.DisabledOnOs;
+import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 
 class GameDataWriterTest {
@@ -47,6 +49,18 @@ class GameDataWriterTest {
 
     assertThatThrownBy(() -> GameDataWriter.writeToBytes(new GameData(), busy))
         .isInstanceOf(IllegalStateException.class);
+  }
+
+  /** Other accounts on the computer can read a save if they can read other new files. */
+  @Test
+  @DisabledOnOs(OS.WINDOWS)
+  void saveHasThePermissionsOfAnyNewFile() throws Exception {
+    final Path save = folder.resolve("new.tsvg");
+
+    GameDataWriter.writeToFile(save, out -> out.write(1));
+
+    assertThat(Files.getPosixFilePermissions(save))
+        .isEqualTo(Files.getPosixFilePermissions(existingSave));
   }
 
   @Test
