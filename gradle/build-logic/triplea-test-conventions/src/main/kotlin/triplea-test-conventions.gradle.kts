@@ -10,8 +10,8 @@ tasks.withType<Test>().configureEach {
         events("skipped", "failed")
     }
 
-    // One object for both roles: the configuration cache gives each listener its own copy of
-    // anything it shares with another one.
+    // One object for both roles: the configuration cache would give each of two listeners
+    // its own copy of a map they share.
     val printOutputOfFailedTests = PrintOutputOfFailedTests()
     addTestOutputListener(printOutputOfFailedTests)
     addTestListener(printOutputOfFailedTests)
