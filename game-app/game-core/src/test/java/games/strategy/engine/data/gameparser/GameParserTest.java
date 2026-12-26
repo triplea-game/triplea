@@ -5,18 +5,22 @@ import static org.assertj.core.api.Assertions.assertThat;
 import games.strategy.engine.data.GameData;
 import games.strategy.engine.data.GamePlayer;
 import games.strategy.engine.data.GameState;
+import games.strategy.engine.data.NamedUnitHolder;
 import games.strategy.engine.data.Unit;
+import games.strategy.engine.framework.GameDataManager;
 import games.strategy.triplea.Constants;
 import games.strategy.triplea.attachments.RulesAttachment;
 import games.strategy.triplea.attachments.TerritoryAttachment;
 import games.strategy.triplea.attachments.UnitAttachment;
 import games.strategy.triplea.xml.TestMapGameDataLoader;
 import games.strategy.triplea.xml.TestMapInstaller;
+import java.io.ByteArrayInputStream;
 import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -59,7 +63,7 @@ final class GameParserTest {
   @Test
   @DisplayName("A game knows which XML file it was started from, and which units that placed")
   void startOfTheGameIsRemembered(@TempDir final Path folder) throws Exception {
-    final Path xml = TestMapInstaller.installMap(folder, "Revised", "revised_test.xml");
+    final Path xml = TestMapInstaller.installMap(folder, "Test", "DelegateTest.xml");
 
     final GameData gameData = GameParser.parse(xml, false).orElseThrow();
 
@@ -69,12 +73,16 @@ final class GameParserTest {
     assertThat(gameData.getStartingUnitIds())
         .containsExactlyInAnyOrderElementsOf(
             gameData.getUnits().getUnits().stream().map(Unit::getId).toList());
+    final GameData loaded =
+        GameDataManager.loadGame(new ByteArrayInputStream(gameData.toBytes())).orElseThrow();
+    assertThat(loaded.getGameXmlSha256()).isEqualTo(gameData.getGameXmlSha256());
+    assertThat(loaded.getStartingUnitIds()).isEqualTo(gameData.getStartingUnitIds());
   }
 
   @Test
   @DisplayName("Parsing with the ids of the starting units gives the same units in every place")
   void startingUnitsGetTheGivenIds(@TempDir final Path folder) throws Exception {
-    final Path xml = TestMapInstaller.installMap(folder, "Revised", "revised_test.xml");
+    final Path xml = TestMapInstaller.installMap(folder, "Test", "DelegateTest.xml");
     final GameData original = GameParser.parse(xml, false).orElseThrow();
 
     final GameData copy = GameParser.parse(xml, original.getStartingUnitIds()).orElseThrow();
@@ -84,11 +92,13 @@ final class GameParserTest {
   }
 
   private static List<String> describeUnits(final GameData gameData) {
-    return gameData.getMap().getTerritories().stream()
+    return Stream.<NamedUnitHolder>concat(
+            gameData.getMap().getTerritories().stream(),
+            gameData.getPlayerList().getPlayers().stream())
         .flatMap(
-            territory ->
-                territory.getUnits().stream()
-                    .map(unit -> territory.getName() + ": " + unit + " " + unit.getId()))
+            holder ->
+                holder.getUnitCollection().stream()
+                    .map(unit -> holder.getName() + ": " + unit + " " + unit.getId()))
         .toList();
   }
 
