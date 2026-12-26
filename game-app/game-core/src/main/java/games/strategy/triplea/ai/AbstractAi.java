@@ -13,6 +13,7 @@ import games.strategy.triplea.UnitUtils;
 import games.strategy.triplea.attachments.PlayerAttachment;
 import games.strategy.triplea.attachments.PoliticalActionAttachment;
 import games.strategy.triplea.attachments.TerritoryAttachment;
+import games.strategy.triplea.delegate.BidPurchaseDelegate;
 import games.strategy.triplea.delegate.DiceRoll;
 import games.strategy.triplea.delegate.GameStepPropertiesHelper;
 import games.strategy.triplea.delegate.Matches;
@@ -592,9 +593,9 @@ public abstract class AbstractAi extends AbstractBasePlayer {
     if (GameStep.isBidStepName(name)) {
       final IPurchaseDelegate purchaseDelegate =
           (IPurchaseDelegate) getPlayerBridge().getRemoteDelegate();
-      final String propertyName = gamePlayer.getName() + " bid";
-      final int bidAmount = getGameData().getProperties().get(propertyName, 0);
-      purchase(true, bidAmount, purchaseDelegate, getGameData(), gamePlayer);
+      final int bidLeft =
+          BidPurchaseDelegate.getBidLeft(getGameData(), gamePlayer).getQuantity(Constants.PUS);
+      purchase(true, bidLeft, purchaseDelegate, getGameData(), gamePlayer);
     } else if (GameStep.isPurchaseStepName(name)) {
       final IPurchaseDelegate purchaseDelegate =
           (IPurchaseDelegate) getPlayerBridge().getRemoteDelegate();
