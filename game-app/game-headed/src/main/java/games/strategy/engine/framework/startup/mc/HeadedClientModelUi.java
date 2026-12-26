@@ -2,7 +2,9 @@ package games.strategy.engine.framework.startup.mc;
 
 import games.strategy.engine.chat.ChatPanel;
 import games.strategy.engine.framework.GameRunner;
+import games.strategy.engine.framework.IGame;
 import games.strategy.engine.framework.startup.ui.ClientOptions;
+import games.strategy.engine.framework.startup.ui.panels.main.game.selector.GameFileSelector;
 import games.strategy.engine.framework.ui.background.WaitWindow;
 import games.strategy.triplea.UrlConstants;
 import java.awt.Component;
@@ -11,15 +13,27 @@ import java.util.Optional;
 import javax.swing.JOptionPane;
 import javax.swing.JPasswordField;
 import javax.swing.SwingUtilities;
+import lombok.extern.slf4j.Slf4j;
 import org.triplea.game.chat.ChatModel;
 import org.triplea.java.Interruptibles;
 import org.triplea.swing.DialogBuilder;
 import org.triplea.swing.EventThreadJOptionPane;
+import org.triplea.swing.EventThreadJOptionPane.ConfirmDialogType;
 import org.triplea.swing.SwingAction;
 import org.triplea.swing.SwingComponents;
 
 /** Swing implementation of {@link ClientModelUi}. */
+@Slf4j
 public class HeadedClientModelUi implements ClientModelUi {
+  private static final String PLAYING_ON_FROM_THE_COPY =
+"""
+and play on from that. The current step then starts over, and some of what was
+done this turn may be missing. For example, a battle under way starts again
+with the units that are left, and attackers that already moved can't retreat.
+You can fix mistakes in edit mode.
+
+If the host still has a save, use that one: it is complete.""";
+
   private final Component parent;
   private final Frame ui;
   private final Runnable showSelectType;
@@ -156,9 +170,47 @@ Check:
   public void showConnectionLost() {
     EventThreadJOptionPane.showMessageDialog(
         ui,
-        "Connection to game host lost.\nPlease save and restart.",
+"""
+Connection to game host lost.
+
+If the game has started, you can still save your copy of it with File > Save,
+"""
+            + PLAYING_ON_FROM_THE_COPY,
         "Connection Lost!",
         JOptionPane.ERROR_MESSAGE);
+  }
+
+  @Override
+  public void offerToSave(final IGame endedGame) {
+    SwingUtilities.invokeLater(
+        () -> {
+          final boolean isSaveWanted =
+              EventThreadJOptionPane.showConfirmDialog(
+                  // Not 'ui': the start of the next game hides that, and its dialogs with it
+                  null,
+"""
+The host has ended the game. Do you want to save your copy of it?
+
+You can open the copy as a local game, or host it for the other players,
+"""
+                      + PLAYING_ON_FROM_THE_COPY,
+                  "Game Ended",
+                  ConfirmDialogType.YES_NO);
+          if (isSaveWanted && !trySave(endedGame)) {
+            offerToSave(endedGame);
+          }
+        });
+  }
+
+  private static boolean trySave(final IGame game) {
+    try {
+      return GameFileSelector.saveGame(null, game);
+    } catch (final RuntimeException e) {
+      log.info("Could not save the game", e);
+      EventThreadJOptionPane.showMessageDialog(
+          null, "Could not save the game: " + e.getMessage(), "Error", JOptionPane.ERROR_MESSAGE);
+      return false;
+    }
   }
 
   @Override

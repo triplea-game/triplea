@@ -38,18 +38,6 @@ public class UnitStackingLimitFilter {
       final String limitType,
       final GamePlayer owner,
       final Territory t) {
-    return filterUnits(units, limitType, owner, t, List.of());
-  }
-
-  /**
-   * Same as above, but allows passing `existingUnitsToBePlaced` that have already been selected.
-   */
-  public static List<Unit> filterUnits(
-      final Collection<Unit> units,
-      final String limitType,
-      final GamePlayer owner,
-      final Territory t,
-      final Collection<Unit> existingUnitsToBePlaced) {
     final @Nullable PlayerAttachment pa = PlayerAttachment.get(owner);
     final Function<UnitAttachment, Optional<Tuple<Integer, String>>> stackingLimitGetter;
     final Set<Triple<Integer, String, Set<UnitType>>> playerStackingLimits;
@@ -72,7 +60,7 @@ public class UnitStackingLimitFilter {
 
     // Note: This must check each unit individually and track the ones that passed in order to
     // correctly handle stacking limits that apply to multiple unit types.
-    final var unitsAllowedSoFar = new ArrayList<>(existingUnitsToBePlaced);
+    final var unitsAllowedSoFar = new ArrayList<Unit>();
     final var forbiddenTypes = TerritoryEffectHelper.getUnitTypesForUnitsNotAllowedIntoTerritory(t);
     for (final Unit unit : units) {
       UnitType ut = unit.getType();
@@ -91,9 +79,6 @@ public class UnitStackingLimitFilter {
         unitsAllowedSoFar.add(unit);
       }
     }
-    // Remove the existing units from the list before returning it. Don't return a sublist as it's
-    // not serializable.
-    unitsAllowedSoFar.subList(0, existingUnitsToBePlaced.size()).clear();
     return unitsAllowedSoFar;
   }
 

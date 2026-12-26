@@ -1,6 +1,13 @@
 # game-relay-server
 
-A WebSocket message relay that broadcasts messages between game clients during multiplayer sessions. Acts as a network bridge — receives messages from one client and re-broadcasts to all connected clients.
+A WebSocket relay that carries game traffic between a host and its clients, all
+of which connect out to it. One relay can carry many games, told apart by game
+id. It routes on message headers and never reads the game payload.
+
+Used by the websocket transport in game-core
+(`games.strategy.net.websocket.transport`), behind the
+`ClientSetting.useWebsocketTransport` setting, which is off by default. The host
+runs the relay in its own process, on the port it hosts on.
 
 ## Architecture
 
@@ -8,21 +15,44 @@ A WebSocket message relay that broadcasts messages between game clients during m
 GameRelayServer
   └── StandaloneWebsocketServer (extends org.java_websocket.server.WebSocketServer)
       └── GenericWebSocket
-          └── WebSocketMessagingBus (core message routing)
-              ├── MessageBroadcaster (broadcasts to all clients)
-              ├── MessageSender (sends to individual clients)
-              └── SessionSet (tracks open WebSocket sessions)
+          └── WebSocketMessagingBus
+              └── GameRelayRouter (membership, routing, boot and ban)
 ```
 
-**Single main class**: `org.triplea.game.server.GameRelayServer`
-- Constructor takes a port number
-- `start()` / `stop()` lifecycle methods
-- `createLocalhostConnectionUri(int port)` — helper for creating connection URIs
+Main classes (`org.triplea.game.server`):
+- `GameRelayServer` — `start()` waits until the relay is listening and throws if
+  the port is taken; port 0 picks a free one (`getPort()`).
+- `RelayServerMain` — runs a relay as its own process.
+- `relay.GameRelayRouter` — the routing rules; no network code.
+- `relay.GameRelayEnvelope` — the routing frame
+  `{gameId, to, from, type, payload}`.
+- `relay.RelayControl` — payloads of the messages the relay itself reads or
+  writes.
 
-## Functionality
+## Protocol
 
-- Accepts WebSocket connections and tracks active sessions
-- Receives JSON-encoded `MessageEnvelope` objects (deserialized via Gson)
-- Broadcasts incoming messages to all other connected clients
-- Validates remote IP addresses for ban checking
-- Tracks and rate-limits bad messages via Caffeine cache
+| Type | Direction | Meaning |
+|------|-----------|---------|
+| `JOIN` | client → relay | Join a game. The first to join is its host |
+| `WELCOME` | relay → joiner | Its node id, whether it is host, and the members in join order (host first) |
+| `MEMBER_JOINED`, `MEMBER_LEFT` | relay → others | Membership changes |
+| `GAME` | client → relay → members | Game traffic: to one member, or to all others if `to` is absent |
+| `BOOT` | host → relay | Disconnect a member, optionally banning its IP |
+
+- Messages from one sender arrive in the order it sent them. Game state depends
+  on this, so the router must not send through `WebSocketMessagingBus`, which
+  starts a thread per message.
+- Clients are untrusted. The relay sets `gameId` and `from` itself, forwards only
+  `GAME`, and makes player names unique within a game.
+- When the host leaves, the relay disconnects the game's other members.
+
+### Limits
+
+`GameRelayServer` has the limits: connections in total, connections that have not joined
+yet, the time allowed for joining and the size of messages before joining. The number of
+players from one address has no limit, because everybody at a LAN party can be behind one
+router. See `lib/websocket-server` for how the limits work.
+
+Not implemented: join authentication (anyone who can reach the relay can join), and
+handing a game to another host. A ban applies to the whole relay, not only to the game it
+was made in.

@@ -346,11 +346,15 @@ public class HistoryPanel extends JPanel implements HistoryView {
     if (!mouseOverPanel) {
       // make sure we undo our change of the lock property
 
-      gotoNode(last);
       if (lastParent == null) {
         lastParent = tree.getSelectionPath();
       }
-      tree.setSelectionPath(path);
+      if (path.equals(tree.getSelectionPath())) {
+        gotoNode(last);
+      } else {
+        // The selection listener goes to the node.
+        tree.setSelectionPath(path);
+      }
       collapseExpanded(path);
       collapseUpFromLastParent(parent);
       // null if any component in the path is hidden

@@ -1,8 +1,8 @@
 # Game-Relay-Server
 
-Game-relay-server that acts as a network bridge. Any message
-sent to the relay server is re-broadcast to all connected clients.
+Passes network game traffic between a game's host and its clients, which all
+connect to the relay as websocket clients. Messages reach only the members of
+the same game.
 
-The relay-server can be launched as a standalone or launched
-when hosting a game. Game hosts will connect to the relay
-server they themselves launched and will act as a client.
+The relay is launched by the game host when hosting with the websocket transport
+setting turned on. It can also be launched standalone (`RelayServerMain`).

@@ -22,8 +22,8 @@ public interface WebSocket {
   void addConnectionClosedListener(Runnable connectionClosedListener);
 
   /**
-   * Adds a listener that is invoked when the connection is closed for any reason other than the
-   * client initiated a disconnect. EG: bans, server shuts down.
+   * Adds a listener that is invoked when the server closes the connection because a moderator
+   * banned or disconnected the player. Any other close by the server triggers a reconnect instead.
    *
    * @param connectionTerminatedListener Callback handler invoked on the disconnect, the passed in
    *     string arg is the close reason reported from server.

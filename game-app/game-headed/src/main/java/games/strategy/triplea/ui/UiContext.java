@@ -292,6 +292,7 @@ public class UiContext {
               return newContext;
             });
     uiContext.inheritPlayers(previous);
+    uiContext.inheritDisplayOptions(previous);
     // Panels built on the previous context register their shutdown hooks there, so it has to be
     // shut down along with the context that replaces it when the game ends.
     uiContext.addShutdownHook(previous::shutDown);
@@ -322,6 +323,14 @@ public class UiContext {
   void inheritPlayers(final UiContext previous) {
     setLocalPlayers(previous.getLocalPlayers());
     setCurrentPlayer(previous.getCurrentPlayer());
+  }
+
+  /** Carries over the display options the player picked, which would otherwise reset. */
+  @VisibleForTesting
+  void inheritDisplayOptions(final UiContext previous) {
+    setShowUnits(previous.getShowUnits());
+    setShowTerritoryEffects(previous.getShowTerritoryEffects());
+    setShowUnitsInStatusBar(previous.isShowUnitsInStatusBar());
   }
 
   /** Stores a map skin name, or clears it when the player selects the original art. */

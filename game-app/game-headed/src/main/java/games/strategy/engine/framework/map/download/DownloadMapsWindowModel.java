@@ -45,7 +45,7 @@ class DownloadMapsWindowModel {
       FileUtils.deleteDirectory(installLocation);
     } catch (final IOException e) {
       log.warn(
-          "Unable to delete maps files.<br>Manual removal may be necessary: {}<br>{}",
+          "Unable to delete maps files.\nManual removal may be necessary: {}\n{}",
           installLocation.toAbsolutePath(),
           e.getMessage(),
           e);
@@ -57,13 +57,11 @@ class DownloadMapsWindowModel {
     Interruptibles.sleep(10);
     if (Files.exists(installLocation)) {
       log.warn(
-          "Unable to delete maps files.<br>Manual removal may be necessary: {}",
+          "Unable to delete maps files.\nManual removal may be necessary: {}",
           installLocation.toAbsolutePath());
       return false;
-    } else {
-      mapStore.updateStatus(List.of(mapDownloadItem), ManagedMapStatus.AVAILABLE);
-      return true;
     }
+    return true;
   }
 
   String toHtmlString(final ManagedMap managedMap) {

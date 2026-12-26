@@ -1,14 +1,21 @@
 package games.strategy.engine.random;
 
+import static com.github.tomakehurst.wiremock.client.WireMock.equalTo;
+import static com.github.tomakehurst.wiremock.client.WireMock.okJson;
+import static com.github.tomakehurst.wiremock.client.WireMock.post;
+import static com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor;
+import static com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import com.github.tomakehurst.wiremock.WireMockServer;
 import games.strategy.engine.random.IRemoteDiceServer.DiceServerException;
+import games.strategy.triplea.settings.AbstractClientSettingTestCase;
 import java.net.URI;
 import java.util.Arrays;
 import org.junit.jupiter.api.Test;
 
-public class MartiDiceRollerTest {
+public class MartiDiceRollerTest extends AbstractClientSettingTestCase {
   private static final String threeDiceSuccess =
       """
       {"status":"OK","result":{"dice":[22,5,100],"signature":"sig","date":123}}
@@ -83,6 +90,36 @@ public class MartiDiceRollerTest {
     assertThrows(IllegalStateException.class, () -> martiDiceRoller.getDice("{}", 0));
     assertThrows(IllegalStateException.class, () -> martiDiceRoller.getDice(zeroDie, 0));
     assertThrows(IllegalStateException.class, () -> martiDiceRoller.getDice(zeroDieInList, 0));
+  }
+
+  @Test
+  void postRequestTellsTheServerWhatTheRollIsFor() throws Exception {
+    final WireMockServer server = new WireMockServer(0);
+    try {
+      server.start();
+      server.stubFor(post(urlEqualTo("/api/roll")).willReturn(okJson(singleDieSuccess)));
+      final MartiDiceRoller roller =
+          MartiDiceRoller.builder()
+              .diceRollerUri(URI.create("http://localhost:" + server.port()))
+              .toAddress("a@example.com")
+              .ccAddress("b@example.com")
+              .build();
+
+      final String response =
+          roller.postRequest(6, 2, "Germans roll dice for 2 armour in Ukraine, round 1");
+
+      assertThat(response).isEqualTo(singleDieSuccess);
+      server.verify(
+          postRequestedFor(urlEqualTo("/api/roll"))
+              .withFormParam("times", equalTo("2"))
+              .withFormParam("max", equalTo("6"))
+              .withFormParam("email1", equalTo("a@example.com"))
+              .withFormParam("email2", equalTo("b@example.com"))
+              .withFormParam(
+                  "description", equalTo("Germans roll dice for 2 armour in Ukraine, round 1")));
+    } finally {
+      server.stop();
+    }
   }
 
   private static Integer[] boxedArray(final int[] array) {

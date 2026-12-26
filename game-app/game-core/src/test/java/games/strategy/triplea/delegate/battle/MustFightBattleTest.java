@@ -9,6 +9,7 @@ import static games.strategy.triplea.delegate.GameDataTestUtil.britishArtillery;
 import static games.strategy.triplea.delegate.GameDataTestUtil.britishInfantry;
 import static games.strategy.triplea.delegate.GameDataTestUtil.carrier;
 import static games.strategy.triplea.delegate.GameDataTestUtil.chinese;
+import static games.strategy.triplea.delegate.GameDataTestUtil.factory;
 import static games.strategy.triplea.delegate.GameDataTestUtil.fighter;
 import static games.strategy.triplea.delegate.GameDataTestUtil.french;
 import static games.strategy.triplea.delegate.GameDataTestUtil.germanBattleship;
@@ -19,6 +20,7 @@ import static games.strategy.triplea.delegate.GameDataTestUtil.japaneseInfantry;
 import static games.strategy.triplea.delegate.GameDataTestUtil.move;
 import static games.strategy.triplea.delegate.GameDataTestUtil.moveDelegate;
 import static games.strategy.triplea.delegate.GameDataTestUtil.removeFrom;
+import static games.strategy.triplea.delegate.GameDataTestUtil.russians;
 import static games.strategy.triplea.delegate.GameDataTestUtil.territory;
 import static games.strategy.triplea.delegate.GameDataTestUtil.transport;
 import static games.strategy.triplea.delegate.GameDataTestUtil.unitType;
@@ -34,6 +36,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.times;
 
@@ -48,6 +51,7 @@ import games.strategy.engine.data.Unit;
 import games.strategy.engine.data.properties.IEditableProperty;
 import games.strategy.engine.delegate.IDelegateBridge;
 import games.strategy.engine.display.IDisplay;
+import games.strategy.engine.framework.GameDataManager;
 import games.strategy.engine.framework.GameObjectStreamFactory;
 import games.strategy.triplea.Constants;
 import games.strategy.triplea.attachments.UnitSupportAttachment;
@@ -55,18 +59,25 @@ import games.strategy.triplea.delegate.AbstractMoveDelegate;
 import games.strategy.triplea.delegate.GameDataTestUtil;
 import games.strategy.triplea.delegate.Matches;
 import games.strategy.triplea.delegate.MoveDelegate;
+import games.strategy.triplea.delegate.data.BattleRecords;
 import games.strategy.triplea.settings.AbstractClientSettingTestCase;
 import games.strategy.triplea.xml.TestMapGameData;
 import java.io.IOException;
 import java.io.ObjectInputStream;
 import java.io.ObjectOutputStream;
 import java.lang.reflect.Field;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicReference;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.mockito.stubbing.Answer;
 import org.triplea.io.IoUtils;
 import org.triplea.java.collections.CollectionUtils;
+import org.triplea.sound.ISound;
+import org.triplea.sound.SoundPath;
 
 class MustFightBattleTest extends AbstractClientSettingTestCase {
   @Test
@@ -91,6 +102,41 @@ class MustFightBattleTest extends AbstractClientSettingTestCase {
     battle.fight(bridge);
     assertEquals(0, sz40.getUnitCollection().size());
     thenGetRandomShouldHaveBeenCalled(bridge, times(1));
+  }
+
+  @Test
+  void battleSavedWhileUnitsThatDieOnHitFireGoesOnWhenLoaded() throws Exception {
+    final GameData twwGameData = TestMapGameData.TWW.getGameData();
+    final GamePlayer usa = GameDataTestUtil.usa(twwGameData);
+    final Territory sz33 = territory("33 Sea Zone", twwGameData);
+    addTo(sz33, GameDataTestUtil.americanCruiser(twwGameData).create(1, usa));
+    final Territory sz40 = territory("40 Sea Zone", twwGameData);
+    addTo(
+        sz40,
+        GameDataTestUtil.germanMine(twwGameData).create(1, GameDataTestUtil.germany(twwGameData)));
+    final IDelegateBridge bridge = performCombatMove(usa, sz33.getUnits(), new Route(sz33, sz40));
+    final AtomicReference<byte[]> save = new AtomicReference<>();
+    whenGetRandom(bridge)
+        .thenAnswer(
+            invocation -> {
+              save.set(IoUtils.writeToMemory(os -> GameDataManager.saveGame(os, twwGameData)));
+              return new int[] {0};
+            });
+    AbstractMoveDelegate.getBattleTracker(twwGameData)
+        .getPendingNonBombingBattle(sz40)
+        .fight(bridge);
+
+    final GameData loaded =
+        IoUtils.readFromMemory(save.get(), GameDataManager::loadGame).orElseThrow();
+    final Territory loadedSz40 = territory("40 Sea Zone", loaded);
+    assertThat(loadedSz40.getUnits()).hasSize(2);
+    final IDelegateBridge loadedBridge = newDelegateBridge(GameDataTestUtil.usa(loaded));
+    whenGetRandom(loadedBridge).thenAnswer(withValues(0));
+    AbstractMoveDelegate.getBattleTracker(loaded)
+        .getPendingNonBombingBattle(loadedSz40)
+        .fight(loadedBridge);
+
+    assertThat(loadedSz40.getUnits()).as("the mine and the cruiser are gone").isEmpty();
   }
 
   @Test
@@ -389,6 +435,109 @@ class MustFightBattleTest extends AbstractClientSettingTestCase {
     loaded.fight(bridge);
 
     assertThat(burma.getUnits()).isEmpty();
+  }
+
+  /**
+   * The Germans attack the Russians in Karelia, and each side hits once per round. The game is
+   * saved while the players are told how the battle ended.
+   */
+  @Nested
+  class SavedAtTheEnd {
+    private final GameData gameData = TestMapGameData.REVISED.getGameData();
+    private final Territory karelia = territory("Karelia S.S.R.", gameData);
+    private final Unit factory = factory(gameData).create(1, russians(gameData)).get(0);
+    private final IDelegateBridge bridge = newDelegateBridge(germans(gameData));
+    private final AtomicReference<byte[]> save = new AtomicReference<>();
+    private final Answer<Void> saveGame =
+        invocation -> {
+          save.set(IoUtils.writeToMemory(os -> GameDataManager.saveGame(os, gameData)));
+          return null;
+        };
+
+    private GameData fightAndLoadSave(final int attackers, final int defenders) throws Exception {
+      advanceToStep(bridge, "germanBattle");
+      whenGetRandom(bridge)
+          .thenAnswer(
+              invocation -> {
+                final int[] rolls = new int[invocation.<Integer>getArgument(1)];
+                Arrays.fill(rolls, 5);
+                rolls[0] = 0;
+                return rolls;
+              });
+      removeFrom(karelia, List.copyOf(karelia.getUnits()));
+      addTo(karelia, List.of(factory));
+      addTo(karelia, infantry(gameData).create(defenders, russians(gameData)));
+      final List<Unit> attackingInfantry = infantry(gameData).create(attackers, germans(gameData));
+      addTo(karelia, attackingInfantry);
+      final BattleTracker battleTracker = AbstractMoveDelegate.getBattleTracker(gameData);
+      battleTracker.addBattle(
+          new Route(territory("Eastern Europe", gameData), karelia),
+          attackingInfantry,
+          germans(gameData),
+          bridge,
+          null,
+          List.of());
+
+      battleTracker.getPendingBattle(karelia, IBattle.BattleType.NORMAL).fight(bridge);
+
+      return IoUtils.readFromMemory(save.get(), GameDataManager::loadGame).orElseThrow();
+    }
+
+    private static int recordedAttackerLosses(final GameData gameData) {
+      return BattleRecords.getLostTuvForBattleRecords(
+          BattleRecords.getAllRecords(
+              AbstractMoveDelegate.getBattleTracker(gameData).getBattleRecords()),
+          true,
+          true);
+    }
+
+    @Test
+    void attackerHasTheTerritoryWhenItsVictoryWasShown() throws Exception {
+      final IDisplay display = bridge.getDisplayChannelBroadcaster();
+      doAnswer(saveGame).when(display).battleEnd(any(), eq("Germans win"));
+
+      final GameData loaded = fightAndLoadSave(2, 1);
+
+      assertThat(karelia.getOwner()).isEqualTo(germans(gameData));
+      assertThat(territory("Karelia S.S.R.", loaded).getOwner()).isEqualTo(germans(loaded));
+    }
+
+    @Test
+    void attackerHasTheFactoryWhenTheSoundOfTheCaptureWasPlayed() throws Exception {
+      final ISound sound = bridge.getSoundChannelBroadcaster();
+      doAnswer(saveGame)
+          .when(sound)
+          .playSoundForAll(SoundPath.CLIP_TERRITORY_CAPTURE_LAND, germans(gameData));
+
+      final GameData loaded = fightAndLoadSave(2, 1);
+
+      assertThat(factory.getOwner()).isEqualTo(germans(gameData));
+      assertThat(loaded.getUnits().get(factory.getId()).getOwner()).isEqualTo(germans(loaded));
+      assertThat(recordedAttackerLosses(loaded)).isEqualTo(3);
+    }
+
+    @Test
+    void lossesAreRecordedWhenTheVictoryOfTheDefenderWasShown() throws Exception {
+      final IDisplay display = bridge.getDisplayChannelBroadcaster();
+      doAnswer(saveGame).when(display).battleEnd(any(), eq("Russians win"));
+
+      final GameData loaded = fightAndLoadSave(1, 2);
+
+      assertThat(recordedAttackerLosses(gameData)).isEqualTo(3);
+      assertThat(recordedAttackerLosses(loaded)).isEqualTo(3);
+    }
+
+    @Test
+    void lossesAreRecordedWhenTheStalemateWasShown() throws Exception {
+      gameData.getProperties().set(Constants.LAND_BATTLE_ROUNDS, 1);
+      final IDisplay display = bridge.getDisplayChannelBroadcaster();
+      doAnswer(saveGame).when(display).battleEnd(any(), eq("Stalemate"));
+
+      final GameData loaded = fightAndLoadSave(2, 2);
+
+      assertThat(recordedAttackerLosses(gameData)).isEqualTo(3);
+      assertThat(recordedAttackerLosses(loaded)).isEqualTo(3);
+    }
   }
 
   private IDelegateBridge attackWithOneInfantryUnderSameLuck(

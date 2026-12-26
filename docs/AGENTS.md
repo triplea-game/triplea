@@ -10,7 +10,7 @@ code.
 |------|----------|----------|
 | `admin/` | Maintainers | Release steps, Gradle upgrades, install4j upgrades, map maintenance |
 | `development/` | Developers | Build overview, code conventions, engine design, glossary, IDE setup, how-tos |
-| `development/code-conventions/` | Developers | Java, test, database, naming, and shell-script style guides |
+| `development/code-conventions/` | Developers | Code design, and Java, test, database, naming, and shell-script style guides |
 | `development/how-to/` | Developers | Debugging memory leaks, database changes, performance profiling, QA testing |
 | `development/ide-setup/` | Developers | Eclipse and IntelliJ configuration |
 | `development/initiatives-and-tech-debt/` | Developers | Development initiatives, locations using reflection |

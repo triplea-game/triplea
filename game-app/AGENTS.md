@@ -12,7 +12,7 @@ The main application layer of TripleA, organized as several Gradle submodules.
 | `ai`                | AI player implementations (FlowField algorithm, DoesNothing fallback)                 |
 | `domain-data`       | Shared domain value objects used across client and server (UserName, ApiKey, etc.)    |
 | `map-data`          | Map file parsing — XML game data and YAML map metadata                                |
-| `game-relay-server` | WebSocket relay server that broadcasts messages between game clients                  |
+| `game-relay-server` | WebSocket relay server that routes messages between the members of a game            |
 | `smoke-testing`     | Save game compatibility tests — downloads save files and verifies they load correctly |
 
 ## Shared Conventions
@@ -22,4 +22,4 @@ All modules use the `triplea-java-library` convention plugin (from `gradle/build
 - Java 25 compilation
 - Google Java Format via Spotless
 - PMD static analysis
-- JaCoCo code coverage
+- JaCoCo code coverage, recorded only with `-Pcoverage`

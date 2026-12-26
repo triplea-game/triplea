@@ -35,9 +35,11 @@ import games.strategy.triplea.ai.pro.util.ProPurchaseValidationUtils;
 import games.strategy.triplea.ai.pro.util.ProTerritoryValueUtils;
 import games.strategy.triplea.ai.pro.util.ProTransportUtils;
 import games.strategy.triplea.ai.pro.util.ProUtils;
+import games.strategy.triplea.attachments.TechAbilityAttachment;
 import games.strategy.triplea.attachments.TerritoryAttachment;
 import games.strategy.triplea.delegate.AbstractEndTurnDelegate;
 import games.strategy.triplea.delegate.Matches;
+import games.strategy.triplea.delegate.TechTracker;
 import games.strategy.triplea.delegate.data.PlaceableUnits;
 import games.strategy.triplea.delegate.move.validation.AirMovementValidator;
 import games.strategy.triplea.delegate.remote.IAbstractPlaceDelegate;
@@ -94,8 +96,7 @@ class ProPurchaseAi {
       final IPurchaseDelegate purchaseDelegate,
       final GameData data,
       final GamePlayer player) {
-    int pusRemaining = initialPusRemaining;
-    ProLogger.info("Repairing factories with PUsRemaining=" + pusRemaining);
+    ProLogger.info("Repairing factories with PUsRemaining=" + initialPusRemaining);
 
     // Current data at the start of combat move
     this.data = data;
@@ -131,6 +132,10 @@ class ProPurchaseAi {
         }
       }
       ProLogger.debug("Factories that need repaired: " + unitsThatCanProduceNeedingRepair);
+      final IntegerMap<Resource> resourcesRemaining = player.getResources().getResourcesCopy();
+      final double discount =
+          TechAbilityAttachment.getRepairDiscount(
+              TechTracker.getCurrentTechAdvances(player, data.getTechnologyFrontier()));
       for (final var repairRule : player.getRepairFrontier().getRules()) {
         for (final Unit fixUnit : unitsThatCanProduceNeedingRepair.keySet()) {
           if (fixUnit == null || !fixUnit.getType().equals(repairRule.getAnyResultKey())) {
@@ -141,20 +146,37 @@ class ProPurchaseAi {
               .test(unitsThatCanProduceNeedingRepair.get(fixUnit))) {
             continue;
           }
-          final int diff = fixUnit.getUnitDamage();
-          if (diff > 0) {
+          final int damage = fixUnit.getUnitDamage();
+          int repairs = Math.ceilDiv(damage, repairRule.getResults().getInt(fixUnit.getType()));
+          while (repairs > 0
+              && !resourcesRemaining.greaterThanOrEqualTo(
+                  repairCosts(repairRule, repairs, discount))) {
+            repairs--;
+          }
+          if (repairs > 0) {
             final IntegerMap<RepairRule> repairMap = new IntegerMap<>();
-            repairMap.add(repairRule, diff);
+            repairMap.add(repairRule, repairs);
             final Map<Unit, IntegerMap<RepairRule>> repair = new HashMap<>();
             repair.put(fixUnit, repairMap);
-            pusRemaining -= diff;
+            resourcesRemaining.subtract(repairCosts(repairRule, repairs, discount));
             ProLogger.debug(
-                "Repairing factory=" + fixUnit + ", damage=" + diff + ", repairRule=" + repairRule);
+                String.format(
+                    "Repairing factory=%s, damage=%s, repairs=%s, repairRule=%s",
+                    fixUnit, damage, repairs, repairRule));
             purchaseDelegate.purchaseRepair(repair);
           }
         }
       }
     }
+  }
+
+  /** What {@code PurchaseDelegate} charges for using {@code rule} this many times on a unit. */
+  private static IntegerMap<Resource> repairCosts(
+      final RepairRule rule, final int repairs, final double discount) {
+    final IntegerMap<Resource> costs = new IntegerMap<>();
+    costs.addMultiple(rule.getCosts(), repairs);
+    costs.multiplyAllValuesBy(discount);
+    return costs;
   }
 
   /**
@@ -1698,7 +1720,7 @@ class ProPurchaseAi {
       ProPlaceTerritory maxPlacedTerritory = null;
       Unit maxPlacedUnit = null;
       for (final ProPlaceTerritory placeTerritory : prioritizedLandTerritories) {
-        for (final Unit u : placeTerritory.getPlaceUnits()) {
+        for (final Unit u : findBoughtUnits(placeTerritory)) {
           for (final ProPurchaseOption ppo : purchaseOptions.getLandOptions()) {
             if (u.getType().equals(ppo.getUnitType())
                 && ppo.getQuantity() == 1
@@ -2455,7 +2477,7 @@ class ProPurchaseAi {
                   t);
               final Map<ProPurchaseOption, Double> amphibEfficiencies = new HashMap<>();
               for (final ProPurchaseOption ppo : amphibPurchaseOptionsForTerritory) {
-                if (ppo.getTransportCost() <= transportCapacity) {
+                if (ppo.getTransportCost() > 0 && ppo.getTransportCost() <= transportCapacity) {
                   amphibEfficiencies.put(
                       ppo,
                       ppo.getAmphibEfficiency(data, ownedLocalAmphibUnits, amphibUnitsToPlace));
@@ -2950,7 +2972,7 @@ class ProPurchaseAi {
 
         // Find cheapest placed purchase option
         ProPurchaseOption minPurchaseOption = null;
-        for (final Unit u : placeTerritory.getPlaceUnits()) {
+        for (final Unit u : findBoughtUnits(placeTerritory)) {
           for (final ProPurchaseOption ppo : airAndLandPurchaseOptions) {
             if (u.getType().equals(ppo.getUnitType())
                 && (minPurchaseOption == null || ppo.getCost() < minPurchaseOption.getCost())) {
@@ -3024,7 +3046,7 @@ class ProPurchaseAi {
         // Find units to remove
         final List<Unit> unitsToRemove = new ArrayList<>();
         int numUnitsToRemove = minPurchaseOption.getQuantity();
-        for (final Unit u : placeTerritory.getPlaceUnits()) {
+        for (final Unit u : findBoughtUnits(placeTerritory)) {
           if (numUnitsToRemove <= 0) {
             break;
           }
@@ -3051,6 +3073,12 @@ class ProPurchaseAi {
         }
       }
     }
+  }
+
+  /** The units to place that this purchase pays for, not those held from earlier turns. */
+  private List<Unit> findBoughtUnits(final ProPlaceTerritory placeTerritory) {
+    final Collection<Unit> heldUnits = player.getUnits();
+    return CollectionUtils.getMatches(placeTerritory.getPlaceUnits(), u -> !heldUnits.contains(u));
   }
 
   /**

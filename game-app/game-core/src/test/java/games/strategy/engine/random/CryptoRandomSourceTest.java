@@ -23,6 +23,8 @@ import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class CryptoRandomSourceTest {
 
@@ -62,6 +64,15 @@ class CryptoRandomSourceTest {
     final int[] mixedValues = CryptoRandomSource.mix(val1, val2, max);
 
     assertThat(mixedValues).isEqualTo(new int[] {0, 1, 2, 1, 2, 0, 2, 0, 1});
+  }
+
+  @ParameterizedTest
+  @ValueSource(ints = {-1, 6})
+  void mixRejectsNumbersThatAreNotOnTheDie(final int number) {
+    assertThatThrownBy(() -> CryptoRandomSource.mix(new int[] {0}, new int[] {number}, 6))
+        .isInstanceOf(IllegalArgumentException.class);
+    assertThatThrownBy(() -> CryptoRandomSource.mix(new int[] {number}, new int[] {0}, 6))
+        .isInstanceOf(IllegalArgumentException.class);
   }
 
   @Test

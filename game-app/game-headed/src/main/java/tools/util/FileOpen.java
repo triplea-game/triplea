@@ -1,8 +1,6 @@
 package tools.util;
 
-import games.strategy.engine.framework.system.SystemProperties;
 import java.io.File;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import javax.annotation.Nullable;
 import javax.swing.JFileChooser;
@@ -30,12 +28,7 @@ public class FileOpen {
     if (selectedFile != null) {
       chooser.setSelectedFile(selectedFile.toFile());
     }
-    final Path currentDirectoryFallback =
-        currentDirectory == null || !Files.exists(currentDirectory)
-            ? Path.of(SystemProperties.getUserDir())
-            : currentDirectory;
-
-    chooser.setCurrentDirectory(currentDirectoryFallback.toFile());
+    chooser.setCurrentDirectory(MapMakingFolder.get(currentDirectory).toFile());
     /*
      * Show only text and gif files
      */

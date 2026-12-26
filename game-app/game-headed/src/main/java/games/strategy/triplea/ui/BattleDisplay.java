@@ -45,6 +45,8 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executor;
+import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
@@ -75,6 +77,7 @@ import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
 import org.triplea.java.Interruptibles;
 import org.triplea.java.collections.CollectionUtils;
+import org.triplea.java.concurrency.AsyncRunner;
 import org.triplea.swing.ScrollableJPanel;
 import org.triplea.swing.SwingAction;
 import org.triplea.swing.key.binding.KeyCode;
@@ -88,6 +91,11 @@ public class BattleDisplay extends JPanel {
 
   private static final int MY_WIDTH = 100;
   private static final int MY_HEIGHT = 100;
+
+  /** One thread, as the image of a large territory can take over 100 MB before it is scaled. */
+  private static final Executor territoryImageExecutor =
+      Executors.newSingleThreadExecutor(
+          Thread.ofPlatform().daemon().name("battle territory image").factory());
 
   @VisibleForTesting final JButton actionButton = new JButton();
   private final GamePlayer defender;
@@ -103,6 +111,7 @@ public class BattleDisplay extends JPanel {
   private final BattleModel defenderModel;
   private final BattleModel attackerModel;
   private BattleStepsPanel steps;
+  private volatile boolean isCleanedUp = false;
   private DicePanel dicePanel;
   private final CasualtyNotificationPanel casualties;
   private final JPanel messagePanel = new JPanel();
@@ -203,6 +212,7 @@ public class BattleDisplay extends JPanel {
   }
 
   void cleanUp() {
+    isCleanedUp = true;
     actionButton.setAction(nullAction);
     steps.wakeAll();
     uiContext.removeShutdownHook(steps::wakeAll);
@@ -789,13 +799,24 @@ public class BattleDisplay extends JPanel {
     return player;
   }
 
+  /** The label is blank at first: drawing a large territory takes too long for the UI thread. */
   private JComponent getTerritoryComponent() {
-    final Image finalImage = Util.newImage(MY_WIDTH, MY_HEIGHT, true);
-    final Image territory = mapPanel.getTerritoryImage(battleLocation);
-    final Graphics g = finalImage.getGraphics();
-    g.drawImage(territory, 0, 0, MY_WIDTH, MY_HEIGHT, this);
-    g.dispose();
-    return new JLabel(new ImageIcon(finalImage));
+    final JLabel label = new JLabel(new ImageIcon(Util.newImage(MY_WIDTH, MY_HEIGHT, true)));
+    AsyncRunner.runAsync(
+            () -> {
+              if (isCleanedUp) {
+                return;
+              }
+              final Image finalImage = Util.newImage(MY_WIDTH, MY_HEIGHT, true);
+              final Image territory = mapPanel.getTerritoryImage(battleLocation);
+              final Graphics g = finalImage.getGraphics();
+              g.drawImage(territory, 0, 0, MY_WIDTH, MY_HEIGHT, null);
+              g.dispose();
+              SwingUtilities.invokeLater(() -> label.setIcon(new ImageIcon(finalImage)));
+            },
+            territoryImageExecutor)
+        .exceptionally(e -> log.warn("Failed to draw territory " + battleLocation.getName(), e));
+    return label;
   }
 
   private static final class BattleTable extends JTable {

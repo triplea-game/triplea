@@ -1,5 +1,6 @@
 package tools.map.making.ui;
 
+import games.strategy.engine.ClientFileSystemHelper;
 import games.strategy.triplea.UrlConstants;
 import games.strategy.triplea.ui.mapdata.MapData;
 import java.awt.Component;
@@ -89,7 +90,7 @@ public class MapPropertiesPanel {
                       new FileSave(
                               "Where is your map's folder?",
                               null,
-                              ToolArguments.getPropertyMapFolderPath().orElse(null))
+                              ClientFileSystemHelper.getUserMapsFolder())
                           .getFile();
                   if (mapFolder != null && Files.exists(mapFolder)) {
                     ToolArguments.MAP_FOLDER.setSystemProperty(mapFolder.toString());

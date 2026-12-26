@@ -2,6 +2,7 @@ package org.triplea.http.client.web.socket;
 
 import com.google.common.annotations.VisibleForTesting;
 import com.google.common.base.Preconditions;
+import java.io.IOException;
 import java.net.URI;
 import java.time.Duration;
 import java.util.ArrayDeque;
@@ -15,6 +16,7 @@ import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.Setter;
 import lombok.extern.slf4j.Slf4j;
+import okhttp3.Cache;
 import okhttp3.OkHttpClient;
 import okhttp3.Request;
 import okhttp3.Response;
@@ -40,10 +42,13 @@ class WebSocketConnection {
   @VisibleForTesting static final String CLIENT_DISCONNECT_MESSAGE = "Client disconnect.";
 
   /**
-   * Close reason sent by the server when a player has been banned. This is a terminal condition; we
-   * do not attempt to reconnect.
+   * Start of the close reason sent by the lobby server when a player has been banned; the server
+   * may append the ban duration.
    */
-  @VisibleForTesting static final String SERVER_BAN_DISCONNECT_MESSAGE = "You have been banned";
+  private static final String SERVER_BAN_DISCONNECT_PREFIX = "You have been banned";
+
+  /** Close reason sent by the lobby server when a moderator disconnects a player. */
+  private static final String SERVER_MODERATOR_DISCONNECT_MESSAGE = "Disconnected by moderator";
 
   /** Normal closure status code per RFC 6455. */
   @VisibleForTesting static final int NORMAL_CLOSURE = 1000;
@@ -104,8 +109,10 @@ class WebSocketConnection {
     this.headers = headers;
   }
 
-  private static OkHttpClient defaultHttpClient() {
+  @VisibleForTesting
+  static OkHttpClient defaultHttpClient() {
     return new OkHttpClient.Builder()
+        .socketFactory(new NoDelaySocketFactory())
         .connectTimeout(Duration.ofMillis(DEFAULT_CONNECT_TIMEOUT_MILLIS))
         .pingInterval(PING_INTERVAL)
         .build();
@@ -126,6 +133,28 @@ class WebSocketConnection {
     final WebSocket currentClient = client;
     if (currentClient != null) {
       currentClient.close(NORMAL_CLOSURE, CLIENT_DISCONNECT_MESSAGE);
+    }
+  }
+
+  /**
+   * Closes the connection (like {@link #close()}) and additionally releases the underlying OkHttp
+   * resources: the dispatcher thread pool, the connection pool, and the response cache if present.
+   * Use this for a terminal shutdown where this connection will not be reused; {@link #close()}
+   * leaves the pools intact (e.g. for reconnects). Idempotent and safe to call more than once.
+   */
+  void shutdown() {
+    close();
+    // A connect attempt still in progress would otherwise open after we are closed.
+    httpClient.dispatcher().cancelAll();
+    httpClient.dispatcher().executorService().shutdown();
+    httpClient.connectionPool().evictAll();
+    final Cache cache = httpClient.cache();
+    if (cache != null) {
+      try {
+        cache.close();
+      } catch (final IOException e) {
+        log.info("Ignoring error while closing OkHttp cache during shutdown", e);
+      }
     }
   }
 
@@ -291,14 +320,19 @@ class WebSocketConnection {
         return;
       }
 
-      if (reason.equals(SERVER_BAN_DISCONNECT_MESSAGE)) {
-        log.info("Connection terminated by server (ban): {}", reason);
+      if (isRemovedByModerator(reason)) {
+        log.info("Connection terminated by server: {}", reason);
         listener.connectionTerminated(reason);
         return;
       }
 
       log.info("Unexpected disconnect, attempting to reconnect...");
       reconnectAsync();
+    }
+
+    private static boolean isRemovedByModerator(final String closeReason) {
+      return closeReason.startsWith(SERVER_BAN_DISCONNECT_PREFIX)
+          || closeReason.equals(SERVER_MODERATOR_DISCONNECT_MESSAGE);
     }
 
     @Override

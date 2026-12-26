@@ -12,6 +12,7 @@ import games.strategy.engine.random.IRemoteRandom;
 import games.strategy.engine.random.RemoteRandom;
 import games.strategy.net.INode;
 import games.strategy.net.Messengers;
+import games.strategy.triplea.delegate.EndRoundDelegate;
 import games.strategy.triplea.delegate.battle.casualty.CasualtySelector;
 import java.io.IOException;
 import java.io.OutputStream;
@@ -212,6 +213,19 @@ public class ClientGame extends AbstractGame {
     gameData.getGameLoader().shutDown();
   }
 
+  /**
+   * Whether the game has begun, has a player on this computer, and nobody has won it. The host
+   * doesn't tell clients about a victory, but a game that is won stays in the step that checks for
+   * it, where no player acts.
+   */
+  public boolean isWorthSaving() {
+    try (GameData.Unlocker ignored = gameData.acquireReadLock()) {
+      return !firstRun
+          && !gamePlayers.isEmpty()
+          && !(gameData.getSequence().getStep().getDelegate() instanceof EndRoundDelegate);
+    }
+  }
+
   @Override
   public void addChange(final Change change) {
     throw new UnsupportedOperationException();
@@ -224,12 +238,54 @@ public class ClientGame extends AbstractGame {
 
   @Override
   public void saveGame(final Path f) {
-    final IServerRemote server = (IServerRemote) messengers.getRemote(ServerGame.SERVER_REMOTE);
-    final byte[] bytes = server.getSavedGame();
+    final byte[] bytes = getSavedGame();
     try (OutputStream fout = Files.newOutputStream(f)) {
       fout.write(bytes);
     } catch (final IOException e) {
       throw new IllegalStateException(e);
     }
+  }
+
+  @Override
+  public void saveGameForOtherPlayers(final Path f) {
+    // the host sends the game in the binary format
+    saveGame(f);
+  }
+
+  private byte[] getSavedGame() {
+    if (isGameOver) {
+      // The host may play another game by now, and would send that one
+      return copyGameToPlayWithoutHost().toBytes();
+    }
+    final IServerRemote server = (IServerRemote) messengers.getRemote(ServerGame.SERVER_REMOTE);
+    try {
+      return server.getSavedGame();
+    } catch (final RuntimeException e) {
+      if (messengers.isConnected()) {
+        throw e;
+      }
+      log.info("The host is gone, saving the game as it is on this computer", e);
+      return copyGameToPlayWithoutHost().toBytes();
+    }
+  }
+
+  /**
+   * Returns a copy that starts the current step over when it is loaded. Only the host's delegates
+   * know what was done in it, eg: which battles are left. Those here never run, and still hold what
+   * was done before the game was sent to this computer, so the copy gets new ones.
+   */
+  private GameData copyGameToPlayWithoutHost() {
+    final GameData copy;
+    try (GameData.Unlocker ignored = gameData.acquireWriteLock()) {
+      copy =
+          GameDataUtils.cloneGameData(gameData, GameDataManager.Options.forSaveGame())
+              .orElseThrow(() -> new IllegalStateException("Could not copy the game"));
+    }
+    copy.resetDelegates();
+    // The host marks the game as started and counts each step's runs, but doesn't tell clients.
+    // Without these, loading would start a new game, and the next round would repeat its setup.
+    copy.getProperties().set(ServerGame.GAME_HAS_BEEN_SAVED_PROPERTY, true);
+    copy.resetStepRunCounts();
+    return copy;
   }
 }

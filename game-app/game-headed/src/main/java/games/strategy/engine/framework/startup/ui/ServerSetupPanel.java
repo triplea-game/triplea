@@ -71,12 +71,12 @@ public class ServerSetupPanel extends SetupPanel implements IRemoteModelListener
   private void createComponents() {
     final IServerMessenger messenger = model.getMessenger();
     final Color backGround = new JTextField().getBackground();
-    portField = new JTextField("" + messenger.getLocalNode().getPort());
+    portField = new JTextField("" + messenger.getHostingAddress().getPort());
     portField.setEnabled(true);
     portField.setEditable(false);
     portField.setBackground(backGround);
     portField.setColumns(6);
-    addressField = new JTextField(messenger.getLocalNode().getAddress().getHostAddress());
+    addressField = new JTextField(messenger.getHostingAddress().getAddress().getHostAddress());
     addressField.setEnabled(true);
     addressField.setEditable(false);
     addressField.setBackground(backGround);
@@ -478,17 +478,14 @@ public class ServerSetupPanel extends SetupPanel implements IRemoteModelListener
     }
 
     public boolean isSelectedByHostPlayer() {
-      return playerLabel.getText().equals(model.getMessenger().getLocalNode().getName());
+      return localCheckBox.isSelected();
     }
 
     public void update(
         final Map<String, String> playersToNodes, final Map<String, Boolean> playersEnabled) {
-      String text = playersToNodes.get(nameLabel.getText());
-      if (text == null) {
-        text = "-";
-      }
-      playerLabel.setText(text);
-      localCheckBox.setSelected(text.equals(model.getMessenger().getLocalNode().getName()));
+      final @Nullable String nodeName = playersToNodes.get(nameLabel.getText());
+      playerLabel.setText(nodeName == null ? "-" : nodeName);
+      localCheckBox.setSelected(model.getMessenger().getLocalNode().getName().equals(nodeName));
       enabledCheckBox.setSelected(playersEnabled.get(nameLabel.getText()));
       setWidgetActivation();
     }

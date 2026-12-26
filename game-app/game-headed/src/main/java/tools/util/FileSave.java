@@ -1,9 +1,7 @@
 package tools.util;
 
 import com.google.common.base.Strings;
-import games.strategy.engine.framework.system.SystemProperties;
 import java.io.File;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import javax.swing.JFileChooser;
 import javax.swing.filechooser.FileFilter;
@@ -72,12 +70,7 @@ public class FileSave {
     if (selectedFile != null) {
       chooser.setSelectedFile(selectedFile.toFile());
     }
-    final Path currentDirectoryFallback =
-        currentDirectory == null || !Files.exists(currentDirectory)
-            ? Path.of(SystemProperties.getUserDir())
-            : currentDirectory;
-
-    chooser.setCurrentDirectory(currentDirectoryFallback.toFile());
+    chooser.setCurrentDirectory(MapMakingFolder.get(currentDirectory).toFile());
     if (fileFilter != null) {
       chooser.setFileFilter(fileFilter);
     }

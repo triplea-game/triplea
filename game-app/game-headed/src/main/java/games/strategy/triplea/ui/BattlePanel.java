@@ -57,6 +57,10 @@ public final class BattlePanel extends ActionPanel {
   private UUID currentBattleDisplayed;
   private final Object battleDisplayedLock = new Object();
   private final JDialog battleWindow;
+
+  /** The size the last shown battle needed; null before the first one. */
+  private @Nullable Dimension contentFitSize;
+
   private BattleListing battleListing;
 
   BattlePanel(final TripleAFrame frame) {
@@ -70,8 +74,7 @@ public final class BattlePanel extends ActionPanel {
 
   /**
    * Sizes the battle window based on the map's dice sides and unit icon size, capped to fit on
-   * screen. Grows the window if it is currently smaller than required, but never shrinks a window
-   * the user has already enlarged.
+   * screen.
    */
   private void resizeBattleWindowToFitContent() {
     final UnitImageFactory unitImageFactory = getMap().getUiContext().getUnitImageFactory();
@@ -94,13 +97,26 @@ public final class BattlePanel extends ActionPanel {
     final int targetWidth = Math.min(desiredWidth, (int) (screenSize.width * 0.95));
     final int targetHeight = Math.min(desiredHeight, (int) (screenSize.height * 0.95));
 
-    battleWindow.setMinimumSize(
-        getMinimumBattleWindowSize(new Dimension(targetWidth, targetHeight)));
-    final Dimension currentSize = battleWindow.getSize();
-    if (currentSize.width < targetWidth || currentSize.height < targetHeight) {
-      battleWindow.setSize(
-          Math.max(currentSize.width, targetWidth), Math.max(currentSize.height, targetHeight));
-    }
+    final Dimension newContentFitSize = new Dimension(targetWidth, targetHeight);
+    battleWindow.setMinimumSize(getMinimumBattleWindowSize(newContentFitSize));
+    battleWindow.setSize(
+        getBattleWindowSize(battleWindow.getSize(), newContentFitSize, contentFitSize));
+    contentFitSize = newContentFitSize;
+  }
+
+  /**
+   * Grows a window that is smaller than its content needs, but only when that need is new (first
+   * battle, other icon size or screen). Otherwise the current size is the user's choice.
+   */
+  static Dimension getBattleWindowSize(
+      final Dimension currentSize,
+      final Dimension contentFitSize,
+      final @Nullable Dimension previousContentFitSize) {
+    return contentFitSize.equals(previousContentFitSize)
+        ? currentSize
+        : new Dimension(
+            Math.max(currentSize.width, contentFitSize.width),
+            Math.max(currentSize.height, contentFitSize.height));
   }
 
   static Dimension getMinimumBattleWindowSize(final Dimension contentFitSize) {
@@ -361,19 +377,31 @@ public final class BattlePanel extends ActionPanel {
   public boolean getAttackSubs(final Territory terr) {
     getMap().centerOn(terr);
     return EventThreadJOptionPane.showConfirmDialog(
-        null, "Attack submarines in " + terr.toString() + "?", "Attack", ConfirmDialogType.YES_NO);
+        null,
+        "Attack submarines in " + terr.toString() + "?",
+        "Attack",
+        ConfirmDialogType.YES_NO,
+        getMap().getUiContext().getCountDownLatchHandler());
   }
 
   public boolean getAttackTransports(final Territory terr) {
     getMap().centerOn(terr);
     return EventThreadJOptionPane.showConfirmDialog(
-        null, "Attack transports in " + terr.toString() + "?", "Attack", ConfirmDialogType.YES_NO);
+        null,
+        "Attack transports in " + terr.toString() + "?",
+        "Attack",
+        ConfirmDialogType.YES_NO,
+        getMap().getUiContext().getCountDownLatchHandler());
   }
 
   public boolean getAttackUnits(final Territory terr) {
     getMap().centerOn(terr);
     return EventThreadJOptionPane.showConfirmDialog(
-        null, "Attack units in " + terr.toString() + "?", "Attack", ConfirmDialogType.YES_NO);
+        null,
+        "Attack units in " + terr.toString() + "?",
+        "Attack",
+        ConfirmDialogType.YES_NO,
+        getMap().getUiContext().getCountDownLatchHandler());
   }
 
   public boolean getShoreBombard(final Territory terr) {
@@ -382,7 +410,8 @@ public final class BattlePanel extends ActionPanel {
         null,
         "Conduct naval bombard in " + terr.toString() + "?",
         "Bombard",
-        ConfirmDialogType.YES_NO);
+        ConfirmDialogType.YES_NO,
+        getMap().getUiContext().getCountDownLatchHandler());
   }
 
   public void casualtyNotification(

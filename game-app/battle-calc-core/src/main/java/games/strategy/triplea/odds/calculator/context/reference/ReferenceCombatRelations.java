@@ -31,6 +31,8 @@ public class ReferenceCombatRelations implements CombatRelations {
    * {@code TargetGroup.findTargets} — a lone air firer no longer denies a surface unit beside it
    * its protected-sub target, nor a lone submarine deny a surface unit its air target. {@code
    * hasDestroyer} stays side-wide, matching the engine's once-per-step {@code destroyerPresent}.
+   *
+   * <p>First-strike and main fire never reaches infrastructure.
    */
   @Override
   public TargetFilter eligibleTargets(
@@ -50,6 +52,9 @@ public class ReferenceCombatRelations implements CombatRelations {
     final boolean airCannotHitProtectedSubs =
         firer.domain() == Domain.AIR && !hasDestroyer(friendly);
     for (final CombatProfile candidate : enemyProfiles) {
+      if (candidate.flags().contains(CombatFlag.IS_INFRASTRUCTURE)) {
+        continue;
+      }
       if (subCannotHitAir && candidate.domain() == Domain.AIR) {
         continue;
       }

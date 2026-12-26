@@ -31,6 +31,7 @@ import org.triplea.map.description.file.MapDescriptionYaml;
 @Slf4j
 public class ZippedMapsExtractor {
   @NonNls private static final String ZIP_EXTENSION = ".zip";
+  @NonNls private static final String UNZIP_FOLDER_SUFFIX = ".unzipping";
 
   /**
    * Callback to be invoked if we find any zip files. The task passed to the progress indicator will
@@ -104,9 +105,9 @@ public class ZippedMapsExtractor {
 
   /**
    * Unzips are target map file into the downloaded maps folder, deletes the zip file after
-   * extraction. Extracted files are first extracted to a temporary location before being moved into
-   * the downloaded map's folder. This temporary location is to help avoid intermediate results if
-   * for example we run out of disk space while extracting.
+   * extraction. Files are first extracted to a temporary folder next to the map's folder, so that
+   * an installed map is only replaced once the new one is complete. A bad zip or a full disk leaves
+   * the installed map as it is.
    *
    * @param mapZip The map zip file to be extracted to the downloaded map's folder.
    * @return Returns extracted location (if successful, otherwise empty)
@@ -136,8 +137,16 @@ public class ZippedMapsExtractor {
           "Extracting map zip: {} -> {}",
           mapZip.toAbsolutePath(),
           extractionTarget.toAbsolutePath());
-      FileUtils.deleteDirectory(extractionTarget);
-      ZipExtractor.unzipFile(mapZip, extractionTarget);
+      final Path unzipFolder =
+          mapsFolder.resolve(extractionTarget.getFileName() + UNZIP_FOLDER_SUFFIX);
+      FileUtils.deleteDirectory(unzipFolder);
+      try {
+        ZipExtractor.unzipFile(mapZip, unzipFolder);
+        FileUtils.deleteDirectory(extractionTarget);
+        moveOrUnzip(unzipFolder, extractionTarget, mapZip);
+      } finally {
+        deleteUnzipFolder(unzipFolder);
+      }
 
       // delete old properties file if they exists
       final Path propertiesFile =
@@ -157,6 +166,30 @@ public class ZippedMapsExtractor {
       log.warn("Error extracting file: {}, {}", mapZip.toAbsolutePath(), e.getMessage(), e);
       return Optional.empty();
     }
+  }
+
+  private static void moveOrUnzip(
+      final Path unzipFolder, final Path extractionTarget, final Path mapZip) {
+    try {
+      Files.move(unzipFolder, extractionTarget);
+    } catch (final IOException e) {
+      // On Windows, a virus scanner that is reading the new files blocks the move.
+      log.info("Could not move {}, unzipping again", unzipFolder.toAbsolutePath(), e);
+      ZipExtractor.unzipFile(mapZip, extractionTarget);
+    }
+  }
+
+  private static void deleteUnzipFolder(final Path unzipFolder) {
+    try {
+      FileUtils.deleteDirectory(unzipFolder);
+    } catch (final IOException e) {
+      log.info("Could not delete {}", unzipFolder.toAbsolutePath(), e);
+    }
+  }
+
+  /** Whether the folder holds a map that is still being unzipped, or one that was interrupted. */
+  static boolean isUnzipFolder(final Path folder) {
+    return folder.getFileName().toString().endsWith(UNZIP_FOLDER_SUFFIX);
   }
 
   /**

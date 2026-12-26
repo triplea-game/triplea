@@ -1,5 +1,6 @@
 package games.strategy.engine.chat;
 
+import com.google.common.annotations.VisibleForTesting;
 import games.strategy.engine.framework.startup.mc.messages.ModeratorMessage;
 import games.strategy.engine.framework.startup.mc.messages.ModeratorPromoted;
 import games.strategy.triplea.EngineImageLoader;
@@ -52,7 +53,7 @@ public class ChatPlayerPanel extends JPanel implements ChatPlayerListener {
   // if our renderer is overridden we do not set this directly on the JList,
   // instead we feed it the node name and status as a string
   private ListCellRenderer<Object> setCellRenderer = new DefaultListCellRenderer();
-  private final List<IPlayerActionFactory> actionFactories = new ArrayList<>();
+  @VisibleForTesting final List<IPlayerActionFactory> actionFactories = new ArrayList<>();
 
   private final BiConsumer<UserName, String> statusUpdateListener = (username, status) -> repaint();
 
@@ -230,7 +231,8 @@ public class ChatPlayerPanel extends JPanel implements ChatPlayerListener {
             }
           }
 
-          if (currentPlayerIsModerator && !clickedOn.isModerator()) {
+          // these two go to the host of a game, and the lobby adds its own moderator actions
+          if (chat.isGameChat() && currentPlayerIsModerator && !clickedOn.isModerator()) {
             availableActions.addAll(List.of(disconnect, ban));
           }
           return availableActions;

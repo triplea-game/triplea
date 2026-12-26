@@ -61,7 +61,7 @@ public class Chat implements ChatClient {
   }
 
   public void addMessengersListener(IMessageListener messageListener) {
-    if (chatTransmitter instanceof MessengersChatTransmitter) {
+    if (isGameChat()) {
       ((MessengersChatTransmitter) chatTransmitter)
           .getMessengers()
           .addMessageListener(messageListener);
@@ -192,8 +192,13 @@ public class Chat implements ChatClient {
         .collect(Collectors.toSet());
   }
 
+  /** Whether this is the chat of a network game, which has messengers, and not the lobby's. */
+  public boolean isGameChat() {
+    return chatTransmitter instanceof MessengersChatTransmitter;
+  }
+
   public Messengers getMessengers() {
-    if (!(chatTransmitter instanceof MessengersChatTransmitter)) {
+    if (!isGameChat()) {
       throw new UnsupportedOperationException(
           "getMessengers is to support legacy 'messengers' communication only");
     }

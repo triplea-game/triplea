@@ -1,0 +1,30 @@
+package games.strategy.engine.data.serializer;
+
+import com.google.gson.JsonObject;
+
+/**
+ * An explicit text (JSON) serializer for a single type {@code T}, used by the text save format to
+ * replace Java serialization. Each implementation owns exactly one type and defines an explicit
+ * contract for its persisted state, independent of the type's Java field layout.
+ *
+ * <p>{@link SaverRegistry} finds implementations by scanning the class path: a new saver is a class
+ * whose name ends in {@code Saver}, next to the type it saves, with a public no-argument
+ * constructor.
+ *
+ * <p>References to other game entities must be written and read through {@link GameRefResolver} (by
+ * name for static entities, by UUID for {@code Unit}), never by embedding the referenced entity's
+ * own state.
+ *
+ * @param <T> the type this saver handles.
+ */
+public interface TextSaver<T> {
+
+  /** The exact runtime type this saver handles; used as the registry key. */
+  Class<T> type();
+
+  /** Writes the persisted state of {@code value} to a fresh JSON object. */
+  JsonObject write(T value, GameRefResolver refs);
+
+  /** Reconstructs a {@code T} from JSON previously produced by {@link #write}. */
+  T read(JsonObject json, GameRefResolver refs);
+}

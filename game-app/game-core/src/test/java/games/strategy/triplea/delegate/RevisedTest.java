@@ -34,6 +34,7 @@ import static games.strategy.triplea.delegate.MockDelegateBridge.advanceToStep;
 import static games.strategy.triplea.delegate.MockDelegateBridge.newDelegateBridge;
 import static games.strategy.triplea.delegate.MockDelegateBridge.thenGetRandomShouldHaveBeenCalled;
 import static games.strategy.triplea.delegate.MockDelegateBridge.whenGetRandom;
+import static games.strategy.triplea.delegate.MockDelegateBridge.withDiceValues;
 import static games.strategy.triplea.delegate.MockDelegateBridge.withValues;
 import static games.strategy.triplea.delegate.battle.BattleStepStrings.ATTACKER_WITHDRAW;
 import static games.strategy.triplea.delegate.battle.BattleStepStrings.REMOVE_CASUALTIES;
@@ -49,6 +50,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import games.strategy.engine.data.Change;
@@ -92,6 +94,7 @@ import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.mockito.stubbing.Answer;
 import org.triplea.java.collections.CollectionUtils;
 
@@ -248,6 +251,103 @@ class RevisedTest extends AbstractClientSettingTestCase {
     move(russia.getUnitCollection().getMatches(Matches.unitIsAir()), r);
     // make sure they can't land, they can't because the territory was conquered
     assertEquals(1, moveDelegate.getTerritoriesWhereAirCantLand().size());
+  }
+
+  @Nested
+  class RetreatIntoFoughtOverZoneDefendedOnlyBySubsAndTransports {
+
+    private GamePlayer germans;
+    private GamePlayer british;
+    private Territory from;
+    private Territory foughtOver;
+    private Territory battleSite;
+
+    @BeforeEach
+    void setUp() {
+      germans = germans(gameData);
+      british = british(gameData);
+      from = gameData.getMap().getTerritoryOrNull("4 Sea Zone");
+      foughtOver = gameData.getMap().getTerritoryOrNull("3 Sea Zone");
+      battleSite = gameData.getMap().getTerritoryOrNull("2 Sea Zone");
+      removeFrom(from, from.getUnits());
+      removeFrom(foughtOver, foughtOver.getUnits());
+      removeFrom(battleSite, battleSite.getUnits());
+      addTo(battleSite, destroyer(gameData).create(1, british));
+      addTo(foughtOver, battleship(gameData).create(1, germans));
+      addTo(from, destroyer(gameData).create(1, germans));
+    }
+
+    /**
+     * Places a single defender of {@code defenderType} (submarine/transport) in {@code foughtOver},
+     * then drives a repro similar to issue #3428: the battleship starts in {@code foughtOver} and
+     * moves into {@code battleSite}, recording {@code foughtOver} as "attacked from". The destroyer
+     * stops and fights the lone defender in {@code foughtOver}, and the test asserts that the
+     * battleship fighting in {@code battleSite} is not allowed to retreat back into {@code
+     * foughtOver}, as subs/transports should block retreat in Revised.
+     */
+    private void assertCannotRetreatWhenOnlyDefendedBy(
+        final UnitType defenderType,
+        final String ignoreInMovementProperty,
+        final String unitLabel) {
+      assertThat(gameData.getProperties().get(ignoreInMovementProperty, false))
+          .as("this scenario requires %s to be false", ignoreInMovementProperty)
+          .isFalse();
+      addTo(foughtOver, defenderType.create(1, british));
+
+      final IDelegateBridge bridge = newDelegateBridge(germans);
+      advanceToStep(bridge, "CombatMove");
+      moveDelegate(gameData).setDelegateBridgeAndPlayer(bridge);
+      moveDelegate(gameData).start();
+      move(
+          foughtOver.getUnitCollection().getMatches(Matches.unitIsOfType(battleship(gameData))),
+          new Route(foughtOver, battleSite));
+      move(
+          from.getUnitCollection().getMatches(Matches.unitIsOfType(destroyer(gameData))),
+          new Route(from, foughtOver));
+      moveDelegate(gameData).end();
+
+      // Fight the foughtOver battle first so it's recorded as fought-over before battleSite's
+      // retreat is computed.
+      final MustFightBattle foughtOverBattle =
+          (MustFightBattle)
+              AbstractMoveDelegate.getBattleTracker(gameData)
+                  .getPendingNonBombingBattle(foughtOver);
+      whenGetRandom(bridge).thenAnswer(withValues(0)).thenAnswer(withValues(0));
+      foughtOverBattle.fight(bridge);
+      assertThat(AbstractMoveDelegate.getBattleTracker(gameData).wasBattleFought(foughtOver))
+          .isTrue();
+
+      final MustFightBattle seaBattle =
+          (MustFightBattle)
+              AbstractMoveDelegate.getBattleTracker(gameData)
+                  .getPendingNonBombingBattle(battleSite);
+      assertThat(seaBattle.getAttackerRetreatTerritories())
+          .as(
+              "retreat must be forbidden into a fought-over sea zone that only "
+                  + unitLabel
+                  + " defended in, when "
+                  + ignoreInMovementProperty
+                  + " is false")
+          .doesNotContain(foughtOver);
+    }
+
+    @Test
+    void whenDefendedOnlyBySubmarines() {
+      // Regression for issue #3428. If "Ignore Sub In Movement" is disabled, a lone submarine
+      // blocks an enemy fleet from passing through its sea zone, so the fleet must not be allowed
+      // to retreat back into that zone after fighting an adjacent battle.
+      assertCannotRetreatWhenOnlyDefendedBy(
+          submarine(gameData), Constants.IGNORE_SUB_IN_MOVEMENT, "submarines");
+    }
+
+    @Test
+    void whenDefendedOnlyByTransports() {
+      // Regression for issue #3428. If "Ignore Transport In Movement" is disabled, a lone transport
+      // blocks an enemy fleet from passing through its sea zone, so the fleet must not be
+      // allowed to retreat back into that zone after fighting an adjacent battle.
+      assertCannotRetreatWhenOnlyDefendedBy(
+          transport(gameData), Constants.IGNORE_TRANSPORT_IN_MOVEMENT, "transports");
+    }
   }
 
   @Test
@@ -960,6 +1060,33 @@ class RevisedTest extends AbstractClientSettingTestCase {
       final int pusAfterRaid = getGermanPUs();
       // Total PU damage should be: 2 + 5 = 7.
       assertEquals(pusBeforeRaid - 7, pusAfterRaid);
+    }
+
+    @Test
+    void eachTypeOfAaFiresInTurnWithItsOwnGuns() throws Exception {
+      final UnitAttachment flak = armour(gameData).getUnitAttachment();
+      flak.getPropertyOrThrow("isAAforBombingThisUnitOnly").setValue(true);
+      flak.getPropertyOrThrow("typeAA").setValue("Flak");
+      flak.getPropertyOrThrow("maxAAattacks").setValue(1);
+      addTo(germany, armour(gameData).create(1, germans));
+      final IDelegateBridge bridge = addBombersAndCreateBridge(bomber(gameData).create(3, british));
+      // The AA gun fires at each of the three bombers and the flak once, and both hit one. The last
+      // bomber does 5 damage.
+      whenGetRandom(bridge)
+          .thenAnswer(withDiceValues(6, 1, 6))
+          .thenAnswer(withDiceValues(1))
+          .thenAnswer(withDiceValues(5));
+      final int pusBeforeRaid = getGermanPUs();
+
+      battle.fight(bridge);
+
+      final ArgumentCaptor<String> notifySteps = ArgumentCaptor.forClass(String.class);
+      verify(bridge.getDisplayChannelBroadcaster(), times(2))
+          .casualtyNotification(any(), notifySteps.capture(), any(), any(), any(), any(), any());
+      assertThat(notifySteps.getAllValues())
+          .containsExactly(" notify AA casualties", " notify Flak casualties");
+      assertEquals(1, getBritishBombersInGermany());
+      assertEquals(pusBeforeRaid - 5, getGermanPUs());
     }
 
     private IDelegateBridge addBombersAndCreateBridge(List<Unit> bombers) {

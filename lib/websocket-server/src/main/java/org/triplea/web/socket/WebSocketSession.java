@@ -17,4 +17,7 @@ public interface WebSocketSession {
   void sendText(String text);
 
   String getId();
+
+  /** Lifts the limits on strangers, once the application knows who this is. */
+  default void admit() {}
 }

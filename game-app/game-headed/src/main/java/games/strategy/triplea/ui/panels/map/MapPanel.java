@@ -2,6 +2,7 @@ package games.strategy.triplea.ui.panels.map;
 
 import static com.google.common.base.Preconditions.checkNotNull;
 
+import com.google.common.annotations.VisibleForTesting;
 import games.strategy.engine.data.Change;
 import games.strategy.engine.data.ChangeAttachmentChange;
 import games.strategy.engine.data.CompositeChange;
@@ -781,9 +782,7 @@ public class MapPanel extends ImageScrollerLargeView {
     for (final Tile tile : undrawnTiles) {
       executor.execute(
           () -> {
-            try (GameData.Unlocker ignored = gameData.acquireReadLock()) {
-              tile.drawImage(gameData, mapData);
-            }
+            tile.drawImage(gameData, mapData);
             SwingUtilities.invokeLater(MapPanel.this::repaint);
           });
     }
@@ -853,15 +852,11 @@ public class MapPanel extends ImageScrollerLargeView {
   }
 
   public Image getTerritoryImage(final Territory territory) {
-    try (GameData.Unlocker ignored = gameData.acquireReadLock()) {
-      return tileManager.newTerritoryImage(territory, gameData, uiContext.getMapData());
-    }
+    return tileManager.newTerritoryImage(territory, gameData, uiContext.getMapData());
   }
 
   public Image getTerritoryImage(final Territory territory, final Territory focusOn) {
-    try (GameData.Unlocker ignored = gameData.acquireReadLock()) {
-      return tileManager.newTerritoryImage(territory, focusOn, gameData, uiContext.getMapData());
-    }
+    return tileManager.newTerritoryImage(territory, focusOn, gameData, uiContext.getMapData());
   }
 
   public double getScale() {
@@ -947,7 +942,8 @@ public class MapPanel extends ImageScrollerLargeView {
    * Returns a range indicating the minimum movement and maximum movement remaining for the
    * specified collection of units.
    */
-  private static Range<BigDecimal> getMinAndMaxMovementLeft(final Collection<Unit> units) {
+  @VisibleForTesting
+  static Range<BigDecimal> getMinAndMaxMovementLeft(final Collection<Unit> units) {
     BigDecimal min = new BigDecimal(100_000);
     BigDecimal max = BigDecimal.ZERO;
     for (final Unit unit : units) {
@@ -955,7 +951,7 @@ public class MapPanel extends ImageScrollerLargeView {
       if (left.compareTo(max) > 0) {
         max = left;
       }
-      if (left.compareTo(max) < 0) {
+      if (left.compareTo(min) < 0) {
         min = left;
       }
     }

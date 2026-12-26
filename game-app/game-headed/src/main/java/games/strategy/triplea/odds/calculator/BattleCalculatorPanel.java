@@ -2,6 +2,7 @@ package games.strategy.triplea.odds.calculator;
 
 import static java.text.MessageFormat.format;
 
+import com.google.common.annotations.VisibleForTesting;
 import games.strategy.engine.data.GameData;
 import games.strategy.engine.data.GamePlayer;
 import games.strategy.engine.data.GameState;
@@ -158,9 +159,9 @@ class BattleCalculatorPanel extends JPanel {
     attackerCombo.setRenderer(new PlayerRenderer());
     defendingUnitsPanel = new PlayerUnitsPanel(data, uiContext, true);
     attackingUnitsPanel = new PlayerUnitsPanel(data, uiContext, false);
-    numRuns.setColumns(4);
+    numRuns.setColumns(5);
     numRuns.setMin(1);
-    numRuns.setMax(20_000);
+    numRuns.setMax(100_000);
 
     final int simulationCount =
         Properties.getLowLuck(data.getProperties())
@@ -626,9 +627,10 @@ class BattleCalculatorPanel extends JPanel {
     // For "unrestricted" average methods, this cannot happen as we ensure that at least 1 round
     // is simulated. However, the ...IfAbcWon() methods restrict that set of results which might
     // become empty. In this case we display N/A (not applicable) instead of NaN (not a number).
-    attackerWin.setText(formatPercentage(results.getAttackerWinPercent()));
-    defenderWin.setText(formatPercentage(results.getDefenderWinPercent()));
-    draw.setText(formatPercentage(results.getDrawPercent()));
+    final int runCount = results.getRollCount();
+    attackerWin.setText(formatPercentage(results.getAttackerWinPercent(), runCount));
+    defenderWin.setText(formatPercentage(results.getDefenderWinPercent(), runCount));
+    draw.setText(formatPercentage(results.getDrawPercent(), runCount));
     final boolean isLand = isLandBattle();
     final List<Unit> mainCombatAttackers =
         CollectionUtils.getMatches(
@@ -686,8 +688,18 @@ class BattleCalculatorPanel extends JPanel {
     return newBattleSiteTerritory;
   }
 
-  private static String formatPercentage(final double percentage) {
-    return new DecimalFormat("#%.##").format(percentage);
+  /** Shows only as many decimals as the run count makes meaningful; the rest is random noise. */
+  @VisibleForTesting
+  static String formatPercentage(final double fraction, final int runCount) {
+    final String pattern;
+    if (runCount < 10_000) {
+      pattern = "0%";
+    } else if (runCount < 100_000) {
+      pattern = "0.0%";
+    } else {
+      pattern = "0.00%";
+    }
+    return new DecimalFormat(pattern).format(fraction);
   }
 
   private static String formatValue(final double value) {

@@ -18,6 +18,7 @@ import games.strategy.triplea.util.TuvUtils;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
+import java.util.function.Predicate;
 import java.util.stream.Stream;
 import org.triplea.java.collections.CollectionUtils;
 
@@ -300,7 +301,7 @@ public class ProOddsCalculator {
         simulateBattle(
             proData,
             t,
-            attackingUnits,
+            t.isWater() ? withoutAlliedCargo(attackingUnits) : attackingUnits,
             defendingUnits,
             bombardingUnits,
             checkSubmerge,
@@ -384,12 +385,8 @@ public class ProOddsCalculator {
     final double winPercentage = results.getAttackerWinPercent() * 100;
     final Collection<Unit> averageAttackersRemaining = results.getAverageAttackingUnitsRemaining();
     final Collection<Unit> averageDefendersRemaining = results.getAverageDefendingUnitsRemaining();
-    final List<Unit> mainCombatAttackers =
-        CollectionUtils.getMatches(
-            attackingUnits, Matches.unitCanBeInBattle(true, !t.isWater(), 1, true));
-    final List<Unit> mainCombatDefenders =
-        CollectionUtils.getMatches(
-            defendingUnits, Matches.unitCanBeInBattle(false, !t.isWater(), 1, true));
+    final List<Unit> mainCombatAttackers = mainCombat(attackingUnits, true, t);
+    final List<Unit> mainCombatDefenders = mainCombat(defendingUnits, false, t);
     double tuvSwing =
         results.getAverageTuvSwing(
             attacker, mainCombatAttackers, defender, mainCombatDefenders, data);
@@ -403,15 +400,6 @@ public class ProOddsCalculator {
               .getAverageTuvOfUnitsLeftOver(proData.getUnitValueMap(), proData.getUnitValueMap())
               .getFirst();
       tuvSwing = remainingUnitValue - attackingUnitValue;
-    }
-
-    // Add TUV swing for transported units
-    final List<Unit> defendingTransportedUnits =
-        CollectionUtils.getMatches(defendingUnits, Matches.unitIsBeingTransported());
-    if (t.isWater() && !defendingTransportedUnits.isEmpty()) {
-      final double transportedUnitValue =
-          TuvUtils.getTuv(defendingTransportedUnits, proData.getUnitValueMap());
-      tuvSwing += transportedUnitValue * winPercentage / 100;
     }
 
     // Remove TUV and add to remaining units for defenders that can submerge before battle
@@ -482,10 +470,22 @@ public class ProOddsCalculator {
     return new ProBattleResult(100, tuvSwing, true, survivingAttackers, List.of(), 1);
   }
 
+  /** The standard calculator leaves an ally's cargo out of the survivors, so it would seem lost. */
+  private static Collection<Unit> withoutAlliedCargo(final Collection<Unit> attackingUnits) {
+    final GamePlayer attacker = CollectionUtils.getAny(attackingUnits).getOwner();
+    return CollectionUtils.getMatches(
+        attackingUnits, Matches.unitIsOwnedBy(attacker).or(Matches.unitIsNotLand()));
+  }
+
+  /**
+   * The units that can be lost in the battle: those that fight, and at sea the cargo, aboard or
+   * planned.
+   */
   private static List<Unit> mainCombat(
       final Collection<Unit> units, final boolean attacking, final Territory t) {
+    final Predicate<Unit> fights = Matches.unitCanBeInBattle(attacking, !t.isWater(), 1, true);
     return CollectionUtils.getMatches(
-        units, Matches.unitCanBeInBattle(attacking, !t.isWater(), 1, true));
+        units, t.isWater() ? fights.or(Matches.unitIsLand()) : fights);
   }
 
   /** Percent of simulated battles the attacker won with a land unit left. */

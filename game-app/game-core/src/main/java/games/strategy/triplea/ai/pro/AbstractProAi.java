@@ -204,6 +204,10 @@ public abstract class AbstractProAi extends AbstractAi {
     final long start = System.currentTimeMillis();
     ProLogUi.notifyStartOfRound(data, player);
     initializeData();
+    // The game skips a step in which the player can't do anything, so an earlier turn's plan may
+    // still be there.
+    discardStoredMovePlans();
+    storedPoliticalActions = null;
     if (pusToSpend <= 0) {
       return;
     }
@@ -301,14 +305,17 @@ public abstract class AbstractProAi extends AbstractAi {
           storedPurchaseTerritories = purchaseAi.purchase(purchaseDelegate, data);
           break;
         } else if (GameStep.isPoliticsStepName(stepName)) {
-          proData.initializeSimulation(this, dataCopy, player);
+          proData.initializeSimulation(this, dataCopy, playerCopy);
           // Can only do politics if this player still owns its capital.
           if (proData.getMyCapital() == null || proData.getMyCapital().isOwnedBy(player)) {
             final PoliticsDelegate politicsDelegate = dataCopy.getPoliticsDelegate();
             politicsDelegate.setDelegateBridgeAndPlayer(bridge);
             final List<PoliticalActionAttachment> actions = politicsAi.politicalActions();
             if (storedPoliticalActions == null) {
-              storedPoliticalActions = actions;
+              storedPoliticalActions =
+                  actions.stream()
+                      .map(action -> PoliticalActionAttachment.get(player, action.getNameOrThrow()))
+                      .toList();
             }
           }
         }

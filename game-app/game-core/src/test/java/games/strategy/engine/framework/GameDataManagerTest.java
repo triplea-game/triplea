@@ -5,18 +5,27 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import games.strategy.engine.data.GameData;
 import games.strategy.engine.data.Unit;
 import games.strategy.engine.history.Event;
 import games.strategy.engine.history.HistoryNode;
 import games.strategy.engine.history.HistoryWriter;
 import games.strategy.triplea.xml.TestMapGameData;
+import java.io.ByteArrayInputStream;
 import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.slf4j.LoggerFactory;
 import org.triplea.io.IoUtils;
 
 final class GameDataManagerTest {
@@ -81,6 +90,33 @@ final class GameDataManagerTest {
         }
       }
       return units;
+    }
+  }
+
+  @Nested
+  final class LoadGameTest {
+    private final Logger logger = (Logger) LoggerFactory.getLogger(GameDataManager.class);
+    private final ListAppender<ILoggingEvent> logged = new ListAppender<>();
+
+    @BeforeEach
+    void captureLog() {
+      logger.setLevel(Level.WARN);
+      logged.start();
+      logger.addAppender(logged);
+    }
+
+    @AfterEach
+    void stopCapturingLog() {
+      logger.detachAppender(logged);
+      logger.setLevel(null);
+    }
+
+    @Test
+    void fileThatIsNotGzipIsAWarningRatherThanAReportableError() {
+      final byte[] notGzip = "not a save game".getBytes(StandardCharsets.UTF_8);
+
+      assertThat(GameDataManager.loadGame(new ByteArrayInputStream(notGzip))).isEmpty();
+      assertThat(logged.list).extracting(ILoggingEvent::getLevel).containsExactly(Level.WARN);
     }
   }
 

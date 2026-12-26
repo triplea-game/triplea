@@ -2,7 +2,11 @@ plugins {
     jacoco
 }
 
+// Instrumenting the code slows every test run, so coverage is recorded only on request.
+val recordCoverage = providers.gradleProperty("coverage").getOrElse("false") != "false"
+
 tasks.withType<Test>().configureEach {
+    extensions.configure<JacocoTaskExtension> { isEnabled = recordCoverage }
     useJUnitPlatform() {}
     maxParallelForks = Runtime.getRuntime().availableProcessors()
     testLogging {

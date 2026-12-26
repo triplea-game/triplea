@@ -1,39 +1,85 @@
 package org.triplea.game.server;
 
+import com.google.common.annotations.VisibleForTesting;
+import java.io.IOException;
+import java.net.InetSocketAddress;
 import java.net.URI;
+import java.time.Duration;
 import lombok.extern.slf4j.Slf4j;
+import org.triplea.game.server.relay.GameRelayEnvelope;
+import org.triplea.game.server.relay.GameRelayRouter;
+import org.triplea.web.socket.ConnectionLimits;
+import org.triplea.web.socket.GenericWebSocket;
 import org.triplea.web.socket.StandaloneWebsocketServer;
 import org.triplea.web.socket.WebSocketMessagingBus;
 
 /**
- * Game relay server re-broadcasts any messages it receives to everyone that is connected to it. A
- * game relay can be launched stand-alone, or if a player is hosting a server game they will launch
- * the relay server and then connect to it themselves as a client.
+ * A websocket server that passes game messages between the members of a game (see {@link
+ * GameRelayRouter}). A player who hosts a game runs one in-process and joins it like any client;
+ * {@link RelayServerMain} runs one on its own.
  */
 @Slf4j
 public class GameRelayServer {
+  private static final ConnectionLimits LIMITS =
+      ConnectionLimits.builder()
+          // Room for some 200 games, and an end to what a flood of connections can take up
+          .maxConnections(1000)
+          // Joining takes well under a second, so few do it at the same time
+          .maxStrangers(200)
+          // Enough for everyone behind one router to join at the same moment
+          .maxStrangersPerClient(20)
+          // Several times the size of a JOIN
+          .maxStrangerMessageBytes(8 * 1024)
+          // As long as our client waits to be let in
+          .admissionTimeout(Duration.ofSeconds(20))
+          .build();
+
   private final StandaloneWebsocketServer standaloneWebsocketServer;
-  private final int port;
+  private final InetSocketAddress bindAddress;
+  private final GameRelayRouter router;
 
   public static URI createLocalhostConnectionUri(final int port) {
-    return URI.create("ws://localhost: " + port);
+    return URI.create("ws://localhost:" + port);
   }
 
   /**
-   * Constructs and starts the game relay server.
+   * Constructs a relay bound to the given port on all interfaces.
    *
-   * @param port The local host port that the relay server will open and use to accept connections.
+   * @param port The local port that the relay server will open to accept connections.
    */
   public GameRelayServer(final int port) {
-    this.port = port;
-    final WebSocketMessagingBus webSocketMessagingBus = new WebSocketMessagingBus();
-    webSocketMessagingBus.addMessageListener(webSocketMessagingBus::broadcastMessage);
-    standaloneWebsocketServer = new StandaloneWebsocketServer(webSocketMessagingBus, port);
+    this(new InetSocketAddress(port));
   }
 
-  public void start() {
-    standaloneWebsocketServer.start();
-    log.info("Game Relay Server started on port: " + port);
+  /** Constructs a relay that listens only on the given address. */
+  public GameRelayServer(final InetSocketAddress bindAddress) {
+    this.bindAddress = bindAddress;
+    final WebSocketMessagingBus webSocketMessagingBus = new WebSocketMessagingBus();
+    router = new GameRelayRouter();
+    webSocketMessagingBus.addMessageListener(
+        GameRelayEnvelope.TYPE,
+        context -> router.handleMessage(context.getSenderSession(), context.getMessage()));
+    webSocketMessagingBus.addSessionDisconnectListener(
+        (bus, session) -> router.onDisconnect(session));
+    final GenericWebSocket genericWebSocket =
+        new GenericWebSocket(webSocketMessagingBus, router::isIpBanned);
+    standaloneWebsocketServer =
+        new StandaloneWebsocketServer(genericWebSocket, bindAddress, LIMITS);
+  }
+
+  /**
+   * Starts the relay and waits until it accepts connections.
+   *
+   * @throws IOException If the relay cannot listen on its port, eg: the port is already in use.
+   */
+  public void start() throws IOException {
+    standaloneWebsocketServer.startAndAwaitBind();
+    log.info("Game Relay Server started on: {}", bindAddress);
+  }
+
+  /** The port the relay listens on, which the system picks if the relay was given port 0. */
+  public int getPort() {
+    return standaloneWebsocketServer.getPort();
   }
 
   /**
@@ -42,5 +88,10 @@ public class GameRelayServer {
    */
   public void stop() {
     standaloneWebsocketServer.shutdown();
+  }
+
+  @VisibleForTesting
+  int memberCount(final String gameId) {
+    return router.memberCount(gameId);
   }
 }

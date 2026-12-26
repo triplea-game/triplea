@@ -372,6 +372,11 @@ public abstract class AbstractEndTurnDelegate extends BaseTripleADelegate
     for (int i = 0; i < dice.size(); i++) {
       totalWarBonds += dice.getDie(i).getValue() + 1;
     }
+    // This comes before the payment, because a game saved at the message starts over with this step
+    // when it is loaded.
+    getRemotePlayer(player)
+        .reportMessage(
+            annotation + MyFormatter.asDice(dice), annotation + MyFormatter.asDice(dice));
     final Resource pus = resourceList.getResourceOrThrow(Constants.PUS);
     final int currentPUs = giveWarBondsTo.getResources().getQuantity(pus);
     final String transcriptText =
@@ -388,9 +393,6 @@ public abstract class AbstractEndTurnDelegate extends BaseTripleADelegate
     delegateBridge.getHistoryWriter().startEvent(transcriptText);
     final Change change = ChangeFactory.changeResourcesChange(giveWarBondsTo, pus, totalWarBonds);
     delegateBridge.addChange(change);
-    getRemotePlayer(player)
-        .reportMessage(
-            annotation + MyFormatter.asDice(dice), annotation + MyFormatter.asDice(dice));
     return transcriptText + "<br />";
   }
 
@@ -623,9 +625,8 @@ public abstract class AbstractEndTurnDelegate extends BaseTripleADelegate
   }
 
   @Override
-  public boolean postTurnSummary(final PbemMessagePoster poster, final String title) {
-    hasPostedTurnSummary = poster.post(bridge.getHistoryWriter(), title);
-    return hasPostedTurnSummary;
+  public void recordTurnSummary(final List<String> events) {
+    events.forEach(bridge.getHistoryWriter()::startEvent);
   }
 
   @Override

@@ -9,6 +9,7 @@ import games.strategy.engine.data.RelationshipTracker;
 import games.strategy.engine.data.RelationshipTracker.Relationship;
 import games.strategy.engine.data.RelationshipType;
 import games.strategy.engine.data.RelationshipTypeList;
+import games.strategy.engine.data.RepairFrontier;
 import games.strategy.engine.data.Route;
 import games.strategy.engine.data.Territory;
 import games.strategy.engine.data.Unit;
@@ -391,6 +392,12 @@ public final class Matches {
 
   public static Predicate<Unit> unitHasNotTakenAnyBombingUnitDamage() {
     return unitHasTakenSomeBombingUnitDamage().negate();
+  }
+
+  public static Predicate<Unit> unitHasRepairRuleIn(final RepairFrontier repairFrontier) {
+    return unit ->
+        repairFrontier.getRules().stream()
+            .anyMatch(repairRule -> repairRule.getAnyResultKey().equals(unit.getType()));
   }
 
   public static Predicate<Unit> unitIsDisabled() {
@@ -1471,6 +1478,48 @@ public final class Matches {
 
   public static Predicate<Territory> territoryWasFoughtOver(final BattleTracker tracker) {
     return t -> tracker.wasBattleFought(t) || tracker.wasBlitzed(t);
+  }
+
+  /**
+   * Bypassable units consist of: submarines when {@code Constant.IGNORE_SUB_IN_MOVEMENT} is true,
+   * transports when {@code Constant.IGNORE_TRANSPORT_IN_MOVEMENT} is true, land units on
+   * transports, air units, and units with the unit attachment {@code canBeMovedThroughByEnemies}.
+   * Returns true if the embattled sea zone contains at least one defending unit that is not
+   * bypassable.
+   */
+  public static Predicate<Territory> territoryWasFoughtOverByNonBypassableUnits(
+      final BattleTracker tracker, final GameProperties properties) {
+    return t -> {
+      if (!territoryWasFoughtOver(tracker).test(t)) {
+        return false;
+      }
+      final Collection<Unit> defenders = tracker.getDefendingUnitsAtStartOfBattle(t);
+      // If defenders is empty, this may indicate that a save game was loaded before
+      // defendingUnitsAtStartOfBattle existed. In that case, assume the territory was not fought
+      // over by non-bypassable units (i.e. safe for retreating).
+      if (defenders.isEmpty()) {
+        return false;
+      }
+      return defenders.stream()
+          .anyMatch(
+              unit -> {
+                final boolean bypassableTransport =
+                    Properties.getIgnoreTransportInMovement(properties)
+                        && Matches.unitIsSeaTransportButNotCombatSeaTransport().test(unit);
+                final boolean bypassableAir = Matches.unitIsAir().test(unit);
+                final boolean canBeMovedThroughByEnemies =
+                    Matches.unitCanBeMovedThroughByEnemies().test(unit);
+                // territoryWasFoughtOverByNonBypassableUnits is only used for sea zones (callers
+                // also require territoryIsWater), so any land unit here is cargo on a transport and
+                // must not block retreat by itself.
+                final boolean landUnitsOnTransport = Matches.unitIsLand().test(unit);
+
+                return !bypassableTransport
+                    && !bypassableAir
+                    && !canBeMovedThroughByEnemies
+                    && !landUnitsOnTransport;
+              });
+    };
   }
 
   public static Predicate<Unit> unitIsSubmerged() {

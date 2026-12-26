@@ -82,18 +82,18 @@ public class TripleAPlayer extends AbstractBasePlayer {
   private final ActionListener editModeAction =
       e -> {
         final boolean editMode = ((ButtonModel) e.getSource()).isSelected();
-        try {
-          // Set edit mode
-          // All GameDataChangeListeners will be notified upon success
-          final IEditDelegate editDelegate =
-              (IEditDelegate) getPlayerBridge().getRemotePersistentDelegate("edit");
-          AsyncRunner.runAsync(() -> editDelegate.setEditMode(editMode))
-              .exceptionally(throwable -> log.error("Failed to toggle edit mode", throwable));
-        } catch (final Exception exception) {
-          log.error("Failed to set edit mode to " + editMode, exception);
-          // toggle back to previous state since setEditMode failed
-          ui.getEditModeButtonModel().setSelected(!ui.getEditModeButtonModel().isSelected());
-        }
+        // All GameDataChangeListeners will be notified upon success
+        AsyncRunner.runAsync(
+                () ->
+                    ((IEditDelegate) getPlayerBridge().getRemotePersistentDelegate("edit"))
+                        .setEditMode(editMode))
+            .exceptionally(
+                throwable -> {
+                  log.error("Failed to set edit mode to " + editMode, throwable);
+                  // toggle back to previous state since setEditMode failed
+                  SwingUtilities.invokeLater(
+                      () -> ui.getEditModeButtonModel().setSelected(!editMode));
+                });
       };
 
   public TripleAPlayer(final String name, final String playerLabel, final boolean isClient) {
@@ -420,8 +420,12 @@ public class TripleAPlayer extends AbstractBasePlayer {
         && gamePlayer.getRepairFrontier().getRules() != null
         && !gamePlayer.getRepairFrontier().getRules().isEmpty()
         && Properties.getDamageFromBombingDoneToUnitsInsteadOfTerritories(data.getProperties())) {
+      final Collection<GamePlayer> repairPlayers =
+          GameStepPropertiesHelper.getRepairPlayers(data, gamePlayer);
       Predicate<Unit> myDamaged =
-          Matches.unitIsOwnedBy(gamePlayer).and(Matches.unitHasTakenSomeBombingUnitDamage());
+          Matches.unitIsOwnedByAnyOf(repairPlayers)
+              .and(Matches.unitHasTakenSomeBombingUnitDamage())
+              .and(Matches.unitHasRepairRuleIn(gamePlayer.getRepairFrontier()));
       if (isOnlyRepairIfDisabled) {
         myDamaged = myDamaged.and(Matches.unitIsDisabled());
       }
@@ -431,8 +435,7 @@ public class TripleAPlayer extends AbstractBasePlayer {
       }
       if (!damagedUnits.isEmpty()) {
         final Map<Unit, IntegerMap<RepairRule>> repair =
-            ui.getRepair(
-                gamePlayer, bid, GameStepPropertiesHelper.getRepairPlayers(data, gamePlayer));
+            ui.getRepair(gamePlayer, bid, repairPlayers);
         if (repair != null) {
           final IPurchaseDelegate purchaseDel;
           try {

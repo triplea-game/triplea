@@ -72,6 +72,7 @@ public class WebSocketSessionAdapter {
   private static WebSocketSession newSession(final WebSocket webSocket) {
     return new WebSocketSession() {
       private final String id = UUID.randomUUID().toString();
+      private final PacedSender sender = new PacedSender(webSocket);
 
       @Override
       public boolean isOpen() {
@@ -85,17 +86,22 @@ public class WebSocketSessionAdapter {
 
       @Override
       public void close(final CloseReason closeReason) {
-        webSocket.close(closeReason.getCloseCode().getCode(), closeReason.getReasonPhrase());
+        sender.close(closeReason.getCloseCode().getCode(), closeReason.getReasonPhrase());
       }
 
       @Override
       public void sendText(final String text) {
-        webSocket.send(text);
+        sender.send(text);
       }
 
       @Override
       public String getId() {
         return id;
+      }
+
+      @Override
+      public void admit() {
+        ((ServerConnection) webSocket).admit();
       }
     };
   }
