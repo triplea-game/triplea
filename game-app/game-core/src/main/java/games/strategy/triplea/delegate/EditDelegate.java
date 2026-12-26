@@ -17,6 +17,7 @@ import games.strategy.engine.player.Player;
 import games.strategy.triplea.Constants;
 import games.strategy.triplea.Properties;
 import games.strategy.triplea.delegate.battle.BattleTracker;
+import games.strategy.triplea.delegate.battle.IBattle;
 import games.strategy.triplea.delegate.remote.IEditDelegate;
 import games.strategy.triplea.formatter.MyFormatter;
 import games.strategy.triplea.util.TransportUtils;
@@ -273,6 +274,15 @@ public class EditDelegate extends BasePersistentDelegate implements IEditDelegat
             + MyFormatter.integerUnitMapToString(unitDamageMap, ", ", " = ", false),
         unitsFinal);
     bridge.addChange(ChangeFactory.unitsHit(unitDamageMap, List.of(territory)));
+    // An attacking carrier keeps its allied air units until the battle ends, so they sink with it.
+    final GamePlayer owner = CollectionUtils.getAny(unitsFinal).getOwner();
+    final IBattle battle =
+        AbstractMoveDelegate.getBattleTracker(getData()).getPendingNonBombingBattle(territory);
+    if (battle == null || !battle.getAttacker().isAllied(owner)) {
+      bridge.addChange(
+          TransportTracker.clearTransportedByForAlliedAirOnCarrier(
+              unitsFinal, territory, owner, getData()));
+    }
     // territory.notifyChanged();
     return null;
   }
