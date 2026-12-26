@@ -77,7 +77,6 @@ public class TripleAPlayer extends AbstractBasePlayer {
   private boolean soundPlayedAlreadyPurchase = false;
   private boolean soundPlayedAlreadyTechnology = false;
   private boolean soundPlayedAlreadyBattle = false;
-  private boolean soundPlayedAlreadyEndTurn = false;
   private boolean soundPlayedAlreadyPlacement = false;
   private final ActionListener editModeAction =
       e -> {
@@ -161,10 +160,6 @@ public class TripleAPlayer extends AbstractBasePlayer {
   }
 
   private void playSound(final String soundPath) {
-    if (ui == null) {
-      log.error("UI not set when trying to play sound '" + soundPath + "'");
-      return;
-    }
     ui.getUiContext().getClipPlayer().play(soundPath, getGamePlayer());
   }
 
@@ -229,7 +224,6 @@ public class TripleAPlayer extends AbstractBasePlayer {
       soundPlayedAlreadyPurchase = false;
       soundPlayedAlreadyTechnology = false;
       soundPlayedAlreadyBattle = false;
-      soundPlayedAlreadyEndTurn = false;
       soundPlayedAlreadyPlacement = false;
     } else {
       badStep = !GameStep.isTechActivationStepName(name);
@@ -623,17 +617,13 @@ public class TripleAPlayer extends AbstractBasePlayer {
     if (getPlayerBridge().isGameOver()) {
       return;
     }
-    // play a sound for this phase
     final IAbstractForumPosterDelegate endTurnDelegate =
         getRemoteDelegate(IAbstractForumPosterDelegate.class);
-    if (!soundPlayedAlreadyEndTurn
-        && TerritoryAttachment.doWeHaveEnoughCapitalsToProduce(
-            this.getGamePlayer(), getGameData().getMap())) {
-      // do not play if we are reloading a save game from pbem (gets annoying)
-      if (!endTurnDelegate.getHasPostedTurnSummary()) {
-        playSound(SoundPath.CLIP_PHASE_END_TURN);
-      }
-      soundPlayedAlreadyEndTurn = true;
+    // do not play if we are reloading a save game from pbem (gets annoying)
+    if (TerritoryAttachment.doWeHaveEnoughCapitalsToProduce(
+            this.getGamePlayer(), getGameData().getMap())
+        && !endTurnDelegate.getHasPostedTurnSummary()) {
+      playSound(SoundPath.CLIP_PHASE_END_TURN);
     }
     ui.waitForEndTurnOffEdt(this.getGamePlayer(), getPlayerBridge());
   }
