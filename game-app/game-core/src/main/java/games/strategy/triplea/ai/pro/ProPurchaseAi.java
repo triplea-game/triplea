@@ -2455,7 +2455,7 @@ class ProPurchaseAi {
                   t);
               final Map<ProPurchaseOption, Double> amphibEfficiencies = new HashMap<>();
               for (final ProPurchaseOption ppo : amphibPurchaseOptionsForTerritory) {
-                if (ppo.getTransportCost() <= transportCapacity) {
+                if (ppo.getTransportCost() > 0 && ppo.getTransportCost() <= transportCapacity) {
                   amphibEfficiencies.put(
                       ppo,
                       ppo.getAmphibEfficiency(data, ownedLocalAmphibUnits, amphibUnitsToPlace));
