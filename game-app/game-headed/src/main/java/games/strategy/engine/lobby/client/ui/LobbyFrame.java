@@ -61,8 +61,8 @@ public class LobbyFrame extends JFrame implements QuitHandler {
                   reconnectOverlay.dismiss();
                   DialogBuilder.builder()
                       .parent(this)
-                      .title("Connection to Lobby Closed")
-                      .errorMessage("Connection closed: " + reason)
+                      .title(I18n.text("lobby.LobbyFrame.connectionClosed.title"))
+                      .errorMessage(I18n.text("lobby.LobbyFrame.connectionClosed", reason))
                       .showDialog();
                   shutdown();
                 }));
