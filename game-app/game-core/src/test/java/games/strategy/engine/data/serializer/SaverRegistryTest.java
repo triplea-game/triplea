@@ -15,6 +15,7 @@ class SaverRegistryTest {
   void labelsAreUnchanged() {
     assertThat(SaverRegistry.all().stream().map(TextSaver::label))
         .containsExactlyInAnyOrder(
+            "AbstractMoveExtendedDelegateState",
             "BaseDelegateState",
             "BattleExtendedDelegateState",
             "BattleRecords",

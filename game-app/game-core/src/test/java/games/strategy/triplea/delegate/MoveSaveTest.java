@@ -5,7 +5,6 @@ import static games.strategy.triplea.delegate.GameDataTestUtil.russians;
 import static games.strategy.triplea.delegate.GameDataTestUtil.territory;
 import static games.strategy.triplea.delegate.MockDelegateBridge.newDelegateBridge;
 import static games.strategy.triplea.delegate.MockDelegateBridge.whenGetRandom;
-import static games.strategy.triplea.delegate.battle.BattleSaves.loadSave;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.RETURNS_DEFAULTS;
@@ -14,37 +13,47 @@ import static org.mockito.Mockito.when;
 
 import games.strategy.engine.data.GameData;
 import games.strategy.engine.data.Unit;
+import games.strategy.engine.data.serializer.GameDataOracle;
 import games.strategy.engine.delegate.IDelegateBridge;
 import games.strategy.engine.history.IDelegateHistoryWriter;
 import games.strategy.engine.player.Player;
+import games.strategy.triplea.delegate.battle.BattleSaves;
 import games.strategy.triplea.delegate.battle.casualty.CasualtySelector;
 import games.strategy.triplea.delegate.data.CasualtyDetails;
 import games.strategy.triplea.settings.AbstractClientSettingTestCase;
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
-import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.invocation.InvocationOnMock;
 
 /**
- * Plays on from saves made in the middle of a move, just before the first AA gun fired at it.
+ * Plays on from saves made in the middle of a move, just before the first AA gun fired at it: from
+ * the save as it is, and from a text save of the same game.
  *
- * <p>Such a save holds the steps still to run as Java objects. It finds a step's class by name (eg:
+ * <p>The save holds the steps still to run as Java objects. It finds a step's class by name (eg:
  * {@code AaInMoveUtil$1}, numbered by position in the source) and the values the step uses by the
  * names of the captured variables. Changing the first stops the save from opening. Changing the
  * second goes unnoticed until the step runs without its value, which is why these tests play the
  * move to its end.
  */
 class MoveSaveTest extends AbstractClientSettingTestCase {
+  private enum SavedAs {
+    JAVA,
+    TEXT
+  }
 
   /**
    * Three bombers and two fighters fly over two territories, each with an AA gun and a tank that
    * fires as another type of AA.
    */
-  @Test
-  void planesFlyOnOverTheAaOfTwoTerritories() throws Exception {
-    final GameData gameData = loadSave("2026-12_minimap_move_before_aa_roll.tsvg");
+  @ParameterizedTest
+  @EnumSource
+  void planesFlyOnOverTheAaOfTwoTerritories(final SavedAs savedAs) throws Exception {
+    final GameData gameData = loadSave("2026-12_minimap_move_before_aa_roll.tsvg", savedAs);
     final MoveInPlay move =
         new MoveInPlay(gameData, List.of(1, 6, 6, 6, 6, 6, 1, 6, 6, 6, 6, 6, 1, 6, 6));
 
@@ -78,9 +87,11 @@ class MoveSaveTest extends AbstractClientSettingTestCase {
    * The player put the first and the third infantry on the second transport, the others on the
    * first. The third is hit.
    */
-  @Test
-  void infantryHitWhileLoadingLeavesTheOthersOnTheirTransports() throws Exception {
-    final GameData gameData = loadSave("2026-12_minimap_loading_before_aa_roll.tsvg");
+  @ParameterizedTest
+  @EnumSource
+  void infantryHitWhileLoadingLeavesTheOthersOnTheirTransports(final SavedAs savedAs)
+      throws Exception {
+    final GameData gameData = loadSave("2026-12_minimap_loading_before_aa_roll.tsvg", savedAs);
     final List<Unit> infantry = territory("red north 1", gameData).getMatches(Matches.unitIsLand());
     final MoveInPlay move = new MoveInPlay(gameData, List.of(6, 1, 6, 6));
 
@@ -97,6 +108,15 @@ class MoveSaveTest extends AbstractClientSettingTestCase {
         .singleElement()
         .hasToString(
             "UndoableMove index;0 description: 3 infantry moved from red north 1 to sea zone 1");
+  }
+
+  private static GameData loadSave(final String fileName, final SavedAs savedAs)
+      throws IOException {
+    final GameData gameData = BattleSaves.loadSave(fileName);
+    if (savedAs == SavedAs.TEXT) {
+      GameDataOracle.readDelegatesFromText(gameData);
+    }
+    return gameData;
   }
 
   /**

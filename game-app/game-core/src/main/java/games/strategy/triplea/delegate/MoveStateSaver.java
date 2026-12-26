@@ -8,11 +8,8 @@ import games.strategy.engine.data.serializer.SaverSupport;
 import games.strategy.engine.data.serializer.TextSaver;
 
 /**
- * Text serializer for {@code MoveExtendedDelegateState}. Its own fields (two flags and an {@code
- * IntegerMap<Territory>} of PUs lost) are written natively; the {@code superState} (an {@code
- * AbstractMoveExtendedDelegateState} carrying the undo stack and any in-flight {@code
- * MovePerformer}) rides through {@link SaverSupport#writeNested} — a legacy blob until that graph
- * is text-encoded (the v0 save-boundary).
+ * Text serializer for {@code MoveExtendedDelegateState}: two flags and the PUs lost by territory.
+ * The moves are in its {@code superState}, see {@link AbstractMoveStateSaver}.
  */
 public final class MoveStateSaver implements TextSaver<MoveExtendedDelegateState> {
 

@@ -30,12 +30,16 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Predicate;
 import javax.annotation.Nonnull;
+import javax.annotation.Nullable;
+import lombok.AccessLevel;
+import lombok.Getter;
 import org.triplea.java.PredicateBuilder;
 import org.triplea.java.collections.CollectionUtils;
 
@@ -45,6 +49,9 @@ import org.triplea.java.collections.CollectionUtils;
  * <p>A save made during a move holds the steps still to run as Java objects. It finds an anonymous
  * step by its position among the anonymous classes of the class around it, and what the step uses
  * by the names of the captured variables. Keep both as they are, or the save no longer plays on.
+ *
+ * <p>A text save holds what {@link MovePerformerJson} writes of this class and of {@link
+ * AaInMoveUtil}, so a new field needs a line there.
  */
 public class MovePerformer implements Serializable {
   @Serial private static final long serialVersionUID = 3752242292777658310L;
@@ -52,11 +59,22 @@ public class MovePerformer implements Serializable {
   private transient AbstractMoveDelegate moveDelegate;
   private transient IDelegateBridge bridge;
   private transient GamePlayer player;
-  private AaInMoveUtil aaInMoveUtil;
-  private final ExecutionStack executionStack = new ExecutionStack();
-  private UndoableMove currentMove;
-  private Map<Unit, Collection<Unit>> airTransportDependents;
-  private Collection<Unit> arrivingUnits;
+  AaInMoveUtil aaInMoveUtil;
+  final ExecutionStack executionStack = new ExecutionStack();
+
+  @Getter(AccessLevel.PACKAGE)
+  @Nullable
+  UndoableMove currentMove;
+
+  Map<Unit, Collection<Unit>> airTransportDependents;
+  Collection<Unit> arrivingUnits;
+
+  /** The kinds of step of a move. A save can hold the names, so they never change. */
+  enum StepKind {
+    PRE_AA_FIRE,
+    FIRE_AA,
+    POST_AA_FIRE
+  }
 
   MovePerformer() {}
 
@@ -105,9 +123,27 @@ public class MovePerformer implements Serializable {
     executionStack.execute(bridge);
   }
 
+  /** Creates a step of this move again, from the description that it gave of itself. */
+  @SuppressWarnings("unchecked")
+  IExecutable createStep(final StepDescription step) {
+    final Collection<Unit> units = step.getShared(Collection.class);
+    final Route route = step.getShared(Route.class);
+    return switch (StepKind.valueOf(step.name())) {
+      case PRE_AA_FIRE -> preAaFireStep(units, route);
+      case FIRE_AA -> fireAaStep(units, route);
+      case POST_AA_FIRE ->
+          postAaFireStep(units, route, step.getShared(GamePlayer.class), step.getShared(Map.class));
+    };
+  }
+
   private IExecutable preAaFireStep(final Collection<Unit> units, final Route route) {
-    return new IExecutable() {
+    return new DescribableStep() {
       @Serial private static final long serialVersionUID = -7945930782650355037L;
+
+      @Override
+      public StepDescription describe() {
+        return new StepDescription(StepKind.PRE_AA_FIRE, List.of(units, route));
+      }
 
       @Override
       public void execute(final ExecutionStack stack, final IDelegateBridge bridge) {
@@ -128,8 +164,13 @@ public class MovePerformer implements Serializable {
   }
 
   private IExecutable fireAaStep(final Collection<Unit> units, final Route route) {
-    return new IExecutable() {
+    return new DescribableStep() {
       @Serial private static final long serialVersionUID = -3780228078499895244L;
+
+      @Override
+      public StepDescription describe() {
+        return new StepDescription(StepKind.FIRE_AA, List.of(units, route));
+      }
 
       @Override
       public void execute(final ExecutionStack stack, final IDelegateBridge bridge) {
@@ -163,8 +204,14 @@ public class MovePerformer implements Serializable {
       final Route route,
       final GamePlayer gamePlayer,
       final Map<Unit, Unit> unitsToTransports) {
-    return new IExecutable() {
+    return new DescribableStep() {
       @Serial private static final long serialVersionUID = 670783657414493643L;
+
+      @Override
+      public StepDescription describe() {
+        return new StepDescription(
+            StepKind.POST_AA_FIRE, List.of(units, route, gamePlayer, unitsToTransports));
+      }
 
       @Override
       public void execute(final ExecutionStack stack, final IDelegateBridge bridge) {

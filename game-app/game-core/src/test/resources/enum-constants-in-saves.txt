@@ -10,9 +10,15 @@ games.strategy.engine.data.serializer.SaveRef$RefKind.TERRITORY
 games.strategy.engine.data.serializer.SaveRef$RefKind.TERRITORY_EFFECT
 games.strategy.engine.data.serializer.SaveRef$RefKind.UNIT
 games.strategy.engine.data.serializer.SaveRef$RefKind.UNIT_TYPE
+games.strategy.triplea.delegate.AaInMoveUtil$StepKind.FIRE_IN_TERRITORY
+games.strategy.triplea.delegate.AaInMoveUtil$StepKind.ROLL_DICE
+games.strategy.triplea.delegate.AaInMoveUtil$StepKind.SELECT_CASUALTIES
 games.strategy.triplea.delegate.Die$DieType.HIT
 games.strategy.triplea.delegate.Die$DieType.IGNORED
 games.strategy.triplea.delegate.Die$DieType.MISS
+games.strategy.triplea.delegate.MovePerformer$StepKind.FIRE_AA
+games.strategy.triplea.delegate.MovePerformer$StepKind.POST_AA_FIRE
+games.strategy.triplea.delegate.MovePerformer$StepKind.PRE_AA_FIRE
 games.strategy.triplea.delegate.battle.IBattle$BattleType.AIR_BATTLE
 games.strategy.triplea.delegate.battle.IBattle$BattleType.AIR_RAID
 games.strategy.triplea.delegate.battle.IBattle$BattleType.BOMBING_RAID

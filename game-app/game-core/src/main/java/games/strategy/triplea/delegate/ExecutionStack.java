@@ -5,6 +5,9 @@ import java.io.Serializable;
 import java.util.ArrayDeque;
 import java.util.Collection;
 import java.util.Deque;
+import java.util.List;
+import java.util.function.Function;
+import java.util.stream.Stream;
 
 /**
  * Utility for tracking a sequence of executables.
@@ -50,5 +53,37 @@ public class ExecutionStack implements Serializable {
 
   public boolean isEmpty() {
     return deque.isEmpty();
+  }
+
+  /**
+   * Describes the steps still to run, the next one first. That is the interrupted one, if there is
+   * one.
+   *
+   * @throws IllegalStateException if one of them has no description. The steps that only old saves
+   *     hold have none.
+   */
+  public List<StepDescription> describeRemainingSteps() {
+    return Stream.concat(Stream.ofNullable(currentStep), deque.stream())
+        .map(ExecutionStack::describe)
+        .toList();
+  }
+
+  private static StepDescription describe(final IExecutable step) {
+    if (step instanceof DescribableStep describableStep) {
+      return describableStep.describe();
+    }
+    throw new IllegalStateException("Step without a description: " + step.getClass().getName());
+  }
+
+  /**
+   * Replaces everything on this stack with the remaining steps of an interrupted one, created again
+   * from their descriptions.
+   */
+  public void resumeFrom(
+      final List<StepDescription> remainingSteps,
+      final Function<StepDescription, IExecutable> createStep) {
+    deque.clear();
+    remainingSteps.stream().map(createStep).forEach(deque::add);
+    currentStep = deque.poll();
   }
 }

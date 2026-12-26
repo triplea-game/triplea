@@ -1,6 +1,7 @@
 package games.strategy.triplea.delegate;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.fail;
@@ -12,6 +13,7 @@ import static org.mockito.Mockito.verify;
 import games.strategy.engine.delegate.IDelegateBridge;
 import java.util.ArrayList;
 import java.util.List;
+import lombok.AllArgsConstructor;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 
@@ -79,5 +81,54 @@ class ExecutionStackTest {
     assertDoesNotThrow(() -> executionStack.execute(null));
 
     verify(mock, times(2)).execute(any(), any());
+  }
+
+  @Test
+  void aStackGoesOnWithTheStepsThatAnInterruptedOneDescribes() {
+    final List<String> ran = new ArrayList<>();
+    final ExecutionStack interrupted = new ExecutionStack();
+    interrupted.push(new NamedStep("last", ran));
+    interrupted.push(new NamedStep("second", ran));
+    interrupted.push(
+        new NamedStep("first", ran) {
+          @Override
+          public void execute(final ExecutionStack stack, final IDelegateBridge bridge) {
+            throw new IllegalStateException("interrupted");
+          }
+        });
+    assertThrows(IllegalStateException.class, () -> interrupted.execute(null));
+
+    executionStack.resumeFrom(
+        interrupted.describeRemainingSteps(), step -> new NamedStep(step.name(), ran));
+
+    assertThat(executionStack.isExecuting()).isTrue();
+    executionStack.execute(null);
+    assertThat(ran).containsExactly("first", "second", "last");
+  }
+
+  @Test
+  void aStepWithoutADescriptionIsNotLeftOutSilently() {
+    executionStack.push(new NamedStep("last", List.of()));
+    executionStack.push((stack, bridge) -> {});
+
+    assertThatThrownBy(executionStack::describeRemainingSteps)
+        .isInstanceOf(IllegalStateException.class)
+        .hasMessageContaining("without a description");
+  }
+
+  @AllArgsConstructor
+  private static class NamedStep implements DescribableStep {
+    private final String name;
+    private final List<String> ran;
+
+    @Override
+    public StepDescription describe() {
+      return new StepDescription(name, List.of(), List.of());
+    }
+
+    @Override
+    public void execute(final ExecutionStack stack, final IDelegateBridge bridge) {
+      ran.add(name);
+    }
   }
 }
