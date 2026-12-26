@@ -5,6 +5,8 @@
         </encoder>
     </appender>
 
+    <!-- Logs every attempt to connect while the lobby is down; LobbyLink logs the outage once. -->
+    <logger name="org.triplea.http.client.web.socket.WebSocketConnection" level="warn"/>
     <!-- Log bad data from clients as errors; it also reaches our own handler, which logs it as info. -->
     <logger name="org.java_websocket.WebSocketImpl" level="off"/>
     <logger name="org.java_websocket.drafts.Draft_6455" level="off"/>

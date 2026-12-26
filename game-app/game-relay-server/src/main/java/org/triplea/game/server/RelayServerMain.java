@@ -50,6 +50,7 @@ public final class RelayServerMain {
                 .relayUri(lobby.publicUri())
                 .gameCount(relayServer.gameCount())
                 .capacity(lobby.capacity())
-                .build());
+                .build(),
+        relayServer::banFromAllGames);
   }
 }

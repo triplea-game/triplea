@@ -7,8 +7,12 @@ import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
+import com.google.common.net.InetAddresses;
+import java.net.InetAddress;
 import java.net.URI;
 import java.time.Duration;
+import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -20,6 +24,7 @@ class LobbyLinkTest {
   private static final RelayKeepAlive IDLE =
       new RelayKeepAlive("wss://relay.example.org/relay", 0, 50, false);
 
+  private final List<InetAddress> bans = new CopyOnWriteArrayList<>();
   private LobbyLink link;
 
   private void startLink(final int lobbyPort, final Duration keepAliveInterval) {
@@ -28,6 +33,7 @@ class LobbyLinkTest {
             URI.create("http://localhost:" + lobbyPort),
             "the secret",
             () -> IDLE,
+            bans::add,
             keepAliveInterval);
     link.start();
   }
@@ -43,27 +49,51 @@ class LobbyLinkTest {
     try (FakeLobby lobby = new FakeLobby(0, "the secret")) {
       startLink(lobby.port(), Duration.ofMillis(200));
 
-      await().until(() -> lobby.acceptedKeepAlives.size() >= 3);
+      await().until(() -> lobby.acceptedKeepAlives.size() >= 3 && lobby.banConnectionCount() == 1);
 
       final FakeLobby.Request keepAlive = lobby.acceptedKeepAlives.getFirst();
       assertThat(keepAlive.keepAlive()).isEqualTo(IDLE);
       assertThat(keepAlive.headers()).containsEntry("Triplea-Version", "2.7");
       assertThat(keepAlive.headers().get("System-Id-Header")).isNotBlank();
+      final FakeLobby.Request banConnection = lobby.banConnectionRequests.getFirst();
+      assertThat(banConnection.headers()).containsEntry("Triplea-Version", "2.7");
+      assertThat(banConnection.headers().get("System-Id-Header")).isNotBlank();
     }
   }
 
   @Test
-  @DisplayName("After a lobby restart, the relay registers again")
+  @DisplayName("A ban reaches the relay, for IPv4 and IPv6 addresses")
+  void bans() throws Exception {
+    try (FakeLobby lobby = new FakeLobby(0, "the secret")) {
+      startLink(lobby.port(), Duration.ofMillis(200));
+      await().until(() -> lobby.banConnectionCount() == 1);
+
+      lobby.sendBan("192.0.2.1");
+      lobby.sendBan("2001:db8::1");
+
+      await().until(() -> bans.size() == 2);
+      assertThat(bans)
+          .containsExactly(
+              InetAddresses.forString("192.0.2.1"), InetAddresses.forString("2001:db8::1"));
+    }
+  }
+
+  @Test
+  @DisplayName("After a lobby restart, the relay registers again and hears of bans again")
   void lobbyRestart() throws Exception {
     final int port;
     try (FakeLobby lobby = new FakeLobby(0, "the secret")) {
       port = lobby.port();
       startLink(port, Duration.ofMillis(200));
-      await().until(() -> !lobby.acceptedKeepAlives.isEmpty());
+      await().until(() -> !lobby.acceptedKeepAlives.isEmpty() && lobby.banConnectionCount() == 1);
     }
 
     try (FakeLobby restarted = new FakeLobby(port, "the secret")) {
-      await().until(() -> !restarted.acceptedKeepAlives.isEmpty());
+      await()
+          .until(
+              () -> !restarted.acceptedKeepAlives.isEmpty() && restarted.banConnectionCount() == 1);
+      restarted.sendBan("192.0.2.1");
+      await().until(() -> bans.size() == 1);
     }
   }
 
@@ -84,7 +114,7 @@ class LobbyLinkTest {
           .satisfies(event -> assertThat(event.getMessage()).startsWith("Not registered"));
 
       try (FakeLobby lobby = new FakeLobby(port, "the secret")) {
-        await().until(() -> !lobby.acceptedKeepAlives.isEmpty());
+        await().until(() -> !lobby.acceptedKeepAlives.isEmpty() && lobby.banConnectionCount() == 1);
       }
     } finally {
       logger.detachAppender(logged);

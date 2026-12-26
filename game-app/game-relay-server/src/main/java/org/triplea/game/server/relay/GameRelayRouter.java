@@ -1,11 +1,14 @@
 package org.triplea.game.server.relay;
 
+import com.github.benmanes.caffeine.cache.Cache;
+import com.github.benmanes.caffeine.cache.Caffeine;
 import com.google.common.annotations.VisibleForTesting;
 import com.google.common.base.Strings;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonParseException;
 import java.net.InetAddress;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -87,6 +90,9 @@ public class GameRelayRouter {
    */
   private static final long MAX_WAITING_BYTES_FROM_GUEST = 4 * 1024 * 1024;
 
+  /** Twice as long as a pass works. After that, the lobby keeps a banned player out by itself. */
+  private static final Duration LOBBY_BAN_DURATION = Duration.ofMinutes(10);
+
   /** Room for what the relay adds to a message: the game's ID, and the sender's. */
   private static final int MAX_ADDED_LENGTH = 1024;
 
@@ -104,6 +110,13 @@ public class GameRelayRouter {
    * Lasts until the relay stops, because a host who lost the connection can host the game again.
    */
   private final Set<GameBan> bans = new HashSet<>();
+
+  /**
+   * Clients that the lobby has banned, by {@link ClientNetwork}. They are kept for a while only,
+   * because the lobby does not tell when a ban is over.
+   */
+  private final Cache<InetAddress, Boolean> lobbyBans =
+      Caffeine.newBuilder().expireAfterWrite(LOBBY_BAN_DURATION).build();
 
   /** Game id to its members by nodeId, in join order. */
   private final Map<String, Map<String, Member>> games = new HashMap<>();
@@ -292,7 +305,8 @@ public class GameRelayRouter {
     }
     final InetAddress address = session.getRemoteAddress();
     // A host may have banned a player who shares the host's address.
-    if (!pass.host() && isBanned(address, pass.gameId())) {
+    if (lobbyBans.getIfPresent(ClientNetwork.of(address)) != null
+        || (!pass.host() && isBanned(address, pass.gameId()))) {
       refuse(session, BANNED);
       return;
     }
@@ -475,6 +489,20 @@ public class GameRelayRouter {
       bans.add(new GameBan(requester.gameId, ClientNetwork.of(target.session.getRemoteAddress())));
     }
     disconnect(target, boot.ban() ? BANNED : "Removed by host");
+  }
+
+  /**
+   * Disconnects a client that the lobby has banned, and refuses it for ten minutes, on a relay with
+   * passes. By then, no pass from before the ban works, and the lobby issues no new one.
+   */
+  public synchronized void banFromAllGames(final InetAddress address) {
+    lobbyBans.put(ClientNetwork.of(address), true);
+    for (final Member member : List.copyOf(membersBySessionId.values())) {
+      // Removing a host removes the other members of its game.
+      if (member.isFrom(address) && membersBySessionId.containsKey(member.session.getId())) {
+        disconnect(member, BANNED);
+      }
+    }
   }
 
   /** Invoked by the messaging bus when a session disconnects; cleans up any membership. */
