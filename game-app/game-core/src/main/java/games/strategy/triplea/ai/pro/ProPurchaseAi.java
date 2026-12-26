@@ -1628,7 +1628,7 @@ class ProPurchaseAi {
       ProPlaceTerritory maxPlacedTerritory = null;
       Unit maxPlacedUnit = null;
       for (final ProPlaceTerritory placeTerritory : prioritizedLandTerritories) {
-        for (final Unit u : findBoughtUnits(placeTerritory)) {
+        for (final Unit u : findBoughtUnits(placeTerritory.getPlaceUnits())) {
           for (final ProPurchaseOption ppo : purchaseOptions.getLandOptions()) {
             if (u.getType().equals(ppo.getUnitType())
                 && ppo.getQuantity() == 1
@@ -2839,7 +2839,7 @@ class ProPurchaseAi {
 
         // Find cheapest placed purchase option
         ProPurchaseOption minPurchaseOption = null;
-        for (final Unit u : findBoughtUnits(placeTerritory)) {
+        for (final Unit u : findBoughtUnits(placeTerritory.getPlaceUnits())) {
           for (final ProPurchaseOption ppo : airAndLandPurchaseOptions) {
             if (u.getType().equals(ppo.getUnitType())
                 && (minPurchaseOption == null || ppo.getCost() < minPurchaseOption.getCost())) {
@@ -2904,7 +2904,7 @@ class ProPurchaseAi {
         // Find units to remove
         final List<Unit> unitsToRemove = new ArrayList<>();
         int numUnitsToRemove = minPurchaseOption.getQuantity();
-        for (final Unit u : findBoughtUnits(placeTerritory)) {
+        for (final Unit u : findBoughtUnits(placeTerritory.getPlaceUnits())) {
           if (numUnitsToRemove <= 0) {
             break;
           }
@@ -2934,9 +2934,9 @@ class ProPurchaseAi {
   }
 
   /** The units to place that this purchase pays for, not those held from earlier turns. */
-  private List<Unit> findBoughtUnits(final ProPlaceTerritory placeTerritory) {
+  private List<Unit> findBoughtUnits(final Collection<Unit> unitsToPlace) {
     final Collection<Unit> heldUnits = player.getUnits();
-    return CollectionUtils.getMatches(placeTerritory.getPlaceUnits(), u -> !heldUnits.contains(u));
+    return CollectionUtils.getMatches(unitsToPlace, u -> !heldUnits.contains(u));
   }
 
   /**
@@ -2956,16 +2956,11 @@ class ProPurchaseAi {
       final ProPurchaseOptionMap purchaseOptions) {
 
     ProLogger.info("Populate production rule map");
-    final List<Unit> unplacedUnits = player.getMatches(Matches.unitIsNotSea());
-    final List<Unit> placedUnits = placedUnits(purchaseTerritories);
+    final List<Unit> boughtUnits = findBoughtUnits(placedUnits(purchaseTerritories));
     final IntegerMap<ProductionRule> purchaseMap = new IntegerMap<>();
     for (final ProPurchaseOption ppo : purchaseOptions.getAllOptions()) {
       final int numUnits =
-          (int)
-              placedUnits.stream()
-                  .filter(u -> u.getType().equals(ppo.getUnitType()))
-                  .filter(u -> !unplacedUnits.contains(u))
-                  .count();
+          CollectionUtils.countMatches(boughtUnits, u -> u.getType().equals(ppo.getUnitType()));
       if (numUnits > 0) {
         final int numProductionRule = numUnits / ppo.getQuantity();
         purchaseMap.put(ppo.getProductionRule(), numProductionRule);
