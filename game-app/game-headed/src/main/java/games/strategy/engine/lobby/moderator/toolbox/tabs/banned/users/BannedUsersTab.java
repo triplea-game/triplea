@@ -12,19 +12,12 @@ import org.triplea.swing.SwingComponents;
 import org.triplea.swing.jpanel.JPanelBuilder;
 
 /**
- * Show a scrollable list of 'banned users'. Bans are recorded by IP address and Hashed Mac.
- *
- * <pre>
- * +--------------------------------------------------------------------+
- * | +-------------------------------------------------------------+  |^|
- * | | Name  | Ban Date | IP  | Hashed Mac | Ban Expiry |          |  | |
- * | +-------------------------------------------------------------+  | |
- * | | name1 | Date     | IP1 |  mac1      |  date      | {Remove} |  | |
- * | +-------------------------------------------------------------+  |v|
- * +--------------------------------------------------------------------+
- * </pre>
+ * Shows current bans and the infractions of the last 12 months, each with a button to remove it.
  */
 public final class BannedUsersTab implements Supplier<Component> {
+  /** Same order as {@link BannedUsersTabModel#fetchTableHeaders()}. */
+  private static final int[] COLUMN_WIDTHS = {60, 100, 125, 90, 60, 125, 90, 320, 90, 100};
+
   private final BannedUsersTabActions bannedUsersTabActions;
   private final BannedUsersTabModel bannedUsersTabModel;
 
@@ -56,7 +49,14 @@ public final class BannedUsersTab implements Supplier<Component> {
             .tableData(bannedUsersTabModel.fetchTableData())
             .build();
 
-    ButtonColumn.attachButtonColumn(table, 6, bannedUsersTabActions.removeButtonListener());
+    for (int i = 0; i < COLUMN_WIDTHS.length; i++) {
+      table.getColumnModel().getColumn(i).setPreferredWidth(COLUMN_WIDTHS[i]);
+    }
+
+    ButtonColumn.attachButtonColumn(
+        table,
+        BannedUsersTabModel.REMOVE_BUTTON_COLUMN,
+        bannedUsersTabActions.removeButtonListener());
     return table;
   }
 }

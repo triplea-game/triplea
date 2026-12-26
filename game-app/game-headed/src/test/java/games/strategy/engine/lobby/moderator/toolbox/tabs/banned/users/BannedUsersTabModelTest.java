@@ -1,5 +1,6 @@
 package games.strategy.engine.lobby.moderator.toolbox.tabs.banned.users;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -64,7 +65,31 @@ class BannedUsersTabModelTest {
         BANNED_USER_DATA.getIp(),
         BANNED_USER_DATA.getHashedMac(),
         "2000-1-2 2:59",
+        "",
+        "",
+        "",
         BannedUsersTabModel.REMOVE_BUTTON_TEXT);
+  }
+
+  @Test
+  void infractionShowsLevelReasonAndModerator() {
+    when(toolboxUserBanClient.getUserBans())
+        .thenReturn(
+            List.of(
+                UserBanData.builder()
+                    .banId("id")
+                    .username("player")
+                    .banDate(0L)
+                    .banExpiry(0L)
+                    .ip("1.1.1.1")
+                    .hashedMac("system-id")
+                    .level("OUT")
+                    .reason("threats")
+                    .moderatorName("mod")
+                    .build()));
+
+    assertThat(bannedUsersTabModel.fetchTableData().get(0).subList(6, 10))
+        .containsExactly("OUT", "threats", "mod", "Remove");
   }
 
   @Test

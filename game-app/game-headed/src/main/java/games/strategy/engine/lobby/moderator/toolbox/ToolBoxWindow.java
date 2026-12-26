@@ -30,7 +30,7 @@ public final class ToolBoxWindow {
                 .title("Moderator Toolbox")
                 .locateRelativeTo(parent)
                 .iconImage(EngineImageLoader.loadFrameIcon())
-                .size(800, 700)
+                .size(1200, 700)
                 .minSize(400, 400)
                 .add(
                     frame ->

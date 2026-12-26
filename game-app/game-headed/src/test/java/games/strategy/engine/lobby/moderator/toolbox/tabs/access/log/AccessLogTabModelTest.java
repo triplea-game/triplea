@@ -17,7 +17,6 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.triplea.http.client.lobby.moderator.toolbox.PagingParams;
 import org.triplea.http.client.lobby.moderator.toolbox.banned.name.ToolboxUsernameBanClient;
 import org.triplea.http.client.lobby.moderator.toolbox.banned.user.ToolboxUserBanClient;
-import org.triplea.http.client.lobby.moderator.toolbox.banned.user.UserBanParams;
 import org.triplea.http.client.lobby.moderator.toolbox.log.AccessLogData;
 import org.triplea.http.client.lobby.moderator.toolbox.log.ToolboxAccessLogClient;
 import org.triplea.java.DateTimeFormatterUtil;
@@ -25,13 +24,6 @@ import org.triplea.java.DateTimeFormatterUtil;
 @ExtendWith(MockitoExtension.class)
 class AccessLogTabModelTest {
 
-  private static final UserBanParams BAN_USER_PARAMS =
-      UserBanParams.builder()
-          .username("Never sail a captain.")
-          .ip("Aye, fine beauty!")
-          .systemId("Cockroaches stutter from endurance like jolly scallywags.")
-          .minutesToBan(10)
-          .build();
   private static final String USERNAME = "Ahoy there's nothing like the stormy death.";
   private static final PagingParams PAGING_PARAMS =
       PagingParams.builder().rowNumber(0).pageSize(10).build();
@@ -106,12 +98,5 @@ class AccessLogTabModelTest {
     accessLogTabModel.banUserName(USERNAME);
 
     verify(toolboxUsernameBanClient).addUsernameBan(USERNAME);
-  }
-
-  @Test
-  void banUser() {
-    accessLogTabModel.banUser(BAN_USER_PARAMS);
-
-    verify(toolboxUserBanClient).banUser(BAN_USER_PARAMS);
   }
 }
