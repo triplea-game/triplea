@@ -6,7 +6,6 @@ import lombok.Builder;
 import lombok.EqualsAndHashCode;
 import lombok.Getter;
 import lombok.ToString;
-import org.triplea.http.client.lobby.moderator.InfractionLevel;
 
 /** JSON data object to pass user ban information from the server to the front-end. */
 @Builder
@@ -23,11 +22,8 @@ public class UserBanData {
   private final Long banExpiry;
 
   /** The infraction the ban is for, null if a moderator chose the duration by hand. */
-  @Nullable private final InfractionLevel level;
+  @Nullable private final String level;
 
   @Nullable private final String reason;
   @Nullable private final String moderatorName;
-
-  /** Set while the ban waits for a second moderator: when it will expire if one confirms it. */
-  @Nullable private final Long banExpiryIfConfirmed;
 }

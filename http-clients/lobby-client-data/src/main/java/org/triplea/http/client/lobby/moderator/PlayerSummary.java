@@ -60,7 +60,7 @@ public class PlayerSummary {
   @ToString
   @EqualsAndHashCode
   public static class Infraction {
-    private InfractionLevel level;
+    private String level;
     private String reason;
     private long epochMilliDate;
   }
@@ -70,9 +70,13 @@ public class PlayerSummary {
   @ToString
   @EqualsAndHashCode
   public static class Penalty {
-    private InfractionLevel level;
+    /** EG: "Nuisance". */
+    private String level;
 
-    /** Text to show to the moderator, EG: "1 day ban". */
-    private String description;
+    /** What belongs in the level, EG: "spam, attention-seeking". */
+    private String examples;
+
+    /** EG: "2 day ban". */
+    private String penalty;
   }
 }
