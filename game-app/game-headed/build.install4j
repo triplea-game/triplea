@@ -118,11 +118,17 @@
         <startup>
           <screen id="1" beanClass="com.install4j.runtime.beans.screens.StartupScreen" rollbackBarrierExitCode="0">
             <actions>
-              <action id="13" beanClass="com.install4j.runtime.beans.actions.misc.RequestPrivilegesAction" actionElevationType="none" />
               <action id="558" beanClass="com.install4j.runtime.beans.actions.control.SetInstallationDirectoryAction" actionElevationType="none">
                 <serializedBean>
-                  <property name="searchForPreviousInstallation" type="boolean" value="false" />
+                  <property name="includeAllUsers" type="boolean" value="true" />
+                  <property name="includeUserSpecific" type="boolean" value="true" />
                 </serializedBean>
+              </action>
+              <action id="13" beanClass="com.install4j.runtime.beans.actions.misc.RequestPrivilegesAction" actionElevationType="none">
+                <serializedBean>
+                  <property name="obtainIfNormalWin" type="boolean" value="true" />
+                </serializedBean>
+                <condition>!Util.isDirectoryWritable(context.getInstallationDirectory())</condition>
               </action>
             </actions>
           </screen>
@@ -258,6 +264,40 @@ return console.askOkCancel(message, true);
           </screen>
           <screen id="8" beanClass="com.install4j.runtime.beans.screens.InstallationScreen" rollbackBarrier="true">
             <actions>
+              <action name="Remove the old game" id="600" beanClass="com.install4j.runtime.beans.actions.control.RunScriptAction" actionElevationType="elevated" rollbackBarrierExitCode="0" failureStrategy="quit" errorMessage="TripleA is still running. Close all of its windows, then install again.">
+                <serializedBean>
+                  <property name="script">
+                    <object class="com.install4j.api.beans.ScriptProperty">
+                      <property name="value" type="string">// 'Uninstall previous' deletes the options that the player added, eg a higher memory limit. It leaves
+// a file alone that it does not know, even if this installer is cancelled and has to run again.
+File options = new File(context.getInstallationDirectory(), "TripleA.vmoptions");
+if (options.exists()) {
+    java.nio.charset.Charset charset = java.nio.charset.StandardCharsets.ISO_8859_1;
+    java.util.Set&lt;String&gt; playerOptions = new java.util.LinkedHashSet&lt;String&gt;();
+    for (String line : java.nio.file.Files.readAllLines(options.toPath(), charset)) {
+        if (line.startsWith("-") &amp;&amp; !line.startsWith("-Xss")) {
+            playerOptions.add(line);
+        }
+    }
+    java.nio.file.Files.write(new File(options.getParentFile(), "player.vmoptions").toPath(), playerOptions, charset);
+}
+
+// The name of the game's jar contains its version. The launcher uses every jar in the folder,
+// so an old one that stays, eg because 'Uninstall previous' failed, can start instead of the new one.
+File[] oldJars = new File(context.getInstallationDirectory(), "bin").listFiles(
+    (folder, name) -&gt; name.contains("game-headed-") &amp;&amp; name.endsWith(".jar"));
+if (oldJars != null) {
+    for (File oldJar : oldJars) {
+        if (!oldJar.delete()) {
+            return false;
+        }
+    }
+}
+return true;</property>
+                    </object>
+                  </property>
+                </serializedBean>
+              </action>
               <action id="96" beanClass="com.install4j.runtime.beans.actions.UninstallPreviousAction" actionElevationType="none" />
               <action id="9" beanClass="com.install4j.runtime.beans.actions.InstallFilesAction" actionElevationType="elevated" failureStrategy="quit" errorMessage="${i18n:FileCorrupted}">
                 <serializedBean>
@@ -288,6 +328,24 @@ return console.askOkCancel(message, true);
                   <property name="launcherId" type="string">33</property>
                   <property name="vmOptions" type="array" elementType="string" length="1">
                     <element index="0">-Xss1250K</element>
+                  </property>
+                </serializedBean>
+              </action>
+              <action name="Restore the player's JVM options" id="601" beanClass="com.install4j.runtime.beans.actions.control.RunScriptAction" actionElevationType="elevated" rollbackBarrierExitCode="0">
+                <serializedBean>
+                  <property name="script">
+                    <object class="com.install4j.api.beans.ScriptProperty">
+                      <property name="value" type="string">java.nio.file.Path options = new File(context.getInstallationDirectory(), "TripleA.vmoptions").toPath();
+java.nio.file.Path playerOptions = options.resolveSibling("player.vmoptions");
+if (java.nio.file.Files.exists(playerOptions)) {
+    java.nio.charset.Charset charset = java.nio.charset.StandardCharsets.ISO_8859_1;
+    java.util.Set&lt;String&gt; lines = new java.util.LinkedHashSet&lt;String&gt;(java.nio.file.Files.readAllLines(options, charset));
+    lines.addAll(java.nio.file.Files.readAllLines(playerOptions, charset));
+    java.nio.file.Files.write(options, lines, charset);
+    java.nio.file.Files.delete(playerOptions);
+}
+return true;</property>
+                    </object>
                   </property>
                 </serializedBean>
               </action>
