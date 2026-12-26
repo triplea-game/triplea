@@ -266,7 +266,7 @@ public class BattleDelegate extends BaseTripleADelegate implements IBattleDelega
     if (currentBattle != null && currentBattle != battle) {
       return I18n.text(
           "rules.BattleDelegate.mustFinishBattle",
-          getFightingWord(currentBattle),
+          currentBattle.getBattleType().toDisplayText(),
           currentBattle.getTerritory());
     }
     // does the battle exist
@@ -279,7 +279,9 @@ public class BattleDelegate extends BaseTripleADelegate implements IBattleDelega
       final IBattle firstPrecede = CollectionUtils.getAny(allMustPrecede);
       final String name = firstPrecede.getTerritory().getName();
       return I18n.text(
-          "rules.BattleDelegate.mustCompleteBattle", getFightingWord(firstPrecede), name);
+          "rules.BattleDelegate.mustCompleteBattle",
+          firstPrecede.getBattleType().toDisplayText(),
+          name);
     }
     currentBattle = battle;
     battle.fight(bridge);
@@ -293,15 +295,6 @@ public class BattleDelegate extends BaseTripleADelegate implements IBattleDelega
   public static boolean isBattleDependencyErrorMessage(final String message) {
     final String text = I18n.text("rules.BattleDelegate.mustCompleteBattle");
     return message.startsWith(text.substring(0, text.indexOf('%')));
-  }
-
-  private static String getFightingWord(final IBattle battle) {
-    return switch (battle.getBattleType()) {
-      case NORMAL -> I18n.text("rules.BattleDelegate.battleType.normal");
-      case AIR_BATTLE -> I18n.text("rules.BattleDelegate.battleType.airBattle");
-      case AIR_RAID -> I18n.text("rules.BattleDelegate.battleType.airRaid");
-      case BOMBING_RAID -> I18n.text("rules.BattleDelegate.battleType.bombingRaid");
-    };
   }
 
   @Override

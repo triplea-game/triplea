@@ -162,7 +162,7 @@ public final class BattlePanel extends ActionPanel {
                     SwingAction.of(
                         I18n.text(
                             "actions.BattlePanel.fight",
-                            BattleDisplay.getBattleTypeName(battleType),
+                            battleType.toDisplayText(),
                             territory.getName()),
                         () -> fightBattleAction(territory, battleType))))
             .addEast(

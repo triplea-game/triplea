@@ -6,6 +6,7 @@ import games.strategy.engine.data.Route;
 import games.strategy.engine.data.Territory;
 import games.strategy.engine.data.Unit;
 import games.strategy.engine.delegate.IDelegateBridge;
+import games.strategy.engine.framework.I18n;
 import java.io.Serializable;
 import java.util.Arrays;
 import java.util.Collection;
@@ -16,7 +17,6 @@ import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
-import lombok.ToString;
 import org.triplea.java.RemoveOnNextMajorRelease;
 
 /** Represents a battle. */
@@ -31,14 +31,13 @@ public interface IBattle extends Serializable {
 
   /** The type of battle. */
   @AllArgsConstructor
-  @ToString(of = "type")
   enum BattleType {
-    NORMAL("Battle", false, false),
-    AIR_BATTLE("Air Battle", false, true),
-    AIR_RAID("Air Raid", true, true),
-    BOMBING_RAID("Bombing Raid", true, false);
+    NORMAL("rules.BattleType.normal", false, false),
+    AIR_BATTLE("rules.BattleType.airBattle", false, true),
+    AIR_RAID("rules.BattleType.airRaid", true, true),
+    BOMBING_RAID("rules.BattleType.bombingRaid", true, false);
 
-    private final String type;
+    private final String textKey;
     @Getter private final boolean bombingRun;
     @Getter private final boolean airBattle;
 
@@ -52,8 +51,9 @@ public interface IBattle extends Serializable {
       return Arrays.stream(values()).filter(BattleType::isBombingRun).collect(Collectors.toSet());
     }
 
+    /** Returns the name of the type in the language of this machine, only to show it. */
     public String toDisplayText() {
-      return type;
+      return I18n.text(textKey);
     }
   }
 

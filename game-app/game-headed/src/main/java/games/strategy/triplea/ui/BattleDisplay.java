@@ -152,7 +152,7 @@ public class BattleDisplay extends JPanel {
     final String battleStr =
         (battleType == BattleType.NORMAL)
             ? ""
-            : String.format("  (%s)", getBattleTypeName(battleType));
+            : String.format("  (%s)", battleType.toDisplayText());
     this.description =
         I18n.text(
                 "actions.BattleDisplay.description",
@@ -210,15 +210,6 @@ public class BattleDisplay extends JPanel {
       }
     }
     initLayout();
-  }
-
-  static String getBattleTypeName(final BattleType battleType) {
-    return switch (battleType) {
-      case NORMAL -> I18n.text("actions.BattleDisplay.battle");
-      case AIR_BATTLE -> I18n.text("actions.BattleDisplay.airBattle");
-      case AIR_RAID -> I18n.text("actions.BattleDisplay.airRaid");
-      case BOMBING_RAID -> I18n.text("actions.BattleDisplay.bombingRaid");
-    };
   }
 
   void cleanUp() {
