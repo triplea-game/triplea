@@ -19,6 +19,7 @@ import games.strategy.triplea.ui.panels.map.MapPanel;
 import java.awt.event.ActionEvent;
 import java.util.Collection;
 import java.util.List;
+import java.util.Optional;
 import javax.swing.AbstractAction;
 import javax.swing.Box;
 import javax.swing.JButton;
@@ -81,17 +82,7 @@ public class PurchasePanel extends ActionPanel {
             purchaseDelegate.setPendingProductionRules(purchase);
           }
 
-          purchasedUnits.setUnitsFromProductionRuleMap(purchase, player);
-          if (purchase.totalValues() == 0) {
-            purchasedLabel.setText("");
-            buyButton.setText(BUY);
-          } else {
-            buyButton.setText(CHANGE);
-            purchasedLabel.setText(
-                totalUnitNumberPurchased(purchase)
-                    + MyFormatter.pluralize(" unit", totalUnitNumberPurchased(purchase))
-                    + " to be produced:");
-          }
+          showPurchase(player);
         }
       };
 
@@ -114,23 +105,26 @@ public class PurchasePanel extends ActionPanel {
     } else {
       purchase.clear();
     }
+    // Show units already picked in this step, such as in a loaded save game, so that they are kept
+    // rather than lost when the player presses Done without opening the purchase window again.
+    CombatMovePurchasePlan.pendingOfCurrentStep(getData())
+        .filter(pending -> purchase.totalValues() == 0)
+        .ifPresent(pending -> purchase = new IntegerMap<>(pending));
     SwingUtilities.invokeLater(
         () -> {
           removeAll();
           actionLabel.setText(gamePlayer.getName() + " production");
           add(SwingComponents.leftBox(actionLabel));
 
-          buyButton.setText(BUY);
           add(createButtonsPanel(buyButton, createDoneButton()));
 
           add(Box.createVerticalStrut(9));
 
-          purchasedLabel.setText("");
           add(SwingComponents.leftBox(purchasedLabel));
 
           add(Box.createVerticalStrut(4));
 
-          purchasedUnits.setUnitsFromProductionRuleMap(new IntegerMap<>(), gamePlayer);
+          showPurchase(gamePlayer);
           add(SwingComponents.leftBox(purchasedUnits));
 
           final Collection<Unit> playerUnits;
@@ -162,52 +156,17 @@ public class PurchasePanel extends ActionPanel {
         return;
       }
     }
-    // give a warning if the
-    // player tries to produce too much
     final GameData data = getData();
-    final GameProperties properties = data.getProperties();
-    if (Properties.getWW2V2(properties) || Properties.getPlacementRestrictedByFactory(properties)) {
-      final GamePlayer player = getCurrentPlayer();
-      int totalProd = 0;
-      try (GameData.Unlocker ignored = data.acquireReadLock()) {
-        final var predicate = Matches.territoryHasOwnedIsFactoryOrCanProduceUnits(player);
-        final var territories =
-            CollectionUtils.getMatches(data.getMap().getTerritories(), predicate);
-        for (final Territory t : CollectionUtils.getMatches(territories, predicate)) {
-          totalProd +=
-              UnitUtils.getProductionPotentialOfTerritory(t.getUnits(), t, player, true, true);
-        }
-      }
-      // sum production for all units except factories
-      int totalProduced = 0;
-      for (final ProductionRule rule : purchase.keySet()) {
-        final NamedAttachable resourceOrUnit = rule.getAnyResultKey();
-        if (resourceOrUnit instanceof UnitType unitType
-            && !Matches.unitTypeIsConstruction().test(unitType)) {
-          totalProduced += purchase.getInt(rule) * rule.getResults().totalValues();
-        }
-      }
-      final Collection<Unit> unitsNeedingFactory =
-          CollectionUtils.getMatches(player.getUnits(), Matches.unitIsNotConstruction());
-      if (!bid
-          && totalProduced + unitsNeedingFactory.size() > totalProd
-          && !isUnlimitedProduction(player)) {
-        final String text =
-            "You have purchased "
-                + (totalProduced + unitsNeedingFactory.size())
-                + " units, and can only place "
-                + totalProd
-                + " of them. Continue with purchase?";
-        final int selectedOption =
-            JOptionPane.showConfirmDialog(
+    final Optional<String> tooMany =
+        bid ? Optional.empty() : tooManyToPlaceWarning(data, getCurrentPlayer(), purchase);
+    if (tooMany.isPresent()
+        && JOptionPane.showConfirmDialog(
                 JOptionPane.getFrameForComponent(PurchasePanel.this),
-                text,
+                tooMany.get(),
                 "End Purchase",
-                JOptionPane.YES_NO_OPTION);
-        if (selectedOption != JOptionPane.YES_OPTION) {
-          return;
-        }
-      }
+                JOptionPane.YES_NO_OPTION)
+            != JOptionPane.YES_OPTION) {
+      return;
     }
     // When closing the panel, clear the pending production.
     final IDelegate delegate = data.getSequence().getStep().getDelegate();
@@ -215,6 +174,20 @@ public class PurchasePanel extends ActionPanel {
       purchaseDelegate.setPendingProductionRules(null);
     }
     release();
+  }
+
+  private void showPurchase(final GamePlayer player) {
+    purchasedUnits.setUnitsFromProductionRuleMap(purchase, player);
+    if (purchase.totalValues() == 0) {
+      purchasedLabel.setText("");
+      buyButton.setText(BUY);
+    } else {
+      buyButton.setText(CHANGE);
+      purchasedLabel.setText(
+          totalUnitNumberPurchased(purchase)
+              + MyFormatter.pluralize(" unit", totalUnitNumberPurchased(purchase))
+              + " to be produced:");
+    }
   }
 
   private void refreshActionLabelText() {
@@ -240,6 +213,45 @@ public class PurchasePanel extends ActionPanel {
       totalUnits += purchase.getInt(current) * current.getResults().totalValues();
     }
     return totalUnits;
+  }
+
+  /** Returns a question to ask if {@code purchase} is more than {@code player} can place. */
+  static Optional<String> tooManyToPlaceWarning(
+      final GameData data, final GamePlayer player, final IntegerMap<ProductionRule> purchase) {
+    final GameProperties properties = data.getProperties();
+    if (!Properties.getWW2V2(properties)
+        && !Properties.getPlacementRestrictedByFactory(properties)) {
+      return Optional.empty();
+    }
+    int totalProd = 0;
+    try (GameData.Unlocker ignored = data.acquireReadLock()) {
+      final var predicate = Matches.territoryHasOwnedIsFactoryOrCanProduceUnits(player);
+      final var territories = CollectionUtils.getMatches(data.getMap().getTerritories(), predicate);
+      for (final Territory t : CollectionUtils.getMatches(territories, predicate)) {
+        totalProd +=
+            UnitUtils.getProductionPotentialOfTerritory(t.getUnits(), t, player, true, true);
+      }
+    }
+    // sum production for all units except factories
+    int totalProduced = 0;
+    for (final ProductionRule rule : purchase.keySet()) {
+      final NamedAttachable resourceOrUnit = rule.getAnyResultKey();
+      if (resourceOrUnit instanceof UnitType unitType
+          && !Matches.unitTypeIsConstruction().test(unitType)) {
+        totalProduced += purchase.getInt(rule) * rule.getResults().totalValues();
+      }
+    }
+    final Collection<Unit> unitsNeedingFactory =
+        CollectionUtils.getMatches(player.getUnits(), Matches.unitIsNotConstruction());
+    if (totalProduced + unitsNeedingFactory.size() <= totalProd || isUnlimitedProduction(player)) {
+      return Optional.empty();
+    }
+    return Optional.of(
+        "You have purchased "
+            + (totalProduced + unitsNeedingFactory.size())
+            + " units, and can only place "
+            + totalProd
+            + " of them. Continue with purchase?");
   }
 
   private static boolean isUnlimitedProduction(final GamePlayer player) {

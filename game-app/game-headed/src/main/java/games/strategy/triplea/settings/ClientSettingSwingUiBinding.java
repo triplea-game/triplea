@@ -228,6 +228,19 @@ Color blind friendly uses orange/blue; Custom shows a button per color to pick i
     }
   },
 
+  BUY_UNITS_DURING_COMBAT_MOVE_BINDING(
+      "Merge purchase-units and combat-move into one integrated phase",
+      SettingType.GAME,
+"""
+Skip the purchase phase and buy units during combat move instead (Buy Units button or Ctrl+U).
+You pay when combat move ends. Takes effect when a game is started or loaded.
+In an online game it works only if the host has it on too.""") {
+    @Override
+    public SelectionComponent<JComponent> newSelectionComponent() {
+      return booleanRadioButtons(ClientSetting.buyUnitsDuringCombatMove);
+    }
+  },
+
   NOTIFY_ALL_UNITS_MOVED(
       "Notify When All Units Moved",
       SettingType.GAME,

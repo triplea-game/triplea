@@ -69,6 +69,9 @@ class ProductionPanel extends JPanel {
 
   protected JDialog dialog;
   private boolean bid;
+
+  private IntegerMap<Resource> reserved = new IntegerMap<>();
+
   final Action doneAction = SwingAction.of("Done", () -> dialog.setVisible(false));
 
   ProductionPanel(final UiContext uiContext) {
@@ -84,6 +87,18 @@ class ProductionPanel extends JPanel {
       }
     }
     return prod;
+  }
+
+  void reserve(final IntegerMap<Resource> reservedResources) {
+    reserved = new IntegerMap<>(reservedResources);
+  }
+
+  protected IntegerMap<Resource> spentOnUnits() {
+    final IntegerMap<Resource> spent = new IntegerMap<>();
+    for (final Rule rule : rules) {
+      spent.addMultiple(rule.getCost(), rule.getQuantity());
+    }
+    return spent;
   }
 
   /** Shows the production panel, and returns a map of selected rules. */
@@ -249,6 +264,9 @@ class ProductionPanel extends JPanel {
       remainingResources.add(
           uiContext.getResourceImageFactory().getResourcesPanel(resourceCollection, gamePlayer));
     }
+    // repairs change it too, and they lay out nothing else
+    remainingResources.revalidate();
+    remainingResources.repaint();
   }
 
   // This method can be overridden by subclasses
@@ -358,9 +376,12 @@ class ProductionPanel extends JPanel {
       }
     }
 
-    return (gamePlayer == null || gamePlayer.isNull())
-        ? new ResourceCollection(data)
-        : gamePlayer.getResources();
+    if (gamePlayer == null || gamePlayer.isNull()) {
+      return new ResourceCollection(data);
+    }
+    return reserved.isEmpty()
+        ? gamePlayer.getResources()
+        : gamePlayer.getResources().difference(new ResourceCollection(data, reserved));
   }
 
   class Rule {
