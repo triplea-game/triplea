@@ -71,17 +71,17 @@ public class BattleTracker implements Serializable {
       "Bombing Raids should be dealt with first! Be sure the battle has dependencies set correctly!";
 
   // List of pending battles
-  private final Set<IBattle> pendingBattles = new HashSet<>();
+  final Set<IBattle> pendingBattles = new HashSet<>();
   // List of battle dependencies
   // maps blocked -> Collection of battles that must precede
-  private final Map<IBattle, Set<IBattle>> dependencies = new HashMap<>();
+  final Map<IBattle, Set<IBattle>> dependencies = new HashMap<>();
   // enemy and neutral territories that have been conquered
   // blitzed is a subset of this
   @Getter private final Set<Territory> conquered = new HashSet<>();
   // blitzed territories
-  private final Set<Territory> blitzed = new HashSet<>();
+  final Set<Territory> blitzed = new HashSet<>();
   // territories where a battle occurred
-  private final Set<Territory> foughtBattles = new HashSet<>();
+  final Set<Territory> foughtBattles = new HashSet<>();
 
   // list of territory we have conquered in a FinishedBattle and where from and if amphibious
   @Getter
@@ -89,19 +89,18 @@ public class BattleTracker implements Serializable {
       new HashMap<>();
 
   // things like kamikaze suicide attacks disallow bombarding from that sea zone for that turn
-  private final Set<Territory> noBombardAllowed = new HashSet<>();
+  final Set<Territory> noBombardAllowed = new HashSet<>();
 
   @Getter
   private final Map<Territory, Collection<Unit>> defendingAirThatCanNotLand = new HashMap<>();
 
-  private BattleRecords battleRecords = null;
+  BattleRecords battleRecords = null;
   // to keep track of all relationships that have changed this turn
   // (so we can validate things like transports loading in newly created hostile zones)
-  private final Collection<
-          Tuple<Tuple<GamePlayer, GamePlayer>, Tuple<RelationshipType, RelationshipType>>>
+  final Collection<Tuple<Tuple<GamePlayer, GamePlayer>, Tuple<RelationshipType, RelationshipType>>>
       relationshipChangesThisTurn = new ArrayList<>();
 
-  private Map<Territory, Collection<Unit>> defendingUnitsAtStartOfBattle = new HashMap<>();
+  Map<Territory, Collection<Unit>> defendingUnitsAtStartOfBattle = new HashMap<>();
 
   public Collection<Unit> getDefendingUnitsAtStartOfBattle(final Territory t) {
     return defendingUnitsAtStartOfBattle.getOrDefault(t, List.of());

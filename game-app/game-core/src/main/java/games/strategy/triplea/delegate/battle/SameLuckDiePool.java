@@ -17,9 +17,9 @@ public class SameLuckDiePool implements Serializable {
   private static final long serialVersionUID = 8823641029384756102L;
 
   // null until the round's first remainder roll caches a value
-  private Integer die;
+  Integer die;
   // dice sides the cached value was drawn against; a group rolling different sides draws its own
-  private int dieSides;
+  int dieSides;
 
   /** The die cached this round for {@code diceSides}, or empty if none has been drawn yet. */
   public OptionalInt get(final int diceSides) {

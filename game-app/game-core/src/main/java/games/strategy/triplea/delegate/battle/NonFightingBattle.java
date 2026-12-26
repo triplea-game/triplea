@@ -33,6 +33,11 @@ public class NonFightingBattle extends DependentBattle {
     super(battleSite, attacker, battleTracker, data);
   }
 
+  /** Restores a battle from a save. */
+  NonFightingBattle(final SavedBattle saved) {
+    super(saved);
+  }
+
   @Override
   public Change addAttackChange(
       final Route route, final Collection<Unit> units, final Map<Unit, Set<Unit>> targets) {

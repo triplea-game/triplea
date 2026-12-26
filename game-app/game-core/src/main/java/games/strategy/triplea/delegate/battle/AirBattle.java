@@ -112,6 +112,12 @@ public class AirBattle extends AbstractBattle {
     updateDefendingUnits();
   }
 
+  /** Restores a battle from a save. */
+  AirBattle(final SavedBattle saved, final int maxRounds) {
+    super(saved);
+    this.maxRounds = maxRounds;
+  }
+
   /** Updates the set of defending units from current battle site. */
   public void updateDefendingUnits() {
     // fill in defenders

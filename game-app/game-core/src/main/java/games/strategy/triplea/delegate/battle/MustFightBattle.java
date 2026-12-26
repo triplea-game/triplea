@@ -123,11 +123,11 @@ public class MustFightBattle extends DependentBattle
 
   static final int MAX_ROUNDS = 10_000;
 
-  private final Collection<Unit> attackingWaitingToDie = new ArrayList<>();
+  final Collection<Unit> attackingWaitingToDie = new ArrayList<>();
 
-  private final Collection<Unit> defendingWaitingToDie = new ArrayList<>();
+  final Collection<Unit> defendingWaitingToDie = new ArrayList<>();
   // keep track of all the units that die in the battle to show in the history window
-  private final Collection<Unit> killed = new ArrayList<>();
+  final Collection<Unit> killed = new ArrayList<>();
   // keep track of all the units that die this round to see if they change into another unit
   @RemoveOnNextMajorRelease final List<Unit> killedDuringCurrentRound = new ArrayList<>();
 
@@ -147,7 +147,7 @@ public class MustFightBattle extends DependentBattle
   // multiple casualty steps at first, but when we get to that point in combat, some of those get
   // removed (due units dying and not having a counterattack) and we may end up with a generic
   // casualty step. To fix this, we use the map to find the original step name for the firing units.
-  private Map<String, Collection<Unit>> stepFiringUnits;
+  Map<String, Collection<Unit>> stepFiringUnits;
 
   @RemoveOnNextMajorRelease
   @SuppressWarnings("unused")
@@ -165,10 +165,10 @@ public class MustFightBattle extends DependentBattle
   @SuppressWarnings("unused")
   private List<String> offensiveAaTypes;
 
-  private final List<Unit> attackingUnitsRetreated = new ArrayList<>();
-  private final List<Unit> defendingUnitsRetreated = new ArrayList<>();
+  final List<Unit> attackingUnitsRetreated = new ArrayList<>();
+  final List<Unit> defendingUnitsRetreated = new ArrayList<>();
   // -1 would mean forever until one side is eliminated (the default is infinite)
-  private final int maxRounds;
+  final int maxRounds;
 
   public MustFightBattle(
       final Territory battleSite,
@@ -181,6 +181,12 @@ public class MustFightBattle extends DependentBattle
         battleSite.isWater()
             ? Properties.getSeaBattleRounds(data.getProperties())
             : Properties.getLandBattleRounds(data.getProperties());
+  }
+
+  /** Restores a battle from a save. */
+  MustFightBattle(final SavedBattle saved, final int maxRounds) {
+    super(saved);
+    this.maxRounds = maxRounds;
   }
 
   private void readObject(final ObjectInputStream in) throws IOException, ClassNotFoundException {

@@ -24,16 +24,28 @@ import org.triplea.io.IoUtils;
  * BattleExtendedDelegateState.rocketHelper}.
  */
 class TextSaveJavaPartsTest {
+  /**
+   * Made by old releases during a battle, which still has to run steps that have no name, or has
+   * dice without the player who rolled them. So the game is saved as Java.
+   */
+  private static final Set<String> SAVES_WITH_OLD_BATTLES =
+      Set.of(
+          "nwo_smalls_ai_game_during_combat.tsvg",
+          "revised_during_bombing_raid_after_aa_roll.tsvg",
+          "revised_during_casualty_selection.tsvg",
+          "revised_during_land_to_land_combat.tsvg");
 
   @Test
   void onlyTheseAreStillJava() throws Exception {
     final Set<String> javaParts = new TreeSet<>();
     for (final Path saveGame : TestDataFileLister.listFilesInTestClasspathDir("save-games")) {
+      if (SAVES_WITH_OLD_BATTLES.contains(saveGame.getFileName().toString())) {
+        continue;
+      }
       javaParts.addAll(findJavaParts(saveGame));
     }
 
-    assertThat(javaParts)
-        .containsExactlyInAnyOrder("gameData", "BattleExtendedDelegateState.battles");
+    assertThat(javaParts).containsExactly("gameData");
   }
 
   /** Names each part by the type of the state it is in and the field that holds it. */

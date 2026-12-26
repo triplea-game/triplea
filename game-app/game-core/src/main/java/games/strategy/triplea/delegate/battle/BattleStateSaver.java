@@ -1,22 +1,25 @@
 package games.strategy.triplea.delegate.battle;
 
+import static com.google.common.base.Preconditions.checkNotNull;
+
 import com.google.gson.JsonObject;
 import games.strategy.engine.data.serializer.GameRefResolver;
 import games.strategy.engine.data.serializer.JsonValues;
+import games.strategy.engine.data.serializer.SaveFields;
 import games.strategy.engine.data.serializer.SaverSupport;
 import games.strategy.engine.data.serializer.TextSaver;
 import games.strategy.triplea.delegate.RocketsFireHelper;
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.List;
+import java.util.UUID;
 
 /**
- * Text serializer for {@code BattleExtendedDelegateState}. The ten phase flags are written
- * natively; the {@code BattleTracker}, the {@code IBattle currentBattle} (non-null only during
- * active resolution) and the optional {@code RocketsFireHelper} ride through {@link
- * SaverSupport#writeNested} as Java blobs, because battles are not yet text-encoded.
+ * Text serializer for {@code BattleExtendedDelegateState}. The {@code BattleTracker} holds the
+ * battles; the current battle, if there is one, is the id of one of them.
  */
 public final class BattleStateSaver implements TextSaver<BattleExtendedDelegateState> {
+  private static final String BATTLES = "battles";
+
+  /** Next to the state of the tracker, so that neither can be lost without the other. */
+  private static final String CURRENT = "current";
 
   @Override
   public Class<BattleExtendedDelegateState> type() {
@@ -38,14 +41,25 @@ public final class BattleStateSaver implements TextSaver<BattleExtendedDelegateS
     json.addProperty("needToCheckDefendingPlanesCanLand", s.needToCheckDefendingPlanesCanLand);
     json.addProperty("needToCleanup", s.needToCleanup);
     json.add("rocketHelper", SaverSupport.writeNested(s.rocketHelper, refs));
-    // One blob for both: the current battle is one of the tracker's pending battles and points back
-    // at the tracker. In separate blobs it reloads as a different battle, and BattleDelegate then
-    // refuses to go on with it.
-    json.add(
-        "battles",
-        SaverSupport.writeNested(
-            new ArrayList<>(Arrays.asList(s.battleTracker, s.currentBattle)), refs));
+    json.add(BATTLES, writeBattles(s, refs));
     return json;
+  }
+
+  private static JsonObject writeBattles(
+      final BattleExtendedDelegateState s, final GameRefResolver refs) {
+    final JsonObject json = SaverSupport.writeNested(s.battleTracker, refs);
+    json.addProperty(
+        CURRENT,
+        s.currentBattle == null
+            ? null
+            : findPending(s.currentBattle.getBattleId(), s.battleTracker).getBattleId().toString());
+    return json;
+  }
+
+  /** Without its battles, the game would go on as if there were none. */
+  @Override
+  public boolean hasDefault(final String field) {
+    return !BATTLES.equals(field);
   }
 
   @Override
@@ -66,10 +80,20 @@ public final class BattleStateSaver implements TextSaver<BattleExtendedDelegateS
     s.needToCleanup = JsonValues.toFlag(json.get("needToCleanup"));
     s.rocketHelper =
         (RocketsFireHelper) SaverSupport.readNested(json.getAsJsonObject("rocketHelper"), refs);
-    final List<?> battles =
-        (List<?>) SaverSupport.readNested(json.getAsJsonObject("battles"), refs);
-    s.battleTracker = (BattleTracker) battles.get(0);
-    s.currentBattle = (IBattle) battles.get(1);
+    readBattles(s, new SaveFields(json, refs).fields(BATTLES));
     return s;
+  }
+
+  private static void readBattles(final BattleExtendedDelegateState s, final SaveFields in) {
+    s.battleTracker = (BattleTracker) checkNotNull(SaverSupport.readNested(in.json(), in.refs()));
+    s.currentBattle = in.orNull(CURRENT, field -> findPending(in.id(field), s.battleTracker));
+  }
+
+  private static IBattle findPending(final UUID id, final BattleTracker tracker) {
+    final IBattle battle = tracker.getPendingBattle(id);
+    if (battle == null) {
+      throw new IllegalStateException("The current battle is not a pending one: " + id);
+    }
+    return battle;
   }
 }

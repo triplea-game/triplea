@@ -7,6 +7,7 @@ import static games.strategy.triplea.delegate.MockDelegateBridge.whenGetRandom;
 import static games.strategy.triplea.delegate.MockDelegateBridge.withDiceValues;
 import static games.strategy.triplea.delegate.battle.BattleSaves.loadSave;
 import static games.strategy.triplea.delegate.battle.BattleSaves.newRecordingBridge;
+import static games.strategy.triplea.delegate.battle.BattleSaves.readFromText;
 import static games.strategy.triplea.delegate.battle.BattleSaves.readStepsFromText;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -95,6 +96,9 @@ class StrategicBombingRaidSaveTest extends AbstractClientSettingTestCase {
 
   private void fightRaid(final GameData gameData, final IDelegateBridge bridge) {
     final BattleDelegate battleDelegate = gameData.getBattleDelegate();
+    if (steps == Steps.FROM_TEXT) {
+      readFromText(gameData);
+    }
     battleDelegate.setDelegateBridgeAndPlayer(bridge);
     final Territory germany = territory("Germany", gameData);
     if (steps == Steps.CREATED_AGAIN) {
