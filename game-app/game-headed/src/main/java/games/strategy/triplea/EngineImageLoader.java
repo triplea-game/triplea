@@ -31,6 +31,8 @@ public class EngineImageLoader {
    * @return the loaded image
    */
   public BufferedImage loadImage(final String... assetsImageFileStrings) {
+    final String relativePath = String.join("/", assetsImageFileStrings);
+
     // simple function to return a resource stream if we can read it
     Function<String, Optional<InputStream>> tryStream =
         path ->
@@ -40,17 +42,17 @@ public class EngineImageLoader {
     // case
     final InputStream imageStream =
         tryStream
-            .apply(ResourceLoader.getAssetsFileLocation(assetsImageFileStrings))
+            .apply(ResourceLoader.ASSETS_FOLDER + "/" + relativePath)
             // Dirty hack Fallback for IDES to read the resource directly.
             // This will work if the classpath to the 'assets' folder has been set explicitly in
             // IDE,
             // eg: check IDEA headedGameRunner launcher configuration.
-            .or(() -> tryStream.apply(String.join("/", assetsImageFileStrings)))
+            .or(() -> tryStream.apply(relativePath))
             .orElseThrow(
                 () ->
                     new IllegalStateException(
                         "Image not found error: "
-                            + assetsImageFileStrings
+                            + relativePath
                             + ", check that asset folder is present."));
 
     try (imageStream) {

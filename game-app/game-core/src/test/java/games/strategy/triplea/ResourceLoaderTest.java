@@ -23,6 +23,22 @@ import org.junit.jupiter.api.io.TempDir;
 /** Unit tests for the {@link ResourceLoader} class. */
 @SuppressWarnings("InnerClassMayBeStatic")
 final class ResourceLoaderTest {
+  @Test
+  void engineAssetIsUsedWhenMapHasNoSuchFile(@TempDir final Path mapDir) throws Exception {
+    final Path engineAsset = mapDir.resolve("assets/misc/image.png");
+    Files.createDirectories(engineAsset.getParent());
+    Files.createFile(engineAsset);
+    try (ResourceLoader loader = new ResourceLoader(mapDir)) {
+      assertThat(loader.getResource("misc/image.png")).isEqualTo(engineAsset.toUri().toURL());
+
+      final Path mapFile = mapDir.resolve("misc/image.png");
+      Files.createDirectories(mapFile.getParent());
+      Files.createFile(mapFile);
+
+      assertThat(loader.getResource("misc/image.png")).isEqualTo(mapFile.toUri().toURL());
+    }
+  }
+
   @Nested
   class PropertyParserTest {
 
