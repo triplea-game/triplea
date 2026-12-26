@@ -17,6 +17,8 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import org.java_websocket.WebSocketImpl;
 import org.java_websocket.enums.Opcode;
 import org.java_websocket.framing.CloseFrame;
@@ -71,6 +73,19 @@ class StandaloneWebsocketServerTest {
 
       final int endOfStream = -1;
       assertThat(socket.getInputStream().read()).isEqualTo(endOfStream);
+    }
+  }
+
+  /** Eg: the network of a player goes down. Nothing says so, but pings stay without an answer. */
+  @Test
+  @DisplayName("A client that has gone silent counts as disconnected")
+  void silentClientIsRemoved() throws Exception {
+    final CountDownLatch disconnected = new CountDownLatch(1);
+    messagingBus.addSessionDisconnectListener((bus, session) -> disconnected.countDown());
+    server.setConnectionLostTimeout(1);
+
+    try (RawWebsocketClient ignored = new RawWebsocketClient(server.getPort())) {
+      assertThat(disconnected.await(10, TimeUnit.SECONDS)).isTrue();
     }
   }
 

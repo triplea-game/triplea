@@ -196,16 +196,8 @@ public class GenericWebSocket {
             .toEnvelope());
   }
 
-  void onClose(final WebSocket webSocket, final CloseReason closeReason) {
-    onClose(WebSocketSessionAdapter.fromWebSocket(webSocket), closeReason);
-  }
-
-  void onClose(final Session session, final CloseReason closeReason) {
-    onClose(WebSocketSessionAdapter.fromSession(session), closeReason);
-  }
-
-  void onClose(final WebSocketSession session, final CloseReason closeReason) {
-    webSocketMessagingBus.onClose(session);
+  void onClose(final WebSocket webSocket) {
+    webSocketMessagingBus.onClose(WebSocketSessionAdapter.fromWebSocket(webSocket));
   }
 
   public void onError(final WebSocket webSocket, final Throwable throwable) {
