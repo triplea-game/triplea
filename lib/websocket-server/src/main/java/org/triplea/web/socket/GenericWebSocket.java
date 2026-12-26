@@ -34,8 +34,14 @@ public class GenericWebSocket {
   @VisibleForTesting static final int MAX_BAD_MESSAGES = 2;
 
   private static final Gson GSON = new Gson();
-  private static final Cache<InetAddress, AtomicInteger> badMessageCache =
+
+  /**
+   * Bad messages by session ID. Not by address, which players behind one router share: one of them
+   * would have the others ignored too.
+   */
+  private static final Cache<String, AtomicInteger> badMessageCache =
       Caffeine.newBuilder().expireAfterWrite(Duration.ofSeconds(30)).build();
+
   private static final Map<Class<?>, GenericWebSocket> websockets = new HashMap<>();
 
   @Nonnull private final WebSocketMessagingBus webSocketMessagingBus;
@@ -107,7 +113,7 @@ public class GenericWebSocket {
   void onMessage(
       final WebSocketSession session,
       final String message,
-      final Cache<InetAddress, AtomicInteger> badMessageCache) {
+      final Cache<String, AtomicInteger> badMessageCache) {
     readJsonMessage(session, message, badMessageCache)
         .ifPresent(
             envelope -> {
@@ -128,7 +134,7 @@ public class GenericWebSocket {
   private Optional<MessageEnvelope> readJsonMessage(
       final WebSocketSession session,
       final String message,
-      final Cache<InetAddress, AtomicInteger> badMessageCache) {
+      final Cache<String, AtomicInteger> badMessageCache) {
 
     if (burnMessagesFromThisSession(session, badMessageCache)) {
       // Burn the message -> no-op
@@ -151,18 +157,16 @@ public class GenericWebSocket {
   private void handleBadMessage(
       final WebSocketSession session,
       final String message,
-      final Cache<InetAddress, AtomicInteger> badMessageCache) {
+      final Cache<String, AtomicInteger> badMessageCache) {
     incrementBadMessageCount(session, badMessageCache);
     logBadMessage(session.getRemoteAddress(), message);
     respondWithServerError(messageSender, session);
   }
 
   private static boolean burnMessagesFromThisSession(
-      final WebSocketSession session, final Cache<InetAddress, AtomicInteger> badMessageCache) {
-    final InetAddress inetAddress = session.getRemoteAddress();
-
+      final WebSocketSession session, final Cache<String, AtomicInteger> badMessageCache) {
     final int badMessageCount =
-        Optional.ofNullable(badMessageCache.getIfPresent(inetAddress))
+        Optional.ofNullable(badMessageCache.getIfPresent(session.getId()))
             .map(AtomicInteger::get)
             .orElse(0);
 
@@ -170,10 +174,10 @@ public class GenericWebSocket {
   }
 
   private static void incrementBadMessageCount(
-      final WebSocketSession session, final Cache<InetAddress, AtomicInteger> badMessageCache) {
+      final WebSocketSession session, final Cache<String, AtomicInteger> badMessageCache) {
     badMessageCache
         .asMap()
-        .computeIfAbsent(session.getRemoteAddress(), inet -> new AtomicInteger(0))
+        .computeIfAbsent(session.getId(), id -> new AtomicInteger(0))
         .incrementAndGet();
   }
 

@@ -52,9 +52,10 @@ Central lifecycle handler. Two modes of construction:
    support.
 
 Handles incoming JSON with Gson. Malformed messages, and payloads that are malformed or
-missing, increment a per-IP bad message counter (Caffeine cache, 30 s TTL). When the bad message count
-**exceeds** `MAX_BAD_MESSAGES` (2) — i.e., after 3 bad messages from an IP —
-all subsequent messages from that IP are silently dropped.
+missing, increment a bad message counter per session (Caffeine cache, 30 s TTL). When the
+bad message count **exceeds** `MAX_BAD_MESSAGES` (2) — i.e., after 3 bad messages on a
+connection — all subsequent messages on that connection are silently dropped. It is not
+counted per IP, because players behind one router share theirs.
 
 Supports an optional `Predicate<InetAddress>` ban check; banned sessions are
 disconnected on open with a `NORMAL_CLOSURE` close reason.
@@ -116,4 +117,5 @@ Handles the `/127.0.0.1:port` format the websocket library produces.
 - `SessionSet` relies on `ConcurrentHashMap.newKeySet()` — do not replace with
   a non-concurrent collection.
 - The bad-message cache in `GenericWebSocket` is a `static` field shared across
-  all instances. Changes affect all websocket endpoints in the same JVM.
+  all instances. Its keys are session IDs, which are unique, so endpoints do not
+  affect each other.

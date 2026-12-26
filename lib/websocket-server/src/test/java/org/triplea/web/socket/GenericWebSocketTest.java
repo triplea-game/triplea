@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -45,7 +46,7 @@ class GenericWebSocketTest {
 
   @InjectMocks private GenericWebSocket genericWebSocket;
 
-  private final Cache<InetAddress, AtomicInteger> cache =
+  private final Cache<String, AtomicInteger> cache =
       Caffeine.newBuilder().expireAfterWrite(Duration.ofSeconds(60)).build();
 
   private final ArgumentCaptor<MessageEnvelope> messageCaptor =
@@ -53,7 +54,7 @@ class GenericWebSocketTest {
 
   @Test
   void verifyBannedSessionsAreDisconnected() {
-    givenIpInSession("1.1.1.1");
+    givenOnOpenSessionWithIp("1.1.1.1");
     when(banCheck.test(IpAddressParser.fromString("1.1.1.1"))).thenReturn(true);
 
     genericWebSocket.onOpen(session);
@@ -81,7 +82,7 @@ class GenericWebSocketTest {
   @DisplayName(
       "Verify server responds to a bad message with error and increments bad message tracking")
   void invalidMessageButNotBurned() {
-    givenIpInSession("1.1.1.1");
+    when(session.getId()).thenReturn("session-1");
 
     genericWebSocket.onMessage(session, "message", cache);
 
@@ -90,7 +91,7 @@ class GenericWebSocketTest {
         .as(
             "Server should responsd back with an error message, while under the bad message burn limit")
         .isEqualTo(ServerErrorMessage.TYPE.getMessageTypeId());
-    assertThat(cache.getIfPresent(IpAddressParser.fromString("1.1.1.1")).get())
+    assertThat(cache.getIfPresent("session-1").get())
         .as("Verify cache has been populated and incremented")
         .isEqualTo(1);
   }
@@ -98,18 +99,18 @@ class GenericWebSocketTest {
   @ParameterizedTest
   @ValueSource(strings = {"", "null"})
   void emptyMessageIsABadMessage(final String message) {
-    givenIpInSession("1.1.1.1");
+    when(session.getId()).thenReturn("session-1");
 
     genericWebSocket.onMessage(session, message, cache);
 
-    assertThat(cache.getIfPresent(IpAddressParser.fromString("1.1.1.1")).get()).isEqualTo(1);
+    assertThat(cache.getIfPresent("session-1").get()).isEqualTo(1);
     verify(webSocketMessagingBus, never()).onMessage(any(), any());
   }
 
   @Test
   @DisplayName("An envelope whose payload cannot be read counts as a bad message")
   void unreadablePayloadIsABadMessage() {
-    givenIpInSession("1.1.1.1");
+    when(session.getId()).thenReturn("session-1");
     final MessageEnvelope envelope = new ExampleMessage("status").toEnvelope();
     doThrow(new JsonSyntaxException("bad payload"))
         .when(webSocketMessagingBus)
@@ -117,31 +118,27 @@ class GenericWebSocketTest {
 
     genericWebSocket.onMessage(session, new Gson().toJson(envelope), cache);
 
-    assertThat(cache.getIfPresent(IpAddressParser.fromString("1.1.1.1")).get()).isEqualTo(1);
+    assertThat(cache.getIfPresent("session-1").get()).isEqualTo(1);
   }
 
   @Test
   void verifyBadMessageCacheIsIncremented() {
-    givenIpInSession("1.1.1.1");
-    givenIpHasBadMessageCount("1.1.1.1", 1);
+    when(session.getId()).thenReturn("session-1");
+    givenBadMessageCount(1);
 
     genericWebSocket.onMessage(session, "message", cache);
 
-    assertThat(cache.getIfPresent(IpAddressParser.fromString("1.1.1.1")).get())
+    assertThat(cache.getIfPresent("session-1").get())
         .as("Verify cache has been incremented")
         .isEqualTo(2);
-  }
-
-  private void givenIpInSession(final String ip) {
-    when(session.getRemoteAddress()).thenReturn(IpAddressParser.fromString(ip));
   }
 
   @DisplayName("If a session has hit max bad messages, we ignore all messages from that session")
   @ParameterizedTest
   @MethodSource
   void atMaxBadMessagesWillBurnMessages(final String message) {
-    givenIpInSession("1.1.1.1");
-    givenIpHasBadMessageCount("1.1.1.1", GenericWebSocket.MAX_BAD_MESSAGES + 1);
+    when(session.getId()).thenReturn("session-1");
+    givenBadMessageCount(GenericWebSocket.MAX_BAD_MESSAGES + 1);
 
     genericWebSocket.onMessage(session, message, cache);
 
@@ -154,15 +151,15 @@ class GenericWebSocketTest {
         "invalid json message", new Gson().toJson(new ExampleMessage("valid json").toEnvelope()));
   }
 
-  private void givenIpHasBadMessageCount(final String ip, final int count) {
-    cache.put(IpAddressParser.fromString(ip), new AtomicInteger(count));
+  private void givenBadMessageCount(final int count) {
+    cache.put("session-1", new AtomicInteger(count));
   }
 
   @Test
   @DisplayName("Happy case - Valid messages when under bad message limit are processed")
   void validMessageUnderLimit() {
-    givenIpInSession("1.1.1.1");
-    givenIpHasBadMessageCount("1.1.1.1", 1);
+    when(session.getId()).thenReturn("session-1");
+    givenBadMessageCount(1);
     //noinspection ConstantConditions
     assertThat(1 < GenericWebSocket.MAX_BAD_MESSAGES).as("Verify test assumptions").isTrue();
 
@@ -171,5 +168,21 @@ class GenericWebSocketTest {
     genericWebSocket.onMessage(session, new Gson().toJson(messageEnvelope));
 
     verify(webSocketMessagingBus).onMessage(session, messageEnvelope);
+  }
+
+  @Test
+  @DisplayName("Bad messages do not affect another player behind the same router")
+  void badMessagesCountPerConnection() {
+    when(session.getId()).thenReturn("session-1");
+    givenBadMessageCount(GenericWebSocket.MAX_BAD_MESSAGES + 1);
+    final WebSocketSession other = mock(WebSocketSession.class);
+    when(other.getId()).thenReturn("session-2");
+    final MessageEnvelope envelope = new ExampleMessage("status").toEnvelope();
+
+    genericWebSocket.onMessage(session, new Gson().toJson(envelope), cache);
+    genericWebSocket.onMessage(other, new Gson().toJson(envelope), cache);
+
+    verify(webSocketMessagingBus, never()).onMessage(session, envelope);
+    verify(webSocketMessagingBus).onMessage(other, envelope);
   }
 }
