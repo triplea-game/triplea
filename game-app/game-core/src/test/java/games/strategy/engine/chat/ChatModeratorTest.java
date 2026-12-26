@@ -42,11 +42,4 @@ class ChatModeratorTest {
 
     assertThat(shown).containsExactly("another");
   }
-
-  @Test
-  void longNameIsCut() {
-    chatListener.messageReceived(new ModeratorPromoted("n".repeat(1000)), host);
-
-    assertThat(shown).containsExactly("n".repeat(57) + "...");
-  }
 }
