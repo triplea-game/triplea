@@ -36,11 +36,22 @@ openssl genpkey -algorithm ed25519 -out lobby-key.pem
 openssl pkey -in lobby-key.pem -pubout -outform DER | base64 -w0
 ```
 
+### Build and run
+
+Each merge to main publishes the image `ghcr.io/triplea-game/relay:latest`. To build it yourself:
+
+```
+./gradlew :game-relay-server:shadowJar
+docker build game-app/game-relay-server --tag relay
+docker run --network host --env ... relay
+```
+
 ### Behind nginx
 
 TLS ends at nginx. It has to pass on the player's address, and the relay has to trust
 nginx (`TRIPLEA_RELAY_TRUSTED_PROXIES`). Otherwise all players share the limits for one
-address, and a ban of one bans them all.
+address, and a ban of one bans them all. Without `--network host`, nginx reaches the
+container from the address of Docker's gateway, not from `127.0.0.1`.
 
 ```
 location /relay {
@@ -57,9 +68,10 @@ location /relay {
 ### Memory
 
 Give the relay a heap of 768 MB, which is sized for 1,000 connections and for all that they
-can do to it: `java -Xmx768m -XX:+ExitOnOutOfMemoryError`. The second option ends the
-process when memory runs out. Without it, the process would stay, but might no longer carry
-games. Have Docker or systemd restart it.
+can do to it (`JAVA_TOOL_OPTIONS=-Xmx768m`), and its container 1 GB. Run it with
+`-XX:+ExitOnOutOfMemoryError`, as the image does. The option ends the process when memory
+runs out. Without it, the process would stay, but might no longer carry games. Have Docker
+or systemd restart it.
 
 A third of the heap is for messages that wait for slow players, or are still arriving. With
 768 MB, that is 256 MB, or 21 players who wait for a saved game of 12 MB at the same moment.
