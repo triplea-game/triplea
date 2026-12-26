@@ -14,7 +14,7 @@ public class EndTurnPanel extends AbstractForumPosterPanel {
   }
 
   @Override
-  public void performDone() {
+  protected void endStep() {
     if (forumPosterComponent.canPostTurnSummary()
         && (forumPosterComponent.getHasPostedTurnSummary()
             || JOptionPane.YES_OPTION

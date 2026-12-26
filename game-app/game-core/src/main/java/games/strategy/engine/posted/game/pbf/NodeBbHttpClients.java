@@ -3,6 +3,8 @@ package games.strategy.engine.posted.game.pbf;
 import java.util.ArrayList;
 import java.util.List;
 import org.apache.http.Header;
+import org.apache.http.client.config.RequestConfig;
+import org.apache.http.config.SocketConfig;
 import org.apache.http.impl.client.CloseableHttpClient;
 import org.apache.http.impl.client.HttpClients;
 import org.apache.http.message.BasicHeader;
@@ -24,6 +26,9 @@ import org.triplea.config.product.ProductVersionReader;
  * </pre>
  */
 final class NodeBbHttpClients {
+  /** To connect, and for each pause in an answer. A player can't end the turn while posting it. */
+  private static final int TIMEOUT_MS = 60_000;
+
   private NodeBbHttpClients() {}
 
   static Builder builder() {
@@ -47,7 +52,12 @@ final class NodeBbHttpClients {
       if (bearerToken != null) {
         headers.add(new BasicHeader("Authorization", "Bearer " + bearerToken));
       }
-      return HttpClients.custom().setDefaultHeaders(headers).disableCookieManagement().build();
+      return HttpClients.custom()
+          .setDefaultHeaders(headers)
+          .setDefaultRequestConfig(RequestConfig.custom().setConnectTimeout(TIMEOUT_MS).build())
+          .setDefaultSocketConfig(SocketConfig.custom().setSoTimeout(TIMEOUT_MS).build())
+          .disableCookieManagement()
+          .build();
     }
   }
 }

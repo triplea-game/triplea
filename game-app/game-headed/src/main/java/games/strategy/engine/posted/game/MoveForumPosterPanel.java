@@ -12,7 +12,7 @@ public class MoveForumPosterPanel extends AbstractForumPosterPanel {
   }
 
   @Override
-  public void performDone() {
+  protected void endStep() {
     release();
   }
 
