@@ -1,0 +1,24 @@
+{
+  "type": "gameChange.addChildToEvent",
+  "payload": {
+    "text": "Germans roll dice",
+    "renderingData": {
+      "type": "dice",
+      "rolls": [
+        {
+          "value": 0,
+          "rolledAt": 1,
+          "type": "HIT"
+        },
+        {
+          "value": 5,
+          "rolledAt": 3,
+          "type": "MISS"
+        }
+      ],
+      "hits": 1,
+      "expectedHits": "0.5",
+      "player": "Germans"
+    }
+  }
+}

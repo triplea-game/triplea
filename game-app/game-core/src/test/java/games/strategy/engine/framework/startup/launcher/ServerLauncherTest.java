@@ -8,8 +8,6 @@ import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import games.strategy.engine.framework.IGame;
-import games.strategy.engine.framework.IGameModifiedChannel;
 import games.strategy.engine.framework.message.PlayerListing;
 import games.strategy.engine.framework.startup.mc.IClientChannel;
 import games.strategy.engine.framework.startup.mc.IObserverWaitingToJoin;
@@ -46,8 +44,6 @@ class ServerLauncherTest extends AbstractClientSettingTestCase {
         .thenReturn(new HashMap<>(Map.of("Russians", "host")))
         .thenReturn(Map.of());
     final Messengers messengers = mock(Messengers.class);
-    when(messengers.getChannelBroadcaster(IGame.GAME_MODIFICATION_CHANNEL))
-        .thenReturn(mock(IGameModifiedChannel.class));
     final ServerLauncher launcher =
         new ServerLauncher(
             Set.of(client),

@@ -18,7 +18,9 @@ import games.strategy.engine.message.unifiedmessenger.UnifiedMessenger;
 import games.strategy.engine.message.wire.VoidAck;
 import java.io.Serializable;
 import java.util.function.BiConsumer;
+import java.util.function.Consumer;
 import java.util.function.Predicate;
+import java.util.function.Supplier;
 import lombok.ToString;
 
 /** Convenience grouping of a messenger, remote messenger and channel messenger. */
@@ -72,6 +74,18 @@ public class Messengers implements IMessenger, IRemoteMessenger, IChannelMesseng
   /** Broadcasts a message to every subscriber of the channel. */
   public void sendChannelMessage(final RemoteName channel, final GameMessage message) {
     makeCall(message, getChannelBroadcaster(channel));
+  }
+
+  /**
+   * Broadcasts a message about something that this node already has as objects, eg: a change to the
+   * game. The subscribers on this node get those objects rather than the message.
+   *
+   * @param localCall Runs with each subscriber on this node, in the order of all broadcasts.
+   */
+  @SuppressWarnings("unchecked")
+  public <T extends IChannelSubscriber> void sendChannelMessage(
+      final RemoteName channel, final Supplier<GameMessage> message, final Consumer<T> localCall) {
+    localCall.accept((T) getChannelBroadcaster(channel));
   }
 
   /** Sends a request without waiting for it, ignoring its reply. */

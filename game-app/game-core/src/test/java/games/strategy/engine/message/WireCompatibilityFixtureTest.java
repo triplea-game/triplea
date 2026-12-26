@@ -8,6 +8,7 @@ import com.google.gson.Gson;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.google.gson.annotations.JsonAdapter;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStream;
@@ -134,7 +135,9 @@ class WireCompatibilityFixtureTest {
         collectFields(element, storedPayload, fields, fieldsWithValue);
       }
     } else if (value.getClass().getName().matches("(games|org\\.triplea)\\..*")
-        && !value.getClass().isEnum()) {
+        && !value.getClass().isEnum()
+        // eg: SavedJson, which is written like the part of a save that it holds
+        && !value.getClass().isAnnotationPresent(JsonAdapter.class)) {
       for (final Field field : FieldUtils.getAllFieldsList(value.getClass())) {
         if (Modifier.isStatic(field.getModifiers()) || Modifier.isTransient(field.getModifiers())) {
           continue;

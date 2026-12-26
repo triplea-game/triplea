@@ -143,8 +143,7 @@ public final class HistoryRecords {
 
   /** Creates the units that are named and that the game doesn't have, eg: dead ones. */
   private @Nullable Object readRenderingData(final SaveFields in) {
-    return refs.readAddingUnits(
-        refsWithNewUnits -> RenderingData.read(in.get(RENDERING_DATA), refsWithNewUnits));
+    return RenderingData.read(in.get(RENDERING_DATA), refs);
   }
 
   private static void addStep(final SaveFields in, final HistoryWriter history) {
