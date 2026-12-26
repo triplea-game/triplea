@@ -1,5 +1,7 @@
 package games.strategy.engine.auto.update;
 
+import static games.strategy.engine.framework.CliProperties.TRIPLEA_OPENED_BY_INSTALLER;
+
 import com.google.common.annotations.VisibleForTesting;
 import games.strategy.engine.framework.I18n;
 import games.strategy.triplea.UrlConstants;
@@ -7,8 +9,11 @@ import games.strategy.triplea.settings.ClientSetting;
 import java.awt.Component;
 import java.net.URI;
 import java.util.Optional;
+import java.util.function.BooleanSupplier;
+import javax.swing.JDialog;
 import javax.swing.JOptionPane;
 import javax.swing.SwingUtilities;
+import javax.swing.Timer;
 import lombok.experimental.UtilityClass;
 import org.triplea.awt.OpenFileUtility;
 import org.triplea.config.product.ProductVersionReader;
@@ -18,18 +23,46 @@ import org.triplea.http.client.latest.version.LatestVersionResponse.RecommendedA
 import org.triplea.java.ThreadRunner;
 import org.triplea.swing.JEditorPaneWithClickableLinks;
 import org.triplea.swing.SwingComponents;
+import org.triplea.util.ExitStatus;
 
 /** Asks the server for a newer version of TripleA, and offers it to the player. */
 @UtilityClass
 public class EngineVersionCheck {
   /**
-   * Offers an update that the player should have, or any newer build if they chose that. If the
-   * last update failed, says so instead, as its installer may have ended without a word.
+   * Installs an update that {@link #checkAtStartup} has downloaded at an earlier start, and ends
+   * this process. Also ends it if an update is being installed already. Call this before any window
+   * opens.
+   *
+   * @param isOpeningFile Whether TripleA was started with a save or map, which the new version
+   *     would not know about.
+   */
+  public static void installScheduledUpdate(final BooleanSupplier isOpeningFile) {
+    if (!hasUpdater()) {
+      return;
+    }
+    // The installer opens TripleA shortly before its own end.
+    if (System.getProperty(TRIPLEA_OPENED_BY_INSTALLER) == null
+        && ClientSetting.versionBeforeUpdate.isSet()
+        && OtherTripleAProcesses.isInstallerRunning()) {
+      final JDialog message =
+          new JOptionPane(I18n.text("setup.EngineVersionCheck.beingUpdated"))
+              .createDialog(I18n.text("setup.EngineVersionCheck.title"));
+      // This process uses files that the installer replaces, so it can't wait for a click.
+      new Timer(3000, e -> message.dispose()).start();
+      message.setVisible(true);
+      ExitStatus.SUCCESS.exit();
+    }
+    EngineUpdater.installScheduledUpdate(isOpeningFile);
+  }
+
+  /**
+   * Gets an update that the player should have, or any newer build if they chose that: downloads it
+   * for the next start, or offers it if that does not work. If the last update failed, says so
+   * instead, as its installer may have ended without a word.
    */
   static void checkAtStartup(final Component parent) {
     final String version = ProductVersionReader.getCurrentVersion();
-    final boolean updateFailed =
-        ClientSetting.versionBeforeUpdate.getValue().filter(version::equals).isPresent();
+    final boolean updateFailed = hasLastUpdateFailed();
     ClientSetting.versionBeforeUpdate.resetValue();
     if (updateFailed) {
       SwingComponents.showWarning(
@@ -40,6 +73,13 @@ public class EngineVersionCheck {
     } else {
       check(parent, false);
     }
+  }
+
+  static boolean hasLastUpdateFailed() {
+    return ClientSetting.versionBeforeUpdate
+        .getValue()
+        .filter(ProductVersionReader.getCurrentVersion()::equals)
+        .isPresent();
   }
 
   /** Offers any newer build, and tells the player if there is none. */
@@ -100,6 +140,17 @@ public class EngineVersionCheck {
     final String updatesUrl = LatestVersionClient.getUpdateDescriptorUrl(server);
     final Optional<String> newVersion =
         hasUpdater() ? EngineUpdater.findNewVersion(updatesUrl) : Optional.empty();
+    if (newVersion.isPresent() && !askedByPlayer && EngineUpdater.canInstallQuietly()) {
+      EngineUpdater.downloadForNextStart(
+          updatesUrl,
+          () -> {
+            // By now, a game may run, or TripleA may be closing.
+            if (parent.isShowing()) {
+              offerUpdate(parent, updatesUrl, newVersion.get());
+            }
+          });
+      return;
+    }
     // An update closes TripleA, so it is offered on the start screen and in the lobby, not during a
     // game.
     if (newVersion.isEmpty() || !parent.isShowing()) {
@@ -118,11 +169,19 @@ public class EngineVersionCheck {
       }
       return;
     }
+    offerUpdate(parent, updatesUrl, newVersion.get());
+  }
+
+  private static void offerUpdate(
+      final Component parent, final String updatesUrl, final String newVersion) {
     final String updateNow = I18n.text("setup.EngineVersionCheck.updateNow");
     final int selectedOption =
         JOptionPane.showOptionDialog(
             parent,
-            I18n.text("setup.EngineVersionCheck.offer", newVersion.get(), version),
+            I18n.text(
+                "setup.EngineVersionCheck.offer",
+                newVersion,
+                ProductVersionReader.getCurrentVersion()),
             I18n.text("setup.EngineVersionCheck.title"),
             JOptionPane.DEFAULT_OPTION,
             JOptionPane.PLAIN_MESSAGE,
@@ -132,7 +191,7 @@ public class EngineVersionCheck {
             },
             updateNow);
     if (selectedOption == 0) {
-      EngineUpdater.update(parent, updatesUrl, newVersion.get());
+      EngineUpdater.update(parent, updatesUrl, newVersion);
     }
   }
 
