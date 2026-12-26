@@ -121,7 +121,8 @@ itself.
 
 The game runs with this module on its classpath, so do not add a dependency that only the
 relay server needs. For the same reason, the relay server's `logback.xml` is not in the
-jar: the game has one of its own.
+jar: the game has one of its own. `shadowJar` and the `Dockerfile` make the image, which
+`build-headless-docker.yml` publishes.
 
 ## Not implemented
 
