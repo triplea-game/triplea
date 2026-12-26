@@ -181,7 +181,7 @@ public final class GameDataManager {
     // Zip only after the game data is unlocked again: the UI can't draw while it is locked.
     final byte[] uncompressed =
         IoUtils.writeToMemory(os -> saveGameUncompressed(os, gameData, Options.forSaveGame()));
-    writeZipped(out, zipped -> zipped.write(uncompressed));
+    writeViaTempFile(out, file -> writeZippedFile(file, zipped -> zipped.write(uncompressed)));
   }
 
   /**
@@ -202,22 +202,17 @@ public final class GameDataManager {
       throws IOException {
     checkNotNull(out);
     checkNotNull(gameData);
-    writeZipped(out, zipped -> TextGameDataWriter.save(zipped, gameData));
+    writeViaTempFile(out, TextGameDataWriter.copy(gameData)::write);
   }
 
-  private static void writeZipped(
-      final OutputStream out, final ThrowingConsumer<OutputStream, IOException> writer)
-      throws IOException {
+  private static void writeViaTempFile(
+      final OutputStream out, final ThrowingConsumer<Path, IOException> writer) throws IOException {
     final Path tempFile =
         Files.createTempFile(
             GameDataManager.class.getSimpleName(), GameDataFileUtils.getExtension());
     try {
       // write to temporary file first in case of error
-      try (OutputStream os = Files.newOutputStream(tempFile);
-          OutputStream bufferedOutStream = new BufferedOutputStream(os);
-          OutputStream zippedOutStream = new GZIPOutputStream(bufferedOutStream)) {
-        writer.accept(zippedOutStream);
-      }
+      writer.accept(tempFile);
 
       // now write to sink (ensure sink is closed per method contract)
       try (InputStream is = Files.newInputStream(tempFile);
@@ -226,6 +221,16 @@ public final class GameDataManager {
       }
     } finally {
       Files.delete(tempFile);
+    }
+  }
+
+  static void writeZippedFile(
+      final Path file, final ThrowingConsumer<OutputStream, IOException> writer)
+      throws IOException {
+    try (OutputStream os = Files.newOutputStream(file);
+        OutputStream bufferedOutStream = new BufferedOutputStream(os);
+        OutputStream zippedOutStream = new GZIPOutputStream(bufferedOutStream)) {
+      writer.accept(zippedOutStream);
     }
   }
 

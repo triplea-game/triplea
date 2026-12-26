@@ -54,6 +54,7 @@ final class TextGameDataFormat {
 
   private static final Pattern SENTINEL_PATTERN = Pattern.compile("TRIPLEA-JSONL v(\\d{1,9})");
 
+  static final String SECTION = "section";
   static final String SECTION_HEADER = "header";
   static final String SECTION_GAME_DATA = "gameData";
   static final String SECTION_DELEGATE = "delegate";

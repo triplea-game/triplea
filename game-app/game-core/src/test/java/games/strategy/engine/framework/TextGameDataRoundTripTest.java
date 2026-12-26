@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import games.strategy.engine.data.GameData;
 import games.strategy.engine.data.serializer.GameDataOracle;
+import games.strategy.engine.delegate.IDelegate;
+import games.strategy.triplea.delegate.TestDelegate;
 import games.strategy.triplea.settings.AbstractClientSettingTestCase;
 import games.strategy.triplea.settings.ClientSetting;
 import games.strategy.triplea.xml.TestMapGameData;
@@ -85,6 +87,31 @@ class TextGameDataRoundTripTest extends AbstractClientSettingTestCase {
     final Optional<GameData> loaded =
         IoUtils.readFromMemory(cutShortSave, GameDataManager::loadGame);
     assertThat(loaded).isEmpty();
+  }
+
+  @Test
+  void gameWhoseDelegateIsNotTextIsSavedAsJava() throws Exception {
+    final IDelegate delegate = new TestDelegate();
+    delegate.initialize("test", "Test");
+    gameData.addDelegate(delegate);
+
+    final byte[] save = IoUtils.writeToMemory(os -> GameDataManager.saveGameText(os, gameData));
+
+    final GameData loaded = IoUtils.readFromMemory(save, GameDataManager::loadGame).orElseThrow();
+    assertThat(decompressHead(save)).doesNotStartWith("TRIPLEA-JSONL");
+    assertThat(loaded.getDelegateOptional("test")).isPresent();
+  }
+
+  @Test
+  void gameWhoseDelegatesTextAltersIsSavedAsJava() throws Exception {
+    // UTF-8 can't encode half a surrogate pair, and has a question mark instead
+    gameData.getMoveDelegate().initialize("move", "Move \uD83D");
+
+    final byte[] save = IoUtils.writeToMemory(os -> GameDataManager.saveGameText(os, gameData));
+
+    final GameData loaded = IoUtils.readFromMemory(save, GameDataManager::loadGame).orElseThrow();
+    assertThat(decompressHead(save)).doesNotStartWith("TRIPLEA-JSONL");
+    assertThat(loaded.getMoveDelegate().getDisplayName()).isEqualTo("Move \uD83D");
   }
 
   private static String decompressHead(final byte[] gzipped) throws Exception {

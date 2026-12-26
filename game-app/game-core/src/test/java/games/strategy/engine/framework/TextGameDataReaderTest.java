@@ -14,9 +14,11 @@ import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.util.zip.GZIPInputStream;
 import java.util.zip.GZIPOutputStream;
 import org.junit.jupiter.api.Test;
 import org.slf4j.LoggerFactory;
+import org.triplea.io.IoUtils;
 
 class TextGameDataReaderTest {
 
@@ -66,8 +68,7 @@ class TextGameDataReaderTest {
   }
 
   private static byte[] writeText(final GameData data) throws IOException {
-    final ByteArrayOutputStream out = new ByteArrayOutputStream();
-    TextGameDataWriter.save(out, data);
-    return out.toByteArray();
+    final byte[] save = IoUtils.writeToMemory(os -> GameDataManager.saveGameText(os, data));
+    return new GZIPInputStream(new ByteArrayInputStream(save)).readAllBytes();
   }
 }
