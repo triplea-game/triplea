@@ -141,20 +141,21 @@ public final class ProPurchaseUtils {
 
     ProLogger.info("Find all bid territories");
     final GameData data = proData.getData();
-
-    // Find all territories that I can place units on
-    final Set<Territory> ownedOrHasUnitTerritories =
-        new HashSet<>(data.getMap().getTerritoriesOwnedBy(player));
-    ownedOrHasUnitTerritories.addAll(proData.getMyUnitTerritories());
-    final List<Territory> potentialTerritories =
-        CollectionUtils.getMatches(
-            ownedOrHasUnitTerritories,
-            Matches.territoryIsPassableAndNotRestrictedAndOkByRelationships(
-                player, false, false, false, false, false));
-
-    // Create purchase territory holder for each factory territory
     return getProPurchaseTerritoryMapFromTerritories(
-        potentialTerritories, t -> new ProPurchaseTerritory(t, data, player, 1, true));
+        findBidPlaceTerritories(proData, player),
+        t -> new ProPurchaseTerritory(t, data, player, 1, true));
+  }
+
+  /** The territories {@code player} owns or has units in, where it can place bid units. */
+  public static List<Territory> findBidPlaceTerritories(
+      final ProData proData, final GamePlayer player) {
+    final Set<Territory> ownedOrHasUnitTerritories =
+        new HashSet<>(proData.getData().getMap().getTerritoriesOwnedBy(player));
+    ownedOrHasUnitTerritories.addAll(proData.getMyUnitTerritories());
+    return CollectionUtils.getMatches(
+        ownedOrHasUnitTerritories,
+        Matches.territoryIsPassableAndNotRestrictedAndOkByRelationships(
+            player, false, false, false, false, false));
   }
 
   private static Map<Territory, ProPurchaseTerritory> getProPurchaseTerritoryMapFromTerritories(
