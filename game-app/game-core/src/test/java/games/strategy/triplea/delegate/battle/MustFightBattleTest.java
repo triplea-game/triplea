@@ -604,6 +604,31 @@ class MustFightBattleTest extends AbstractClientSettingTestCase {
 
       assertThat(battle.determineStepStrings()).contains("Germans" + ATTACKER_WITHDRAW);
     }
+
+    @Test
+    void landedUnitsCantRetreatWhenTheOtherFleetRetreatsAfterTheSearchForScramblers() {
+      gameData.getProperties().set(Constants.SCRAMBLE_RULES_IN_EFFECT, true);
+      final Territory seaZone4 = territory("4 Sea Zone", gameData);
+      final List<Unit> landedFrom4 = cargo.subList(0, 1);
+      final List<Unit> landedFrom5 = cargo.subList(1, 2);
+      final Unit otherTransport = transport(gameData).create(1, germans).get(0);
+      landedFrom4.get(0).setTransportedBy(otherTransport);
+      addTo(seaZone4, List.of(otherTransport, landedFrom4.get(0)));
+      addTo(seaZone5, List.of(transport, landedFrom5.get(0)));
+      move(landedFrom4, new Route(seaZone4, karelia));
+      move(landedFrom5, new Route(seaZone5, karelia));
+      final MustFightBattle battle = battleInKarelia();
+
+      new ScrambleLogic(
+              gameData,
+              germans,
+              Set.of(seaZone4, seaZone5, karelia),
+              AbstractMoveDelegate.getBattleTracker(gameData))
+          .getUnitsThatCanScrambleByDestination();
+      battle.removeAttack(new Route(seaZone5, karelia), landedFrom5);
+
+      assertThat(battle.determineStepStrings()).doesNotContain("Germans" + ATTACKER_WITHDRAW);
+    }
   }
 
   private IDelegateBridge attackWithOneInfantryUnderSameLuck(
