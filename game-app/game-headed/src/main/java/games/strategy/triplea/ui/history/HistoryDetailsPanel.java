@@ -44,7 +44,6 @@ public class HistoryDetailsPanel extends JPanel {
   private final MapPanel mapPanel;
   private final JTextArea title = new JTextArea();
   private final JPanel content = new ScrollableJPanel();
-  private HistoryNode node;
 
   public HistoryDetailsPanel(final GameData data, final MapPanel mapPanel) {
     this.data = data;
@@ -89,11 +88,11 @@ public class HistoryDetailsPanel extends JPanel {
         dicePanel.setDiceRoll(diceRoll);
         content.add(dicePanel, mainConstraints);
       } else if (renderingData instanceof MoveDescription moveMessage) {
-        renderUnits(mainConstraints, moveMessage.getUnits());
+        renderUnits(node, mainConstraints, moveMessage.getUnits());
         mapPanel.setRoute(moveMessage.getRoute());
         showTerritory(moveMessage.getRoute().getEnd());
       } else if (renderingData instanceof PlacementDescription placeMessage) {
-        renderUnits(mainConstraints, placeMessage.getUnits());
+        renderUnits(node, mainConstraints, placeMessage.getUnits());
         showTerritory(placeMessage.getTerritory());
       } else if (renderingData instanceof Collection) {
         final Collection<Object> objects = (Collection<Object>) renderingData;
@@ -102,7 +101,7 @@ public class HistoryDetailsPanel extends JPanel {
           final Object obj = objIter.next();
           if (obj instanceof Unit) {
             final Collection<Unit> units = (Collection<Unit>) renderingData;
-            renderUnits(mainConstraints, units);
+            renderUnits(node, mainConstraints, units);
           }
         }
       } else if (renderingData instanceof Territory territory) {
@@ -119,7 +118,10 @@ public class HistoryDetailsPanel extends JPanel {
     }
   }
 
-  private void renderUnits(final GridBagConstraints mainConstraints, final Collection<Unit> units) {
+  private void renderUnits(
+      final HistoryNode node,
+      final GridBagConstraints mainConstraints,
+      final Collection<Unit> units) {
     final SimpleUnitPanel unitsPanel = new SimpleUnitPanel(mapPanel.getUiContext());
     data.getHistory().runAtTimeOf(node, () -> unitsPanel.setUnits(List.copyOf(units)));
     content.add(unitsPanel, mainConstraints);
