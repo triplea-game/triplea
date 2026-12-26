@@ -72,6 +72,11 @@ public class Vault {
           if (id.getGeneratedOn().equals(channelMessenger.getLocalNode())) {
             return;
           }
+          final byte[] encrypted = unverifiedValues.remove(id);
+          if (encrypted == null) {
+            // The value was locked before this computer joined the game.
+            return;
+          }
           final SecretKey key = bytesToKey(secretKeyBytes);
           final Cipher cipher;
           try {
@@ -82,7 +87,6 @@ public class Vault {
               | NoSuchPaddingException e) {
             throw new IllegalStateException(e);
           }
-          final byte[] encrypted = unverifiedValues.remove(id);
           final byte[] decrypted;
           try {
             decrypted = cipher.doFinal(encrypted);
