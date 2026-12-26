@@ -34,6 +34,7 @@ class ConnectionLimitsTest {
   static final ConnectionLimits LIMITS =
       ConnectionLimits.builder()
           .maxConnections(100)
+          .maxConnectionsPerClient(100)
           .maxStrangers(100)
           .maxStrangersPerClient(100)
           .maxStrangerMessageBytes(1000)
@@ -162,6 +163,19 @@ class ConnectionLimitsTest {
       final List<ServerConnection> connections,
       final ConnectionLimits limits) {
     return ConnectionAcceptor.hasTooMany(InetAddresses.forString(address), connections, limits);
+  }
+
+  @Test
+  @DisplayName("One client can have few connections, admitted ones included, in all of its /64")
+  void connectionsPerClient() {
+    final ConnectionLimits two = LIMITS.toBuilder().maxConnectionsPerClient(2).build();
+    final ServerConnection admitted = connectionFrom("2001:db8::1");
+    admitted.admit();
+    final ServerConnection stranger = connectionFrom("2001:db8::2:2");
+
+    assertThat(hasTooMany("2001:db8::3:3:3", List.of(admitted), two)).isFalse();
+    assertThat(hasTooMany("2001:db8::3:3:3", List.of(admitted, stranger), two)).isTrue();
+    assertThat(hasTooMany("2001:db8:0:1::1", List.of(admitted, stranger), two)).isFalse();
   }
 
   @Test

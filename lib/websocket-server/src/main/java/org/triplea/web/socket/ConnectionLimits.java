@@ -9,6 +9,7 @@ import lombok.Builder;
  * address, see {@link ClientNetwork}.
  *
  * @param maxConnections Connections at one time, strangers included.
+ * @param maxConnectionsPerClient Connections at one time from one client, strangers included.
  * @param maxStrangers Strangers at one time. This keeps the rest of the connections free for those
  *     who get admitted.
  * @param maxStrangersPerClient Strangers at one time from one client.
@@ -18,6 +19,7 @@ import lombok.Builder;
 @Builder(toBuilder = true)
 public record ConnectionLimits(
     int maxConnections,
+    int maxConnectionsPerClient,
     int maxStrangers,
     int maxStrangersPerClient,
     int maxStrangerMessageBytes,

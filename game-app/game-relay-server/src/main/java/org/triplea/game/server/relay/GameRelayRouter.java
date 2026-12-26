@@ -6,7 +6,9 @@ import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonParseException;
 import java.net.InetAddress;
+import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -20,11 +22,15 @@ import java.util.stream.Stream;
 import javax.annotation.Nullable;
 import javax.websocket.CloseReason;
 import org.triplea.game.server.relay.RelayControl.BootPayload;
+import org.triplea.game.server.relay.RelayControl.ChallengePayload;
 import org.triplea.game.server.relay.RelayControl.JoinPayload;
 import org.triplea.game.server.relay.RelayControl.MemberInfo;
 import org.triplea.game.server.relay.RelayControl.MemberJoinedPayload;
 import org.triplea.game.server.relay.RelayControl.MemberLeftPayload;
+import org.triplea.game.server.relay.RelayControl.ProofPayload;
 import org.triplea.game.server.relay.RelayControl.WelcomePayload;
+import org.triplea.http.client.lobby.game.relay.JoinPass;
+import org.triplea.http.client.lobby.game.relay.JoinPassVerifier;
 import org.triplea.web.socket.ClientNetwork;
 import org.triplea.web.socket.LimitedLog;
 import org.triplea.web.socket.OutgoingMessage;
@@ -36,16 +42,21 @@ import org.triplea.web.socket.WebSocketSession;
  * <ul>
  *   <li>A game message without a {@code to} is delivered to all other members of its game.
  *   <li>A game message with a {@code to} nodeId is delivered only to that member of the same game.
- *   <li>The first client to join a game is its host, which may boot and ban. The game ends when the
- *       host leaves: remaining members are disconnected.
+ *   <li>A game's host may boot and ban. The game ends when the host leaves: remaining members are
+ *       disconnected.
  * </ul>
+ *
+ * <p>A relay that many games share has a {@link JoinPassVerifier} and takes game, name and host
+ * from the lobby's {@link JoinPass}. Without one, clients state game and name themselves, and the
+ * first to join a game is its host.
  *
  * <p>Clients are untrusted: anything they send may be malformed or forged. Use {@link LimitedLog}
  * for whatever a client can cause.
  *
  * <p>One lock guards all games. Sends only queue the message, so they are safe to make while
- * holding it, and doing so gives every member the same order of joins, leaves and messages. Game
- * messages are written without it: that is slow enough for one client to hold up every game.
+ * holding it, and doing so gives every member the same order of joins, leaves and messages.
+ * Signatures are checked, and game messages written, without it: that is slow enough for one client
+ * to hold up every game.
  */
 public class GameRelayRouter {
   private static final Gson GSON = new Gson();
@@ -56,29 +67,95 @@ public class GameRelayRouter {
   private static final int MAX_NAME_LENGTH = 50;
   private static final String BANNED = "You have been banned";
 
+  /**
+   * Players who share a household or a network may play together, but one client cannot fill a
+   * game. Applies only with passes: any number may play a direct or LAN game from one address.
+   */
+  private static final int MAX_MEMBERS_PER_CLIENT = 8;
+
+  /**
+   * Games that a player can be in at one time, on a relay with passes. The lobby lets a player host
+   * three.
+   */
+  private static final int MAX_GAMES_PER_PLAYER = 5;
+
   /** Room for what the relay adds to a message: the game's ID, and the sender's. */
   private static final int MAX_ADDED_LENGTH = 1024;
 
-  /** Clients make up the game's ID, which is then sent with each message. */
+  /** Without passes, clients make up the game's ID, which is then sent with each message. */
   private static final int MAX_GAME_ID_LENGTH = 100;
 
   private final LimitedLog clientLog = new LimitedLog(GameRelayRouter.class);
 
-  /** Game id to its members by nodeId, in join order. */
-  private final Map<String, Map<String, Member>> games = new HashMap<>();
+  /** Null if anyone may join any game. */
+  @Nullable private final JoinPassVerifier passVerifier;
 
-  private final Map<String, Member> membersBySessionId = new HashMap<>();
+  private final ProofCheck proofCheck;
 
   /**
    * Lasts until the relay stops, because a host who lost the connection can host the game again.
    */
   private final Set<GameBan> bans = new HashSet<>();
 
+  /** Game id to its members by nodeId, in join order. */
+  private final Map<String, Map<String, Member>> games = new HashMap<>();
+
+  private final Map<String, Member> membersBySessionId = new HashMap<>();
+
+  /** Players with a pass who have not proven yet that it is theirs, by session id. */
+  private final Map<String, PendingJoin> pendingJoins = new HashMap<>();
+
   private record GameBan(String gameId, InetAddress client) {}
 
-  /** A connected, joined participant of a game. */
+  /**
+   * A connected, joined participant of a game.
+   *
+   * @param playerKey What a player is known by; anyone can use the same name in the lobby. Null on
+   *     a relay without passes.
+   */
   private record Member(
-      String nodeId, String name, String gameId, WebSocketSession session, boolean host) {}
+      String nodeId,
+      String name,
+      String gameId,
+      WebSocketSession session,
+      boolean host,
+      @Nullable String playerKey) {
+
+    boolean isFrom(final InetAddress address) {
+      return ClientNetwork.of(address).equals(ClientNetwork.of(session.getRemoteAddress()));
+    }
+
+    boolean isNamed(final JoinPass pass) {
+      return name.equals(pass.playerName());
+    }
+
+    boolean hasKeyOf(final JoinPass pass) {
+      return pass.playerPublicKey().equals(playerKey);
+    }
+  }
+
+  /** Whether the signature shows that the sender owns the pass; see {@link JoinProof}. */
+  interface ProofCheck {
+    boolean isValid(JoinPass pass, String challenge, String signature);
+  }
+
+  private record PendingJoin(JoinPass pass, String challenge) {}
+
+  /** Creates a router for a relay that anyone may join, eg: in the process of a game's host. */
+  public GameRelayRouter() {
+    this(null);
+  }
+
+  /** Creates a router that admits only players with a pass, unless the verifier is null. */
+  public GameRelayRouter(@Nullable final JoinPassVerifier passVerifier) {
+    this(passVerifier, JoinProof::isValid);
+  }
+
+  @VisibleForTesting
+  GameRelayRouter(@Nullable final JoinPassVerifier passVerifier, final ProofCheck proofCheck) {
+    this.passVerifier = passVerifier;
+    this.proofCheck = proofCheck;
+  }
 
   /**
    * @param receivedLength How many characters the client sent for this message.
@@ -93,6 +170,7 @@ public class GameRelayRouter {
     }
     switch (envelope.type()) {
       case GameRelayEnvelope.TYPE_JOIN -> handleJoin(session, envelope);
+      case GameRelayEnvelope.TYPE_PROOF -> handleProof(session, envelope);
       case GameRelayEnvelope.TYPE_BOOT -> handleBoot(session, envelope);
       case GameRelayEnvelope.TYPE_GAME -> handleGameMessage(session, envelope, receivedLength);
       // The remaining types are sent by the relay only; forwarding one would let a client forge it.
@@ -100,42 +178,192 @@ public class GameRelayRouter {
     }
   }
 
-  private synchronized void handleJoin(
-      final WebSocketSession session, final GameRelayEnvelope envelope) {
-    final String gameId = envelope.gameId();
-    final String requestedName =
-        parse(envelope.payload(), JoinPayload.class).map(JoinPayload::playerName).orElse(null);
+  private void handleJoin(final WebSocketSession session, final GameRelayEnvelope envelope) {
+    final Optional<JoinPayload> join = parse(envelope.payload(), JoinPayload.class);
+    if (passVerifier == null) {
+      joinWithoutPass(session, envelope.gameId(), join.map(JoinPayload::playerName).orElse(null));
+    } else {
+      challenge(session, join.map(JoinPayload::pass).orElse(""), passVerifier);
+    }
+  }
+
+  private synchronized boolean canJoin(final WebSocketSession session) {
+    if (membersBySessionId.containsKey(session.getId())
+        || pendingJoins.containsKey(session.getId())) {
+      clientLog.info("Ignoring JOIN from a session that already sent one");
+      return false;
+    }
+    // A JOIN can be processed after its session's disconnect; nothing would ever remove the member.
+    return session.isOpen();
+  }
+
+  private synchronized void joinWithoutPass(
+      final WebSocketSession session,
+      @Nullable final String gameId,
+      @Nullable final String requestedName) {
+    if (!canJoin(session)) {
+      return;
+    }
     if (gameId == null
         || gameId.length() > MAX_GAME_ID_LENGTH
         || Strings.nullToEmpty(requestedName).isBlank()) {
       clientLog.info("Ignoring JOIN without a usable game id or player name");
       return;
     }
-    if (membersBySessionId.containsKey(session.getId())) {
-      clientLog.info("Ignoring JOIN from a session that already joined a game");
-      return;
-    }
-    // A JOIN can be processed after its session's disconnect; nothing would ever remove the member.
-    if (!session.isOpen()) {
-      return;
-    }
     if (isBanned(session.getRemoteAddress(), gameId)) {
       refuse(session, BANNED);
       return;
     }
-
-    final Map<String, Member> members = games.computeIfAbsent(gameId, key -> new LinkedHashMap<>());
-    final Member member =
+    final Map<String, Member> members = games.getOrDefault(gameId, Map.of());
+    addMember(
         new Member(
             UUID.randomUUID().toString(),
             uniqueName(requestedName, members),
             gameId,
             session,
-            members.isEmpty());
-    members.put(member.nodeId, member);
-    membersBySessionId.put(session.getId(), member);
+            members.isEmpty(),
+            null));
+  }
+
+  private void challenge(
+      final WebSocketSession session, final String signedPass, final JoinPassVerifier verifier) {
+    if (!canJoin(session)) {
+      return;
+    }
+    final JoinPass pass = verifier.verifyForJoining(signedPass, Instant.now()).orElse(null);
+    if (pass == null) {
+      refuse(session, "No valid pass for this game. Join it again from the lobby.");
+      return;
+    }
+    final String challenge = JoinProof.newChallenge();
+    synchronized (this) {
+      if (!canJoin(session)) {
+        return;
+      }
+      pendingJoins.put(session.getId(), new PendingJoin(pass, challenge));
+    }
+    send(
+        session,
+        new GameRelayEnvelope(
+            pass.gameId(),
+            null,
+            null,
+            GameRelayEnvelope.TYPE_CHALLENGE,
+            GSON.toJson(new ChallengePayload(challenge))));
+  }
+
+  private void handleProof(final WebSocketSession session, final GameRelayEnvelope envelope) {
+    final PendingJoin join = removePendingJoin(session);
+    if (join == null) {
+      clientLog.info("Ignoring PROOF from a session that was not challenged");
+      return;
+    }
+    final String signature =
+        parse(envelope.payload(), ProofPayload.class).map(ProofPayload::signature).orElse("");
+    if (proofCheck.isValid(join.pass, join.challenge, signature)) {
+      joinWithPass(session, join.pass);
+    } else {
+      refuse(session, "This pass belongs to another player");
+    }
+  }
+
+  private synchronized @Nullable PendingJoin removePendingJoin(final WebSocketSession session) {
+    return pendingJoins.remove(session.getId());
+  }
+
+  private synchronized void joinWithPass(final WebSocketSession session, final JoinPass pass) {
+    if (!canJoin(session)) {
+      return;
+    }
+    final InetAddress address = session.getRemoteAddress();
+    // A host may have banned a player who shares the host's address.
+    if (!pass.host() && isBanned(address, pass.gameId())) {
+      refuse(session, BANNED);
+      return;
+    }
+    final Collection<Member> members = games.getOrDefault(pass.gameId(), Map.of()).values();
+    if (countOtherGames(pass, membersBySessionId.values()) >= MAX_GAMES_PER_PLAYER) {
+      refuse(session, "You are in too many games on this server");
+      return;
+    }
+    final Optional<String> refusal = reasonToRefuse(pass, address, members);
+    if (refusal.isPresent()) {
+      refuse(session, refusal.get());
+      return;
+    }
+    // A player who lost the connection can be back before the relay notices the loss. If it is the
+    // host, this ends the game, as the loss would have, and the host can start it anew.
+    members.stream()
+        .filter(member -> isReplacedBy(member, pass))
+        .findAny()
+        .ifPresent(member -> disconnect(member, "You joined again from another connection"));
+    addMember(
+        new Member(
+            UUID.randomUUID().toString(),
+            pass.playerName(),
+            pass.gameId(),
+            session,
+            pass.host(),
+            pass.playerPublicKey()));
+  }
+
+  /** Whether the owner of the pass is this member. A name alone does not tell. */
+  private static boolean isReplacedBy(final Member member, final JoinPass pass) {
+    return member.hasKeyOf(pass) && member.host == pass.host() && member.isNamed(pass);
+  }
+
+  private static long countOtherGames(final JoinPass pass, final Collection<Member> allMembers) {
+    return allMembers.stream()
+        .filter(member -> member.hasKeyOf(pass))
+        .map(Member::gameId)
+        .filter(gameId -> !gameId.equals(pass.gameId()))
+        .distinct()
+        .count();
+  }
+
+  /** Returns what to tell a player whom the game's members leave no place for. */
+  private static Optional<String> reasonToRefuse(
+      final JoinPass pass, final InetAddress address, final Collection<Member> members) {
+    final List<Member> others =
+        members.stream().filter(member -> !isReplacedBy(member, pass)).toList();
+    if (pass.host()) {
+      return others.stream().anyMatch(Member::host)
+          ? Optional.of("This game has a host already")
+          : Optional.empty();
+    }
+    if (members.isEmpty()) {
+      return Optional.of("The host has not joined this game yet. Try again in a moment.");
+    }
+    if (others.stream().anyMatch(member -> member.host && member.isNamed(pass))) {
+      return Optional.of("The host of this game has the same name");
+    }
+    if (others.stream().anyMatch(member -> member.isNamed(pass))) {
+      return Optional.of(
+          "Another player in this game has your name. If that is you on another computer, leave"
+              + " there first.");
+    }
+    return others.stream().filter(member -> member.isFrom(address)).count()
+            >= MAX_MEMBERS_PER_CLIENT
+        ? Optional.of("Too many players in this game share your address")
+        : Optional.empty();
+  }
+
+  private boolean isBanned(final InetAddress address, final String gameId) {
+    return bans.contains(new GameBan(gameId, ClientNetwork.of(address)));
+  }
+
+  private void refuse(final WebSocketSession session, final String reason) {
+    clientLog.info("Refusing a player: {}", reason);
+    close(session, reason);
+  }
+
+  private void addMember(final Member member) {
     // Before the reply, because a client that has read it may send large messages.
-    session.admit();
+    member.session.admit();
+    final Map<String, Member> members =
+        games.computeIfAbsent(member.gameId, key -> new LinkedHashMap<>());
+    members.put(member.nodeId, member);
+    membersBySessionId.put(member.session.getId(), member);
 
     final List<MemberInfo> memberInfos =
         members.values().stream().map(m -> new MemberInfo(m.nodeId, m.name)).toList();
@@ -151,15 +379,6 @@ public class GameRelayRouter {
             member,
             GameRelayEnvelope.TYPE_MEMBER_JOINED,
             new MemberJoinedPayload(member.nodeId, member.name)));
-  }
-
-  private boolean isBanned(final InetAddress address, final String gameId) {
-    return bans.contains(new GameBan(gameId, ClientNetwork.of(address)));
-  }
-
-  private void refuse(final WebSocketSession session, final String reason) {
-    clientLog.info("Refusing a player: {}", reason);
-    close(session, reason);
   }
 
   /** Players are told apart by name, so a duplicate would let a client pass as another player. */
@@ -236,6 +455,7 @@ public class GameRelayRouter {
 
   /** Invoked by the messaging bus when a session disconnects; cleans up any membership. */
   public synchronized void onDisconnect(final WebSocketSession session) {
+    removePendingJoin(session);
     Optional.ofNullable(membersBySessionId.get(session.getId())).ifPresent(this::removeMember);
   }
 
@@ -286,6 +506,10 @@ public class GameRelayRouter {
   private static void send(final List<Member> targets, final GameRelayEnvelope envelope) {
     final OutgoingMessage message = new OutgoingMessage(toJson(envelope));
     targets.forEach(target -> target.session.send(message));
+  }
+
+  private static void send(final WebSocketSession target, final GameRelayEnvelope envelope) {
+    target.sendText(toJson(envelope));
   }
 
   /** Does the same as {@link GameRelayEnvelope#toEnvelope()} and Gson, but writes less. */

@@ -8,6 +8,7 @@ import java.time.Duration;
 import lombok.extern.slf4j.Slf4j;
 import org.triplea.game.server.relay.GameRelayEnvelope;
 import org.triplea.game.server.relay.GameRelayRouter;
+import org.triplea.http.client.lobby.game.relay.JoinPassVerifier;
 import org.triplea.web.socket.ConnectionLimits;
 import org.triplea.web.socket.GenericWebSocket;
 import org.triplea.web.socket.StandaloneWebsocketServer;
@@ -24,6 +25,8 @@ public class GameRelayServer {
       ConnectionLimits.builder()
           // Room for some 200 games, and an end to what a flood of connections can take up
           .maxConnections(1000)
+          // Everybody at a LAN party can be behind one router
+          .maxConnectionsPerClient(Integer.MAX_VALUE)
           // Joining takes well under a second, so few do it at the same time
           .maxStrangers(200)
           // Enough for everyone behind one router to join at the same moment
@@ -33,6 +36,12 @@ public class GameRelayServer {
           // As long as our client waits to be let in
           .admissionTimeout(Duration.ofSeconds(20))
           .build();
+
+  /**
+   * For relays that many games share. It covers eight players behind one address who are in two
+   * games each and all lose their connections at once.
+   */
+  private static final int MAX_CONNECTIONS_PER_CLIENT = 30;
 
   private final StandaloneWebsocketServer standaloneWebsocketServer;
   private final InetSocketAddress bindAddress;
@@ -51,11 +60,29 @@ public class GameRelayServer {
     this(new InetSocketAddress(port));
   }
 
-  /** Constructs a relay that listens only on the given address. */
+  /** Constructs a relay that listens only on the given address, and that anyone may join. */
   public GameRelayServer(final InetSocketAddress bindAddress) {
+    this(bindAddress, new GameRelayRouter(), LIMITS);
+  }
+
+  /**
+   * Constructs a relay for many unrelated games, which admits only players with a pass from the
+   * lobby.
+   */
+  public GameRelayServer(final InetSocketAddress bindAddress, final JoinPassVerifier passVerifier) {
+    this(
+        bindAddress,
+        new GameRelayRouter(passVerifier),
+        LIMITS.toBuilder().maxConnectionsPerClient(MAX_CONNECTIONS_PER_CLIENT).build());
+  }
+
+  private GameRelayServer(
+      final InetSocketAddress bindAddress,
+      final GameRelayRouter router,
+      final ConnectionLimits limits) {
     this.bindAddress = bindAddress;
+    this.router = router;
     final WebSocketMessagingBus webSocketMessagingBus = new WebSocketMessagingBus();
-    router = new GameRelayRouter();
     webSocketMessagingBus.addMessageListener(
         GameRelayEnvelope.TYPE,
         context ->
@@ -65,7 +92,7 @@ public class GameRelayServer {
         (bus, session) -> router.onDisconnect(session));
     final GenericWebSocket genericWebSocket = new GenericWebSocket(webSocketMessagingBus);
     standaloneWebsocketServer =
-        new StandaloneWebsocketServer(genericWebSocket, bindAddress, LIMITS);
+        new StandaloneWebsocketServer(genericWebSocket, bindAddress, limits);
   }
 
   /**

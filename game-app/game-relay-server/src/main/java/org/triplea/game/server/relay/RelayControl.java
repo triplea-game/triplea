@@ -1,6 +1,9 @@
 package org.triplea.game.server.relay;
 
 import java.util.List;
+import javax.annotation.Nullable;
+import org.triplea.http.client.lobby.game.relay.JoinPass;
+import org.triplea.http.client.lobby.game.relay.JoinPassSigner;
 
 /**
  * Control-message payloads owned by the relay. Each rides as JSON inside {@link
@@ -10,8 +13,23 @@ import java.util.List;
 public final class RelayControl {
   private RelayControl() {}
 
-  /** {@code JOIN} body: the desired display name (the gameId lives on the envelope). */
-  public record JoinPayload(String playerName) {}
+  /**
+   * {@code JOIN} body. A relay that requires passes reads only the pass, any other relay only the
+   * desired display name (and the gameId on the envelope).
+   *
+   * @param pass A signed {@link JoinPass}, as text from {@link JoinPassSigner}.
+   */
+  public record JoinPayload(@Nullable String playerName, @Nullable String pass) {
+    public JoinPayload(final String playerName) {
+      this(playerName, null);
+    }
+  }
+
+  /** {@code CHALLENGE} body: random text to sign with {@link JoinProof}. */
+  public record ChallengePayload(String challenge) {}
+
+  /** {@code PROOF} body: the signature from {@link JoinProof#sign}. */
+  public record ProofPayload(String signature) {}
 
   /** A member of a game, as reported to clients. */
   public record MemberInfo(String nodeId, String name) {}
