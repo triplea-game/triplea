@@ -88,6 +88,39 @@ class UserActionDelegateTest extends AbstractClientSettingTestCase {
   }
 
   @Test
+  void actionOfAnotherPlayerIsNotAttempted() throws Exception {
+    final String name = USERACTION_ATTACHMENT_PREFIX + "Test";
+    final UserActionAttachment britishAction =
+        new UserActionAttachment(name, british(gameData), gameData);
+    british(gameData).addAttachment(name, britishAction);
+    set(britishAction, "costResources", "3:PUs");
+
+    delegate.attemptAction(britishAction);
+
+    assertThat(germanPus()).isEqualTo(pusBefore);
+    assertThat(britishAction.hasAttemptsLeft()).isTrue();
+  }
+
+  @Test
+  void usedUpActionIsNotAttemptedAgain() {
+    delegate.attemptAction(action);
+    delegate.attemptAction(action);
+
+    assertThat(germanPus()).isEqualTo(pusBefore - 3 + 10);
+  }
+
+  @Test
+  void outdatedCopyOfAnActionCostsWhatTheActionCostsNow() throws Exception {
+    final UserActionAttachment outdatedCopy =
+        new UserActionAttachment(action.getName(), germans, gameData);
+    set(outdatedCopy, "costResources", "1:PUs");
+
+    delegate.attemptAction(outdatedCopy);
+
+    assertThat(germanPus()).isEqualTo(pusBefore - 3 + 10);
+  }
+
+  @Test
   void failedRollCostsPusButDoesNotActivateTheTrigger() throws Exception {
     set(action, "chance", "2:6");
     // zero based, so this is a roll of 3
