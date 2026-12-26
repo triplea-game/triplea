@@ -186,40 +186,30 @@ public final class BattlePanel extends ActionPanel {
     release();
   }
 
-  public void notifyRetreat(final String messageLong, final String step) {
+  /** Runs {@code update} on the EDT, unless no battle is displayed by then. */
+  private void updateBattleDisplay(final Runnable update) {
     SwingUtilities.invokeLater(
         () -> {
           if (battleDisplay != null) {
-            battleDisplay.battleInfo(messageLong, step);
+            update.run();
           }
         });
+  }
+
+  public void notifyRetreat(final String messageLong, final String step) {
+    updateBattleDisplay(() -> battleDisplay.battleInfo(messageLong, step));
   }
 
   public void notifyRetreat(final Collection<Unit> retreating) {
-    SwingUtilities.invokeLater(
-        () -> {
-          if (battleDisplay != null) {
-            battleDisplay.notifyRetreat(retreating);
-          }
-        });
+    updateBattleDisplay(() -> battleDisplay.notifyRetreat(retreating));
   }
 
   public void showDice(final DiceRoll dice, final String step) {
-    SwingUtilities.invokeLater(
-        () -> {
-          if (battleDisplay != null) {
-            battleDisplay.battleInfo(dice, step);
-          }
-        });
+    updateBattleDisplay(() -> battleDisplay.battleInfo(dice, step));
   }
 
   public void battleEndMessage(final String message) {
-    SwingUtilities.invokeLater(
-        () -> {
-          if (battleDisplay != null) {
-            battleDisplay.endBattle(message, battleWindow);
-          }
-        });
+    updateBattleDisplay(() -> battleDisplay.endBattle(message, battleWindow));
   }
 
   private void cleanUpBattleWindow() {
@@ -294,9 +284,7 @@ public final class BattlePanel extends ActionPanel {
     final Collection<Unit> defendingWaitingToDieCopy = List.copyOf(defendingWaitingToDie);
     SwingUtilities.invokeLater(
         () -> {
-          if (battleDisplay != null) {
-            cleanUpBattleWindow();
-          }
+          cleanUpBattleWindow();
           battleDisplay =
               new BattleDisplay(
                   getData(),
@@ -421,36 +409,23 @@ public final class BattlePanel extends ActionPanel {
       final Collection<Unit> killed,
       final Collection<Unit> damaged,
       final Map<Unit, Collection<Unit>> dependents) {
-    SwingUtilities.invokeLater(
-        () -> {
-          if (battleDisplay != null) {
-            battleDisplay.casualtyNotification(step, dice, player, killed, damaged, dependents);
-          }
-        });
+    updateBattleDisplay(
+        () -> battleDisplay.casualtyNotification(step, dice, player, killed, damaged, dependents));
   }
 
   public void deadUnitNotification(
       final GamePlayer player,
       final Collection<Unit> killed,
       final Map<Unit, Collection<Unit>> dependents) {
-    SwingUtilities.invokeLater(
-        () -> {
-          if (battleDisplay != null) {
-            battleDisplay.deadUnitNotification(player, killed, dependents);
-          }
-        });
+    updateBattleDisplay(() -> battleDisplay.deadUnitNotification(player, killed, dependents));
   }
 
   public void changedUnitsNotification(
       final GamePlayer player,
       final Collection<Unit> removedUnits,
       final Collection<Unit> addedUnits) {
-    SwingUtilities.invokeLater(
-        () -> {
-          if (battleDisplay != null) {
-            battleDisplay.changedUnitsNotification(player, removedUnits, addedUnits);
-          }
-        });
+    updateBattleDisplay(
+        () -> battleDisplay.changedUnitsNotification(player, removedUnits, addedUnits));
   }
 
   public void confirmCasualties(final UUID battleId, final String message) {
@@ -576,21 +551,11 @@ public final class BattlePanel extends ActionPanel {
   }
 
   public void gotoStep(final String step) {
-    SwingUtilities.invokeLater(
-        () -> {
-          if (battleDisplay != null) {
-            battleDisplay.setStep(step);
-          }
-        });
+    updateBattleDisplay(() -> battleDisplay.setStep(step));
   }
 
   public void bombingResults(final List<Die> dice, final int cost) {
-    SwingUtilities.invokeLater(
-        () -> {
-          if (battleDisplay != null) {
-            battleDisplay.bombingResults(dice, cost);
-          }
-        });
+    updateBattleDisplay(() -> battleDisplay.bombingResults(dice, cost));
   }
 
   @Override

@@ -212,7 +212,7 @@ public final class TripleAFrame extends JFrame implements QuitHandler {
   @Getter private final BottomBar bottomBar;
   private GamePlayer lastPlayer;
   private int lastPlayerRound = -1;
-  private final Map<GamePlayer, Boolean> requiredTurnSeries = new HashMap<>();
+  private final Set<GamePlayer> requiredTurnSeries = new HashSet<>();
   private final ThreadPool messageAndDialogThreadPool = new ThreadPool(1);
   private final MapUnitTooltipManager tooltipManager;
   private boolean isCtrlPressed = false;
@@ -286,7 +286,6 @@ public final class TripleAFrame extends JFrame implements QuitHandler {
       @Nullable final Chat chat,
       final Runnable clientLeftGame) {
     super("TripleA - " + game.getData().getGameName());
-    setDefaultCloseOperation(DISPOSE_ON_CLOSE);
 
     LookAndFeelSwingFrameListener.register(this);
     setSize(700, 400);
@@ -707,7 +706,7 @@ public final class TripleAFrame extends JFrame implements QuitHandler {
     if (player != null && !player.isNull()) {
       if (!uiContext.isCurrentPlayerRemote()) {
         if (inHistory.get()) {
-          requiredTurnSeries.put(player, true);
+          requiredTurnSeries.add(player);
           // if the game control is with us, show the current game
           showGameOffEdt();
         }
@@ -828,9 +827,7 @@ public final class TripleAFrame extends JFrame implements QuitHandler {
         () -> {
           showHistoryAction.setEnabled(!inHistory.get());
           showGameAction.setEnabled(!inGame.get());
-          if (editModeButtonModel != null) {
-            editModeButtonModel.setEnabled(editDelegate != null);
-          }
+          editModeButtonModel.setEnabled(editDelegate != null);
         });
   }
 
@@ -899,17 +896,11 @@ public final class TripleAFrame extends JFrame implements QuitHandler {
   }
 
   public void waitForMoveForumPosterOffEdt(final GamePlayer player, final PlayerBridge bridge) {
-    if (actionButtonsPanel == null) {
-      return;
-    }
     actionButtonsPanel.changeToMoveForumPosterPanel(player);
     actionButtonsPanel.waitForMoveForumPosterPanel(this, bridge);
   }
 
   public void waitForEndTurnOffEdt(final GamePlayer player, final PlayerBridge bridge) {
-    if (actionButtonsPanel == null) {
-      return;
-    }
     actionButtonsPanel.changeToEndTurn(player);
     actionButtonsPanel.waitForEndTurn(this, bridge);
   }
@@ -1791,10 +1782,8 @@ public final class TripleAFrame extends JFrame implements QuitHandler {
       return;
     }
     // Play start-player-turn sound if the previous player was remote
-    final Boolean play = requiredTurnSeries.get(player);
-    if (play != null && play) {
+    if (requiredTurnSeries.remove(player)) {
       uiContext.getClipPlayer().play(SoundPath.CLIP_REQUIRED_YOUR_TURN_SERIES, player);
-      requiredTurnSeries.put(player, false);
     }
     final int round;
     try (GameData.Unlocker ignored = data.acquireReadLock()) {
@@ -2320,8 +2309,8 @@ public final class TripleAFrame extends JFrame implements QuitHandler {
   }
 
   public Optional<InGameLobbyWatcherWrapper> getInGameLobbyWatcher() {
-    return ServerGame.class.isAssignableFrom(getGame().getClass())
-        ? Optional.ofNullable(((ServerGame) getGame()).getInGameLobbyWatcher())
+    return game instanceof ServerGame serverGame
+        ? Optional.ofNullable(serverGame.getInGameLobbyWatcher())
         : Optional.empty();
   }
 
