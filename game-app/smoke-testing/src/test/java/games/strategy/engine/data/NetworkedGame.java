@@ -3,7 +3,6 @@ package games.strategy.engine.data;
 import static org.mockito.Mockito.mock;
 
 import games.strategy.engine.chat.Chat;
-import games.strategy.engine.data.gameparser.GameParser;
 import games.strategy.engine.framework.ClientGame;
 import games.strategy.engine.framework.GameDataManager;
 import games.strategy.engine.framework.GameObjectStreamFactory;
@@ -28,7 +27,6 @@ import games.strategy.net.websocket.transport.WebsocketServerMessenger;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.UncheckedIOException;
-import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -90,24 +88,10 @@ final class NetworkedGame implements AutoCloseable {
   private final AtomicInteger handledByClient = new AtomicInteger();
 
   NetworkedGame(final String mapXml, final Transport transport) throws Exception {
-    this(mapXml, transport, null, null);
-  }
-
-  /** Uses {@link TechBuyingAi} where no other AI is given. */
-  NetworkedGame(
-      final String mapXml,
-      final Transport transport,
-      final @Nullable PlayerTypes.Type otherHostAi,
-      final @Nullable PlayerTypes.Type otherClientAi)
-      throws Exception {
     this.transport = transport;
-    final PlayerTypes.Type hostAi =
-        otherHostAi == null ? TechBuyingAi.forHost(this::joinWaitingObserver) : otherHostAi;
-    final PlayerTypes.Type clientAi =
-        otherClientAi == null ? TechBuyingAi.forClient(this::waitForChanges) : otherClientAi;
-    final GameData hostData =
-        GameParser.parse(Path.of("src", "test", "resources", "map-xmls", mapXml), false)
-            .orElseThrow();
+    final PlayerTypes.Type hostAi = TechBuyingAi.forHost(this::joinWaitingObserver);
+    final PlayerTypes.Type clientAi = TechBuyingAi.forClient(this::waitForChanges);
+    final GameData hostData = GameTestUtils.loadGameData(mapXml);
     relay.start();
     final var hostStreams = new GameObjectStreamFactory(hostData);
     hostMessengers = new Messengers(newHostMessenger(hostStreams));
