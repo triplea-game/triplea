@@ -67,8 +67,7 @@ client versions.
 ## Conventions
 
 - **Lombok throughout** — `@Builder` on `GenericWebSocketClient` constructor,
-  `@Synchronized` for concurrency, `@Slf4j` for logging, `@Value` on
-  `MessageType`.
+  `@Synchronized` for concurrency, `@Value` on `MessageType`.
 - **Whole-message delivery** — OkHttp reassembles frames and delivers each
   complete text message once via `onMessage(String)`.
 - **Client vs. terminated distinction** — `connectionClosed` (client asked to

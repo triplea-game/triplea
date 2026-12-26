@@ -12,18 +12,19 @@ them what happened (in non-technical language) and what they can do to fix the p
 Most users will assume any message they receive means they need to restart the app,
 so try to help them out as much as possible.
 
-## Error Notifications and Pop-ups
+## Reporting a problem
 
-- Severe logging will be displayed in a swing dialog with a "report to triplea" button. Use
-this for unrecoverable and true game crashes. We'll strive to fix these.
+Use `Report` (`org.triplea.report`), not a logger. Choose by who needs to know:
 
-- Warning logging will only be displayed in a swing dialog. Use this to notify users
-of expected problems, like "no network available," "could not open port 3300, port is
-already in use." These should be problems that a user would have likely triggered
-by for example developing invalid XML, their system not supporting something, and
-should likely be something they can fix.
+| Call | Use it when | The player sees |
+|---|---|---|
+| `Report.failed("save the game", exception)` | An action failed and we cannot tell why | What failed, with a "Report To TripleA" button |
+| `Report.bug("No step node found")` | Something happened that never should | The same |
+| `Report.tellPlayer("Port 3300 is in use.", "Close other TripleA games, then try again.")` | We know what is wrong and it is not a bug: no network, the wrong file type, an invalid map | What happened and how to fix it |
+| `Report.log("Extracting {}", zip)` | Only a developer would want to know | Nothing: it goes to the log file |
 
-- Info logging is not displayed to user, it is sent to the 'console' that can be
-optionally made visible by a user but is not by default. Typically info logging
-should be avoided, most interesting messages will be warning or severe messages.
+If an exception led to `Report.tellPlayer`, also write it to the log file: `Report.log("Cannot open the port", exception)`.
 
+Older code still calls a logger (`@Slf4j`). There `log.error` opens the dialog with the report button,
+`log.warn` opens the dialog without it, and `log.info` only writes to the log file. Replace these calls
+with `Report` in the code you change.
