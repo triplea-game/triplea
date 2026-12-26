@@ -9,8 +9,11 @@ import java.util.Collection;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
+import lombok.AccessLevel;
+import lombok.Getter;
 
 /** Changes ownership of a unit. */
+@Getter(AccessLevel.PACKAGE)
 class PlayerOwnerChange extends Change {
   private static final long serialVersionUID = -9154938431233632882L;
 

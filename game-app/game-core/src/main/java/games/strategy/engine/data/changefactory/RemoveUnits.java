@@ -10,8 +10,11 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import lombok.AccessLevel;
+import lombok.Getter;
 
 /** Change type that indicates units have been removed from the map. */
+@Getter(AccessLevel.PACKAGE)
 public class RemoveUnits extends Change {
   private static final long serialVersionUID = -6410444472951010568L;
 

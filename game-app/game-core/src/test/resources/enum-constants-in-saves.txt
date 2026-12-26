@@ -1,0 +1,12 @@
+games.strategy.engine.data.serializer.SaveRef$RefKind.ATTACHMENT
+games.strategy.engine.data.serializer.SaveRef$RefKind.GAME_DATA
+games.strategy.engine.data.serializer.SaveRef$RefKind.PLAYER
+games.strategy.engine.data.serializer.SaveRef$RefKind.PRODUCTION_FRONTIER
+games.strategy.engine.data.serializer.SaveRef$RefKind.PRODUCTION_RULE
+games.strategy.engine.data.serializer.SaveRef$RefKind.RELATIONSHIP_TYPE
+games.strategy.engine.data.serializer.SaveRef$RefKind.RESOURCE
+games.strategy.engine.data.serializer.SaveRef$RefKind.TECH_ADVANCE
+games.strategy.engine.data.serializer.SaveRef$RefKind.TERRITORY
+games.strategy.engine.data.serializer.SaveRef$RefKind.TERRITORY_EFFECT
+games.strategy.engine.data.serializer.SaveRef$RefKind.UNIT
+games.strategy.engine.data.serializer.SaveRef$RefKind.UNIT_TYPE
