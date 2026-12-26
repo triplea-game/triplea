@@ -69,6 +69,25 @@ final class SettingsPagesTest extends AbstractClientSettingTestCase {
             SettingsPage.MAP);
   }
 
+  @Test
+  void aPageStaysSelectedWhenItIsDeselected() throws Exception {
+    final List<SettingsPage> shown = new ArrayList<>();
+    SwingUtilities.invokeAndWait(
+        () -> {
+          final SettingsSidebar sidebar = new SettingsSidebar(shown::add);
+          final JList<?> list = (JList<?>) sidebar.getComponent().getComponent(0);
+          sidebar.select(SettingsPage.BATTLES);
+
+          // what Ctrl+click on the selected page does
+          list.removeSelectionInterval(list.getSelectedIndex(), list.getSelectedIndex());
+          press(list, "clearSelection");
+
+          assertThat(sidebar.getSelected()).isEqualTo(SettingsPage.BATTLES);
+        });
+
+    assertThat(shown).containsExactly(SettingsPage.BATTLES);
+  }
+
   private static void press(final JList<?> list, final String action) {
     list.getActionMap()
         .get(action)

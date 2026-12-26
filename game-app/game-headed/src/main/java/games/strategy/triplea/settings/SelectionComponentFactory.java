@@ -207,6 +207,14 @@ final class SelectionComponentFactory {
       }
 
       @Override
+      public void finishEdit() {
+        // the system's host and port are stored, but not in the text fields
+        if (userButton.isSelected()) {
+          publish(readEdit());
+        }
+      }
+
+      @Override
       public void resetToDefault() {
         show(
             proxyChoiceClientSetting.getDefaultValue().orElse(HttpProxy.ProxyChoice.NONE),
@@ -931,6 +939,11 @@ final class SelectionComponentFactory {
       }
 
       @Override
+      public void finishEdit() {
+        publish(readEdit());
+      }
+
+      @Override
       public void resetToDefault() {
         show(PRODUCTION_DICE_SERVER_URI);
         publish(readEdit());
@@ -1312,6 +1325,7 @@ final class SelectionComponentFactory {
         usernameField.setText(credentialToString(usernameSetting::getValue));
         passwordField.setText("");
         otpField.setText("");
+        signOutButton.setEnabled(tokenSetting.isSet());
       }
     };
   }

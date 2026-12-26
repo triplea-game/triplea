@@ -18,7 +18,7 @@ import lombok.experimental.UtilityClass;
 
 /** Decides when an edit in a Swing control is finished, so that it can be stored. */
 @UtilityClass
-class EditTriggers {
+public class EditTriggers {
   private static final int TYPING_PAUSE_MS = 600;
 
   /** Runs on each choice, but not while the arrow keys move through the open popup. */
@@ -46,7 +46,7 @@ class EditTriggers {
   }
 
   /** Runs on Enter and when the field loses the focus. */
-  static void onTextEntered(final JTextField field, final Runnable action) {
+  public static void onTextEntered(final JTextField field, final Runnable action) {
     field.addActionListener(e -> action.run());
     onFocusLost(field, action);
   }

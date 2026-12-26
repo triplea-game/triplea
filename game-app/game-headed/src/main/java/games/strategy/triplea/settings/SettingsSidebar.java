@@ -99,7 +99,7 @@ final class SettingsSidebar {
     return label;
   }
 
-  /** Lets the arrow keys and clicks skip the headings. */
+  /** Lets the arrow keys and clicks skip the headings, and always keeps a page selected. */
   private final class PagesOnlySelectionModel extends DefaultListSelectionModel {
     private static final long serialVersionUID = 1L;
 
@@ -117,6 +117,16 @@ final class SettingsSidebar {
       final boolean movingUp = lead < getMinSelectionIndex() && lead > 0;
       final int page = movingUp ? lead - 1 : lead + 1;
       super.setSelectionInterval(page, page);
+    }
+
+    @Override
+    public void removeSelectionInterval(final int from, final int to) {
+      // one page is always selected, also after Ctrl+click on it
+    }
+
+    @Override
+    public void clearSelection() {
+      // see above
     }
   }
 }

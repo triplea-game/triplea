@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.nio.file.Path;
 import java.util.List;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 
 final class SettingEditTest extends AbstractClientSettingTestCase {
@@ -145,6 +146,23 @@ final class SettingEditTest extends AbstractClientSettingTestCase {
             List.of(SettingEdit.of(arrows.enter(90)), SettingEdit.of(wheel.enter(80))));
 
     assertThat(edit.statusAfter(RowStatus.NONE).text()).isEqualTo(WAS + "70, 60");
+  }
+
+  @Test
+  void manyChangedValuesAreNotListedButCanBeUndone() {
+    final List<SettingEdit> parts =
+        IntStream.of(1, 2, 3, 4, 5)
+            .mapToObj(
+                number ->
+                    SettingEdit.of(
+                        TrackedSetting.of(ClientSetting.showBattleTuv, on -> "Sound " + number)
+                            .enter(!ClientSetting.showBattleTuv.getValueOrThrow())))
+            .toList();
+
+    final RowStatus status = SettingEdit.combine(parts).statusAfter(RowStatus.NONE);
+
+    assertThat(status.text()).isEqualTo(SAVED);
+    assertThat(status.undoable()).hasSize(5);
   }
 
   @Test
