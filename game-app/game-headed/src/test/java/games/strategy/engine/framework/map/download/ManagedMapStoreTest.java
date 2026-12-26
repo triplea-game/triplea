@@ -8,6 +8,7 @@ import java.awt.EventQueue;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 import org.triplea.http.client.lobby.maps.listing.MapDownloadItem;
 import org.triplea.map.description.file.MapDescriptionYaml;
@@ -22,6 +23,24 @@ class ManagedMapStoreTest {
     store.dispose();
 
     assertThat(DownloadCoordinator.instance.hasDownloadListener(store)).isFalse();
+  }
+
+  @Test
+  void actionRunsOnlyForTheNextInstallOfItsMap() throws Exception {
+    final MapDownloadItem map = newDownload("map");
+    final MapDownloadItem otherMap = newDownload("other map");
+    final ManagedMapStore store = new ManagedMapStore();
+    store.initialize(List.of(map, otherMap), new InstalledMapsListing(List.of()));
+    final AtomicInteger runs = new AtomicInteger();
+    store.runWhenInstalled(store.getMapByName("map").orElseThrow(), runs::incrementAndGet);
+
+    store.downloadComplete(otherMap);
+    EventQueue.invokeAndWait(() -> assertThat(runs).hasValue(0));
+    store.downloadComplete(map);
+    store.downloadComplete(map);
+    EventQueue.invokeAndWait(() -> assertThat(runs).hasValue(1));
+
+    store.dispose();
   }
 
   @Test

@@ -41,6 +41,7 @@ final class ManagedMapStore implements DownloadListener {
       new EnumMap<>(ManagedMapStatus.class);
   @Getter private StoreState storeState;
   private final List<MapStatusListener> mapStatusListeners = new ArrayList<>();
+  private final Map<ManagedMap, Runnable> actionsWhenInstalled = new HashMap<>();
 
   void addMapStatusListener(MapStatusListener listener) {
     mapStatusListeners.add(listener);
@@ -156,7 +157,17 @@ final class ManagedMapStore implements DownloadListener {
       throw new IllegalStateException(
           MessageFormat.format("No MapDownloadItem: {0} in map store {1}", download, this));
     }
-    EventQueue.invokeLater(() -> updateStatus(List.of(managedMap), ManagedMapStatus.INSTALLED));
+    EventQueue.invokeLater(
+        () -> {
+          updateStatus(List.of(managedMap), ManagedMapStatus.INSTALLED);
+          Optional.ofNullable(actionsWhenInstalled.remove(managedMap)).ifPresent(Runnable::run);
+        });
+  }
+
+  /// Runs `action` once, on the EDT, when the next download of `map` is installed.
+  /// <p>If the download fails, or if this store is disposed before, `action` doesn't run.
+  void runWhenInstalled(final ManagedMap map, final Runnable action) {
+    actionsWhenInstalled.put(map, action);
   }
 
   @Override
