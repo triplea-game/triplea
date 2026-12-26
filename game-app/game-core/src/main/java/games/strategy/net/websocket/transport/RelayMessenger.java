@@ -35,7 +35,6 @@ import org.triplea.game.server.relay.GameRelayEnvelope;
 import org.triplea.game.server.relay.RelayControl.BootPayload;
 import org.triplea.game.server.relay.RelayControl.JoinPayload;
 import org.triplea.game.server.relay.RelayControl.MemberInfo;
-import org.triplea.game.server.relay.RelayControl.MemberJoinedPayload;
 import org.triplea.game.server.relay.RelayControl.MemberLeftPayload;
 import org.triplea.game.server.relay.RelayControl.WelcomePayload;
 import org.triplea.http.client.web.socket.GenericWebSocketClient;
@@ -49,6 +48,10 @@ import org.triplea.java.StringUtils;
  * messengers, and base64-encoded into {@link GameRelayEnvelope#payload()}, which the relay does not
  * read.
  *
+ * <p>With {@link RelayCredentials}, a {@link SignedRelaySession} checks who the members are before
+ * this class hears of them. Without, in direct and LAN games, the relay runs in the host's process,
+ * and its word is taken for it.
+ *
  * <p>Inbound messages are handled in order on the websocket's reader thread, which must not be
  * blocked: replies to pings are read there too, and the connection is dropped if one is late.
  */
@@ -59,6 +62,10 @@ abstract class RelayMessenger implements IMessenger {
 
   private final GenericWebSocketClient client;
   private final String gameId;
+
+  /** Null if players join without passes. */
+  @Nullable private final SignedRelaySession signedSession;
+
   private final IObjectStreamFactory objectStreamFactory;
 
   /** Released when the relay admits us, or when joining fails and 'handshakeError' is set. */
@@ -93,6 +100,35 @@ abstract class RelayMessenger implements IMessenger {
       final String playerName,
       final IObjectStreamFactory objectStreamFactory)
       throws IOException {
+    this(relayUri, gameId, new JoinPayload(playerName), null, objectStreamFactory);
+  }
+
+  /** Joins the game that the pass is for. */
+  RelayMessenger(
+      final URI relayUri,
+      final RelayCredentials credentials,
+      final IObjectStreamFactory objectStreamFactory)
+      throws IOException {
+    this(
+        relayUri,
+        credentials.getPass().gameId(),
+        new JoinPayload(null, credentials.getSignedPass()),
+        credentials,
+        objectStreamFactory);
+  }
+
+  private RelayMessenger(
+      final URI relayUri,
+      final String gameId,
+      final JoinPayload join,
+      @Nullable final RelayCredentials credentials,
+      final IObjectStreamFactory objectStreamFactory)
+      throws IOException {
+    if (credentials != null && credentials.getPass().host() != isServer()) {
+      throw new IllegalArgumentException("Hosting takes a host's pass, and joining a guest's");
+    }
+    signedSession =
+        credentials == null ? null : new SignedRelaySession(credentials, new SessionEvents());
     this.gameId = gameId;
     this.objectStreamFactory = objectStreamFactory;
     client =
@@ -109,7 +145,7 @@ abstract class RelayMessenger implements IMessenger {
         reason ->
             onConnectionLost(reason.isBlank() ? "Connection to the game relay was lost" : reason));
     client.connect();
-    sendToRelay(null, GameRelayEnvelope.TYPE_JOIN, GSON.toJson(new JoinPayload(playerName)));
+    sendToRelay(null, GameRelayEnvelope.TYPE_JOIN, GSON.toJson(join));
     awaitHandshake();
   }
 
@@ -164,6 +200,10 @@ abstract class RelayMessenger implements IMessenger {
 
   private void onEnvelope(final GameRelayEnvelope envelope) {
     try {
+      if (signedSession != null) {
+        signedSession.onEnvelope(envelope);
+        return;
+      }
       switch (envelope.type()) {
         case GameRelayEnvelope.TYPE_WELCOME -> onWelcome(envelope);
         case GameRelayEnvelope.TYPE_MEMBER_JOINED -> onMemberJoined(envelope);
@@ -195,7 +235,7 @@ abstract class RelayMessenger implements IMessenger {
   }
 
   private void onMemberJoined(final GameRelayEnvelope envelope) {
-    final MemberJoinedPayload joined = GSON.fromJson(envelope.payload(), MemberJoinedPayload.class);
+    final MemberInfo joined = GSON.fromJson(envelope.payload(), MemberInfo.class);
     final INode node = register(joined.nodeId(), joined.name());
     notifyConnectionChanged(listener -> listener.connectionAdded(node));
   }
@@ -214,8 +254,14 @@ abstract class RelayMessenger implements IMessenger {
   }
 
   private void onGame(final GameRelayEnvelope envelope) {
+    if (envelope.from() != null) {
+      deliver(envelope.from(), envelope.payload());
+    }
+  }
+
+  private void deliver(final String fromNodeId, @Nullable final String payload) {
     // The message header also names a sender, but it is written by the peer and can be forged.
-    final INode sender = envelope.from() == null ? null : nodeIdToNode.get(envelope.from());
+    final INode sender = nodeIdToNode.get(fromNodeId);
     if (sender == null) {
       return;
     }
@@ -224,7 +270,7 @@ abstract class RelayMessenger implements IMessenger {
       log.info("Dropped a message of {}, who is not the host", sender.getName());
       return;
     }
-    final MessageHeader header = deserialize(envelope.payload());
+    final MessageHeader header = deserialize(payload);
     if (header == null) {
       return;
     }
@@ -235,9 +281,55 @@ abstract class RelayMessenger implements IMessenger {
 
   private INode register(final String nodeId, final String name) {
     final INode node = RelayNodeIdentity.toNode(nodeId, name);
+    register(nodeId, node);
+    return node;
+  }
+
+  private void register(final String nodeId, final INode node) {
     nodeIdToNode.put(nodeId, node);
     nodeToNodeId.put(node, nodeId);
-    return node;
+  }
+
+  /** What a {@link #signedSession} reports, after it has checked it. */
+  private class SessionEvents implements SignedRelaySession.Events {
+    @Override
+    public void sendToRelay(final GameRelayEnvelope envelope) {
+      RelayMessenger.this.sendToRelay(envelope);
+    }
+
+    @Override
+    public void joined(final String nodeId, final INode node) {
+      register(nodeId, node);
+      localNodeId = nodeId;
+      localNode = node;
+    }
+
+    @Override
+    public void memberAdded(final String nodeId, final INode node) {
+      register(nodeId, node);
+      notifyConnectionChanged(listener -> listener.connectionAdded(node));
+    }
+
+    @Override
+    public void memberRemoved(final String nodeId) {
+      removeNode(nodeId);
+    }
+
+    @Override
+    public void hostFound(final INode host) {
+      serverNode = host;
+      handshakeLatch.countDown();
+    }
+
+    @Override
+    public void messageReceived(final String fromNodeId, final String payload) {
+      deliver(fromNodeId, payload);
+    }
+
+    @Override
+    public void mustLeave(final String reason) {
+      onConnectionLost(reason);
+    }
   }
 
   @Override
@@ -256,16 +348,22 @@ abstract class RelayMessenger implements IMessenger {
     if (payload == null) {
       return () -> {};
     }
-    return () -> sendToRelay(toNodeId, GameRelayEnvelope.TYPE_GAME, payload);
+    return signedSession == null
+        ? () -> sendToRelay(toNodeId, GameRelayEnvelope.TYPE_GAME, payload)
+        : () -> signedSession.send(toNodeId, payload);
   }
 
   private void sendToRelay(
       @Nullable final String toNodeId, final String type, final String payload) {
+    sendToRelay(new GameRelayEnvelope(gameId, toNodeId, localNodeId, type, payload));
+  }
+
+  private void sendToRelay(final GameRelayEnvelope envelope) {
     if (shutDown.get()) {
       return;
     }
     try {
-      client.sendMessage(new GameRelayEnvelope(gameId, toNodeId, localNodeId, type, payload));
+      client.sendMessage(envelope);
     } catch (final IllegalStateException e) {
       log.info("Dropping message, the relay connection was closed while sending it", e);
     }
@@ -298,7 +396,12 @@ abstract class RelayMessenger implements IMessenger {
   /** Asks the relay to disconnect a node. The relay ignores this unless we are the host. */
   void sendBoot(final INode target, final boolean ban) {
     final String targetNodeId = nodeToNodeId.get(target);
-    if (targetNodeId != null) {
+    if (targetNodeId == null) {
+      return;
+    }
+    if (signedSession != null) {
+      signedSession.remove(targetNodeId, ban);
+    } else {
       sendToRelay(
           null, GameRelayEnvelope.TYPE_BOOT, GSON.toJson(new BootPayload(targetNodeId, ban)));
     }
@@ -370,6 +473,9 @@ abstract class RelayMessenger implements IMessenger {
   }
 
   private void releaseResources() {
+    if (signedSession != null) {
+      signedSession.close();
+    }
     client.shutdown();
     connectionChangeExecutor.shutdown();
   }

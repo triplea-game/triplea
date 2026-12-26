@@ -17,6 +17,15 @@ public class WebsocketClientMessenger extends RelayMessenger implements IClientM
     super(relayUri, gameId, playerName, objectStreamFactory);
   }
 
+  /** Joins a game on a relay server, with a guest's pass from the lobby. */
+  public WebsocketClientMessenger(
+      final URI relayUri,
+      final RelayCredentials credentials,
+      final IObjectStreamFactory objectStreamFactory)
+      throws IOException {
+    super(relayUri, credentials, objectStreamFactory);
+  }
+
   @Override
   public boolean isServer() {
     return false;

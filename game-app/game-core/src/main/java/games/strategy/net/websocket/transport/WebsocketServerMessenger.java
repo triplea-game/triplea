@@ -15,11 +15,11 @@ import lombok.Setter;
 import org.triplea.domain.data.UserName;
 
 /**
- * The game host's messenger. It dials out to the relay like any client; the relay makes it the
- * game's host because it is the first to join.
+ * The game host's messenger. It dials out to the relay like any client. It is the game's host
+ * because it is the first to join or, on a relay server, because its pass from the lobby says so.
  *
- * <p>The relay admits everyone who is not banned: the login validator (and so the game password)
- * and the accept-new-connections flag are not enforced.
+ * <p>The relay admits everyone who is not banned and has a pass if one is needed: the login
+ * validator (and so the game password) and the accept-new-connections flag are not enforced.
  */
 public class WebsocketServerMessenger extends RelayMessenger implements IServerMessenger {
 
@@ -40,6 +40,17 @@ public class WebsocketServerMessenger extends RelayMessenger implements IServerM
       throws IOException {
     super(relayUri, gameId, playerName, objectStreamFactory);
     hostingAddress = new InetSocketAddress(IpFinder.findInetAddress(), relayUri.getPort());
+  }
+
+  /** Hosts a game on a relay server, with a host's pass from the lobby. */
+  public WebsocketServerMessenger(
+      final URI relayUri,
+      final RelayCredentials credentials,
+      final IObjectStreamFactory objectStreamFactory)
+      throws IOException {
+    super(relayUri, credentials, objectStreamFactory);
+    // Synthetic too, because nobody connects to this computer.
+    hostingAddress = getLocalNode().getSocketAddress();
   }
 
   @Override

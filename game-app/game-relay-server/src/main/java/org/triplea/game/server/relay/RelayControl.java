@@ -31,14 +31,15 @@ public final class RelayControl {
   /** {@code PROOF} body: the signature from {@link JoinProof#sign}. */
   public record ProofPayload(String signature) {}
 
-  /** A member of a game, as reported to clients. */
-  public record MemberInfo(String nodeId, String name) {}
+  /**
+   * A member of a game, as reported to clients. The {@code MEMBER_JOINED} body.
+   *
+   * @param pass The signed pass the member joined with, or null if the relay does not require one.
+   */
+  public record MemberInfo(String nodeId, String name, @Nullable String pass) {}
 
   /** {@code WELCOME} body: the assigned identity plus the current member list. */
   public record WelcomePayload(String nodeId, boolean host, List<MemberInfo> members) {}
-
-  /** {@code MEMBER_JOINED} body. */
-  public record MemberJoinedPayload(String nodeId, String name) {}
 
   /** {@code MEMBER_LEFT} body. */
   public record MemberLeftPayload(String nodeId) {}

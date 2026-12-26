@@ -49,7 +49,7 @@ public record GameRelayEnvelope(
    */
   public static final String TYPE_WELCOME = "WELCOME";
 
-  /** Relay -> other members: a member joined ({@link RelayControl.MemberJoinedPayload}). */
+  /** Relay -> other members: a member joined ({@link RelayControl.MemberInfo}). */
   public static final String TYPE_MEMBER_JOINED = "MEMBER_JOINED";
 
   /** Relay -> other members: a member left ({@link RelayControl.MemberLeftPayload}). */
