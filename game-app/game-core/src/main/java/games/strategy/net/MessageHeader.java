@@ -13,16 +13,11 @@ import lombok.Getter;
 @AllArgsConstructor
 public class MessageHeader implements Serializable {
   private static final long serialVersionUID = -2854966142411168305L;
-  // to can be null if we are a broadcast
+  // to is null for a message to everyone, which a host drops
   @Nullable private final INode to;
   // from can be null if the sending node doesnt know its own address
   @Nullable private final INode from;
   private final Serializable message;
-
-  /** Indicates if the message is intended for everyone (true). */
-  public boolean isBroadcast() {
-    return to == null;
-  }
 
   public boolean isAddressedTo(INode target) {
     return target.equals(to);

@@ -16,7 +16,6 @@ import java.nio.channels.SelectionKey;
 import java.nio.channels.Selector;
 import java.nio.channels.ServerSocketChannel;
 import java.nio.channels.SocketChannel;
-import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
@@ -163,13 +162,12 @@ public class ServerMessenger implements IServerMessenger, NioSocketListener {
       throw new IllegalStateException("Expected: " + expectedReceive + " not: " + msg.getFrom());
     }
 
-    if (msg.isBroadcast()) {
-      forwardBroadcast(msg);
-      notifyListeners(msg);
-    } else if (msg.isAddressedTo(node)) {
+    // Clients only talk to the host. What is for others, eg: a chat line, is a call that the hub
+    // passes on
+    if (msg.isAddressedTo(node)) {
       notifyListeners(msg);
     } else {
-      forward(msg);
+      log.info("Dropped a message of {} that is not for the host", expectedReceive.getName());
     }
   }
 
@@ -215,30 +213,6 @@ public class ServerMessenger implements IServerMessenger, NioSocketListener {
         .filter(n -> n.getName().equals(playerName) && !isModerator(n))
         .findAny()
         .map(n -> !mutedPlayers.remove(playerName) && mutedPlayers.add(playerName));
-  }
-
-  private void forward(final MessageHeader msg) {
-    if (shutdown) {
-      return;
-    }
-    final SocketChannel socketChannel = nodeToChannel.get(msg.getTo());
-    if (socketChannel == null) {
-      throw new IllegalStateException("No channel for: " + msg.getTo());
-    }
-    nioSocket.send(socketChannel, msg);
-  }
-
-  private void forwardBroadcast(final MessageHeader msg) {
-    if (shutdown) {
-      return;
-    }
-    final SocketChannel fromChannel = nodeToChannel.get(msg.getFrom());
-    final List<SocketChannel> nodes = new ArrayList<>(nodeToChannel.values());
-    for (final SocketChannel channel : nodes) {
-      if (channel != fromChannel) {
-        nioSocket.send(channel, msg);
-      }
-    }
   }
 
   private void notifyListeners(final MessageHeader msg) {

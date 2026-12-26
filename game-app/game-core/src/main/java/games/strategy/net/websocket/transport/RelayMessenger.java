@@ -220,6 +220,11 @@ abstract class RelayMessenger implements IMessenger {
     if (sender == null || header == null) {
       return;
     }
+    // The relay passes on what a client addresses to another one, but clients only talk to the host
+    if (!isServer() && !sender.equals(serverNode)) {
+      log.info("Dropped a message of {}, who is not the host", sender.getName());
+      return;
+    }
     for (final IMessageListener listener : messageListeners) {
       listener.messageReceived(header.getMessage(), sender);
     }

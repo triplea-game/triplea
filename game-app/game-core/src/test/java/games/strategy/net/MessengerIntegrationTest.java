@@ -5,7 +5,10 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.fail;
 
+import games.strategy.net.nio.NioSocket;
 import java.io.Serializable;
+import java.lang.reflect.Field;
+import java.nio.channels.SocketChannel;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -78,24 +81,38 @@ class MessengerIntegrationTest {
   }
 
   @Test
-  void testClientSendToClient() {
-    final String message = "Hello";
-    client1Messenger.send(message, client2Messenger.getLocalNode());
-    assertEquals(message, client2MessageListener.getLastMessage());
-    assertEquals(client2MessageListener.getLastSender(), client1Messenger.getLocalNode());
-    assertEquals(0, client1MessageListener.getMessageCount());
-    assertEquals(0, serverMessageListener.getMessageCount());
+  void whatIsNotForTheHostIsDroppedAndEveryoneStaysConnected() throws Exception {
+    final INode sender = client1Messenger.getLocalNode();
+    final String last = "last";
+    final NioSocket socket = readField(client1Messenger, "nioSocket");
+    final SocketChannel channel = readField(client1Messenger, "socketChannel");
+
+    socket.send(channel, new MessageHeader(client2Messenger.getLocalNode(), sender, 42));
+    socket.send(channel, new MessageHeader(null, sender, 42));
+    client1Messenger.send(last, serverMessenger.getLocalNode());
+    assertEquals(last, serverMessageListener.getLastMessage());
+    serverMessenger.send(last, client2Messenger.getLocalNode());
+
+    assertEquals(last, client2MessageListener.getLastMessage());
+    assertEquals(3, serverMessenger.getNodes().size());
+  }
+
+  @SuppressWarnings("unchecked")
+  private static <T> T readField(final Object object, final String name) throws Exception {
+    final Field field = object.getClass().getDeclaredField(name);
+    field.setAccessible(true);
+    return (T) field.get(object);
   }
 
   @Test
-  void testClientSendToClientLargeMessage() {
+  void testClientSendToServerLargeMessage() {
     final int count = 1_000_000;
     final String message = "a".repeat(count);
-    client1Messenger.send(message, client2Messenger.getLocalNode());
-    assertEquals(client2MessageListener.getLastMessage(), message);
-    assertEquals(client2MessageListener.getLastSender(), client1Messenger.getLocalNode());
+    client1Messenger.send(message, serverMessenger.getLocalNode());
+    assertEquals(serverMessageListener.getLastMessage(), message);
+    assertEquals(serverMessageListener.getLastSender(), client1Messenger.getLocalNode());
     assertEquals(0, client1MessageListener.getMessageCount());
-    assertEquals(0, serverMessageListener.getMessageCount());
+    assertEquals(0, client2MessageListener.getMessageCount());
   }
 
   @Test
@@ -109,12 +126,12 @@ class MessengerIntegrationTest {
   }
 
   @Test
-  void testMultipleClientToClient() {
+  void testMultipleClientToServer() {
     for (int i = 0; i < 100; i++) {
-      client1Messenger.send(i, client2Messenger.getLocalNode());
+      client1Messenger.send(i, serverMessenger.getLocalNode());
     }
     for (int i = 0; i < 100; i++) {
-      client2MessageListener.clearLastMessage();
+      serverMessageListener.clearLastMessage();
     }
   }
 
