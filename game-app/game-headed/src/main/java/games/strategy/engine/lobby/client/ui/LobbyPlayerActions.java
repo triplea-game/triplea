@@ -11,6 +11,8 @@ import org.triplea.domain.data.PlayerChatId;
 import org.triplea.domain.data.UserName;
 import org.triplea.http.client.lobby.web.socket.messages.envelopes.chat.ChatParticipant;
 import org.triplea.http.client.web.socket.client.connections.PlayerToLobbyConnection;
+import org.triplea.swing.SwingAction;
+import org.triplea.swing.SwingComponents;
 
 /** Builds the right-click action list for a player entry in the lobby chat panel. */
 class LobbyPlayerActions {
@@ -57,6 +59,17 @@ class LobbyPlayerActions {
             .playerChatId(PlayerChatId.of(clickedOn.getPlayerChatId()))
             .userName(UserName.of(clickedOn.getUserName()))
             .build()
-            .toSwingAction());
+            .toSwingAction(),
+        SwingAction.of(
+            "Remove From Games",
+            () ->
+                SwingComponents.promptUser(
+                    "Remove From Games",
+                    "Remove "
+                        + clickedOn.getUserName()
+                        + " from all games? A running game ends if they play in it or host it.",
+                    () ->
+                        playerToLobbyConnection.removeFromGames(
+                            PlayerChatId.of(clickedOn.getPlayerChatId())))));
   }
 }

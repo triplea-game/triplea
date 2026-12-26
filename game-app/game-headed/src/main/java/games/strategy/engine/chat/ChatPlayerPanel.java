@@ -220,7 +220,13 @@ public class ChatPlayerPanel extends JPanel implements ChatPlayerListener {
                     }
                   });
 
-          List<Action> availableActions = new ArrayList<>(List.of(slap, ignore));
+          List<Action> availableActions =
+              new ArrayList<>(
+                  List.of(
+                      slap,
+                      ignore,
+                      new ReportPlayerAction(panelReference, chat, clickedOn.getUserName())
+                          .toSwingAction()));
 
           boolean currentPlayerIsModerator = false;
           for (int i = 0, n = listModel.getSize(); i < n; i++) {

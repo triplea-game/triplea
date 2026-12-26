@@ -114,6 +114,10 @@ public class PlayerToLobbyConnection {
     httpLobbyClient.getModeratorLobbyClient().disconnectPlayer(playerChatId.getValue());
   }
 
+  public void removeFromGames(final PlayerChatId playerChatId) {
+    httpLobbyClient.getModeratorLobbyClient().removeFromGames(playerChatId.getValue());
+  }
+
   public void recordInfraction(final RecordInfractionRequest recordInfractionRequest) {
     httpLobbyClient.getModeratorLobbyClient().recordInfraction(recordInfractionRequest);
   }
