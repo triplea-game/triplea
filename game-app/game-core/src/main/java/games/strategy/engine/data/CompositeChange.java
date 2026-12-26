@@ -65,6 +65,12 @@ public class CompositeChange extends Change {
     return new CompositeChange(newChanges);
   }
 
+  /** Only right if none of the changes alters what an earlier one leaves out, eg: an owner. */
+  @Override
+  public CompositeChange modernize(final GameState data) {
+    return new CompositeChange(changes.stream().map(change -> change.modernize(data)).toList());
+  }
+
   @Override
   protected void perform(final GameState data) {
     for (final Change current : changes) {

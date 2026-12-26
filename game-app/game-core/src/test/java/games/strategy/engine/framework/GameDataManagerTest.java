@@ -1,6 +1,7 @@
 package games.strategy.engine.framework;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.Mockito.mock;
@@ -51,11 +52,11 @@ final class GameDataManagerTest {
     /**
      * Saving from the history panel deep-copies the history, so units in the rendering data of the
      * history nodes still reference the GameData they were copied from. That GameData is then
-     * serialized as a nested object, and on load its TechTracker must be restored too (issue
-     * #15285).
+     * serialized as a nested object, and on load its TechTracker (issue #15285) and its listeners,
+     * which changes in the history notify, must be restored too.
      */
     @Test
-    void shouldRestoreTechTrackerOfGameDataReferencedByHistoryRenderingData() throws Exception {
+    void shouldRestoreTransientFieldsOfGameDataReferencedByHistoryRenderingData() throws Exception {
       final GameData data = TestMapGameData.REVISED.getGameData();
       final HistoryWriter historyWriter = data.getHistory().getHistoryWriter();
       historyWriter.startNextStep("step", "delegate", null, "Step");
@@ -82,6 +83,8 @@ final class GameDataManagerTest {
       for (final Unit unit : renderedUnits) {
         assertThat(unit.getData().getTechTracker()).isNotNull();
         assertThat(unit.getUnitAttachment().getMovement(unit.getOwner())).isNotNegative();
+        assertThatCode(() -> unit.getData().getMap().getTerritories().get(0).notifyChanged())
+            .doesNotThrowAnyException();
       }
     }
 

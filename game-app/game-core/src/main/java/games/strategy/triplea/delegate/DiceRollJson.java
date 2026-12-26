@@ -34,6 +34,7 @@ public class DiceRollJson {
                     die.constant("type", DieType.class))),
         in.number("hits", 0, Integer.MAX_VALUE),
         in.decimal("expectedHits"),
-        in.name(RefKind.PLAYER, "player"));
+        // null in the rolls of some old releases
+        in.nameOrNull(RefKind.PLAYER, "player"));
   }
 }

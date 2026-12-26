@@ -61,7 +61,7 @@ class ChangeSaversHistoryTest {
 
   @SuppressWarnings("unused")
   static Collection<Path> changesReadFromJsonHaveTheSameEffect() throws IOException {
-    // the game of an older release is never saved as text
+    // the changes of older releases are replaced first, see HistoryRecordsSaveTest
     return TestDataFileLister.listFilesInTestClasspathDir("save-games").stream()
         .filter(save -> save.getFileName().toString().startsWith("2026-12"))
         .toList();

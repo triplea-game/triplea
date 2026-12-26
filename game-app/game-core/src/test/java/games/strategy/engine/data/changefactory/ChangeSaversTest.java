@@ -168,7 +168,7 @@ class ChangeSaversTest {
   @Test
   void everyClassOfChangeHasSampleHere() throws IOException {
     final Set<Class<?>> tested = samples().stream().map(Change::getClass).collect(toSet());
-    // Only games of older releases have these, and such a game is not saved as text.
+    // Only games of older releases have these, and Change#modernize replaces them.
     tested.add(UnitHitsChange.class);
     tested.add(games.strategy.engine.data.BombingUnitDamageChange.class);
 

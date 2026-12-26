@@ -67,6 +67,12 @@ public class AddUnits extends Change {
     return new RemoveUnits(name, UnitHolderType.fromId(type), units, unitOwnerMap);
   }
 
+  /** A change from before June 2022 doesn't say who owned the units. */
+  @Override
+  public Change modernize(final GameState data) {
+    return unitOwnerMap == null ? new AddUnits(name, UnitHolderType.fromId(type), units) : this;
+  }
+
   @Override
   protected void perform(final GameState data) {
     final UnitHolder holder = data.getUnitHolder(name, UnitHolderType.fromId(type));

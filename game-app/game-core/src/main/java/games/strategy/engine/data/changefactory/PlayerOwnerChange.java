@@ -46,6 +46,16 @@ class PlayerOwnerChange extends Change {
     return new PlayerOwnerChange(oldOwnerNamesByUnitId, newOwnerNamesByUnitId, territoryName);
   }
 
+  /** Some units got another owner later without a change. Here they get that owner already. */
+  @Override
+  public Change modernize(final GameState data) {
+    final Map<UUID, String> presentOwners = new HashMap<>();
+    newOwnerNamesByUnitId
+        .keySet()
+        .forEach(id -> presentOwners.put(id, data.getUnits().get(id).getOwner().getName()));
+    return new PlayerOwnerChange(presentOwners, oldOwnerNamesByUnitId, territoryName);
+  }
+
   @Override
   protected void perform(final GameState data) {
     newOwnerNamesByUnitId.forEach(

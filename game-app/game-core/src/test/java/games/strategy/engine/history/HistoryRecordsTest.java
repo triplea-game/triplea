@@ -55,6 +55,8 @@ class HistoryRecordsTest {
                   + "{'value':5,'rolledAt':1,'type':'MISS'},"
                   + "{'value':2,'rolledAt':-1,'type':'IGNORED'}],"
                   + "'hits':1,'expectedHits':'0.3333333333333333','player':'Germans'}}",
+              "{'node':'child','title':'Dice of an old release','data':{'type':'dice','rolls':[],"
+                  + "'hits':0,'expectedHits':'0.0','player':null}}",
               "{'node':'child','title':'Casualties','data':{'type':'units','units':["
                   + "{'type':'infantry','owner':'Germans','ids':["
                   + "'00000000-0000-0000-0000-000000000001',"

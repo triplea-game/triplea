@@ -32,6 +32,8 @@ class HistoryRecordsSaveTest {
   @MethodSource
   void historyReadFromTextIsTheSame(final Path save) throws Exception {
     final GameData original = GameDataManager.loadGame(save).orElseThrow();
+    // This undoes all changes once, which alters the order of the units in a territory, as below.
+    original.setHistory(original.getHistory().modernize());
     final List<String> text = writeHistory(original);
     final GameData copy = GameDataManager.loadGame(save).orElseThrow();
     GameRewinder.undoAll(copy);
@@ -42,9 +44,6 @@ class HistoryRecordsSaveTest {
     text.forEach(line -> records.add(JsonParser.parseString(line).getAsJsonObject()));
 
     assertThat(writeHistory(copy)).isEqualTo(text);
-    // Undoing changes the order of the units in a territory, so do it to the original too.
-    GameRewinder.undoAll(original);
-    GameRewinder.getChanges(original).forEach(original::performChange);
     final List<HistoryNode> nodes = getNodes(original);
     final List<HistoryNode> copiedNodes = getNodes(copy);
     original.getHistory().enableSeeking(null);
@@ -59,10 +58,7 @@ class HistoryRecordsSaveTest {
 
   @SuppressWarnings("unused")
   static Collection<Path> historyReadFromTextIsTheSame() throws IOException {
-    // the game of an older release is never saved as text
-    return TestDataFileLister.listFilesInTestClasspathDir("save-games").stream()
-        .filter(save -> save.getFileName().toString().startsWith("2026-12"))
-        .toList();
+    return TestDataFileLister.listFilesInTestClasspathDir("save-games");
   }
 
   private static List<String> writeHistory(final GameData data) {
