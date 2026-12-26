@@ -38,7 +38,9 @@ client versions.
    connect timeout. On failure, retries once after 1-second sleep.
 
 2. **Message queuing** — Messages sent before `onOpen()` are queued in a
-   synchronized list and flushed in order when the connection opens.
+   synchronized list and flushed in order when the connection opens. So are
+   messages that OkHttp has no room for: it queues 16 MiB, and would close the
+   connection rather than queue more.
 
 3. **Keep-alive** — Handled natively by OkHttp via `pingInterval` (30s). If a
    pong is not received the connection fails, which triggers a reconnect
@@ -61,6 +63,8 @@ client versions.
   thread-safe listener dispatch and registration.
 - `sendMessage()` and `onOpen()` synchronize on the `queuedMessages` list to
   prevent race conditions during connection setup.
+- While messages wait for room, a virtual thread (`websocket-queue`) checks
+  every 50 ms whether it can send them.
 - Message callbacks arrive on OkHttp's internal reader thread.
 - Reconnect runs on a dedicated virtual thread (`websocket-reconnect-thread`).
 
