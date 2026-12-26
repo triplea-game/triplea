@@ -10,7 +10,7 @@ import java.util.Map;
 import java.util.Set;
 import lombok.Getter;
 
-/** The result of an AI movement analysis for its own possible moves. */
+/** The possible moves of one player, as found by {@link ProTerritoryManager}. */
 @Getter
 public class ProMyMoveOptions {
   private final Map<Territory, ProTerritory> territoryMap = new HashMap<>();
