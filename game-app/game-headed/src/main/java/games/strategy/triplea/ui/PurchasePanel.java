@@ -1,5 +1,6 @@
 package games.strategy.triplea.ui;
 
+import com.google.common.annotations.VisibleForTesting;
 import games.strategy.engine.data.GameData;
 import games.strategy.engine.data.GamePlayer;
 import games.strategy.engine.data.NamedAttachable;
@@ -193,11 +194,7 @@ public class PurchasePanel extends ActionPanel {
           && totalProduced + unitsNeedingFactory.size() > totalProd
           && !isUnlimitedProduction(player)) {
         final String text =
-            "You have purchased "
-                + (totalProduced + unitsNeedingFactory.size())
-                + " units, and can only place "
-                + totalProd
-                + " of them. Continue with purchase?";
+            getOverbuyWarning(totalProduced + unitsNeedingFactory.size(), totalProd, properties);
         final int selectedOption =
             JOptionPane.showConfirmDialog(
                 JOptionPane.getFrameForComponent(PurchasePanel.this),
@@ -215,6 +212,20 @@ public class PurchasePanel extends ActionPanel {
       purchaseDelegate.setPendingProductionRules(null);
     }
     release();
+  }
+
+  @VisibleForTesting
+  static String getOverbuyWarning(
+      final int purchasedCount, final int placeableCount, final GameProperties properties) {
+    return "You have purchased "
+        + purchasedCount
+        + " units, and can only place "
+        + placeableCount
+        + " of them.\n"
+        + (Properties.getUnplacedUnitsLive(properties)
+            ? "Units you do not place this turn are kept for a later turn."
+            : "Units you do not place this turn are lost without a refund.")
+        + "\nContinue with purchase?";
   }
 
   private void refreshActionLabelText() {
