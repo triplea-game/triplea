@@ -27,6 +27,12 @@ final class SettingRow {
   /** Characters that fit into {@link #STATUS_WIDTH}. */
   private static final int STATUS_LINE_LENGTH = 22;
 
+  /** As wide as the page leaves room for, next to the Undo button. */
+  private static final int WIDE_STATUS_WIDTH = 440;
+
+  /** Characters that fit into {@link #WIDE_STATUS_WIDTH}. */
+  private static final int WIDE_STATUS_LINE_LENGTH = 75;
+
   private static final Color SAVED_ON_LIGHT = new Color(0x1B7F3B);
   private static final Color SAVED_ON_DARK = new Color(0x57C27A);
   private static final Color NOT_SAVED_ON_LIGHT = new Color(0xB3261E);
@@ -195,10 +201,15 @@ final class SettingRow {
   }
 
   private String toHtml(final String text) {
-    final boolean wraps = !component.isWide() && text.length() > STATUS_LINE_LENGTH;
-    return (wraps
-            ? "<html><div style='text-align:right;width:" + UIScale.scale(STATUS_WIDTH) + "px'>"
-            : "<html><div>")
+    final boolean wide = component.isWide();
+    final boolean wraps = text.length() > (wide ? WIDE_STATUS_LINE_LENGTH : STATUS_LINE_LENGTH);
+    final String style =
+        String.format(
+            " style='text-align:%s;width:%dpx'",
+            wide ? "left" : "right", UIScale.scale(wide ? WIDE_STATUS_WIDTH : STATUS_WIDTH));
+    return "<html><div"
+        + (wraps ? style : "")
+        + ">"
         + escapeHtml(text).replace("\n", "<br>")
         + "</div></html>";
   }

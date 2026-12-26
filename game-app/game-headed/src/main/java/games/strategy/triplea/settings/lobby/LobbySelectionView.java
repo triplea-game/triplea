@@ -1,12 +1,11 @@
 package games.strategy.triplea.settings.lobby;
 
 import games.strategy.triplea.settings.ClientSetting;
+import games.strategy.triplea.settings.EditTriggers;
 import games.strategy.triplea.settings.EditableComponent;
 import games.strategy.triplea.settings.GameSetting;
 import games.strategy.triplea.settings.SettingEdit;
 import games.strategy.triplea.settings.TrackedSetting;
-import java.awt.event.FocusAdapter;
-import java.awt.event.FocusEvent;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.util.ArrayList;
@@ -85,14 +84,7 @@ class LobbySelectionView extends EditableComponent
             .add(uriField)
             .build();
     updateUiToState(new LobbySelectionViewData());
-    uriField.addActionListener(e -> publish(readEdit()));
-    uriField.addFocusListener(
-        new FocusAdapter() {
-          @Override
-          public void focusLost(final FocusEvent e) {
-            publish(readEdit());
-          }
-        });
+    EditTriggers.onTextEntered(uriField, () -> publish(readEdit()));
   }
 
   /** Reads and returns data state of the UI components. */
@@ -165,6 +157,11 @@ class LobbySelectionView extends EditableComponent
     } catch (final URISyntaxException e) {
       return SettingEdit.notSaved("Not saved: this is not a valid address.");
     }
+  }
+
+  @Override
+  public void finishEdit() {
+    publish(readEdit());
   }
 
   @Override

@@ -11,6 +11,9 @@ import java.util.stream.Stream;
  * decides what the row then says; only {@link #store()} changes a setting.
  */
 public final class SettingEdit {
+  /** More old values than this, eg: after turning off all sounds, are too many to read. */
+  private static final int MAX_ORIGINAL_TEXTS = 4;
+
   private final List<EnteredValue<?>> values;
   private final Optional<String> problem;
   private final String note;
@@ -87,6 +90,9 @@ public final class SettingEdit {
             .flatMap(value -> value.tracked().originalText().stream())
             .distinct()
             .toList();
+    if (texts.size() > MAX_ORIGINAL_TEXTS) {
+      return "";
+    }
     return texts.stream()
         // one 'not set' says it all, and next to a real value it says nothing
         .filter(text -> texts.size() == 1 || !text.equals(TrackedSetting.NOT_SET))

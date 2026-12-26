@@ -35,7 +35,8 @@ sealed interface RowStatus {
   /**
    * The row's values are stored.
    *
-   * @param was The values before, blank if they are the same again or must stay hidden.
+   * @param was The values before; blank if they are the same again, must stay hidden or are too
+   *     many to list.
    * @param note What else the player has to know or do, or blank.
    */
   record Saved(String was, String note, List<EnteredValue<?>> undoable) implements RowStatus {
