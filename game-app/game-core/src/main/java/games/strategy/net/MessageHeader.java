@@ -13,7 +13,7 @@ import lombok.Getter;
 @AllArgsConstructor
 public class MessageHeader implements Serializable {
   private static final long serialVersionUID = -2854966142411168305L;
-  // to is null for a message to everyone, which a host drops
+  // to is null for a message to everyone, which only a relay delivers
   @Nullable private final INode to;
   // from can be null if the sending node doesnt know its own address
   @Nullable private final INode from;

@@ -5,10 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.fail;
 
-import games.strategy.net.nio.NioSocket;
 import java.io.Serializable;
-import java.lang.reflect.Field;
-import java.nio.channels.SocketChannel;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -81,27 +78,17 @@ class MessengerIntegrationTest {
   }
 
   @Test
-  void whatIsNotForTheHostIsDroppedAndEveryoneStaysConnected() throws Exception {
-    final INode sender = client1Messenger.getLocalNode();
+  void whatIsNotForTheHostIsDroppedAndEveryoneStaysConnected() {
     final String last = "last";
-    final NioSocket socket = readField(client1Messenger, "nioSocket");
-    final SocketChannel channel = readField(client1Messenger, "socketChannel");
 
-    socket.send(channel, new MessageHeader(client2Messenger.getLocalNode(), sender, 42));
-    socket.send(channel, new MessageHeader(null, sender, 42));
+    client1Messenger.send(42, client2Messenger.getLocalNode());
+    client1Messenger.send(42, null);
     client1Messenger.send(last, serverMessenger.getLocalNode());
     assertEquals(last, serverMessageListener.getLastMessage());
     serverMessenger.send(last, client2Messenger.getLocalNode());
 
     assertEquals(last, client2MessageListener.getLastMessage());
     assertEquals(3, serverMessenger.getNodes().size());
-  }
-
-  @SuppressWarnings("unchecked")
-  private static <T> T readField(final Object object, final String name) throws Exception {
-    final Field field = object.getClass().getDeclaredField(name);
-    field.setAccessible(true);
-    return (T) field.get(object);
   }
 
   @Test
