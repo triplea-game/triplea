@@ -9,7 +9,6 @@ import javax.swing.JTable;
 import javax.swing.JTextField;
 import javax.swing.table.DefaultTableModel;
 import lombok.AllArgsConstructor;
-import org.triplea.swing.ButtonColumn;
 import org.triplea.swing.JTableBuilder;
 
 @AllArgsConstructor
@@ -33,7 +32,6 @@ final class BannedUsernamesTabActions {
 
     ((DefaultTableModel) table.getModel())
         .addRow(new String[] {newBannedUserName, Instant.now().toString(), "Remove"});
-    ButtonColumn.attachButtonColumn(table, 2, removeButtonListener());
 
     addField.setText("");
     button.setEnabled(false);
