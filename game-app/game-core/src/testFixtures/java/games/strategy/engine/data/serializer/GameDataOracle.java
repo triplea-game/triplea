@@ -3,6 +3,7 @@ package games.strategy.engine.data.serializer;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import games.strategy.engine.data.GameData;
 import games.strategy.engine.delegate.IDelegate;
 import games.strategy.engine.framework.GameDataManager;
@@ -45,6 +46,19 @@ public final class GameDataOracle {
               + firstNorm
               + "\n  second write: "
               + secondNorm);
+    }
+  }
+
+  /**
+   * Replaces the state of every delegate with what is read from its text. The rest of the game
+   * stays, so this needs no installed map.
+   */
+  public static void readDelegatesFromText(final GameData data) {
+    final GameRefResolver refs = new GameRefResolver(data);
+    for (final IDelegate delegate : data.getDelegates()) {
+      final String text = SaverSupport.writeNested(delegate.saveState(), refs).toString();
+      delegate.loadState(
+          SaverSupport.readNested(JsonParser.parseString(text).getAsJsonObject(), refs));
     }
   }
 

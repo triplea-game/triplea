@@ -38,6 +38,10 @@ public record SaveFields(JsonObject json, GameRefResolver refs) {
     json.addProperty(field, value);
   }
 
+  public void put(final String field, final @Nullable Integer value) {
+    json.addProperty(field, value);
+  }
+
   /** Writes a decimal as text, see {@link JsonValues#toDecimal}. */
   public void put(final String field, final double value) {
     json.addProperty(field, Double.toString(value));
@@ -58,6 +62,10 @@ public record SaveFields(JsonObject json, GameRefResolver refs) {
   /** Writes names, ids or other texts. */
   public void putNames(final String field, final @Nullable Collection<String> names) {
     putAll(field, names, JsonPrimitive::new);
+  }
+
+  public void putNumbers(final String field, final @Nullable Collection<Integer> numbers) {
+    putAll(field, numbers, JsonPrimitive::new);
   }
 
   /** Writes a reference to an entity, see {@link SaveRef}. */
@@ -183,6 +191,11 @@ public record SaveFields(JsonObject json, GameRefResolver refs) {
 
   public List<String> strings(final String field) {
     return readAll(field, JsonValues::toText);
+  }
+
+  /** Reads numbers from {@code min} to {@code max}, both included. */
+  public List<Integer> numbers(final String field, final int min, final int max) {
+    return readAll(field, number -> checkRange(JsonValues.toInt(number), min, max));
   }
 
   /** Reads what {@link #putEntities} wrote. Refuses entities of another type. */
