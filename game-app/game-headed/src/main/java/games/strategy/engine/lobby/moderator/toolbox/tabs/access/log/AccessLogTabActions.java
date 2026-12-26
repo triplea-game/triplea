@@ -96,21 +96,27 @@ class AccessLogTabActions {
   }
 
   BiConsumer<Integer, DefaultTableModel> banUser() {
-    return (rowNumber, tableModel) ->
-        ActionDurationDialog.builder()
-            .parent(parentFrame)
-            .actionName(ActionName.BAN)
-            .build()
-            .prompt()
-            .map(
-                duration ->
-                    BanData.builder()
-                        .actionDuration(duration)
-                        .username(String.valueOf(tableModel.getValueAt(rowNumber, 1)))
-                        .ip(String.valueOf(tableModel.getValueAt(rowNumber, 2)))
-                        .hashedMac(String.valueOf(tableModel.getValueAt(rowNumber, 3)))
-                        .build())
-            .ifPresent(this::confirmAndExecuteBan);
+    return (rowNumber, tableModel) -> {
+      // Read before the dialog opens: a search can replace the rows while it is open.
+      final String username = String.valueOf(tableModel.getValueAt(rowNumber, 1));
+      final String ip = String.valueOf(tableModel.getValueAt(rowNumber, 2));
+      final String hashedMac = String.valueOf(tableModel.getValueAt(rowNumber, 3));
+
+      ActionDurationDialog.builder()
+          .parent(parentFrame)
+          .actionName(ActionName.BAN)
+          .build()
+          .prompt()
+          .map(
+              duration ->
+                  BanData.builder()
+                      .actionDuration(duration)
+                      .username(username)
+                      .ip(ip)
+                      .hashedMac(hashedMac)
+                      .build())
+          .ifPresent(this::confirmAndExecuteBan);
+    };
   }
 
   @Builder
