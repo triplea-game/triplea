@@ -215,7 +215,7 @@ The `message/` package implements transparent remote method invocation (RMI) ove
 1. **Proxy creation**: `RemoteMessenger.getRemote()` / `ChannelMessenger.getChannelBroadcaster()` create a Java `Proxy` with `UnifiedInvocationHandler`.
 2. **Method interception**: The handler validates all arguments are `Serializable`, creates a `RemoteMethodCall` (endpoint name + method number from `@RemoteActionCode` + args), and sends a `HubInvoke` to the server.
 3. **Hub routing**: `UnifiedMessengerHub` looks up which node(s) have implementors for the endpoint, wraps the call in a `SpokeInvoke`, and forwards it.
-4. **Execution**: The target `UnifiedMessenger` retrieves the local `EndPoint`, takes a sequence number for ordering, and executes via thread pool (15 threads).
+4. **Execution**: The target `UnifiedMessenger` retrieves the local `EndPoint`, takes a sequence number for ordering, and executes via thread pool (15 threads). A single-threaded endpoint runs its calls one after another through a sequential executor on that pool.
 5. **Result return**: Results flow back as `HubInvocationResults` → hub → `SpokeInvocationResults` → caller. The caller blocks on a `CountDownLatch` until results arrive.
 
 For channels (fire-and-forget), step 5 is skipped — `needReturnValues=false` and the caller returns immediately.
@@ -231,9 +231,9 @@ For channels (fire-and-forget), step 5 is skipped — `needReturnValues=false` a
 
 ### Endpoint Lifecycle
 
-- **Registration**: `RemoteMessenger.registerRemote()` / `ChannelMessenger.registerChannelSubscriber()` → `UnifiedMessenger.addImplementor()` → creates local `EndPoint` → sends `HasEndPointImplementor` to hub.
+- **Registration**: `RemoteMessenger.registerRemote()` / `registerSingleThreadedRemote()` / `ChannelMessenger.registerChannelSubscriber()` → `UnifiedMessenger.addImplementor()` → creates local `EndPoint` → sends `HasEndPointImplementor` to hub.
 - **Unregistration**: Removes implementor from `EndPoint`; if none remain, sends `NoLongerHasEndPointImplementor` to hub.
-- **`EndPoint`** manages a set of local implementors. For single-threaded endpoints (channels), it enforces execution order via sequential numbering (`takeANumber()` / `waitTillCanBeRun()` / `releaseNumber()`).
+- **`EndPoint`** manages a set of local implementors. For single-threaded endpoints (channels and delegates), it enforces execution order via sequential numbering (`takeANumber()` / `waitTillCanBeRun()` / `releaseNumber()`), also for calls from the host's own windows.
 
 ### Message Type Hierarchy
 
@@ -255,8 +255,9 @@ Serializable
 
 - **`endPointMutex`**: Guards the `localEndPoints` map (brief holds for register/unregister).
 - **`pendingLock`**: Guards `pendingInvocations` and `results` maps (brief holds for storing/retrieving results).
-- **`numberMutex`** (in `EndPoint`): Enforces sequential execution order for single-threaded endpoints (channels).
-- **Thread pool**: 15-thread fixed pool executes incoming `SpokeInvoke` messages asynchronously.
+- **`numberMutex`** (in `EndPoint`): Enforces sequential execution order for single-threaded endpoints (channels and delegates).
+- **Thread pool**: 15-thread fixed pool executes incoming `SpokeInvoke` messages asynchronously. Calls that wait for a single-threaded endpoint hold no thread of it.
+- **Deadlock warning**: A window must not call a delegate while that delegate waits for the window: the call only runs once the delegate is done.
 - **EDT warning**: `UnifiedInvocationHandler` logs a warning if a blocking network call is made from Swing's Event Dispatch Thread.
 - **Connection loss**: `messengerInvalid()` fails all pending invocations with the connection error, unblocking waiting threads.
 
