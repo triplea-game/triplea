@@ -14,6 +14,7 @@ import games.strategy.engine.data.UnitType;
 import games.strategy.engine.data.util.BreadthFirstSearch;
 import games.strategy.triplea.Properties;
 import games.strategy.triplea.ai.pro.data.ProBattleResult;
+import games.strategy.triplea.ai.pro.data.ProMyMoveOptions;
 import games.strategy.triplea.ai.pro.data.ProOtherMoveOptions;
 import games.strategy.triplea.ai.pro.data.ProPlaceTerritory;
 import games.strategy.triplea.ai.pro.data.ProPurchaseOption;
@@ -503,9 +504,7 @@ class ProNonCombatMoveAi {
       enemyAttackingUnits.addAll(enemyAttackMax.getMaxAmphibUnits());
       patd.setMaxEnemyUnits(enemyAttackingUnits);
       patd.setMaxEnemyBombardUnits(enemyAttackMax.getMaxBombardUnits());
-      final List<Unit> minDefendingUnitsAndNotAa =
-          CollectionUtils.getMatches(
-              patd.getCantMoveUnits(), Matches.unitIsAaForAnything().negate());
+      final List<Unit> minDefendingUnitsAndNotAa = minDefendingUnits(patd);
       final ProBattleResult minResult =
           calc.calculateBattleResults(
               proData,
@@ -663,13 +662,9 @@ class ProNonCombatMoveAi {
       }
 
       // Determine production value
-      ProCombatMoveAi.ProductionAndIsCapital productionAndIsEnemyOrAlliedCapital =
-          ProCombatMoveAi.getProductionAndIsCapital(t);
-      if (t.equals(proData.getMyCapital())) {
-        productionAndIsEnemyOrAlliedCapital.production = 0;
-      }
-      productionAndIsEnemyOrAlliedCapital.production +=
-          (int) Math.round(ProNationalObjectiveUtils.value(proData, player, t));
+      final int production =
+          (t.equals(proData.getMyCapital()) ? 0 : TerritoryAttachment.getProduction(t))
+              + (int) Math.round(ProNationalObjectiveUtils.value(proData, player, t));
       final int isCapital = ProCombatMoveAi.isCapitalWorthDefending(t, player, data) ? 1 : 0;
 
       // Determine neighbor value
@@ -704,7 +699,7 @@ class ProNonCombatMoveAi {
       // Calculate defense value for prioritization
       final double territoryValue =
           unitOwnerMultiplier
-              * (2.0 * productionAndIsEnemyOrAlliedCapital.production
+              * (2.0 * production
                   + 10.0 * isFactory
                   + 0.5 * cantMoveUnitValue
                   + 0.5 * neighborValue)
@@ -826,17 +821,9 @@ class ProNonCombatMoveAi {
           && enemyAttackOptions.getMax(maxTerritory) != null
           && !(proData.isBeta()
               && moveMap.get(maxTerritory).getMaxEnemyUnits().stream()
-                  .allMatch(Matches.unitIsAir()))) {
-        boolean alreadyAdded = false;
-        for (final ProTerritory patd : prioritizedTerritories) {
-          if (patd.getTerritory().equals(maxTerritory)) {
-            alreadyAdded = true;
-            break;
-          }
-        }
-        if (!alreadyAdded) {
-          prioritizedTerritories.add(moveMap.get(maxTerritory));
-        }
+                  .allMatch(Matches.unitIsAir()))
+          && !prioritizedTerritories.contains(moveMap.get(maxTerritory))) {
+        prioritizedTerritories.add(moveMap.get(maxTerritory));
       }
     }
 
@@ -1327,9 +1314,14 @@ class ProNonCombatMoveAi {
       }
     }
 
-    // Add temp units to move lists
-    for (final ProTerritory t : moveMap.values()) {
+    commitTempMoves();
+    ProLogger.debug("Final number of territories: " + (numToDefend - 1));
+  }
 
+  /** Makes the moves planned in the temp units final and takes their units out of the options. */
+  private void commitTempMoves() {
+    final ProMyMoveOptions options = territoryManager.getDefendOptions();
+    for (final ProTerritory t : options.getTerritoryMap().values()) {
       // Handle allied units such as fighters on carriers
       final List<Unit> alliedUnits =
           CollectionUtils.getMatches(t.getTempUnits(), Matches.unitIsOwnedBy(player).negate());
@@ -1341,20 +1333,21 @@ class ProNonCombatMoveAi {
       t.putAllAmphibAttackMap(t.getTempAmphibAttackMap());
       for (final Unit u : t.getTempUnits()) {
         if (Matches.unitIsSeaTransport().test(u)) {
-          transportMoveMap.remove(u);
-          transportMapList.removeIf(proTransport -> proTransport.getTransport().equals(u));
+          options.getTransportMoveMap().remove(u);
+          options
+              .getTransportList()
+              .removeIf(proTransport -> proTransport.getTransport().equals(u));
         } else {
-          unitMoveMap.remove(u);
+          options.getUnitMoveMap().remove(u);
         }
       }
       for (final Unit u : t.getTempAmphibAttackMap().keySet()) {
-        transportMoveMap.remove(u);
-        transportMapList.removeIf(proTransport -> proTransport.getTransport().equals(u));
+        options.getTransportMoveMap().remove(u);
+        options.getTransportList().removeIf(proTransport -> proTransport.getTransport().equals(u));
       }
       t.getTempUnits().clear();
       t.getTempAmphibAttackMap().clear();
     }
-    ProLogger.debug("Final number of territories: " + (numToDefend - 1));
   }
 
   /**
@@ -2008,32 +2001,7 @@ class ProNonCombatMoveAi {
       }
     }
 
-    // Add temp units to move lists
-    for (final ProTerritory t : moveMap.values()) {
-      // Handle allied units such as fighters on carriers
-      final List<Unit> alliedUnits =
-          CollectionUtils.getMatches(t.getTempUnits(), Matches.unitIsOwnedBy(player).negate());
-      for (final Unit alliedUnit : alliedUnits) {
-        t.addCantMoveUnit(alliedUnit);
-        t.getTempUnits().remove(alliedUnit);
-      }
-      t.addUnits(t.getTempUnits());
-      t.putAllAmphibAttackMap(t.getTempAmphibAttackMap());
-      for (final Unit u : t.getTempUnits()) {
-        if (Matches.unitIsSeaTransport().test(u)) {
-          transportMoveMap.remove(u);
-          transportMapList.removeIf(proTransport -> proTransport.getTransport().equals(u));
-        } else {
-          unitMoveMap.remove(u);
-        }
-      }
-      for (final Unit u : t.getTempAmphibAttackMap().keySet()) {
-        transportMoveMap.remove(u);
-        transportMapList.removeIf(proTransport -> proTransport.getTransport().equals(u));
-      }
-      t.getTempUnits().clear();
-      t.getTempAmphibAttackMap().clear();
-    }
+    commitTempMoves();
 
     ProLogger.info("Move land units");
 
@@ -2181,11 +2149,7 @@ class ProNonCombatMoveAi {
     ProLogger.info("Move air units");
 
     // Get list of territories that can't be held
-    final List<Territory> territoriesThatCantBeHeld =
-        moveMap.entrySet().stream()
-            .filter(e -> !e.getValue().isCanHold())
-            .map(Map.Entry::getKey)
-            .collect(Collectors.toList());
+    final List<Territory> territoriesThatCantBeHeld = territoryManager.getCantHoldTerritories();
 
     // Move air units to safe territory with most attack options
     for (final Iterator<Unit> it = unitMoveMap.keySet().iterator(); it.hasNext(); ) {
