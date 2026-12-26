@@ -18,10 +18,12 @@ Use `Report` (`org.triplea.report`), not a logger. Choose by who needs to know:
 
 | Call | Use it when | The player sees |
 |---|---|---|
-| `Report.failed("save the game", exception)` | An action failed with an exception | What failed, with a "Report To TripleA" button |
+| `Report.failed("save the game", exception)` | An action failed and we cannot tell why | What failed, with a "Report To TripleA" button |
 | `Report.bug("No step node found")` | Something happened that never should | The same |
 | `Report.tellPlayer("Port 3300 is in use.", "Close other TripleA games, then try again.")` | We know what is wrong and it is not a bug: no network, the wrong file type, an invalid map | What happened and how to fix it |
 | `Report.log("Extracting {}", zip)` | Only a developer would want to know | Nothing: it goes to the log file |
+
+If an exception led to `Report.tellPlayer`, also write it to the log file: `Report.log("Cannot open the port", exception)`.
 
 Older code still calls a logger (`@Slf4j`). There `log.error` opens the dialog with the report button,
 `log.warn` opens the dialog without it, and `log.info` only writes to the log file. Replace these calls
