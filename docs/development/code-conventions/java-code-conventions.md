@@ -2,6 +2,7 @@
 - Follow: [Google java style](https://google.github.io/styleguide/javaguide.html)
 - Generally follow: [Effective Java](http://thefinestartist.com/effective-java)
 - Install and use IDE formatting, see the [IDE setup notes](../ide-setup/).
+- How to structure code: see "Design" in [AGENTS.md](../../../AGENTS.md).
 
 ## Avoid returning 'null', prefer returning an Optional value
 
