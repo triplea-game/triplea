@@ -290,7 +290,7 @@ public class ServerGame extends AbstractGame {
         delegateExecutionManager.newInboundImplementation(
             delegate, new Class<?>[] {delegate.getRemoteType()});
     final RemoteName descriptor = getRemoteName(delegate);
-    messengers.registerRemote(wrappedDelegate, descriptor);
+    messengers.registerSingleThreadedRemote(wrappedDelegate, descriptor);
   }
 
   public static RemoteName getRemoteName(final IDelegate delegate) {

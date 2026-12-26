@@ -34,6 +34,11 @@ public class RemoteMessenger implements IRemoteMessenger {
   }
 
   @Override
+  public void registerSingleThreadedRemote(final Object implementor, final RemoteName name) {
+    unifiedMessenger.addImplementor(name, implementor, true);
+  }
+
+  @Override
   public void unregisterRemote(final RemoteName name) {
     unregisterRemote(name.getName());
   }
