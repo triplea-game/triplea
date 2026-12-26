@@ -2,10 +2,17 @@ package games.strategy.engine.framework.map.download;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
+import com.sun.net.httpserver.HttpServer;
 import games.strategy.engine.framework.map.download.DownloadFile.DownloadState;
+import games.strategy.triplea.settings.AbstractClientSettingTestCase;
+import games.strategy.triplea.settings.ClientSetting;
 import java.io.IOException;
+import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -16,7 +23,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.triplea.http.client.lobby.maps.listing.MapDownloadItem;
 
-class DownloadFileTest {
+class DownloadFileTest extends AbstractClientSettingTestCase {
   @Test
   void testBasicStartCancel() {
     final MapDownloadItem mapDownloadItem =
@@ -42,6 +49,39 @@ class DownloadFileTest {
     startedDownloads.forEach(Runnable::run);
     assertThat(testObj.getDownloadState()).isEqualTo(DownloadState.CANCELLED);
     verifyNoInteractions(listener);
+  }
+
+  @Test
+  void mapThatCannotBeExtractedIsReportedAsFailed(@TempDir final Path mapsFolder)
+      throws IOException {
+    ClientSetting.mapFolderOverride.setValue(mapsFolder);
+    final HttpServer server = HttpServer.create(new InetSocketAddress("localhost", 0), 0);
+    server.createContext(
+        "/map.zip",
+        exchange -> {
+          exchange.sendResponseHeaders(200, 0);
+          exchange.getResponseBody().write("not a zip".getBytes(StandardCharsets.UTF_8));
+          exchange.close();
+        });
+    server.start();
+    final MapDownloadItem mapDownloadItem =
+        MapDownloadItem.builder()
+            .downloadUrl("http://localhost:" + server.getAddress().getPort() + "/map.zip")
+            .previewImageUrl("preview-url")
+            .description("description")
+            .mapName("mapName")
+            .lastCommitDateEpochMilli(60L)
+            .downloadSizeInBytes(100L)
+            .build();
+    final DownloadListener listener = mock(DownloadListener.class);
+    final DownloadFile testObj = new DownloadFile(mapDownloadItem, listener);
+
+    testObj.startAsyncDownload(Runnable::run);
+    server.stop(0);
+
+    assertThat(testObj.getDownloadState()).isEqualTo(DownloadState.FAILED);
+    verify(listener).downloadFailed(mapDownloadItem);
+    verify(listener, never()).downloadComplete(mapDownloadItem);
   }
 
   @Test

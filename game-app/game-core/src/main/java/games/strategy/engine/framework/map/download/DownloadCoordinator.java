@@ -119,7 +119,17 @@ public final class DownloadCoordinator {
     @Override
     public void downloadComplete(final MapDownloadItem download) {
       downloadListeners.forEach(it -> it.downloadComplete(download));
+      freeSlot();
+    }
 
+    @Override
+    public void downloadFailed(final MapDownloadItem download) {
+      // The slot is freed first, as the listeners offer the same map for download again.
+      freeSlot();
+      downloadListeners.forEach(it -> it.downloadFailed(download));
+    }
+
+    private void freeSlot() {
       synchronized (lock) {
         final Iterator<DownloadFile> iterator = activeDownloads.iterator();
         while (iterator.hasNext()) {
