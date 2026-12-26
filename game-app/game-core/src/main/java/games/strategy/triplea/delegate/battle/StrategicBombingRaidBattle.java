@@ -21,6 +21,7 @@ import games.strategy.triplea.attachments.PlayerAttachment;
 import games.strategy.triplea.attachments.TechAbilityAttachment;
 import games.strategy.triplea.attachments.TerritoryAttachment;
 import games.strategy.triplea.attachments.UnitAttachment;
+import games.strategy.triplea.delegate.DescribableStep;
 import games.strategy.triplea.delegate.DiceRoll;
 import games.strategy.triplea.delegate.Die;
 import games.strategy.triplea.delegate.Die.DieType;
@@ -28,6 +29,7 @@ import games.strategy.triplea.delegate.EditDelegate;
 import games.strategy.triplea.delegate.ExecutionStack;
 import games.strategy.triplea.delegate.IExecutable;
 import games.strategy.triplea.delegate.Matches;
+import games.strategy.triplea.delegate.StepDescription;
 import games.strategy.triplea.delegate.TechTracker;
 import games.strategy.triplea.delegate.battle.casualty.AaCasualtySelector;
 import games.strategy.triplea.delegate.battle.casualty.CasualtySortingUtil;
@@ -54,6 +56,8 @@ import java.util.Set;
 import java.util.function.Predicate;
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
+import lombok.AccessLevel;
+import lombok.Getter;
 import org.triplea.java.Interruptibles;
 import org.triplea.java.collections.CollectionUtils;
 import org.triplea.java.collections.IntegerMap;
@@ -72,8 +76,11 @@ public class StrategicBombingRaidBattle extends AbstractBattle implements Battle
   // these would be the factories or other targets. does not include aa.
   // 2026: renaming from targets > targetsForAaFire required dropping the final property for now
   @Deprecated private Map<Unit, Set<Unit>> targets = new HashMap<>();
-  private Map<Unit, Set<Unit>> targetsForAaFire = new HashMap<>();
+  Map<Unit, Set<Unit>> targetsForAaFire = new HashMap<>();
+
+  @Getter(AccessLevel.PACKAGE)
   private final ExecutionStack stack = new ExecutionStack();
+
   private final IntegerMap<Unit> bombingRaidDamage = new IntegerMap<>();
   private List<String> steps;
   private List<Unit> defendingAa;
@@ -81,6 +88,22 @@ public class StrategicBombingRaidBattle extends AbstractBattle implements Battle
   private int bombingRaidTotal;
   // text and title of the messages that tell the attacker about the damage
   private List<Tuple<String, String>> damageMessages = new ArrayList<>();
+
+  /**
+   * The kinds of step a raid puts on its stack. A save can hold the names, so they never change.
+   */
+  enum StepKind {
+    AA_FIRE,
+    AA_ROLL,
+    AA_SELECT_CASUALTIES,
+    AA_NOTIFY_CASUALTIES,
+    AA_REMOVE_HITS,
+    BOMBING,
+    BOMBING_ROLL,
+    BOMBING_FIND_COST,
+    POST_BOMBING,
+    END
+  }
 
   public StrategicBombingRaidBattle(
       final Territory battleSite,
@@ -273,6 +296,24 @@ public class StrategicBombingRaidBattle extends AbstractBattle implements Battle
     return steps;
   }
 
+  /** Creates a step of this raid again, from the description that it gave of itself. */
+  IExecutable createStep(final StepDescription step) {
+    return switch (StepKind.valueOf(step.name())) {
+      case AA_FIRE -> step.getShared(FireAa.class);
+      case AA_ROLL -> step.getShared(FireAa.class).rollStep(step.arguments().get(0));
+      case AA_SELECT_CASUALTIES ->
+          step.getShared(FireAa.class).selectCasualtiesStep(step.arguments().get(0));
+      case AA_NOTIFY_CASUALTIES ->
+          step.getShared(FireAa.class).notifyCasualtiesStep(step.arguments().get(0));
+      case AA_REMOVE_HITS -> step.getShared(FireAa.class).removeHitsStep(step.arguments().get(0));
+      case BOMBING -> step.getShared(ConductBombing.class);
+      case BOMBING_ROLL -> step.getShared(ConductBombing.class).rollDiceStep();
+      case BOMBING_FIND_COST -> step.getShared(ConductBombing.class).findCostStep();
+      case POST_BOMBING -> postBombing();
+      case END -> end();
+    };
+  }
+
   private @Nonnull List<IExecutable> getFightStepsReversed(boolean hasAa) {
     final List<IExecutable> fightSteps = new ArrayList<>();
     if (hasAa) {
@@ -297,8 +338,13 @@ public class StrategicBombingRaidBattle extends AbstractBattle implements Battle
 
   @Nonnull
   private IExecutable postBombing() {
-    return new IExecutable() {
+    return new DescribableStep() {
       private static final long serialVersionUID = 4299575008166316488L;
+
+      @Override
+      public StepDescription describe() {
+        return new StepDescription(StepKind.POST_BOMBING);
+      }
 
       @Override
       public void execute(final ExecutionStack stack, final IDelegateBridge bridge) {
@@ -408,8 +454,13 @@ public class StrategicBombingRaidBattle extends AbstractBattle implements Battle
   }
 
   private IExecutable end() {
-    return new IExecutable() {
+    return new DescribableStep() {
       private static final long serialVersionUID = -7649516174883172328L;
+
+      @Override
+      public StepDescription describe() {
+        return new StepDescription(StepKind.END);
+      }
 
       @Override
       public void execute(final ExecutionStack stack, final IDelegateBridge bridge) {
@@ -482,7 +533,7 @@ public class StrategicBombingRaidBattle extends AbstractBattle implements Battle
     bridge.getDisplayChannelBroadcaster().listBattleSteps(battleId, steps);
   }
 
-  class FireAa implements IExecutable {
+  class FireAa implements DescribableStep {
     private static final long serialVersionUID = -4667856856747597406L;
     final Collection<Unit> casualtiesSoFar = new ArrayList<>();
     final boolean determineAttackers;
@@ -494,15 +545,25 @@ public class StrategicBombingRaidBattle extends AbstractBattle implements Battle
 
     FireAa(final Unit target) {
       // Only for older versions that load a save with this step: they fire at these units.
-      validAttackingUnitsForThisRoll = targetsForAaFire.get(target);
-      this.target = target;
-      determineAttackers = false;
+      this(target, targetsForAaFire.get(target), false);
     }
 
     FireAa() {
-      validAttackingUnitsForThisRoll = List.of();
-      target = null;
-      determineAttackers = true;
+      this(null, List.of(), true);
+    }
+
+    FireAa(
+        final @Nullable Unit target,
+        final Collection<Unit> attackers,
+        final boolean determineAttackers) {
+      this.target = target;
+      validAttackingUnitsForThisRoll = attackers;
+      this.determineAttackers = determineAttackers;
+    }
+
+    @Override
+    public StepDescription describe() {
+      return new StepDescription(StepKind.AA_FIRE, List.of(this));
     }
 
     @Override
@@ -523,8 +584,13 @@ public class StrategicBombingRaidBattle extends AbstractBattle implements Battle
 
     private IExecutable rollStep(final String currentTypeAa) {
       final Collection<Unit> currentPossibleAa = getPossibleAa(currentTypeAa);
-      return new IExecutable() {
+      return new DescribableStep() {
         private static final long serialVersionUID = 379538344036513009L;
+
+        @Override
+        public StepDescription describe() {
+          return new StepDescription(StepKind.AA_ROLL, List.of(FireAa.this), currentTypeAa);
+        }
 
         @Override
         public void execute(final ExecutionStack stack, final IDelegateBridge bridge) {
@@ -568,8 +634,14 @@ public class StrategicBombingRaidBattle extends AbstractBattle implements Battle
 
     private IExecutable selectCasualtiesStep(final String currentTypeAa) {
       final Collection<Unit> currentPossibleAa = getPossibleAa(currentTypeAa);
-      return new IExecutable() {
+      return new DescribableStep() {
         private static final long serialVersionUID = -4658133491636765763L;
+
+        @Override
+        public StepDescription describe() {
+          return new StepDescription(
+              StepKind.AA_SELECT_CASUALTIES, List.of(FireAa.this), currentTypeAa);
+        }
 
         @Override
         public void execute(final ExecutionStack stack, final IDelegateBridge bridge) {
@@ -586,8 +658,14 @@ public class StrategicBombingRaidBattle extends AbstractBattle implements Battle
     }
 
     private IExecutable notifyCasualtiesStep(final String currentTypeAa) {
-      return new IExecutable() {
+      return new DescribableStep() {
         private static final long serialVersionUID = -4989154196975570919L;
+
+        @Override
+        public StepDescription describe() {
+          return new StepDescription(
+              StepKind.AA_NOTIFY_CASUALTIES, List.of(FireAa.this), currentTypeAa);
+        }
 
         @Override
         public void execute(final ExecutionStack stack, final IDelegateBridge bridge) {
@@ -599,8 +677,13 @@ public class StrategicBombingRaidBattle extends AbstractBattle implements Battle
     }
 
     private IExecutable removeHitsStep(final String currentTypeAa) {
-      return new IExecutable() {
+      return new DescribableStep() {
         private static final long serialVersionUID = -3673833177336068509L;
+
+        @Override
+        public StepDescription describe() {
+          return new StepDescription(StepKind.AA_REMOVE_HITS, List.of(FireAa.this), currentTypeAa);
+        }
 
         @Override
         public void execute(final ExecutionStack stack, final IDelegateBridge bridge) {
@@ -734,10 +817,15 @@ public class StrategicBombingRaidBattle extends AbstractBattle implements Battle
     }
   }
 
-  class ConductBombing implements IExecutable {
+  class ConductBombing implements DescribableStep {
     private static final long serialVersionUID = 5579796391988452213L;
 
-    private int[] dice;
+    int[] dice;
+
+    @Override
+    public StepDescription describe() {
+      return new StepDescription(StepKind.BOMBING, List.of(this));
+    }
 
     @Override
     public void execute(final ExecutionStack stack, final IDelegateBridge bridge) {
@@ -747,8 +835,13 @@ public class StrategicBombingRaidBattle extends AbstractBattle implements Battle
     }
 
     private IExecutable rollDiceStep() {
-      return new IExecutable() {
+      return new DescribableStep() {
         private static final long serialVersionUID = -4097858758514452368L;
+
+        @Override
+        public StepDescription describe() {
+          return new StepDescription(StepKind.BOMBING_ROLL, List.of(ConductBombing.this));
+        }
 
         @Override
         public void execute(final ExecutionStack stack, final IDelegateBridge bridge) {
@@ -758,8 +851,13 @@ public class StrategicBombingRaidBattle extends AbstractBattle implements Battle
     }
 
     private IExecutable findCostStep() {
-      return new IExecutable() {
+      return new DescribableStep() {
         private static final long serialVersionUID = 8573539936364094095L;
+
+        @Override
+        public StepDescription describe() {
+          return new StepDescription(StepKind.BOMBING_FIND_COST, List.of(ConductBombing.this));
+        }
 
         @Override
         public void execute(final ExecutionStack stack, final IDelegateBridge bridge) {

@@ -9,15 +9,22 @@ import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import games.strategy.engine.data.GameData;
 import games.strategy.engine.data.GamePlayer;
 import games.strategy.engine.data.Unit;
+import games.strategy.engine.data.serializer.GameRefResolver;
 import games.strategy.engine.data.serializer.ObjectGraphDiff;
+import games.strategy.engine.data.serializer.SaveFields;
 import games.strategy.engine.delegate.IDelegateBridge;
 import games.strategy.engine.display.IDisplay;
 import games.strategy.engine.framework.GameDataManager;
 import games.strategy.engine.history.IDelegateHistoryWriter;
 import games.strategy.engine.player.Player;
+import games.strategy.triplea.delegate.ExecutionStack;
+import games.strategy.triplea.delegate.IExecutable;
+import games.strategy.triplea.delegate.StepDescription;
 import games.strategy.triplea.delegate.data.CasualtyDetails;
 import java.io.IOException;
 import java.io.InputStream;
@@ -25,12 +32,20 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.stream.Stream;
 import lombok.experimental.UtilityClass;
 
 /** What the tests that play on from a save made in the middle of a battle have in common. */
 @UtilityClass
 public class BattleSaves {
+  /** Where the steps come from that a battle still has to run. */
+  enum Steps {
+    FROM_THE_SAVE,
+    /** Created again from the text of the ones from the save. */
+    CREATED_AGAIN
+  }
+
   public static GameData loadSave(final String fileName) throws IOException {
     try (InputStream save = BattleSaves.class.getResourceAsStream("/save-games/" + fileName)) {
       return GameDataManager.loadGame(save).orElseThrow();
@@ -63,6 +78,17 @@ public class BattleSaves {
         Stream.of(Set.of(ignoredFields), FIELDS_NOT_SAVED, Set.of("GameData.gameHistory"))
             .flatMap(Set::stream)
             .toArray(String[]::new));
+  }
+
+  /** Replaces the steps that a battle still has to run with what is read from their text. */
+  static void readStepsFromText(
+      final AbstractBattle battle,
+      final ExecutionStack stack,
+      final Function<StepDescription, IExecutable> createStep) {
+    final SaveFields out = new SaveFields(new GameRefResolver(battle.gameData));
+    StepSavers.write(stack, battle, out);
+    final JsonObject json = JsonParser.parseString(out.json().toString()).getAsJsonObject();
+    StepSavers.read(new SaveFields(json, out.refs()), battle, stack, createStep);
   }
 
   /**
