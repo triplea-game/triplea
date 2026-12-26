@@ -13,6 +13,7 @@ import games.strategy.engine.message.RemoteMessenger;
 import games.strategy.engine.message.RemoteName;
 import games.strategy.engine.message.unifiedmessenger.UnifiedMessenger;
 import java.io.Serializable;
+import java.util.function.Predicate;
 import lombok.ToString;
 
 /** Convenience grouping of a messenger, remote messenger and channel messenger. */
@@ -79,6 +80,11 @@ public class Messengers implements IMessenger, IRemoteMessenger, IChannelMesseng
   @Override
   public void discardHeldBroadcasts(final RemoteName channelName, final INode node) {
     channelMessenger.discardHeldBroadcasts(channelName, node);
+  }
+
+  @Override
+  public void dropBroadcasts(final RemoteName channelName, final Predicate<INode> sender) {
+    channelMessenger.dropBroadcasts(channelName, sender);
   }
 
   @Override

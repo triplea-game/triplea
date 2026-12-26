@@ -32,12 +32,13 @@ class ChatPlayerPanelTest {
   }
 
   @Test
-  void moderatorOfAGameCanDisconnectAndBan() throws Exception {
+  void moderatorOfAGameCanMuteDisconnectAndBan() throws Exception {
     final MessengersChatTransmitter gameChat = mock(MessengersChatTransmitter.class);
     when(gameChat.getMessengers()).thenReturn(mock(Messengers.class));
 
     assertThat(menuOfModerator(gameChat))
-        .containsExactly("Slap player", "Ignore", "Disconnect player", "Ban player");
+        .containsExactly(
+            "Slap player", "Ignore", "Mute / Unmute player", "Disconnect player", "Ban player");
   }
 
   @Test

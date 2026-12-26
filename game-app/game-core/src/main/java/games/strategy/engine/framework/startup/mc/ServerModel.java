@@ -243,6 +243,14 @@ public class ServerModel extends Observable implements IConnectionChangeListener
                   socketMessenger.banPlayer(moderatorMessage.getPlayerName());
                 } else if (moderatorMessage.isDisconnect()) {
                   socketMessenger.removeConnection(moderatorMessage.getPlayerName());
+                } else if (moderatorMessage.isToggleMute()) {
+                  final String player = moderatorMessage.getPlayerName();
+                  socketMessenger
+                      .toggleMute(player)
+                      .ifPresent(
+                          muted ->
+                              chatController.announce(
+                                  player + (muted ? " was muted" : " can talk again")));
                 }
               }
             });
