@@ -122,6 +122,11 @@ public class MainFrame {
     SwingUtilities.invokeLater(() -> instance.mainJFrame.setVisible(false));
   }
 
+  /** Returns false during a game, and while one is set up with other players. */
+  public static boolean isFreeForSave() {
+    return instance.mainJFrame.isShowing() && !instance.mainPanel.isNetworkGame();
+  }
+
   public static void addQuitAction(final Runnable onQuitAction) {
     instance.quitActions.add(onQuitAction);
   }

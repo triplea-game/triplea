@@ -430,10 +430,11 @@ public class ServerGame extends AbstractGame {
     autoSave(launchAction.getAutoSaveFileUtils().getBeforeStepAutoSaveFile(delegate.getName()));
   }
 
-  /** Saves the game. The game goes on if that fails. */
+  /** Saves the game, and lets it go on as soon as possible, also if that fails. */
   private void autoSave(final Path file) {
+    createParentFolder(file);
     try {
-      saveGame(file);
+      GameDataWriter.startWritingToFile(gameData, delegateExecutionManager, file);
     } catch (final IOException e) {
       log.error("Failed to save game to file: " + file.toAbsolutePath(), e);
     }
@@ -442,7 +443,11 @@ public class ServerGame extends AbstractGame {
   @Override
   public void saveGame(final Path file) throws IOException {
     checkNotNull(file);
+    createParentFolder(file);
+    GameDataWriter.writeToFile(gameData, delegateExecutionManager, file);
+  }
 
+  private static void createParentFolder(final Path file) {
     final Path parentDir = file.getParent();
     if (!Files.exists(parentDir)) {
       try {
@@ -454,8 +459,6 @@ public class ServerGame extends AbstractGame {
             e);
       }
     }
-
-    GameDataWriter.writeToFile(gameData, delegateExecutionManager, file);
   }
 
   @Override

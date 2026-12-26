@@ -200,9 +200,20 @@ public final class GameDataManager {
   /** Like {@link #saveGame}, but always in the experimental text (JSONL) format. */
   public static void saveGameText(final OutputStream out, final GameData gameData)
       throws IOException {
-    checkNotNull(out);
+    copyForTextSave(gameData).accept(out);
+  }
+
+  /**
+   * Copies the game for a save in the experimental text (JSONL) format.
+   *
+   * @return Writes the save to a stream and closes that. Takes longer than copying, but the game
+   *     can go on meanwhile.
+   */
+  public static ThrowingConsumer<OutputStream, IOException> copyForTextSave(final GameData gameData)
+      throws IOException {
     checkNotNull(gameData);
-    writeViaTempFile(out, TextGameDataWriter.copy(gameData)::write);
+    final TextGameDataWriter copy = TextGameDataWriter.copy(gameData);
+    return out -> writeViaTempFile(checkNotNull(out), copy::write);
   }
 
   private static void writeViaTempFile(
@@ -238,7 +249,7 @@ public final class GameDataManager {
    * Always false on a bot. A restarted bot goes on with its autosave, and may have a newer map or
    * engine by then. A text save would need a player to decide about that.
    */
-  private static boolean isTextSaveFormatEnabled() {
+  public static boolean isTextSaveFormatEnabled() {
     if (GameRunner.headless()) {
       return false;
     }

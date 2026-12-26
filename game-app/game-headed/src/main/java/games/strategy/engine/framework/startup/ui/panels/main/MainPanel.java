@@ -130,6 +130,11 @@ public class MainPanel extends JPanel {
     gameSelectorPanel.loadSaveFile(file);
   }
 
+  /** Returns true while a game is set up with other players, on this computer or on another. */
+  public boolean isNetworkGame() {
+    return gameSetupPanel != null && gameSetupPanel.getChatModel() != null;
+  }
+
   private void addChat(final Component chatComponent) {
     remove(mainPanel);
     remove(chatSplit);

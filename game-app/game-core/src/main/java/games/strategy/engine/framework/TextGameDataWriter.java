@@ -34,6 +34,8 @@ import org.triplea.io.IoUtils;
  * <p>The save points to its map, and says what changed since the start. It is loaded again right
  * away, and compared with a Java save of the same game. If they differ, that Java save is written
  * instead, and so it is for a game that an older release started.
+ *
+ * <p>{@link #copy} needs the game to stand still. {@link #write} takes longer, and doesn't.
  */
 @Slf4j
 @RequiredArgsConstructor(access = AccessLevel.PRIVATE)

@@ -3,6 +3,10 @@ package games.strategy.engine.framework;
 import static games.strategy.triplea.xml.TestMapInstaller.installMap;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.atLeastOnce;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 import games.strategy.engine.data.Change;
 import games.strategy.engine.data.CompositeChange;
@@ -14,6 +18,7 @@ import games.strategy.engine.data.Unit;
 import games.strategy.engine.data.UnitType;
 import games.strategy.engine.data.changefactory.ChangeFactory;
 import games.strategy.engine.data.gameparser.GameParser;
+import games.strategy.engine.delegate.IDelegate;
 import games.strategy.engine.framework.SavedMapException.Problem;
 import games.strategy.engine.history.HistoryWriter;
 import games.strategy.triplea.settings.AbstractClientSettingTestCase;
@@ -21,12 +26,15 @@ import games.strategy.triplea.settings.ClientSetting;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.time.Duration;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
 import java.util.zip.GZIPInputStream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -35,6 +43,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.triplea.io.FileUtils;
 import org.triplea.io.IoUtils;
+import org.triplea.java.function.ThrowingConsumer;
 
 /**
  * A text save points to its map instead of holding it. If that would not give the same game, the
@@ -135,6 +144,41 @@ class MapPointerSaveTest extends AbstractClientSettingTestCase {
   private enum Format {
     TEXT,
     JAVA
+  }
+
+  @Test
+  void gameCanGoOnWhileItsCopyIsWritten() throws Exception {
+    final ThrowingConsumer<OutputStream, IOException> writer =
+        GameDataManager.copyForTextSave(game);
+    playSomeMoves(game);
+
+    final byte[] save = IoUtils.writeToMemory(writer::accept);
+
+    assertThat(isText(save)).isTrue();
+    final GameData atStart = GameParser.parse(gameXml, game.getStartingUnitIds()).orElseThrow();
+    assertThat(load(save).getMap().getTerritoryOrNull("Karelia S.S.R.").getOwner().getName())
+        .isEqualTo(atStart.getMap().getTerritoryOrNull("Karelia S.S.R.").getOwner().getName())
+        .isNotEqualTo(game.getMap().getTerritoryOrNull("Karelia S.S.R.").getOwner().getName());
+  }
+
+  /** The text of the delegates and the Java save must be of the same moment. */
+  @Test
+  void gameCannotChangeWhileItIsCopied() throws Exception {
+    final IDelegate delegate = mock(IDelegate.class);
+    when(delegate.getName()).thenReturn("test");
+    when(delegate.getDisplayName())
+        .then(
+            invocation -> {
+              final CompletableFuture<Void> change =
+                  CompletableFuture.runAsync(() -> game.acquireWriteLock().close());
+              assertThat(change).failsWithin(Duration.ofMillis(100));
+              return "Test";
+            });
+    game.addDelegate(delegate);
+
+    GameDataManager.copyForTextSave(game);
+
+    verify(delegate, atLeastOnce()).getDisplayName();
   }
 
   @Test
