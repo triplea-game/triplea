@@ -589,6 +589,21 @@ class MustFightBattleTest extends AbstractClientSettingTestCase {
 
       assertThat(battle.determineStepStrings()).contains("Germans" + ATTACKER_WITHDRAW);
     }
+
+    @Test
+    void tankCanRetreatWhenTwoLandingsFromOneSeaZoneAreUndone() {
+      addTo(seaZone5, List.of(transport));
+      addTo(seaZone5, cargo);
+      move(cargo.subList(0, 1), new Route(seaZone5, karelia));
+      move(cargo.subList(1, 2), new Route(seaZone5, karelia));
+      final MustFightBattle battle = battleInKarelia();
+      assertThat(battle.determineStepStrings()).doesNotContain("Germans" + ATTACKER_WITHDRAW);
+
+      moveDelegate(gameData).undoMove(2);
+      moveDelegate(gameData).undoMove(1);
+
+      assertThat(battle.determineStepStrings()).contains("Germans" + ATTACKER_WITHDRAW);
+    }
   }
 
   private IDelegateBridge attackWithOneInfantryUnderSameLuck(

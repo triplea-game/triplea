@@ -12,6 +12,7 @@ import games.strategy.triplea.delegate.TransportTracker;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
 import lombok.Getter;
@@ -34,7 +35,7 @@ public abstract class DependentBattle extends AbstractBattle {
       final GameData data) {
     super(battleSite, attacker, battleTracker, BattleType.NORMAL, data);
     attackingFromMap = new HashMap<>();
-    amphibiousAttackFrom = new ArrayList<>();
+    amphibiousAttackFrom = new HashSet<>();
   }
 
   @Override

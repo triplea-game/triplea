@@ -9,6 +9,7 @@ import static games.strategy.triplea.delegate.MockDelegateBridge.advanceToStep;
 import static games.strategy.triplea.delegate.MockDelegateBridge.newDelegateBridge;
 import static games.strategy.triplea.delegate.MockDelegateBridge.whenGetRandom;
 import static games.strategy.triplea.delegate.MockDelegateBridge.withValues;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -23,6 +24,7 @@ import games.strategy.engine.delegate.IDelegateBridge;
 import games.strategy.triplea.delegate.GameDataTestUtil;
 import games.strategy.triplea.delegate.Matches;
 import games.strategy.triplea.delegate.MoveDelegate;
+import games.strategy.triplea.delegate.data.BattleRecord.BattleResultDescription;
 import games.strategy.triplea.settings.AbstractClientSettingTestCase;
 import games.strategy.triplea.xml.TestMapGameData;
 import java.util.Collection;
@@ -89,6 +91,28 @@ public class FinishedBattleTest extends AbstractClientSettingTestCase {
 
     // Now that the dependent sea battle is resolved, TRANSPORTED_BY should be cleared.
     assertNull(tank.getTransportedBy());
+  }
+
+  @Test
+  void conquestIsNotAmphibiousOnceTwoLandingsFromOneSeaZoneAreRemoved() {
+    final List<Unit> tanks = armour(pos2GameData).create(2, british);
+    final Route route = new Route(sz3, norway);
+    final FinishedBattle conquest =
+        new FinishedBattle(
+            norway,
+            british,
+            new BattleTracker(),
+            IBattle.BattleType.NORMAL,
+            pos2GameData,
+            BattleResultDescription.CONQUERED,
+            IBattle.WhoWon.ATTACKER);
+    conquest.addAttackChange(route, tanks.subList(0, 1), null);
+    conquest.addAttackChange(route, tanks.subList(1, 2), null);
+
+    conquest.removeAttack(route, tanks.subList(1, 2));
+    assertThat(conquest.isAmphibious()).isTrue();
+    conquest.removeAttack(route, tanks.subList(0, 1));
+    assertThat(conquest.isAmphibious()).isFalse();
   }
 
   /**
