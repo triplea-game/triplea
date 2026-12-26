@@ -69,6 +69,23 @@ class MoveValidatorTest extends AbstractDelegateTestCase {
   }
 
   @Test
+  void bestRouteAcrossNeutralPlayersLandAvoidsImpassableTerritories() {
+    // Japan is neutral to Russia, so its units may not cross Russian land in any route
+    final GameData pactOfSteel = TestMapGameData.PACT_OF_STEEL_2.getGameData();
+    final GamePlayer japanese = GameDataTestUtil.japanese(pactOfSteel);
+    final Territory manchuria = territory("Manchuria", pactOfSteel);
+    final Territory buryatia = territory("Burytia S.S.R.", pactOfSteel);
+    final Territory yakut = territory("Yakut S.S.R.", pactOfSteel);
+    final Collection<Unit> units = GameDataTestUtil.infantry(pactOfSteel).create(1, japanese);
+    assertThat(territory("Mongolia", pactOfSteel))
+        .as("The other route of two steps")
+        .matches(Matches.territoryIsImpassable());
+
+    assertThat(MoveValidator.getBestRoute(manchuria, yakut, pactOfSteel, japanese, units, true))
+        .contains(new Route(manchuria, buryatia, yakut));
+  }
+
+  @Test
   void testCanLand() {
     final Collection<Unit> units = fighter.create(4, british);
     // 2 carriers in red sea

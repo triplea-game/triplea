@@ -1788,8 +1788,8 @@ public class MoveValidator {
                   start,
                   end,
                   (isNeutralsImpassable
-                      ? noNeutral.and(Matches.territoryIsImpassable())
-                      : Matches.territoryIsImpassable()));
+                      ? noNeutral.and(Matches.territoryIsNotImpassable())
+                      : Matches.territoryIsNotImpassable()));
       // There really is nothing, so just return any route, without conditions
       if (optionalDefaultRoute.isEmpty()) {
         return data.getMap().getRoute(start, end, it -> true);
