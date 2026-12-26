@@ -117,6 +117,10 @@ class Decoder {
 
   void add(final SocketChannel channel, final QuarantineConversation conversation) {
     quarantine.put(channel, conversation);
+    // The connection can fail before this call, then nothing else closes the conversation.
+    if (!channel.isOpen()) {
+      close(channel);
+    }
   }
 
   void close(final SocketChannel channel) {
