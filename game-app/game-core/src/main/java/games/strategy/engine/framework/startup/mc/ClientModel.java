@@ -96,6 +96,10 @@ public class ClientModel implements IMessengerErrorListener {
         public void gameReset() {
           objectStreamFactory.setData(null);
           showMainFrame.run();
+          // A bot saves the game itself, and its players go on from that
+          if (game != null && !hostIsHeadlessBot && game.isWorthSaving()) {
+            ui.offerToSave(game);
+          }
         }
 
         @Override
