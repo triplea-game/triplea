@@ -19,6 +19,8 @@ import java.time.Duration;
 import java.time.LocalDate;
 import java.util.Arrays;
 import java.util.Collection;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -129,6 +131,34 @@ class PropertyValuesTest {
   }
 
   /** Goes through text, as a save does. */
+  @Test
+  void orderCountsOnlyInList() {
+    final Map<String, Object> map = new LinkedHashMap<>();
+    map.put("a", new LinkedHashSet<>(List.of(1, 2)));
+    map.put("b", 3);
+    final Map<String, Object> reordered = new LinkedHashMap<>();
+    reordered.put("b", 3);
+    reordered.put("a", new LinkedHashSet<>(List.of(2, 1)));
+
+    assertThat(areSame(map, reordered)).isTrue();
+    assertThat(areSame(List.of(1, 2), List.of(2, 1))).isFalse();
+  }
+
+  @Test
+  void valueThatDiffersAnywhereIsNotTheSame() {
+    assertThat(areSame(Map.of("a", 1), Map.of("a", 2))).isFalse();
+    assertThat(areSame(Set.of(1), Set.of(1, 2))).isFalse();
+    assertThat(areSame(Set.of(1), List.of(1))).isFalse();
+    assertThat(areSame(null, Set.of())).isFalse();
+    // these two are equal by their own standard
+    assertThat(areSame(new BonusType("bonus", 1), new BonusType("bonus", 2))).isFalse();
+  }
+
+  private static boolean areSame(final Object one, final Object other) {
+    return PropertyValues.areSame(
+        PropertyValues.write(one, refs), PropertyValues.write(other, refs));
+  }
+
   private static Object writeAndRead(final Object value) {
     return read(PropertyValues.write(value, refs).toString());
   }

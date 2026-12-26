@@ -1,15 +1,21 @@
 package games.strategy.engine.data.changefactory;
 
 import com.google.common.annotations.VisibleForTesting;
+import com.google.common.collect.ImmutableListMultimap;
+import com.google.common.io.Resources;
 import com.google.common.primitives.Primitives;
 import games.strategy.engine.data.DynamicallyModifiable;
 import games.strategy.engine.data.IAttachment;
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.lang.reflect.Method;
 import java.lang.reflect.ParameterizedType;
 import java.lang.reflect.Type;
+import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.Comparator;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
@@ -33,9 +39,34 @@ class PropertyTypes {
    */
   private static final Map<String, String> OLD_NAMES = Map.of();
 
+  /** Every name that a property ever had in a release, by the class of its owner. */
+  private static final ImmutableListMultimap<String, String> NAMES_BY_OWNER = readNames();
+
   private static final Map<Property, Method> SETTERS = new ConcurrentHashMap<>();
 
   private record Property(Class<?> owner, String name) {}
+
+  /** Each line is the class of the owner, the name, and the type of the values. */
+  private static ImmutableListMultimap<String, String> readNames() {
+    try {
+      return Resources.readLines(
+              Resources.getResource(PropertyTypes.class, "properties-in-saves.txt"),
+              StandardCharsets.UTF_8)
+          .stream()
+          .map(line -> line.split("[. ]", 3))
+          .collect(ImmutableListMultimap.toImmutableListMultimap(line -> line[0], line -> line[1]));
+    } catch (final IOException e) {
+      throw new UncheckedIOException(e);
+    }
+  }
+
+  /** Returns the present names of all properties that a change of {@code owner} can set. */
+  static List<String> getNames(final DynamicallyModifiable owner) {
+    return NAMES_BY_OWNER.get(owner.getClass().getSimpleName()).stream()
+        .map(name -> getPresentName(owner, name))
+        .distinct()
+        .toList();
+  }
 
   /** Returns the present name of the property that a save calls {@code name}. */
   static String getPresentName(final DynamicallyModifiable owner, final String name) {
