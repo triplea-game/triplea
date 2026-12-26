@@ -49,10 +49,6 @@ class LobbyGameTableModel extends AbstractTableModel {
     return listingModel.getGameListingForRow(i);
   }
 
-  String getGameIdForRow(final int i) {
-    return listingModel.getGameIdForRow(i);
-  }
-
   int getColumnIndex(final Column column) {
     return column.ordinal();
   }
