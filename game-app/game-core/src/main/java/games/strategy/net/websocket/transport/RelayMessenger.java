@@ -48,9 +48,9 @@ import org.triplea.java.StringUtils;
  * messengers, and base64-encoded into {@link GameRelayEnvelope#payload()}, which the relay does not
  * read.
  *
- * <p>With {@link RelayCredentials}, a {@link SignedRelaySession} checks who the members are before
- * this class hears of them. Without, in direct and LAN games, the relay runs in the host's process,
- * and its word is taken for it.
+ * <p>With {@link RelayCredentials}, a {@link SignedRelaySession} checks the members and what they
+ * send before this class hears of them. Without, in direct and LAN games, the relay runs in the
+ * host's process, and its word is taken for it.
  *
  * <p>Inbound messages are handled in order on the websocket's reader thread, which must not be
  * blocked: replies to pings are read there too, and the connection is dropped if one is late.
@@ -59,6 +59,9 @@ import org.triplea.java.StringUtils;
 abstract class RelayMessenger implements IMessenger {
   private static final Gson GSON = new Gson();
   private static final long HANDSHAKE_TIMEOUT_SECONDS = 20;
+
+  /** Leaves time for the host to answer too, which may first have to finish sending a save. */
+  private static final long SIGNED_HANDSHAKE_TIMEOUT_SECONDS = 60;
 
   private final GenericWebSocketClient client;
   private final String gameId;
@@ -103,7 +106,7 @@ abstract class RelayMessenger implements IMessenger {
     this(relayUri, gameId, new JoinPayload(playerName), null, objectStreamFactory);
   }
 
-  /** Joins the game that the pass is for. */
+  /** Joins the game that the pass is for, and signs all messages. */
   RelayMessenger(
       final URI relayUri,
       final RelayCredentials credentials,
@@ -150,8 +153,10 @@ abstract class RelayMessenger implements IMessenger {
   }
 
   private void awaitHandshake() throws IOException {
+    final long timeoutSeconds =
+        signedSession == null ? HANDSHAKE_TIMEOUT_SECONDS : SIGNED_HANDSHAKE_TIMEOUT_SECONDS;
     try {
-      if (!handshakeLatch.await(HANDSHAKE_TIMEOUT_SECONDS, TimeUnit.SECONDS)) {
+      if (!handshakeLatch.await(timeoutSeconds, TimeUnit.SECONDS)) {
         handshakeError.compareAndSet(null, "timed out waiting to join the game");
       }
     } catch (final InterruptedException e) {
