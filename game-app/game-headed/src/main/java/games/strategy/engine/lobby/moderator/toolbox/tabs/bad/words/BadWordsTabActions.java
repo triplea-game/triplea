@@ -7,7 +7,6 @@ import javax.swing.JFrame;
 import javax.swing.JTable;
 import javax.swing.table.DefaultTableModel;
 import lombok.AllArgsConstructor;
-import org.triplea.swing.ButtonColumn;
 import org.triplea.swing.JTableBuilder;
 
 /**
@@ -46,7 +45,6 @@ class BadWordsTabActions {
     badWordsTabModel.addBadWord(newBadWord);
     MessagePopup.showMessage(parentFrame, I18n.text("lobby.BadWordsTabActions.added", newBadWord));
     ((DefaultTableModel) table.getModel()).addRow(new String[] {newBadWord, removeButtonText()});
-    ButtonColumn.attachButtonColumn(table, 1, removeButtonListener());
   }
 
   void refresh(final JTable table) {
