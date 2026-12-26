@@ -38,9 +38,7 @@ class SaverFieldsTest {
       final JsonObject expected = changed.deepCopy();
       expected.add(field, defaults.get(field));
 
-      assertThat(readAndWrite(saver, incomplete))
-          .as("saved without %s", field)
-          .isEqualTo(GameDataOracle.normalizeBlobs(expected, refs));
+      assertThat(readAndWrite(saver, incomplete)).as("saved without %s", field).isEqualTo(expected);
     }
   }
 
@@ -61,6 +59,25 @@ class SaverFieldsTest {
     }
   }
 
+  /** Gson reads the text "yes" as false, and the number 4294967303 as 7. */
+  @ParameterizedTest
+  @MethodSource("savers")
+  void misreadableFlagOrNumberIsRefused(final TextSaver<Object> saver) {
+    final JsonObject complete = SaverSupport.defaultFields(saver, refs);
+
+    for (final String field : complete.keySet()) {
+      if (complete.get(field) instanceof JsonPrimitive value && !value.isString()) {
+        final JsonObject damaged = complete.deepCopy();
+        damaged.add(
+            field, value.isBoolean() ? new JsonPrimitive("yes") : new JsonPrimitive(4294967303L));
+
+        assertThatThrownBy(() -> readAndWrite(saver, damaged))
+            .as("%s of %s", damaged.get(field), field)
+            .isInstanceOfAny(JsonParseException.class, ArithmeticException.class);
+      }
+    }
+  }
+
   @ParameterizedTest
   @MethodSource("savers")
   void unknownFieldIsIgnored(final TextSaver<Object> saver) {
@@ -68,8 +85,7 @@ class SaverFieldsTest {
     final JsonObject withUnknown = known.deepCopy();
     withUnknown.addProperty("fieldOfLaterVersion", 1);
 
-    assertThat(readAndWrite(saver, withUnknown))
-        .isEqualTo(GameDataOracle.normalizeBlobs(known, refs));
+    assertThat(readAndWrite(saver, withUnknown)).isEqualTo(known);
   }
 
   /** Gives flags and numbers another value, so that they can be told apart from the defaults. */
@@ -97,25 +113,6 @@ class SaverFieldsTest {
     record.addProperty("type", saver.label());
     record.add("state", state);
     final Object read = SaverSupport.readNested(record, refs);
-    return GameDataOracle.normalizeBlobs(saver.write(read, refs), refs);
-  }
-
-  /** Gson reads the text "yes" as false, and the number 4294967303 as 7. */
-  @ParameterizedTest
-  @MethodSource("savers")
-  void misreadableFlagOrNumberIsRefused(final TextSaver<Object> saver) {
-    final JsonObject complete = SaverSupport.defaultFields(saver, refs);
-
-    for (final String field : complete.keySet()) {
-      if (complete.get(field) instanceof JsonPrimitive value && !value.isString()) {
-        final JsonObject damaged = complete.deepCopy();
-        damaged.add(
-            field, value.isBoolean() ? new JsonPrimitive("yes") : new JsonPrimitive(4294967303L));
-
-        assertThatThrownBy(() -> readAndWrite(saver, damaged))
-            .as("%s of %s", damaged.get(field), field)
-            .isInstanceOfAny(JsonParseException.class, ArithmeticException.class);
-      }
-    }
+    return saver.write(read, refs);
   }
 }

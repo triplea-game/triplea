@@ -27,7 +27,6 @@ import javax.annotation.Nullable;
  *
  * <pre>
  *   {"encoding":"text","type":..,"state":{..}}        &lt;- written by a TextSaver
- *   {"encoding":"java","bytes":..}                    &lt;- Java blob; game entities are references
  *   {"encoding":"none"}                               &lt;- null
  * </pre>
  *

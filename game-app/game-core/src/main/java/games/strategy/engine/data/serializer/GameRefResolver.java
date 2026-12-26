@@ -61,14 +61,6 @@ public final class GameRefResolver {
   }
 
   /**
-   * The reference that resolves back to exactly {@code entity}, or empty if there is none — eg: a
-   * copy left over from another {@link GameData}, or a type that references do not cover.
-   */
-  Optional<SaveRef> findIdentityRef(final Object entity) {
-    return toRef(entity).filter(ref -> find(ref) == entity);
-  }
-
-  /**
    * Returns what {@code reader} reads with the resolver it is given, and adds the units that it
    * created with {@link #getOrCreateUnit} to the game. If it throws, none of them is added.
    *
