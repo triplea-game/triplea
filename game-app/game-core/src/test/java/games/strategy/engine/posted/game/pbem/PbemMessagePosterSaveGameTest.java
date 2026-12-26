@@ -66,7 +66,7 @@ class PbemMessagePosterSaveGameTest {
     try (MockedStatic<NodeBbForumPoster> forums =
         mockStatic(NodeBbForumPoster.class, withSettings().mockMaker(MockMakers.INLINE))) {
       forums.when(() -> NodeBbForumPoster.newInstanceByName("some forum", 5)).thenReturn(forum);
-      poster.post(null, "Turn Summary");
+      poster.post(event -> {}, "Turn Summary");
     }
   }
 

@@ -6,7 +6,6 @@ import games.strategy.engine.data.MoveDescription;
 import games.strategy.engine.data.Route;
 import games.strategy.engine.data.Territory;
 import games.strategy.engine.data.Unit;
-import games.strategy.engine.posted.game.pbem.PbemMessagePoster;
 import games.strategy.triplea.delegate.battle.BattleTracker;
 import games.strategy.triplea.delegate.remote.IMoveDelegate;
 import java.io.Serializable;
@@ -179,8 +178,8 @@ public abstract class AbstractMoveDelegate extends BaseTripleADelegate implement
   }
 
   @Override
-  public boolean postTurnSummary(final PbemMessagePoster poster, final String title) {
-    return poster.post(bridge.getHistoryWriter(), title);
+  public void recordTurnSummary(final List<String> events) {
+    events.forEach(bridge.getHistoryWriter()::startEvent);
   }
 
   /** Returns the number of PUs that have been lost by bombing, rockets, etc. */

@@ -18,6 +18,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.startsWith;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 import games.strategy.engine.data.GameData;
 import games.strategy.engine.data.GamePlayer;
@@ -25,15 +28,30 @@ import games.strategy.engine.data.Territory;
 import games.strategy.engine.data.properties.BooleanProperty;
 import games.strategy.engine.delegate.IDelegateBridge;
 import games.strategy.engine.framework.GameDataManager;
+import games.strategy.engine.history.IDelegateHistoryWriter;
 import games.strategy.engine.player.Player;
 import games.strategy.triplea.settings.AbstractClientSettingTestCase;
 import games.strategy.triplea.xml.TestMapGameData;
+import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.triplea.io.IoUtils;
 
 class EndTurnDelegateTest {
+  @Test
+  void turnSummaryIsAddedToTheHistory() {
+    final GameData gameData = TestMapGameData.REVISED.getGameData();
+    final IDelegateBridge bridge = newDelegateBridge(germans(gameData));
+    final IDelegateHistoryWriter historyWriter = mock(IDelegateHistoryWriter.class);
+    when(bridge.getHistoryWriter()).thenReturn(historyWriter);
+
+    endTurnDelegate(gameData, bridge)
+        .recordTurnSummary(List.of("Turn Summary: 1234", "Post Turn Summary to a forum"));
+
+    verify(historyWriter).startEvent("Turn Summary: 1234");
+    verify(historyWriter).startEvent("Post Turn Summary to a forum");
+  }
 
   private static int pus(final GamePlayer player) {
     return player.getResources().getQuantity(PUS);

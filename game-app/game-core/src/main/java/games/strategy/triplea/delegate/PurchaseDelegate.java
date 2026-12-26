@@ -12,7 +12,6 @@ import games.strategy.engine.data.Territory;
 import games.strategy.engine.data.Unit;
 import games.strategy.engine.data.UnitType;
 import games.strategy.engine.data.changefactory.ChangeFactory;
-import games.strategy.engine.posted.game.pbem.PbemMessagePoster;
 import games.strategy.triplea.Properties;
 import games.strategy.triplea.attachments.AbstractTriggerAttachment;
 import games.strategy.triplea.attachments.FireTriggerParams;
@@ -30,6 +29,7 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
 import java.util.Set;
@@ -402,7 +402,7 @@ public class PurchaseDelegate extends BaseTripleADelegate
   }
 
   @Override
-  public boolean postTurnSummary(final PbemMessagePoster poster, final String title) {
-    return poster.post(bridge.getHistoryWriter(), title);
+  public void recordTurnSummary(final List<String> events) {
+    events.forEach(bridge.getHistoryWriter()::startEvent);
   }
 }

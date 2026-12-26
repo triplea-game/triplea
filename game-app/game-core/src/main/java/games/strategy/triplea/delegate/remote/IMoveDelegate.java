@@ -6,7 +6,6 @@ import games.strategy.engine.data.Territory;
 import games.strategy.engine.delegate.IDelegateBridge;
 import games.strategy.engine.message.IRemote;
 import games.strategy.engine.message.RemoteActionCode;
-import games.strategy.engine.posted.game.pbem.PbemMessagePoster;
 import games.strategy.triplea.delegate.UndoableMove;
 import java.io.Serializable;
 import java.util.Collection;
@@ -50,9 +49,9 @@ public interface IMoveDelegate
   @Override
   void setHasPostedTurnSummary(boolean hasPostedTurnSummary);
 
-  @RemoteActionCode(14)
+  @RemoteActionCode(20)
   @Override
-  boolean postTurnSummary(PbemMessagePoster poster, String title);
+  void recordTurnSummary(List<String> events);
 
   @RemoteActionCode(19)
   @Override
