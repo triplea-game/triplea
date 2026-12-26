@@ -31,6 +31,7 @@ import games.strategy.engine.history.Step;
 import games.strategy.engine.message.ConnectionLostException;
 import games.strategy.engine.message.IRemote;
 import games.strategy.engine.message.MessageContext;
+import games.strategy.engine.message.OneRequestAtATime;
 import games.strategy.engine.message.RemoteName;
 import games.strategy.engine.player.Player;
 import games.strategy.engine.random.IRandomSource;
@@ -181,8 +182,12 @@ public class ServerGame extends AbstractGame {
     randomStats = new RandomStats(messengers);
     // Import dice stats from history if there is any (e.g. loading a saved game).
     importDiceStats((HistoryNode) gameData.getHistory().getRoot());
+    final OneRequestAtATime savedGameRequests = new OneRequestAtATime();
     final IServerRemote serverRemote =
-        () -> GameDataWriter.writeToBytes(data, delegateExecutionManager);
+        () ->
+            savedGameRequests.answer(
+                MessageContext.getSender(),
+                () -> GameDataWriter.writeToBytes(data, delegateExecutionManager));
     messengers.registerRemote(serverRemote, SERVER_REMOTE);
   }
 
