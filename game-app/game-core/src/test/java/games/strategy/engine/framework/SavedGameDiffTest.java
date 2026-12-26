@@ -313,6 +313,60 @@ class SavedGameDiffTest {
     assertThat(SavedGameDiff.betweenTakenBack(copy, original)).as("added").isNotEmpty();
   }
 
+  /** Accepting what an old release saved in another way must not hide anything that is lost. */
+  @ParameterizedTest
+  @MethodSource("alterationsOfConvertedGame")
+  void differenceFromGameThatWasConvertedIsFound(final Consumer<GameData> alteration) {
+    assertThat(SavedGameDiff.betweenConverted(original, copy)).isEmpty();
+
+    alteration.accept(copy);
+
+    assertThat(SavedGameDiff.betweenConverted(original, copy)).isNotEmpty();
+  }
+
+  /** A game that was saved from its history has records with territories of the first game. */
+  @Test
+  void battleRecordOfTheSameTerritoryInAnotherGameIsNoDifferenceForConvertedGame() {
+    final GameData otherGame = TestMapGameData.REVISED.getGameData();
+    original.getBattleRecordsList().getBattleRecordsMap().put(1, recordsOfOneBattle(otherGame));
+    copy.getBattleRecordsList().getBattleRecordsMap().put(1, recordsOfOneBattle(copy));
+
+    assertThat(SavedGameDiff.betweenConverted(original, copy)).isEmpty();
+  }
+
+  static Stream<Named<Consumer<GameData>>> alterationsOfConvertedGame() {
+    return Stream.concat(
+        // the original doesn't tell the version of its map
+        alterations().filter(alteration -> !alteration.getName().equals("version of the map")),
+        Stream.of(
+            Named.of(
+                "option of a player",
+                data ->
+                    data.getProperties()
+                        .getPlayerPropertyOrThrow("Germans Income Percentage")
+                        .validateAndSet(150)),
+            Named.of(
+                "unit that can evade",
+                data ->
+                    setProperty(
+                        data.getUnitTypeList().getUnitTypeOrThrow("infantry").getUnitAttachment(),
+                        "canEvade",
+                        true)),
+            Named.of(
+                "connection",
+                data ->
+                    data.getMap()
+                        .addConnection(territory(data, "Germany"), territory(data, "Japan"))),
+            Named.of(
+                "cost of a unit",
+                data ->
+                    germans(data)
+                        .getProductionFrontier()
+                        .getRules()
+                        .get(0)
+                        .addCost(data.getResourceList().getResourceOrThrow("PUs"), 1))));
+  }
+
   static Stream<Named<Consumer<GameData>>> alterationsOfGameThatWasTakenBack() {
     return Stream.of(
         Named.of("history", data -> data.getHistory().getHistoryWriter().startNextRound(1)),
