@@ -125,14 +125,17 @@ class WebsocketMessengerIntegrationTest {
   }
 
   @Test
-  @DisplayName("Client to client delivers to only the addressed client")
+  @DisplayName("A client drops what another client sends, directly or to all")
   void clientToClient() {
-    client1.send("hello", client2.getLocalNode());
+    client1.send("to client2", client2.getLocalNode());
+    client1.send("to all", null);
+    // The relay has passed on what client1 sent before, so the client receives this last
+    serverListener.await(1);
+    server.send("from the host", client2.getLocalNode());
 
     client2Listener.await(1);
-    assertThat(client2Listener.messages()).containsExactly("hello");
-    assertThat(client2Listener.senders()).containsExactly(client1.getLocalNode());
-    assertThat(serverListener.messages()).isEmpty();
+    assertThat(client2Listener.messages()).containsExactly("from the host");
+    assertThat(serverListener.messages()).containsExactly("to all");
   }
 
   @Test

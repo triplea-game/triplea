@@ -78,24 +78,28 @@ class MessengerIntegrationTest {
   }
 
   @Test
-  void testClientSendToClient() {
-    final String message = "Hello";
-    client1Messenger.send(message, client2Messenger.getLocalNode());
-    assertEquals(message, client2MessageListener.getLastMessage());
-    assertEquals(client2MessageListener.getLastSender(), client1Messenger.getLocalNode());
-    assertEquals(0, client1MessageListener.getMessageCount());
-    assertEquals(0, serverMessageListener.getMessageCount());
+  void whatIsNotForTheHostIsDroppedAndEveryoneStaysConnected() {
+    final String last = "last";
+
+    client1Messenger.send(42, client2Messenger.getLocalNode());
+    client1Messenger.send(42, null);
+    client1Messenger.send(last, serverMessenger.getLocalNode());
+    assertEquals(last, serverMessageListener.getLastMessage());
+    serverMessenger.send(last, client2Messenger.getLocalNode());
+
+    assertEquals(last, client2MessageListener.getLastMessage());
+    assertEquals(3, serverMessenger.getNodes().size());
   }
 
   @Test
-  void testClientSendToClientLargeMessage() {
+  void testClientSendToServerLargeMessage() {
     final int count = 1_000_000;
     final String message = "a".repeat(count);
-    client1Messenger.send(message, client2Messenger.getLocalNode());
-    assertEquals(client2MessageListener.getLastMessage(), message);
-    assertEquals(client2MessageListener.getLastSender(), client1Messenger.getLocalNode());
+    client1Messenger.send(message, serverMessenger.getLocalNode());
+    assertEquals(serverMessageListener.getLastMessage(), message);
+    assertEquals(serverMessageListener.getLastSender(), client1Messenger.getLocalNode());
     assertEquals(0, client1MessageListener.getMessageCount());
-    assertEquals(0, serverMessageListener.getMessageCount());
+    assertEquals(0, client2MessageListener.getMessageCount());
   }
 
   @Test
@@ -109,12 +113,12 @@ class MessengerIntegrationTest {
   }
 
   @Test
-  void testMultipleClientToClient() {
+  void testMultipleClientToServer() {
     for (int i = 0; i < 100; i++) {
-      client1Messenger.send(i, client2Messenger.getLocalNode());
+      client1Messenger.send(i, serverMessenger.getLocalNode());
     }
     for (int i = 0; i < 100; i++) {
-      client2MessageListener.clearLastMessage();
+      serverMessageListener.clearLastMessage();
     }
   }
 
