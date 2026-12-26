@@ -22,6 +22,7 @@ import okhttp3.Request;
 import okhttp3.Response;
 import okhttp3.WebSocket;
 import okhttp3.WebSocketListener;
+import okio.Utf8;
 import org.triplea.java.Interruptibles;
 
 /**
@@ -58,16 +59,24 @@ class WebSocketConnection {
 
   private static final long RECONNECT_BACKOFF_MILLIS = 5000;
 
+  /** OkHttp closes the connection if it would have to queue more. */
+  @VisibleForTesting static final long MAX_OKHTTP_QUEUE_BYTES = 16 * 1024 * 1024;
+
+  private static final long ROOM_CHECK_INTERVAL_MILLIS = 50;
+
   private WebSocketConnectionListener listener;
 
   /** Invoked if the initial connection (including the single retry) fails. */
   private Consumer<String> errorHandler;
 
   /**
-   * If sending messages before a connection is opened, they will be queued. When the connection is
-   * opened, the queue is flushed and messages will be sent in order.
+   * Messages that wait for the connection to open, or for room in the queue of OkHttp. They are
+   * sent in order.
    */
   private final Queue<String> queuedMessages = new ArrayDeque<>();
+
+  /** Whether a thread sends the queued messages as soon as there is room. Guarded by the queue. */
+  private boolean waitingForRoom = false;
 
   private final Map<String, String> headers;
 
@@ -271,7 +280,8 @@ class WebSocketConnection {
   }
 
   /**
-   * Sends a message asynchronously. Messages are queued until a connection has been established.
+   * Sends a message asynchronously. Messages are queued until a connection has been established and
+   * the messages before them are on their way.
    *
    * @throws IllegalStateException If the connection has been closed.
    */
@@ -282,10 +292,40 @@ class WebSocketConnection {
     // If the connection is not yet open, the synchronized block should guarantee that we add
     // to the queued message queue before we start flushing it.
     synchronized (queuedMessages) {
-      if (!connectionIsOpen) {
-        queuedMessages.add(message);
-      } else if (!client.send(message)) {
-        log.error("Failed to send text, message dropped (connection closing or send buffer full)");
+      queuedMessages.add(message);
+      sendQueuedMessages();
+    }
+  }
+
+  /** Must be called while synchronized on the queue. */
+  private void sendQueuedMessages() {
+    while (connectionIsOpen && !queuedMessages.isEmpty() && hasRoomFor(queuedMessages.peek())) {
+      if (!client.send(queuedMessages.remove())) {
+        log.error("Failed to send text, message dropped (connection closing or message too large)");
+      }
+    }
+    if (connectionIsOpen && !queuedMessages.isEmpty() && !waitingForRoom) {
+      waitingForRoom = true;
+      Thread.ofVirtual().name("websocket-queue").start(this::sendWhenThereIsRoom);
+    }
+  }
+
+  private boolean hasRoomFor(final String message) {
+    final long queuedBytes = client.queueSize();
+    // What is too large for an empty queue would wait forever
+    return queuedBytes == 0 || queuedBytes + Utf8.size(message) <= MAX_OKHTTP_QUEUE_BYTES;
+  }
+
+  /** OkHttp doesn't tell when it has room again. */
+  private void sendWhenThereIsRoom() {
+    while (true) {
+      Interruptibles.sleep(ROOM_CHECK_INTERVAL_MILLIS);
+      synchronized (queuedMessages) {
+        sendQueuedMessages();
+        if (closed || !connectionIsOpen || queuedMessages.isEmpty()) {
+          waitingForRoom = false;
+          return;
+        }
       }
     }
   }
@@ -298,8 +338,7 @@ class WebSocketConnection {
       synchronized (queuedMessages) {
         client = webSocket;
         connectionIsOpen = true;
-        queuedMessages.forEach(webSocket::send);
-        queuedMessages.clear();
+        sendQueuedMessages();
       }
       final CompletableFuture<WebSocket> future = connectFuture;
       if (future != null) {
