@@ -45,10 +45,12 @@ class PacedSender {
   private final MemoryBudget.Share memory;
   private final Duration maxStall;
 
+  private record Waiting(OutgoingMessage message, Runnable whenGone) {}
+
   private record Close(int code, String reason, long deadlineNanos) {}
 
   /** While a thread is sending, the first one is what it sends. */
-  private final Queue<OutgoingMessage> waiting = new ArrayDeque<>();
+  private final Queue<Waiting> waiting = new ArrayDeque<>();
 
   private long waitingBytes = 0;
 
@@ -65,31 +67,42 @@ class PacedSender {
     this(webSocket, memory, MAX_STALL);
   }
 
-  /** Queues the message and returns; it is dropped if the connection closes before it is sent. */
-  void send(final OutgoingMessage message) {
+  /**
+   * Queues the message and returns.
+   *
+   * @param whenGone Called once, when the message was sent, or dropped because the connection
+   *     closes. That can be before this method returns.
+   */
+  void send(final OutgoingMessage message, final Runnable whenGone) {
+    final Waiting next = new Waiting(message, whenGone);
     memory.hold(message);
-    if (add(message)) {
+    if (add(next)) {
       // Without our lock, because this can cut off any connection.
       memory.makeRoom();
     } else {
-      memory.release(message);
+      letGo(next);
       abort("Your connection is too slow for this game");
     }
   }
 
-  private synchronized boolean add(final OutgoingMessage message) {
+  private synchronized boolean add(final Waiting next) {
     final boolean isBehind =
-        !waiting.isEmpty() && waitingBytes + message.size() > MAX_WAITING_BYTES;
+        !waiting.isEmpty() && waitingBytes + next.message.size() > MAX_WAITING_BYTES;
     if (close != null || isBehind) {
       return false;
     }
-    waiting.add(message);
-    waitingBytes += message.size();
+    waiting.add(next);
+    waitingBytes += next.message.size();
     if (!sending) {
       sending = true;
       Thread.startVirtualThread(this::sendWaiting);
     }
     return true;
+  }
+
+  private void letGo(final Waiting gone) {
+    memory.release(gone.message);
+    gone.whenGone.run();
   }
 
   /** Closes the connection once earlier messages are sent, or after two seconds. */
@@ -111,7 +124,7 @@ class PacedSender {
    * connection's lock. Does nothing but drop the messages if the connection is closing already.
    */
   void abort(final String reason) {
-    final List<OutgoingMessage> dropped;
+    final List<Waiting> dropped;
     synchronized (this) {
       final Close earlier = close;
       close =
@@ -127,18 +140,18 @@ class PacedSender {
         Thread.startVirtualThread(this::sendWaiting);
       }
     }
-    dropped.forEach(memory::release);
+    dropped.forEach(this::letGo);
   }
 
   private void sendWaiting() {
-    for (OutgoingMessage next = peek(); next != null; next = peek()) {
+    for (Waiting next = peek(); next != null; next = peek()) {
       try {
-        sendInFragments(next);
+        sendInFragments(next.message);
       } catch (final WebsocketNotConnectedException e) {
         log.debug("Dropping message to a connection that has closed", e);
       }
       if (remove(next)) {
-        memory.release(next);
+        letGo(next);
       }
     }
     final Close requested = close;
@@ -147,19 +160,19 @@ class PacedSender {
     }
   }
 
-  private synchronized @Nullable OutgoingMessage peek() {
-    final OutgoingMessage next = waiting.peek();
+  private synchronized @Nullable Waiting peek() {
+    final Waiting next = waiting.peek();
     sending = next != null;
     return next;
   }
 
   /** Returns false if the message was dropped while it was sent. */
-  private synchronized boolean remove(final OutgoingMessage sent) {
+  private synchronized boolean remove(final Waiting sent) {
     if (waiting.peek() != sent) {
       return false;
     }
     waiting.remove();
-    waitingBytes -= sent.size();
+    waitingBytes -= sent.message.size();
     return true;
   }
 

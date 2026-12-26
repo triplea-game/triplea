@@ -267,6 +267,38 @@ class JoinWithPassTest {
     assertThat(neighbour.isOpen()).isTrue();
   }
 
+  @Test
+  @DisplayName("A guest who floods a host that does not keep up is disconnected, not the host")
+  void floodFromGuest() {
+    final FakeSession host = joinAsHost("10.0.0.1", "game", "host");
+    final FakeSession guest = joinAsGuest("10.0.0.2", "game", "guest");
+    final GameRelayEnvelope megabyte = gameMessage(host.nodeId(), "x".repeat(1024 * 1024));
+
+    IntStream.range(0, 10).forEach(i -> guest.says(router, megabyte));
+    assertThat(guest.isOpen()).as("The host keeps up").isTrue();
+    host.reads = false;
+    IntStream.range(0, 10).forEach(i -> guest.says(router, megabyte));
+
+    awaitClosed(guest, "You sent more than the others can receive");
+    assertThat(host.payloads(GameRelayEnvelope.TYPE_GAME)).hasSize(10 + 3);
+    assertThat(host.isOpen()).isTrue();
+  }
+
+  /** The connection to the guest has a limit of its own, which is larger. */
+  @Test
+  @DisplayName("A host can have more waiting for a guest, eg: a saved game")
+  void largeMessagesFromHost() {
+    final FakeSession host = joinAsHost("10.0.0.1", "game", "host");
+    final FakeSession guest = joinAsGuest("10.0.0.2", "game", "guest");
+    guest.reads = false;
+
+    host.says(router, gameMessage(guest.nodeId(), "x".repeat(11 * 1024 * 1024)));
+    host.says(router, gameMessage(guest.nodeId(), "x".repeat(11 * 1024 * 1024)));
+
+    assertThat(guest.payloads(GameRelayEnvelope.TYPE_GAME)).hasSize(2);
+    assertThat(host.isOpen()).isTrue();
+  }
+
   /** Checking takes long enough for a stream of strangers to hold up all games. */
   @Test
   @DisplayName("Passes and proofs are checked without holding up other games")
@@ -384,6 +416,10 @@ class JoinWithPassTest {
     final long now = Instant.now().getEpochSecond();
     return lobby.sign(
         new JoinPass(gameId, name, host, Ed25519.toText(keys.getPublic()), now, now + 1000));
+  }
+
+  private static GameRelayEnvelope gameMessage(final String to, final String payload) {
+    return new GameRelayEnvelope(null, to, null, GameRelayEnvelope.TYPE_GAME, payload);
   }
 
   private void prove(final FakeSession session, final String gameId, final KeyPair keys) {
