@@ -60,9 +60,7 @@ public class MapsTabModel {
       mapsTabUi.showMessage(
           String.format(
               "%s: %s",
-              serverResponse.isSuccess()
-                  ? I18n.text("lobby.MapsTabModel.success")
-                  : I18n.text("lobby.MapsTabModel.error"),
+              serverResponse.isSuccess() ? I18n.text("common.success") : I18n.text("common.error"),
               serverResponse.getMessage()));
     } catch (final Exception e) {
       mapsTabUi.showMessage(I18n.text("lobby.MapsTabModel.errorDetail", e));

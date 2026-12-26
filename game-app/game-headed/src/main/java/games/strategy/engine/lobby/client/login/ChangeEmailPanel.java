@@ -69,7 +69,7 @@ public final class ChangeEmailPanel {
                     .add(okButton)
                     .add(
                         new JButtonBuilder()
-                            .title(I18n.text("lobby.ChangeEmailPanel.cancel"))
+                            .title(I18n.text("common.cancel"))
                             .actionListener(dialog::dispose)
                             .build())
                     .build())
@@ -114,7 +114,7 @@ public final class ChangeEmailPanel {
           playerToLobbyConnection.changeEmail(newEmail);
           DialogBuilder.builder()
               .parent(parent)
-              .title(I18n.text("lobby.ChangeEmailPanel.success"))
+              .title(I18n.text("common.success"))
               .infoMessage(I18n.text("lobby.ChangeEmailPanel.emailUpdated", newEmail))
               .showDialog();
         };

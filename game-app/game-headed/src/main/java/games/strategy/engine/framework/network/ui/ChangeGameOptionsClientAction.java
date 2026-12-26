@@ -33,8 +33,8 @@ public class ChangeGameOptionsClientAction {
       scroll.setBorder(null);
       scroll.getViewport().setBorder(null);
       final JOptionPane pane = new JOptionPane(scroll, JOptionPane.PLAIN_MESSAGE);
-      final String ok = I18n.text("setup.Common.ok");
-      final String cancel = I18n.text("setup.Common.cancel");
+      final String ok = I18n.text("common.ok");
+      final String cancel = I18n.text("common.cancel");
       pane.setOptions(new Object[] {ok, cancel});
       final JDialog window =
           pane.createDialog(

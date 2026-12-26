@@ -150,7 +150,7 @@ public class HeadedLaunchAction implements LaunchAction {
                         JOptionPane.showMessageDialog(
                             ui,
                             I18n.text("setup.Common.invalidPort", port),
-                            I18n.text("setup.Common.error"),
+                            I18n.text("common.error"),
                             JOptionPane.ERROR_MESSAGE);
                         return null;
                       }

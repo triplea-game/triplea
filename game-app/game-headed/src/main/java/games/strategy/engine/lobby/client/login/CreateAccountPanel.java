@@ -66,7 +66,7 @@ public final class CreateAccountPanel extends JPanel {
     main.setBorder(BorderFactory.createEmptyBorder(10, 10, 10, 10));
     main.setLayout(new GridBagLayout());
     main.add(
-        new JLabel(I18n.text("lobby.CreateAccountPanel.username")),
+        new JLabel(I18n.text("common.username.Lbl")),
         new GridBagConstraints(
             0,
             0,
@@ -94,7 +94,7 @@ public final class CreateAccountPanel extends JPanel {
             0,
             0));
     main.add(
-        new JLabel(I18n.text("lobby.CreateAccountPanel.password")),
+        new JLabel(I18n.text("common.password.Lbl")),
         new GridBagConstraints(
             0,
             1,
@@ -192,7 +192,7 @@ public final class CreateAccountPanel extends JPanel {
             0,
             0));
     final JCheckBox rememberPasswordCheckbox =
-        new JCheckBoxBuilder(I18n.text("lobby.CreateAccountPanel.rememberPassword"))
+        new JCheckBoxBuilder(I18n.text("common.rememberPassword"))
             .bind(new BooleanClientSettingPersistence(ClientSetting.rememberLoginPassword))
             .build();
     main.add(
@@ -235,7 +235,7 @@ public final class CreateAccountPanel extends JPanel {
     final JButton okButton = new JButton("OK");
     okButton.setEnabled(false);
     buttons.add(okButton);
-    final JButton cancelButton = new JButton(I18n.text("lobby.CreateAccountPanel.cancel"));
+    final JButton cancelButton = new JButton(I18n.text("common.cancel"));
     buttons.add(cancelButton);
 
     cancelButton.addActionListener(e -> close());

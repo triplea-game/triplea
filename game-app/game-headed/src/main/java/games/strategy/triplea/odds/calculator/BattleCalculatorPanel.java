@@ -395,7 +395,7 @@ class BattleCalculatorPanel extends JPanel {
 
     final JPanel buttons = new JPanel();
     buttons.setLayout(new FlowLayout(FlowLayout.CENTER));
-    final JButton closeButton = new JButton(I18n.text("calc.BattleCalculatorPanel.close"));
+    final JButton closeButton = new JButton(I18n.text("common.close"));
     buttons.add(closeButton);
     add(buttons);
     defenderCombo.addActionListener(

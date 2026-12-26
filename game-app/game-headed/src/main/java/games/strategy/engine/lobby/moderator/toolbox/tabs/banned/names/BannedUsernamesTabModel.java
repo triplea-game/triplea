@@ -20,9 +20,7 @@ class BannedUsernamesTabModel {
 
   static List<String> fetchTableHeaders() {
     return List.of(
-        I18n.text("lobby.BannedUsernamesTabModel.username"),
-        I18n.text("lobby.BannedUsernamesTabModel.dateBanned"),
-        "");
+        I18n.text("common.username"), I18n.text("lobby.BannedUsernamesTabModel.dateBanned"), "");
   }
 
   List<List<String>> fetchTableData() {

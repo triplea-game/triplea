@@ -276,8 +276,8 @@ public final class GameSelectorPanel extends JPanel implements Observer {
     scroll.setBorder(null);
     scroll.getViewport().setBorder(null);
     final JOptionPane pane = new JOptionPane(scroll, JOptionPane.PLAIN_MESSAGE);
-    final String ok = I18n.text("setup.Common.ok");
-    final String cancel = I18n.text("setup.Common.cancel");
+    final String ok = I18n.text("common.ok");
+    final String cancel = I18n.text("common.cancel");
     final String makeDefault = I18n.text("setup.GameSelectorPanel.makeDefault");
     final String reset = I18n.text("setup.GameSelectorPanel.reset");
     pane.setOptions(new Object[] {ok, makeDefault, reset, cancel});

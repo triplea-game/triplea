@@ -108,8 +108,7 @@ public class ClientOptions extends JDialog {
                   setVisible(false);
                   okPressed = true;
                 })));
-    buttons.add(
-        new JButton(SwingAction.of(I18n.text("setup.Common.cancel"), e -> setVisible(false))));
+    buttons.add(new JButton(SwingAction.of(I18n.text("common.cancel"), e -> setVisible(false))));
     content.add(buttons, BorderLayout.SOUTH);
   }
 

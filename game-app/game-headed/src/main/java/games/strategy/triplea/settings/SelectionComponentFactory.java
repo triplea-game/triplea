@@ -805,8 +805,7 @@ final class SelectionComponentFactory {
                             }
                           })
                       .build())
-              .addLeftJustified(
-                  new JLabel(I18n.text("settings.SelectionComponentFactory.email.username")))
+              .addLeftJustified(new JLabel(I18n.text("common.username")))
               .addLeftJustified(usernameField)
               .addLeftJustified(
                   new JLabel(I18n.text("settings.SelectionComponentFactory.email.password")))
@@ -880,11 +879,9 @@ final class SelectionComponentFactory {
       private final JPanel mainPanel =
           new JPanelBuilder()
               .boxLayoutVertical()
-              .addLeftJustified(
-                  new JLabel(I18n.text("settings.SelectionComponentFactory.forum.username")))
+              .addLeftJustified(new JLabel(I18n.text("common.username.Lbl")))
               .addLeftJustified(usernameField)
-              .addLeftJustified(
-                  new JLabel(I18n.text("settings.SelectionComponentFactory.forum.password")))
+              .addLeftJustified(new JLabel(I18n.text("common.password.Lbl")))
               .addLeftJustified(passwordField)
               .addLeftJustified(
                   new JLabel(I18n.text("settings.SelectionComponentFactory.forum.otp")))

@@ -34,7 +34,7 @@ public class DiceServerEditor extends JPanel {
           .toolTip(I18n.text("setup.DiceServerEditor.register.Tltp"))
           .build();
   private final JButton helpButton =
-      new JButtonBuilder(I18n.text("setup.Common.help"))
+      new JButtonBuilder(I18n.text("common.help"))
           .actionListener(
               () ->
                   JOptionPane.showMessageDialog(

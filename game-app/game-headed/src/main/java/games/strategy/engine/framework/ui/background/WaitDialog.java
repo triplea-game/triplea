@@ -32,7 +32,7 @@ public final class WaitDialog extends JDialog {
     Optional.ofNullable(cancelAction)
         .ifPresent(
             action -> {
-              final JButton cancelButton = new JButton(I18n.text("setup.Common.cancel"));
+              final JButton cancelButton = new JButton(I18n.text("common.cancel"));
               cancelButton.addActionListener(e -> action.run());
               add(cancelButton, BorderLayout.SOUTH);
 

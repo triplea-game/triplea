@@ -55,7 +55,7 @@ public abstract class AbstractMovePanel extends ActionPanel {
 
   private final JButton cancelMoveButton =
       new JButtonBuilder()
-          .title(I18n.text("actions.AbstractMovePanel.cancel"))
+          .title(I18n.text("common.cancel"))
           .actionListener(this::cancelMove)
           .build();
   private final JButton doneButton = createDoneButton();

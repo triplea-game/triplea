@@ -79,7 +79,7 @@ import org.triplea.util.Triple;
 class EditPanel extends ActionPanel {
   private static final long serialVersionUID = 5043639777373556106L;
   private final AbstractAction cancelEditAction =
-      new AbstractAction(I18n.text("actions.EditPanel.cancel")) {
+      new AbstractAction(I18n.text("common.cancel")) {
         private static final long serialVersionUID = 6394987295241603443L;
 
         @Override

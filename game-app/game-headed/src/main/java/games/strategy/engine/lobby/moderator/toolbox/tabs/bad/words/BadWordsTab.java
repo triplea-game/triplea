@@ -63,7 +63,7 @@ public final class BadWordsTab implements Supplier<Component> {
                 .addNorth(new JLabel(I18n.text("lobby.BadWordsTab.header")))
                 .addCenter(
                     new JButtonBuilder()
-                        .title(I18n.text("lobby.BadWordsTab.refresh"))
+                        .title(I18n.text("common.refresh"))
                         .actionListener(() -> badWordsTabActions.refresh(table))
                         .build())
                 .build())

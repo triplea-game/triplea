@@ -36,7 +36,7 @@ class ModeratorsTabModel {
   }
 
   List<String> fetchTableHeaders() {
-    final String name = I18n.text("lobby.ModeratorsTabModel.name");
+    final String name = I18n.text("common.name");
     final String lastLogin = I18n.text("lobby.ModeratorsTabModel.lastLogin");
     return isAdmin() ? List.of(name, lastLogin, "", "") : List.of(name, lastLogin);
   }

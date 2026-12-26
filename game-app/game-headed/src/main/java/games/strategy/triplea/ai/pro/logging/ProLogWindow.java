@@ -92,7 +92,7 @@ class ProLogWindow extends JDialog {
     panel14.setLayout(new GridBagLayout());
     panel13.setName("panel13");
     panel13.setLayout(new GridBagLayout());
-    cancelButton.setText(I18n.text("game.ProLogWindow.cancel"));
+    cancelButton.setText(I18n.text("common.cancel"));
     cancelButton.setName("cancelButton");
     cancelButton.addActionListener(evt -> cancelButtonActionPerformed());
     gridBagConstraints = new GridBagConstraints();
@@ -100,7 +100,7 @@ class ProLogWindow extends JDialog {
     gridBagConstraints.gridy = 0;
     gridBagConstraints.insets = new Insets(0, 10, 0, 0);
     panel13.add(cancelButton, gridBagConstraints);
-    okButton.setText(I18n.text("game.ProLogWindow.ok"));
+    okButton.setText(I18n.text("common.ok"));
     okButton.setName("okButton");
     okButton.addActionListener(evt -> okButtonActionPerformed());
     gridBagConstraints = new GridBagConstraints();
@@ -330,7 +330,7 @@ class ProLogWindow extends JDialog {
     pane.setVerticalScrollBarPolicy(ScrollPaneConstants.VERTICAL_SCROLLBAR_AS_NEEDED);
     pane.setViewportView(label);
     dialog.add(pane, BorderLayout.CENTER);
-    final JButton button = new JButton(I18n.text("game.ProLogWindow.close"));
+    final JButton button = new JButton(I18n.text("common.close"));
     button.setMinimumSize(new Dimension(100, 30));
     button.addActionListener(e -> dialog.dispose());
     dialog.add(button, BorderLayout.SOUTH);

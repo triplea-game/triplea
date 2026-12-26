@@ -43,7 +43,7 @@ public final class BannedUsersTab implements Supplier<Component> {
         .borderLayout()
         .addNorth(
             new JButtonBuilder()
-                .title(I18n.text("lobby.BannedUsersTab.refresh"))
+                .title(I18n.text("common.refresh"))
                 .actionListener(() -> bannedUsersTabActions.refreshTableData(table))
                 .build())
         .addCenter(SwingComponents.newJScrollPane(table))

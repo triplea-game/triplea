@@ -221,7 +221,7 @@ public class ServerSetupPanel extends SetupPanel implements IRemoteModelListener
       layout.setConstraints(enableLabel, enabledPlayerConstraints);
       players.add(enableLabel);
     }
-    final JLabel nameLabel = new JLabel(I18n.text("startup.SetupPanel.name.Lbl"));
+    final JLabel nameLabel = new JLabel(I18n.text("common.name"));
     nameLabel.setForeground(Color.black);
     layout.setConstraints(nameLabel, nameConstraints);
     players.add(nameLabel);

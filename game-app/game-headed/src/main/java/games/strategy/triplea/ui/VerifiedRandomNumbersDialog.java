@@ -56,7 +56,7 @@ public class VerifiedRandomNumbersDialog extends JDialog {
     final JPanel buttons = new JPanel();
     buttons.setLayout(new FlowLayout(FlowLayout.CENTER));
     getContentPane().add(buttons, BorderLayout.SOUTH);
-    final JButton close = new JButton(I18n.text("actions.VerifiedRandomNumbersDialog.close"));
+    final JButton close = new JButton(I18n.text("common.close"));
     close.addActionListener(e -> setVisible(false));
     buttons.add(close);
   }

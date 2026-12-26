@@ -89,7 +89,7 @@ public class PbemDiceRoller implements IRandomSource {
     private static final long serialVersionUID = -4802403913826489223L;
     private final JButton exitButton = new JButton(I18n.text("setup.PbemDiceRoller.exit"));
     private final JButton reRollButton = new JButton(I18n.text("setup.PbemDiceRoller.rollAgain"));
-    private final JButton okButton = new JButton(I18n.text("setup.Common.ok"));
+    private final JButton okButton = new JButton(I18n.text("common.ok"));
     private final JTextArea textArea = new JTextArea();
     private int[] diceRoll;
     private final int count;

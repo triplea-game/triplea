@@ -65,7 +65,7 @@ public final class AccessLogTab implements Supplier<Component> {
         .borderLayout()
         .addNorth(
             new JButtonBuilder()
-                .title(I18n.text("lobby.AccessLogTab.refresh"))
+                .title(I18n.text("common.refresh"))
                 .actionListener(() -> accessLogTabActions.reload(table, loadMoreButton))
                 .build())
         .addCenter(SwingComponents.newJScrollPane(table))
@@ -124,7 +124,7 @@ public final class AccessLogTab implements Supplier<Component> {
 
     return new JPanelBuilder()
         .flowLayout()
-        .addLabel(I18n.text("lobby.AccessLogTab.username"))
+        .addLabel(I18n.text("common.username"))
         .add(username)
         .addLabel("IP")
         .add(ip)

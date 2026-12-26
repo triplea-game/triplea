@@ -17,6 +17,8 @@ I18n.text("startup.PlayerSelectorRow.btn.Alliances.Tltp", allianceName);
 
 ## Adding or changing a text
 
+- `common.properties` has the standard buttons and labels, like *Cancel*. Use it only for the same
+  word in the same role; another language may need two words where English has one.
 - Add the key to the English file and use it in the code as one complete string literal. A test
   compares the keys in the code with the files, so it needs to see the whole key.
 - Add the translations you can. `just translation-gaps` lists the missing ones.

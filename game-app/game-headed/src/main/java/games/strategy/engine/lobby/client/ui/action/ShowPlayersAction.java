@@ -65,9 +65,7 @@ public class ShowPlayersAction {
         .borderLayout()
         .addCenter(SwingComponents.newJScrollPane(buildTextArea(dialog, playersInGame)))
         .addSouth(
-            new JButtonBuilder(I18n.text("lobby.ShowPlayersAction.close"))
-                .actionListener(dialog::dispose)
-                .build())
+            new JButtonBuilder(I18n.text("common.close")).actionListener(dialog::dispose).build())
         .build();
   }
 

@@ -42,7 +42,7 @@ final class ForgotPasswordPanel extends JPanel {
   private final JTextField emailField =
       JTextFieldBuilder.builder().maxLength(LobbyConstants.EMAIL_MAX_LENGTH).build();
   private final JButton okButton = new JButton("OK");
-  private final JButton cancelButton = new JButton(I18n.text("lobby.ForgotPasswordPanel.cancel"));
+  private final JButton cancelButton = new JButton(I18n.text("common.cancel"));
   private ReturnValue returnValue = ReturnValue.CANCEL;
 
   private ForgotPasswordPanel() {
@@ -74,7 +74,7 @@ final class ForgotPasswordPanel extends JPanel {
     main.setBorder(BorderFactory.createEmptyBorder(10, 10, 10, 10));
     main.setLayout(new GridBagLayout());
     main.add(
-        new JLabel(I18n.text("lobby.ForgotPasswordPanel.username")),
+        new JLabel(I18n.text("common.username.Lbl")),
         new GridBagConstraints(
             0,
             0,

@@ -58,7 +58,7 @@ public class EmailSenderEditor implements ViewModelListener<EmailSenderEditorVie
           .build();
 
   private final JButton helpButton =
-      new JButtonBuilder(I18n.text("setup.Common.help"))
+      new JButtonBuilder(I18n.text("common.help"))
           .actionListener(
               () ->
                   JOptionPane.showMessageDialog(
@@ -153,18 +153,18 @@ public class EmailSenderEditor implements ViewModelListener<EmailSenderEditorVie
       new JPasswordField(viewModel.getEmailPassword(), FIELD_LENGTH);
 
   private final JCheckBox rememberPassword =
-      new JCheckBoxBuilder(I18n.text("setup.Common.rememberPassword"))
+      new JCheckBoxBuilder(I18n.text("common.rememberPassword"))
           .actionListener(viewModel::setRememberPassword)
           .bind(new BooleanClientSettingPersistence(ClientSetting.rememberEmailPassword))
           .build();
   private final JButton rememberPasswordHelpButton =
-      new JButtonBuilder(I18n.text("setup.Common.help"))
+      new JButtonBuilder(I18n.text("common.help"))
           .actionListener(
               button ->
                   JOptionPane.showMessageDialog(
                       button,
                       HelpTexts.rememberPlayByEmailPassword(),
-                      I18n.text("setup.Common.rememberPassword"),
+                      I18n.text("common.rememberPassword"),
                       JOptionPane.INFORMATION_MESSAGE))
           .build();
 

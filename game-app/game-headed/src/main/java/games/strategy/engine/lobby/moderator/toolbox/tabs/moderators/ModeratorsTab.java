@@ -44,7 +44,7 @@ public final class ModeratorsTab implements Supplier<Component> {
             .borderLayout()
             .addNorth(
                 new JButtonBuilder()
-                    .title(I18n.text("lobby.ModeratorsTab.refresh"))
+                    .title(I18n.text("common.refresh"))
                     .actionListener(() -> moderatorsTabActions.refreshTableData(dataTable))
                     .build())
             .addCenter(SwingComponents.newJScrollPane(dataTable))

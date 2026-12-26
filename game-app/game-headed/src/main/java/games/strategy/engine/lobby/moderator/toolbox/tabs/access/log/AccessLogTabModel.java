@@ -22,7 +22,7 @@ class AccessLogTabModel {
   static List<String> fetchTableHeaders() {
     return List.of(
         I18n.text("lobby.AccessLogTabModel.accessDate"),
-        I18n.text("lobby.AccessLogTabModel.username"),
+        I18n.text("common.username"),
         "IP",
         I18n.text("lobby.AccessLogTabModel.systemId"),
         I18n.text("lobby.AccessLogTabModel.registered"),

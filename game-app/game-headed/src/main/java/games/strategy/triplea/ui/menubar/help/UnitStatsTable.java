@@ -58,7 +58,7 @@ public class UnitStatsTable {
           String.format(
               "<td>%s</td><td>%s</td><td>%s</td><td>%s</td>",
               I18n.text("game.UnitStatsTable.unit"),
-              I18n.text("game.UnitStatsTable.name"),
+              I18n.text("common.name"),
               I18n.text("game.UnitStatsTable.cost"),
               I18n.text("game.UnitStatsTable.toolTip"));
       addUnitStatsTableLineColored(

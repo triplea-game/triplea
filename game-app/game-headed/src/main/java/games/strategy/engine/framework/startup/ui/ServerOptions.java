@@ -113,7 +113,7 @@ public class ServerOptions extends JDialog {
     fields.setLayout(layout);
     final JLabel nameLabel = new JLabel(I18n.text("startup.ServerSetupPanel.infoPanel.Name.Lbl"));
     final JLabel portLabel = new JLabel(I18n.text("startup.ServerSetupPanel.infoPanel.Port.Lbl"));
-    final JLabel passwordLabel = new JLabel(I18n.text("setup.ServerOptions.password"));
+    final JLabel passwordLabel = new JLabel(I18n.text("common.password.Lbl"));
     final JLabel commentLabel = new JLabel(I18n.text("setup.ServerOptions.comments"));
     layout.setConstraints(portLabel, labelConstraints);
     layout.setConstraints(nameLabel, labelConstraints);
@@ -142,13 +142,12 @@ public class ServerOptions extends JDialog {
     buttons.add(
         new JButton(
             SwingAction.of(
-                I18n.text("setup.Common.ok"),
+                I18n.text("common.ok"),
                 e -> {
                   setVisible(false);
                   okPressed = true;
                 })));
-    buttons.add(
-        new JButton(SwingAction.of(I18n.text("setup.Common.cancel"), e -> setVisible(false))));
+    buttons.add(new JButton(SwingAction.of(I18n.text("common.cancel"), e -> setVisible(false))));
     content.add(buttons, BorderLayout.SOUTH);
   }
 

@@ -131,9 +131,7 @@ public class GameChooser {
         };
 
     final JButton cancelButton =
-        new JButtonBuilder(I18n.text("setup.Common.cancel"))
-            .actionListener(dialog::dispose)
-            .build();
+        new JButtonBuilder(I18n.text("common.cancel")).actionListener(dialog::dispose).build();
     SwingKeyBinding.addKeyBinding(cancelButton, KeyCode.ESCAPE, dialog::dispose);
 
     final JPanel buttonsPanel =
@@ -141,10 +139,7 @@ public class GameChooser {
             .boxLayoutHorizontal()
             .addHorizontalStrut(30)
             .add(Box.createGlue())
-            .add(
-                new JButtonBuilder(I18n.text("setup.Common.ok"))
-                    .actionListener(selectAndReturn)
-                    .build())
+            .add(new JButtonBuilder(I18n.text("common.ok")).actionListener(selectAndReturn).build())
             .add(cancelButton)
             .add(Box.createGlue())
             .build();

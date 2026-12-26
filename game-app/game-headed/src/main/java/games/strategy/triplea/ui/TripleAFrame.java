@@ -926,8 +926,7 @@ public final class TripleAFrame extends JFrame implements QuitHandler {
   public void notifyErrorOffEdt(final String message) {
     final String displayMessage =
         LocalizeHtml.localizeImgLinksInHtml(message, uiContext.getMapLocation());
-    showMessageDialogOffEdt(
-        displayMessage, I18n.text("game.TripleAFrame.errorTitle"), JOptionPane.ERROR_MESSAGE);
+    showMessageDialogOffEdt(displayMessage, I18n.text("common.error"), JOptionPane.ERROR_MESSAGE);
   }
 
   private void showMessageDialogOffEdt(String displayMessage, String title, int type) {
@@ -1024,7 +1023,7 @@ public final class TripleAFrame extends JFrame implements QuitHandler {
             comps -> {
               final JPanel panel = comps.getFirst();
               final JList<?> list = comps.getSecond();
-              final String[] options = {"OK", I18n.text("game.TripleAFrame.cancel")};
+              final String[] options = {"OK", I18n.text("common.cancel")};
               final int selection =
                   EventThreadJOptionPane.showOptionDialog(
                       this,
@@ -2299,7 +2298,7 @@ public final class TripleAFrame extends JFrame implements QuitHandler {
             JOptionPane.PLAIN_MESSAGE,
             JOptionPane.OK_CANCEL_OPTION,
             null,
-            new String[] {"OK", I18n.text("game.TripleAFrame.cancel")},
+            new String[] {"OK", I18n.text("common.cancel")},
             "OK",
             getUiContext().getCountDownLatchHandler());
     if (option == JOptionPane.OK_OPTION) {

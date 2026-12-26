@@ -59,7 +59,7 @@ public class LobbyLogin {
               if (passwordChanged) {
                 DialogBuilder.builder()
                     .parent(parentWindow)
-                    .title(I18n.text("lobby.LobbyLogin.success"))
+                    .title(I18n.text("common.success"))
                     .infoMessage(I18n.text("lobby.LobbyLogin.passwordUpdated"))
                     .showDialog();
               } else {
@@ -256,7 +256,7 @@ public class LobbyLogin {
           .showDialog();
     } catch (final IOException e) {
       showMessage(
-          I18n.text("lobby.LobbyLogin.error"),
+          I18n.text("common.error"),
           I18n.text("lobby.LobbyLogin.temporaryPasswordFailed", e.getMessage()));
     } catch (final InterruptedException e) {
       Thread.currentThread().interrupt();

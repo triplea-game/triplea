@@ -69,7 +69,7 @@ public final class EventLogTab implements Supplier<Component> {
 
   private JButton refreshButton(final JTable table, final JButton loadMoreButton) {
     return new JButtonBuilder()
-        .title(I18n.text("lobby.EventLogTab.refresh"))
+        .title(I18n.text("common.refresh"))
         .actionListener(
             () -> {
               loadMoreButton.setEnabled(true);

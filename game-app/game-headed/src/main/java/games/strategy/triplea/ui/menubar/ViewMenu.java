@@ -128,7 +128,7 @@ final class ViewMenu {
                       JOptionPane.OK_CANCEL_OPTION,
                       JOptionPane.PLAIN_MESSAGE,
                       null,
-                      new String[] {"OK", I18n.text("game.ViewMenu.cancel")},
+                      new String[] {"OK", I18n.text("common.cancel")},
                       0);
               if (result != 0) {
                 return;
@@ -345,7 +345,7 @@ final class ViewMenu {
               final Object[] options = {
                 I18n.text("game.ViewMenu.setProperties"),
                 I18n.text("game.ViewMenu.resetToDefault"),
-                I18n.text("game.ViewMenu.cancel")
+                I18n.text("common.cancel")
               };
               final int result =
                   JOptionPane.showOptionDialog(

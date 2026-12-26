@@ -109,7 +109,7 @@ public enum ErrorMessage {
 
   /** Sets the texts when the window is shown, as it can be created before the language is set. */
   private void setTexts() {
-    windowReference.setTitle(I18n.text("lobby.ErrorMessage.title"));
+    windowReference.setTitle(I18n.text("common.error"));
     okButton.setText(UIManager.getString("OptionPane.okButtonText"));
     uploadButton.setText(I18n.text("lobby.ErrorMessage.report"));
     uploadButton.setToolTipText(I18n.text("lobby.ErrorMessage.report.tooltip"));

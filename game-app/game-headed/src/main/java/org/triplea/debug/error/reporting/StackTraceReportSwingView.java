@@ -46,7 +46,7 @@ class StackTraceReportSwingView implements StackTraceReportView {
 
   private final JButton cancelButton =
       new JButtonBuilder()
-          .title(I18n.text("lobby.StackTraceReportSwingView.cancel"))
+          .title(I18n.text("common.cancel"))
           .toolTip(I18n.text("lobby.StackTraceReportSwingView.cancel.tooltip"))
           .build();
 

@@ -686,7 +686,7 @@ public class DownloadMapsWindow extends JFrame {
         .add(Box.createGlue())
         .add(
             new JButtonBuilder()
-                .title(I18n.text("setup.DownloadMapsWindow.close"))
+                .title(I18n.text("common.close"))
                 .toolTip(I18n.text("setup.DownloadMapsWindow.close.Tltp"))
                 .actionListener(
                     () -> {

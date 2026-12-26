@@ -32,8 +32,8 @@ public final class SoundOptions {
   }
 
   private static void showSoundOptions() {
-    final String ok = I18n.text("calc.SoundOptions.ok");
-    final String cancel = I18n.text("calc.SoundOptions.cancel");
+    final String ok = I18n.text("common.ok");
+    final String cancel = I18n.text("common.cancel");
     final String selectAll = I18n.text("calc.SoundOptions.selectAll");
     final String selectNone = I18n.text("calc.SoundOptions.selectNone");
 

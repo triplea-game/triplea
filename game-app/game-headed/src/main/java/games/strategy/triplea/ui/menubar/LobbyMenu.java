@@ -94,7 +94,7 @@ public final class LobbyMenu extends JMenuBar {
             .build());
 
     add(
-        new JMenuBuilder(I18n.text("game.LobbyMenu.help"), KeyCode.H)
+        new JMenuBuilder(I18n.text("common.help"), KeyCode.H)
             .addMenuItem(
                 I18n.text("game.LobbyMenu.userGuide"),
                 KeyCode.U,

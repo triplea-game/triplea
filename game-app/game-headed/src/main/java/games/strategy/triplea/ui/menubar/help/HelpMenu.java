@@ -18,7 +18,7 @@ public final class HelpMenu {
   public static JMenu buildMenu(
       final Component parentComponent, final UiContext uiContext, final GameData gameData) {
     final String gameNotes = gameData.loadGameNotes(uiContext.getMapLocation());
-    return new JMenuBuilder(I18n.text("game.HelpMenu.help"), KeyCode.H)
+    return new JMenuBuilder(I18n.text("common.help"), KeyCode.H)
         .addMenuItem(new JMenuItemBuilder(MoveHelpMenu.buildMenu(), KeyCode.M))
         .addMenuItem(new JMenuItemBuilder(UnitHelpMenu.buildMenu(gameData, uiContext), KeyCode.U))
         .addMenuItemIf(

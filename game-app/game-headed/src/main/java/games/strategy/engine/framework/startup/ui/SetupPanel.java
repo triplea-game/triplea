@@ -103,7 +103,7 @@ public abstract class SetupPanel extends JPanel implements SetupModel {
             new Insets(5, 5, 15, 0),
             0,
             0));
-    final JLabel nameLabel = new JLabel(I18n.text("startup.SetupPanel.name.Lbl"));
+    final JLabel nameLabel = new JLabel(I18n.text("common.name"));
     panel.add(
         nameLabel,
         new GridBagConstraints(

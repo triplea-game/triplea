@@ -63,7 +63,7 @@ class LobbyGameTableModel extends AbstractTableModel {
   public String getColumnName(final int column) {
     return switch (Column.values()[column]) {
       case Host -> I18n.text("lobby.LobbyGameTableModel.host");
-      case Name -> I18n.text("lobby.LobbyGameTableModel.name");
+      case Name -> I18n.text("common.name");
       case Round -> I18n.text("lobby.LobbyGameTableModel.round");
       case Players -> I18n.text("lobby.LobbyGameTableModel.players");
       case Status -> I18n.text("lobby.LobbyGameTableModel.status");

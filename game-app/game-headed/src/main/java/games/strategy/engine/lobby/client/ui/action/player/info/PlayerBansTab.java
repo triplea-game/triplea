@@ -24,7 +24,7 @@ class PlayerBansTab {
     return SwingComponents.newJScrollPane(
         new JTableBuilder<BanInformation>()
             .columnNames(
-                I18n.text("lobby.PlayerBansTab.name"),
+                I18n.text("common.name"),
                 I18n.text("lobby.PlayerBansTab.dateBanned"),
                 I18n.text("lobby.PlayerBansTab.banExpiry"),
                 "IP",

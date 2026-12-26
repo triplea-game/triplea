@@ -31,7 +31,7 @@ class ForumPosterEditor extends JPanel implements ViewModelListener<ForumPosterE
   private final JButton testForum = new JButton(I18n.text("setup.ForumPosterEditor.testPost"));
   private final JLabel helpMessage = new JLabel();
   private final JButton helpButton =
-      new JButtonBuilder(I18n.text("setup.Common.help"))
+      new JButtonBuilder(I18n.text("common.help"))
           .actionListener(
               () ->
                   JOptionPane.showMessageDialog(
@@ -56,17 +56,17 @@ class ForumPosterEditor extends JPanel implements ViewModelListener<ForumPosterE
       new JCheckBox(I18n.text("setup.ForumPosterEditor.postAfterCombatMove"));
   private final JComboBox<String> forums = new JComboBox<>();
   private final JCheckBox rememberPassword =
-      new JCheckBoxBuilder(I18n.text("setup.Common.rememberPassword"))
+      new JCheckBoxBuilder(I18n.text("common.rememberPassword"))
           .bind(new BooleanClientSettingPersistence(ClientSetting.rememberForumPassword))
           .build();
   private final JButton rememberPasswordHelpButton =
-      new JButtonBuilder(I18n.text("setup.Common.help"))
+      new JButtonBuilder(I18n.text("common.help"))
           .actionListener(
               button ->
                   JOptionPane.showMessageDialog(
                       button,
                       HelpTexts.rememberPlayByForumPassword(),
-                      I18n.text("setup.Common.rememberPassword"),
+                      I18n.text("common.rememberPassword"),
                       JOptionPane.INFORMATION_MESSAGE))
           .build();
 

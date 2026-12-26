@@ -116,7 +116,7 @@ public class HeadedClientModelUi implements ClientModelUi {
     EventThreadJOptionPane.showMessageDialog(
         ui,
         I18n.text("setup.Common.invalidPort", port),
-        I18n.text("setup.Common.error"),
+        I18n.text("common.error"),
         JOptionPane.ERROR_MESSAGE);
   }
 
@@ -185,7 +185,7 @@ public class HeadedClientModelUi implements ClientModelUi {
       EventThreadJOptionPane.showMessageDialog(
           null,
           I18n.text("setup.ClientModel.cannotSave", e.getMessage()),
-          I18n.text("setup.Common.error"),
+          I18n.text("common.error"),
           JOptionPane.ERROR_MESSAGE);
       return false;
     }

@@ -90,7 +90,7 @@ public final class ActionDurationDialog {
                         .addHorizontalStrut(5)
                         .add(
                             new JButtonBuilder()
-                                .title(I18n.text("lobby.ActionDurationDialog.cancel"))
+                                .title(I18n.text("common.cancel"))
                                 .actionListener(
                                     () -> {
                                       result.set(Result.CANCEL);

@@ -210,7 +210,7 @@ public enum SettingsWindow {
         .addHorizontalStrut(5)
         .add(
             new JButtonBuilder()
-                .title(I18n.text("settings.SettingsWindow.close"))
+                .title(I18n.text("common.close"))
                 .actionListener(this::close)
                 .build())
         .addHorizontalStrut(5)

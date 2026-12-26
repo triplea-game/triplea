@@ -46,7 +46,7 @@ public final class ChangePasswordPanel extends JPanel {
   private final JPasswordField passwordConfirmField = new JPasswordField();
   private final JButton okButton = new JButton("OK");
   private final JCheckBox rememberPassword =
-      new JCheckBoxBuilder(I18n.text("lobby.ChangePasswordPanel.rememberPassword"))
+      new JCheckBoxBuilder(I18n.text("common.rememberPassword"))
           .bind(new BooleanClientSettingPersistence(ClientSetting.rememberLoginPassword))
           .build();
   private final JLabel validationLabel = new JLabelBuilder().foregroundColor(Color.RED).build();
@@ -67,7 +67,7 @@ public final class ChangePasswordPanel extends JPanel {
     main.setBorder(BorderFactory.createEmptyBorder(10, 10, 10, 10));
     main.setLayout(new GridBagLayout());
     main.add(
-        new JLabel(I18n.text("lobby.ChangePasswordPanel.password")),
+        new JLabel(I18n.text("common.password.Lbl")),
         new GridBagConstraintsBuilder(0, 0)
             .anchor(GridBagConstraintsAnchor.WEST)
             .fill(GridBagConstraintsFill.NONE)
@@ -125,7 +125,7 @@ public final class ChangePasswordPanel extends JPanel {
     if (allowCancelMode == AllowCancelMode.SHOW_CANCEL_BUTTON) {
       buttons.add(
           new JButtonBuilder()
-              .title(I18n.text("lobby.ChangePasswordPanel.cancel"))
+              .title(I18n.text("common.cancel"))
               .actionListener(() -> Optional.ofNullable(dialog).ifPresent(Window::dispose))
               .build());
     }

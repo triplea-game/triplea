@@ -29,7 +29,7 @@ class PlayerAliasesTab {
     return SwingComponents.newJScrollPane(
         new JTableBuilder<Alias>()
             .columnNames(
-                I18n.text("lobby.PlayerAliasesTab.name"),
+                I18n.text("common.name"),
                 I18n.text("lobby.PlayerAliasesTab.lastDateUsed"),
                 "IP",
                 I18n.text("lobby.PlayerAliasesTab.systemId"))

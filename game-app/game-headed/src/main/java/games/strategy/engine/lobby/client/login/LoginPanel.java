@@ -45,7 +45,7 @@ final class LoginPanel extends JPanel {
   private final JPasswordField password = new JPasswordField();
   private final JTextField username = new JTextField();
   private final JCheckBox rememberPassword =
-      new JCheckBoxBuilder(I18n.text("lobby.LoginPanel.rememberPassword"))
+      new JCheckBoxBuilder(I18n.text("common.rememberPassword"))
           .bind(new BooleanClientSettingPersistence(ClientSetting.rememberLoginPassword))
           .build();
   private final JCheckBox anonymousLogin =
@@ -58,8 +58,8 @@ final class LoginPanel extends JPanel {
   private ReturnValue returnValue = ReturnValue.CANCEL;
   private final JButton logon =
       new JButtonBuilder(I18n.text("lobby.LoginPanel.login")).biggerFont().build();
-  private final JButton cancel = new JButton(I18n.text("lobby.LoginPanel.cancel"));
-  private final JLabel passwordLabel = new JLabel(I18n.text("lobby.LoginPanel.password"));
+  private final JButton cancel = new JButton(I18n.text("common.cancel"));
+  private final JLabel passwordLabel = new JLabel(I18n.text("common.password.Lbl"));
 
   LoginPanel(final LoginMode loginMode) {
     username.setText(String.valueOf(ClientSetting.lobbyLoginName.getValue().orElse(new char[0])));
@@ -77,7 +77,7 @@ final class LoginPanel extends JPanel {
     main.setBorder(BorderFactory.createEmptyBorder(10, 10, 10, 10));
     main.setLayout(new GridBagLayout());
     main.add(
-        new JLabel(I18n.text("lobby.LoginPanel.username")),
+        new JLabel(I18n.text("common.username.Lbl")),
         new GridBagConstraints(
             0,
             0,

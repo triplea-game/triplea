@@ -50,9 +50,7 @@ class PlayerInformationPopup {
         .addNorth(PlayerInfoSummaryTextArea.buildPlayerInfoSummary(dialog, playerSummary))
         .addCenter(tabbedPaneBuilder.build())
         .addSouth(
-            new JButtonBuilder(I18n.text("lobby.PlayerInformationPopup.close"))
-                .actionListener(dialog::dispose)
-                .build())
+            new JButtonBuilder(I18n.text("common.close")).actionListener(dialog::dispose).build())
         .build();
   }
 }
