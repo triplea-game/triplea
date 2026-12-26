@@ -267,9 +267,7 @@ public class ClientGame extends AbstractGame {
               .orElseThrow(() -> new IllegalStateException("Could not copy the game"));
     }
     copy.resetDelegates();
-    // The host marks the game as started and counts each step's runs, but doesn't tell clients.
-    // Without these, loading would start a new game, and the next round would repeat its setup.
-    copy.getProperties().set(ServerGame.GAME_HAS_BEEN_SAVED_PROPERTY, true);
+    // A step that comes up only once, eg: a bid, isn't repeated if it was partly played.
     copy.resetStepRunCounts();
     return copy;
   }
