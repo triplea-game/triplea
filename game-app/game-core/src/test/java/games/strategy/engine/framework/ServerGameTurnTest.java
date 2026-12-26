@@ -1,6 +1,8 @@
 package games.strategy.engine.framework;
 
+import static games.strategy.triplea.Constants.EDIT_MODE;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
@@ -23,12 +25,14 @@ import games.strategy.net.INode;
 import games.strategy.net.LocalNoOpMessenger;
 import games.strategy.net.Messengers;
 import games.strategy.net.ServerMessenger;
+import games.strategy.triplea.ai.weak.WeakAi;
 import games.strategy.triplea.delegate.EditDelegate;
 import games.strategy.triplea.delegate.PurchaseDelegate;
 import games.strategy.triplea.delegate.remote.IEditDelegate;
 import games.strategy.triplea.delegate.remote.IPurchaseDelegate;
 import games.strategy.triplea.settings.AbstractClientSettingTestCase;
 import games.strategy.triplea.xml.TestMapGameData;
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.util.Collections;
@@ -187,6 +191,41 @@ class ServerGameTurnTest extends AbstractClientSettingTestCase {
       }
       game.runNextStep();
     }
+  }
+
+  /** Every node learns of it, eg: a client that would host the game later. */
+  @Test
+  void editModeIsTurnedOffByAChangeWhenAnAiPlayersStepStarts() {
+    final Messengers messengers = new Messengers(new LocalNoOpMessenger());
+    final Set<Player> ais =
+        gameData.getPlayerList().stream()
+            .map(player -> new WeakAi(player.getName()))
+            .collect(Collectors.toSet());
+    final ServerGame game =
+        new ServerGame(gameData, ais, Map.of(), messengers, mock(LaunchAction.class));
+    game.setDelegateAutosavesEnabled(false);
+    game.setUpGameForRunningSteps();
+    gameData.getProperties().set(EDIT_MODE, true);
+    final GameData gameOfAnotherNode =
+        GameDataManager.loadGame(new ByteArrayInputStream(gameData.toBytes())).orElseThrow();
+    final IGameModifiedChannel anotherNode = mock(IGameModifiedChannel.class);
+    doAnswer(
+            invocation -> {
+              // What the AI player does in the step doesn't matter
+              if (EditDelegate.getEditMode(gameOfAnotherNode.getProperties())) {
+                gameOfAnotherNode.performChange(invocation.getArgument(0));
+              }
+              return null;
+            })
+        .when(anotherNode)
+        .gameDataChanged(any());
+    messengers.registerChannelSubscriber(anotherNode, IGame.GAME_MODIFICATION_CHANNEL);
+
+    while (EditDelegate.getEditMode(gameData.getProperties())) {
+      game.runNextStep();
+    }
+
+    assertThat(EditDelegate.getEditMode(gameOfAnotherNode.getProperties())).isFalse();
   }
 
   @Nested
