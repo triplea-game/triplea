@@ -472,9 +472,11 @@ public class ProOddsCalculator {
 
   /** The standard calculator leaves an ally's cargo out of the survivors, so it would seem lost. */
   private static Collection<Unit> withoutAlliedCargo(final Collection<Unit> attackingUnits) {
-    final GamePlayer attacker = CollectionUtils.getAny(attackingUnits).getOwner();
+    final Predicate<Unit> aboardAnAlly =
+        unit ->
+            unit.getTransportedBy() != null && !unit.getTransportedBy().isOwnedBy(unit.getOwner());
     return CollectionUtils.getMatches(
-        attackingUnits, Matches.unitIsOwnedBy(attacker).or(Matches.unitIsNotLand()));
+        attackingUnits, Matches.unitIsLand().and(aboardAnAlly).negate());
   }
 
   /**

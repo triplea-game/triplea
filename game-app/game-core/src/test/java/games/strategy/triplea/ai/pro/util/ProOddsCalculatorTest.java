@@ -37,6 +37,7 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 
@@ -291,6 +292,36 @@ class ProOddsCalculatorTest extends AbstractClientSettingTestCase {
                 List.of());
 
     assertThat(result.getWinPercentage()).isEqualTo(100);
+    assertThat(result.getTuvSwing()).isEqualTo(8);
+  }
+
+  @ParameterizedTest
+  @ValueSource(booleans = {false, true})
+  void anAllysCargoListedFirstIsNotTakenForTheAttacker(final boolean useBeta) {
+    ClientSetting.useBoundedContextBattleCalc.setValue(useBeta);
+    fighter(gameData).getUnitAttachment().setAttack(6);
+    transport(gameData).getUnitAttachment().setDefense(0);
+    final IBattleCalculator battleCalculator = BattleCalculatorFactory.newBattleCalculator();
+    battleCalculator.setGameData(gameData);
+    final Unit transport = transport(gameData).create(1, germans(gameData)).getFirst();
+    final Unit alliedCargo =
+        infantry(gameData).create(1, gameData.getPlayerList().getPlayerId("Japanese")).getFirst();
+    final Unit ownCargo = infantry(gameData).create(1, germans(gameData)).getFirst();
+    final Unit fighter = fighter(gameData).create(1, germans(gameData)).getFirst();
+    alliedCargo.setTransportedBy(transport);
+    ownCargo.setTransportedBy(transport);
+
+    final ProBattleResult result =
+        new ProOddsCalculator(battleCalculator)
+            .callBattleCalc(
+                new ProData(),
+                territory("4 Sea Zone", gameData),
+                List.of(alliedCargo, ownCargo, transport, fighter),
+                transport(gameData).create(1, russians(gameData)),
+                List.of());
+
+    assertThat(result.getAverageAttackersRemaining())
+        .containsExactlyInAnyOrder(ownCargo, transport, fighter);
     assertThat(result.getTuvSwing()).isEqualTo(8);
   }
 
