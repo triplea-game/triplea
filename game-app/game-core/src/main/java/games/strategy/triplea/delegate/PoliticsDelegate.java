@@ -686,6 +686,14 @@ public class PoliticsDelegate extends BaseTripleADelegate implements IPoliticsDe
                   originalOwner -> {
                     if (originalOwner.equals(p2)) {
                       change.add(ChangeFactory.changeOwner(t, originalOwner));
+                      change.add(
+                          ChangeFactory.changeOwner(
+                              t.getMatches(
+                                  Matches.unitIsInfrastructure()
+                                      .and(Matches.unitCanMove().negate())
+                                      .and(Matches.unitIsOwnedBy(p1))),
+                              originalOwner,
+                              t));
                     }
                   });
         }
