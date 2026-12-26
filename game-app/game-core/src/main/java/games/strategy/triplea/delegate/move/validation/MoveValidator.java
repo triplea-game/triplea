@@ -1119,7 +1119,7 @@ public class MoveValidator {
     return false;
   }
 
-  private static Collection<Unit> getUnitsThatCantGoOnWater(final Collection<Unit> units) {
+  static Collection<Unit> getUnitsThatCantGoOnWater(final Collection<Unit> units) {
     final Collection<Unit> retUnits = new ArrayList<>();
     for (final Unit unit : units) {
       final UnitAttachment ua = unit.getUnitAttachment();
@@ -1128,10 +1128,6 @@ public class MoveValidator {
       }
     }
     return retUnits;
-  }
-
-  static boolean hasUnitsThatCantGoOnWater(final Collection<Unit> units) {
-    return !getUnitsThatCantGoOnWater(units).isEmpty();
   }
 
   private static Collection<Unit> getNonLand(final Collection<Unit> units) {
@@ -1148,18 +1144,6 @@ public class MoveValidator {
       max = left.max(max);
     }
     return max;
-  }
-
-  static BigDecimal getLeastMovement(final Collection<Unit> units) {
-    if (units.isEmpty()) {
-      throw new IllegalArgumentException("no units");
-    }
-    BigDecimal least = new BigDecimal(Integer.MAX_VALUE);
-    for (final Unit unit : units) {
-      final BigDecimal left = unit.getMovementLeft();
-      least = left.min(least);
-    }
-    return least;
   }
 
   // Determines whether we can pay the neutral territory charge for a given route for air units. We
@@ -1899,16 +1883,13 @@ public class MoveValidator {
                     .negate());
     final Predicate<Territory> noEnemyUnits = Matches.territoryHasNoEnemyUnits(player);
     final Predicate<Territory> noAa = Matches.territoryHasEnemyAaForFlyOver(player).negate();
-    final List<Predicate<Territory>> prioritizedMovePreferences =
-        new ArrayList<>(
-            List.of(
-                hasRequiredUnitsToMove.and(notEnemyOwned).and(noEnemyUnits),
-                hasRequiredUnitsToMove.and(noEnemyUnits),
-                hasRequiredUnitsToMove.and(noAa),
-                notEnemyOwned.and(noEnemyUnits),
-                noEnemyUnits,
-                noAa));
-    return prioritizedMovePreferences;
+    return List.of(
+        hasRequiredUnitsToMove.and(notEnemyOwned).and(noEnemyUnits),
+        hasRequiredUnitsToMove.and(noEnemyUnits),
+        hasRequiredUnitsToMove.and(noAa),
+        notEnemyOwned.and(noEnemyUnits),
+        noEnemyUnits,
+        noAa);
   }
 
   private static boolean isNotNeutralsBlitzable(final GameProperties properties) {

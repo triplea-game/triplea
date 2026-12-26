@@ -22,7 +22,6 @@ import games.strategy.triplea.delegate.Matches;
 import games.strategy.triplea.delegate.data.MoveValidationResult;
 import games.strategy.triplea.util.TransportUtils;
 import games.strategy.triplea.xml.TestMapGameData;
-import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
@@ -33,14 +32,15 @@ import org.junit.jupiter.api.Test;
 class MoveValidatorTest extends AbstractDelegateTestCase {
 
   @Test
-  void testHasUnitsThatCantGoOnWater() {
+  void testGetUnitsThatCantGoOnWater() {
     final Collection<Unit> units = new ArrayList<>();
     units.addAll(infantry.create(1, british));
     units.addAll(armour.create(1, british));
     units.addAll(transport.create(1, british));
     units.addAll(fighter.create(1, british));
-    assertFalse(MoveValidator.hasUnitsThatCantGoOnWater(units));
-    assertTrue(MoveValidator.hasUnitsThatCantGoOnWater(factory.create(1, british)));
+    assertThat(MoveValidator.getUnitsThatCantGoOnWater(units)).isEmpty();
+    units.addAll(factory.create(1, british));
+    assertThat(MoveValidator.getUnitsThatCantGoOnWater(units)).hasSize(1);
   }
 
   @Test
@@ -56,16 +56,6 @@ class MoveValidatorTest extends AbstractDelegateTestCase {
   void testCarrierCost() {
     final Collection<Unit> units = fighter.create(5, british);
     assertEquals(5, AirMovementValidator.carrierCost(units));
-  }
-
-  @Test
-  void testGetLeastMovement() {
-    final Collection<Unit> collection = bomber.create(1, british);
-    assertEquals(new BigDecimal(6), MoveValidator.getLeastMovement(collection));
-    collection.iterator().next().setAlreadyMoved(BigDecimal.ONE);
-    assertEquals(new BigDecimal(5), MoveValidator.getLeastMovement(collection));
-    collection.addAll(factory.create(2, british));
-    assertEquals(BigDecimal.ZERO, MoveValidator.getLeastMovement(collection));
   }
 
   @Test
