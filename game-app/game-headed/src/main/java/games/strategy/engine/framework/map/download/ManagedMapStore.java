@@ -48,7 +48,6 @@ final class ManagedMapStore implements DownloadListener {
 
   ManagedMapStore() {
     storeState = StoreState.UNINITIALIZED;
-    DownloadCoordinator.instance.addDownloadListener(this);
   }
 
   /// Stops this store receiving {@link DownloadCoordinator} broadcasts; the coordinator is a

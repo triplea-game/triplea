@@ -5,10 +5,10 @@ import static com.google.common.base.Preconditions.checkState;
 
 import com.google.common.base.Throwables;
 import java.util.Optional;
-import java.util.concurrent.CancellationException;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.function.Supplier;
 import javax.annotation.Nullable;
 import javax.swing.JFrame;
@@ -34,13 +34,11 @@ public final class BackgroundTaskRunner {
    *
    * <p>{@code backgroundAction} is run on a background (non-UI) thread. While the background action
    * is running, a dialog is displayed with the specified message. When the background action is
-   * complete, the dialog is removed.
+   * complete, the dialog is removed. It has no Cancel button: an action without a result changes
+   * something, eg: files, so stopping it halfway could leave them broken.
    *
    * @param message The message displayed to the user while the background action is running.
    * @param backgroundAction The action to run in the background.
-   * @throws IllegalStateException If this method is not called from the EDT.
-   * @throws InterruptedException If the UI thread is interrupted while waiting for the background
-   *     action to complete.
    */
   public static void runInBackground(final String message, final Runnable backgroundAction) {
     Interruptibles.await(
@@ -50,11 +48,13 @@ public final class BackgroundTaskRunner {
                     Interruptibles.await(
                         () ->
                             runInBackgroundAndReturn(
-                                message,
                                 () -> {
                                   backgroundAction.run();
                                   return null;
-                                }))));
+                                },
+                                null,
+                                RuntimeException.class,
+                                cancelAction -> new WaitDialog(mainFrame, message)))));
   }
 
   /**
@@ -65,13 +65,17 @@ public final class BackgroundTaskRunner {
    * is running, a dialog is displayed with the specified message. When the background action is
    * complete, the dialog is removed and the value supplied by {@code backgroundAction} is returned.
    *
+   * <p>If the user cancels, the dialog is removed and an {@code InterruptedException} is thrown at
+   * once. The background action may go on for a while, and its result or exception is dropped. So
+   * it should only return a result, and leave it to the caller to apply it.
+   *
    * @param <T> The type of value supplied by the background action.
    * @param message The message displayed to the user while the background action is running.
    * @param backgroundAction The action to run in the background.
    * @return The value returned by {@code backgroundAction}.
    * @throws IllegalStateException If this method is not called from the EDT.
-   * @throws InterruptedException If the UI thread is interrupted while waiting for the background
-   *     action to complete.
+   * @throws InterruptedException If the user cancels, or if the UI thread is interrupted while
+   *     waiting for the background action to complete.
    */
   public static <T> T runInBackgroundAndReturn(
       final String message, final Supplier<T> backgroundAction) throws InterruptedException {
@@ -92,7 +96,8 @@ public final class BackgroundTaskRunner {
    * <p>{@code backgroundAction} is run on a background (non-UI) thread. While the background action
    * is running, a dialog is displayed with the specified message. When the background action is
    * complete, the dialog is removed and the value supplied by {@code backgroundAction} is returned.
-   * If {@code backgroundAction} throws an exception, it will be re-thrown on the UI thread.
+   * If {@code backgroundAction} throws an exception, it will be re-thrown on the UI thread. See
+   * {@link #runInBackgroundAndReturn(String, Supplier)} for what happens if the user cancels.
    *
    * @param <T> The type of value supplied by the background action.
    * @param <E> The type of exception thrown by the background action.
@@ -105,8 +110,8 @@ public final class BackgroundTaskRunner {
    * @return The value returned by {@code backgroundAction}.
    * @throws IllegalStateException If this method is not called from the EDT.
    * @throws E If the background action fails.
-   * @throws InterruptedException If the UI thread is interrupted while waiting for the background
-   *     action to complete.
+   * @throws InterruptedException If the user cancels, or if the UI thread is interrupted while
+   *     waiting for the background action to complete.
    */
   public static <T, E extends Exception> T runInBackgroundAndReturn(
       final String message,
@@ -115,14 +120,26 @@ public final class BackgroundTaskRunner {
       final Class<E> exceptionType)
       throws E, InterruptedException {
     checkNotNull(message);
+    return runInBackgroundAndReturn(
+        backgroundAction,
+        runOnEdtBeforeDialogClose,
+        exceptionType,
+        cancelAction -> new WaitDialog(mainFrame, message, cancelAction));
+  }
+
+  private static <T, E extends Exception> T runInBackgroundAndReturn(
+      final ThrowingSupplier<T, E> backgroundAction,
+      final Consumer<T> runOnEdtBeforeDialogClose,
+      final Class<E> exceptionType,
+      final Function<Runnable, WaitDialog> createDialog)
+      throws E, InterruptedException {
     checkNotNull(backgroundAction);
     checkNotNull(exceptionType);
 
     final AtomicReference<T> resultRef = new AtomicReference<>();
     final AtomicReference<Throwable> exceptionRef = new AtomicReference<>();
-    final AtomicReference<SwingWorker<T, Void>> workerRef = new AtomicReference<>();
-    final WaitDialog waitDialog =
-        new WaitDialog(mainFrame, message, () -> workerRef.get().cancel(true));
+    final AtomicReference<Runnable> cancelActionRef = new AtomicReference<>();
+    final WaitDialog waitDialog = createDialog.apply(() -> cancelActionRef.get().run());
     final SwingWorker<T, Void> worker =
         new SwingWorker<>() {
           @Override
@@ -132,12 +149,14 @@ public final class BackgroundTaskRunner {
 
           @Override
           protected void done() {
+            // A cancelled worker gets here once its action ends, long after the dialog was closed.
+            if (isCancelled()) {
+              return;
+            }
             try {
               T t = get();
               resultRef.set(t);
               Optional.ofNullable(runOnEdtBeforeDialogClose).ifPresent(c -> c.accept(t));
-            } catch (final CancellationException e) {
-              exceptionRef.set(new InterruptedException("Task was cancelled by user"));
             } catch (final ExecutionException e) {
               exceptionRef.set(e.getCause());
             } catch (final InterruptedException e) {
@@ -149,11 +168,19 @@ public final class BackgroundTaskRunner {
             }
           }
         };
-    workerRef.set(worker);
+    cancelActionRef.set(
+        () -> {
+          if (worker.cancel(true)) {
+            waitDialog.dispose();
+          }
+        });
     worker.execute();
     // Our JDialog is modal, so setVisible is blocking here
     waitDialog.setVisible(true);
 
+    if (worker.isCancelled()) {
+      throw new InterruptedException("Task was cancelled by user");
+    }
     final @Nullable Throwable exception = exceptionRef.get();
     if (exception != null) {
       Throwables.throwIfInstanceOf(exception, exceptionType);
