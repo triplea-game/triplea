@@ -147,8 +147,9 @@ public class ScrambleLogic {
       // collection, not overwrite it.
       if (battle != null && battle.isAmphibious() && battle instanceof DependentBattle) {
         final Collection<Territory> amphibFromTerrs =
-            ((DependentBattle) battle).getAmphibiousAttackTerritories();
-        amphibFromTerrs.removeAll(territoriesWithBattlesWater);
+            CollectionUtils.difference(
+                ((DependentBattle) battle).getAmphibiousAttackTerritories(),
+                territoriesWithBattlesWater);
         for (final Territory amphibFrom : amphibFromTerrs) {
           if (toAnyAmphibious) {
             final Collection<Territory> territories = getCanScrambleFromTerritories(amphibFrom);
