@@ -543,7 +543,7 @@ public final class PlacementPickerTask extends MapEditorRunnableTask {
         }
         JOptionPane.showMessageDialog(this, currentCountry);
       } else if (!rightMouse) {
-        if (currentPlacements != null) {
+        if (currentPlacements != null && !currentPlacements.contains(point)) {
           currentPlacements.add(point);
         }
       } else if (ctrlDown) {
