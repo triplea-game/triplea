@@ -43,7 +43,6 @@ import org.triplea.sound.SoundPath;
 public class TechnologyDelegate extends BaseTripleADelegate implements ITechDelegate {
   private int techCost;
   private @Nullable Map<GamePlayer, Collection<TechAdvance>> techs;
-  private TechnologyFrontier techCategory;
   private boolean needToInitialize = true;
 
   public TechnologyDelegate() {}
@@ -174,21 +173,13 @@ public class TechnologyDelegate extends BaseTripleADelegate implements ITechDele
     if (!canPay) {
       return new TechResults("Not enough money to pay for that many tech rolls.");
     }
-    chargeForTechRolls(rollCount, whoPaysHowMuch);
-    int currTokens = 0;
-    if (Properties.getWW2V3TechModel(getData().getProperties())) {
-      currTokens = player.getResources().getQuantity(Constants.TECH_TOKENS);
-    }
     final GameData data = getData();
     if (getAvailableTechs(player, data.getTechnologyFrontier()).isEmpty()) {
+      chargeForTechRolls(rollCount, whoPaysHowMuch);
       if (Properties.getWW2V3TechModel(getData().getProperties())) {
-        final Resource techTokens =
-            data.getResourceList().getResourceOrThrow(Constants.TECH_TOKENS);
         final String transcriptText = player.getName() + " No more available tech advances.";
         bridge.getHistoryWriter().startEvent(transcriptText);
-        final Change removeTokens =
-            ChangeFactory.changeResourcesChange(bridge.getGamePlayer(), techTokens, -currTokens);
-        bridge.addChange(removeTokens);
+        bridge.addChange(removeAllTechTokens());
       }
       return new TechResults("No more available tech advances.");
     }
@@ -220,6 +211,15 @@ public class TechnologyDelegate extends BaseTripleADelegate implements ITechDele
         Properties.getWW2V2(getData().getProperties())
             || (Properties.getSelectableTechRoll(getData().getProperties())
                 && !Properties.getWW2V3TechModel(getData().getProperties()));
+    final RolledAdvances rolledAdvances =
+        isRevisedModel
+            ? new RolledAdvances(
+                techHits > 0 ? List.of(techToRollFor.getTechs().get(0)) : List.of(),
+                Optional.empty())
+            : rollTechAdvances(techHits, techToRollFor);
+    // The rolls are paid for only now, because a game saved during a roll or a question starts this
+    // step over when it is loaded.
+    chargeForTechRolls(rollCount, whoPaysHowMuch);
     final String directedTechInfo = isRevisedModel ? " for " + techToRollFor.getTechs().get(0) : "";
     final DiceRoll renderDice =
         (Properties.getLowLuckTechOnly(getData().getProperties())
@@ -239,29 +239,16 @@ public class TechnologyDelegate extends BaseTripleADelegate implements ITechDele
             renderDice);
     if (Properties.getWW2V3TechModel(getData().getProperties())
         && (techHits > 0 || Properties.getRemoveAllTechTokensAtEndOfTurn(data.getProperties()))) {
-      techCategory = techToRollFor;
-      // remove all the tokens
-      final Resource techTokens = data.getResourceList().getResourceOrThrow(Constants.TECH_TOKENS);
       final String transcriptText =
           player.getName()
               + " removing all Technology Tokens after "
               + (techHits > 0 ? "successful" : "unsuccessful")
               + " research.";
       bridge.getHistoryWriter().startEvent(transcriptText);
-      final Change removeTokens =
-          ChangeFactory.changeResourcesChange(bridge.getGamePlayer(), techTokens, -currTokens);
-      bridge.addChange(removeTokens);
+      bridge.addChange(removeAllTechTokens());
     }
-    final Collection<TechAdvance> advances;
-    if (isRevisedModel) {
-      if (techHits > 0) {
-        advances = List.of(techToRollFor.getTechs().get(0));
-      } else {
-        advances = List.of();
-      }
-    } else {
-      advances = getTechAdvances(techHits);
-    }
+    rolledAdvances.transcriptText().ifPresent(bridge.getHistoryWriter()::startEvent);
+    final Collection<TechAdvance> advances = rolledAdvances.advances();
     // Put in techs so they can be activated later.
     techs.put(player, advances);
     final List<String> advancesAsString = new ArrayList<>();
@@ -344,6 +331,13 @@ public class TechnologyDelegate extends BaseTripleADelegate implements ITechDele
     }
   }
 
+  private Change removeAllTechTokens() {
+    final Resource techTokens =
+        getData().getResourceList().getResourceOrThrow(Constants.TECH_TOKENS);
+    return ChangeFactory.changeResourcesChange(
+        player, techTokens, -player.getResources().getQuantity(techTokens));
+  }
+
   private int getTechHits(final int[] random) {
     int count = 0;
     for (final int element : random) {
@@ -354,7 +348,12 @@ public class TechnologyDelegate extends BaseTripleADelegate implements ITechDele
     return count;
   }
 
-  private Collection<TechAdvance> getTechAdvances(final int initialHits) {
+  /** The advances that a player gets, and what the history says about the dice that chose them. */
+  private record RolledAdvances(
+      Collection<TechAdvance> advances, Optional<String> transcriptText) {}
+
+  private RolledAdvances rollTechAdvances(
+      final int initialHits, final TechnologyFrontier techCategory) {
     final List<TechAdvance> available;
     int hits = initialHits;
     if (hits > 0 && Properties.getWW2V3TechModel(getData().getProperties())) {
@@ -364,13 +363,13 @@ public class TechnologyDelegate extends BaseTripleADelegate implements ITechDele
       available = getAvailableAdvances();
     }
     if (available.isEmpty()) {
-      return List.of();
+      return new RolledAdvances(List.of(), Optional.empty());
     }
     if (hits >= available.size()) {
-      return available;
+      return new RolledAdvances(available, Optional.empty());
     }
     if (hits == 0) {
-      return List.of();
+      return new RolledAdvances(List.of(), Optional.empty());
     }
     final Collection<TechAdvance> newAdvances = new ArrayList<>(hits);
     final String annotation = player.getName() + " rolling to see what tech advances are acquired";
@@ -403,10 +402,9 @@ public class TechnologyDelegate extends BaseTripleADelegate implements ITechDele
         rolled.add(element);
       }
     }
-    bridge
-        .getHistoryWriter()
-        .startEvent("Rolls to resolve tech hits: " + MyFormatter.asDice(random));
-    return ImmutableList.copyOf(newAdvances);
+    return new RolledAdvances(
+        ImmutableList.copyOf(newAdvances),
+        Optional.of("Rolls to resolve tech hits: " + MyFormatter.asDice(random)));
   }
 
   private List<TechAdvance> getAvailableAdvances() {
