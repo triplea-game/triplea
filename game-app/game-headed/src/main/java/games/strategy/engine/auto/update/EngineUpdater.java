@@ -103,8 +103,15 @@ class EngineUpdater {
   /** False if that failed. */
   @VisibleForTesting
   static boolean downloadNewest(final String updatesUrl) {
-    // install4j tries a failed installation again after a day. A new download would not wait.
-    return isNewestDownloaded(updatesUrl) || runUpdater(updatesUrl) == 0;
+    final Optional<UpdateDescriptorEntry> downloaded =
+        findUpdate(updatesUrl).filter(UpdateDescriptorEntry::isDownloaded);
+    if (downloaded.isPresent()) {
+      // install4j tries a failed installation again after a day. A new download would not wait.
+      // The address is missing if TripleA ended right after the download.
+      ClientSetting.downloadedUpdate.setValueAndFlush(downloaded.get().getURL().toExternalForm());
+      return true;
+    }
+    return runUpdater(updatesUrl) == 0;
   }
 
   /**

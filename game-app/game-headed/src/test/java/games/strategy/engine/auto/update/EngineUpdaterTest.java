@@ -88,10 +88,10 @@ final class EngineUpdaterTest extends AbstractClientSettingTestCase {
     folders.when(() -> Util.isDirectoryWritable(any())).thenReturn(true);
     Files.writeString(folder.resolve("installer"), "");
     writeSchedule("2026-12.16.16072", "907", 0, Instant.EPOCH);
-    serverOffers("2026-12.16.16073");
     server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
     server.createContext("/release", exchange -> exchange.sendResponseHeaders(answer, -1));
     server.start();
+    serverOffers("2026-12.16.16073");
     ClientSetting.downloadedUpdate.setValue(serverUrl() + "/release/16072");
   }
 
@@ -190,6 +190,18 @@ final class EngineUpdaterTest extends AbstractClientSettingTestCase {
         .as("the 'Updater' sets the property")
         .content()
         .contains("System.setProperty(\"" + EngineUpdater.ADDRESS_PROPERTY + "\"");
+  }
+
+  /** Without its address, the update would never be installed. */
+  @Test
+  void remembersTheAddressOfADownloadAfterWhichTripleaEndedAtOnce() throws Exception {
+    serverOffers("2026-12.16.16072");
+    ClientSetting.downloadedUpdate.resetValue();
+
+    assertThatUpdateIsDownloaded(false);
+
+    assertThat(ClientSetting.downloadedUpdate.getValue())
+        .contains(serverUrl() + "/release/installer");
   }
 
   /** The rule that install4j has on macOS. */
@@ -295,15 +307,15 @@ final class EngineUpdaterTest extends AbstractClientSettingTestCase {
     return folder.resolve("updates.xml").toUri().toString();
   }
 
-  private static void serverOffers(final String version) throws IOException {
+  private void serverOffers(final String version) throws IOException {
     Files.writeString(
         folder.resolve("updates.xml"),
         String.format(
 """
-<updateDescriptor baseUrl="https://example.com/">
+<updateDescriptor baseUrl="%s/release/">
   <entry targetMediaFileId="36" newVersion="%s" fileName="installer" fileSize="1" />
 </updateDescriptor>""",
-            version));
+            serverUrl(), version));
   }
 
   /** What install4j's action 'Schedule update installation' and later tries write. */
