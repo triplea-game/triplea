@@ -703,7 +703,7 @@ public final class Matches {
     };
   }
 
-  private static Predicate<Unit> unitIsAaThatCanFireOnRound(final int battleRoundNumber) {
+  public static Predicate<Unit> unitIsAaThatCanFireOnRound(final int battleRoundNumber) {
     return u -> unitTypeIsAaThatCanFireOnRound(battleRoundNumber).test(u.getType());
   }
 
