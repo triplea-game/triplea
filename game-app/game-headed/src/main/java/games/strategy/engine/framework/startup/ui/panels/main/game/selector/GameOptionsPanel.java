@@ -7,7 +7,6 @@ import games.strategy.engine.data.properties.PropertiesUi;
 import java.awt.BorderLayout;
 import java.awt.Component;
 import java.awt.Dimension;
-import java.awt.FlowLayout;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -16,23 +15,21 @@ import javax.annotation.Nullable;
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
 import javax.swing.JComponent;
-import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.ScrollPaneConstants;
 import javax.swing.SwingUtilities;
 import javax.swing.Timer;
-import javax.swing.UIManager;
 import javax.swing.border.Border;
 import org.triplea.swing.JButtonBuilder;
 import org.triplea.swing.SectionHeader;
 import org.triplea.swing.SwingAction;
 
 /**
- * Side panel of the game staging screens listing the selected game's options. They are edited in
- * place while the game can be changed, and shown read-only otherwise. Its preferred width fits
- * every label and editor unwrapped, and its minimum keeps the heading and every editor in view; the
- * staging screen sizes it in between.
+ * Side panel of the game staging screens listing the selected game's options, to edit in place. It
+ * is hidden for a player who joined a host, as the host does not send the options. Its preferred
+ * width fits every label and editor unwrapped, and its minimum keeps the heading and every editor
+ * in view; the staging screen sizes it in between.
  */
 public final class GameOptionsPanel extends JPanel {
   private static final long serialVersionUID = 4185472381096462011L;
@@ -43,8 +40,6 @@ public final class GameOptionsPanel extends JPanel {
   private final GameSelectorModel model;
   private final Map<String, Object> originalValues = new HashMap<>();
   private final JScrollPane scroll = new JScrollPane();
-  private final JPanel buttons = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
-  private final JLabel readOnlyNote = new JLabel("Set by the host");
   private final JPanel headingHolder = new JPanel(new BorderLayout());
   private final JButton reset =
       new JButtonBuilder().title(RESET_LABEL).actionListener(this::resetOptions).build();
@@ -53,17 +48,13 @@ public final class GameOptionsPanel extends JPanel {
 
   @Nullable private GameData originalValuesOf;
   @Nullable private GameData shownData;
-  private boolean shownEditable;
 
   GameOptionsPanel(final GameSelectorModel model) {
     this.model = model;
 
     resetLabelRestorer.setRepeats(false);
-    buttons.setOpaque(false);
-    buttons.add(reset);
-    readOnlyNote.setForeground(UIManager.getColor("Label.disabledForeground"));
 
-    final JComponent heading = SectionHeader.create("Game Options", readOnlyNote, buttons);
+    final JComponent heading = SectionHeader.create("Game Options", reset);
     headingHolder.setBorder(headingPadding());
     headingHolder.add(heading);
 
@@ -83,8 +74,8 @@ public final class GameOptionsPanel extends JPanel {
    * remembered from the last time the game was played must be applied only after it.
    */
   void update() {
-    final GameData data = model.getGameData();
     synchronized (originalValues) {
+      final GameData data = model.getGameData();
       // a network client drops its game while connected and gets it back on leaving
       if (data != null && data != originalValuesOf) {
         originalValuesOf = data;
@@ -96,7 +87,7 @@ public final class GameOptionsPanel extends JPanel {
     }
     SwingAction.invokeNowOrLater(
         () -> {
-          if (model.getGameData() != shownData || model.isCanSelect() != shownEditable) {
+          if (model.getGameData() != shownData) {
             rebuild();
           }
         });
@@ -109,21 +100,16 @@ public final class GameOptionsPanel extends JPanel {
 
   private void rebuild() {
     shownData = model.getGameData();
-    shownEditable = model.isCanSelect();
     final List<IEditableProperty<?>> properties =
         shownData == null ? List.of() : shownData.getProperties().getEditableProperties();
     setVisible(!properties.isEmpty());
-    buttons.setVisible(shownEditable);
-    readOnlyNote.setVisible(!shownEditable);
     reset.setToolTipText(
         shownData != null && shownData.getSaveGameFileName().isPresent()
             ? "Restore the options stored in the saved game"
             : "Restore the map's own options. The options you last played this game with load"
                 + " automatically.");
     final JComponent view =
-        properties.isEmpty()
-            ? null
-            : PropertiesUi.singleColumn(shownData.getProperties(), shownEditable);
+        properties.isEmpty() ? null : PropertiesUi.singleColumn(shownData.getProperties());
     scroll.setViewportView(view);
     fitToContent();
     revalidate();

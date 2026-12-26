@@ -21,7 +21,7 @@ final class PropertiesUiTest {
     for (final IEditableProperty<?> property : properties) {
       gameData.getProperties().addEditableProperty(property);
     }
-    return PropertiesUi.singleColumn(gameData.getProperties(), true);
+    return PropertiesUi.singleColumn(gameData.getProperties());
   }
 
   private static void layOutAt(final PropertiesUi ui, final int width) {

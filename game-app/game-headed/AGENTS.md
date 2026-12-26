@@ -33,7 +33,7 @@ macOS-specific: opening a file or a `triplea://` URI is translated to the corres
 - **`games.strategy.engine.framework.startup.launcher`** — `LocalLauncher` (single-computer game launch)
 - **`games.strategy.engine.framework.startup.ui`** — Game setup panels (local, server, client, meta-setup, player selector)
 - **`games.strategy.engine.framework.startup.ui.panels.main`** — `MainPanel`/`MainPanelBuilder`, `HeadedServerSetupModel`
-- **`games.strategy.engine.framework.startup.ui.panels.main.game.selector`** — `GameSelectorPanel` (game/save selection and game options dialog)
+- **`games.strategy.engine.framework.startup.ui.panels.main.game.selector`** — `GameSelectorPanel` (toolbar and header to pick the game or save), `GameOptionsPanel` (game options side panel), `MapThumbnail` (map picture in the header)
 - **`games.strategy.engine.framework.network.ui`** — Host management actions: `ChangeGameOptionsClientAction` (edit a host bot's game options), `SetMapClientAction`, `SetPasswordAction`, `ChangeGameToSaveGameClientAction`, `BanPlayerAction`/`BootPlayerAction`
 - **`games.strategy.engine.framework.startup.ui.posted.game`** — PBEM/PBF setup panels (`PbemSetupPanel`, `PbfSetupPanel`) and editors (`DiceServerEditor`, `EmailSenderEditor`, `ForumPosterEditor` with their view models)
 - **`games.strategy.engine.framework.startup.mc`** — `HeadedLaunchAction` (creates `TripleAFrame` and `TripleADisplay` at game start), `HeadedPlayerTypes` (maps player type enums to implementations — human, client, Hard Beta, DoesNothing), `HeadedServerStartupRemote`
