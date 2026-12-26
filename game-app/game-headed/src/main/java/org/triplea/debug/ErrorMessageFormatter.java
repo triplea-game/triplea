@@ -1,5 +1,6 @@
 package org.triplea.debug;
 
+import com.google.common.html.HtmlEscapers;
 import games.strategy.triplea.UrlConstants;
 import java.util.Optional;
 import java.util.function.Function;
@@ -35,7 +36,8 @@ class ErrorMessageFormatter implements Function<LoggerRecord, String> {
    * </pre>
    *
    * We will not print an exception message line if the message is the same as the logger message.
-   * We will also only print up to 3 additional exception messages.
+   * We will also only print up to 3 additional exception messages. The messages are plain text, in
+   * which a line break is the only formatting.
    *
    * <p>There are five ways we will hit our logging handler:
    *
@@ -62,7 +64,7 @@ class ErrorMessageFormatter implements Function<LoggerRecord, String> {
                 .equals(logRecord.getExceptions().get(0).getExceptionMessage()))) {
       errorMessage.append("<b>").append(UNEXPECTED_ERROR_TEXT).append("</b>");
     } else {
-      errorMessage.append("<b>").append(logRecord.getLogMessage()).append("</b>");
+      errorMessage.append("<b>").append(escape(logRecord.getLogMessage())).append("</b>");
     }
 
     // Print nested exceptions
@@ -71,13 +73,18 @@ class ErrorMessageFormatter implements Function<LoggerRecord, String> {
 
       errorMessage
           .append("\n\n")
-          .append(formatExceptionClassName(exceptionDetails.getExceptionClassName()));
+          .append(escape(formatExceptionClassName(exceptionDetails.getExceptionClassName())));
 
       Optional.ofNullable(exceptionDetails.getExceptionMessage())
-          .ifPresent(exceptionMessage -> errorMessage.append(": ").append(exceptionMessage));
+          .ifPresent(
+              exceptionMessage -> errorMessage.append(": ").append(escape(exceptionMessage)));
     }
 
     return errorMessage.toString();
+  }
+
+  private static String escape(final String text) {
+    return HtmlEscapers.htmlEscaper().escape(text);
   }
 
   /**
