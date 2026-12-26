@@ -429,10 +429,7 @@ class WW2V3Year41Test extends AbstractClientSettingTestCase {
     final TechnologyDelegate techDelegate = techDelegate(gameData);
     techDelegate.setDelegateBridgeAndPlayer(delegateBridge);
     techDelegate.start();
-    final TechnologyFrontier mech = new TechnologyFrontier("", gameData);
-    mech.addAdvance(
-        TechAdvance.findAdvance(
-            TechAdvance.TECH_PROPERTY_MECHANIZED_INFANTRY, gameData.getTechnologyFrontier(), null));
+    final TechnologyFrontier chart = TechAdvance.getPlayerTechCategories(germans).get(0);
     // Add tech token
     gameData.performChange(
         ChangeFactory.changeResourcesChange(
@@ -444,13 +441,14 @@ class WW2V3Year41Test extends AbstractClientSettingTestCase {
         .thenAnswer(withValues(3)) // Fail the roll
         .thenAnswer(withValues(5)); // Make a Successful roll
     // Fail the roll
-    final TechResults roll = techDelegate.rollTech(1, mech, 0, null);
+    final TechResults roll = techDelegate.rollTech(1, chart, 0, null);
     // Check to make sure it failed
     assertEquals(0, roll.getHits());
     final int midTokens = germans.getResources().getQuantity("techTokens");
     assertEquals(1, midTokens);
-    // Make a Successful roll
-    final TechResults roll2 = techDelegate.rollTech(1, mech, 0, null);
+    // Make a Successful roll in the next tech step
+    techDelegate.start();
+    final TechResults roll2 = techDelegate.rollTech(1, chart, 0, null);
     // Check to make sure it succeeded and all tokens were removed
     assertEquals(1, roll2.getHits());
     final int finalTokens = germans.getResources().getQuantity("techTokens");
