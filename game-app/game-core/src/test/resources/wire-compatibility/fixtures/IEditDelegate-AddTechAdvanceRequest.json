@@ -1,0 +1,13 @@
+{
+  "type": "edit.addTechAdvanceRequest",
+  "payload": {
+    "player": {
+      "kind": "player",
+      "key": "Germans"
+    },
+    "techs": [
+      "Heavy Bomber",
+      "Rockets Advance"
+    ]
+  }
+}

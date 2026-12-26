@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -15,11 +16,13 @@ import games.strategy.engine.data.GameData;
 import games.strategy.engine.data.GamePlayer;
 import games.strategy.engine.data.MoveDescription;
 import games.strategy.engine.data.ProductionRule;
+import games.strategy.engine.data.RelationshipType;
 import games.strategy.engine.data.RepairRule;
 import games.strategy.engine.data.Route;
 import games.strategy.engine.data.TechnologyFrontier;
 import games.strategy.engine.data.Territory;
 import games.strategy.engine.data.Unit;
+import games.strategy.engine.data.UnitType;
 import games.strategy.engine.framework.GameDataManager;
 import games.strategy.engine.framework.GameDataUtils;
 import games.strategy.engine.message.JsonReceiver;
@@ -28,6 +31,7 @@ import games.strategy.net.Messengers;
 import games.strategy.triplea.attachments.PoliticalActionAttachment;
 import games.strategy.triplea.attachments.UserActionAttachment;
 import games.strategy.triplea.delegate.AbstractUndoableMove;
+import games.strategy.triplea.delegate.TechAdvance;
 import games.strategy.triplea.delegate.UndoableMove;
 import games.strategy.triplea.delegate.UndoablePlacement;
 import games.strategy.triplea.delegate.battle.IBattle.BattleType;
@@ -37,12 +41,14 @@ import games.strategy.triplea.delegate.data.TechResults;
 import games.strategy.triplea.delegate.remote.IAbstractPlaceDelegate.BidMode;
 import games.strategy.triplea.xml.TestMapGameData;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.triplea.java.collections.IntegerMap;
+import org.triplea.util.Triple;
 
 /**
  * What a player tells or asks a delegate on another node arrives as it was sent, and names things
@@ -200,6 +206,99 @@ class DelegateMessagesTest {
 
     verify(delegate)
         .recordTurnSummary(List.of("Turn Summary: 1", "Post Turn Summary to AxisAndAllies.org"));
+  }
+
+  @Test
+  void addedUnitsAreCreatedInTheDelegatesGame() {
+    final UnitType infantry = playersGame.getUnitTypeList().getUnitTypeOrThrow("infantry");
+    final UnitType fighter = playersGame.getUnitTypeList().getUnitTypeOrThrow("fighter");
+    final List<Unit> newUnits = new ArrayList<>(infantry.createTemp(2, germans));
+    newUnits.addAll(fighter.createTemp(1, italians));
+    final IEditDelegate delegate = mock(IEditDelegate.class);
+    when(delegate.addUnits(eq(poland), any()))
+        .thenAnswer(
+            invocation -> {
+              final Collection<Unit> added = invocation.getArgument(1);
+              assertThat(added)
+                  .extracting(Unit::getType, Unit::getOwner)
+                  .containsExactly(
+                      tuple(infantry, germans), tuple(infantry, germans), tuple(fighter, italians));
+              assertThat(added)
+                  .allMatch(unit -> delegatesGame.getUnits().get(unit.getId()) == unit);
+              return "Too many units";
+            });
+
+    assertThat(linkTo(delegate, IEditDelegate.class).addUnits(poland, newUnits))
+        .isEqualTo("Too many units");
+  }
+
+  @Test
+  void refusesToCreateHugeNumbersOfUnits() {
+    final UnitType infantry = playersGame.getUnitTypeList().getUnitTypeOrThrow("infantry");
+    final IEditDelegate typedDelegate = linkTo(mock(IEditDelegate.class), IEditDelegate.class);
+
+    assertThatThrownBy(() -> typedDelegate.addUnits(poland, infantry.createTemp(1001, germans)))
+        .hasMessageContaining("Cannot add this number of units: 1001");
+  }
+
+  @Test
+  void removeUnits() {
+    final IEditDelegate delegate = mock(IEditDelegate.class);
+    when(delegate.removeUnits(germany, units.subList(2, 4))).thenReturn("Not in edit mode");
+
+    assertThat(linkTo(delegate, IEditDelegate.class).removeUnits(germany, units.subList(2, 4)))
+        .isEqualTo("Not in edit mode");
+  }
+
+  @Test
+  void changeOwnerAndResource() {
+    final IEditDelegate delegate = mock(IEditDelegate.class);
+    when(delegate.changeTerritoryOwner(poland, italians)).thenReturn("Not that territory");
+    when(delegate.changeResource(italians, "PUs", 42)).thenReturn("Not that much");
+    final IEditDelegate typedDelegate = linkTo(delegate, IEditDelegate.class);
+
+    assertThat(typedDelegate.changeTerritoryOwner(poland, italians))
+        .isEqualTo("Not that territory");
+    assertThat(typedDelegate.changeResource(italians, "PUs", 42)).isEqualTo("Not that much");
+  }
+
+  @Test
+  void changeTechs() {
+    final List<TechAdvance> techs = playersGame.getTechnologyFrontier().getTechs().subList(0, 2);
+    final IEditDelegate delegate = mock(IEditDelegate.class);
+    when(delegate.addTechAdvance(germans, techs)).thenReturn("Has it");
+    when(delegate.removeTechAdvance(italians, techs)).thenReturn("Lacks it");
+    final IEditDelegate typedDelegate = linkTo(delegate, IEditDelegate.class);
+
+    assertThat(typedDelegate.addTechAdvance(germans, techs)).isEqualTo("Has it");
+    assertThat(typedDelegate.removeTechAdvance(italians, techs)).isEqualTo("Lacks it");
+  }
+
+  @Test
+  void changeDamage() {
+    final IntegerMap<Unit> damages = new IntegerMap<>(Map.of(units.get(0), 1, units.get(1), 0));
+    final IEditDelegate delegate = mock(IEditDelegate.class);
+    when(delegate.changeUnitHitDamage(damages, germany)).thenReturn("Too many hits");
+    when(delegate.changeUnitBombingDamage(damages, poland)).thenReturn("Too much damage");
+    final IEditDelegate typedDelegate = linkTo(delegate, IEditDelegate.class);
+
+    assertThat(typedDelegate.changeUnitHitDamage(damages, germany)).isEqualTo("Too many hits");
+    assertThat(typedDelegate.changeUnitBombingDamage(damages, poland)).isEqualTo("Too much damage");
+  }
+
+  @Test
+  void changePoliticalRelationships() {
+    final List<Triple<GamePlayer, GamePlayer, RelationshipType>> changes =
+        List.of(
+            Triple.of(
+                germans,
+                italians,
+                playersGame.getRelationshipTypeList().getDefaultWarRelationship()));
+    final IEditDelegate delegate = mock(IEditDelegate.class);
+    when(delegate.changePoliticalRelationships(changes)).thenReturn("Friends forever");
+
+    assertThat(linkTo(delegate, IEditDelegate.class).changePoliticalRelationships(changes))
+        .isEqualTo("Friends forever");
   }
 
   @Test

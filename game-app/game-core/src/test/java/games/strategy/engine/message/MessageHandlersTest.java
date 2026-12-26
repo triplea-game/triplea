@@ -37,6 +37,7 @@ import games.strategy.triplea.delegate.Die;
 import games.strategy.triplea.delegate.Die.DieType;
 import games.strategy.triplea.delegate.battle.IBattle.BattleType;
 import games.strategy.triplea.delegate.remote.IAbstractForumPosterDelegate;
+import games.strategy.triplea.delegate.remote.IEditDelegate;
 import games.strategy.triplea.xml.TestMapGameData;
 import java.net.InetAddress;
 import java.util.ArrayList;
@@ -213,6 +214,7 @@ class MessageHandlersTest {
     return Stream.of(
         arguments(new IChatChannel.ChatMessage(text), "chatOccurred(%s)", 200),
         arguments(new IChatController.SetChatStatusMessage(text), "setStatus(%s)", 200),
+        arguments(new IEditDelegate.AddCommentRequest(text), "addComment(%s)", 2000),
         arguments(
             new IObserverWaitingToJoin.CannotJoinGameRequest(text), "cannotJoinGame(%s)", 1000));
   }

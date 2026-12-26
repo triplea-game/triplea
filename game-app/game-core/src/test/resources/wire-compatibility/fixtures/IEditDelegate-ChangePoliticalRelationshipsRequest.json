@@ -1,0 +1,18 @@
+{
+  "type": "edit.changePoliticalRelationshipsRequest",
+  "payload": {
+    "relationshipChanges": [
+      {
+        "player1": {
+          "kind": "player",
+          "key": "Germans"
+        },
+        "player2": {
+          "kind": "player",
+          "key": "Russians"
+        },
+        "relationshipType": "War"
+      }
+    ]
+  }
+}

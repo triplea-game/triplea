@@ -1,0 +1,11 @@
+{
+  "type": "edit.changeResourceRequest",
+  "payload": {
+    "player": {
+      "kind": "player",
+      "key": "Germans"
+    },
+    "resourceName": "PUs",
+    "newTotal": 42
+  }
+}

@@ -97,7 +97,6 @@
 11,games.strategy.triplea.delegate.remote.IEditDelegate,removeUnits,games.strategy.engine.data.Territory,java.util.Collection
 2,games.strategy.triplea.delegate.remote.IEditDelegate,addUnits,games.strategy.engine.data.Territory,java.util.Collection
 12,games.strategy.triplea.delegate.remote.IEditDelegate,setEditMode,boolean
-9,games.strategy.triplea.delegate.remote.IEditDelegate,getEditMode
 0,games.strategy.triplea.delegate.remote.IEditDelegate,addComment,java.lang.String
 6,games.strategy.triplea.delegate.remote.IEditDelegate,changeTerritoryOwner,games.strategy.engine.data.Territory,games.strategy.engine.data.GamePlayer
 7,games.strategy.triplea.delegate.remote.IEditDelegate,changeUnitBombingDamage,org.triplea.java.collections.IntegerMap,games.strategy.engine.data.Territory
