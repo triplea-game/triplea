@@ -1307,41 +1307,31 @@ public abstract class AbstractPlaceDelegate extends BaseTripleADelegate
    *
    * @param constructionType the construction type whose cap is being evaluated
    * @param existingByType count of each existing unit type already present in the territory
-   * @param existingTypeToConstructionType maps the unit type to the construction type of each unit
-   *     type in {@code existingByType}
    * @param heldByType count of each unit type the player has in its pool that is placeable
-   * @param heldTypeToConstructionType maps the unit type to the construction type of each unit type
-   *     in {@code heldByType}
-   * @param consumesUnitsByType for each held unit type, the unit types and counts it consumes on
-   *     placement
    * @return the amount by which the construction cap for {@code constructionType} should be
    *     increased in this territory
    */
-  private int getConstructionConsumptionBonus(
+  private static int getConstructionConsumptionBonus(
       final String constructionType,
       final IntegerMap<UnitType> existingByType,
-      final Map<UnitType, String> existingTypeToConstructionType,
-      final IntegerMap<UnitType> heldByType,
-      final Map<UnitType, String> heldTypeToConstructionType,
-      final Map<UnitType, IntegerMap<UnitType>> consumesUnitsByType) {
+      final IntegerMap<UnitType> heldByType) {
     int consumptionBonus = 0;
     // Filter existing units down to the ones that have the same constructionType we are evaluating
     for (final UnitType consumedType : existingByType.keySet()) {
-      if (!constructionType.equals(existingTypeToConstructionType.get(consumedType))) {
+      if (!constructionType.equals(consumedType.getUnitAttachment().getConstructionType())) {
         continue;
       }
       int potentialConsumption = 0;
       // Filter held units down to the ones that have the same constructionType we are evaluating
       for (final UnitType heldType : heldByType.keySet()) {
-        if (!constructionType.equals(heldTypeToConstructionType.get(heldType))) {
+        final UnitAttachment ua = heldType.getUnitAttachment();
+        if (!constructionType.equals(ua.getConstructionType())) {
           continue;
         }
-        final IntegerMap<UnitType> consumesUnits = consumesUnitsByType.get(heldType);
-        if (consumesUnits != null) {
-          // Each held unit of heldType consumes consumesUnits.getInt(consumedType) number of units
-          // of consumedType, so multiply by how many of heldType could be placed
-          potentialConsumption += heldByType.getInt(heldType) * consumesUnits.getInt(consumedType);
-        }
+        // Each held unit of heldType consumes this many units of consumedType, so multiply by how
+        // many of heldType could be placed
+        potentialConsumption +=
+            heldByType.getInt(heldType) * ua.getConsumesUnits().getInt(consumedType);
       }
       // The bonus from this existing type can't exceed what's actually present
       // (existingByType.getInt(consumedType)) — you can't consume more than exists —
@@ -1381,8 +1371,6 @@ public abstract class AbstractPlaceDelegate extends BaseTripleADelegate
     // per-unit-type breakdown of held units, so we can work out exactly how many
     // existing units of the same constructionType would be consumed on placement
     final IntegerMap<UnitType> heldByType = new IntegerMap<>();
-    final Map<UnitType, String> heldTypeToConstructionType = new HashMap<>();
-    final Map<UnitType, IntegerMap<UnitType>> consumesUnitsByType = new HashMap<>();
     final int maxFactory = Properties.getFactoriesPerCountry(getProperties());
     final int territoryProduction = TerritoryAttachment.getProduction(to);
     final Predicate<Unit> allowedByRestrictions = unitIsAllowedByPlacementRestrictions(to);
@@ -1405,8 +1393,6 @@ public abstract class AbstractPlaceDelegate extends BaseTripleADelegate
         unitMapMaxType.put(constructionType, ua.getMaxConstructionsPerTypePerTerr());
       }
       heldByType.add(currentUnit.getType(), 1);
-      heldTypeToConstructionType.put(currentUnit.getType(), constructionType);
-      consumesUnitsByType.put(currentUnit.getType(), ua.getConsumesUnits());
     }
     final boolean moreWithoutFactory =
         Properties.getMoreConstructionsWithoutFactory(getProperties());
@@ -1414,22 +1400,17 @@ public abstract class AbstractPlaceDelegate extends BaseTripleADelegate
     final boolean unlimitedConstructions = Properties.getUnlimitedConstructions(getProperties());
     final boolean wasFactoryThereAtStart =
         wasOwnedUnitThatCanProduceUnitsOrIsFactoryInTerritoryAtStartOfStep(to, player);
-    // build an integer map of each construction unit in the territory, plus a per-unit-type
-    // breakdown (at start of turn) of units that are actually available to be consumed
-    final IntegerMap<String> unitMapTo = new IntegerMap<>();
-    final IntegerMap<UnitType> existingByType = new IntegerMap<>();
-    final Map<UnitType, String> existingTypeToConstructionType = new HashMap<>();
-    for (final Unit u :
-        CollectionUtils.getMatches(unitsAtStartOfTurnInTo, Matches.unitIsConstruction())) {
-      existingByType.add(u.getType(), 1);
-      existingTypeToConstructionType.put(u.getType(), u.getUnitAttachment().getConstructionType());
-    }
+    // constructions at start of turn, the ones that are available to be consumed
+    final IntegerMap<UnitType> existingByType =
+        new IntegerMap<>(
+            CollectionUtils.getMatches(unitsAtStartOfTurnInTo, Matches.unitIsConstruction()),
+            Unit::getType);
     final var existingConstruction =
         CollectionUtils.getMatches(to.getUnits(), Matches.unitIsConstruction());
     if (!existingConstruction.isEmpty()) {
-      for (final Unit u : existingConstruction) {
-        unitMapTo.add(u.getUnitAttachment().getConstructionType(), 1);
-      }
+      final IntegerMap<String> unitMapTo =
+          new IntegerMap<>(
+              existingConstruction, unit -> unit.getUnitAttachment().getConstructionType());
       // account for units already in the territory, based on max
       for (final String constructionType : unitMapHeld.keySet()) {
         int unitMax = unitMapMaxType.getInt(constructionType);
@@ -1444,13 +1425,7 @@ public abstract class AbstractPlaceDelegate extends BaseTripleADelegate
         // constructions can be placed when the cap is reached (Example: factory_upgrade consumes
         // factory_minor in Global 1940, and maxFactoriesPerTerritory is set to 1). See issue #3359.
         final int consumptionBonus =
-            getConstructionConsumptionBonus(
-                constructionType,
-                existingByType,
-                existingTypeToConstructionType,
-                heldByType,
-                heldTypeToConstructionType,
-                consumesUnitsByType);
+            getConstructionConsumptionBonus(constructionType, existingByType, heldByType);
         final int value =
             Math.min(
                 unitMax - existingCount + consumptionBonus, unitMapHeld.getInt(constructionType));
