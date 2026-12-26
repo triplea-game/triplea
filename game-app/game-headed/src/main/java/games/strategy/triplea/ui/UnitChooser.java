@@ -709,7 +709,7 @@ public final class UnitChooser extends JPanel {
 
     private BufferedImage loadImage(final String fileName) {
       return resourceLoader
-          .loadBufferedImage("misc", fileName)
+          .loadBufferedImage("misc/" + fileName)
           .orElseThrow(() -> new IllegalStateException("Missing image: " + fileName));
     }
 

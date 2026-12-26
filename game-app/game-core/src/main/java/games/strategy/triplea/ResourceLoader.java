@@ -17,7 +17,6 @@ import java.nio.file.FileSystem;
 import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -28,7 +27,6 @@ import javax.imageio.ImageIO;
 import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
 import org.triplea.io.PathUtils;
-import org.triplea.java.Postconditions;
 import org.triplea.java.UrlStreams;
 
 /**
@@ -42,26 +40,6 @@ public class ResourceLoader implements Closeable {
   private final URLClassLoader loader;
 
   @Getter private final List<Path> assetPaths;
-
-  /**
-   * Assembles the full path to an asset from the root of the classpath using the given path
-   * components.
-   *
-   * <p>Note that classpath resources are always loaded using '/', regardless of the file platform
-   * separator, so ensure that's the separator we're using.
-   *
-   * @param assetsImageFileStrings segments of the path from the assets folder to an image, eg:
-   *     {@code getAssetsImageFileLocation("folder-in-assets", "image.png");}
-   * @return the full path from the root of the classpath, eg: {@code
-   *     "/assets/folder-in-assets/image.png"}
-   */
-  public static String getAssetsFileLocation(String... assetsImageFileStrings) {
-    StringBuilder sb = new StringBuilder(ASSETS_FOLDER);
-    for (String element : assetsImageFileStrings) {
-      sb.append('/').append(element);
-    }
-    return sb.toString();
-  }
 
   public ResourceLoader(@Nonnull final Path assetFolderPath) {
     this(List.of(assetFolderPath));
@@ -82,26 +60,6 @@ public class ResourceLoader implements Closeable {
   ResourceLoader(final URLClassLoader loader) {
     this.loader = loader;
     this.assetPaths = List.of();
-  }
-
-  /**
-   * Searches from a starting directory for a given directory. If not found, recursively goes up to
-   * parent directories searching for the given directory.
-   *
-   * @param startFolder The start of the search path.
-   * @param targetFolderName The name of the directory to find (must be a directory, not a file)
-   * @return Path of the directory as found, otherwise empty.
-   */
-  @VisibleForTesting
-  static Optional<Path> findDirectory(final Path startFolder, final String targetFolderName) {
-    for (Path currentDir = startFolder; currentDir != null; currentDir = currentDir.getParent()) {
-      final Path targetDir = currentDir.resolve(targetFolderName);
-      if (Files.isDirectory(targetDir)) {
-        return Optional.of(targetDir);
-      }
-    }
-
-    return Optional.empty();
   }
 
   @Override
@@ -168,53 +126,22 @@ public class ResourceLoader implements Closeable {
   }
 
   public Optional<Image> loadImage(final String imageName) {
-    final var bufferedImage = loadBufferedImage(imageName);
-    return Optional.ofNullable(bufferedImage.orElse(null));
-  }
-
-  @VisibleForTesting
-  String createResourcePathString(String firstPathElement, String... furtherPathStrings) {
-    StringBuilder sb = new StringBuilder(firstPathElement);
-    for (String element : furtherPathStrings) {
-      sb.append('/').append(element);
-    }
-
-    String result = sb.toString();
-    Postconditions.assertState(
-        !result.isEmpty(),
-        String.format(
-            "Resource path cannot be empty (first element: %s, further path elements: %s)",
-            firstPathElement, Arrays.toString(furtherPathStrings)));
-    Postconditions.assertState(
-        !result.equals("/"),
-        String.format(
-            "Resource path cannot be \"/\" (first element: %s, further path elements: %s)",
-            firstPathElement, Arrays.toString(furtherPathStrings)));
-
-    return result;
+    return loadBufferedImage(imageName).map(Image.class::cast);
   }
 
   /**
    * Tries to load images in a priority order, first from the map, then from engine assets.
    *
-   * @param firstPathElementString the image file name or the first element of the path to the image
-   *     relative to the map folder of the game resp. the assets folder of the engine
-   * @param furtherPathString zero or more further elements of the path to the image
-   * @return the image or null, if the image could not be found
+   * @param imageName '/'-separated path to the image relative to the map folder of the game resp.
+   *     the assets folder of the engine
+   * @return the image or empty, if the image could not be found
    */
-  public Optional<BufferedImage> loadBufferedImage(
-      final String firstPathElementString, final String... furtherPathString) {
-    final String imagePathString =
-        createResourcePathString(firstPathElementString, furtherPathString);
-    URL url = getResource(imagePathString);
+  public Optional<BufferedImage> loadBufferedImage(final String imageName) {
+    final URL url = getResource(imageName);
     if (url == null) {
-      // Upon first failure to find resource, try to fallback to /assets
-      url = getResource(createResourcePathString(ASSETS_FOLDER, imagePathString));
-      if (url == null) {
-        // this is actually pretty common that we try to read images that are not there. Let the
-        // caller decide if this is an error or not.
-        return Optional.empty();
-      }
+      // this is actually pretty common that we try to read images that are not there. Let the
+      // caller decide if this is an error or not.
+      return Optional.empty();
     }
     try {
       final BufferedImage bufferedImage = ImageIO.read(url);
@@ -223,7 +150,7 @@ public class ResourceLoader implements Closeable {
       }
       return Optional.ofNullable(bufferedImage);
     } catch (final IOException e) {
-      log.error("Image loading failed: " + imagePathString, e);
+      log.error("Image loading failed: " + imageName, e);
       return Optional.empty();
     }
   }
