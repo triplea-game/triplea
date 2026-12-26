@@ -15,6 +15,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicInteger;
 import javax.swing.JOptionPane;
+import javax.swing.SwingUtilities;
 import lombok.experimental.UtilityClass;
 import lombok.extern.slf4j.Slf4j;
 import org.triplea.config.product.ProductVersionReader;
@@ -44,13 +45,17 @@ class EngineUpdater {
     }
   }
 
-  /** Ends this process, unless the player cancels or the update fails. */
+  /**
+   * Ends this process, unless the player cancels or the update fails.
+   *
+   * @param parent The window of the start screen or the lobby.
+   */
   static void update(final Component parent, final String updatesUrl, final String newVersion) {
     if (!isOnlyProcess(parent)) {
       return;
     }
     // The end of this process would cut off a game that is started during the download.
-    MainFrame.hide();
+    SwingUtilities.invokeLater(() -> parent.setVisible(false));
     try {
       final AtomicInteger exitCode = new AtomicInteger();
       // Not in a process of its own: with '-q', install4j sets up an empty font there on Linux, so
@@ -103,7 +108,15 @@ class EngineUpdater {
               + UrlConstants.DOWNLOAD_WEBSITE);
     } finally {
       ClientSetting.versionBeforeUpdate.resetValue();
-      MainFrame.show();
+      SwingUtilities.invokeLater(
+          () -> {
+            // The lobby closes its window when it loses the connection.
+            if (parent.isDisplayable()) {
+              parent.setVisible(true);
+            } else {
+              MainFrame.show();
+            }
+          });
     }
   }
 

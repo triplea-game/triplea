@@ -236,7 +236,6 @@ You can open the copy as a local game, or host it for the other players,
         () -> {
           gameLoadingWindow.setVisible(true);
           gameLoadingWindow.setLocationRelativeTo(ui);
-          gameLoadingWindow.showWait();
         });
   }
 

@@ -17,10 +17,12 @@ import static games.strategy.triplea.Constants.PROPERTY_TRUE;
 
 import com.google.common.base.Throwables;
 import games.strategy.engine.ClientFileSystemHelper;
+import games.strategy.engine.auto.update.EngineVersionCheck;
 import games.strategy.engine.auto.update.UpdateChecks;
 import games.strategy.engine.framework.GameDataFileUtils;
 import games.strategy.engine.framework.GameShutdownRegistry;
 import games.strategy.engine.framework.I18nResourceBundle;
+import games.strategy.engine.framework.UpdateNeededHandler;
 import games.strategy.engine.framework.lookandfeel.LookAndFeel;
 import games.strategy.engine.framework.map.download.DownloadMapsWindow;
 import games.strategy.engine.framework.map.file.system.loader.ZippedMapsExtractor;
@@ -192,6 +194,9 @@ public final class HeadedGameRunner {
         () -> {
           headedServerSetupModel = new HeadedServerSetupModel(gameSelectorModel);
           MainFrame.buildMainFrame(headedServerSetupModel, gameSelectorModel);
+          UpdateNeededHandler.setHandler(
+              reason ->
+                  EngineVersionCheck.offerNeededUpdate(headedServerSetupModel.getUi(), reason));
           headedServerSetupModel.showSelectType();
           // Read this first: showing the main frame clears the properties that it depends on.
           final boolean checkForUpdates = UpdateChecks.shouldRun();

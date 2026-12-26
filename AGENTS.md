@@ -119,7 +119,9 @@ The engine is built around these core abstractions (see `docs/development/engine
 - **Save-game compatibility**: Do NOT rename or delete private fields of classes extending `GameDataComponent`, and do
   NOT change their packages. Game saves use Java serialization.
 - **Network compatibility**: Methods annotated `@RemoteActionCode` (in remote delegate interfaces like
-  `IBattleDelegate`, `IMoveDelegate`, etc.) are invoked over the network. Their API signatures must not change.
+  `IBattleDelegate`, `IMoveDelegate`, etc.) are invoked over the network. Their API signatures must not change, unless
+  `NetworkVersion.CURRENT` is increased, which keeps players on different versions from joining each other. Games over
+  the websocket relay don't check it yet.
 - **Map XML compatibility**: Maps are community content. Changes to XML parsing or attachments must keep existing map
   XMLs loading and behaving the same (see "Compatibility Breakers" in `.github/CONTRIBUTING.md`).
 

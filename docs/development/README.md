@@ -220,7 +220,8 @@ save games from loading.
 
 ## Network Compatibility
 
-'@RemoteMethod' indicates methods invoked over network. The API of these methods may not change.
+'@RemoteActionCode' indicates methods invoked over network. The API of these methods may not change, unless
+`NetworkVersion.CURRENT` is increased, which keeps players on different versions from joining each other.
 
 # FAQ - common problems
 
