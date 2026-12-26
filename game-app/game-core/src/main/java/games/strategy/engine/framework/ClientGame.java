@@ -18,6 +18,7 @@ import java.io.OutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import javax.annotation.Nullable;
 import lombok.extern.slf4j.Slf4j;
@@ -85,7 +86,7 @@ public class ClientGame extends AbstractGame {
                   gameData.getHistory().getHistoryWriter().startNextRound(++currentRound);
                 }
                 while (!gameData.getSequence().getStep().getName().equals(stepName)
-                    || !gameData.getSequence().getStep().getPlayerId().equals(player)
+                    || !Objects.equals(gameData.getSequence().getStep().getPlayerId(), player)
                     || !gameData
                         .getSequence()
                         .getStep()
