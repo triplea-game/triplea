@@ -6,6 +6,7 @@ import static games.strategy.engine.framework.CliProperties.TRIPLEA_CLIENT;
 import static games.strategy.engine.framework.CliProperties.TRIPLEA_GAME;
 import static games.strategy.engine.framework.CliProperties.TRIPLEA_MAP_DOWNLOAD;
 import static games.strategy.engine.framework.CliProperties.TRIPLEA_MAP_DOWNLOAD_PREFIX;
+import static games.strategy.engine.framework.CliProperties.TRIPLEA_OPENED_BY_INSTALLER;
 import static games.strategy.engine.framework.CliProperties.TRIPLEA_SERVER;
 import static games.strategy.engine.framework.CliProperties.TRIPLEA_START;
 import static games.strategy.engine.framework.CliProperties.TRIPLEA_START_LOBBY;
@@ -17,6 +18,7 @@ import static games.strategy.triplea.Constants.PROPERTY_TRUE;
 
 import com.google.common.base.Throwables;
 import games.strategy.engine.ClientFileSystemHelper;
+import games.strategy.engine.auto.update.EngineVersionCheck;
 import games.strategy.engine.auto.update.UpdateChecks;
 import games.strategy.engine.framework.GameDataFileUtils;
 import games.strategy.engine.framework.GameShutdownRegistry;
@@ -62,6 +64,9 @@ import org.triplea.util.ExitStatus;
 public final class HeadedGameRunner {
   private static final GameSelectorModel gameSelectorModel = new GameSelectorModel();
   private static HeadedServerSetupModel headedServerSetupModel;
+
+  /** macOS passes the save or map that TripleA is opened with as an event, not as an argument. */
+  private static volatile boolean openedByMacEvent;
 
   private HeadedGameRunner() {}
 
@@ -109,6 +114,7 @@ public final class HeadedGameRunner {
     if (SystemProperties.isMac()) {
       MacOsIntegration.setOpenUriHandler(
           uri -> {
+            openedByMacEvent = true;
             final String mapName =
                 URLDecoder.decode(
                     uri.toString().substring(TRIPLEA_MAP_DOWNLOAD_PREFIX.length()),
@@ -116,7 +122,11 @@ public final class HeadedGameRunner {
             SwingUtilities.invokeLater(
                 () -> DownloadMapsWindow.showDownloadMapsWindowAndDownload(mapName));
           });
-      MacOsIntegration.setOpenFileHandler(MainFrame::loadSaveFile);
+      MacOsIntegration.setOpenFileHandler(
+          file -> {
+            openedByMacEvent = true;
+            MainFrame.loadSaveFile(file);
+          });
     }
 
     if (HttpProxy.isUsingSystemProxy()) {
@@ -136,6 +146,7 @@ public final class HeadedGameRunner {
         case TRIPLEA_SERVER:
         case TRIPLEA_CLIENT:
         case TRIPLEA_START:
+        case TRIPLEA_OPENED_BY_INSTALLER:
           System.setProperty(nameValuePair[0], nameValuePair[1]);
           break;
         default:
@@ -156,6 +167,7 @@ public final class HeadedGameRunner {
     initializeLookAndFeel();
 
     initializeDesktopIntegrations(args);
+    EngineVersionCheck.installScheduledUpdate(() -> args.length > 0 || openedByMacEvent);
     SwingUtilities.invokeLater(ErrorMessage::initialize);
     ForumPostErrorHandler.setHandler(HeadedTurnPoster::showForumPostError);
 

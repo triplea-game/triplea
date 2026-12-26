@@ -192,6 +192,10 @@ public abstract class ClientSetting<T> implements GameSetting<T> {
   public static final ClientSetting<String> versionBeforeUpdate =
       new StringClientSetting("VERSION_BEFORE_UPDATE");
 
+  /** The address that the update came from which waits for the next start. */
+  public static final ClientSetting<String> downloadedUpdate =
+      new StringClientSetting("DOWNLOADED_UPDATE");
+
   /** When false, the engine offers only the updates that every player should have. */
   public static final BooleanClientSetting updateToEveryBuild =
       new BooleanClientSetting("UPDATE_TO_EVERY_BUILD");

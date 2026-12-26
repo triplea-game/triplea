@@ -153,6 +153,52 @@ final class EngineVersionCheckTest extends AbstractClientSettingTestCase {
     assertThat(ClientSetting.versionBeforeUpdate.isSet()).isFalse();
   }
 
+  @ParameterizedTest
+  @CsvSource({
+    "false, true,  1, 0",
+    "false, false, 0, 1",
+    "true,  true,  0, 1",
+  })
+  void onlyTheCheckAtTheStartDownloadsWithoutAsking(
+      final boolean askedByPlayer,
+      final boolean canInstallQuietly,
+      final int downloads,
+      final int questionsAsked) {
+    System.setProperty("install4j.launcherId", "33");
+    ClientSetting.useInstall4jUpdater.setValue(true);
+    serverAnswers("UPDATE_RECOMMENDED");
+    playerChooses(JOptionPane.CLOSED_OPTION);
+    try (MockedStatic<EngineUpdater> updater = mockAll(EngineUpdater.class)) {
+      updater
+          .when(() -> EngineUpdater.findNewVersion(any()))
+          .thenReturn(Optional.of("2026-12.16.16071"));
+      updater.when(EngineUpdater::canInstallQuietly).thenReturn(canInstallQuietly);
+
+      EngineVersionCheck.check(parent, askedByPlayer);
+
+      updater.verify(() -> EngineUpdater.downloadForNextStart(any(), any()), times(downloads));
+      updater.verify(() -> EngineUpdater.update(any(), any(), any()), never());
+    }
+    questions.verify(
+        () ->
+            JOptionPane.showOptionDialog(
+                any(), any(), any(), anyInt(), anyInt(), any(), any(), any()),
+        times(questionsAsked));
+  }
+
+  @ParameterizedTest
+  @CsvSource({"true, 1", "false, 0"})
+  void aScheduledUpdateIsOnlyInstalledWithTheUpdaterOn(
+      final boolean updaterSetting, final int installs) {
+    System.setProperty("install4j.launcherId", "33");
+    ClientSetting.useInstall4jUpdater.setValue(updaterSetting);
+    try (MockedStatic<EngineUpdater> updater = mockAll(EngineUpdater.class)) {
+      EngineVersionCheck.installScheduledUpdate(() -> false);
+
+      updater.verify(() -> EngineUpdater.installScheduledUpdate(any()), times(installs));
+    }
+  }
+
   /**
    * The support server lists the installers under these IDs, and installed copies look for them.
    */
