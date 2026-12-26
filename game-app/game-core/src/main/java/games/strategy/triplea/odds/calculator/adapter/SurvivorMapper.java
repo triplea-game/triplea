@@ -121,8 +121,7 @@ class SurvivorMapper {
    * its type, so the unit is not dropped from the returned survivors. Infrastructure a combat unit
    * left behind, eg: loot or a ruin, is dropped: its original no longer fights.
    */
-  private static Collection<Unit> selectOriginals(
-      final Force survivors, final List<Unit> originals) {
+  static Collection<Unit> selectOriginals(final Force survivors, final List<Unit> originals) {
     final List<Unit> selected = new ArrayList<>();
     final Set<Unit> claimed = Collections.newSetFromMap(new IdentityHashMap<>());
     final Map<Key, Integer> unmatched = new LinkedHashMap<>();

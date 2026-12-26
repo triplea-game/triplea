@@ -21,9 +21,14 @@ import games.strategy.triplea.util.TuvCostsCalculator;
 import java.io.Serializable;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import javax.annotation.Nonnull;
 import lombok.Setter;
 
@@ -76,9 +81,9 @@ class BattleCalculator {
               : gameData.getPlayerList().getPlayerId(defender.getName());
       final Territory location2 = gameData.getMap().getTerritoryOrNull(location.getName());
       final Collection<Unit> attackingUnits =
-          translateCollectionIntoOtherGameData(attacking, gameData);
+          emptyTransportsFirst(translateCollectionIntoOtherGameData(attacking, gameData));
       final Collection<Unit> defendingUnits =
-          translateCollectionIntoOtherGameData(defending, gameData);
+          emptyTransportsFirst(translateCollectionIntoOtherGameData(defending, gameData));
       final Collection<Unit> bombardingUnits =
           translateCollectionIntoOtherGameData(bombarding, gameData);
       final Collection<TerritoryEffect> territoryEffects2 =
@@ -132,6 +137,18 @@ class BattleCalculator {
     } finally {
       isRunning.set(false);
     }
+  }
+
+  /** An order of losses, given or cached, goes by unit type and takes the first of that type. */
+  private static List<Unit> emptyTransportsFirst(final Collection<Unit> units) {
+    final Map<Unit, Long> cargoCounts =
+        units.stream()
+            .map(Unit::getTransportedBy)
+            .filter(Objects::nonNull)
+            .collect(Collectors.groupingBy(Function.identity(), Collectors.counting()));
+    final List<Unit> sorted = new ArrayList<>(units);
+    sorted.sort(Comparator.comparingLong(unit -> cargoCounts.getOrDefault(unit, 0L)));
+    return sorted;
   }
 
   private <T> Collection<T> translateCollectionIntoOtherGameData(

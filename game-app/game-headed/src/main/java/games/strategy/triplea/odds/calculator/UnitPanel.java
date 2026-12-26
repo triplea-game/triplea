@@ -12,6 +12,7 @@ import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
 import java.awt.Insets;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
@@ -21,12 +22,17 @@ import org.triplea.java.collections.IntegerMap;
 public class UnitPanel extends JPanel {
   private static final long serialVersionUID = 1509643150038705671L;
   private final UnitCategory category;
+  private TransportLoads loads;
   private final ScrollableTextField textField;
   private final List<Runnable> listeners = new ArrayList<>();
 
   UnitPanel(
-      final UiContext uiContext, final UnitCategory category, final IntegerMap<UnitType> costs) {
+      final UiContext uiContext,
+      final UnitCategory category,
+      final Collection<Unit> cargo,
+      final IntegerMap<UnitType> costs) {
     this.category = category;
+    loads = TransportLoads.of(category.getUnits(), cargo);
     textField = new ScrollableTextField(0, 512);
     textField.setShowMaxAndMin(false);
     textField.addChangeListener(field -> notifyListeners());
@@ -98,6 +104,17 @@ public class UnitPanel extends JPanel {
       }
     }
     return units;
+  }
+
+  List<Unit> getUnitsWithCargo() {
+    final List<Unit> units = getUnits();
+    units.addAll(loads.loadOnto(units));
+    return units;
+  }
+
+  void clear() {
+    loads = TransportLoads.of(List.of(), List.of());
+    setCount(0);
   }
 
   void setCount(final int value) {
