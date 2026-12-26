@@ -242,6 +242,8 @@ public class MapPanel extends ImageScrollerLargeView {
             if (e.getButton() != 4 && e.getButton() != 5) {
               // The release of button 4 or 5 may not arrive here, eg: when it is let go outside
               // this panel, so pressing any other button also ends the scrolling.
+              is4Pressed = false;
+              is5Pressed = false;
               lastActive = -1;
               return;
             }

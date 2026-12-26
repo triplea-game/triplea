@@ -52,12 +52,6 @@ class BattleStepsPanel extends JPanel {
     validate();
   }
 
-  private void clearTargetStep() {
-    synchronized (mutex) {
-      targetStep = null;
-    }
-  }
-
   private boolean doneWalkingSteps() {
     synchronized (mutex) {
       // not looking for anything
@@ -67,7 +61,7 @@ class BattleStepsPanel extends JPanel {
       // we cant find it, something is wrong
       if (!targetStep.equals(LAST_STEP) && listModel.lastIndexOf(targetStep) == -1) {
         log.error("Step not found: " + targetStep + " in: " + listModel);
-        clearTargetStep();
+        targetStep = null;
         return true;
       }
       // at end, we are done
