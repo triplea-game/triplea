@@ -1,9 +1,14 @@
 package org.triplea.game.server;
 
+import com.google.common.base.Splitter;
+import com.google.common.net.InetAddresses;
+import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.URI;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.triplea.http.client.lobby.game.relay.JoinPassVerifier;
 
@@ -11,16 +16,21 @@ import org.triplea.http.client.lobby.game.relay.JoinPassVerifier;
  * How {@link RelayServerMain} runs a relay, from environment variables. README.md lists them.
  *
  * @param passVerifier Empty for a relay that anyone may join.
+ * @param trustedProxies The reverse proxies in front of the relay, if any.
  * @param lobby Empty for a relay that does not register with a lobby.
  */
 record RelayServerSettings(
-    InetSocketAddress bindAddress, Optional<JoinPassVerifier> passVerifier, Optional<Lobby> lobby) {
+    InetSocketAddress bindAddress,
+    Optional<JoinPassVerifier> passVerifier,
+    Set<InetAddress> trustedProxies,
+    Optional<Lobby> lobby) {
 
   static final String LOBBY_KEYS = "TRIPLEA_RELAY_LOBBY_PUBLIC_KEYS";
   static final String LOBBY_URI = "TRIPLEA_RELAY_LOBBY_URI";
   static final String PUBLIC_URI = "TRIPLEA_RELAY_PUBLIC_URI";
   static final String SECRET = "TRIPLEA_RELAY_SECRET";
   static final String CAPACITY = "TRIPLEA_RELAY_CAPACITY";
+  static final String TRUSTED_PROXIES = "TRIPLEA_RELAY_TRUSTED_PROXIES";
   static final String PORT = "TRIPLEA_RELAY_PORT";
   static final String BIND_ADDRESS = "TRIPLEA_RELAY_BIND_ADDRESS";
 
@@ -38,7 +48,7 @@ record RelayServerSettings(
     final int port = Integer.parseInt(environment.getOrDefault(PORT, "6000"));
     final boolean registers =
         Stream.of(LOBBY_URI, PUBLIC_URI, SECRET).anyMatch(environment::containsKey);
-    if (registers) {
+    if (registers || environment.containsKey(TRUSTED_PROXIES)) {
       required(environment, LOBBY_KEYS);
     }
     return new RelayServerSettings(
@@ -46,6 +56,12 @@ record RelayServerSettings(
             .map(address -> new InetSocketAddress(address, port))
             .orElseGet(() -> new InetSocketAddress(port)),
         Optional.ofNullable(environment.get(LOBBY_KEYS)).map(JoinPassVerifier::parse),
+        Splitter.on(',')
+            .trimResults()
+            .omitEmptyStrings()
+            .splitToStream(environment.getOrDefault(TRUSTED_PROXIES, ""))
+            .map(InetAddresses::forString)
+            .collect(Collectors.toUnmodifiableSet()),
         registers ? Optional.of(readLobby(environment)) : Optional.empty());
   }
 
