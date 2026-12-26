@@ -1,0 +1,56 @@
+{
+  "type": "undo.getMovesMadeResponse",
+  "payload": {
+    "movesMade": [
+      {
+        "placement": false,
+        "units": [
+          {
+            "kind": "unit",
+            "key": "11111111-1111-1111-1111-111111111111"
+          },
+          {
+            "kind": "unit",
+            "key": "22222222-2222-2222-2222-222222222222"
+          }
+        ],
+        "territories": [
+          {
+            "kind": "territory",
+            "key": "Germany"
+          },
+          {
+            "kind": "territory",
+            "key": "Eastern Europe"
+          }
+        ],
+        "unloadedTransports": [
+          {
+            "kind": "unit",
+            "key": "33333333-3333-3333-3333-333333333333"
+          }
+        ],
+        "reasonCantUndo": "Move cannot be undone after AA has fired."
+      },
+      {
+        "placement": true,
+        "units": [
+          {
+            "kind": "unit",
+            "key": "44444444-4444-4444-4444-444444444444"
+          }
+        ],
+        "territories": [
+          {
+            "kind": "territory",
+            "key": "Germany"
+          },
+          {
+            "kind": "territory",
+            "key": "5 Sea Zone"
+          }
+        ]
+      }
+    ]
+  }
+}

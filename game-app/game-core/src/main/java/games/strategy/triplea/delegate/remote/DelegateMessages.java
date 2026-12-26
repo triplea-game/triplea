@@ -27,7 +27,10 @@ public abstract class DelegateMessages implements IRemote {
   /** Registers the messages between the players and the delegates. */
   public static void registerHandlers(final Messengers messengers, final GameData gameData) {
     IAbstractForumPosterDelegate.registerHandlers(messengers);
+    IAbstractMoveDelegate.registerHandlers(messengers);
+    IAbstractPlaceDelegate.registerHandlers(messengers, gameData);
     IBattleDelegate.registerHandlers(messengers, gameData);
+    IMoveDelegate.registerHandlers(messengers, gameData);
     IPoliticsDelegate.registerHandlers(messengers, gameData);
     IPurchaseDelegate.registerHandlers(messengers, gameData);
     ITechDelegate.registerHandlers(messengers, gameData);
@@ -40,6 +43,10 @@ public abstract class DelegateMessages implements IRemote {
     final Class<?> type = delegate.getClazz();
     if (type == IBattleDelegate.class) {
       return new BattleDelegateMessages(delegate, messengers, gameData);
+    } else if (type == IMoveDelegate.class) {
+      return new MoveDelegateMessages(delegate, messengers, gameData);
+    } else if (type == IAbstractPlaceDelegate.class) {
+      return new PlaceDelegateMessages(delegate, messengers, gameData);
     } else if (type == IPoliticsDelegate.class) {
       return new PoliticsDelegateMessages(delegate, messengers, gameData);
     } else if (type == IPurchaseDelegate.class) {

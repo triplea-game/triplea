@@ -3,16 +3,20 @@ package games.strategy.triplea.delegate.remote;
 import static games.strategy.triplea.delegate.GameDataTestUtil.territory;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import games.strategy.engine.data.CompositeChange;
 import games.strategy.engine.data.GameData;
 import games.strategy.engine.data.GamePlayer;
+import games.strategy.engine.data.MoveDescription;
 import games.strategy.engine.data.ProductionRule;
 import games.strategy.engine.data.RepairRule;
+import games.strategy.engine.data.Route;
 import games.strategy.engine.data.TechnologyFrontier;
 import games.strategy.engine.data.Territory;
 import games.strategy.engine.data.Unit;
@@ -23,13 +27,20 @@ import games.strategy.engine.message.RemoteName;
 import games.strategy.net.Messengers;
 import games.strategy.triplea.attachments.PoliticalActionAttachment;
 import games.strategy.triplea.attachments.UserActionAttachment;
+import games.strategy.triplea.delegate.AbstractUndoableMove;
+import games.strategy.triplea.delegate.UndoableMove;
+import games.strategy.triplea.delegate.UndoablePlacement;
 import games.strategy.triplea.delegate.battle.IBattle.BattleType;
 import games.strategy.triplea.delegate.data.BattleListing;
+import games.strategy.triplea.delegate.data.PlaceableUnits;
 import games.strategy.triplea.delegate.data.TechResults;
+import games.strategy.triplea.delegate.remote.IAbstractPlaceDelegate.BidMode;
 import games.strategy.triplea.xml.TestMapGameData;
+import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.triplea.java.collections.IntegerMap;
 
@@ -46,6 +57,29 @@ class DelegateMessagesTest {
   private final Territory germany = territory("Germany", playersGame);
   private final Territory poland = territory("Poland", playersGame);
   private final List<Unit> units = List.copyOf(germany.getUnits());
+
+  @Test
+  void move() {
+    final IMoveDelegate delegate = mock(IMoveDelegate.class);
+    final MoveDescription move =
+        new MoveDescription(
+            units.subList(0, 5),
+            new Route(germany, territory("Greater Southern Germany", playersGame), poland),
+            Map.of(units.get(0), units.get(3), units.get(1), units.get(3)),
+            Map.of(units.get(4), List.of(units.get(2))));
+    when(delegate.performMove(any()))
+        .thenAnswer(
+            invocation -> {
+              final MoveDescription received = invocation.getArgument(0);
+              assertThat(received).isEqualTo(move);
+              assertThat(received.getRoute().getEnd()).isSameAs(territory("Poland", delegatesGame));
+              return Optional.of("Not allowed");
+            });
+
+    final Optional<String> error = linkTo(delegate, IMoveDelegate.class).performMove(move);
+
+    assertThat(error).contains("Not allowed");
+  }
 
   @Test
   void purchase() {
@@ -187,6 +221,114 @@ class DelegateMessagesTest {
     assertThat(battles.getStrategicBombingRaidsIncludingAirBattles()).containsExactly(germany);
     assertThat(typedDelegate.fightBattle(poland, false, BattleType.NORMAL))
         .isEqualTo("No battle there");
+  }
+
+  @Test
+  void territoriesWhereUnitsWouldBeLost() {
+    final IMoveDelegate moveDelegate = mock(IMoveDelegate.class);
+    when(moveDelegate.getTerritoriesWhereAirCantLand(italians)).thenReturn(List.of(poland));
+    when(moveDelegate.getTerritoriesWhereAirCantLand()).thenReturn(List.of(germany, poland));
+    when(moveDelegate.getTerritoriesWhereUnitsCantFight()).thenReturn(List.of(germany));
+    final IAbstractPlaceDelegate placeDelegate = mock(IAbstractPlaceDelegate.class);
+    when(placeDelegate.getTerritoriesWhereAirCantLand()).thenReturn(List.of(poland));
+
+    final IMoveDelegate typedMoveDelegate = linkTo(moveDelegate, IMoveDelegate.class);
+    assertThat(typedMoveDelegate.getTerritoriesWhereAirCantLand(italians)).containsExactly(poland);
+    assertThat(typedMoveDelegate.getTerritoriesWhereAirCantLand()).containsExactly(germany, poland);
+    assertThat(typedMoveDelegate.getTerritoriesWhereUnitsCantFight()).containsExactly(germany);
+    assertThat(linkTo(placeDelegate, IAbstractPlaceDelegate.class).getTerritoriesWhereAirCantLand())
+        .containsExactly(poland);
+  }
+
+  @Test
+  void placement() {
+    final IAbstractPlaceDelegate delegate = mock(IAbstractPlaceDelegate.class);
+    when(delegate.getPlaceableUnits(units, germany))
+        .thenReturn(new PlaceableUnits(units.subList(0, 2), 2));
+    when(delegate.getPlaceableUnits(units, poland)).thenReturn(new PlaceableUnits("No factory"));
+    when(delegate.placeUnits(units.subList(0, 2), germany, BidMode.NOT_BID))
+        .thenReturn(Optional.of("Too late"));
+    final IAbstractPlaceDelegate typedDelegate = linkTo(delegate, IAbstractPlaceDelegate.class);
+
+    assertThat(typedDelegate.getPlaceableUnits(units, germany))
+        .usingRecursiveComparison()
+        .isEqualTo(new PlaceableUnits(units.subList(0, 2), 2));
+    assertThat(typedDelegate.getPlaceableUnits(units, poland).getErrorMessage())
+        .isEqualTo("No factory");
+    assertThat(typedDelegate.placeUnits(units.subList(0, 2), germany, BidMode.NOT_BID))
+        .contains("Too late");
+  }
+
+  @Test
+  void movesMade() {
+    final UndoableMove landing = new UndoableMove(units.subList(0, 2), new Route(germany, poland));
+    landing.unload(units.get(5));
+    final UndoableMove shot = new UndoableMove(units.subList(2, 3), new Route(poland, germany));
+    shot.setCantUndo("Move cannot be undone after AA has fired.");
+    shot.setIndex(1);
+    final IMoveDelegate delegate = mock(IMoveDelegate.class);
+    when(delegate.getMovesMade()).thenReturn(List.of(landing, shot));
+
+    final List<UndoableMove> moves = linkTo(delegate, IMoveDelegate.class).getMovesMade();
+
+    assertThat(moves)
+        .extracting(
+            UndoableMove::getIndex,
+            UndoableMove::getUnits,
+            UndoableMove::getMoveLabel,
+            UndoableMove::getRoute,
+            UndoableMove::getCanUndo)
+        .containsExactly(
+            tuple(0, units.subList(0, 2), "Germany -> Poland", new Route(germany, poland), true),
+            tuple(1, units.subList(2, 3), "Poland -> Germany", new Route(poland, germany), false));
+    assertThat(moves.get(1).getReasonCantUndo())
+        .isEqualTo("Move cannot be undone after AA has fired.");
+    assertThat(moves.get(0).wasTransportUnloaded(units.get(5))).isTrue();
+    assertThat(moves.get(0).wasTransportUnloaded(units.get(4))).isFalse();
+  }
+
+  /**
+   * A message can't nest deeper than 255 levels, so moves that wait for each other must not nest.
+   */
+  @Test
+  void movesThatDependOnEachOther() {
+    final List<Unit> movedUnits = units.subList(0, 2);
+    final List<UndoableMove> movesMade = new ArrayList<>();
+    for (int i = 0; i < 300; i++) {
+      final Route route = i % 2 == 0 ? new Route(germany, poland) : new Route(poland, germany);
+      final UndoableMove move = new UndoableMove(movedUnits, route);
+      move.initializeDependencies(movesMade);
+      movesMade.add(move);
+    }
+    assertThat(movesMade).filteredOn(UndoableMove::getCanUndo).containsExactly(movesMade.get(299));
+    final IMoveDelegate delegate = mock(IMoveDelegate.class);
+    when(delegate.getMovesMade()).thenReturn(movesMade);
+
+    assertThat(linkTo(delegate, IMoveDelegate.class).getMovesMade())
+        .hasSize(300)
+        .extracting(UndoableMove::getUnits)
+        .containsOnly(movedUnits);
+  }
+
+  @Test
+  void placementsMade() {
+    final IAbstractPlaceDelegate delegate = mock(IAbstractPlaceDelegate.class);
+    when(delegate.getMovesMade())
+        .thenReturn(
+            List.of(
+                new UndoablePlacement(
+                    new CompositeChange(), germany, poland, units.subList(0, 2))));
+
+    final List<? extends AbstractUndoableMove> placements =
+        linkTo(delegate, IAbstractPlaceDelegate.class).getMovesMade();
+
+    assertThat(placements)
+        .extracting(
+            AbstractUndoableMove::getIndex,
+            AbstractUndoableMove::getUnits,
+            AbstractUndoableMove::getMoveLabel,
+            AbstractUndoableMove::getEnd)
+        .containsExactly(tuple(0, units.subList(0, 2), "Germany -> Poland", poland));
   }
 
   /** Returns the player's side of a link to a delegate on another node. */

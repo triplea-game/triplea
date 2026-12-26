@@ -76,7 +76,7 @@ public class UndoableMove extends AbstractUndoableMove {
     return reasonCantUndo == null && dependents.isEmpty();
   }
 
-  String getReasonCantUndo() {
+  public String getReasonCantUndo() {
     if (reasonCantUndo != null) {
       return reasonCantUndo;
     } else if (!dependents.isEmpty()) {
