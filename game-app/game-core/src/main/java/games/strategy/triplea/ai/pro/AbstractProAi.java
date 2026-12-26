@@ -204,6 +204,10 @@ public abstract class AbstractProAi extends AbstractAi {
     final long start = System.currentTimeMillis();
     ProLogUi.notifyStartOfRound(data, player);
     initializeData();
+    // The game skips a step in which the player can't do anything, so an earlier turn's plan may
+    // still be there.
+    discardStoredMovePlans();
+    storedPoliticalActions = null;
     if (pusToSpend <= 0) {
       return;
     }
