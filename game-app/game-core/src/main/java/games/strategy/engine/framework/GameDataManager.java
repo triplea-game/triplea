@@ -3,6 +3,7 @@ package games.strategy.engine.framework;
 import static com.google.common.base.Preconditions.checkArgument;
 import static com.google.common.base.Preconditions.checkNotNull;
 
+import com.google.common.annotations.VisibleForTesting;
 import games.strategy.engine.data.GameData;
 import games.strategy.engine.delegate.IDelegate;
 import games.strategy.triplea.settings.ClientSetting;
@@ -18,6 +19,8 @@ import java.io.Serializable;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Optional;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.zip.GZIPInputStream;
 import java.util.zip.GZIPOutputStream;
 import java.util.zip.ZipException;
@@ -32,6 +35,10 @@ import org.triplea.java.function.ThrowingConsumer;
 /** Responsible for loading saved games, new games from xml, and saving games. */
 @Slf4j
 public final class GameDataManager {
+  /** The last number counts the builds, eg: 2026-12.16.16040. */
+  private static final Pattern RELEASE_VERSION =
+      Pattern.compile("\\d{4}[-.]\\d{2}\\.\\d+\\.(\\d{1,9})");
+
   @NonNls private static final String DELEGATE_START = "<DelegateStart>";
   @NonNls private static final String DELEGATE_DATA_NEXT = "<DelegateData>";
   @NonNls private static final String DELEGATE_LIST_END = "<EndDelegateList>";
@@ -90,20 +97,49 @@ public final class GameDataManager {
     return Optional.empty();
   }
 
-  public static Optional<GameData> loadGameUncompressed(final InputStream is) {
+  public static Optional<GameData> loadGameUncompressed(final InputStream is) throws EOFException {
+    return loadGameUncompressed(is, ProductVersionReader.getCurrentVersion());
+  }
+
+  @VisibleForTesting
+  static Optional<GameData> loadGameUncompressed(final InputStream is, final String ourVersion)
+      throws EOFException {
+    String savedBy = "";
     try (ObjectInputStream input = new ObjectInputStream(is)) {
-      // read Version object (unused)
-      input.readObject();
+      // saves from before June 2026 have a Version object here
+      savedBy = String.valueOf(input.readObject());
       final GameData data = (GameData) input.readObject();
       data.postDeSerialize();
       loadDelegates(input, data);
       data.fixUpNullPlayersInDelegates();
       return Optional.of(data);
+    } catch (final EOFException e) {
+      // The data is cut off, so its version is not what's wrong.
+      throw e;
     } catch (final Exception e) {
+      if (isNewerBuild(savedBy, ourVersion)) {
+        log.info("Could not load a save game made with {}", savedBy, e);
+        UpdateNeededHandler.handle(
+            String.format(
+"""
+This game is from a newer version of TripleA (%s).
+Update TripleA to play it.""",
+                savedBy));
+        return Optional.empty();
+      }
       log.warn(
           "Error loading save game, saved version might not be compatible with current engine.", e);
       return Optional.empty();
     }
+  }
+
+  /** False if either is not a release since June 2026, eg: the 0.0+00000 of a development build. */
+  private static boolean isNewerBuild(final String version, final String ourVersion) {
+    final Matcher theirs = RELEASE_VERSION.matcher(version);
+    final Matcher ours = RELEASE_VERSION.matcher(ourVersion);
+    return theirs.matches()
+        && ours.matches()
+        && Integer.parseInt(theirs.group(1)) > Integer.parseInt(ours.group(1));
   }
 
   private static void loadDelegates(final ObjectInputStream input, final GameData data)

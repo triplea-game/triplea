@@ -227,7 +227,7 @@ For channels (fire-and-forget), step 5 is skipped — `needReturnValues=false` a
 - Argument types are elided when they match the expected parameter types.
 - On deserialization, `RemoteMethodCall.resolve(Class)` reconstructs the `Method` object from the method number.
 
-**Never change** a `@RemoteActionCode` value or reuse a number within the same interface — this breaks network compatibility between different client versions.
+**Never change** a `@RemoteActionCode` value or reuse a number within the same interface — this breaks network compatibility between different client versions, unless `NetworkVersion.CURRENT` is increased.
 
 ### Endpoint Lifecycle
 
@@ -328,7 +328,7 @@ The `startup/` package manages everything from game selection through network se
 
 #### Login & Authentication (`startup/login/`)
 
-- **`ClientLogin`** — Client-side P2P authentication. Prompts for game password through `ClientLoginUi`, sends HMAC-SHA512 response to server challenge, includes engine version in handshake.
+- **`ClientLogin`** — Client-side P2P authentication. Prompts for game password through `ClientLoginUi`, sends HMAC-SHA512 response to server challenge. Both sides send their `NetworkVersion` and refuse to play with another one.
 - **`ClientLoginValidator`** — Server-side password validation.
 - **`HmacSha512Authenticator`** — Cryptographic authentication using HMAC-SHA512 challenge-response.
 - **`AuthenticationException`** — Authentication failure.

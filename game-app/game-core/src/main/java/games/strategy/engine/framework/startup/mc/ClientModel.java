@@ -6,15 +6,18 @@ import static games.strategy.engine.framework.CliProperties.TRIPLEA_HOST;
 import static games.strategy.engine.framework.CliProperties.TRIPLEA_NAME;
 import static games.strategy.engine.framework.CliProperties.TRIPLEA_PORT;
 
+import com.google.common.annotations.VisibleForTesting;
 import games.strategy.engine.data.GameData;
 import games.strategy.engine.framework.ClientGame;
 import games.strategy.engine.framework.GameDataManager;
 import games.strategy.engine.framework.GameObjectStreamFactory;
 import games.strategy.engine.framework.GameState;
+import games.strategy.engine.framework.UpdateNeededHandler;
 import games.strategy.engine.framework.message.PlayerListing;
 import games.strategy.engine.framework.startup.launcher.IServerReady;
 import games.strategy.engine.framework.startup.launcher.LaunchAction;
 import games.strategy.engine.framework.startup.login.ClientLogin;
+import games.strategy.engine.framework.startup.login.ClientLoginValidator;
 import games.strategy.engine.framework.startup.ui.PlayerTypes;
 import games.strategy.engine.framework.startup.ui.panels.main.game.selector.GameSelectorModel;
 import games.strategy.engine.message.RemoteName;
@@ -25,6 +28,7 @@ import games.strategy.net.IClientMessenger;
 import games.strategy.net.IMessengerErrorListener;
 import games.strategy.net.INode;
 import games.strategy.net.Messengers;
+import games.strategy.net.NetworkVersion;
 import games.strategy.net.websocket.transport.WebsocketClientMessenger;
 import games.strategy.triplea.settings.ClientSetting;
 import java.io.ByteArrayInputStream;
@@ -149,6 +153,16 @@ public class ClientModel implements IMessengerErrorListener {
     return ui.promptForClientProps(playername);
   }
 
+  /** Tells the player who has to update, us or the host. */
+  @VisibleForTesting
+  void showOtherNetworkVersion(final int hostVersion) {
+    if (hostVersion > NetworkVersion.CURRENT) {
+      UpdateNeededHandler.handle(ClientLoginValidator.HOST_IS_NEWER);
+    } else {
+      ui.showLoginFailed(ClientLoginValidator.HOST_IS_OUTDATED);
+    }
+  }
+
   /**
    * Factory method to create and connect a client messenger to server, returns false if not
    * connected (user messaging will be handled by this method). Method returns true if successfully
@@ -168,16 +182,25 @@ public class ClientModel implements IMessengerErrorListener {
       ui.showInvalidPort(port);
       return false;
     }
+    final ClientLogin login = new ClientLogin(ui);
     try {
-      messenger =
-          ClientMessengerFactory.newClientMessenger(
-              props, objectStreamFactory, new ClientLogin(ui));
+      messenger = ClientMessengerFactory.newClientMessenger(props, objectStreamFactory, login);
     } catch (final CouldNotLogInException e) {
-      ui.showLoginFailed(e.getMessage());
+      if (login.getHostNetworkVersion() == NetworkVersion.CURRENT) {
+        ui.showLoginFailed(e.getMessage());
+      } else {
+        showOtherNetworkVersion(login.getHostNetworkVersion());
+      }
       return false;
     } catch (final Exception ioe) {
       log.info("Error connecting to host", ioe);
       ui.showConnectionError(ioe.getMessage());
+      return false;
+    }
+    if (login.getHostNetworkVersion() != NetworkVersion.CURRENT) {
+      // A host from before these versions were checked lets everyone in.
+      messenger.shutDown();
+      showOtherNetworkVersion(login.getHostNetworkVersion());
       return false;
     }
     this.messengers = new Messengers(messenger);
@@ -243,6 +266,7 @@ public class ClientModel implements IMessengerErrorListener {
     // this normally takes a couple seconds, but can take up to 60 seconds for a huge game
     final GameData data = GameDataManager.loadGame(new ByteArrayInputStream(gameData)).orElse(null);
     if (data == null) {
+      ui.hideGameLoading();
       return;
     }
     objectStreamFactory.setData(data);
