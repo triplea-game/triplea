@@ -15,8 +15,7 @@ import games.strategy.engine.data.serializer.TextSaver;
  * are package-private. Note the shape:
  *
  * <ul>
- *   <li>the {@code superState} chain is delegated to {@link SaverSupport#writeNested} (native once
- *       a saver exists for it, a legacy blob until then);
+ *   <li>the {@code superState} chain is delegated to {@link SaverSupport#writeNested};
  *   <li>primitives are written directly;
  *   <li>the {@code IntegerMap<ProductionRule>} references each rule by name via {@link
  *       GameRefResolver}, never by value — null is preserved distinctly from empty.
