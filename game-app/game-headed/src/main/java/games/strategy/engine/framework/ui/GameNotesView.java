@@ -27,8 +27,8 @@ public class GameNotesView extends JEditorPane {
     setEditable(false);
     setEditorKit(new ScalingHtmlEditorKit());
     setContentType("text/html");
-    // Render CSS lengths per the W3C spec (1px = 1 screen pixel). Without this, Swing's legacy
-    // renderer treats CSS px as pt and inflates dimensions by ~33% at 96 DPI. See issue #6157.
+    // Draw CSS lengths such as 'font-size' and 'margin' at 1px = 1 screen pixel; Swing's default is
+    // 30% larger. This has no effect on 'width' and 'height', which 'setText' corrects.
     putClientProperty(JEditorPane.W3C_LENGTH_UNITS, Boolean.TRUE);
     // If the foreground color isn't set, a dark theme may make the text color white, which will be
     // unreadable if the html sets a light background color.
