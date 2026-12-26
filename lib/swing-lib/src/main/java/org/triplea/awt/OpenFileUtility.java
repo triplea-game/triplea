@@ -6,8 +6,8 @@ import java.io.IOException;
 import java.net.URI;
 import javax.swing.JOptionPane;
 import javax.swing.JTextField;
-import javax.swing.SwingUtilities;
 import lombok.extern.slf4j.Slf4j;
+import org.triplea.swing.SwingAction;
 
 /** A wrapper class for opening Files & URLs using the Desktop API. */
 @Slf4j
@@ -42,9 +42,12 @@ public final class OpenFileUtility {
     openUrl(url, () -> showUrl(parentComponent, url));
   }
 
-  /** Shows the URL in a text field, so that the user can copy it. */
+  /**
+   * Shows the URL in a text field, so that the user can copy it. On the Swing thread this returns
+   * once the dialog is closed, as a caller may exit the program next.
+   */
   private static void showUrl(final Component parentComponent, final String url) {
-    SwingUtilities.invokeLater(
+    SwingAction.invokeNowOrLater(
         () -> {
           final JTextField urlField = new JTextField(url);
           urlField.setEditable(false);
