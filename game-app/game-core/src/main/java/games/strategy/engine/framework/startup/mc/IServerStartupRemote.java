@@ -14,9 +14,11 @@ public interface IServerStartupRemote extends IRemote {
   @RemoteActionCode(9)
   PlayerListing getPlayerListing();
 
+  /** The host goes by the connection of the player who asks. 'who' is there for older versions. */
   @RemoteActionCode(13)
   void takePlayer(INode who, String playerName);
 
+  /** As with {@link #takePlayer}, 'who' is there for older versions. */
   @RemoteActionCode(12)
   void releasePlayer(INode who, String playerName);
 
@@ -54,9 +56,9 @@ public interface IServerStartupRemote extends IRemote {
   interface ServerModelView {
     PlayerListing getPlayerListing();
 
-    void takePlayer(final INode who, final String playerName);
+    void takePlayer(final String playerName);
 
-    void releasePlayer(final INode who, final String playerName);
+    void releasePlayer(final String playerName);
 
     void disablePlayer(final String playerName);
 

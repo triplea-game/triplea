@@ -6,18 +6,32 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import games.strategy.engine.data.GameData;
+import games.strategy.engine.data.GamePlayer;
 import games.strategy.engine.framework.startup.launcher.LaunchAction;
+import games.strategy.engine.framework.startup.login.ClientLogin;
+import games.strategy.engine.framework.startup.login.ClientLoginUi;
 import games.strategy.engine.framework.startup.ui.panels.main.game.selector.GameSelectorModel;
+import games.strategy.engine.message.MessageContext;
+import games.strategy.net.ClientMessenger;
+import games.strategy.net.DefaultObjectStreamFactory;
+import games.strategy.net.IMessenger;
+import games.strategy.net.MessengerTestUtils;
+import games.strategy.net.Node;
 import games.strategy.triplea.settings.AbstractClientSettingTestCase;
 import games.strategy.triplea.settings.ClientSetting;
+import games.strategy.triplea.xml.TestMapGameData;
 import java.io.IOException;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.time.Duration;
+import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.triplea.domain.data.SystemId;
 
 class ServerModelTest extends AbstractClientSettingTestCase {
 
@@ -44,6 +58,124 @@ class ServerModelTest extends AbstractClientSettingTestCase {
 
     assertThat(hosting).isFalse();
     await().atMost(Duration.ofSeconds(5)).until(() -> canListenOn(port));
+  }
+
+  @Test
+  void clientTakesOnlyAFreeCountryAndReleasesOnlyItsOwn() throws Exception {
+    final int port = findFreePort();
+    final LaunchAction launchAction = mock(LaunchAction.class);
+    when(launchAction.getFallbackConnection(any()))
+        .thenReturn(Optional.of(ServerConnectionProps.builder().name("host").port(port).build()));
+    final AtomicReference<IServerStartupRemote.ServerModelView> requestsOfClients =
+        new AtomicReference<>();
+    when(launchAction.getStartupRemote(any()))
+        .thenAnswer(
+            invocation -> {
+              requestsOfClients.set(invocation.getArgument(0));
+              return mock(IServerStartupRemote.class);
+            });
+    final GameSelectorModel gameSelectorModel = new GameSelectorModel();
+    gameSelectorModel.setGameData(TestMapGameData.MINIMAP.getGameData());
+    final ServerModel serverModel = new ServerModel(gameSelectorModel, launchAction);
+    assertThat(serverModel.initialize()).isTrue();
+    IMessenger first = null;
+    IMessenger second = null;
+    try {
+      first = connect(port, "first");
+      second = connect(port, "second");
+      final IServerStartupRemote.ServerModelView requests = requestsOfClients.get();
+      serverModel.releasePlayer("Russians");
+
+      send(first, () -> requests.takePlayer("Russians"));
+      send(second, () -> requests.takePlayer("Russians"));
+      send(second, () -> requests.takePlayer("Italians"));
+      send(second, () -> requests.releasePlayer("Russians"));
+      assertThat(serverModel.getPlayersToNodeListing())
+          .containsExactlyInAnyOrderEntriesOf(Map.of("Russians", "first", "Italians", "host"));
+
+      send(first, () -> requests.releasePlayer("Russians"));
+      send(second, () -> requests.takePlayer("Russians"));
+      assertThat(serverModel.getPlayersToNodeListing()).containsEntry("Russians", "second");
+
+      second.shutDown();
+      await()
+          .atMost(Duration.ofSeconds(5))
+          .until(() -> serverModel.getPlayersToNodeListing().get("Russians") == null);
+    } finally {
+      MessengerTestUtils.shutDownQuietly(first);
+      MessengerTestUtils.shutDownQuietly(second);
+      serverModel.cancel();
+    }
+  }
+
+  /** On a bot, every player can do this, and an enabled country is free. */
+  @Test
+  void enablingACountryAgainDoesNotTakeItFromItsPlayer() throws Exception {
+    final LaunchAction launchAction = mock(LaunchAction.class);
+    when(launchAction.shouldMinimizeExpensiveAiUse()).thenReturn(true);
+    final int port = findFreePort();
+    when(launchAction.getFallbackConnection(any()))
+        .thenReturn(Optional.of(ServerConnectionProps.builder().name("bot").port(port).build()));
+    final AtomicReference<IServerStartupRemote.ServerModelView> requestsOfClients =
+        new AtomicReference<>();
+    when(launchAction.getStartupRemote(any()))
+        .thenAnswer(
+            invocation -> {
+              requestsOfClients.set(invocation.getArgument(0));
+              return mock(IServerStartupRemote.class);
+            });
+    final GameSelectorModel gameSelectorModel = new GameSelectorModel();
+    final GameData gameData = TestMapGameData.MINIMAP.getGameData();
+    gameData
+        .getPlayerList()
+        .addPlayerId(new GamePlayer("Swiss", true, true, "Human", false, gameData));
+    gameSelectorModel.setGameData(gameData);
+    final ServerModel serverModel = new ServerModel(gameSelectorModel, launchAction);
+    assertThat(serverModel.initialize()).isTrue();
+    IMessenger first = null;
+    try {
+      first = connect(port, "first");
+      assertThat(serverModel.getPlayersAllowedToBeDisabled()).containsExactly("Swiss");
+      final IServerStartupRemote.ServerModelView requests = requestsOfClients.get();
+      send(first, () -> requests.takePlayer("Swiss"));
+      send(first, () -> requests.takePlayer("Russians"));
+
+      requests.enablePlayer("Swiss");
+      requests.enablePlayer("Russians");
+      requests.disablePlayer("Russians");
+      assertThat(serverModel.getPlayersToNodeListing())
+          .containsEntry("Swiss", "first")
+          .containsEntry("Russians", "first");
+
+      requests.disablePlayer("Swiss");
+      assertThat(serverModel.getPlayersToNodeListing()).containsEntry("Swiss", "bot");
+      requests.enablePlayer("Swiss");
+      assertThat(serverModel.getPlayersToNodeListing()).containsEntry("Swiss", null);
+    } finally {
+      MessengerTestUtils.shutDownQuietly(first);
+      serverModel.cancel();
+    }
+  }
+
+  private static IMessenger connect(final int port, final String name) throws IOException {
+    return new ClientMessenger(
+        "localhost",
+        port,
+        name,
+        SystemId.of(name),
+        new DefaultObjectStreamFactory(),
+        new ClientLogin(mock(ClientLoginUi.class)));
+  }
+
+  /** The host goes by the connection, so the name in the message is not the player's. */
+  private static void send(final IMessenger client, final Runnable request) {
+    MessageContext.setSenderNodeForThread(
+        new Node("name in the message", client.getLocalNode().getSocketAddress()));
+    try {
+      request.run();
+    } finally {
+      MessageContext.setSenderNodeForThread(null);
+    }
   }
 
   private static int findFreePort() throws IOException {
