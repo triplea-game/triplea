@@ -42,7 +42,8 @@ public class Ed25519 {
     try {
       return KeyFactory.getInstance(ALGORITHM)
           .generatePublic(new X509EncodedKeySpec(Base64.getDecoder().decode(text.trim())));
-    } catch (final InvalidKeySpecException e) {
+    } catch (final InvalidKeySpecException | ArrayIndexOutOfBoundsException e) {
+      // The second one is what the JDK throws for a key without any bytes.
       throw new IllegalArgumentException("Not an Ed25519 public key", e);
     } catch (final GeneralSecurityException e) {
       throw unsupported(e);
