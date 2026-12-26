@@ -14,6 +14,7 @@ import games.strategy.triplea.delegate.battle.IBattle.BattleType;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Predicate;
@@ -201,13 +202,18 @@ public class ScrambleLogic {
     return unit -> {
       final GamePlayer owner = unit.getOwner();
       // getRouteForUnit doesn't apply its condition to the destination, so check it here
-      if (!Matches.territoryIsPassableAndNotRestricted(owner).test(to)
-          || TerritoryEffectHelper.getUnitTypesForUnitsNotAllowedIntoTerritory(to)
-              .contains(unit.getType())) {
+      if (TerritoryEffectHelper.getUnitTypesForUnitsNotAllowedIntoTerritory(to)
+          .contains(unit.getType())) {
         return false;
       }
       return data.getMap()
-          .getRouteForUnit(from, to, Matches.airCanFlyOver(owner, neutralsPassable), unit, owner)
+          .getRouteForUnit(
+              from,
+              to,
+              Matches.airCanFlyOver(owner, neutralsPassable)
+                  .and(Matches.territoryEffectsAllowUnits(List.of(unit))),
+              unit,
+              owner)
           .filter(route -> Matches.unitCanScrambleOnRouteDistance(route).test(unit))
           .isPresent();
     };

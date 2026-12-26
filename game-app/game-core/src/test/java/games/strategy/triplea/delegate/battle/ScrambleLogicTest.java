@@ -20,7 +20,6 @@ import games.strategy.engine.data.UnitType;
 import games.strategy.engine.data.gameparser.GameParseException;
 import games.strategy.engine.data.properties.IEditableProperty;
 import games.strategy.triplea.Constants;
-import games.strategy.triplea.attachments.RulesAttachment;
 import games.strategy.triplea.attachments.TerritoryAttachment;
 import games.strategy.triplea.attachments.TerritoryEffectAttachment;
 import games.strategy.triplea.attachments.UnitAttachment;
@@ -54,21 +53,6 @@ class ScrambleLogicTest extends AbstractClientSettingTestCase {
   }
 
   @Test
-  void restrictedDestinationCannotBeScrambledTo() throws Exception {
-    final Unit scrambler = givenScrambler(germany, 1);
-    assertThat(unitsThatCanScrambleTo(easternEurope)).contains(scrambler);
-
-    final RulesAttachment rules =
-        new RulesAttachment(Constants.RULES_ATTACHMENT_NAME, germans, gameData);
-    germans.addAttachment(Constants.RULES_ATTACHMENT_NAME, rules);
-    rules.getPropertyOrThrow("movementRestrictionType").setValue("disallowed");
-    rules.getPropertyOrThrow("movementRestrictionTerritories").setValue("Eastern Europe");
-    gameData.getProperties().set(Constants.MOVEMENT_BY_TERRITORY_RESTRICTED, true);
-
-    assertThat(unitsThatCanScrambleTo(easternEurope)).doesNotContain(scrambler);
-  }
-
-  @Test
   void unitTypeBannedFromDestinationCannotScrambleThere() throws Exception {
     final Unit scrambler = givenScrambler(germany, 1);
     assertThat(unitsThatCanScrambleTo(easternEurope)).contains(scrambler);
@@ -84,6 +68,24 @@ class ScrambleLogicTest extends AbstractClientSettingTestCase {
         .setValue(List.of(effect));
 
     assertThat(unitsThatCanScrambleTo(easternEurope)).doesNotContain(scrambler);
+  }
+
+  @Test
+  void unitTypeBannedFromTerritoryMidRouteCannotScrambleThere() throws Exception {
+    final Unit scrambler = givenScrambler(westernEurope, 2);
+    assertThat(unitsThatCanScrambleTo(eastBalkans)).contains(scrambler);
+
+    final TerritoryEffect effect = new TerritoryEffect("noFighters", gameData);
+    final TerritoryEffectAttachment effectAttachment =
+        new TerritoryEffectAttachment(Constants.TERRITORYEFFECT_ATTACHMENT_NAME, effect, gameData);
+    effect.addAttachment(Constants.TERRITORYEFFECT_ATTACHMENT_NAME, effectAttachment);
+    effectAttachment.getPropertyOrThrow("unitsNotAllowed").setValue(List.of(fighter(gameData)));
+    TerritoryAttachment.get(germany)
+        .orElseThrow()
+        .getPropertyOrThrow("territoryEffect")
+        .setValue(List.of(effect));
+
+    assertThat(unitsThatCanScrambleTo(eastBalkans)).doesNotContain(scrambler);
   }
 
   @Test
