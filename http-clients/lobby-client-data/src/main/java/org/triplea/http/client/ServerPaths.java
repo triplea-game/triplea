@@ -31,6 +31,11 @@ public class ServerPaths {
   public static final String PLAYER_JOINED_PATH = "lobby/games/player-joined";
   public static final String PLAYER_LEFT_PATH = "lobby/games/player-left";
 
+  public static final String RELAY_KEEP_ALIVE_PATH = "lobby/relays/keep-alive";
+  public static final String RELAY_GAME_RESERVE_PATH = "lobby/relay-games/reserve";
+  public static final String RELAY_GAME_POST_PATH = "lobby/relay-games/post";
+  public static final String RELAY_GAME_JOIN_PATH = "lobby/relay-games/join";
+
   public static final String LOGIN_PATH = "lobby/user-login/authenticate";
   public static final String CREATE_ACCOUNT = "lobby/user-login/create-account";
 
