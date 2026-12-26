@@ -296,18 +296,6 @@ class MoveValidatorTest extends AbstractDelegateTestCase {
     }
 
     @Test
-    void unitsThatFitCanLoad() {
-      final Unit ship = addTransport(british);
-      final List<Unit> units = infantry.create(2, british);
-      addTo(westCanada, units);
-
-      final var move =
-          new MoveDescription(units, route, Map.of(units.get(0), ship, units.get(1), ship));
-
-      assertThat(moveValidator.validateMove(move, british).isMoveValid()).isTrue();
-    }
-
-    @Test
     void unitsThatDoNotFitCannotLoad() {
       final Unit ship = addTransport(british);
       final List<Unit> units = infantry.create(3, british);
@@ -347,6 +335,27 @@ class MoveValidatorTest extends AbstractDelegateTestCase {
           new MoveDescription(units, route, Map.of(units.get(0), ship, units.get(1), ship));
 
       assertThat(moveValidator.validateMove(move, british).isMoveValid()).isFalse();
+    }
+
+    @Test
+    void unitsUnloadedThisTurnTakeUpRoom() throws Exception {
+      gameData.getSequence().setRoundAndStep(1, "britishNonCombatMove", "", british);
+      final Unit ship = addTransport(british);
+      final Unit unloaded = infantry.create(british);
+      addTo(eastCanada, List.of(unloaded));
+      unloaded.getProperty(Unit.PropertyName.UNLOADED_TO).orElseThrow().setValue(eastCanada);
+      ship.setUnloaded(List.of(unloaded));
+      final List<Unit> units = infantry.create(2, british);
+      addTo(westCanada, units);
+
+      final var oneUnit =
+          new MoveDescription(units.subList(0, 1), route, Map.of(units.get(0), ship));
+      final var twoUnits =
+          new MoveDescription(units, route, Map.of(units.get(0), ship, units.get(1), ship));
+
+      final MoveValidator nonCombatValidator = new MoveValidator(gameData, true);
+      assertThat(nonCombatValidator.validateMove(oneUnit, british).isMoveValid()).isTrue();
+      assertThat(nonCombatValidator.validateMove(twoUnits, british).isMoveValid()).isFalse();
     }
 
     @Test

@@ -1352,8 +1352,8 @@ public class MoveValidator {
           loads.add(transport, unit.getUnitAttachment().getTransportCost());
           final int alreadyUsed =
               TransportUtils.getTransportCost(TransportTracker.transportingAndUnloaded(transport));
-          // Not 'getAvailableCapacity': on Pacific maps it leaves room only on Japanese destroyers,
-          // while the Pro AI also loads those of other players.
+          // Not 'getAvailableCapacity': on Pacific maps it gives no room to destroyers of players
+          // other than the Japanese, while the Pro AI also loads those.
           if (!units.contains(unit)
               || !Matches.unitCanBeTransported().test(unit)
               || !Matches.unitIsSeaTransport().and(Matches.alliedUnit(player)).test(transport)
