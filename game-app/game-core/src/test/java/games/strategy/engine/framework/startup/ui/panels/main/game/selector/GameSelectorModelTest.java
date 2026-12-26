@@ -10,12 +10,19 @@ import games.strategy.engine.data.GameData;
 import games.strategy.engine.data.GameSequence;
 import games.strategy.engine.framework.startup.mc.ClientModel;
 import games.strategy.triplea.settings.AbstractClientSettingTestCase;
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.attribute.FileTime;
+import java.time.Instant;
 import java.util.Observer;
 import org.jetbrains.annotations.NonNls;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.api.io.TempDir;
 import org.mockito.Mock;
 import org.mockito.Mockito;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -98,6 +105,16 @@ class GameSelectorModelTest extends AbstractClientSettingTestCase {
   }
 
   @Test
+  void defaultGameIsNotLoadedWhileJoinedToHost() {
+    this.testObjectSetMockGameData();
+    testObj.setCanSelect(false);
+
+    testObj.loadDefaultGameSameThread();
+
+    assertThat(testObj.getGameData()).isSameAs(mockGameData);
+  }
+
+  @Test
   void testClearDataButKeepGameInfo() {
     this.testObjectSetMockGameData();
 
@@ -147,5 +164,66 @@ class GameSelectorModelTest extends AbstractClientSettingTestCase {
   void testGetGameRound() {
     this.testObjectSetMockGameData();
     assertThat(testObj.getGameRound()).isEqualTo(fakeGameRound);
+  }
+
+  @Test
+  void isNewGameOfTheXmlItLoaded(@TempDir final Path dir) throws IOException {
+    final Path xmlFile = copyTestMap(dir.resolve("game.xml"));
+
+    testObj.loadMap(xmlFile);
+
+    assertThat(testObj.isNewGameOf(xmlFile)).isTrue();
+    assertThat(testObj.isNewGameOf(dir.resolve("other").resolve("..").resolve("game.xml")))
+        .isTrue();
+  }
+
+  @Test
+  void isNotNewGameOfTheXmlOnceTheFileChanged(@TempDir final Path dir) throws IOException {
+    final Path xmlFile = copyTestMap(dir.resolve("game.xml"));
+    Files.setLastModifiedTime(xmlFile, FileTime.from(Instant.parse("2026-01-01T00:00:00Z")));
+    testObj.loadMap(xmlFile);
+
+    Files.setLastModifiedTime(xmlFile, FileTime.from(Instant.parse("2026-01-02T00:00:00Z")));
+
+    assertThat(testObj.isNewGameOf(xmlFile)).isFalse();
+  }
+
+  @Test
+  void isNotNewGameOfAnotherXml(@TempDir final Path dir) throws IOException {
+    final Path xmlFile = copyTestMap(dir.resolve("game.xml"));
+
+    testObj.loadMap(xmlFile);
+
+    assertThat(testObj.isNewGameOf(dir.resolve("other-game.xml"))).isFalse();
+  }
+
+  @Test
+  void isNotNewGameOfTheXmlOnceASaveOrHostDataReplacesIt(@TempDir final Path dir)
+      throws IOException {
+    final Path xmlFile = copyTestMap(dir.resolve("game.xml"));
+    testObj.loadMap(xmlFile);
+    prepareMockGameDataExpectations();
+
+    testObj.setGameData(mockGameData);
+
+    assertThat(testObj.isNewGameOf(xmlFile)).isFalse();
+  }
+
+  @Test
+  void isNotNewGameOfTheXmlOnceOnlyTheGameInfoIsKept(@TempDir final Path dir) throws IOException {
+    final Path xmlFile = copyTestMap(dir.resolve("game.xml"));
+    testObj.loadMap(xmlFile);
+
+    testObj.clearDataButKeepGameInfo("Game From Host", "1");
+
+    assertThat(testObj.isNewGameOf(xmlFile)).isFalse();
+  }
+
+  private static Path copyTestMap(final Path target) throws IOException {
+    try (InputStream in =
+        GameSelectorModelTest.class.getClassLoader().getResourceAsStream("air_battle_test.xml")) {
+      Files.copy(in, target);
+    }
+    return target;
   }
 }

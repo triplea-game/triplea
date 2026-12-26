@@ -1,5 +1,6 @@
 package games.strategy.engine.framework.startup.ui;
 
+import games.strategy.engine.framework.I18n;
 import games.strategy.engine.framework.startup.launcher.ILauncher;
 import games.strategy.engine.framework.startup.launcher.LocalLauncher;
 import games.strategy.engine.framework.startup.mc.HeadedLaunchAction;
@@ -35,12 +36,14 @@ public class LocalSetupPanel extends SetupPanel implements Observer {
   }
 
   @Override
-  public boolean canGameStart() {
+  public Optional<String> getStartBlockedReason() {
     if (gameSelectorModel.getGameData() == null) {
-      return false;
+      return Optional.of(I18n.text("startup.SetupPanel.startBlocked.noGame"));
     }
-    // make sure at least 1 player is enabled
-    return playerTypes.stream().anyMatch(PlayerSelectorRow::isPlayerEnabled);
+    if (playerTypes.stream().noneMatch(PlayerSelectorRow::isPlayerEnabled)) {
+      return Optional.of(I18n.text("startup.SetupPanel.startBlocked.noPlayer"));
+    }
+    return Optional.empty();
   }
 
   @Override

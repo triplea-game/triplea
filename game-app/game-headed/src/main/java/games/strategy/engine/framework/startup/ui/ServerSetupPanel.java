@@ -16,21 +16,22 @@ import games.strategy.engine.lobby.client.ui.action.EditGameCommentAction;
 import games.strategy.engine.lobby.client.ui.action.RemoveGameFromLobbyAction;
 import games.strategy.net.IServerMessenger;
 import java.awt.BorderLayout;
-import java.awt.Color;
 import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
 import java.awt.Insets;
+import java.awt.Toolkit;
+import java.awt.datatransfer.StringSelection;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.stream.Stream;
 import javax.annotation.Nullable;
 import javax.swing.Action;
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
 import javax.swing.JComboBox;
+import javax.swing.JComponent;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
@@ -41,6 +42,8 @@ import lombok.Getter;
 import org.triplea.game.chat.ChatModel;
 import org.triplea.game.startup.SetupModel;
 import org.triplea.java.collections.CollectionUtils;
+import org.triplea.swing.JButtonBuilder;
+import org.triplea.swing.SectionHeader;
 import org.triplea.swing.SwingComponents;
 import org.triplea.thread.EventThreadChecks;
 
@@ -70,129 +73,120 @@ public class ServerSetupPanel extends SetupPanel implements IRemoteModelListener
 
   private void createComponents() {
     final IServerMessenger messenger = model.getMessenger();
-    final Color backGround = new JTextField().getBackground();
-    portField = new JTextField("" + messenger.getHostingAddress().getPort());
-    portField.setEnabled(true);
-    portField.setEditable(false);
-    portField.setBackground(backGround);
-    portField.setColumns(6);
-    addressField = new JTextField(messenger.getHostingAddress().getAddress().getHostAddress());
-    addressField.setEnabled(true);
-    addressField.setEditable(false);
-    addressField.setBackground(backGround);
-    addressField.setColumns(20);
-    nameField = new JTextField(messenger.getLocalNode().getName());
-    nameField.setEnabled(true);
-    nameField.setEditable(false);
-    nameField.setBackground(backGround);
-    nameField.setColumns(20);
+    portField = newReadOnlyValue("" + messenger.getHostingAddress().getPort());
+    addressField = newReadOnlyValue(messenger.getHostingAddress().getAddress().getHostAddress());
+    nameField = newReadOnlyValue(messenger.getLocalNode().getName());
     infoPanel = new JPanel();
     networkPanel = new JPanel();
+  }
+
+  /** A value the user can select and copy but not edit, so it is drawn as text, not as a field. */
+  private static JTextField newReadOnlyValue(final String text) {
+    final JTextField field = new JTextField(text);
+    field.setEditable(false);
+    field.setBorder(null);
+    field.setOpaque(false);
+    return field;
   }
 
   private void layoutComponents() {
     setLayout(new BorderLayout());
     infoPanel.setLayout(new GridBagLayout());
     infoPanel.add(
-        new JLabel(I18n.text("startup.ServerSetupPanel.infoPanel.Name.Lbl")),
+        SectionHeader.create(I18n.text("startup.ServerSetupPanel.connection.Lbl")),
         new GridBagConstraints(
             0,
             0,
+            GridBagConstraints.REMAINDER,
             1,
-            1,
-            0,
-            0.0,
-            GridBagConstraints.EAST,
-            GridBagConstraints.NONE,
-            new Insets(5, 10, 0, 5),
-            0,
-            0));
-    final JLabel addressLabel =
-        new JLabel(I18n.text("startup.ServerSetupPanel.infoPanel.Address.Lbl"));
-    infoPanel.add(
-        addressLabel,
-        new GridBagConstraints(
-            0,
-            1,
-            1,
-            1,
-            0,
-            0.0,
-            GridBagConstraints.EAST,
-            GridBagConstraints.NONE,
-            new Insets(5, 10, 0, 5),
-            0,
-            0));
-    final JLabel portLabel = new JLabel(I18n.text("startup.ServerSetupPanel.infoPanel.Port.Lbl"));
-    infoPanel.add(
-        portLabel,
-        new GridBagConstraints(
-            0,
-            2,
-            1,
-            1,
-            0,
-            0.0,
-            GridBagConstraints.EAST,
-            GridBagConstraints.NONE,
-            new Insets(5, 10, 0, 5),
-            0,
-            0));
-    infoPanel.add(
-        nameField,
-        new GridBagConstraints(
-            1,
-            0,
-            1,
-            1,
-            0.5,
             1.0,
+            0,
             GridBagConstraints.WEST,
-            GridBagConstraints.BOTH,
-            new Insets(5, 0, 0, 5),
+            GridBagConstraints.HORIZONTAL,
+            new Insets(0, 0, 4, 0),
             0,
             0));
-    infoPanel.add(
-        addressField,
-        new GridBagConstraints(
-            1,
-            1,
-            1,
-            1,
-            0.5,
-            1.0,
-            GridBagConstraints.WEST,
-            GridBagConstraints.BOTH,
-            new Insets(5, 0, 0, 5),
-            0,
-            0));
-    infoPanel.add(
-        portField,
-        new GridBagConstraints(
-            1,
-            2,
-            1,
-            1,
-            0.5,
-            1.0,
-            GridBagConstraints.WEST,
-            GridBagConstraints.BOTH,
-            new Insets(5, 0, 0, 5),
-            0,
-            0));
+    final JButton copyAddress =
+        new JButtonBuilder()
+            .title(I18n.text("startup.ServerSetupPanel.btn.Copy.Lbl"))
+            .toolTip(I18n.text("startup.ServerSetupPanel.btn.Copy.Tltp"))
+            .actionListener(
+                () ->
+                    Toolkit.getDefaultToolkit()
+                        .getSystemClipboard()
+                        .setContents(
+                            new StringSelection(addressField.getText() + ":" + portField.getText()),
+                            null))
+            .build();
+    addInfoRow(1, I18n.text("startup.ServerSetupPanel.infoPanel.Name.Lbl"), nameField, null);
     // Nobody connects to this computer for a game on a relay server.
-    final boolean isAddressNeeded = !model.getMessenger().isOnRelayServer();
-    Stream.of(addressLabel, addressField, portLabel, portField)
-        .forEach(component -> component.setVisible(isAddressNeeded));
+    if (!model.getMessenger().isOnRelayServer()) {
+      addInfoRow(
+          2,
+          I18n.text("startup.ServerSetupPanel.infoPanel.Address.Lbl"),
+          addressField,
+          copyAddress);
+      addInfoRow(3, I18n.text("startup.ServerSetupPanel.infoPanel.Port.Lbl"), portField, null);
+    }
     add(infoPanel, BorderLayout.NORTH);
+  }
+
+  private void addInfoRow(
+      final int row,
+      final String label,
+      final JTextField value,
+      @Nullable final JComponent action) {
+    infoPanel.add(
+        new JLabel(label),
+        new GridBagConstraints(
+            0,
+            row,
+            1,
+            1,
+            0,
+            0,
+            GridBagConstraints.WEST,
+            GridBagConstraints.NONE,
+            new Insets(4, 0, 0, 12),
+            0,
+            0));
+    infoPanel.add(
+        value,
+        new GridBagConstraints(
+            1,
+            row,
+            1,
+            1,
+            0,
+            0,
+            GridBagConstraints.WEST,
+            GridBagConstraints.NONE,
+            new Insets(4, 0, 0, 8),
+            0,
+            0));
+    if (action != null) {
+      infoPanel.add(
+          action,
+          new GridBagConstraints(
+              2,
+              row,
+              1,
+              1,
+              0,
+              0,
+              GridBagConstraints.WEST,
+              GridBagConstraints.NONE,
+              new Insets(4, 0, 0, 0),
+              0,
+              0));
+    }
   }
 
   private void layoutPlayers() {
     final JPanel players = new JPanel();
     final GridBagLayout layout = new GridBagLayout();
     players.setLayout(layout);
-    final Insets spacing = new Insets(3, 16, 0, 0);
-    final Insets lastSpacing = new Insets(3, 16, 0, 16);
+    final Insets spacing = new Insets(3, 0, 0, 16);
     int gridx = 0;
     final boolean playersAllowedToBeDisabled =
         !model.getPlayersAllowedToBeDisabled().isEmpty()
@@ -201,7 +195,7 @@ public class ServerSetupPanel extends SetupPanel implements IRemoteModelListener
     if (playersAllowedToBeDisabled) {
       enabledPlayerConstraints.anchor = GridBagConstraints.WEST;
       enabledPlayerConstraints.gridx = gridx++;
-      enabledPlayerConstraints.insets = new Insets(3, 20, 0, -10);
+      enabledPlayerConstraints.insets = new Insets(3, 0, 0, 8);
     }
     final GridBagConstraints nameConstraints = new GridBagConstraints();
     nameConstraints.anchor = GridBagConstraints.WEST;
@@ -222,31 +216,47 @@ public class ServerSetupPanel extends SetupPanel implements IRemoteModelListener
     final GridBagConstraints allianceConstraints = new GridBagConstraints();
     allianceConstraints.anchor = GridBagConstraints.WEST;
     allianceConstraints.gridx = gridx;
-    allianceConstraints.insets = lastSpacing;
+    allianceConstraints.insets = spacing;
+    players.add(
+        SectionHeader.create(I18n.text("startup.SetupPanel.players.Lbl")),
+        new GridBagConstraints(
+            0,
+            0,
+            GridBagConstraints.REMAINDER,
+            1,
+            0,
+            0,
+            GridBagConstraints.WEST,
+            GridBagConstraints.HORIZONTAL,
+            new Insets(16, 0, 4, 0),
+            0,
+            0));
+    // an empty last column takes the spare width, keeping the player rows at the left edge
+    final JPanel filler = new JPanel();
+    final GridBagConstraints fillerConstraints = new GridBagConstraints();
+    fillerConstraints.gridx = gridx + 1;
+    fillerConstraints.gridy = 1;
+    fillerConstraints.weightx = 1;
+    layout.setConstraints(filler, fillerConstraints);
+    players.add(filler);
     if (playersAllowedToBeDisabled) {
-      final JLabel enableLabel = new JLabel(I18n.text("startup.SetupPanel.enable.Lbl"));
-      enableLabel.setForeground(Color.black);
+      final JLabel enableLabel = columnHeading(I18n.text("startup.SetupPanel.enable.Lbl"));
       layout.setConstraints(enableLabel, enabledPlayerConstraints);
       players.add(enableLabel);
     }
-    final JLabel nameLabel = new JLabel(I18n.text("common.name"));
-    nameLabel.setForeground(Color.black);
+    final JLabel nameLabel = columnHeading(I18n.text("common.name"));
     layout.setConstraints(nameLabel, nameConstraints);
     players.add(nameLabel);
-    final JLabel playedByLabel = new JLabel(I18n.text("startup.SetupPanel.player.Lbl"));
-    playedByLabel.setForeground(Color.black);
+    final JLabel playedByLabel = columnHeading(I18n.text("startup.SetupPanel.player.Lbl"));
     layout.setConstraints(playedByLabel, playerConstraints);
     players.add(playedByLabel);
-    final JLabel localLabel = new JLabel(I18n.text("startup.SetupPanel.local.Lbl"));
-    localLabel.setForeground(Color.black);
+    final JLabel localLabel = columnHeading(I18n.text("startup.SetupPanel.local.Lbl"));
     layout.setConstraints(localLabel, localConstraints);
     players.add(localLabel);
-    final JLabel typeLabel = new JLabel(I18n.text("startup.SetupPanel.type.Lbl"));
-    typeLabel.setForeground(Color.black);
+    final JLabel typeLabel = columnHeading(I18n.text("startup.SetupPanel.type.Lbl"));
     layout.setConstraints(typeLabel, typeConstraints);
     players.add(typeLabel);
-    final JLabel allianceLabel = new JLabel(I18n.text("startup.SetupPanel.alliance.Lbl"));
-    allianceLabel.setForeground(Color.black);
+    final JLabel allianceLabel = columnHeading(I18n.text("startup.SetupPanel.alliance.Lbl"));
     layout.setConstraints(allianceLabel, allianceConstraints);
     players.add(allianceLabel);
     if (playerRows.isEmpty()) {
@@ -313,8 +323,18 @@ public class ServerSetupPanel extends SetupPanel implements IRemoteModelListener
   }
 
   @Override
-  public boolean canGameStart() {
-    return SetupModel.staticCanGameStart(gameSelectorModel, model);
+  public Optional<String> getStartBlockedReason() {
+    if (gameSelectorModel.getGameData() == null) {
+      return Optional.of(I18n.text("startup.SetupPanel.startBlocked.noGame"));
+    }
+    final Map<String, String> playersToNodes = model.getPlayersToNodeListing();
+    if (playersToNodes.isEmpty() || playersToNodes.containsValue(null)) {
+      return Optional.of(I18n.text("startup.ServerSetupPanel.startBlocked.playerMissing"));
+    }
+    if (!model.getPlayersEnabledListing().containsValue(Boolean.TRUE)) {
+      return Optional.of(I18n.text("startup.SetupPanel.startBlocked.noPlayer"));
+    }
+    return Optional.empty();
   }
 
   @Override
