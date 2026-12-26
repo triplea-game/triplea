@@ -172,10 +172,7 @@ public class ProTerritoryManager {
       }
 
       // Check strafing and using allied attack if enemy capital/factory
-      boolean isEnemyCapitalOrFactory =
-          !ProUtils.isNeutralLand(t)
-              && (TerritoryAttachment.get(t).map(TerritoryAttachment::isCapital).orElse(false)
-                  || ProMatches.territoryHasInfraFactoryAndIsLand().test(t));
+      boolean isEnemyCapitalOrFactory = !ProUtils.isNeutralLand(t) && isCapitalOrFactory(t);
       if (patd.getMaxBattleResult().getWinPercentage() < proData.getMinWinPercentage()
           && isEnemyCapitalOrFactory
           && alliedAttackOptions.getMax(t) != null) {
@@ -725,8 +722,8 @@ public class ProTerritoryManager {
     final Predicate<Territory> canMove =
         isCheckingEnemyAttacks
             ? ProMatches.territoryCanMoveSeaUnits(player, isCombatMove)
-            : ProMatches.territoryCanMoveSeaUnitsThroughOrClearedAndNotInList(
-                player, isCombatMove, clearedTerritories, List.of());
+            : ProMatches.territoryCanMoveSeaUnitsThroughOrCleared(
+                player, isCombatMove, clearedTerritories);
     for (final Territory myUnitTerritory : myUnitTerritories) {
       // Find my naval units that have movement left
       final List<Unit> mySeaUnits =
