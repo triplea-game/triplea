@@ -25,12 +25,17 @@ import games.strategy.triplea.ui.UiContext;
 import games.strategy.triplea.ui.panels.map.MapPanel;
 import games.strategy.triplea.ui.panels.map.UnitSelectionListener;
 import games.strategy.triplea.xml.TestMapGameData;
+import java.awt.event.ActionEvent;
 import java.awt.event.InputEvent;
+import java.awt.event.KeyEvent;
 import java.awt.event.MouseEvent;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
+import javax.swing.JComponent;
 import javax.swing.JPanel;
 import javax.swing.JRootPane;
+import javax.swing.KeyStroke;
 import javax.swing.SwingUtilities;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -47,6 +52,10 @@ final class MovePanelTest extends AbstractClientSettingTestCase {
   /** The units shown at the cursor, which are all selected units while it is in Germany. */
   private final List<Unit> unitsAtCursor = new ArrayList<>();
 
+  private final JRootPane rootPane = new JRootPane();
+  private Collection<Collection<Unit>> highlightedUnits = List.of();
+
+  private MovePanel movePanel;
   private Thread moveStep;
   private UnitSelectionListener map;
 
@@ -67,14 +76,21 @@ final class MovePanelTest extends AbstractClientSettingTestCase {
             })
         .when(mapPanel)
         .setMouseShadowUnits(any());
+    doAnswer(
+            invocation -> {
+              highlightedUnits = invocation.getArgument(0);
+              return null;
+            })
+        .when(mapPanel)
+        .setUnitHighlight(any());
     final TripleAFrame frame =
         mock(TripleAFrame.class, withSettings().mockMaker(MockMakers.INLINE));
     when(frame.getMapPanel()).thenReturn(mapPanel);
-    when(frame.getRootPane()).thenReturn(new JRootPane());
+    when(frame.getRootPane()).thenReturn(rootPane);
     final PlayerBridge bridge = mock(PlayerBridge.class);
     when(bridge.getRemoteDelegate()).thenReturn(mock(IMoveDelegate.class));
 
-    final MovePanel movePanel = new MovePanel(frame);
+    movePanel = new MovePanel(frame);
     movePanel.display(germans);
     moveStep = new Thread(() -> movePanel.waitForMove(bridge));
     moveStep.start();
@@ -122,6 +138,34 @@ final class MovePanelTest extends AbstractClientSettingTestCase {
     click(List.of(), MouseEvent.BUTTON3, 0);
 
     assertThat(unitsAtCursor).isEqualTo(infantry.subList(0, 2));
+  }
+
+  @Test
+  void undoingMoveClearsHighlightAndNextPressOfHighlightKeyShowsItAgain() throws Exception {
+    while (!gameData.getSequence().getStep().getName().equals("germanCombatMove")) {
+      gameData.getSequence().next();
+    }
+    pressHighlightKey();
+    assertThat(highlightedUnits).isNotEmpty();
+
+    SwingUtilities.invokeAndWait(movePanel::undoMoveSpecific);
+    assertThat(highlightedUnits).isEmpty();
+
+    pressHighlightKey();
+    assertThat(highlightedUnits).isNotEmpty();
+  }
+
+  private void pressHighlightKey() throws Exception {
+    final Object binding =
+        rootPane
+            .getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW)
+            .get(KeyStroke.getKeyStroke(KeyEvent.VK_F, 0));
+    SwingUtilities.invokeAndWait(
+        () ->
+            rootPane
+                .getActionMap()
+                .get(binding)
+                .actionPerformed(new ActionEvent(rootPane, ActionEvent.ACTION_PERFORMED, "f")));
   }
 
   /** Clicks in Germany, on the units given or next to them. */
