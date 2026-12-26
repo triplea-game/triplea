@@ -10,7 +10,6 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
-import javax.websocket.CloseReason;
 import lombok.extern.slf4j.Slf4j;
 import org.java_websocket.WebSocket;
 import org.java_websocket.drafts.Draft;
@@ -107,7 +106,7 @@ public class StandaloneWebsocketServer extends WebSocketServer {
   @Override
   public void onClose(
       final WebSocket webSocket, final int code, final String reason, final boolean remote) {
-    genericWebSocket.onClose(webSocket, new CloseReason(() -> code, reason));
+    genericWebSocket.onClose(webSocket);
   }
 
   @Override
