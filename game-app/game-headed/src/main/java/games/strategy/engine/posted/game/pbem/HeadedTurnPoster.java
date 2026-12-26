@@ -87,24 +87,24 @@ public final class HeadedTurnPoster {
               postingDelegate.setHasPostedTurnSummary(true);
             }
             try {
-              saveGameFile = Files.createTempFile("triplea", GameDataFileUtils.getExtension());
-              game.saveGameForOtherPlayers(saveGameFile);
+              if (includeSaveGame) {
+                saveGameFile = Files.createTempFile("triplea", GameDataFileUtils.getExtension());
+                game.saveGameForOtherPlayers(saveGameFile);
+              }
               poster.setSaveGame(saveGameFile);
             } catch (final Exception e) {
               postOk = false;
               log.error("Failed to create save game", e);
             }
+            // Without the save game that the player asked for, nothing is posted.
+            final boolean readyToPost = postOk;
             poster.setTurnSummary(historyLog.toString());
             try {
               // forward the poster to the delegate which invokes post() on the poster
-              if (postingDelegate != null) {
-                if (!postingDelegate.postTurnSummary(poster, title)) {
-                  postOk = false;
-                }
-              } else {
-                if (!poster.post(null, title)) {
-                  postOk = false;
-                }
+              if (readyToPost && postingDelegate != null) {
+                postOk = postingDelegate.postTurnSummary(poster, title);
+              } else if (readyToPost) {
+                postOk = poster.post(null, title);
               }
             } catch (final Exception e) {
               postOk = false;
@@ -114,11 +114,12 @@ public final class HeadedTurnPoster {
               postingDelegate.setHasPostedTurnSummary(postOk);
             }
             final StringBuilder sb1 = new StringBuilder();
-            if (gameProperties.get(IForumPoster.NAME) != null
+            if (readyToPost
+                && gameProperties.get(IForumPoster.NAME) != null
                 && poster.getTurnSummaryRef() != null) {
               sb1.append("\nSummary Text: ").append(poster.getTurnSummaryRef());
             }
-            if (gameProperties.get(IEmailSender.SUBJECT) != null) {
+            if (readyToPost && gameProperties.get(IEmailSender.SUBJECT) != null) {
               sb1.append("\nEmails: ").append(poster.getEmailSendStatus());
             }
             historyLog.append(sb1.toString());

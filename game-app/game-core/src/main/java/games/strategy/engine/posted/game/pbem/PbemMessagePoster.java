@@ -17,6 +17,7 @@ import java.nio.file.Path;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicBoolean;
+import javax.annotation.Nullable;
 import lombok.extern.slf4j.Slf4j;
 
 /**
@@ -59,7 +60,8 @@ public class PbemMessagePoster implements Serializable {
             || gameData.getProperties().get(IEmailSender.SUBJECT) != null);
   }
 
-  public void setSaveGame(final Path saveGameFile) {
+  /** Sets the save game to send along with the summary, or null to send none. */
+  public void setSaveGame(final @Nullable Path saveGameFile) {
     this.saveGameFile = saveGameFile;
   }
 
@@ -90,10 +92,12 @@ public class PbemMessagePoster implements Serializable {
                 .postTurnSummary(
                     (gameNameAndInfo + "\n\n" + turnSummary),
                     "TripleA " + title + ": " + currentPlayer.getName() + " round " + roundNumber,
-                    SaveGameParameter.builder()
-                        .path(saveGameFile)
-                        .displayName(saveGameName)
-                        .build());
+                    saveGameFile == null
+                        ? null
+                        : SaveGameParameter.builder()
+                            .path(saveGameFile)
+                            .displayName(saveGameName)
+                            .build());
         final AtomicBoolean success = new AtomicBoolean(false);
         turnSummaryRef =
             forumSuccess
@@ -186,6 +190,11 @@ public class PbemMessagePoster implements Serializable {
   public boolean alsoPostMoveSummary() {
     return gameProperties.get(
         IForumPoster.POST_AFTER_COMBAT, gameProperties.get(IEmailSender.POST_AFTER_COMBAT, false));
+  }
+
+  /** Only the forum setup has this setting; an email game always starts with the save included. */
+  public boolean includeSaveGameByDefault() {
+    return gameProperties.get(IForumPoster.INCLUDE_SAVEGAME, true);
   }
 
   public GameProperties getGameProperties() {
