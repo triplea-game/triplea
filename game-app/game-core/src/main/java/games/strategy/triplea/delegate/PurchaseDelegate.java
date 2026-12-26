@@ -10,6 +10,7 @@ import games.strategy.engine.data.ProductionRule;
 import games.strategy.engine.data.RepairFrontier;
 import games.strategy.engine.data.RepairRule;
 import games.strategy.engine.data.Resource;
+import games.strategy.engine.data.ResourceCollection;
 import games.strategy.engine.data.Rule;
 import games.strategy.engine.data.Territory;
 import games.strategy.engine.data.Unit;
@@ -170,6 +171,10 @@ public class PurchaseDelegate extends BaseTripleADelegate
     if (!isLegalOrder(productionRules, frontier == null ? List.of() : frontier.getRules())) {
       return I18n.text("rules.PurchaseDelegate.purchaseNotAllowed");
     }
+    final String tooMany = tooManyAtOnce(productionRules);
+    if (tooMany != null) {
+      return tooMany;
+    }
     final IntegerMap<Resource> costs = getCosts(productionRules);
     final IntegerMap<NamedAttachable> results = getResults(productionRules);
     if (!canAfford(costs, player)) {
@@ -270,6 +275,12 @@ public class PurchaseDelegate extends BaseTripleADelegate
         return I18n.text("rules.PurchaseDelegate.repairOwnerNotAllowed", unit.getOwner().getName());
       }
     }
+    for (final IntegerMap<RepairRule> rules : repairRules.values()) {
+      final String tooMany = tooManyAtOnce(rules);
+      if (tooMany != null) {
+        return tooMany;
+      }
+    }
     final IntegerMap<Resource> costs = getRepairCosts(repairRules, player);
     if (!canAfford(costs, player)) {
       return I18n.text("rules.PurchaseDelegate.notEnoughResources");
@@ -334,6 +345,20 @@ public class PurchaseDelegate extends BaseTripleADelegate
     return order.isPositive()
         && order.keySet().stream()
             .allMatch(rule -> allowedRules.stream().anyMatch(allowed -> isSameRule(allowed, rule)));
+  }
+
+  /** What is free is limited to the number that the purchase window offers, as no price does. */
+  private static @Nullable String tooManyAtOnce(final IntegerMap<? extends Rule> order) {
+    for (final Entry<? extends Rule, Integer> entry : order.entrySet()) {
+      if (entry.getValue() > ResourceCollection.MAX_FIT_VALUE
+          && entry.getKey().getCosts().allValuesEqual(0)) {
+        return I18n.text(
+            "rules.PurchaseDelegate.tooManyAtOnce",
+            ResourceCollection.MAX_FIT_VALUE,
+            entry.getKey().getName());
+      }
+    }
+    return null;
   }
 
   /** Compares the contents too, because 'equals' looks only at the names. */

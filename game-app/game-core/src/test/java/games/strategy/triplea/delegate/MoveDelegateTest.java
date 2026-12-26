@@ -5,6 +5,7 @@ import static games.strategy.triplea.delegate.MockDelegateBridge.advanceToStep;
 import static games.strategy.triplea.delegate.MockDelegateBridge.newDelegateBridge;
 import static games.strategy.triplea.delegate.MockDelegateBridge.whenGetRandom;
 import static games.strategy.triplea.delegate.MockDelegateBridge.withValues;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -1348,5 +1349,25 @@ class MoveDelegateTest extends AbstractDelegateTestCase {
     MoveDelegate.repairMultipleHitPointUnits(newDelegateBridge(player), player);
 
     assertEquals(2, damagedCarrier.getHits(), "Repaired by the harbour in the United Kingdom");
+  }
+
+  @Test
+  void refusesToMoveUnitTwice() {
+    final Unit tank = egypt.getMatches(Matches.unitIsOfType(armour)).get(0);
+
+    assertThat(delegate.move(List.of(tank, tank), new Route(egypt, eastAfrica)))
+        .hasValueSatisfying(error -> assertThat(error).startsWith("Not all units unique"));
+
+    assertThat(egypt.getUnitCollection()).hasSize(18);
+  }
+
+  @Test
+  void refusesToUndoMoveBeforeTheFirst() {
+    final List<Unit> tank = egypt.getMatches(Matches.unitIsOfType(armour)).subList(0, 1);
+    assertValid(delegate.move(tank, new Route(egypt, eastAfrica)));
+
+    assertThat(delegate.undoMove(-1)).isNotNull();
+
+    assertThat(delegate.getMovesMade()).hasSize(1);
   }
 }

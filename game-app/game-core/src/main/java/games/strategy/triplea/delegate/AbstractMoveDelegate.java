@@ -81,7 +81,7 @@ public abstract class AbstractMoveDelegate extends BaseTripleADelegate implement
     if (movesToUndo.isEmpty()) {
       return I18n.text("rules.AbstractMoveDelegate.noMovesToUndo");
     }
-    if (moveIndex >= movesToUndo.size()) {
+    if (moveIndex < 0 || moveIndex >= movesToUndo.size()) {
       return I18n.text("rules.AbstractMoveDelegate.undoIndexOutOfRange");
     }
     final UndoableMove moveToUndo = movesToUndo.get(moveIndex);

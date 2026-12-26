@@ -93,6 +93,31 @@ final class ProductionPanelTest {
     return maxCaptor.getValue();
   }
 
+  @Test
+  void selectingFreeUnitsDoesNotRaiseTheirLimit() throws ReflectiveOperationException {
+    final ProductionPanel panel = givenProductionPanel();
+    final ProductionRule rule =
+        givenProductionRule("buyMedal", givenLimitedUnitType("medal", -1), 1);
+    rule.addCost(pus, 0);
+    final ProductionPanel.Rule purchase = panel.new Rule(rule, player);
+    purchase.setQuantity(ResourceCollection.MAX_FIT_VALUE);
+    panel.rules.add(purchase);
+
+    assertThat(calculateMax(panel, purchase)).isEqualTo(ResourceCollection.MAX_FIT_VALUE);
+  }
+
+  @Test
+  void selectedUnitsStayWithinTheLimitOfWhatThePlayerCanPayFor()
+      throws ReflectiveOperationException {
+    final ProductionPanel panel = givenProductionPanel();
+    final ProductionRule rule = givenProductionRule("buyTank", givenLimitedUnitType("tank", -1), 1);
+    final ProductionPanel.Rule purchase = panel.new Rule(rule, player);
+    purchase.setQuantity(60);
+    panel.rules.add(purchase);
+
+    assertThat(calculateMax(panel, purchase)).isEqualTo(100);
+  }
+
   @Nested
   final class BuildLimitTest {
 
