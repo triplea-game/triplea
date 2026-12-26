@@ -29,6 +29,8 @@ class JoinWithPassTest {
   private static final String NO_PASS =
       "No valid pass for this game. Join it again from the lobby.";
   private static final String REPLACED = "You joined again from another connection";
+  private static final String DRAINING =
+      "This server is about to restart and takes no new games. Start again from the lobby.";
 
   private final KeyPair lobbyKeys = Ed25519.generateKeyPair();
   private final JoinPassSigner lobby =
@@ -396,6 +398,64 @@ class JoinWithPassTest {
 
     assertThat(hostAgain.welcome().host()).isTrue();
     awaitClosed(guestAgain, "You have been banned");
+  }
+
+  @Test
+  @DisplayName("A draining relay refuses new games")
+  void drainingRefusesNewGames() {
+    router.startDraining();
+
+    final FakeSession host = joinAsHost("10.0.0.1", "game", "host");
+    final FakeSession guest = joinAsGuest("10.0.0.2", "game", "guest");
+
+    awaitClosed(host, DRAINING);
+    awaitClosed(guest, DRAINING);
+    assertThat(router.gameCount()).isZero();
+  }
+
+  /** The host's relay pass was accepted before the drain, but nobody has joined the game yet. */
+  @Test
+  @DisplayName("A host who was only challenged when the drain began is refused")
+  void drainingRefusesHostHalfWay() {
+    final FakeSession host = new FakeSession("10.0.0.1");
+    host.says(router, joinMessage(pass("game", "host", true)));
+
+    router.startDraining();
+    prove(host, "game", playerKeys);
+
+    awaitClosed(host, DRAINING);
+    assertThat(router.gameCount()).isZero();
+  }
+
+  @Test
+  @DisplayName("While a relay drains, players can join and rejoin the games that it carries")
+  void drainingKeepsCurrentGames() {
+    joinAsHost("10.0.0.1", "game", "host");
+    final FakeSession lost = joinAsGuest("10.0.0.2", "game", "guest");
+
+    router.startDraining();
+    final FakeSession back = joinAsGuest("10.0.0.2", "game", "guest");
+    final FakeSession newcomer = joinAsGuest("10.0.0.3", "game", "newcomer");
+
+    awaitClosed(lost, REPLACED);
+    assertThat(back.isOpen()).isTrue();
+    assertThat(newcomer.isOpen()).isTrue();
+    assertThat(router.memberCount("game")).isEqualTo(3);
+  }
+
+  @Test
+  @DisplayName("While a relay drains, a host is let back until the relay has noticed the loss")
+  void drainingAndTheHostRejoins() {
+    joinAsHost("10.0.0.1", "game", "host");
+    router.startDraining();
+
+    final FakeSession back = joinAsHost("10.0.0.1", "game", "host");
+    assertThat(back.welcome().host()).isTrue();
+    assertThat(router.gameCount()).isEqualTo(1);
+
+    router.onDisconnect(back);
+    assertThat(router.gameCount()).isZero();
+    awaitClosed(joinAsHost("10.0.0.1", "game", "host"), DRAINING);
   }
 
   private FakeSession joinAsHost(final String address, final String gameId, final String name) {

@@ -101,6 +101,11 @@ class LobbyLink {
         this::checkLink, 0, keepAliveInterval.toMillis(), TimeUnit.MILLISECONDS);
   }
 
+  /** Tells the lobby the relay's state soon, rather than when the next keep-alive is due. */
+  void sendKeepAliveNow() {
+    executor.execute(this::sendKeepAlive);
+  }
+
   @VisibleForTesting
   void stop() {
     executor.shutdownNow();

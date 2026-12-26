@@ -25,6 +25,7 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import javax.annotation.Nullable;
 import javax.websocket.CloseReason;
+import lombok.Getter;
 import org.triplea.game.server.relay.RelayControl.BootPayload;
 import org.triplea.game.server.relay.RelayControl.ChallengePayload;
 import org.triplea.game.server.relay.RelayControl.JoinPayload;
@@ -70,6 +71,8 @@ public class GameRelayRouter {
 
   private static final int MAX_NAME_LENGTH = 50;
   private static final String BANNED = "You have been banned";
+  private static final String DRAINING =
+      "This server is about to restart and takes no new games. Start again from the lobby.";
 
   /**
    * Players who share a household or a network may play together, but one client cannot fill a
@@ -98,6 +101,9 @@ public class GameRelayRouter {
 
   /** Without passes, clients make up the game's ID, which is then sent with each message. */
   private static final int MAX_GAME_ID_LENGTH = 100;
+
+  /** Whether only the games that exist may go on. */
+  @Getter private volatile boolean draining = false;
 
   private final LimitedLog clientLog = new LimitedLog(GameRelayRouter.class);
 
@@ -242,6 +248,10 @@ public class GameRelayRouter {
       return;
     }
     final Map<String, Member> members = games.getOrDefault(gameId, Map.of());
+    if (draining && members.isEmpty()) {
+      refuse(session, DRAINING);
+      return;
+    }
     addMember(
         new Member(
             UUID.randomUUID().toString(),
@@ -311,6 +321,10 @@ public class GameRelayRouter {
       return;
     }
     final Collection<Member> members = games.getOrDefault(pass.gameId(), Map.of()).values();
+    if (draining && members.isEmpty()) {
+      refuse(session, DRAINING);
+      return;
+    }
     if (countOtherGames(pass, membersBySessionId.values()) >= MAX_GAMES_PER_PLAYER) {
       refuse(session, "You are in too many games on this server");
       return;
@@ -489,6 +503,11 @@ public class GameRelayRouter {
       bans.add(new GameBan(requester.gameId, ClientNetwork.of(target.session.getRemoteAddress())));
     }
     disconnect(target, boot.ban() ? BANNED : "Removed by host");
+  }
+
+  /** Refuses new games from now on. The current ones go on, and their players can rejoin. */
+  public synchronized void startDraining() {
+    draining = true;
   }
 
   /**
