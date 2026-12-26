@@ -147,7 +147,12 @@ class ConnectionLimitsTest {
     final Socket peer = mock(Socket.class);
     when(peer.getInetAddress()).thenReturn(InetAddresses.forString(address));
     final ServerConnection connection =
-        new ServerConnection(mock(WebSocketAdapter.class), List.<Draft>of(), LIMITS, closed -> {});
+        new ServerConnection(
+            mock(WebSocketAdapter.class),
+            List.<Draft>of(),
+            LIMITS,
+            new MemoryBudget(1000),
+            closed -> {});
     connection.setPeer(peer);
     return connection;
   }

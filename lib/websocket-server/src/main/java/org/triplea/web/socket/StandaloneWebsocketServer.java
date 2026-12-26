@@ -43,13 +43,27 @@ public class StandaloneWebsocketServer extends WebSocketServer {
       final GenericWebSocket genericWebSocket,
       final InetSocketAddress bindAddress,
       final ConnectionLimits limits) {
-    super(bindAddress, List.of(new LimitedDraft()));
+    this(
+        genericWebSocket,
+        bindAddress,
+        limits,
+        // Handling one message of the largest size can take another third of what Java may use.
+        new MemoryBudget(Runtime.getRuntime().maxMemory() / 3));
+  }
+
+  @VisibleForTesting
+  StandaloneWebsocketServer(
+      final GenericWebSocket genericWebSocket,
+      final InetSocketAddress bindAddress,
+      final ConnectionLimits limits,
+      final MemoryBudget memoryBudget) {
+    super(bindAddress, List.of(new LimitedDraft(new Object())));
     this.genericWebSocket = genericWebSocket;
     // Otherwise a small message waits until the client has confirmed the one before it.
     setTcpNoDelay(true);
     // Lets a server restart on the port of one that has just stopped.
     setReuseAddr(true);
-    connectionAcceptor = new ConnectionAcceptor(limits);
+    connectionAcceptor = new ConnectionAcceptor(limits, memoryBudget);
     setWebSocketFactory(connectionAcceptor);
   }
 

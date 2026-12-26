@@ -2,6 +2,7 @@ package org.triplea.web.socket;
 
 import java.time.Duration;
 import java.util.ArrayDeque;
+import java.util.List;
 import java.util.Queue;
 import javax.annotation.Nullable;
 import lombok.RequiredArgsConstructor;
@@ -41,6 +42,7 @@ class PacedSender {
   private static final int MAX_POLL_MILLIS = 100;
 
   private final WebSocket webSocket;
+  private final MemoryBudget.Share memory;
   private final Duration maxStall;
 
   private record Close(int code, String reason, long deadlineNanos) {}
@@ -59,13 +61,18 @@ class PacedSender {
   /** Bytes that were queued since the library's queue was last seen empty. */
   private int unflushedBytes = 0;
 
-  PacedSender(final WebSocket webSocket) {
-    this(webSocket, MAX_STALL);
+  PacedSender(final WebSocket webSocket, final MemoryBudget.Share memory) {
+    this(webSocket, memory, MAX_STALL);
   }
 
   /** Queues the message and returns; it is dropped if the connection closes before it is sent. */
   void send(final OutgoingMessage message) {
-    if (!add(message)) {
+    memory.hold(message);
+    if (add(message)) {
+      // Without our lock, because this can cut off any connection.
+      memory.makeRoom();
+    } else {
+      memory.release(message);
       abort("Your connection is too slow for this game");
     }
   }
@@ -103,19 +110,24 @@ class PacedSender {
    * Drops all messages, and closes the connection from another thread, since closing takes the
    * connection's lock. Does nothing but drop the messages if the connection is closing already.
    */
-  synchronized void abort(final String reason) {
-    final Close earlier = close;
-    close =
-        new Close(
-            earlier == null ? CloseFrame.POLICY_VALIDATION : earlier.code,
-            earlier == null ? reason : earlier.reason,
-            System.nanoTime());
-    waiting.clear();
-    waitingBytes = 0;
-    if (!sending) {
-      sending = true;
-      Thread.startVirtualThread(this::sendWaiting);
+  void abort(final String reason) {
+    final List<OutgoingMessage> dropped;
+    synchronized (this) {
+      final Close earlier = close;
+      close =
+          new Close(
+              earlier == null ? CloseFrame.POLICY_VALIDATION : earlier.code,
+              earlier == null ? reason : earlier.reason,
+              System.nanoTime());
+      dropped = List.copyOf(waiting);
+      waiting.clear();
+      waitingBytes = 0;
+      if (!sending) {
+        sending = true;
+        Thread.startVirtualThread(this::sendWaiting);
+      }
     }
+    dropped.forEach(memory::release);
   }
 
   private void sendWaiting() {
@@ -125,7 +137,9 @@ class PacedSender {
       } catch (final WebsocketNotConnectedException e) {
         log.debug("Dropping message to a connection that has closed", e);
       }
-      remove(next);
+      if (remove(next)) {
+        memory.release(next);
+      }
     }
     final Close requested = close;
     if (requested != null) {
@@ -139,12 +153,14 @@ class PacedSender {
     return next;
   }
 
-  /** Does nothing if the message was dropped while it was sent. */
-  private synchronized void remove(final OutgoingMessage sent) {
-    if (waiting.peek() == sent) {
-      waiting.remove();
-      waitingBytes -= sent.size();
+  /** Returns false if the message was dropped while it was sent. */
+  private synchronized boolean remove(final OutgoingMessage sent) {
+    if (waiting.peek() != sent) {
+      return false;
     }
+    waiting.remove();
+    waitingBytes -= sent.size();
+    return true;
   }
 
   private void sendInFragments(final OutgoingMessage message) {

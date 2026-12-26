@@ -10,6 +10,9 @@ public final class OutgoingMessage {
 
   private final byte[] utf8;
 
+  /** How many connections have yet to send it. Belongs to {@link MemoryBudget}. */
+  int holders = 0;
+
   public OutgoingMessage(final String text) {
     utf8 = text.getBytes(StandardCharsets.UTF_8);
   }

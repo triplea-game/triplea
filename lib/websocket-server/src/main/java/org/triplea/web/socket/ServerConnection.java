@@ -32,6 +32,7 @@ class ServerConnection extends WebSocketImpl {
   private static final int MAX_HANDSHAKE_BYTES = 64 * 1024;
 
   private final ConnectionLimits limits;
+  @Getter private final MemoryBudget.Share memory;
   @Getter private final PacedSender sender;
   private final Consumer<ServerConnection> onClosed;
 
@@ -54,11 +55,18 @@ class ServerConnection extends WebSocketImpl {
       final WebSocketAdapter adapter,
       final List<Draft> drafts,
       final ConnectionLimits limits,
+      final MemoryBudget memoryBudget,
       final Consumer<ServerConnection> onClosed) {
     super(adapter, drafts);
     this.limits = limits;
     this.onClosed = onClosed;
-    sender = new PacedSender(this);
+    memory =
+        memoryBudget.newShare(
+            this::getClientAddress,
+            () ->
+                getSender()
+                    .abort("The server is overloaded, and your connection used the most memory"));
+    sender = new PacedSender(this, memory);
   }
 
   void admit() {
@@ -112,6 +120,7 @@ class ServerConnection extends WebSocketImpl {
   @Override
   public void closeConnection(final int code, final String message, final boolean remote) {
     super.closeConnection(code, message, remote);
+    memory.close();
     onClosed.accept(this);
   }
 

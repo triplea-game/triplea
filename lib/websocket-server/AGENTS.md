@@ -11,6 +11,7 @@ All classes are in `org.triplea.web.socket`. The layering is:
 StandaloneWebsocketServer (extends org.java_websocket.server.WebSocketServer)
   ├── ConnectionAcceptor        — limits on connections
   │     └── ServerConnection    — one client: LimitedDraft reads, PacedSender sends
+  ├── MemoryBudget              — what all connections together keep in memory
   └── GenericWebSocket          — lifecycle dispatch + bad-message protection
         └── WebSocketMessagingBus — listener registry, send/broadcast API
               ├── MessageBroadcaster — fan-out to all sessions (parallelStream)
@@ -55,9 +56,16 @@ received data counts as proof that a client is alive.
 Clients must not be able to use up the server's memory, so nothing that they cause
 may grow without a limit:
 
+- `LimitedDraft` takes memory for a message as it arrives. The library would take the
+  announced size up front.
 - Up to 33 MiB wait for one client, which is room for two messages of the largest size.
   Beyond that, `PacedSender` disconnects the client. It also does so if the client takes
   nothing for a minute.
+- `MemoryBudget` lets all connections together keep a third of Java's heap, arriving and
+  waiting messages added up. Beyond that, the client that holds the most loses its
+  largest connection. It gets the reason; nobody else notices.
+- Handling a message takes many times its size until it is passed on. Messages over 256 KiB
+  therefore wait for each other, and another third of the heap covers one of them.
 - Replies to pings are left out if the client does not read them.
 
 #### Closing
