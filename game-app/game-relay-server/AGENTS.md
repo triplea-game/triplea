@@ -12,7 +12,7 @@ runs the relay in its own process, on the port it hosts on.
 A relay can also run as a public server that unrelated games share. It then has
 the lobby's public keys and admits only players with a pass from the lobby (see
 "Joining"), and registers itself with the lobby (see "Relay server"). It needs no
-database. The game client does not use passes yet.
+database. The lobby window does not use passes yet.
 
 ## Architecture
 
@@ -44,8 +44,8 @@ Main classes (`org.triplea.game.server`):
 | `JOIN` | client → relay | Join a game, by game id and name or by pass |
 | `CHALLENGE` | relay → joiner | Random text to sign. Only with passes |
 | `PROOF` | joiner → relay | The signed challenge. Only with passes |
-| `WELCOME` | relay → joiner | Its node id, whether it is host, and the members in join order (host first) |
-| `MEMBER_JOINED`, `MEMBER_LEFT` | relay → others | Membership changes |
+| `WELCOME` | relay → joiner | Its node id, whether it is host, and the members in join order (host first), with their passes |
+| `MEMBER_JOINED`, `MEMBER_LEFT` | relay → others | Membership changes; a new member comes with its pass |
 | `GAME` | client → relay → members | Game traffic: to one member, or to all others if `to` is absent |
 | `BOOT` | host → relay | Disconnect a member, optionally banning its IP from this game |
 
@@ -79,6 +79,13 @@ of no use.
   player who rejoins from another computer has to wait until the relay notices that the
   old connection is lost, for two and a half minutes at most.
 - A player who arrives before the host is refused.
+- Members get each other's passes, so `SignedRelaySession` in game-core checks who the
+  others are and who hosts, rather than trust the relay. A client leaves if a pass is
+  missing, not signed by the lobby or for another game, or if there are two hosts.
+  Use `verify`, not `verifyForJoining`: a member's pass may have expired since it
+  joined.
+- When the host removes or bans a guest, it takes nothing more from the guest, whether the
+  relay disconnects the guest or not. It remembers the key of a banned guest.
 
 ### Bans
 
@@ -127,4 +134,4 @@ jar: the game has one of its own. `shadowJar` and the `Dockerfile` make the imag
 ## Not implemented
 
 Handing a game to another host, and signed game messages. Until then, clients take the
-relay's word for who hosts and which member sent a message.
+relay's word for which member sent a message.
