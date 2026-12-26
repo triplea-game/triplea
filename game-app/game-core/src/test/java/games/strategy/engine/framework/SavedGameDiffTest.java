@@ -11,6 +11,7 @@ import games.strategy.engine.data.IAttachment;
 import games.strategy.engine.data.MutableProperty;
 import games.strategy.engine.data.Resource;
 import games.strategy.engine.data.Territory;
+import games.strategy.engine.data.TerritoryEffect;
 import games.strategy.engine.data.Unit;
 import games.strategy.engine.data.changefactory.ChangeFactory;
 import games.strategy.engine.data.serializer.GameRefResolver;
@@ -18,6 +19,7 @@ import games.strategy.engine.data.serializer.SaverSupport;
 import games.strategy.engine.delegate.IDelegate;
 import games.strategy.engine.history.HistoryWriter;
 import games.strategy.triplea.Constants;
+import games.strategy.triplea.attachments.TerritoryAttachment;
 import games.strategy.triplea.delegate.battle.IBattle;
 import games.strategy.triplea.delegate.data.BattleRecords;
 import games.strategy.triplea.xml.TestMapGameData;
@@ -27,6 +29,7 @@ import java.math.BigDecimal;
 import java.util.List;
 import java.util.UUID;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.function.ObjIntConsumer;
 import java.util.function.UnaryOperator;
 import java.util.stream.Stream;
@@ -296,6 +299,76 @@ class SavedGameDiffTest {
               JsonParser.parseString(alteration.apply(text)).getAsJsonObject(), refs));
     }
     return data;
+  }
+
+  /** Accepting what undoing leaves behind must not hide anything that the save would lose. */
+  @ParameterizedTest
+  @MethodSource({"alterations", "alterationsOfGameThatWasTakenBack"})
+  void differenceFromGameThatWasTakenBackIsFound(final Consumer<GameData> alteration) {
+    assertThat(SavedGameDiff.betweenTakenBack(original, copy)).isEmpty();
+
+    alteration.accept(original);
+
+    assertThat(SavedGameDiff.betweenTakenBack(original, copy)).as("lost").isNotEmpty();
+    assertThat(SavedGameDiff.betweenTakenBack(copy, original)).as("added").isNotEmpty();
+  }
+
+  static Stream<Named<Consumer<GameData>>> alterationsOfGameThatWasTakenBack() {
+    return Stream.of(
+        Named.of("history", data -> data.getHistory().getHistoryWriter().startNextRound(1)),
+        Named.of("game option of 0", data -> data.getProperties().set("some property", 0)),
+        Named.of(
+            "alliance", data -> data.getAllianceTracker().addToAlliance(germans(data), "new")));
+  }
+
+  @ParameterizedTest
+  @MethodSource
+  void undoneChangeIsNoDifference(final Function<GameData, Change> newChange) {
+    original.getSequence().setRound(3);
+    copy.getSequence().setRound(3);
+    final Change change = newChange.apply(original);
+
+    original.performChange(change);
+    assertThat(SavedGameDiff.betweenTakenBack(original, copy)).isNotEmpty();
+    original.performChange(change.invert());
+
+    assertThat(SavedGameDiff.between(original, copy)).as("not taken back").isNotEmpty();
+    assertThat(SavedGameDiff.betweenTakenBack(original, copy)).isEmpty();
+  }
+
+  @SuppressWarnings("unused")
+  static Stream<Named<Function<GameData, Change>>> undoneChangeIsNoDifference() {
+    return Stream.of(
+        Named.of(
+            "move, which puts the unit at the end of its territory",
+            data ->
+                ChangeFactory.moveUnits(
+                    territory(data, "Germany"),
+                    territory(data, "Karelia S.S.R."),
+                    List.of(territory(data, "Germany").getUnits().iterator().next()))),
+        Named.of(
+            "first income of a resource, which leaves 0 of it",
+            data ->
+                ChangeFactory.changeResourcesChange(
+                    germans(data), data.getResourceList().getResourceOrThrow("ore"), 5)),
+        Named.of(
+            "first effect of a territory, which leaves an empty list",
+            data ->
+                ChangeFactory.attachmentPropertyChange(
+                    TerritoryAttachment.get(territory(data, "Germany")).orElseThrow(),
+                    List.of(new TerritoryEffect("snow", data)),
+                    "territoryEffect")),
+        Named.of(
+            "new relationship, which leaves one that began this round",
+            data ->
+                ChangeFactory.relationshipChange(
+                    germans(data),
+                    data.getPlayerList().getPlayerId("Russians"),
+                    data.getRelationshipTypeList().getDefaultWarRelationship(),
+                    data.getRelationshipTypeList().getDefaultAlliedRelationship())),
+        Named.of(
+            "first battle of a round, which leaves empty records",
+            data -> ChangeFactory.addBattleRecords(recordsOfOneBattle(data), data)));
   }
 
   private static BattleRecords recordsOfOneBattle(final GameData data) {
