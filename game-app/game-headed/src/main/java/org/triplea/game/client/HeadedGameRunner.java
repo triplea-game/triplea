@@ -193,11 +193,15 @@ public final class HeadedGameRunner {
           headedServerSetupModel = new HeadedServerSetupModel(gameSelectorModel);
           MainFrame.buildMainFrame(headedServerSetupModel, gameSelectorModel);
           headedServerSetupModel.showSelectType();
+          // Read this first: showing the main frame clears the properties that it depends on.
+          final boolean checkForUpdates = UpdateChecks.shouldRun();
           ThreadRunner.runInNewThread(
               () -> {
                 showMainFrame();
                 gameSelectorModel.setReadyForSaveLoad();
-                UpdateChecks.launch(headedServerSetupModel.getUi());
+                if (checkForUpdates) {
+                  UpdateChecks.launch(headedServerSetupModel.getUi());
+                }
               });
         });
   }
