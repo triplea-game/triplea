@@ -1,9 +1,11 @@
 package games.strategy.triplea.ai.pro;
 
 import static games.strategy.triplea.delegate.GameDataTestUtil.addTo;
+import static games.strategy.triplea.delegate.GameDataTestUtil.armour;
 import static games.strategy.triplea.delegate.GameDataTestUtil.artillery;
 import static games.strategy.triplea.delegate.GameDataTestUtil.british;
 import static games.strategy.triplea.delegate.GameDataTestUtil.factory;
+import static games.strategy.triplea.delegate.GameDataTestUtil.fighter;
 import static games.strategy.triplea.delegate.GameDataTestUtil.germans;
 import static games.strategy.triplea.delegate.GameDataTestUtil.infantry;
 import static games.strategy.triplea.delegate.GameDataTestUtil.makeGameLowLuck;
@@ -20,6 +22,7 @@ import static org.mockito.Mockito.when;
 import games.strategy.engine.data.GameData;
 import games.strategy.engine.data.GamePlayer;
 import games.strategy.engine.data.MoveDescription;
+import games.strategy.engine.data.Route;
 import games.strategy.engine.data.Territory;
 import games.strategy.engine.data.Unit;
 import games.strategy.triplea.delegate.Matches;
@@ -89,5 +92,74 @@ class ProNonCombatMoveAiTest {
     verify(moveDelegate, atLeast(0)).performMove(moves.capture());
     moves.getAllValues().forEach(move -> left.removeAll(move.getUnits()));
     assertThat(left).hasSizeGreaterThan(garrison.size());
+  }
+
+  /// Only the fighter can reach Eastern Europe, so no land unit stops the tanks there.
+  @Test
+  void factoryIsReinforcedWhenTanksCanReachItThroughAnEmptyTerritory() {
+    setUpBalkanFactoryThatNeedsReinforcementsAgainstFourTanks();
+    addTo(territory("Karelia S.S.R.", gameData), armour(gameData).create(4, russians(gameData)));
+    addTo(territory("Germany", gameData), fighter(gameData).create(1, germans(gameData)));
+
+    moveNonCombat(germans(gameData));
+
+    assertThat(destinationsFrom(territory("Southern Europe", gameData)))
+        .contains(territory("Balkans", gameData));
+  }
+
+  @Test
+  void factoryIsNotReinforcedWhenAGuardStopsTheTanksOnTheWay() {
+    setUpBalkanFactoryThatNeedsReinforcementsAgainstFourTanks();
+    addTo(territory("Karelia S.S.R.", gameData), armour(gameData).create(4, russians(gameData)));
+    addTo(territory("Ukraine S.S.R.", gameData), infantry(gameData).create(1, germans(gameData)));
+
+    moveNonCombat(germans(gameData));
+
+    assertThat(destinationsFrom(territory("Ukraine S.S.R.", gameData)))
+        .containsExactly(territory("Eastern Europe", gameData));
+    assertThat(destinationsFrom(territory("Southern Europe", gameData)))
+        .doesNotContain(territory("Balkans", gameData));
+  }
+
+  @Test
+  void factoryIsReinforcedAgainstTanksInAContestedTerritoryWithAGuard() {
+    setUpBalkanFactoryThatNeedsReinforcementsAgainstFourTanks();
+    final Territory easternEurope = territory("Eastern Europe", gameData);
+    addTo(territory("Karelia S.S.R.", gameData), infantry(gameData).create(1, russians(gameData)));
+    addTo(easternEurope, armour(gameData).create(4, russians(gameData)));
+    addTo(easternEurope, infantry(gameData).create(1, germans(gameData)));
+
+    moveNonCombat(germans(gameData));
+
+    assertThat(destinationsFrom(territory("Southern Europe", gameData)))
+        .contains(territory("Balkans", gameData));
+  }
+
+  /// The garrisons of Germany and the Balkans can't move. The six infantry in Southern Europe can,
+  /// and the British factory in Western Europe draws them to Germany unless the Balkans need them.
+  private void setUpBalkanFactoryThatNeedsReinforcementsAgainstFourTanks() {
+    final GamePlayer germans = germans(gameData);
+    final Territory germany = territory("Germany", gameData);
+    final Territory balkans = territory("Balkans", gameData);
+    final Territory westernEurope = territory("Western Europe", gameData);
+    addTo(balkans, factory(gameData).create(1, germans));
+    addTo(balkans, infantry(gameData).create(2, germans));
+    addTo(germany, infantry(gameData).create(10, germans));
+    balkans.getUnits().forEach(u -> u.setAlreadyMoved(BigDecimal.ONE));
+    germany.getUnits().forEach(u -> u.setAlreadyMoved(BigDecimal.ONE));
+    addTo(territory("Southern Europe", gameData), infantry(gameData).create(6, germans));
+    westernEurope.setOwner(british(gameData));
+    addTo(westernEurope, factory(gameData).create(1, british(gameData)));
+    territory("Belorussia", gameData).setOwner(russians(gameData));
+  }
+
+  private List<Territory> destinationsFrom(final Territory start) {
+    final ArgumentCaptor<MoveDescription> moves = ArgumentCaptor.forClass(MoveDescription.class);
+    verify(moveDelegate, atLeast(0)).performMove(moves.capture());
+    return moves.getAllValues().stream()
+        .map(MoveDescription::getRoute)
+        .filter(route -> route.getStart().equals(start))
+        .map(Route::getEnd)
+        .toList();
   }
 }
