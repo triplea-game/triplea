@@ -2,7 +2,7 @@ package games.strategy.engine.chat;
 
 import com.google.common.collect.EvictingQueue;
 import com.google.common.collect.Sets;
-import games.strategy.net.IMessageListener;
+import games.strategy.engine.framework.startup.mc.messages.ModeratorPromoted;
 import games.strategy.net.Messengers;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -13,12 +13,14 @@ import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.BiConsumer;
+import java.util.function.Consumer;
 import java.util.stream.Collectors;
 import javax.annotation.Nonnull;
 import lombok.AccessLevel;
 import lombok.Getter;
 import org.triplea.domain.data.UserName;
 import org.triplea.http.client.lobby.web.socket.messages.envelopes.chat.ChatParticipant;
+import org.triplea.java.StringUtils;
 
 /**
  * chat logic.
@@ -27,6 +29,8 @@ import org.triplea.http.client.lobby.web.socket.messages.envelopes.chat.ChatPart
  */
 @SuppressWarnings("UnstableApiUsage")
 public class Chat implements ChatClient {
+  /** The host cuts names to 50 characters, and adds a number to one that is taken. */
+  private static final int MAX_NAME_LENGTH = 60;
 
   private final ChatTransmitter chatTransmitter;
 
@@ -60,11 +64,17 @@ public class Chat implements ChatClient {
     updateConnections();
   }
 
-  public void addMessengersListener(IMessageListener messageListener) {
-    if (isGameChat()) {
-      ((MessengersChatTransmitter) chatTransmitter)
-          .getMessengers()
-          .addMessageListener(messageListener);
+  /** The listener gets the name of each player whom the host makes a moderator. */
+  public void addModeratorListener(final Consumer<String> listener) {
+    if (chatTransmitter instanceof MessengersChatTransmitter messengersChatTransmitter) {
+      final Messengers messengers = messengersChatTransmitter.getMessengers();
+      messengers.addMessageListener(
+          (msg, from) -> {
+            if (msg instanceof ModeratorPromoted promoted
+                && from.equals(messengers.getServerNode())) {
+              listener.accept(StringUtils.truncate(promoted.getPlayerName(), MAX_NAME_LENGTH));
+            }
+          });
     }
   }
 
