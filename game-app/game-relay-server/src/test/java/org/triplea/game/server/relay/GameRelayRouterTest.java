@@ -90,6 +90,16 @@ class GameRelayRouterTest {
   }
 
   @Test
+  @DisplayName("The limits on strangers are lifted for whoever has joined, and for nobody else")
+  void joiningAdmits() {
+    final FakeSession stranger = new FakeSession();
+    router.handleMessage(stranger, gameMessage(null, "x"));
+
+    assertThat(join("game", "host").admitted).isTrue();
+    assertThat(stranger.admitted).isFalse();
+  }
+
+  @Test
   @DisplayName("A second JOIN on the same connection is ignored")
   void secondJoinIsIgnored() {
     final FakeSession session = join("game", "host");
@@ -212,6 +222,7 @@ class GameRelayRouterTest {
     private final String id = "session-" + System.identityHashCode(this);
     private final List<GameRelayEnvelope> received = new CopyOnWriteArrayList<>();
     private volatile boolean open = true;
+    private volatile boolean admitted = false;
 
     @Override
     public boolean isOpen() {
@@ -236,6 +247,11 @@ class GameRelayRouterTest {
     @Override
     public String getId() {
       return id;
+    }
+
+    @Override
+    public void admit() {
+      admitted = true;
     }
 
     WelcomePayload welcome() {

@@ -98,6 +98,11 @@ public class WebSocketSessionAdapter {
       public String getId() {
         return id;
       }
+
+      @Override
+      public void admit() {
+        ((ServerConnection) webSocket).admit();
+      }
     };
   }
 }

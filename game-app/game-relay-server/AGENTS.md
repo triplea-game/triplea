@@ -46,6 +46,13 @@ Main classes (`org.triplea.game.server`):
   `GAME`, and makes player names unique within a game.
 - When the host leaves, the relay disconnects the game's other members.
 
-Not implemented: join authentication (anyone who can reach the relay can join),
-handing a game to another host, and a limit on the number of connections. A ban
-applies to the whole relay, not only to the game it was made in.
+### Limits
+
+`GameRelayServer` has the limits: connections in total, connections that have not joined
+yet, the time allowed for joining and the size of messages before joining. The number of
+players from one address has no limit, because everybody at a LAN party can be behind one
+router. See `lib/websocket-server` for how the limits work.
+
+Not implemented: join authentication (anyone who can reach the relay can join), and
+handing a game to another host. A ban applies to the whole relay, not only to the game it
+was made in.

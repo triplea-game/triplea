@@ -104,6 +104,8 @@ public class GameRelayRouter {
             members.isEmpty());
     members.put(member.nodeId, member);
     membersBySessionId.put(session.getId(), member);
+    // Before the reply, because a client that has read it may send large messages.
+    session.admit();
 
     final List<MemberInfo> memberInfos =
         members.values().stream().map(m -> new MemberInfo(m.nodeId, m.name)).toList();

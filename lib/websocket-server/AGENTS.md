@@ -9,7 +9,7 @@ All classes are in `org.triplea.web.socket`. The layering is:
 
 ```
 StandaloneWebsocketServer (extends org.java_websocket.server.WebSocketServer)
-  ├── ConnectionAcceptor
+  ├── ConnectionAcceptor        — limits on connections
   │     └── ServerConnection    — one client: LimitedDraft reads, PacedSender sends
   └── GenericWebSocket          — lifecycle dispatch + bad-message protection
         └── WebSocketMessagingBus — listener registry, send/broadcast API
@@ -23,13 +23,22 @@ StandaloneWebsocketServer (extends org.java_websocket.server.WebSocketServer)
 ### StandaloneWebsocketServer
 Thin adapter over `org.java_websocket.server.WebSocketServer`. Delegates all
 lifecycle events (`onOpen`, `onClose`, `onMessage`, `onError`) to a
-`GenericWebSocket`. Constructor takes a `WebSocketMessagingBus` and a port
-number. `startAndAwaitBind()` starts it and throws if the port cannot be opened;
-plain `start()` returns before that is known. Call `shutdown()` to stop the
-server (handles `InterruptedException`).
+`GenericWebSocket`. `startAndAwaitBind()` starts it and throws if the port cannot
+be opened; plain `start()` returns before that is known. Call `shutdown()` to stop
+the server (handles `InterruptedException`).
 
 A connection that sends a message over 16 MiB is closed. That is the most our
 OkHttp client can send, so do not lower it.
+
+A connection is a stranger until the application calls `WebSocketSession.admit()`: it
+may send small messages only, and is closed if it is not admitted in time.
+`ConnectionLimits` has the numbers. One client can have a number of strangers at a
+time; one more is closed without a reason, before it can become a websocket. The numbers of all connections and of all strangers are limited too, but
+there the oldest stranger is closed to make room for the new one, so that strangers
+from many addresses cannot keep others out.
+
+A client is one IPv4 address or one IPv6 /64 (`ClientNetwork`), as in the limits of
+our nginx servers. Use that for every new limit or ban.
 
 What a client sends must not cause a log message at `warn` or above: a player who
 hosts sees each of those as an error dialog. Log it with `LimitedLog`, which limits the
@@ -76,7 +85,7 @@ The core message routing hub. Provides:
 
 ### WebSocketSession / WebSocketSessionAdapter
 `WebSocketSession` is the internal session interface (`isOpen`,
-`getRemoteAddress`, `close`, `sendText`, `getId`). `WebSocketSessionAdapter`
+`getRemoteAddress`, `close`, `sendText`, `getId`, `admit`). `WebSocketSessionAdapter`
 provides two factory methods:
 
 - `fromWebSocket(WebSocket)` — for `org.java_websocket` (standalone server).

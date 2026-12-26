@@ -4,6 +4,7 @@ import com.google.common.annotations.VisibleForTesting;
 import com.google.common.base.Throwables;
 import java.io.IOException;
 import java.net.InetSocketAddress;
+import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
@@ -12,9 +13,12 @@ import java.util.concurrent.TimeoutException;
 import javax.websocket.CloseReason;
 import lombok.extern.slf4j.Slf4j;
 import org.java_websocket.WebSocket;
+import org.java_websocket.drafts.Draft;
 import org.java_websocket.exceptions.InvalidDataException;
 import org.java_websocket.handshake.ClientHandshake;
+import org.java_websocket.handshake.ServerHandshakeBuilder;
 import org.java_websocket.server.WebSocketServer;
+import org.triplea.java.Interruptibles;
 
 @Slf4j
 public class StandaloneWebsocketServer extends WebSocketServer {
@@ -23,28 +27,25 @@ public class StandaloneWebsocketServer extends WebSocketServer {
   /** The largest message that our client can send: OkHttp's limit on its send queue. */
   @VisibleForTesting static final int MAX_MESSAGE_BYTES = 16 * 1024 * 1024;
 
+  private static final Duration OVERDUE_CHECK_INTERVAL = Duration.ofMillis(500);
+
   private final LimitedLog clientLog = new LimitedLog(StandaloneWebsocketServer.class);
   private final GenericWebSocket genericWebSocket;
+  private final ConnectionAcceptor connectionAcceptor;
   private final CompletableFuture<Void> bound = new CompletableFuture<>();
 
   public StandaloneWebsocketServer(
-      final WebSocketMessagingBus webSocketMessagingBus, final int portToOpen) {
-    this(new GenericWebSocket(webSocketMessagingBus), portToOpen);
-  }
-
-  public StandaloneWebsocketServer(final GenericWebSocket genericWebSocket, final int portToOpen) {
-    this(genericWebSocket, new InetSocketAddress(portToOpen));
-  }
-
-  public StandaloneWebsocketServer(
-      final GenericWebSocket genericWebSocket, final InetSocketAddress bindAddress) {
+      final GenericWebSocket genericWebSocket,
+      final InetSocketAddress bindAddress,
+      final ConnectionLimits limits) {
     super(bindAddress, List.of(new LimitedDraft()));
     this.genericWebSocket = genericWebSocket;
     // Otherwise a small message waits until the client has confirmed the one before it.
     setTcpNoDelay(true);
     // Lets a server restart on the port of one that has just stopped.
     setReuseAddr(true);
-    setWebSocketFactory(new ConnectionAcceptor());
+    connectionAcceptor = new ConnectionAcceptor(limits);
+    setWebSocketFactory(connectionAcceptor);
   }
 
   /**
@@ -67,6 +68,35 @@ public class StandaloneWebsocketServer extends WebSocketServer {
       Thread.currentThread().interrupt();
       throw new IOException("Interrupted while starting websocket server", e);
     }
+  }
+
+  @Override
+  public void run() {
+    final Thread overdueCheck = Thread.startVirtualThread(this::closeOverdueConnections);
+    try {
+      super.run();
+    } finally {
+      overdueCheck.interrupt();
+    }
+  }
+
+  private void closeOverdueConnections() {
+    while (Interruptibles.sleep(OVERDUE_CHECK_INTERVAL.toMillis())) {
+      try {
+        connectionAcceptor.closeOverdueConnections();
+      } catch (final RuntimeException e) {
+        // This thread is the only one to check.
+        log.error("Failed to close an overdue connection", e);
+      }
+    }
+  }
+
+  @Override
+  public ServerHandshakeBuilder onWebsocketHandshakeReceivedAsServer(
+      final WebSocket webSocket, final Draft draft, final ClientHandshake request)
+      throws InvalidDataException {
+    ((LimitedDraft) draft).setConnection((ServerConnection) webSocket);
+    return super.onWebsocketHandshakeReceivedAsServer(webSocket, draft, request);
   }
 
   @Override

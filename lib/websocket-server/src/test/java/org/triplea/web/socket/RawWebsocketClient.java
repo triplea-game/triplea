@@ -4,9 +4,12 @@ import com.google.gson.Gson;
 import java.io.Closeable;
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
+import java.io.FilterInputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.net.InetSocketAddress;
 import java.net.Socket;
+import java.net.SocketTimeoutException;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import org.java_websocket.enums.Opcode;
@@ -26,7 +29,7 @@ class RawWebsocketClient implements Closeable {
     socket.setReceiveBufferSize(64 * 1024);
     socket.setSoTimeout(10_000);
     socket.connect(new InetSocketAddress("localhost", port));
-    in = new DataInputStream(socket.getInputStream());
+    in = new DataInputStream(new SilenceIsFailure(socket.getInputStream()));
     out = new DataOutputStream(socket.getOutputStream());
     out.write(
         """
@@ -42,6 +45,34 @@ class RawWebsocketClient implements Closeable {
     final StringBuilder response = new StringBuilder();
     while (response.indexOf("\r\n\r\n") < 0) {
       response.append((char) in.readUnsignedByte());
+    }
+  }
+
+  /**
+   * Fails the test if nothing arrives in time. As an {@link IOException}, that would look like a
+   * connection that the server has closed.
+   */
+  private static final class SilenceIsFailure extends FilterInputStream {
+    SilenceIsFailure(final InputStream in) {
+      super(in);
+    }
+
+    @Override
+    public int read() throws IOException {
+      try {
+        return super.read();
+      } catch (final SocketTimeoutException e) {
+        throw new AssertionError("The connection is open, but the server sends nothing", e);
+      }
+    }
+
+    @Override
+    public int read(final byte[] bytes, final int offset, final int length) throws IOException {
+      try {
+        return super.read(bytes, offset, length);
+      } catch (final SocketTimeoutException e) {
+        throw new AssertionError("The connection is open, but the server sends nothing", e);
+      }
     }
   }
 

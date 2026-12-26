@@ -4,9 +4,11 @@ import com.google.common.annotations.VisibleForTesting;
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.net.URI;
+import java.time.Duration;
 import lombok.extern.slf4j.Slf4j;
 import org.triplea.game.server.relay.GameRelayEnvelope;
 import org.triplea.game.server.relay.GameRelayRouter;
+import org.triplea.web.socket.ConnectionLimits;
 import org.triplea.web.socket.GenericWebSocket;
 import org.triplea.web.socket.StandaloneWebsocketServer;
 import org.triplea.web.socket.WebSocketMessagingBus;
@@ -18,6 +20,20 @@ import org.triplea.web.socket.WebSocketMessagingBus;
  */
 @Slf4j
 public class GameRelayServer {
+  private static final ConnectionLimits LIMITS =
+      ConnectionLimits.builder()
+          // Room for some 200 games, and an end to what a flood of connections can take up
+          .maxConnections(1000)
+          // Joining takes well under a second, so few do it at the same time
+          .maxStrangers(200)
+          // Enough for everyone behind one router to join at the same moment
+          .maxStrangersPerClient(20)
+          // Several times the size of a JOIN
+          .maxStrangerMessageBytes(8 * 1024)
+          // As long as our client waits to be let in
+          .admissionTimeout(Duration.ofSeconds(20))
+          .build();
+
   private final StandaloneWebsocketServer standaloneWebsocketServer;
   private final InetSocketAddress bindAddress;
   private final GameRelayRouter router;
@@ -47,7 +63,8 @@ public class GameRelayServer {
         (bus, session) -> router.onDisconnect(session));
     final GenericWebSocket genericWebSocket =
         new GenericWebSocket(webSocketMessagingBus, router::isIpBanned);
-    standaloneWebsocketServer = new StandaloneWebsocketServer(genericWebSocket, bindAddress);
+    standaloneWebsocketServer =
+        new StandaloneWebsocketServer(genericWebSocket, bindAddress, LIMITS);
   }
 
   /**

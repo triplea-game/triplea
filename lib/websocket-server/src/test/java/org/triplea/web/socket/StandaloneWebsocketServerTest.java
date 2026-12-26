@@ -8,6 +8,7 @@ import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import com.google.gson.Gson;
+import java.net.InetSocketAddress;
 import java.net.Socket;
 import java.net.StandardSocketOptions;
 import java.net.URI;
@@ -29,7 +30,13 @@ import org.triplea.http.client.web.socket.GenericWebSocketClient;
 
 class StandaloneWebsocketServerTest {
   private final WebSocketMessagingBus messagingBus = new WebSocketMessagingBus();
-  private final StandaloneWebsocketServer server = new StandaloneWebsocketServer(messagingBus, 0);
+  private final StandaloneWebsocketServer server =
+      new StandaloneWebsocketServer(
+          new GenericWebSocket(messagingBus),
+          new InetSocketAddress(0),
+          ConnectionLimitsTest.LIMITS.toBuilder()
+              .maxStrangerMessageBytes(StandaloneWebsocketServer.MAX_MESSAGE_BYTES)
+              .build());
 
   @BeforeEach
   void startServer() throws Exception {
