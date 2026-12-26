@@ -11,10 +11,12 @@ import games.strategy.engine.data.GameData;
 import games.strategy.engine.framework.ClientGame;
 import games.strategy.engine.framework.GameDataManager;
 import games.strategy.engine.framework.GameObjectStreamFactory;
+import games.strategy.engine.framework.GameRunner;
 import games.strategy.engine.framework.GameState;
 import games.strategy.engine.framework.I18n;
 import games.strategy.engine.framework.UpdateNeededHandler;
 import games.strategy.engine.framework.message.PlayerListing;
+import games.strategy.engine.framework.relay.RelayGame;
 import games.strategy.engine.framework.startup.launcher.IServerReady;
 import games.strategy.engine.framework.startup.launcher.LaunchAction;
 import games.strategy.engine.framework.startup.launcher.MapNotFoundException;
@@ -44,6 +46,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 import javax.annotation.Nonnull;
+import javax.annotation.Nullable;
 import lombok.Builder;
 import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
@@ -142,13 +145,18 @@ public class ClientModel implements IMessengerErrorListener {
 
   private Optional<ClientProps> getProps() {
     if (System.getProperty(TRIPLEA_CLIENT, "false").equals("true") && GameState.notStarted()) {
+      GameState.setStarted();
+      final Optional<RelayGame> relayGame = RelayGame.readFromLobbyWindow();
+      if (relayGame.isPresent()) {
+        return relayGame.map(ClientProps::forRelayGame);
+      }
       final ClientProps props =
           ClientProps.builder()
               .host(checkNotNull(System.getProperty(TRIPLEA_HOST)))
               .name(checkNotNull(System.getProperty(TRIPLEA_NAME)))
               .port(Integer.parseInt(checkNotNull(System.getProperty(TRIPLEA_PORT))))
+              .socketGameFromLobby(true)
               .build();
-      GameState.setStarted();
       return Optional.of(props);
     }
     // load in the saved name!
@@ -424,5 +432,20 @@ public class ClientModel implements IMessengerErrorListener {
     @Nonnull private Integer port;
     @Nonnull private String name;
     @Nonnull private String host;
+
+    /** Whether the game is from the lobby but not on a relay server; its host then uses sockets. */
+    private boolean socketGameFromLobby;
+
+    /** Set to join a game on a relay server. The host and the port are not used then. */
+    @Nullable private RelayGame relayGame;
+
+    private static ClientProps forRelayGame(final RelayGame relayGame) {
+      return ClientProps.builder()
+          .host(relayGame.relayUri().getHost())
+          .port(GameRunner.PORT)
+          .name(relayGame.credentials().getPass().playerName())
+          .relayGame(relayGame)
+          .build();
+    }
   }
 }

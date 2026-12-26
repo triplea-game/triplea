@@ -12,6 +12,9 @@ public interface WatcherThreadMessaging {
    * invoked. Once that happens the server game should initiate a shutdown and instruct the user
    * their host is not available on the internet and give them a link on how to set up port
    * forwarding.
+   *
+   * <p>For a game on a relay server, which needs no such check, this is invoked if the lobby does
+   * not list the game anymore.
    */
   void handleCurrentGameHostNotReachable();
 

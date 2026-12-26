@@ -1,11 +1,14 @@
 package games.strategy.engine.framework.startup.ui;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import feign.FeignException;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
@@ -51,6 +54,28 @@ class LobbyWatcherKeepAliveTaskTest {
 
     verify(gamePoster, never()).get();
     verify(gameIdSetter, never()).accept(any());
+  }
+
+  @Test
+  void reportsThatTheLobbyRefusesToListTheGameAgain() {
+    final List<String> refusals = new ArrayList<>();
+    final LobbyWatcherKeepAliveTask task =
+        LobbyWatcherKeepAliveTask.builder()
+            .gameId("id")
+            .gameIdSetter(id -> {})
+            .keepAliveSender(id -> false)
+            .gamePoster(
+                () ->
+                    GamePostingResponse.builder()
+                        .gameId("id")
+                        .connectivityCheckSucceeded(false)
+                        .build())
+            .refusalHandler(() -> refusals.add("refused"))
+            .build();
+
+    task.run();
+
+    assertThat(refusals).containsExactly("refused");
   }
 
   /**

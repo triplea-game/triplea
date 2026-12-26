@@ -151,6 +151,13 @@ public class InGameLobbyWatcher {
                                     .playerNames(serverMessenger.getPlayerNames())
                                     .lobbyGame(gameDescription.toLobbyGame())
                                     .build()))
+                    .refusalHandler(
+                        serverMessenger.isOnRelayServer()
+                            ? () -> {
+                              shutDown();
+                              watcherThreadMessaging.handleCurrentGameHostNotReachable();
+                            }
+                            : LobbyWatcherKeepAliveTask::logHostNotReachable)
                     .build())
             .start();
 

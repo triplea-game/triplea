@@ -140,7 +140,7 @@ Facade combining `HttpLobbyClient` + WebSocket on `WebsocketPaths.PLAYER_CONNECT
 ### GameToLobbyConnection
 
 Facade combining `HttpLobbyClient` + `LobbyWatcherClient` + WebSocket on `WebsocketPaths.GAME_CONNECTIONS`. Provides:
-- Game lifecycle (post, update, keep-alive, remove) — update and remove are sent asynchronously
+- Game lifecycle (post, update, keep-alive, remove) — update and remove are sent asynchronously; a game on a relay server (`forRelayGame`) is posted under the ID that it was reserved with
 - Player notifications (joined, left) — sent asynchronously via `AsyncRunner`
 - Ban checking (`isPlayerBanned`)
 - Lifecycle listeners
