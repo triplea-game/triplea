@@ -29,8 +29,8 @@ public class PlayerKeyProof {
    * @throws IllegalArgumentException If the player's key is not an Ed25519 public key.
    */
   public static boolean isValid(
-      final String playerPublicKey, final String apiKey, @Nullable final String proof) {
-    if (proof == null) {
+      @Nullable final String playerPublicKey, final String apiKey, @Nullable final String proof) {
+    if (playerPublicKey == null || proof == null) {
       return false;
     }
     final byte[] signature;
