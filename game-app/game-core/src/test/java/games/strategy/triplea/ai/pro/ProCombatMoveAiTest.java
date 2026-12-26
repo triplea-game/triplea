@@ -271,6 +271,34 @@ class ProCombatMoveAiTest {
     assertThat(norway.getMatches(Matches.unitIsOwnedBy(british))).hasSize(2);
   }
 
+  /// The tank that takes Libya can hold it against the two infantry the German transport can bring,
+  /// but not if the German battleships fire at it.
+  @Test
+  void enemyBattleshipsAreCountedInTheEnemysCounterAttack() {
+    makeGameLowLuck(gameData);
+    final GamePlayer british = british(gameData);
+    final Territory libya = territory("Libya", gameData);
+    final Territory angloEgypt = territory("Anglo Egypt", gameData);
+    final Territory southernEurope = territory("Southern Europe", gameData);
+    final Territory seaZone14 = territory("14 Sea Zone", gameData);
+    for (final Territory t : gameData.getMap().getTerritories()) {
+      removeFrom(t, t.getUnits());
+      if (!t.isWater() && !t.getOwner().isNull()) {
+        t.setOwner(british);
+      }
+    }
+    libya.setOwner(germans(gameData));
+    southernEurope.setOwner(germans(gameData));
+    addTo(southernEurope, unitType("infantry", gameData).create(2, germans(gameData)));
+    addTo(seaZone14, unitType("transport", gameData).create(1, germans(gameData)));
+    addTo(seaZone14, unitType("battleship", gameData).create(8, germans(gameData)));
+    addTo(angloEgypt, unitType("armour", gameData).create(1, british));
+
+    moveBritishInCombat(new ProAi("British", "Hard (AI)"));
+
+    assertThat(libya.getMatches(Matches.unitIsOwnedBy(british))).isEmpty();
+  }
+
   private void moveBritishInCombat(final ProAi ai) {
     final GamePlayer british = british(gameData);
     ClientSetting.setPreferences(new MemoryPreferences());
