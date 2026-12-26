@@ -1,5 +1,6 @@
 package org.triplea.http.client.lobby.game.lobby.watcher;
 
+import javax.annotation.Nullable;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.EqualsAndHashCode;
@@ -9,7 +10,7 @@ import lombok.ToString;
 import lombok.With;
 
 /** Data structure representing a game in the lobby. */
-@Builder
+@Builder(toBuilder = true)
 @ToString
 @EqualsAndHashCode
 @NoArgsConstructor
@@ -26,4 +27,10 @@ public class LobbyGame {
   private Boolean passworded;
   private String status;
   @With private String comments;
+
+  /**
+   * Set by the lobby. True if the game runs over a relay server; the host address and port are then
+   * the relay's, and joining takes a pass from the lobby. Null, meaning false, from older lobbies.
+   */
+  @Nullable private Boolean relayed;
 }
