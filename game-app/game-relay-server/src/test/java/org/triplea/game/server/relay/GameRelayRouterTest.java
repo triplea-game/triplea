@@ -25,6 +25,7 @@ import org.triplea.game.server.relay.RelayControl.JoinPayload;
 import org.triplea.game.server.relay.RelayControl.MemberInfo;
 import org.triplea.game.server.relay.RelayControl.WelcomePayload;
 import org.triplea.http.client.web.socket.MessageEnvelope;
+import org.triplea.web.socket.OutgoingMessage;
 import org.triplea.web.socket.WebSocketSession;
 
 /** What the relay does with input from clients it cannot trust, without a network. */
@@ -242,6 +243,11 @@ class GameRelayRouterTest {
     @Override
     public void sendText(final String text) {
       received.add(GSON.fromJson(text, MessageEnvelope.class).getPayload(GameRelayEnvelope.class));
+    }
+
+    @Override
+    public void send(final OutgoingMessage message) {
+      sendText(message.toString());
     }
 
     @Override

@@ -16,6 +16,9 @@ public interface WebSocketSession {
 
   void sendText(String text);
 
+  /** Queues a message that other sessions may send too. */
+  void send(OutgoingMessage message);
+
   String getId();
 
   /** Lifts the limits on strangers, once the application knows who this is. */

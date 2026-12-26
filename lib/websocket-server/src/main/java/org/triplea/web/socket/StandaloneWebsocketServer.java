@@ -15,6 +15,8 @@ import lombok.extern.slf4j.Slf4j;
 import org.java_websocket.WebSocket;
 import org.java_websocket.drafts.Draft;
 import org.java_websocket.exceptions.InvalidDataException;
+import org.java_websocket.exceptions.WebsocketNotConnectedException;
+import org.java_websocket.framing.Framedata;
 import org.java_websocket.handshake.ClientHandshake;
 import org.java_websocket.handshake.ServerHandshakeBuilder;
 import org.java_websocket.server.WebSocketServer;
@@ -26,6 +28,9 @@ public class StandaloneWebsocketServer extends WebSocketServer {
 
   /** The largest message that our client can send: OkHttp's limit on its send queue. */
   @VisibleForTesting static final int MAX_MESSAGE_BYTES = 16 * 1024 * 1024;
+
+  /** More than are ever queued for a client that reads. */
+  private static final int MAX_WAITING_PONGS = 16;
 
   private static final Duration OVERDUE_CHECK_INTERVAL = Duration.ofMillis(500);
 
@@ -113,6 +118,19 @@ public class StandaloneWebsocketServer extends WebSocketServer {
   @Override
   public void onMessage(final WebSocket webSocket, final String message) {
     genericWebSocket.onMessage(webSocket, message);
+  }
+
+  /** Leaves out the reply if too many wait already, because the client does not read them. */
+  @Override
+  public void onWebsocketPing(final WebSocket webSocket, final Framedata ping) {
+    if (((ServerConnection) webSocket).outQueue.size() < MAX_WAITING_PONGS) {
+      try {
+        super.onWebsocketPing(webSocket, ping);
+      } catch (final WebsocketNotConnectedException e) {
+        // The library would log this as an error.
+        log.debug("Connection closed before the reply to a ping", e);
+      }
+    }
   }
 
   @Override

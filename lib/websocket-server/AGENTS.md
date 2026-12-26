@@ -50,6 +50,24 @@ ends expect a pong in time, but a pong waits behind data that is already queued,
 so `PacedSender` sends in fragments, the socket's send buffer is capped, and any
 received data counts as proof that a client is alive.
 
+#### Memory
+
+Clients must not be able to use up the server's memory, so nothing that they cause
+may grow without a limit:
+
+- Up to 33 MiB wait for one client, which is room for two messages of the largest size.
+  Beyond that, `PacedSender` disconnects the client. It also does so if the client takes
+  nothing for a minute.
+- Replies to pings are left out if the client does not read them.
+
+#### Closing
+
+A close ends within some five seconds, whatever the client does. Messages from before it
+have two seconds to leave; then the reason is sent, also in the middle of a message, and
+after three more seconds the connection is cut. `ServerConnection.closeIfOverdue` does
+the latter for every close, and also ends connections that send no handshake or are not
+admitted in time.
+
 ### GenericWebSocket
 Central lifecycle handler. Two modes of construction:
 
@@ -85,14 +103,16 @@ The core message routing hub. Provides:
 
 ### WebSocketSession / WebSocketSessionAdapter
 `WebSocketSession` is the internal session interface (`isOpen`,
-`getRemoteAddress`, `close`, `sendText`, `getId`, `admit`). `WebSocketSessionAdapter`
-provides two factory methods:
+`getRemoteAddress`, `close`, `sendText`, `send`, `getId`, `admit`).
+`WebSocketSessionAdapter` provides two factory methods:
 
 - `fromWebSocket(WebSocket)` — for `org.java_websocket` (standalone server).
   Generates a random UUID as the session ID. The session is cached as the
   connection's attachment, so open/message/close events share one instance.
-  `sendText` queues the message on the connection's `PacedSender`; do not send on
-  the `WebSocket` directly, or the message lands between another one's fragments.
+  `sendText` and `send` queue the message on the connection's `PacedSender`; do not
+  send on the `WebSocket` directly, or the message lands between another one's
+  fragments. Use `send` with one `OutgoingMessage` for several sessions, which then
+  share the memory.
 - `fromSession(Session)` — for `javax.websocket` (JSR 356 / container-managed).
   Uses `InetExtractor` to parse the IP from session user properties.
 

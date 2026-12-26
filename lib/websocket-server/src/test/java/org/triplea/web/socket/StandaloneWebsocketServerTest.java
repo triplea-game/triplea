@@ -1,6 +1,7 @@
 package org.triplea.web.socket;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.awaitility.Awaitility.await;
 
 import ch.qos.logback.classic.Level;
@@ -21,6 +22,7 @@ import org.java_websocket.WebSocketImpl;
 import org.java_websocket.enums.Opcode;
 import org.java_websocket.framing.CloseFrame;
 import org.java_websocket.framing.Framedata;
+import org.java_websocket.framing.PingFrame;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -180,6 +182,20 @@ class StandaloneWebsocketServerTest {
         frame = client.readFrame();
       }
       assertThat(bytesBeforeReply).isLessThan(1_500_000);
+    }
+  }
+
+  @Test
+  @DisplayName("A ping that arrives as the connection closes is no error")
+  void pingOnClosedConnection() throws Exception {
+    try (RawWebsocketClient client = new RawWebsocketClient(server.getPort())) {
+      client.sendFrame(Opcode.PING, true, new byte[0]);
+      assertThat(client.readFrame().getOpcode()).isEqualTo(Opcode.PONG);
+      final WebSocketImpl connection = (WebSocketImpl) server.getConnections().iterator().next();
+      connection.closeConnection(CloseFrame.NORMAL, "Closed by the test");
+
+      assertThatCode(() -> server.onWebsocketPing(connection, new PingFrame()))
+          .doesNotThrowAnyException();
     }
   }
 

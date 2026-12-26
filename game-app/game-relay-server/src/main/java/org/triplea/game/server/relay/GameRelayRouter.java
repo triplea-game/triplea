@@ -24,6 +24,7 @@ import org.triplea.game.server.relay.RelayControl.MemberJoinedPayload;
 import org.triplea.game.server.relay.RelayControl.MemberLeftPayload;
 import org.triplea.game.server.relay.RelayControl.WelcomePayload;
 import org.triplea.web.socket.LimitedLog;
+import org.triplea.web.socket.OutgoingMessage;
 import org.triplea.web.socket.WebSocketSession;
 
 /**
@@ -222,8 +223,8 @@ public class GameRelayRouter {
    * message and so loses the order that players' game states depend on.
    */
   private static void send(final List<Member> targets, final GameRelayEnvelope envelope) {
-    final String text = GSON.toJson(envelope.toEnvelope());
-    targets.forEach(target -> target.session.sendText(text));
+    final OutgoingMessage message = new OutgoingMessage(GSON.toJson(envelope.toEnvelope()));
+    targets.forEach(target -> target.session.send(message));
   }
 
   private static <T> Optional<T> parse(@Nullable final String json, final Class<T> type) {

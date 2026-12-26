@@ -25,10 +25,14 @@ import org.java_websocket.framing.CloseFrame;
 class ServerConnection extends WebSocketImpl {
   private static final Duration HANDSHAKE_TIMEOUT = Duration.ofSeconds(5);
 
+  /** How long the other end has to take the reason for a close. */
+  private static final Duration CLOSE_TIMEOUT = Duration.ofSeconds(3);
+
   /** Far more than the headers that a client sends. */
   private static final int MAX_HANDSHAKE_BYTES = 64 * 1024;
 
   private final ConnectionLimits limits;
+  @Getter private final PacedSender sender;
   private final Consumer<ServerConnection> onClosed;
 
   private final long openedNanos = System.nanoTime();
@@ -39,6 +43,9 @@ class ServerConnection extends WebSocketImpl {
 
   /** Null until the connection is accepted. */
   @Nullable private volatile InetSocketAddress client;
+
+  /** Null until the connection is being closed. */
+  @Nullable private volatile Long closingSinceNanos;
 
   /**
    * @param onClosed Called when the connection is gone.
@@ -51,6 +58,7 @@ class ServerConnection extends WebSocketImpl {
     super(adapter, drafts);
     this.limits = limits;
     this.onClosed = onClosed;
+    sender = new PacedSender(this);
   }
 
   void admit() {
@@ -91,6 +99,16 @@ class ServerConnection extends WebSocketImpl {
     super.decode(received);
   }
 
+  /** Every close goes through here, unless it ends the connection at once. */
+  @Override
+  public synchronized void flushAndClose(
+      final int code, final String message, final boolean remote) {
+    if (closingSinceNanos == null) {
+      closingSinceNanos = System.nanoTime();
+    }
+    super.flushAndClose(code, message, remote);
+  }
+
   @Override
   public void closeConnection(final int code, final String message, final boolean remote) {
     super.closeConnection(code, message, remote);
@@ -98,11 +116,17 @@ class ServerConnection extends WebSocketImpl {
   }
 
   /**
-   * Closes the connection if it did not become a websocket or was not admitted in time. The library
-   * waits forever for the handshake, and a client that speaks another protocol never sends one.
+   * Closes the connection if it did not become a websocket, was not admitted, or did not finish
+   * closing in time. The library waits forever for each of these. A client that speaks another
+   * protocol does so too, and one that does not read keeps a connection from closing.
    */
   void closeIfOverdue() {
-    if (getReadyState() == ReadyState.NOT_YET_CONNECTED) {
+    final Long closingSince = closingSinceNanos;
+    if (closingSince != null) {
+      if (isOlderThan(CLOSE_TIMEOUT, closingSince)) {
+        closeConnection(CloseFrame.ABNORMAL_CLOSE, "Did not close in time");
+      }
+    } else if (getReadyState() == ReadyState.NOT_YET_CONNECTED) {
       if (isOlderThan(HANDSHAKE_TIMEOUT, openedNanos)) {
         closeConnection(CloseFrame.PROTOCOL_ERROR, "No websocket handshake");
       }
