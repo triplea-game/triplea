@@ -121,14 +121,18 @@ function removeUnusedLogAnnotations() {
 }
 export -f removeUnusedLogAnnotations
 
-function preferSlf4jOverJavaLogging() {
-  title "Use @Slf4j instead of @Log (added lines)"
+# A logged warning or error opens a dialog in the game client, which a logger does not tell.
+function reportInsteadOfLogging() {
+  title "Use org.triplea.report.Report instead of a logger (added lines)"
+  example "Report.failed(\"save the game\", exception)"
   local found=0
-  grepAddedLines "@Log\b|import java\.util\.logging\.Logger;" && status=1 && found=1
+  grepAddedLines "@Slf4j\b|@Log\b|import org\.slf4j\.Logger|import java\.util\.logging\.Logger;" \
+    | grep -v "/org/triplea/report/Report\.java:" \
+    && status=1 && found=1
 
   displayResult "$found"
 }
-export -f preferSlf4jOverJavaLogging
+export -f reportInsteadOfLogging
 
 function useEmptyOverSizeEqualsZero() {
   title "Avoid using size() to check for empty or not empty"
@@ -259,6 +263,6 @@ keepSwingOutOfGameCore
 ## These have existing violations in the code base, so they check the added lines only
 favorJava9CollectionsApi
 referToCollectionsByInterfaceType
-preferSlf4jOverJavaLogging
+reportInsteadOfLogging
 
 exit "$status"

@@ -31,7 +31,7 @@ elsewhere, eg: `CHECK_BASE=upstream/main`. CI uses `HEAD^1`, the target branch o
 request.
 - Prefer `List.of()`/`Map.of()`/`Set.of()` over `Collections.*` methods
 - Assign collections to interface types (e.g. `List` not `ArrayList`)
-- Prefer `@Slf4j` over `@Log`/`java.util.logging.Logger`
+- Use `org.triplea.report.Report` instead of a logger (`@Slf4j`, `@Log`)
 
 ### Style include files
 - `style.include/concrete-collection-types` — grep patterns for concrete collection assignments

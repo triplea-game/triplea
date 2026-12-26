@@ -84,6 +84,9 @@ http-clients/lobby-client → domain-data, lib/feign-common, lib/java-extras, li
 - Use `var` when the variable name makes the type obvious
 - Use `List.of()`, `Map.of()`, `Set.of()` over `Collections.*` methods
 - Refer to objects by interfaces (e.g., `Collection<>` not `ArrayList<>`)
+- Report problems with `Report` (`org.triplea.report`), never with a logger: a logged warning or error
+  opens a dialog for the player. See
+  [Error handling and logging](docs/development/error-handling-and-logging.md)
 - TODO comments must include a tracking token (e.g., `TODO: Issue#1234`)
 
 ## Design

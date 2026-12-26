@@ -16,6 +16,7 @@ maintain backward compatibility.
 | `org.triplea.java.function` | `ThrowingFunction`, `ThrowingConsumer`, etc. — functional interfaces that permit checked exceptions |
 | `org.triplea.java.timer` | Fluent builder for fixed-rate scheduled timers |
 | `org.triplea.performance` | `PerfTimer` for lightweight timing measurements |
+| `org.triplea.report` | `Report` — tells the player, the developers or the log file what went wrong |
 | `org.triplea.yaml` | YAML reading/writing via SnakeYAML engine |
 | `games.strategy.engine.framework.system` | `SystemProperties` — typed wrapper around `System.getProperty` |
 
@@ -75,8 +76,8 @@ maintain backward compatibility.
 - **`Optional<T>` over null** — return types use `Optional` to model absence.
 - **Thread-safety annotations** — classes like `CountDownLatchHandler` and
   `CollectionUtils` use `@ThreadSafe` and `@GuardedBy`.
-- **Logging** — `@Slf4j` (Lombok). I/O failures generally log warn/error
-  rather than throwing.
+- **Logging** — `Report`, not a logger; older classes still have `@Slf4j`. I/O
+  failures are generally reported rather than thrown.
 
 ## Gotchas
 

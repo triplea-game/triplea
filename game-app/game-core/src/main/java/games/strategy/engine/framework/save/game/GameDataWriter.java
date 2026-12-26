@@ -9,11 +9,10 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import lombok.experimental.UtilityClass;
-import lombok.extern.slf4j.Slf4j;
 import org.triplea.io.IoUtils;
+import org.triplea.report.Report;
 
 /** Responsible to write game data to a file or output bytes. */
-@Slf4j
 @UtilityClass
 public class GameDataWriter {
 
@@ -39,7 +38,7 @@ public class GameDataWriter {
       final Path file) {
 
     if (!acquireDelegateLock(delegateExecutionManager)) {
-      log.error("Error saving game.. could not lock delegate execution: {}", file.toAbsolutePath());
+      Report.bug("Error saving game, could not lock delegate execution: " + file.toAbsolutePath());
       return;
     }
 
@@ -53,13 +52,13 @@ public class GameDataWriter {
         Files.move(tempFile, file, StandardCopyOption.REPLACE_EXISTING);
         tempFile = null;
       } catch (final IOException e) {
-        log.error("Failed to save game to file: " + file.toAbsolutePath(), e);
+        Report.failed("save the game to " + file.toAbsolutePath(), e);
       } finally {
         if (tempFile != null) {
           try {
             Files.deleteIfExists(tempFile);
           } catch (final IOException e) {
-            log.warn("Failed to delete temp save file: " + tempFile.toAbsolutePath(), e);
+            Report.log("Failed to delete temp save file: {}", tempFile.toAbsolutePath(), e);
           }
         }
       }
@@ -74,7 +73,7 @@ public class GameDataWriter {
       final DelegateExecutionManager delegateExecutionManager)
       throws IOException {
     if (!acquireDelegateLock(delegateExecutionManager)) {
-      log.error("Error saving game..  could not lock delegate execution");
+      Report.bug("Error saving game, could not lock delegate execution");
       return;
     }
 
