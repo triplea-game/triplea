@@ -86,11 +86,11 @@ Central lifecycle handler. Two modes of construction:
    Currently unused externally but the registry exists for JSR 356 endpoint
    support.
 
-Handles incoming JSON with Gson. Malformed messages, and payloads that are malformed or
-missing, increment a bad message counter per session (Caffeine cache, 30 s TTL). When the
-bad message count **exceeds** `MAX_BAD_MESSAGES` (2) — i.e., after 3 bad messages on a
-connection — all subsequent messages on that connection are silently dropped. It is not
-counted per IP, because players behind one router share theirs.
+Handles incoming JSON with Gson, in strict mode. Malformed messages, and payloads that are
+malformed or missing, increment a bad message counter per session (Caffeine cache, 30 s
+TTL). When the bad message count **exceeds** `MAX_BAD_MESSAGES` (2) — i.e., after 3 bad
+messages on a connection — all subsequent messages on that connection are silently dropped.
+It is not counted per IP, because players behind one router share theirs.
 
 Supports an optional `Predicate<InetAddress>` ban check; banned sessions are
 disconnected on open with a `NORMAL_CLOSURE` close reason.

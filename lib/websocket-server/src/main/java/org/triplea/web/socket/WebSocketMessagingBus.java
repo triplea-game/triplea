@@ -90,7 +90,7 @@ public class WebSocketMessagingBus {
    */
   @SuppressWarnings("unchecked")
   <T extends WebSocketMessage> void onMessage(
-      final WebSocketSession session, final MessageEnvelope envelope) {
+      final WebSocketSession session, final MessageEnvelope envelope, final int receivedLength) {
     anyMessageListeners.forEach(listener -> listener.accept(envelope));
 
     determineMatchingMessageType(envelope)
@@ -110,6 +110,7 @@ public class WebSocketMessagingBus {
                                   .messagingBus(this)
                                   .senderSession(session)
                                   .message(payload)
+                                  .receivedLength(receivedLength)
                                   .build()));
             });
   }

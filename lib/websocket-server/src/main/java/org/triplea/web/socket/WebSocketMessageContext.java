@@ -12,6 +12,9 @@ public class WebSocketMessageContext<T extends WebSocketMessage> {
   @Nonnull WebSocketSession senderSession;
   @Nonnull T message;
 
+  /** Characters that the client sent for this message, all of its JSON included. */
+  int receivedLength;
+
   public <X extends WebSocketMessage> void sendResponse(final X responseMessage) {
     messagingBus.sendResponse(senderSession, responseMessage);
   }

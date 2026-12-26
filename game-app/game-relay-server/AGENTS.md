@@ -44,6 +44,10 @@ Main classes (`org.triplea.game.server`):
   starts a thread per message.
 - Clients are untrusted. The relay sets `gameId` and `from` itself, forwards only
   `GAME`, and makes player names unique within a game.
+- A message gets no longer when it is passed on, or a client could have the relay send,
+  and others receive, many times what it sent. JSON has short and long ways to write a
+  character, and Gson uses long ones for `<` and the like unless it is told not to. The
+  relay disconnects a client whose message would still grow.
 - When the host leaves, the relay disconnects the game's other members.
 
 ### Limits

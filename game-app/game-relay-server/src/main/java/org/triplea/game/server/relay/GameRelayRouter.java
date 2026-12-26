@@ -3,6 +3,7 @@ package org.triplea.game.server.relay;
 import com.google.common.annotations.VisibleForTesting;
 import com.google.common.base.Strings;
 import com.google.gson.Gson;
+import com.google.gson.GsonBuilder;
 import com.google.gson.JsonParseException;
 import java.net.InetAddress;
 import java.util.ArrayList;
@@ -15,6 +16,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import javax.annotation.Nullable;
 import javax.websocket.CloseReason;
 import org.triplea.game.server.relay.RelayControl.BootPayload;
@@ -40,12 +42,23 @@ import org.triplea.web.socket.WebSocketSession;
  * <p>Clients are untrusted: anything they send may be malformed or forged. Use {@link LimitedLog}
  * for whatever a client can cause.
  *
- * <p>All methods share one lock. Sends only queue the message, so they are safe to make while
- * holding it, and doing so gives every member the same order of joins, leaves and messages.
+ * <p>One lock guards all games. Sends only queue the message, so they are safe to make while
+ * holding it, and doing so gives every member the same order of joins, leaves and messages. Game
+ * messages are written without it: that is slow enough for one client to hold up every game.
  */
 public class GameRelayRouter {
   private static final Gson GSON = new Gson();
+
+  /** Writes {@code <} and the like as they are, for which Gson uses six characters by default. */
+  private static final Gson COMPACT_GSON = new GsonBuilder().disableHtmlEscaping().create();
+
   private static final int MAX_NAME_LENGTH = 50;
+
+  /** Room for what the relay adds to a message: the game's ID, and the sender's. */
+  private static final int MAX_ADDED_LENGTH = 1024;
+
+  /** Clients make up the game's ID, which is then sent with each message. */
+  private static final int MAX_GAME_ID_LENGTH = 100;
 
   private final LimitedLog clientLog = new LimitedLog(GameRelayRouter.class);
 
@@ -63,8 +76,13 @@ public class GameRelayRouter {
     return bannedIps.contains(inetAddress);
   }
 
-  public synchronized void handleMessage(
-      final WebSocketSession session, @Nullable final GameRelayEnvelope envelope) {
+  /**
+   * @param receivedLength How many characters the client sent for this message.
+   */
+  public void handleMessage(
+      final WebSocketSession session,
+      @Nullable final GameRelayEnvelope envelope,
+      final int receivedLength) {
     if (envelope == null || envelope.type() == null) {
       clientLog.info("Ignoring relay message without a type");
       return;
@@ -72,18 +90,21 @@ public class GameRelayRouter {
     switch (envelope.type()) {
       case GameRelayEnvelope.TYPE_JOIN -> handleJoin(session, envelope);
       case GameRelayEnvelope.TYPE_BOOT -> handleBoot(session, envelope);
-      case GameRelayEnvelope.TYPE_GAME -> handleGameMessage(session, envelope);
+      case GameRelayEnvelope.TYPE_GAME -> handleGameMessage(session, envelope, receivedLength);
       // The remaining types are sent by the relay only; forwarding one would let a client forge it.
       default -> clientLog.info("Ignoring relay message of unexpected type: {}", envelope.type());
     }
   }
 
-  private void handleJoin(final WebSocketSession session, final GameRelayEnvelope envelope) {
+  private synchronized void handleJoin(
+      final WebSocketSession session, final GameRelayEnvelope envelope) {
     final String gameId = envelope.gameId();
     final String requestedName =
         parse(envelope.payload(), JoinPayload.class).map(JoinPayload::playerName).orElse(null);
-    if (gameId == null || Strings.nullToEmpty(requestedName).isBlank()) {
-      clientLog.info("Ignoring JOIN without a game id or player name");
+    if (gameId == null
+        || gameId.length() > MAX_GAME_ID_LENGTH
+        || Strings.nullToEmpty(requestedName).isBlank()) {
+      clientLog.info("Ignoring JOIN without a usable game id or player name");
       return;
     }
     if (membersBySessionId.containsKey(session.getId())) {
@@ -137,29 +158,48 @@ public class GameRelayRouter {
     return name;
   }
 
-  private void handleGameMessage(final WebSocketSession session, final GameRelayEnvelope envelope) {
-    final Member sender = membersBySessionId.get(session.getId());
+  private void handleGameMessage(
+      final WebSocketSession session, final GameRelayEnvelope envelope, final int receivedLength) {
+    final Member sender = findMember(session).orElse(null);
     if (sender == null) {
       clientLog.info("Ignoring game message from a session that has not joined a game");
       return;
     }
     // 'gameId' and 'from' come from the relay's own records, so a client cannot forge them.
-    final GameRelayEnvelope forward =
-        new GameRelayEnvelope(
-            sender.gameId,
-            envelope.to(),
-            sender.nodeId,
-            GameRelayEnvelope.TYPE_GAME,
-            envelope.payload());
-    if (envelope.to() == null) {
-      send(othersInGame(sender), forward);
-    } else {
-      Optional.ofNullable(games.get(sender.gameId).get(envelope.to()))
-          .ifPresent(target -> send(List.of(target), forward));
+    // Written without our lock, because that takes a while for a large message.
+    final String text =
+        toJson(
+            new GameRelayEnvelope(
+                sender.gameId,
+                envelope.to(),
+                sender.nodeId,
+                GameRelayEnvelope.TYPE_GAME,
+                envelope.payload()));
+    final OutgoingMessage message = new OutgoingMessage(text);
+    synchronized (this) {
+      if (!membersBySessionId.containsKey(session.getId())) {
+        // Removed in the meantime
+        return;
+      }
+      if (text.length() > receivedLength + MAX_ADDED_LENGTH) {
+        // Any JSON library can write a message so that this does not happen.
+        disconnect(sender, "Your game sent a message that cannot be passed on");
+        return;
+      }
+      final List<Member> targets =
+          envelope.to() == null
+              ? othersInGame(sender)
+              : Stream.ofNullable(games.get(sender.gameId).get(envelope.to())).toList();
+      targets.forEach(target -> target.session.send(message));
     }
   }
 
-  private void handleBoot(final WebSocketSession session, final GameRelayEnvelope envelope) {
+  private synchronized Optional<Member> findMember(final WebSocketSession session) {
+    return Optional.ofNullable(membersBySessionId.get(session.getId()));
+  }
+
+  private synchronized void handleBoot(
+      final WebSocketSession session, final GameRelayEnvelope envelope) {
     final Member requester = membersBySessionId.get(session.getId());
     if (requester == null || !requester.host) {
       clientLog.info("Ignoring BOOT from a session that is not a host");
@@ -174,13 +214,17 @@ public class GameRelayRouter {
     if (boot.ban()) {
       bannedIps.add(target.session.getRemoteAddress());
     }
-    removeMember(target);
-    close(target, boot.ban() ? "You have been banned" : "Removed by host");
+    disconnect(target, boot.ban() ? "You have been banned" : "Removed by host");
   }
 
   /** Invoked by the messaging bus when a session disconnects; cleans up any membership. */
   public synchronized void onDisconnect(final WebSocketSession session) {
     Optional.ofNullable(membersBySessionId.get(session.getId())).ifPresent(this::removeMember);
+  }
+
+  private void disconnect(final Member member, final String reason) {
+    removeMember(member);
+    close(member, reason);
   }
 
   private void removeMember(final Member member) {
@@ -223,8 +267,16 @@ public class GameRelayRouter {
    * message and so loses the order that players' game states depend on.
    */
   private static void send(final List<Member> targets, final GameRelayEnvelope envelope) {
-    final OutgoingMessage message = new OutgoingMessage(GSON.toJson(envelope.toEnvelope()));
+    final OutgoingMessage message = new OutgoingMessage(toJson(envelope));
     targets.forEach(target -> target.session.send(message));
+  }
+
+  /** Does the same as {@link GameRelayEnvelope#toEnvelope()} and Gson, but writes less. */
+  private static String toJson(final GameRelayEnvelope envelope) {
+    return COMPACT_GSON.toJson(
+        Map.of(
+            "messageTypeId", GameRelayEnvelope.TYPE.getMessageTypeId(),
+            "payload", COMPACT_GSON.toJson(envelope)));
   }
 
   private static <T> Optional<T> parse(@Nullable final String json, final Class<T> type) {

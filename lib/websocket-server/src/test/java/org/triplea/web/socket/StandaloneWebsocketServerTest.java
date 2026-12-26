@@ -149,8 +149,8 @@ class StandaloneWebsocketServerTest {
   void largestClientMessageIsAccepted() throws Exception {
     try (RawWebsocketClient client = new RawWebsocketClient(server.getPort())) {
       final int okHttpMaxQueueSize = 16 * 1024 * 1024;
-      final String start = "{'messageTypeId':'unused','payload':'";
-      final String end = "'}";
+      final String start = "{\"messageTypeId\":\"unused\",\"payload\":\"";
+      final String end = "\"}";
       final String message =
           start + "x".repeat(okHttpMaxQueueSize - start.length() - end.length()) + end;
       client.sendFrame(Opcode.TEXT, true, message.getBytes(StandardCharsets.UTF_8));

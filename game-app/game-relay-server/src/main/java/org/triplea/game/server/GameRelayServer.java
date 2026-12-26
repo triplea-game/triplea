@@ -58,7 +58,9 @@ public class GameRelayServer {
     router = new GameRelayRouter();
     webSocketMessagingBus.addMessageListener(
         GameRelayEnvelope.TYPE,
-        context -> router.handleMessage(context.getSenderSession(), context.getMessage()));
+        context ->
+            router.handleMessage(
+                context.getSenderSession(), context.getMessage(), context.getReceivedLength()));
     webSocketMessagingBus.addSessionDisconnectListener(
         (bus, session) -> router.onDisconnect(session));
     final GenericWebSocket genericWebSocket =

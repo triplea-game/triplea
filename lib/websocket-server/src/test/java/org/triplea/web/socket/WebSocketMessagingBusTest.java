@@ -73,7 +73,7 @@ class WebSocketMessagingBusTest {
 
       // trigger message
       final BooleanMessage message = new BooleanMessage(true);
-      webSocketMessagingBus.onMessage(session, message.toEnvelope());
+      webSocketMessagingBus.onMessage(session, message.toEnvelope(), 0);
 
       // capture argument passed to listener
       final ArgumentCaptor<WebSocketMessageContext<BooleanMessage>> argumentCaptor =
@@ -103,7 +103,7 @@ class WebSocketMessagingBusTest {
           "{'messageTypeId':'" + BooleanMessage.TYPE.getMessageTypeId() + "'" + payloadField + "}";
       final MessageEnvelope envelope = new Gson().fromJson(json, MessageEnvelope.class);
 
-      assertThatThrownBy(() -> webSocketMessagingBus.onMessage(session, envelope))
+      assertThatThrownBy(() -> webSocketMessagingBus.onMessage(session, envelope, 0))
           .isInstanceOf(JsonParseException.class);
       verify(booleanMessageListener, never()).accept(any());
     }
@@ -117,7 +117,7 @@ class WebSocketMessagingBusTest {
       webSocketMessagingBus.addMessageListener(BooleanMessage.TYPE, booleanMessageListener);
       webSocketMessagingBus.addMessageListener(StringMessage.TYPE, stringMessageListener);
 
-      webSocketMessagingBus.onMessage(session, new BooleanMessage(true).toEnvelope());
+      webSocketMessagingBus.onMessage(session, new BooleanMessage(true).toEnvelope(), 0);
 
       verify(booleanMessageListener).accept(any());
       verify(stringMessageListener, never()).accept(any());
@@ -131,7 +131,7 @@ class WebSocketMessagingBusTest {
       webSocketMessagingBus.addMessageListener(BooleanMessage.TYPE, booleanMessageListener);
       webSocketMessagingBus.addMessageListener(BooleanMessage.TYPE, booleanMessageListenerSecond);
 
-      webSocketMessagingBus.onMessage(session, new BooleanMessage(true).toEnvelope());
+      webSocketMessagingBus.onMessage(session, new BooleanMessage(true).toEnvelope(), 0);
 
       verify(booleanMessageListener).accept(any());
       verify(booleanMessageListenerSecond).accept(any());
