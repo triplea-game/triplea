@@ -39,13 +39,13 @@ import org.triplea.sound.SoundPath;
 public class RocketsFireHelper implements Serializable {
   private static final long serialVersionUID = -3694482580987118444L;
   // the territories whose rockets have a target but did not fire yet
-  private final Set<Territory> attackingFromTerritories = new HashSet<>();
+  final Set<Territory> attackingFromTerritories = new HashSet<>();
   // the target of every rocket, including those that fired
-  private final Map<Territory, Territory> attackedTerritories = new LinkedHashMap<>();
-  private final Map<Territory, Unit> attackedUnits = new LinkedHashMap<>();
-  private boolean needToFindRocketTargets;
+  final Map<Territory, Territory> attackedTerritories = new LinkedHashMap<>();
+  final Map<Territory, Unit> attackedUnits = new LinkedHashMap<>();
+  boolean needToFindRocketTargets;
 
-  private RocketsFireHelper() {}
+  RocketsFireHelper() {}
 
   /** Rocket pseudo constructor for better than V1 rockets. */
   public static RocketsFireHelper setUpRockets(final IDelegateBridge bridge) {

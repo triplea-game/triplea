@@ -29,6 +29,7 @@ class SaverRegistryTest {
             "PoliticsExtendedDelegateState",
             "PurchaseExtendedDelegateState",
             "RandomStartExtendedDelegateState",
+            "RocketsFireHelper",
             "SpecialMoveExtendedDelegateState",
             "TechActivationExtendedDelegateState",
             "TechnologyExtendedDelegateState",
