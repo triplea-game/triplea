@@ -21,7 +21,7 @@ public final class UpdateChecks {
   private static void checkForUpdates(final Component parentComponent) {
     TutorialMapCheck.checkForTutorialMap();
 
-    EngineVersionCheck.checkForLatestEngineVersionOut(parentComponent);
+    EngineVersionCheck.checkAtStartup(parentComponent);
     UpdatedMapsCheck.checkDownloadedMapsAreLatest();
   }
 

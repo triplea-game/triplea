@@ -329,6 +329,17 @@ All players in the same game must have it set to the same value. Restart to full
     }
   },
 
+  UPDATE_TO_EVERY_BUILD_BINDING(
+      "Get Every New Build",
+      SettingType.TESTING,
+      "Offers each new build of TripleA when it starts, often several a day. When off, only the "
+          + "updates that every player should have are offered.") {
+    @Override
+    public SelectionComponent<JComponent> newSelectionComponent() {
+      return booleanRadioButtons(ClientSetting.updateToEveryBuild);
+    }
+  },
+
   LOBBY_URI_OVERRIDE_BINDING("Lobby URI Override", SettingType.TESTING, "Overrides the lobby URI") {
     @Override
     public SelectionComponent<JComponent> newSelectionComponent() {

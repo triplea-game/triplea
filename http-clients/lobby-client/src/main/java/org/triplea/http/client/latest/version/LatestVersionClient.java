@@ -22,15 +22,27 @@ import org.triplea.http.client.lobby.AuthenticationHeaders;
 @Slf4j
 public class LatestVersionClient {
 
+  /** Asks whether there is an update that every player should have. */
   public static Optional<LatestVersionResponse> fetchLatestVersion(
       URI serverUri, String currentVersion) {
-    HttpUrl url =
-        HttpUrl.get(serverUri)
-            .newBuilder()
-            .addPathSegments(ServerPaths.LATEST_VERSION_PATH)
-            .addQueryParameter("clientVersion", currentVersion)
-            .build();
+    return fetch(latestVersionUrl(serverUri).addQueryParameter("clientVersion", currentVersion));
+  }
 
+  /** Asks whether there is any newer build. */
+  public static Optional<LatestVersionResponse> fetchLatestBuild(
+      URI serverUri, String currentVersion) {
+    return fetch(
+        latestVersionUrl(serverUri)
+            .addQueryParameter("clientVersion", currentVersion)
+            .addQueryParameter("everyBuild", "true"));
+  }
+
+  private static HttpUrl.Builder latestVersionUrl(URI serverUri) {
+    return HttpUrl.get(serverUri).newBuilder().addPathSegments(ServerPaths.LATEST_VERSION_PATH);
+  }
+
+  private static Optional<LatestVersionResponse> fetch(HttpUrl.Builder urlBuilder) {
+    HttpUrl url = urlBuilder.build();
     Request.Builder request = new Request.Builder().url(url).header("Accept", "application/json");
     AuthenticationHeaders.systemIdHeaders().forEach(request::header);
 
@@ -45,7 +57,7 @@ public class LatestVersionClient {
         return Optional.empty();
       }
     } catch (IOException e) {
-      log.info("Error sending request for latest version to server: {}", serverUri, e);
+      log.info("Error sending request for latest version to server: {}", url, e);
       return Optional.empty();
     }
   }
