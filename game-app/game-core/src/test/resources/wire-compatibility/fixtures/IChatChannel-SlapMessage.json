@@ -1,0 +1,8 @@
+{
+  "type": "chat.slap",
+  "payload": {
+    "userName": {
+      "value": "Tester"
+    }
+  }
+}

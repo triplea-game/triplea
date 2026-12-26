@@ -3,12 +3,14 @@ package games.strategy.engine.chat;
 import games.strategy.engine.framework.I18n;
 import games.strategy.engine.message.MessageContext;
 import games.strategy.engine.message.RemoteName;
+import games.strategy.engine.message.wire.VoidAck;
 import games.strategy.net.Messengers;
 import java.util.Collection;
 import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
 import org.triplea.domain.data.UserName;
 import org.triplea.http.client.lobby.web.socket.messages.envelopes.chat.ChatParticipant;
+import org.triplea.java.StringUtils;
 import org.triplea.java.concurrency.AsyncRunner;
 
 /** Chat transmitter that sends and receives messages over Java NIO sockets. */
@@ -74,16 +76,24 @@ public class MessengersChatTransmitter implements ChatTransmitter {
 
   @Override
   public Collection<ChatParticipant> connect() {
-    final String chatChannelName = ChatController.getChatChannelName(chatName);
-    final IChatController controller = messengers.getRemoteChatController(chatName);
+    IChatChannel.registerHandlers(messengers);
+    IChatController.registerHandlers(messengers);
     messengers.addChatChannelSubscriber(chatChannelSubscriber, chatChannelName);
-    return controller.joinChat();
+    return messengers
+        .invokeRemoteMessage(
+            ChatController.getChatControllerRemoteName(chatName),
+            new IChatController.JoinChatRequest(),
+            IChatController.JoinChatResponse.TYPE)
+        .getChatParticipants();
   }
 
   @Override
   public void disconnect() {
     if (messengers.isConnected()) {
-      messengers.getRemoteChatController(chatName).leaveChat();
+      messengers.invokeRemoteMessage(
+          ChatController.getChatControllerRemoteName(chatName),
+          new IChatController.LeaveChatRequest(),
+          VoidAck.TYPE);
     }
     messengers.unregisterChannelSubscriber(
         chatChannelSubscriber, new RemoteName(chatChannelName, IChatChannel.class));
@@ -91,17 +101,20 @@ public class MessengersChatTransmitter implements ChatTransmitter {
 
   @Override
   public void slap(final UserName userName) {
-    final IChatChannel remote =
-        (IChatChannel)
-            messengers.getChannelBroadcaster(new RemoteName(chatChannelName, IChatChannel.class));
-    remote.slapOccurred(userName);
+    messengers.sendChannelMessage(
+        new RemoteName(chatChannelName, IChatChannel.class),
+        new IChatChannel.SlapMessage(userName));
   }
 
   @Override
   public void updateStatus(final String status) {
     final RemoteName chatControllerName = ChatController.getChatControllerRemoteName(chatName);
-    final IChatController controller = (IChatController) messengers.getRemote(chatControllerName);
-    AsyncRunner.runAsync(() -> controller.setStatus(status))
+    AsyncRunner.runAsync(
+            () ->
+                messengers.invokeRemoteMessage(
+                    chatControllerName,
+                    new IChatController.SetChatStatusMessage(status),
+                    VoidAck.TYPE))
         .exceptionally(throwable -> log.warn("Error updating status", throwable));
   }
 
@@ -112,9 +125,9 @@ public class MessengersChatTransmitter implements ChatTransmitter {
 
   @Override
   public void sendMessage(final String message) {
-    final IChatChannel remote =
-        (IChatChannel)
-            messengers.getChannelBroadcaster(new RemoteName(chatChannelName, IChatChannel.class));
-    remote.chatOccurred(message);
+    messengers.sendChannelMessage(
+        new RemoteName(chatChannelName, IChatChannel.class),
+        new IChatChannel.ChatMessage(
+            StringUtils.truncate(message, IChatChannel.ChatMessage.MAX_LENGTH)));
   }
 }

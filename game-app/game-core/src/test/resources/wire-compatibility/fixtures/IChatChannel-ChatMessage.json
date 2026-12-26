@@ -1,0 +1,6 @@
+{
+  "type": "chat.chat",
+  "payload": {
+    "message": "hello world"
+  }
+}
