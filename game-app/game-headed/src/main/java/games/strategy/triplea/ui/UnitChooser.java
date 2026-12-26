@@ -166,6 +166,7 @@ public final class UnitChooser extends JPanel {
   void setMax(final int max) {
     total = max;
     textFieldListener.changedValue(null);
+    entries.forEach(entry -> entry.hideHitColumnsBeyond(max));
     autoSelectButton.setVisible(false);
   }
 
@@ -446,6 +447,7 @@ public final class UnitChooser extends JPanel {
     private final List<Integer> defaultHits;
     private final List<ScrollableTextField> hitTexts;
     private final List<JLabel> hitLabel = new ArrayList<>();
+    private final List<UnitChooserEntryIcon> hitIcons = new ArrayList<>();
     private int leftToSelect;
     private final boolean hasMultipleHits;
 
@@ -487,9 +489,10 @@ public final class UnitChooser extends JPanel {
                 .gridHeight(1)
                 .anchor(GridBagConstraintsAnchor.WEST)
                 .fill(GridBagConstraintsFill.HORIZONTAL);
+        final UnitChooserEntryIcon icon = new UnitChooserEntryIcon(damaged);
+        hitIcons.add(icon);
         panel.add(
-            new UnitChooserEntryIcon(damaged),
-            builder.insets(new Insets(0, (i == 0 ? 0 : 8), 0, 0)).gridX(gridx++).build());
+            icon, builder.insets(new Insets(0, (i == 0 ? 0 : 8), 0, 0)).gridX(gridx++).build());
         if (i == 0) {
           // -1 indicates a transport whose movement ended due to unloading already.
           if (category.getMovement().compareTo(new BigDecimal(-1)) != 0) {
@@ -510,6 +513,19 @@ public final class UnitChooser extends JPanel {
         scroll.addChangeListener(field -> updateLeftToSelect());
       }
       updateLeftToSelect();
+    }
+
+    /**
+     * Hides the columns no unit can reach: the n-th column takes the n-th hit on the same unit.
+     * They stay in the lists because the last column is the one that counts killed units.
+     */
+    private void hideHitColumnsBeyond(final int hits) {
+      for (int i = 1; i < hitTexts.size(); i++) {
+        final boolean reachable = i < hits;
+        hitIcons.get(i).setVisible(reachable);
+        hitLabel.get(i).setVisible(reachable);
+        hitTexts.get(i).setVisible(reachable);
+      }
     }
 
     int getMax() {
