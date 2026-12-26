@@ -81,6 +81,22 @@ class JoinWithPassTest {
   }
 
   @Test
+  @DisplayName("Every member gets the passes of the others as the lobby signed them")
+  void membersSeeEachOthersPasses() {
+    final String hostPass = pass("game", "host", true);
+    final String guestPass = pass("game", "guest", false);
+
+    final FakeSession host = join("10.0.0.1", "game", hostPass);
+    final FakeSession guest = join("10.0.0.2", "game", guestPass);
+
+    assertThat(guest.welcome().members())
+        .extracting(MemberInfo::pass)
+        .containsExactly(hostPass, guestPass);
+    final String joined = host.payloads(GameRelayEnvelope.TYPE_MEMBER_JOINED).get(0);
+    assertThat(GSON.fromJson(joined, MemberInfo.class).pass()).isEqualTo(guestPass);
+  }
+
+  @Test
   @DisplayName("A connection is admitted when the player has joined, not when it shows a pass")
   void admittedOnlyAfterProof() {
     final FakeSession session = new FakeSession("10.0.0.1");

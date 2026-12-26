@@ -30,7 +30,6 @@ import org.triplea.game.server.relay.RelayControl.BootPayload;
 import org.triplea.game.server.relay.RelayControl.ChallengePayload;
 import org.triplea.game.server.relay.RelayControl.JoinPayload;
 import org.triplea.game.server.relay.RelayControl.MemberInfo;
-import org.triplea.game.server.relay.RelayControl.MemberJoinedPayload;
 import org.triplea.game.server.relay.RelayControl.MemberLeftPayload;
 import org.triplea.game.server.relay.RelayControl.ProofPayload;
 import org.triplea.game.server.relay.RelayControl.WelcomePayload;
@@ -137,8 +136,8 @@ public class GameRelayRouter {
   /**
    * A connected, joined participant of a game.
    *
-   * @param playerKey What a player is known by; anyone can use the same name in the lobby. Null on
-   *     a relay without passes.
+   * @param signedPass Null on a relay without passes, as is the key.
+   * @param playerKey What a player is known by; anyone can use the same name in the lobby.
    * @param waitingBytes Size of the messages from this member that others have not received yet.
    */
   private record Member(
@@ -147,6 +146,7 @@ public class GameRelayRouter {
       String gameId,
       WebSocketSession session,
       boolean host,
+      @Nullable String signedPass,
       @Nullable String playerKey,
       AtomicLong waitingBytes) {
 
@@ -162,8 +162,12 @@ public class GameRelayRouter {
       return pass.playerPublicKey().equals(playerKey);
     }
 
+    MemberInfo info() {
+      return new MemberInfo(nodeId, name, signedPass);
+    }
+
     boolean isLimitedGuest() {
-      return !host && playerKey != null;
+      return !host && signedPass != null;
     }
   }
 
@@ -172,7 +176,7 @@ public class GameRelayRouter {
     boolean isValid(JoinPass pass, String challenge, String signature);
   }
 
-  private record PendingJoin(JoinPass pass, String challenge) {}
+  private record PendingJoin(JoinPass pass, String signedPass, String challenge) {}
 
   /** Creates a router for a relay that anyone may join, eg: in the process of a game's host. */
   public GameRelayRouter() {
@@ -260,6 +264,7 @@ public class GameRelayRouter {
             session,
             members.isEmpty(),
             null,
+            null,
             new AtomicLong()));
   }
 
@@ -278,7 +283,7 @@ public class GameRelayRouter {
       if (!canJoin(session)) {
         return;
       }
-      pendingJoins.put(session.getId(), new PendingJoin(pass, challenge));
+      pendingJoins.put(session.getId(), new PendingJoin(pass, signedPass, challenge));
     }
     send(
         session,
@@ -299,7 +304,7 @@ public class GameRelayRouter {
     final String signature =
         parse(envelope.payload(), ProofPayload.class).map(ProofPayload::signature).orElse("");
     if (proofCheck.isValid(join.pass, join.challenge, signature)) {
-      joinWithPass(session, join.pass);
+      joinWithPass(session, join.pass, join.signedPass);
     } else {
       refuse(session, "This pass belongs to another player");
     }
@@ -309,7 +314,8 @@ public class GameRelayRouter {
     return pendingJoins.remove(session.getId());
   }
 
-  private synchronized void joinWithPass(final WebSocketSession session, final JoinPass pass) {
+  private synchronized void joinWithPass(
+      final WebSocketSession session, final JoinPass pass, final String signedPass) {
     if (!canJoin(session)) {
       return;
     }
@@ -347,6 +353,7 @@ public class GameRelayRouter {
             pass.gameId(),
             session,
             pass.host(),
+            signedPass,
             pass.playerPublicKey(),
             new AtomicLong()));
   }
@@ -409,8 +416,7 @@ public class GameRelayRouter {
     members.put(member.nodeId, member);
     membersBySessionId.put(member.session.getId(), member);
 
-    final List<MemberInfo> memberInfos =
-        members.values().stream().map(m -> new MemberInfo(m.nodeId, m.name)).toList();
+    final List<MemberInfo> memberInfos = members.values().stream().map(Member::info).toList();
     send(
         List.of(member),
         control(
@@ -418,11 +424,7 @@ public class GameRelayRouter {
             GameRelayEnvelope.TYPE_WELCOME,
             new WelcomePayload(member.nodeId, member.host, memberInfos)));
     send(
-        othersInGame(member),
-        control(
-            member,
-            GameRelayEnvelope.TYPE_MEMBER_JOINED,
-            new MemberJoinedPayload(member.nodeId, member.name)));
+        othersInGame(member), control(member, GameRelayEnvelope.TYPE_MEMBER_JOINED, member.info()));
   }
 
   /** Players are told apart by name, so a duplicate would let a client pass as another player. */
