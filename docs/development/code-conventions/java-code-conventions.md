@@ -66,9 +66,14 @@ void method(Optional<Integer> value) { }
 
 ## Use simple types in network data
 
-Data sent between the client and a server (HTTP and websocket) holds only simple types: `String`, numbers, `boolean`,
-and lists or objects of them. Send an enum value as a `String` and convert it where it is used. Gson silently reads an
-enum value it doesn't know as `null`, so adding or renaming a value breaks clients that are already released.
+Players run different versions of the game against the same server, so each side must be able to read what an older or
+newer version sends (HTTP and websocket):
+
+- Use only simple fields (`String`, numbers, `boolean`), lists and maps of them, or small objects made only of them.
+- No enums or domain types. Gson silently reads an enum value it doesn't know as `null`, so a new or renamed value
+  breaks clients that are already released. Send a `String` and convert it where it is used.
+- Only add optional fields. Don't rename or remove a field, or change its type.
+- If the client only shows something, let the server send the finished text.
 
 **Good**
 ```
