@@ -1,0 +1,4 @@
+{
+  "type": "chat.ping",
+  "payload": {}
+}

@@ -1,6 +1,7 @@
 package games.strategy.engine.chat;
 
 import com.google.common.base.Strings;
+import games.strategy.engine.message.GameMessage;
 import games.strategy.engine.message.MessageContext;
 import games.strategy.engine.message.RemoteName;
 import games.strategy.net.IConnectionChangeListener;
@@ -58,6 +59,8 @@ public class ChatController implements IChatController {
     this.messengers = messengers;
     this.serverMessenger = serverMessenger;
     chatChannel = getChatChannelName(name);
+    IChatController.registerHandlers(messengers);
+    IChatChannel.registerHandlers(messengers);
     messengers.registerRemote(this, getChatControllerRemoteName(name));
     messengers.addConnectionChangeListener(connectionChangeListener);
     messengers.dropBroadcasts(
@@ -77,7 +80,7 @@ public class ChatController implements IChatController {
     pingThread.scheduleAtFixedRate(
         () -> {
           try {
-            getChatBroadcaster().ping();
+            broadcastToChatChannel(new IChatChannel.PingMessage());
           } catch (final Exception e) {
             log.error("Error pinging", e);
           }
@@ -89,25 +92,24 @@ public class ChatController implements IChatController {
 
   /** Tells everybody in the chat something, in the name of the host. */
   public void announce(final String message) {
-    getChatBroadcaster().chatOccurred(message);
+    broadcastToChatChannel(new IChatChannel.ChatMessage(message));
   }
 
   // clean up
   public void deactivate() {
     pingThread.shutdown();
     synchronized (mutex) {
-      final IChatChannel chatter = getChatBroadcaster();
       for (final INode node : chatters.keySet()) {
-        chatter.speakerRemoved(node.getPlayerUserName());
+        broadcastToChatChannel(
+            new IChatChannel.SpeakerRemovedMessage(node.getPlayerUserName().getValue()));
       }
       messengers.unregisterRemote(getChatControllerRemoteName(chatName));
     }
     messengers.removeConnectionChangeListener(connectionChangeListener);
   }
 
-  private IChatChannel getChatBroadcaster() {
-    return (IChatChannel)
-        messengers.getChannelBroadcaster(new RemoteName(chatChannel, IChatChannel.class));
+  private void broadcastToChatChannel(final GameMessage message) {
+    messengers.sendChannelMessage(new RemoteName(chatChannel, IChatChannel.class), message);
   }
 
   // a player has joined
@@ -120,13 +122,13 @@ public class ChatController implements IChatController {
       final PlayerChatId id = PlayerChatId.newId();
       chatterIds.put(node, id);
       chatters.put(node, tag);
-      getChatBroadcaster()
-          .speakerAdded(
+      broadcastToChatChannel(
+          new IChatChannel.SpeakAddedMessage(
               ChatParticipant.builder()
                   .userName(node.getPlayerUserName().getValue())
                   .playerChatId(id.getValue())
                   .isModerator(serverMessenger.isModerator(node))
-                  .build());
+                  .build()));
 
       return chatters.entrySet().stream()
           .map(
@@ -152,7 +154,7 @@ public class ChatController implements IChatController {
     } else {
       chatterStatus.put(node.getPlayerUserName(), status);
     }
-    getChatBroadcaster().statusChanged(node.getPlayerUserName(), status);
+    broadcastToChatChannel(new IChatChannel.StatusChangedMessage(node.getPlayerUserName(), status));
   }
 
   // a player has left
@@ -165,7 +167,8 @@ public class ChatController implements IChatController {
     synchronized (mutex) {
       chatters.remove(node);
     }
-    getChatBroadcaster().speakerRemoved(node.getPlayerUserName());
+    broadcastToChatChannel(
+        new IChatChannel.SpeakerRemovedMessage(node.getPlayerUserName().getValue()));
     log.info("Chatter: " + node + " has left chat: " + chatName);
   }
 }

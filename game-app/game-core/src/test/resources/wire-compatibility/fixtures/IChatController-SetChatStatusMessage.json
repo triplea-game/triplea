@@ -1,0 +1,6 @@
+{
+  "type": "chatController.setChatStatus",
+  "payload": {
+    "status": "Looking for a game"
+  }
+}

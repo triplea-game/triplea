@@ -1,18 +1,22 @@
 package games.strategy.net;
 
 import com.google.common.annotations.VisibleForTesting;
-import games.strategy.engine.chat.ChatController;
 import games.strategy.engine.chat.IChatChannel;
-import games.strategy.engine.chat.IChatController;
 import games.strategy.engine.message.ChannelMessenger;
+import games.strategy.engine.message.GameMessage;
+import games.strategy.engine.message.GameMessageType;
 import games.strategy.engine.message.IChannelMessenger;
 import games.strategy.engine.message.IChannelSubscriber;
 import games.strategy.engine.message.IRemote;
 import games.strategy.engine.message.IRemoteMessenger;
 import games.strategy.engine.message.RemoteMessenger;
 import games.strategy.engine.message.RemoteName;
+import games.strategy.engine.message.unifiedmessenger.TypedMessageHandler;
+import games.strategy.engine.message.unifiedmessenger.TypedMessageRegistry;
 import games.strategy.engine.message.unifiedmessenger.UnifiedMessenger;
+import games.strategy.engine.message.wire.VoidAck;
 import java.io.Serializable;
+import java.util.function.BiConsumer;
 import java.util.function.Predicate;
 import lombok.ToString;
 
@@ -22,6 +26,7 @@ public class Messengers implements IMessenger, IRemoteMessenger, IChannelMesseng
   private final IMessenger messenger;
   private final IRemoteMessenger remoteMessenger;
   private final IChannelMessenger channelMessenger;
+  private final TypedMessageRegistry messageRegistry = new TypedMessageRegistry();
 
   public Messengers(final IMessenger messenger) {
     this.messenger = messenger;
@@ -40,15 +45,49 @@ public class Messengers implements IMessenger, IRemoteMessenger, IChannelMesseng
     this.channelMessenger = channelMessenger;
   }
 
+  /**
+   * Registers how to carry out a type of message, before the endpoint that it is for. Every node
+   * registers the messages that it sends as well as those that it gets.
+   */
+  public <T extends GameMessage, I> void registerMessageHandler(
+      final GameMessageType<T> type, final TypedMessageHandler<T, I> handler) {
+    messageRegistry.register(type, handler);
+  }
+
+  /** Registers how to carry out a type of message that has nothing to answer. */
+  public <T extends GameMessage, I> void registerAction(
+      final GameMessageType<T> type, final BiConsumer<T, I> action) {
+    registerMessageHandler(
+        type,
+        (final T message, final I implementor) -> {
+          action.accept(message, implementor);
+          return new VoidAck();
+        });
+  }
+
+  // A message is sent as the remote call that it stands for, which the players of all releases
+  // understand: its handler makes the call on this node, with a proxy as the endpoint.
+
+  /** Broadcasts a message to every subscriber of the channel. */
+  public void sendChannelMessage(final RemoteName channel, final GameMessage message) {
+    messageRegistry.handle(message, getChannelBroadcaster(channel));
+  }
+
+  /** Sends a request without waiting for it, ignoring its reply. */
+  public void sendRemoteMessage(final RemoteName remote, final GameMessage request) {
+    messageRegistry.handle(request, getRemote(remote, true));
+  }
+
+  /** Sends a request, which can be to this node, and waits for its reply. */
+  public <R extends GameMessage> R invokeRemoteMessage(
+      final RemoteName remote, final GameMessage request, final GameMessageType<R> replyType) {
+    return replyType.getPayloadType().cast(messageRegistry.handle(request, getRemote(remote)));
+  }
+
   // TODO: API could be improved, perhaps return an optional, and/or store exact instance types from
   // constructor.
   public IServerMessenger getServerMessenger() {
     return (IServerMessenger) messenger;
-  }
-
-  public IChatController getRemoteChatController(final String chatName) {
-    return (IChatController)
-        remoteMessenger.getRemote(ChatController.getChatControllerRemoteName(chatName));
   }
 
   public void addChatChannelSubscriber(

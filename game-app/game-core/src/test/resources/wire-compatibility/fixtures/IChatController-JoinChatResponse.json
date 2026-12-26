@@ -1,0 +1,13 @@
+{
+  "type": "chatController.joinChatResponse",
+  "payload": {
+    "chatParticipants": [
+      {
+        "userName": "Tester",
+        "playerChatId": "chat-id-123",
+        "isModerator": false,
+        "status": "AFK"
+      }
+    ]
+  }
+}
