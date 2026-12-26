@@ -264,6 +264,8 @@ function addedStatements() {
 }
 export -f addedStatements
 
+# Finds the common ways to show a text, not all of them. Needs three letters in a row, as "OK" and
+# "IP" are the same in every language.
 # The map maker tools stay English, see docs/development/i18n_languages.md.
 function translatableUiTexts() {
   title "Get the texts of the UI from I18n (added lines)"
