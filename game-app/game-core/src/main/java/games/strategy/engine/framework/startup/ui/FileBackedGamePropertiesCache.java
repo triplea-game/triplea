@@ -51,7 +51,7 @@ public class FileBackedGamePropertiesCache {
   }
 
   @VisibleForTesting
-  FileBackedGamePropertiesCache(final Path cacheFolder) {
+  public FileBackedGamePropertiesCache(final Path cacheFolder) {
     this.cacheFolder = cacheFolder;
   }
 

@@ -3,6 +3,7 @@ package games.strategy.engine.framework.startup.ui.panels.main.game.selector;
 import static org.triplea.swing.SwingComponents.DialogWithLinksParams;
 import static org.triplea.swing.SwingComponents.DialogWithLinksTypes;
 
+import com.google.common.annotations.VisibleForTesting;
 import com.google.common.base.Preconditions;
 import games.strategy.engine.data.GameData;
 import games.strategy.engine.framework.map.download.DownloadMapsWindow;
@@ -54,8 +55,7 @@ public final class GameSelectorPanel extends JPanel implements Observer {
   private static final int TITLE_GAP = 4;
 
   private final GameSelectorModel model;
-  private final FileBackedGamePropertiesCache gamePropertiesCache =
-      new FileBackedGamePropertiesCache();
+  private final FileBackedGamePropertiesCache gamePropertiesCache;
   private final GameOptionsPanel gameOptionsPanel;
   @Nullable private GameData lastUsedOptionsLoadedInto;
   private Scope optionScope = Scope.SHARED;
@@ -90,7 +90,14 @@ public final class GameSelectorPanel extends JPanel implements Observer {
           .build();
 
   public GameSelectorPanel(final GameSelectorModel model) {
+    this(model, new FileBackedGamePropertiesCache());
+  }
+
+  @VisibleForTesting
+  GameSelectorPanel(
+      final GameSelectorModel model, final FileBackedGamePropertiesCache gamePropertiesCache) {
     this.model = model;
+    this.gamePropertiesCache = gamePropertiesCache;
     gameOptionsPanel = new GameOptionsPanel(model);
 
     final JButton downloadMapButton =
