@@ -1,5 +1,6 @@
 package org.triplea.debug;
 
+import com.google.common.base.Strings;
 import com.google.common.html.HtmlEscapers;
 import games.strategy.triplea.UrlConstants;
 import java.util.Optional;
@@ -14,8 +15,10 @@ class ErrorMessageFormatter implements Function<LoggerRecord, String> {
   public String apply(final LoggerRecord logRecord) {
     final String result =
         "<html>"
-            + format(logRecord)
-            + (logRecord.isWarning()
+            + KnownCause.find(logRecord)
+                .map(cause -> format(cause, logRecord))
+                .orElseGet(() -> format(logRecord))
+            + (!KnownCause.canBeUploaded(logRecord)
                 ? "<br><br>If this problem happens frequently and is something you cannot fix,<br>"
                     + JEditorPaneWithClickableLinks.toLink(
                         "please report it to TripleA ", UrlConstants.GITHUB_ISSUES)
@@ -23,6 +26,28 @@ class ErrorMessageFormatter implements Function<LoggerRecord, String> {
             + "</html>";
 
     return result.replaceAll("\n", "<br/>");
+  }
+
+  /**
+   * Says what is wrong, what failed because of it, and how to fix it. The message of the exception
+   * is included because it may be the only text that names the file or the server.
+   */
+  private static String format(final KnownCause knownCause, final LoggerRecord logRecord) {
+    final String logMessage = Strings.nullToEmpty(logRecord.getLogMessage());
+    final String exceptionMessage =
+        logRecord.getExceptions().stream()
+            .filter(knownCause::matches)
+            .map(ExceptionDetails::getExceptionMessage)
+            .filter(message -> message != null && !logMessage.contains(message))
+            .findFirst()
+            .orElse("");
+    return "<b>"
+        + escape(knownCause.getTitle())
+        + "</b>"
+        + (logMessage.isEmpty() ? "" : "\n\n" + escape(logMessage))
+        + (exceptionMessage.isEmpty() ? "" : "\n\n" + escape(exceptionMessage))
+        + "\n\nTo fix it: "
+        + escape(knownCause.getHowToFix());
   }
 
   /**
