@@ -15,6 +15,7 @@ import games.strategy.engine.data.changefactory.ChangeFactory;
 import games.strategy.engine.data.properties.GameProperties;
 import games.strategy.engine.framework.I18n;
 import games.strategy.engine.message.IRemote;
+import games.strategy.engine.player.PlayerQuestions;
 import games.strategy.triplea.Constants;
 import games.strategy.triplea.Properties;
 import games.strategy.triplea.UnitUtils;
@@ -559,9 +560,18 @@ public abstract class AbstractPlaceDelegate extends BaseTripleADelegate
       return null;
     }
     final List<Unit> fighters = producer.getMatches(ownedFighters);
-    final Collection<Unit> movedFighters =
-        bridge.getRemotePlayer().getNumberOfFightersToMoveToNewCarrier(fighters, producer);
-    if (movedFighters == null || movedFighters.isEmpty()) {
+    // The player isn't told how many fit
+    final Collection<Unit> movedFighters = new ArrayList<>();
+    for (final Unit chosenFighter :
+        PlayerQuestions.getNumberOfFightersToMoveToNewCarrier(
+            bridge, bridge.getGamePlayer(), fighters, producer)) {
+      capacity -= AirMovementValidator.carrierCost(List.of(chosenFighter));
+      if (capacity < 0) {
+        break;
+      }
+      movedFighters.add(chosenFighter);
+    }
+    if (movedFighters.isEmpty()) {
       return null;
     }
     final Change change = ChangeFactory.moveUnits(producer, at, movedFighters);

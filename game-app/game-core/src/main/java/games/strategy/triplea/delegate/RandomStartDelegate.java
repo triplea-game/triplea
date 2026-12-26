@@ -8,6 +8,7 @@ import games.strategy.engine.data.Unit;
 import games.strategy.engine.data.UnitType;
 import games.strategy.engine.data.changefactory.ChangeFactory;
 import games.strategy.engine.message.IRemote;
+import games.strategy.engine.player.PlayerQuestions;
 import games.strategy.engine.random.IRandomStats.DiceType;
 import games.strategy.triplea.Properties;
 import games.strategy.triplea.formatter.MyFormatter;
@@ -130,28 +131,15 @@ public class RandomStartDelegate extends BaseTripleADelegate {
                 picked);
         bridge.addChange(change);
       } else {
-        Set<Unit> unitsToPlace;
-        while (true) {
-          final Tuple<Territory, Set<Unit>> pick =
-              getRemotePlayer(currentPickingPlayer)
-                  .pickTerritoryAndUnits(
-                      new ArrayList<>(allPickableTerritories),
-                      new ArrayList<>(currentPickingPlayer.getUnits()),
-                      UNITS_PER_PICK);
-          picked = pick.getFirst();
-          unitsToPlace = pick.getSecond();
-          if (!allPickableTerritories.contains(picked)
-              || !currentPickingPlayer.getUnits().containsAll(unitsToPlace)
-              || unitsToPlace.size() > UNITS_PER_PICK
-              || (unitsToPlace.size() < UNITS_PER_PICK
-                  && unitsToPlace.size() < currentPickingPlayer.getUnits().size())) {
-            getRemotePlayer(currentPickingPlayer)
-                .reportMessage(
-                    "Chosen territory or units invalid!", "Chosen territory or units invalid!");
-          } else {
-            break;
-          }
-        }
+        final Tuple<Territory, Set<Unit>> pick =
+            PlayerQuestions.pickTerritoryAndUnits(
+                bridge,
+                currentPickingPlayer,
+                new ArrayList<>(allPickableTerritories),
+                new ArrayList<>(currentPickingPlayer.getUnits()),
+                UNITS_PER_PICK);
+        picked = pick.getFirst();
+        final Set<Unit> unitsToPlace = pick.getSecond();
         final CompositeChange change = new CompositeChange();
         change.add(ChangeFactory.changeOwner(picked, currentPickingPlayer));
         final Collection<Unit> factoryAndInfrastructure =
@@ -191,29 +179,15 @@ public class RandomStartDelegate extends BaseTripleADelegate {
       }
       final List<Territory> territoriesToPickFrom =
           data.getMap().getTerritoriesOwnedBy(currentPickingPlayer);
-      Territory picked;
-      Set<Unit> unitsToPlace;
-      while (true) {
-        final Tuple<Territory, Set<Unit>> pick =
-            getRemotePlayer(currentPickingPlayer)
-                .pickTerritoryAndUnits(
-                    new ArrayList<>(territoriesToPickFrom),
-                    new ArrayList<>(currentPickingPlayer.getUnits()),
-                    UNITS_PER_PICK);
-        picked = pick.getFirst();
-        unitsToPlace = pick.getSecond();
-        if (!territoriesToPickFrom.contains(picked)
-            || !currentPickingPlayer.getUnits().containsAll(unitsToPlace)
-            || unitsToPlace.size() > UNITS_PER_PICK
-            || (unitsToPlace.size() < UNITS_PER_PICK
-                && unitsToPlace.size() < currentPickingPlayer.getUnits().size())) {
-          getRemotePlayer(currentPickingPlayer)
-              .reportMessage(
-                  "Chosen territory or units invalid!", "Chosen territory or units invalid!");
-        } else {
-          break;
-        }
-      }
+      final Tuple<Territory, Set<Unit>> pick =
+          PlayerQuestions.pickTerritoryAndUnits(
+              bridge,
+              currentPickingPlayer,
+              new ArrayList<>(territoriesToPickFrom),
+              new ArrayList<>(currentPickingPlayer.getUnits()),
+              UNITS_PER_PICK);
+      final Territory picked = pick.getFirst();
+      final Set<Unit> unitsToPlace = pick.getSecond();
       final CompositeChange change = new CompositeChange();
       final Collection<Unit> factoryAndInfrastructure =
           CollectionUtils.getMatches(unitsToPlace, Matches.unitIsInfrastructure());

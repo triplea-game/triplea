@@ -2,6 +2,7 @@ package games.strategy.engine.framework;
 
 import static games.strategy.triplea.Constants.EDIT_MODE;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doAnswer;
@@ -14,10 +15,14 @@ import games.strategy.engine.data.GamePlayer;
 import games.strategy.engine.data.GameStep;
 import games.strategy.engine.data.ProductionRule;
 import games.strategy.engine.delegate.IDelegate;
+import games.strategy.engine.delegate.IDelegateBridge;
 import games.strategy.engine.framework.startup.launcher.LaunchAction;
 import games.strategy.engine.history.HistoryNode;
 import games.strategy.engine.history.Step;
+import games.strategy.engine.message.ConnectionLostException;
+import games.strategy.engine.message.RemoteNotFoundException;
 import games.strategy.engine.player.Player;
+import games.strategy.engine.player.PlayerQuestions;
 import games.strategy.engine.random.IRandomStats;
 import games.strategy.engine.random.RandomStatsDetails;
 import games.strategy.net.ClientMessenger;
@@ -44,6 +49,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -71,6 +77,9 @@ class ServerGameTurnTest extends AbstractClientSettingTestCase {
 
     /** What the client does when it is asked to play a step. */
     private Consumer<GameStep> play = step -> {};
+
+    /** How its players answer when they are asked to confirm something. */
+    private BooleanSupplier confirm = () -> true;
 
     @BeforeEach
     void startGame() throws Exception {
@@ -106,6 +115,7 @@ class ServerGameTurnTest extends AbstractClientSettingTestCase {
     private Player remotePlayer(final GamePlayer gamePlayer) {
       final Player player = mock(Player.class);
       when(player.getGamePlayer()).thenReturn(gamePlayer);
+      when(player.confirmMoveKamikaze()).thenAnswer(invocation -> confirm.getAsBoolean());
       return player;
     }
 
@@ -173,6 +183,44 @@ class ServerGameTurnTest extends AbstractClientSettingTestCase {
       runStepOf(purchase);
 
       assertThat(replies).hasSize(40);
+    }
+
+    @Test
+    void gameGoesOnWithTheDefaultWhenThePlayersProgramFailsToAnswer() {
+      final AtomicInteger questions = new AtomicInteger();
+      confirm =
+          () -> {
+            questions.incrementAndGet();
+            throw new IllegalStateException("The client failed");
+          };
+
+      assertThat(askToConfirm()).isFalse();
+
+      assertThat(questions).hasValue(2);
+      assertThat(gameData.getHistory().getLastNode().getTitle())
+          .contains("gave no possible answer about a move of air units that can't land");
+    }
+
+    @Test
+    void questionFailsWhenTheConnectionToThePlayerIsLost() {
+      confirm =
+          () -> {
+            clientMessenger.shutDown();
+            return true;
+          };
+
+      assertThatThrownBy(this::askToConfirm).hasRootCauseInstanceOf(ConnectionLostException.class);
+      assertThatThrownBy(this::askToConfirm).hasRootCauseInstanceOf(RemoteNotFoundException.class);
+    }
+
+    private boolean askToConfirm() {
+      runStepOf(gameData.getDelegate("purchase"));
+      final IDelegateBridge bridge = gameData.getDelegate("purchase").getBridge();
+      return PlayerQuestions.askYesOrNo(
+          bridge,
+          bridge.getGamePlayer(),
+          "a move of air units that can't land",
+          Player::confirmMoveKamikaze);
     }
 
     /** The host answers calls in order, so it knows by then what the client registered. */
