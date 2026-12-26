@@ -77,6 +77,8 @@ import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.stubbing.Answer;
 import org.triplea.io.IoUtils;
 import org.triplea.java.collections.CollectionUtils;
@@ -590,6 +592,37 @@ class MustFightBattleTest extends AbstractClientSettingTestCase {
       assertThat(battle.determineStepStrings()).contains("Germans" + ATTACKER_WITHDRAW);
     }
 
+    @ParameterizedTest
+    @CsvSource({"3 Sea Zone, 4 Sea Zone", "6 Sea Zone, 5 Sea Zone"})
+    void tankCanRetreatWhenOneLandingIsLostAtSeaAndTheOtherRetreats(
+        final String startOfLostTransport, final String landingZoneOfLostTransport) {
+      final Territory lostFrom = territory(startOfLostTransport, gameData);
+      final Territory lostIn = territory(landingZoneOfLostTransport, gameData);
+      final List<Unit> lostCargo = cargo.subList(0, 1);
+      final List<Unit> retreatingCargo = cargo.subList(1, 2);
+      final Unit lostTransport = transport(gameData).create(1, germans).get(0);
+      lostCargo.get(0).setTransportedBy(lostTransport);
+      final List<Unit> lostFleet = List.of(lostTransport, lostCargo.get(0));
+      final List<Unit> retreatingFleet = List.of(transport, retreatingCargo.get(0));
+      removeFrom(lostFrom, List.copyOf(lostFrom.getUnits()));
+      removeFrom(lostIn, List.copyOf(lostIn.getUnits()));
+      addTo(lostIn, destroyer(gameData).create(1, british(gameData)));
+      addTo(seaZone5, destroyer(gameData).create(1, british(gameData)));
+      addTo(lostFrom, lostFleet);
+      addTo(seaZone6, retreatingFleet);
+      move(lostFleet, new Route(lostFrom, lostIn));
+      move(retreatingFleet, new Route(seaZone6, seaZone5));
+      move(lostCargo, new Route(lostIn, karelia));
+      move(retreatingCargo, new Route(seaZone5, karelia));
+      final MustFightBattle battle = battleInKarelia();
+
+      battle.unitsLostInPrecedingBattle(List.of(lostTransport), bridge, false);
+      assertThat(battle.determineStepStrings()).doesNotContain("Germans" + ATTACKER_WITHDRAW);
+      battle.removeAttack(new Route(seaZone5, karelia), retreatingCargo);
+
+      assertThat(battle.determineStepStrings()).contains("Germans" + ATTACKER_WITHDRAW);
+    }
+
     @Test
     void tankCanRetreatWhenTwoLandingsFromOneSeaZoneAreUndone() {
       addTo(seaZone5, List.of(transport));
@@ -603,6 +636,7 @@ class MustFightBattleTest extends AbstractClientSettingTestCase {
       moveDelegate(gameData).undoMove(1);
 
       assertThat(battle.determineStepStrings()).contains("Germans" + ATTACKER_WITHDRAW);
+      assertThat(battle.getAmphibiousAttackTerritories()).isEmpty();
     }
 
     @Test
@@ -628,6 +662,7 @@ class MustFightBattleTest extends AbstractClientSettingTestCase {
       battle.removeAttack(new Route(seaZone5, karelia), landedFrom5);
 
       assertThat(battle.determineStepStrings()).doesNotContain("Germans" + ATTACKER_WITHDRAW);
+      assertThat(battle.getAmphibiousAttackTerritories()).containsExactly(seaZone4);
     }
   }
 

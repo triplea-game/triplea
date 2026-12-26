@@ -94,7 +94,7 @@ public class FinishedBattle extends AbstractBattle {
 
   @Override
   public Change removeAttack(final Route route, final Collection<Unit> units) {
-    // Note: This is the same code as in DependentBattle, but this is not a subclass.
+    // Note: This is mostly the same code as in DependentBattle, but this is not a subclass.
     attackingUnits.removeAll(units);
     // the route could be null, in the case of a unit in a territory where a sub is submerged.
     if (route == null) {

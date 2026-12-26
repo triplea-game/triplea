@@ -40,7 +40,7 @@ public abstract class DependentBattle extends AbstractBattle {
 
   @Override
   public Change removeAttack(final Route route, final Collection<Unit> units) {
-    // Note: This code is also duplicated in FinishedBattle, which is not a subclass.
+    // Note: Most of this code is duplicated in FinishedBattle, which is not a subclass.
     attackingUnits.removeAll(units);
     // the route could be null, in the case of a unit in a territory where a sub is submerged.
     if (route == null) {
@@ -59,8 +59,10 @@ public abstract class DependentBattle extends AbstractBattle {
       // amphibious assault
       if (attackingFromMapUnits.stream().noneMatch(Matches.unitIsLand())) {
         amphibiousAttackFrom.remove(attackingFrom);
-        // do we have any amphibious attacks left?
-        isAmphibious = !amphibiousAttackFrom.isEmpty();
+      }
+      // Units lost at sea stay in attackingFromMap, and their sea zone in amphibiousAttackFrom.
+      if (attackingUnits.stream().noneMatch(Matches.unitWasAmphibious())) {
+        isAmphibious = false;
       }
     }
     // Clear transportedBy for allied air on carriers as these are only set during the battle.
