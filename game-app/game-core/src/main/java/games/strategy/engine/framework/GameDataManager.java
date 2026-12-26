@@ -26,6 +26,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.io.IOUtils;
 import org.jetbrains.annotations.NonNls;
 import org.triplea.config.product.ProductVersionReader;
+import org.triplea.io.IoUtils;
 import org.triplea.java.function.ThrowingConsumer;
 
 /** Responsible for loading saved games, new games from xml, and saving games. */
@@ -144,7 +145,10 @@ public final class GameDataManager {
   public static void saveGame(final OutputStream out, final GameData gameData) throws IOException {
     checkNotNull(out);
     checkNotNull(gameData);
-    writeZipped(out, zipped -> saveGameUncompressed(zipped, gameData, Options.forSaveGame()));
+    // Zip only after the game data is unlocked again: the UI can't draw while it is locked.
+    final byte[] uncompressed =
+        IoUtils.writeToMemory(os -> saveGameUncompressed(os, gameData, Options.forSaveGame()));
+    writeZipped(out, zipped -> zipped.write(uncompressed));
   }
 
   /**
