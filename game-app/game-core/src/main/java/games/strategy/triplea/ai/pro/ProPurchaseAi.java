@@ -35,11 +35,9 @@ import games.strategy.triplea.ai.pro.util.ProPurchaseValidationUtils;
 import games.strategy.triplea.ai.pro.util.ProTerritoryValueUtils;
 import games.strategy.triplea.ai.pro.util.ProTransportUtils;
 import games.strategy.triplea.ai.pro.util.ProUtils;
-import games.strategy.triplea.attachments.TechAbilityAttachment;
 import games.strategy.triplea.attachments.TerritoryAttachment;
 import games.strategy.triplea.delegate.AbstractEndTurnDelegate;
 import games.strategy.triplea.delegate.Matches;
-import games.strategy.triplea.delegate.TechTracker;
 import games.strategy.triplea.delegate.data.PlaceableUnits;
 import games.strategy.triplea.delegate.move.validation.AirMovementValidator;
 import games.strategy.triplea.delegate.remote.IAbstractPlaceDelegate;
@@ -132,10 +130,6 @@ class ProPurchaseAi {
         }
       }
       ProLogger.debug("Factories that need repaired: " + unitsThatCanProduceNeedingRepair);
-      final IntegerMap<Resource> resourcesRemaining = player.getResources().getResourcesCopy();
-      final double discount =
-          TechAbilityAttachment.getRepairDiscount(
-              TechTracker.getCurrentTechAdvances(player, data.getTechnologyFrontier()));
       for (final var repairRule : player.getRepairFrontier().getRules()) {
         for (final Unit fixUnit : unitsThatCanProduceNeedingRepair.keySet()) {
           if (fixUnit == null || !fixUnit.getType().equals(repairRule.getAnyResultKey())) {
@@ -147,36 +141,25 @@ class ProPurchaseAi {
             continue;
           }
           final int damage = fixUnit.getUnitDamage();
-          int repairs = Math.ceilDiv(damage, repairRule.getResults().getInt(fixUnit.getType()));
-          while (repairs > 0
-              && !resourcesRemaining.greaterThanOrEqualTo(
-                  repairCosts(repairRule, repairs, discount))) {
-            repairs--;
-          }
-          if (repairs > 0) {
+          // The delegate refuses a repair the player can't pay for, so ask for less until it
+          // accepts.
+          for (int repairs =
+                  Math.ceilDiv(damage, repairRule.getResults().getInt(fixUnit.getType()));
+              repairs > 0;
+              repairs--) {
             final IntegerMap<RepairRule> repairMap = new IntegerMap<>();
             repairMap.add(repairRule, repairs);
-            final Map<Unit, IntegerMap<RepairRule>> repair = new HashMap<>();
-            repair.put(fixUnit, repairMap);
-            resourcesRemaining.subtract(repairCosts(repairRule, repairs, discount));
-            ProLogger.debug(
-                String.format(
-                    "Repairing factory=%s, damage=%s, repairs=%s, repairRule=%s",
-                    fixUnit, damage, repairs, repairRule));
-            purchaseDelegate.purchaseRepair(repair);
+            if (purchaseDelegate.purchaseRepair(Map.of(fixUnit, repairMap)) == null) {
+              ProLogger.debug(
+                  String.format(
+                      "Repaired factory=%s, damage=%s, repairs=%s, repairRule=%s",
+                      fixUnit, damage, repairs, repairRule));
+              break;
+            }
           }
         }
       }
     }
-  }
-
-  /** What {@code PurchaseDelegate} charges for using {@code rule} this many times on a unit. */
-  private static IntegerMap<Resource> repairCosts(
-      final RepairRule rule, final int repairs, final double discount) {
-    final IntegerMap<Resource> costs = new IntegerMap<>();
-    costs.addMultiple(rule.getCosts(), repairs);
-    costs.multiplyAllValuesBy(discount);
-    return costs;
   }
 
   /**

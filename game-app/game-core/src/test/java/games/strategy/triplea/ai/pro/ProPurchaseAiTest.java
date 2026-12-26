@@ -344,6 +344,20 @@ public class ProPurchaseAiTest {
     assertThat(germans(ww2v3).getResources().getQuantity(Constants.PUS)).isZero();
   }
 
+  /// Each repair fixes 2 damage for 1 PU, so 5 damage takes 3 of them.
+  @Test
+  void repairsThatFixSeveralDamageAreNotPaidOncePerDamage() {
+    final GameData ww2v3 = TestMapGameData.WW2V3_1941.getGameData();
+    final GamePlayer germans = germans(ww2v3);
+    final Unit factory = damageFactory(territory("Germany", ww2v3), 5);
+    germans.getRepairFrontier().getRules().getFirst().addResult(factory(ww2v3), 2);
+
+    repairForGermany(ww2v3, 18);
+
+    assertThat(factory.getUnitDamage()).isZero();
+    assertThat(germans.getResources().getQuantity(Constants.PUS)).isEqualTo(15);
+  }
+
   /// Each repair fixes 2 damage for 3 PUs and a tech token. There are PUs for 7 of them, but tokens
   /// for only 4.
   @Test
