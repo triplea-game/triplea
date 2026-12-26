@@ -63,7 +63,7 @@ public class RandomStatsDetails implements Serializable {
       for (int i = 1; i <= diceSides; i++) {
         sumOfSquaredMeanDeviations += Math.pow(stats.getInt(i) - ratio, 2);
       }
-      variance = sumOfSquaredMeanDeviations / (localTotal - 1);
+      variance = localTotal == 1 ? 0 : sumOfSquaredMeanDeviations / (localTotal - 1);
       // calculate standard deviation
       stdDeviation = Math.sqrt(variance);
     } else {
@@ -137,7 +137,7 @@ public class RandomStatsDetails implements Serializable {
 
   /** Returns a String containing Information about all Statistics. */
   public String getAllStatsString() {
-    if (totalStats.getTotal() <= 0) {
+    if (totalMap.isEmpty()) {
       return "";
     }
     final StringBuilder sb = new StringBuilder();
