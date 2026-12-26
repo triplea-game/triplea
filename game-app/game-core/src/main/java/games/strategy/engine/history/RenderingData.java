@@ -19,7 +19,10 @@ import games.strategy.triplea.delegate.data.PlacementDescription;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
+import java.util.stream.Stream;
 import javax.annotation.Nullable;
 import lombok.experimental.UtilityClass;
 
@@ -116,9 +119,13 @@ class RenderingData {
     GamePlayer owner = null;
     JsonArray ids = new JsonArray();
     for (final Object element : units) {
-      if (!(element instanceof Unit unit)) {
+      if (!(element instanceof Unit shownUnit)) {
         throw new IllegalArgumentException("Cannot save history details with " + element);
       }
+      // A save from the history still shows units of the game that it was copied from.
+      final Unit unit =
+          Objects.requireNonNullElse(
+              out.refs().getData().getUnits().get(shownUnit.getId()), shownUnit);
       if (!unit.getType().equals(type) || !unit.getOwner().equals(owner)) {
         type = unit.getType();
         owner = unit.getOwner();
@@ -150,7 +157,9 @@ class RenderingData {
 
   /** The moves in a history never have transports, so there is no field for them. */
   private static void checkHasNoTransports(final MoveDescription move) {
-    if (!move.getUnitsToSeaTransports().isEmpty() || !move.getAirTransportsDependents().isEmpty()) {
+    // null in the moves of some old releases
+    if (Stream.<Map<?, ?>>of(move.getUnitsToSeaTransports(), move.getAirTransportsDependents())
+        .anyMatch(transports -> transports != null && !transports.isEmpty())) {
       throw new IllegalArgumentException("Cannot save the transports of a move: " + move);
     }
   }
