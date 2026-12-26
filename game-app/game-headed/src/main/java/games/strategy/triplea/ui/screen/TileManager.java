@@ -387,84 +387,81 @@ public class TileManager {
       final GameData data,
       final MapData mapData,
       final boolean drawOutline) {
-    synchronized (mutex) {
-      // make a square
-      final Rectangle bounds = mapData.getBoundingRect(focusOn);
-      int squareLength = Math.max(bounds.width, bounds.height);
-      final int grow = squareLength / 4;
-      bounds.x -= grow;
-      bounds.y -= grow;
-      squareLength += grow * 2;
-      // make sure it is not bigger than the whole map
-      final int mapDataWidth = mapData.getMapDimensions().width;
-      final int mapDataHeight = mapData.getMapDimensions().height;
-      if (squareLength > mapDataWidth) {
-        squareLength = mapDataWidth;
-      }
-      if (squareLength > mapDataHeight) {
-        squareLength = mapDataHeight;
-      }
-      bounds.width = squareLength;
-      bounds.height = squareLength;
-      // keep it in bounds
-      if (!mapData.scrollWrapX()) {
-        if (bounds.x < 0) {
-          bounds.x = 0;
-        }
-        if (bounds.width + bounds.x > mapDataWidth) {
-          bounds.x = mapDataWidth - bounds.width;
-        }
-      }
-      if (!mapData.scrollWrapY()) {
-        if (bounds.y < 0) {
-          bounds.y = 0;
-        }
-        if (bounds.height + bounds.y > mapDataHeight) {
-          bounds.y = mapDataHeight - bounds.height;
-        }
-      }
-      final Image territoryImage = Util.newImage(squareLength, squareLength, false);
-      final Graphics2D graphics = (Graphics2D) territoryImage.getGraphics();
-      graphics.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_QUALITY);
-      graphics.setRenderingHint(
-          RenderingHints.KEY_ALPHA_INTERPOLATION, RenderingHints.VALUE_ALPHA_INTERPOLATION_QUALITY);
-      graphics.setRenderingHint(
-          RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC);
+    // make a square
+    final Rectangle bounds = mapData.getBoundingRect(focusOn);
+    int squareLength = Math.max(bounds.width, bounds.height);
+    final int grow = squareLength / 4;
+    bounds.x -= grow;
+    bounds.y -= grow;
+    squareLength += grow * 2;
+    // make sure it is not bigger than the whole map
+    final int mapDataWidth = mapData.getMapDimensions().width;
+    final int mapDataHeight = mapData.getMapDimensions().height;
+    if (squareLength > mapDataWidth) {
+      squareLength = mapDataWidth;
+    }
+    if (squareLength > mapDataHeight) {
+      squareLength = mapDataHeight;
+    }
+    bounds.width = squareLength;
+    bounds.height = squareLength;
+    // keep it in bounds
+    if (!mapData.scrollWrapX()) {
       if (bounds.x < 0) {
-        bounds.x += mapDataWidth;
-        drawForCreate(selected, data, mapData, bounds, graphics, drawOutline);
-        if (bounds.y < 0) {
-          bounds.y += mapDataHeight;
-          drawForCreate(selected, data, mapData, bounds, graphics, drawOutline);
-          bounds.y -= mapDataHeight;
-        }
-        bounds.x -= mapDataWidth;
+        bounds.x = 0;
       }
+      if (bounds.width + bounds.x > mapDataWidth) {
+        bounds.x = mapDataWidth - bounds.width;
+      }
+    }
+    if (!mapData.scrollWrapY()) {
+      if (bounds.y < 0) {
+        bounds.y = 0;
+      }
+      if (bounds.height + bounds.y > mapDataHeight) {
+        bounds.y = mapDataHeight - bounds.height;
+      }
+    }
+    final Image territoryImage = Util.newImage(squareLength, squareLength, false);
+    final Graphics2D graphics = (Graphics2D) territoryImage.getGraphics();
+    graphics.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_QUALITY);
+    graphics.setRenderingHint(
+        RenderingHints.KEY_ALPHA_INTERPOLATION, RenderingHints.VALUE_ALPHA_INTERPOLATION_QUALITY);
+    graphics.setRenderingHint(
+        RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC);
+    if (bounds.x < 0) {
+      bounds.x += mapDataWidth;
+      drawForCreate(selected, data, mapData, bounds, graphics, drawOutline);
       if (bounds.y < 0) {
         bounds.y += mapDataHeight;
         drawForCreate(selected, data, mapData, bounds, graphics, drawOutline);
         bounds.y -= mapDataHeight;
       }
-      // start as a set to prevent duplicates
+      bounds.x -= mapDataWidth;
+    }
+    if (bounds.y < 0) {
+      bounds.y += mapDataHeight;
       drawForCreate(selected, data, mapData, bounds, graphics, drawOutline);
-      if (bounds.x + bounds.height > mapDataWidth) {
-        bounds.x -= mapDataWidth;
-        drawForCreate(selected, data, mapData, bounds, graphics, drawOutline);
-        if (bounds.y + bounds.width > mapDataHeight) {
-          bounds.y -= mapDataHeight;
-          drawForCreate(selected, data, mapData, bounds, graphics, drawOutline);
-          bounds.y += mapDataHeight;
-        }
-        bounds.x += mapDataWidth;
-      }
+      bounds.y -= mapDataHeight;
+    }
+    drawForCreate(selected, data, mapData, bounds, graphics, drawOutline);
+    if (bounds.x + bounds.height > mapDataWidth) {
+      bounds.x -= mapDataWidth;
+      drawForCreate(selected, data, mapData, bounds, graphics, drawOutline);
       if (bounds.y + bounds.width > mapDataHeight) {
         bounds.y -= mapDataHeight;
         drawForCreate(selected, data, mapData, bounds, graphics, drawOutline);
         bounds.y += mapDataHeight;
       }
-      graphics.dispose();
-      return territoryImage;
+      bounds.x += mapDataWidth;
     }
+    if (bounds.y + bounds.width > mapDataHeight) {
+      bounds.y -= mapDataHeight;
+      drawForCreate(selected, data, mapData, bounds, graphics, drawOutline);
+      bounds.y += mapDataHeight;
+    }
+    graphics.dispose();
+    return territoryImage;
   }
 
   private void drawForCreate(
@@ -478,6 +475,8 @@ public class TileManager {
         getTiles(bounds).stream()
             .map(Tile::getDrawables)
             .flatMap(Collection::stream)
+            // A territory's drawables are on every tile it touches.
+            .distinct()
             .sorted()
             .toList();
     for (final IDrawable drawer : drawables) {
@@ -487,7 +486,7 @@ public class TileManager {
       if (drawer.getLevel() == IDrawable.DrawLevel.TERRITORY_TEXT_LEVEL) {
         continue;
       }
-      drawer.draw(bounds, data, graphics, mapData);
+      Tile.draw(drawer, bounds, data, graphics, mapData);
     }
     if (!drawOutline) {
       final Color c = selected.isWater() ? Color.RED : Color.BLACK;

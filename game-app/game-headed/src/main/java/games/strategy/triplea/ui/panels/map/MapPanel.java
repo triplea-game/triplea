@@ -782,9 +782,7 @@ public class MapPanel extends ImageScrollerLargeView {
     for (final Tile tile : undrawnTiles) {
       executor.execute(
           () -> {
-            try (GameData.Unlocker ignored = gameData.acquireReadLock()) {
-              tile.drawImage(gameData, mapData);
-            }
+            tile.drawImage(gameData, mapData);
             SwingUtilities.invokeLater(MapPanel.this::repaint);
           });
     }
@@ -854,15 +852,11 @@ public class MapPanel extends ImageScrollerLargeView {
   }
 
   public Image getTerritoryImage(final Territory territory) {
-    try (GameData.Unlocker ignored = gameData.acquireReadLock()) {
-      return tileManager.newTerritoryImage(territory, gameData, uiContext.getMapData());
-    }
+    return tileManager.newTerritoryImage(territory, gameData, uiContext.getMapData());
   }
 
   public Image getTerritoryImage(final Territory territory, final Territory focusOn) {
-    try (GameData.Unlocker ignored = gameData.acquireReadLock()) {
-      return tileManager.newTerritoryImage(territory, focusOn, gameData, uiContext.getMapData());
-    }
+    return tileManager.newTerritoryImage(territory, focusOn, gameData, uiContext.getMapData());
   }
 
   public double getScale() {
