@@ -1,5 +1,6 @@
 package org.triplea.http.client.lobby.moderator.toolbox.banned.user;
 
+import javax.annotation.Nullable;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.EqualsAndHashCode;
@@ -19,4 +20,10 @@ public class UserBanData {
   private final String ip;
   private final String hashedMac;
   private final Long banExpiry;
+
+  /** The infraction the ban is for, null if a moderator chose the duration by hand. */
+  @Nullable private final String level;
+
+  @Nullable private final String reason;
+  @Nullable private final String moderatorName;
 }
