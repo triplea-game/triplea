@@ -1494,7 +1494,8 @@ class RevisedTest extends AbstractClientSettingTestCase {
     assertEquals(0, roll.getHits());
     final int midPUs = germans.getResources().getQuantity("PUs");
     assertEquals(initPUs - 10, midPUs);
-    // Make a Successful roll
+    // Make a Successful roll in the next tech step
+    techDelegate.start();
     final TechResults roll2 = techDelegate.rollTech(1, rockets, 0, null);
     // Check to make sure it succeeded
     assertEquals(1, roll2.getHits());
@@ -1503,6 +1504,7 @@ class RevisedTest extends AbstractClientSettingTestCase {
     // Test the variable tech cost
     // Make a Successful roll
     ta.setTechCost("6");
+    techDelegate.start();
     final TechResults roll3 = techDelegate.rollTech(1, jet, 0, null);
     // Check to make sure it succeeded
     assertEquals(1, roll3.getHits());

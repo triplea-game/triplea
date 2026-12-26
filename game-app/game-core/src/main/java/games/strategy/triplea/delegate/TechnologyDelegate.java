@@ -45,6 +45,8 @@ public class TechnologyDelegate extends BaseTripleADelegate implements ITechDele
   private @Nullable Map<GamePlayer, Collection<TechAdvance>> techs;
   private TechnologyFrontier techCategory;
   private boolean needToInitialize = true;
+  // Not saved, because a step restored from a save game starts over.
+  private boolean hasRolled = false;
 
   public TechnologyDelegate() {}
 
@@ -58,6 +60,7 @@ public class TechnologyDelegate extends BaseTripleADelegate implements ITechDele
   @Override
   public void start() {
     super.start();
+    hasRolled = false;
     if (!needToInitialize) {
       return;
     }
@@ -195,6 +198,7 @@ public class TechnologyDelegate extends BaseTripleADelegate implements ITechDele
       }
       return new TechResults("No more available tech advances.");
     }
+    hasRolled = true;
     final String annotation = player.getName() + " rolling for tech.";
     final int[] random;
     int techHits;
@@ -301,20 +305,24 @@ public class TechnologyDelegate extends BaseTripleADelegate implements ITechDele
       final @Nullable TechnologyFrontier techToRollFor,
       final int newTokens,
       final @Nullable IntegerMap<GamePlayer> whoPaysHowMuch) {
-    if (techRolls < 0 || newTokens < 0) {
+    if (hasRolled || techRolls < 0 || newTokens < 0) {
       return false;
     }
-    // Each token is one roll, and the player rolls all of them.
-    if (Properties.getWW2V3TechModel(getData().getProperties())
-        && techRolls - newTokens != player.getResources().getQuantity(Constants.TECH_TOKENS)) {
-      return false;
-    }
-    if (techToRollFor != null
-        && !player
-            .getTechnologyFrontierList()
-            .getAdvances()
-            .containsAll(techToRollFor.getTechs())) {
-      return false;
+    if (Properties.getWW2V3TechModel(getData().getProperties())) {
+      // Each token is one roll, and the player rolls all of them for one whole chart.
+      if (techRolls - newTokens != player.getResources().getQuantity(Constants.TECH_TOKENS)
+          || techToRollFor == null
+          || TechAdvance.getPlayerTechCategories(player).stream()
+              .noneMatch(chart -> chart.getTechs().equals(techToRollFor.getTechs()))) {
+        return false;
+      }
+    } else if (Properties.getWW2V2(getData().getProperties())
+        || Properties.getSelectableTechRoll(getData().getProperties())) {
+      if (techToRollFor == null
+          || techToRollFor.isEmpty()
+          || !getAvailableAdvances().containsAll(techToRollFor.getTechs())) {
+        return false;
+      }
     }
     if (whoPaysHowMuch == null) {
       return true;

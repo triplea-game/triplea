@@ -113,6 +113,50 @@ class TechnologyDelegateTest extends AbstractClientSettingTestCase {
   }
 
   @Test
+  void rollWithTokensIsRefusedWhenItIsForAPartOfAChart() {
+    final GameData gameData = TestMapGameData.WW2V3_1941.getGameData();
+    final IDelegateBridge bridge = newDelegateBridge(germans(gameData));
+    final TechnologyDelegate delegate = startTech(bridge, "germanTech");
+
+    assertRefused(delegate.rollTech(1, rockets(gameData), 1, null), bridge);
+  }
+
+  @Test
+  void secondRollInTheSameStepIsRefused() {
+    final GameData gameData = TestMapGameData.WW2V3_1941.getGameData();
+    final GamePlayer germans = germans(gameData);
+    final TechnologyDelegate delegate = startTech(newDelegateBridge(germans), "germanTech");
+
+    // The miss leaves the token with the player.
+    assertThat(delegate.rollTech(1, firstChart(germans), 1, null).isError()).isFalse();
+    assertThat(germans.getResources().getQuantity(TECH_TOKENS)).isEqualTo(1);
+
+    assertThat(delegate.rollTech(1, firstChart(germans), 0, null).isError()).isTrue();
+  }
+
+  @Test
+  void rollIsRefusedWhenNoTechIsChosen() {
+    final GameData gameData = TestMapGameData.REVISED.getGameData();
+    final IDelegateBridge bridge = newDelegateBridge(germans(gameData));
+    final TechnologyDelegate delegate = startTech(bridge, "germanTech");
+
+    assertRefused(delegate.rollTech(1, null, 0, null), bridge);
+    assertRefused(delegate.rollTech(1, new TechnologyFrontier("", gameData), 0, null), bridge);
+  }
+
+  @Test
+  void rollIsRefusedWhenThePlayerAlreadyHasTheTech() {
+    final GameData gameData = TestMapGameData.REVISED.getGameData();
+    final GamePlayer germans = germans(gameData);
+    final TechnologyFrontier rockets = rockets(gameData);
+    TechTracker.addAdvance(germans, newDelegateBridge(germans), rockets.getTechs().get(0));
+    final IDelegateBridge bridge = newDelegateBridge(germans);
+    final TechnologyDelegate delegate = startTech(bridge, "germanTech");
+
+    assertRefused(delegate.rollTech(1, rockets, 0, null), bridge);
+  }
+
+  @Test
   void rollIsRefusedWhenAPlayerWhoDoesNotHelpPays() {
     final GameData gameData = TestMapGameData.GLOBAL1940.getGameData();
     final GamePlayer british = british(gameData);
