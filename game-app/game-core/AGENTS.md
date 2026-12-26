@@ -11,7 +11,7 @@ The core game engine module. Contains the generic turn-based strategy engine fra
 - **`player/`** — Player abstraction: `Player` interface, `PlayerBridge`
 - **`message/`** — Network messaging and remote method invocation (see [Messaging Layer](#messaging-layer) below for details)
 - **`random/`** — Dice rolling and random number generation
-- **`history/`** — Game history (`History`) and undo support
+- **`history/`** — Game history (`History`), its form as JSON records (`HistoryRecords`), and undo support
 - **`posted/`** — Play-by-email (PBEM) and play-by-forum (PBF) support
 
 ### `games.strategy.triplea` — TripleA Implementation

@@ -87,6 +87,7 @@ class SavedGameDiffTest {
                     .getResources()
                     .addResource(data.getResourceList().getResourceOrThrow("PUs"), 1)),
         Named.of("game option", data -> data.getProperties().set("some property", "value")),
+        Named.of("round", data -> data.getSequence().setRound(2)),
         Named.of("run count of a step", data -> data.getSequence().getStep(3).incrementRunCount()),
         Named.of("technology", data -> germans(data).getTechAttachment().setGenericTech("t", true)),
         Named.of(

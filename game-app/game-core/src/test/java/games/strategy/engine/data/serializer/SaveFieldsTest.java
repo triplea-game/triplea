@@ -20,6 +20,32 @@ class SaveFieldsTest {
     return new SaveFields(JsonParser.parseString("{\"x\":" + value + "}").getAsJsonObject(), refs);
   }
 
+  @Test
+  void numberIncludesBothEndsOfItsRange() {
+    assertThat(withX("-1").number("x", -1, 3)).isEqualTo(-1);
+    assertThat(withX("3").number("x", -1, 3)).isEqualTo(3);
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"-2", "4", "1.5", "4294967296", "1e1000000000", "\"1\"", "true", "null"})
+  void otherValueThanWholeNumberInRangeIsRefused(final String value) {
+    assertThatThrownBy(() -> withX(value).number("x", -1, 3)).isInstanceOf(RuntimeException.class);
+  }
+
+  @Test
+  void decimalKeepsAllDigits() {
+    final SaveFields fields = new SaveFields(refs);
+    fields.put("x", 1.0 / 3);
+
+    assertThat(withX(fields.json().get("x").toString()).decimal("x")).isEqualTo(1.0 / 3);
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"\"-0.5\"", "\"1e999\"", "\"1e1000000000\"", "\"NaN\"", "0.5", "null"})
+  void otherValueThanFiniteDecimalIsRefused(final String value) {
+    assertThatThrownBy(() -> withX(value).decimal("x")).isInstanceOf(RuntimeException.class);
+  }
+
   @ParameterizedTest
   @ValueSource(strings = {"1", "\"true\"", "null"})
   void otherValueThanFlagIsRefused(final String value) {

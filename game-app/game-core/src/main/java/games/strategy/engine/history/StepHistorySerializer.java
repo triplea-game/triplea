@@ -1,8 +1,11 @@
 package games.strategy.engine.history;
 
 import games.strategy.engine.data.GamePlayer;
+import lombok.AccessLevel;
+import lombok.Getter;
 
-class StepHistorySerializer implements SerializationWriter {
+@Getter(AccessLevel.PACKAGE)
+final class StepHistorySerializer implements SerializationWriter {
   private static final long serialVersionUID = 3546486775516371557L;
 
   private final String stepName;
