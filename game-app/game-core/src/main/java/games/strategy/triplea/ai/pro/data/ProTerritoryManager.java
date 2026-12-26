@@ -94,14 +94,10 @@ public class ProTerritoryManager {
         proData,
         player,
         proData.getMyUnitTerritories(),
-        attackOptions.getTerritoryMap(),
-        attackOptions.getUnitMoveMap(),
-        attackOptions.getTransportMoveMap(),
-        attackOptions.getBombardMap(),
-        attackOptions.getTransportList(),
-        new ArrayList<>(),
-        new ArrayList<>(),
-        new ArrayList<>(),
+        attackOptions,
+        List.of(),
+        List.of(),
+        List.of(),
         false,
         false);
     findBombingOptions();
@@ -110,27 +106,12 @@ public class ProTerritoryManager {
 
   public void populatePotentialAttackOptions() {
     findPotentialAttackOptions(
-        proData,
-        player,
-        proData.getMyUnitTerritories(),
-        potentialAttackOptions.getTerritoryMap(),
-        potentialAttackOptions.getUnitMoveMap(),
-        potentialAttackOptions.getTransportMoveMap(),
-        potentialAttackOptions.getBombardMap(),
-        potentialAttackOptions.getTransportList());
+        proData, player, proData.getMyUnitTerritories(), potentialAttackOptions);
   }
 
   public void populateDefenseOptions(final List<Territory> clearedTerritories) {
     findDefendOptions(
-        proData,
-        player,
-        proData.getMyUnitTerritories(),
-        defendOptions.getTerritoryMap(),
-        defendOptions.getUnitMoveMap(),
-        defendOptions.getTransportMoveMap(),
-        defendOptions.getTransportList(),
-        clearedTerritories,
-        false);
+        proData, player, proData.getMyUnitTerritories(), defendOptions, clearedTerritories, false);
   }
 
   public void populateEnemyAttackOptions(
@@ -147,20 +128,12 @@ public class ProTerritoryManager {
 
   public List<ProTerritory> removeTerritoriesThatCantBeConquered() {
     return removeTerritoriesThatCantBeConquered(
-        player,
-        attackOptions.getTerritoryMap(),
-        attackOptions.getUnitMoveMap(),
-        attackOptions.getTransportMoveMap(),
-        alliedAttackOptions,
-        enemyDefendOptions,
-        false);
+        player, attackOptions, alliedAttackOptions, enemyDefendOptions, false);
   }
 
   private List<ProTerritory> removeTerritoriesThatCantBeConquered(
       final GamePlayer player,
-      final Map<Territory, ProTerritory> attackMap,
-      final Map<Unit, Set<Territory>> unitAttackMap,
-      final Map<Unit, Set<Territory>> transportAttackMap,
+      final ProMyMoveOptions options,
       final ProOtherMoveOptions alliedAttackOptions,
       final ProOtherMoveOptions enemyDefendOptions,
       final boolean isIgnoringRelationships) {
@@ -168,6 +141,7 @@ public class ProTerritoryManager {
     ProLogger.info("Removing territories that can't be conquered");
     final GameState data = proData.getData();
     final GameMap gameMap = data.getMap();
+    final Map<Territory, ProTerritory> attackMap = options.getTerritoryMap();
 
     // Determine if territory can be successfully attacked with max possible attackers
     final List<Territory> territoriesToRemove = new ArrayList<>();
@@ -198,10 +172,7 @@ public class ProTerritoryManager {
       }
 
       // Check strafing and using allied attack if enemy capital/factory
-      boolean isEnemyCapitalOrFactory =
-          !ProUtils.isNeutralLand(t)
-              && (TerritoryAttachment.get(t).map(TerritoryAttachment::isCapital).orElse(false)
-                  || ProMatches.territoryHasInfraFactoryAndIsLand().test(t));
+      boolean isEnemyCapitalOrFactory = !ProUtils.isNeutralLand(t) && isCapitalOrFactory(t);
       if (patd.getMaxBattleResult().getWinPercentage() < proData.getMinWinPercentage()
           && isEnemyCapitalOrFactory
           && alliedAttackOptions.getMax(t) != null) {
@@ -304,10 +275,10 @@ public class ProTerritoryManager {
               + ", maxAttackers="
               + combinedUnits.size());
       result.remove(proTerritoryToRemove);
-      for (final Set<Territory> territories : unitAttackMap.values()) {
+      for (final Set<Territory> territories : options.getUnitMoveMap().values()) {
         territories.remove(t);
       }
-      for (final Set<Territory> territories : transportAttackMap.values()) {
+      for (final Set<Territory> territories : options.getTransportMoveMap().values()) {
         territories.remove(t);
       }
     }
@@ -316,13 +287,7 @@ public class ProTerritoryManager {
 
   public List<ProTerritory> removePotentialTerritoriesThatCantBeConquered() {
     return removeTerritoriesThatCantBeConquered(
-        player,
-        potentialAttackOptions.getTerritoryMap(),
-        potentialAttackOptions.getUnitMoveMap(),
-        potentialAttackOptions.getTransportMoveMap(),
-        alliedAttackOptions,
-        enemyDefendOptions,
-        true);
+        player, potentialAttackOptions, alliedAttackOptions, enemyDefendOptions, true);
   }
 
   public List<Territory> getDefendTerritories() {
@@ -394,11 +359,7 @@ public class ProTerritoryManager {
       final ProData proData,
       final GamePlayer player,
       final List<Territory> myUnitTerritories,
-      final Map<Territory, ProTerritory> moveMap,
-      final Map<Unit, Set<Territory>> unitMoveMap,
-      final Map<Unit, Set<Territory>> transportMoveMap,
-      final Map<Unit, Set<Territory>> bombardMap,
-      final List<ProTransport> transportMapList,
+      final ProMyMoveOptions options,
       final List<Territory> enemyTerritories,
       final List<Territory> alliedTerritories,
       final Collection<Territory> territoriesToCheck,
@@ -411,9 +372,7 @@ public class ProTerritoryManager {
         proData,
         player,
         myUnitTerritories,
-        moveMap,
-        unitMoveMap,
-        transportMoveMap,
+        options,
         ProMatches.territoryIsEnemyOrHasEnemyUnitsOrCantBeHeld(player, territoriesThatCantBeHeld),
         enemyTerritories,
         true,
@@ -422,8 +381,7 @@ public class ProTerritoryManager {
         proData,
         player,
         myUnitTerritories,
-        moveMap,
-        unitMoveMap,
+        options,
         landRoutesMap,
         ProMatches.territoryIsEnemyOrCantBeHeld(player, territoriesThatCantBeHeld),
         enemyTerritories,
@@ -435,8 +393,7 @@ public class ProTerritoryManager {
         proData,
         player,
         myUnitTerritories,
-        moveMap,
-        unitMoveMap,
+        options,
         ProMatches.territoryHasEnemyUnitsOrCantBeHeld(player, territoriesThatCantBeHeld),
         enemyTerritories,
         alliedTerritories,
@@ -447,8 +404,8 @@ public class ProTerritoryManager {
         proData,
         player,
         myUnitTerritories,
-        moveMap,
-        transportMapList,
+        options.getTerritoryMap(),
+        options.getTransportList(),
         landRoutesMap,
         ProMatches.territoryIsEnemyOrCantBeHeld(player, territoriesThatCantBeHeld),
         true,
@@ -456,14 +413,7 @@ public class ProTerritoryManager {
         isIgnoringRelationships,
         Set.of(),
         List.of());
-    findBombardOptions(
-        proData,
-        player,
-        myUnitTerritories,
-        moveMap,
-        bombardMap,
-        transportMapList,
-        isCheckingEnemyAttacks);
+    findBombardOptions(proData, player, myUnitTerritories, options, isCheckingEnemyAttacks);
   }
 
   private void findBombingOptions() {
@@ -489,24 +439,16 @@ public class ProTerritoryManager {
       final List<Territory> alliedUnitTerritories =
           CollectionUtils.getMatches(
               data.getMap().getTerritories(), Matches.territoryHasUnitsOwnedBy(alliedPlayer));
-      final Map<Territory, ProTerritory> attackMap = new HashMap<>();
-      final Map<Unit, Set<Territory>> unitAttackMap = new HashMap<>();
-      final Map<Unit, Set<Territory>> transportAttackMap = new HashMap<>();
-      final Map<Unit, Set<Territory>> bombardMap = new HashMap<>();
-      final List<ProTransport> transportMapList = new ArrayList<>();
-      alliedAttackMaps.add(attackMap);
+      final ProMyMoveOptions options = new ProMyMoveOptions();
+      alliedAttackMaps.add(options.getTerritoryMap());
       findAttackOptions(
           proData,
           alliedPlayer,
           alliedUnitTerritories,
-          attackMap,
-          unitAttackMap,
-          transportAttackMap,
-          bombardMap,
-          transportMapList,
-          new ArrayList<>(),
-          new ArrayList<>(),
-          new ArrayList<>(),
+          options,
+          List.of(),
+          List.of(),
+          List.of(),
           false,
           false);
     }
@@ -536,21 +478,14 @@ public class ProTerritoryManager {
           CollectionUtils.getMatches(
               data.getMap().getTerritories(), Matches.territoryHasUnitsOwnedBy(enemyPlayer));
       enemyUnitTerritories.removeAll(clearedTerritories);
-      final Map<Territory, ProTerritory> attackMap = new HashMap<>();
-      final Map<Unit, Set<Territory>> unitAttackMap = new HashMap<>();
-      final Map<Unit, Set<Territory>> transportAttackMap = new HashMap<>();
-      final Map<Unit, Set<Territory>> bombardMap = new HashMap<>();
-      final List<ProTransport> transportMapList = new ArrayList<>();
+      final ProMyMoveOptions options = new ProMyMoveOptions();
+      final Map<Territory, ProTerritory> attackMap = options.getTerritoryMap();
       enemyAttackMaps.add(attackMap);
       findAttackOptions(
           proData,
           enemyPlayer,
           enemyUnitTerritories,
-          attackMap,
-          unitAttackMap,
-          transportAttackMap,
-          bombardMap,
-          transportMapList,
+          options,
           enemyTerritories,
           new ArrayList<>(alliedTerritories),
           territoriesToCheck,
@@ -580,7 +515,7 @@ public class ProTerritoryManager {
             true,
             true,
             canalsOpenedByAllies,
-            transportMapList);
+            options.getTransportList());
       }
       for (final Territory canalTerritory : canalLandTerritories) {
         if (!enemyPlayer.isAllied(canalTerritory.getOwner())
@@ -638,34 +573,27 @@ public class ProTerritoryManager {
       final ProData proData,
       final GamePlayer player,
       final List<Territory> myUnitTerritories,
-      final Map<Territory, ProTerritory> moveMap,
-      final Map<Unit, Set<Territory>> unitMoveMap,
-      final Map<Unit, Set<Territory>> transportMoveMap,
-      final Map<Unit, Set<Territory>> bombardMap,
-      final List<ProTransport> transportMapList) {
+      final ProMyMoveOptions options) {
     final Map<Territory, Set<Territory>> landRoutesMap = new HashMap<>();
     final List<GamePlayer> otherPlayers = ProUtils.getPotentialEnemyPlayers(player);
     findNavalMoveOptions(
         proData,
         player,
         myUnitTerritories,
-        moveMap,
-        unitMoveMap,
-        transportMoveMap,
+        options,
         ProMatches.territoryIsPotentialEnemyOrHasPotentialEnemyUnits(player, otherPlayers),
-        new ArrayList<>(),
+        List.of(),
         true,
         false);
     findLandMoveOptions(
         proData,
         player,
         myUnitTerritories,
-        moveMap,
-        unitMoveMap,
+        options,
         landRoutesMap,
         ProMatches.territoryIsPotentialEnemy(player, otherPlayers),
-        new ArrayList<>(),
-        new ArrayList<>(),
+        List.of(),
+        List.of(),
         true,
         false,
         true);
@@ -673,11 +601,10 @@ public class ProTerritoryManager {
         proData,
         player,
         myUnitTerritories,
-        moveMap,
-        unitMoveMap,
+        options,
         ProMatches.territoryHasPotentialEnemyUnits(player, otherPlayers),
-        new ArrayList<>(),
-        new ArrayList<>(),
+        List.of(),
+        List.of(),
         true,
         false,
         true);
@@ -685,8 +612,8 @@ public class ProTerritoryManager {
         proData,
         player,
         myUnitTerritories,
-        moveMap,
-        transportMapList,
+        options.getTerritoryMap(),
+        options.getTransportList(),
         landRoutesMap,
         ProMatches.territoryIsPotentialEnemy(player, otherPlayers),
         true,
@@ -694,18 +621,14 @@ public class ProTerritoryManager {
         true,
         Set.of(),
         List.of());
-    findBombardOptions(
-        proData, player, myUnitTerritories, moveMap, bombardMap, transportMapList, false);
+    findBombardOptions(proData, player, myUnitTerritories, options, false);
   }
 
   private static void findDefendOptions(
       final ProData proData,
       final GamePlayer player,
       final List<Territory> myUnitTerritories,
-      final Map<Territory, ProTerritory> moveMap,
-      final Map<Unit, Set<Territory>> unitMoveMap,
-      final Map<Unit, Set<Territory>> transportMoveMap,
-      final List<ProTransport> transportMapList,
+      final ProMyMoveOptions options,
       final List<Territory> clearedTerritories,
       final boolean isCheckingEnemyAttacks) {
     final Map<Territory, Set<Territory>> landRoutesMap = new HashMap<>();
@@ -713,9 +636,7 @@ public class ProTerritoryManager {
         proData,
         player,
         myUnitTerritories,
-        moveMap,
-        unitMoveMap,
-        transportMoveMap,
+        options,
         ProMatches.territoryHasNoEnemyUnitsOrCleared(player, clearedTerritories),
         clearedTerritories,
         false,
@@ -724,11 +645,10 @@ public class ProTerritoryManager {
         proData,
         player,
         myUnitTerritories,
-        moveMap,
-        unitMoveMap,
+        options,
         landRoutesMap,
         Matches.isTerritoryAllied(player),
-        new ArrayList<>(),
+        List.of(),
         clearedTerritories,
         false,
         isCheckingEnemyAttacks,
@@ -737,11 +657,10 @@ public class ProTerritoryManager {
         proData,
         player,
         myUnitTerritories,
-        moveMap,
-        unitMoveMap,
-        ProMatches.territoryCanLandAirUnits(player, false, new ArrayList<>(), new ArrayList<>()),
-        new ArrayList<>(),
-        new ArrayList<>(),
+        options,
+        ProMatches.territoryCanLandAirUnits(player, false, List.of(), List.of()),
+        List.of(),
+        List.of(),
         false,
         isCheckingEnemyAttacks,
         false);
@@ -749,8 +668,8 @@ public class ProTerritoryManager {
         proData,
         player,
         myUnitTerritories,
-        moveMap,
-        transportMapList,
+        options.getTerritoryMap(),
+        options.getTransportList(),
         landRoutesMap,
         Matches.isTerritoryAllied(player),
         false,
@@ -777,21 +696,10 @@ public class ProTerritoryManager {
       final List<Territory> enemyUnitTerritories =
           CollectionUtils.getMatches(
               data.getMap().getTerritories(), Matches.territoryHasUnitsOwnedBy(enemyPlayer));
-      final Map<Territory, ProTerritory> moveMap = new HashMap<>();
-      final Map<Unit, Set<Territory>> unitMoveMap = new HashMap<>();
-      final Map<Unit, Set<Territory>> transportMoveMap = new HashMap<>();
-      final List<ProTransport> transportMapList = new ArrayList<>();
-      enemyMoveMaps.add(moveMap);
+      final ProMyMoveOptions options = new ProMyMoveOptions();
+      enemyMoveMaps.add(options.getTerritoryMap());
       findDefendOptions(
-          proData,
-          enemyPlayer,
-          enemyUnitTerritories,
-          moveMap,
-          unitMoveMap,
-          transportMoveMap,
-          transportMapList,
-          clearedTerritories,
-          true);
+          proData, enemyPlayer, enemyUnitTerritories, options, clearedTerritories, true);
     }
 
     return new ProOtherMoveOptions(enemyMoveMaps, player, false);
@@ -801,20 +709,21 @@ public class ProTerritoryManager {
       final ProData proData,
       final GamePlayer player,
       final List<Territory> myUnitTerritories,
-      final Map<Territory, ProTerritory> moveMap,
-      final Map<Unit, Set<Territory>> unitMoveMap,
-      final Map<Unit, Set<Territory>> transportMoveMap,
+      final ProMyMoveOptions options,
       final Predicate<Territory> moveToTerritoryMatch,
       final List<Territory> clearedTerritories,
       final boolean isCombatMove,
       final boolean isCheckingEnemyAttacks) {
     final GameState data = proData.getData();
     final GameMap gameMap = data.getMap();
+    final Map<Territory, ProTerritory> moveMap = options.getTerritoryMap();
+    final Map<Unit, Set<Territory>> unitMoveMap = options.getUnitMoveMap();
+    final Map<Unit, Set<Territory>> transportMoveMap = options.getTransportMoveMap();
     final Predicate<Territory> canMove =
         isCheckingEnemyAttacks
             ? ProMatches.territoryCanMoveSeaUnits(player, isCombatMove)
-            : ProMatches.territoryCanMoveSeaUnitsThroughOrClearedAndNotInList(
-                player, isCombatMove, clearedTerritories, List.of());
+            : ProMatches.territoryCanMoveSeaUnitsThroughOrCleared(
+                player, isCombatMove, clearedTerritories);
     for (final Territory myUnitTerritory : myUnitTerritories) {
       // Find my naval units that have movement left
       final List<Unit> mySeaUnits =
@@ -900,8 +809,7 @@ public class ProTerritoryManager {
       final ProData proData,
       final GamePlayer player,
       final List<Territory> myUnitTerritories,
-      final Map<Territory, ProTerritory> moveMap,
-      final Map<Unit, Set<Territory>> unitMoveMap,
+      final ProMyMoveOptions options,
       final Map<Territory, Set<Territory>> landRoutesMap,
       final Predicate<Territory> moveToTerritoryMatch,
       final List<Territory> enemyTerritories,
@@ -911,6 +819,8 @@ public class ProTerritoryManager {
       final boolean isIgnoringRelationships) {
     final GameData data = proData.getData();
     final GameMap gameMap = data.getMap();
+    final Map<Territory, ProTerritory> moveMap = options.getTerritoryMap();
+    final Map<Unit, Set<Territory>> unitMoveMap = options.getUnitMoveMap();
 
     for (final Territory myUnitTerritory : myUnitTerritories) {
 
@@ -1024,8 +934,7 @@ public class ProTerritoryManager {
       final ProData proData,
       final GamePlayer player,
       final List<Territory> myUnitTerritories,
-      final Map<Territory, ProTerritory> moveMap,
-      final Map<Unit, Set<Territory>> unitMoveMap,
+      final ProMyMoveOptions options,
       final Predicate<Territory> moveToTerritoryMatch,
       final List<Territory> enemyTerritories,
       final List<Territory> alliedTerritories,
@@ -1034,26 +943,26 @@ public class ProTerritoryManager {
       final boolean isIgnoringRelationships) {
     final GameData data = proData.getData();
     final GameMap gameMap = data.getMap();
+    final Map<Territory, ProTerritory> moveMap = options.getTerritoryMap();
+    final Map<Unit, Set<Territory>> unitMoveMap = options.getUnitMoveMap();
 
     // TODO: add carriers to landing possibilities for non-enemy attacks
     // Find possible carrier landing territories
     final Set<Territory> possibleCarrierTerritories = new HashSet<>();
     if (isCheckingEnemyAttacks || !isCombatMove) {
-      final Map<Unit, Set<Territory>> unitMoveMap2 = new HashMap<>();
+      final ProMyMoveOptions navalOptions = new ProMyMoveOptions();
       findNavalMoveOptions(
           proData,
           player,
           myUnitTerritories,
-          new HashMap<>(),
-          unitMoveMap2,
-          new HashMap<>(),
+          navalOptions,
           Matches.territoryIsWater(),
           enemyTerritories,
           false,
           true);
-      for (final Unit u : unitMoveMap2.keySet()) {
+      for (final Unit u : navalOptions.getUnitMoveMap().keySet()) {
         if (Matches.unitIsCarrier().test(u)) {
-          possibleCarrierTerritories.addAll(unitMoveMap2.get(u));
+          possibleCarrierTerritories.addAll(navalOptions.getUnitMoveMap().get(u));
         }
       }
       for (final Territory t : gameMap.getTerritories()) {
@@ -1364,17 +1273,17 @@ public class ProTerritoryManager {
       final ProData proData,
       final GamePlayer player,
       final List<Territory> myUnitTerritories,
-      final Map<Territory, ProTerritory> moveMap,
-      final Map<Unit, Set<Territory>> bombardMap,
-      final List<ProTransport> transportMapList,
+      final ProMyMoveOptions options,
       final boolean isCheckingEnemyAttacks) {
     final GameState data = proData.getData();
     final GameMap gameMap = data.getMap();
+    final Map<Territory, ProTerritory> moveMap = options.getTerritoryMap();
+    final Map<Unit, Set<Territory>> bombardMap = options.getBombardMap();
 
     // Find all transport unload from and to territories
     final Set<Territory> unloadFromTerritories = new HashSet<>();
     final Set<Territory> unloadToTerritories = new HashSet<>();
-    for (final ProTransport amphibData : transportMapList) {
+    for (final ProTransport amphibData : options.getTransportList()) {
       unloadFromTerritories.addAll(amphibData.getSeaTransportMap().keySet());
       unloadToTerritories.addAll(amphibData.getTransportMap().keySet());
     }
