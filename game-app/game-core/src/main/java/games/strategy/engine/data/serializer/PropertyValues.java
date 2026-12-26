@@ -35,6 +35,7 @@ import org.triplea.util.Tuple;
 public class PropertyValues {
   private static final String TYPE = "type";
   private static final String VALUE = "value";
+  private static final Set<String> UNORDERED = Set.of("set", "map", "integerMap", "resources");
 
   /**
    * Returns the JSON for {@code value}.
@@ -108,6 +109,26 @@ public class PropertyValues {
       case "ref" -> refs.readRef(value.getAsJsonObject());
       default -> throw new IllegalArgumentException("Unknown type of property value: " + type);
     };
+  }
+
+  /**
+   * Returns whether two written values are the same. They can be of different games, as they refer
+   * to entities by name. Unlike their text, this doesn't depend on the order in a set or map.
+   */
+  public static boolean areSame(final JsonElement one, final JsonElement other) {
+    return withoutOrder(one).equals(withoutOrder(other));
+  }
+
+  private static Object withoutOrder(final JsonElement json) {
+    if (json instanceof JsonArray array) {
+      return array.asList().stream().map(PropertyValues::withoutOrder).toList();
+    }
+    if (json instanceof JsonObject typed && typed.has(TYPE)) {
+      final String type = typed.get(TYPE).getAsString();
+      final Object value = withoutOrder(typed.get(VALUE));
+      return List.of(type, UNORDERED.contains(type) ? Set.copyOf((List<?>) value) : value);
+    }
+    return json;
   }
 
   private static JsonObject typed(final String type, final JsonElement value) {

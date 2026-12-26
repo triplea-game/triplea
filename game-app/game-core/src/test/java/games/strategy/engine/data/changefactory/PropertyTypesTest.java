@@ -21,6 +21,7 @@ import java.lang.classfile.ClassFile;
 import java.lang.classfile.constantpool.StringEntry;
 import java.lang.reflect.Modifier;
 import java.lang.reflect.Type;
+import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
@@ -39,7 +40,8 @@ import org.junit.jupiter.params.provider.MethodSource;
  */
 class PropertyTypesTest {
   /** Has every name that a property ever had in a release, with the type of its values. */
-  private static final String PROPERTIES_IN_SAVES = "properties-in-saves.txt";
+  private static final URL PROPERTIES_IN_SAVES =
+      Resources.getResource(PropertyTypes.class, "properties-in-saves.txt");
 
   static List<DynamicallyModifiable> owners() throws IOException {
     final GameData data = TestMapGameData.REVISED.getGameData();
@@ -137,17 +139,14 @@ class PropertyTypesTest {
                 "%s.%s %s"
                     .formatted(owner.getClass().getSimpleName(), name, getValueType(owner, name)))
         .as("Saves can have these new properties from now on, so add them to the list")
-        .isSubsetOf(
-            Resources.readLines(
-                Resources.getResource(PROPERTIES_IN_SAVES), StandardCharsets.UTF_8));
+        .isSubsetOf(Resources.readLines(PROPERTIES_IN_SAVES, StandardCharsets.UTF_8));
   }
 
   /** Returns the types of the values, by the name of the property. */
   private static Map<String, String> readPropertiesInSaves(final DynamicallyModifiable owner)
       throws IOException {
     final String prefix = owner.getClass().getSimpleName() + ".";
-    return Resources.readLines(Resources.getResource(PROPERTIES_IN_SAVES), StandardCharsets.UTF_8)
-        .stream()
+    return Resources.readLines(PROPERTIES_IN_SAVES, StandardCharsets.UTF_8).stream()
         .filter(line -> line.startsWith(prefix))
         .map(line -> line.substring(prefix.length()).split(" ", 2))
         .collect(Collectors.toMap(parts -> parts[0], parts -> parts[1]));
