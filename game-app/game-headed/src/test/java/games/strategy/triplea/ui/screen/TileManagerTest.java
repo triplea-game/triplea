@@ -6,6 +6,8 @@ import static games.strategy.triplea.delegate.GameDataTestUtil.battleship;
 import static games.strategy.triplea.delegate.GameDataTestUtil.territory;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.description;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import games.strategy.engine.data.GameData;
@@ -15,6 +17,7 @@ import games.strategy.triplea.image.UnitImageFactory;
 import games.strategy.triplea.ui.UiContext;
 import games.strategy.triplea.ui.mapdata.MapData;
 import games.strategy.triplea.xml.TestMapGameData;
+import java.awt.Color;
 import java.awt.Dimension;
 import java.awt.Point;
 import java.awt.Rectangle;
@@ -99,6 +102,33 @@ class TileManagerTest {
       final List<Unit> undrawnUnits = battleship(gameData).create(1, americans(gameData));
 
       assertThat(tileManager.getUnitRect(undrawnUnits, gameData)).isNull();
+    }
+  }
+
+  @Nested
+  class NewTerritoryImage {
+    private final GameData gameData = TestMapGameData.REVISED.getGameData();
+    private final Territory germany = territory("Germany", gameData);
+
+    @Mock private UiContext uiContext;
+    @Mock private MapData mapData;
+
+    @Test
+    void drawsTerritoryOnceWhenItSpansSeveralTiles() {
+      final int side = 2 * TileManager.TILE_SIZE;
+      when(uiContext.getMapData()).thenReturn(mapData);
+      when(mapData.getMapDimensions()).thenReturn(new Dimension(side, side));
+      when(mapData.getBoundingRect(germany.getName())).thenReturn(new Rectangle(0, 0, side, side));
+      when(mapData.getBoundingRect(germany)).thenReturn(new Rectangle(0, 0, side, side));
+      when(mapData.getPlayerColor("Germans")).thenReturn(Color.GRAY);
+      final TileManager tileManager = new TileManager(uiContext);
+      tileManager.createTiles(new Rectangle(0, 0, side, side));
+      tileManager.updateTerritories(List.of(germany), gameData, mapData);
+
+      tileManager.newTerritoryImage(germany, gameData, mapData);
+
+      verify(mapData, description("the fill color is looked up once per drawing"))
+          .getPlayerColor("Germans");
     }
   }
 }

@@ -3,6 +3,7 @@ package games.strategy.triplea.ui.screen;
 import games.strategy.engine.data.GameData;
 import games.strategy.triplea.ui.mapdata.MapData;
 import games.strategy.triplea.ui.screen.drawable.IDrawable;
+import games.strategy.triplea.ui.screen.drawable.MapTileDrawable;
 import games.strategy.ui.Util;
 import java.awt.Color;
 import java.awt.Graphics2D;
@@ -66,14 +67,36 @@ public class Tile {
     // clear
     g.setColor(Color.BLACK);
     g.fill(new Rectangle(0, 0, bounds.width, bounds.height));
+    final Queue<IDrawable> queue;
     synchronized (mutex) {
-      final Queue<IDrawable> queue = new PriorityQueue<>(contents);
-      while (!queue.isEmpty()) {
-        queue.remove().draw(bounds, data, g, mapData);
-        // Make sure we don't mess up other draws
-        g.setTransform(original);
-      }
+      queue = new PriorityQueue<>(contents);
+      // A change made from here on needs another redraw.
       isDirty = false;
+    }
+    // Not under the mutex: threads that change this tile hold the game data lock already.
+    while (!queue.isEmpty()) {
+      draw(queue.remove(), bounds, data, g, mapData);
+      // Make sure we don't mess up other draws
+      g.setTransform(original);
+    }
+  }
+
+  /**
+   * Locks the game data for one drawable at a time, and not at all for map images: they load slowly
+   * and don't read it, and the UI thread often waits for this lock.
+   */
+  static void draw(
+      final IDrawable drawable,
+      final Rectangle bounds,
+      final GameData data,
+      final Graphics2D g,
+      final MapData mapData) {
+    if (drawable instanceof MapTileDrawable) {
+      drawable.draw(bounds, data, g, mapData);
+      return;
+    }
+    try (GameData.Unlocker ignored = data.acquireReadLock()) {
+      drawable.draw(bounds, data, g, mapData);
     }
   }
 
