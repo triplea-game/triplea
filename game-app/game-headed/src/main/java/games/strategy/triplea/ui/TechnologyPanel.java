@@ -32,6 +32,7 @@ import javax.swing.table.AbstractTableModel;
 import javax.swing.table.DefaultTableCellRenderer;
 import javax.swing.table.TableCellRenderer;
 import javax.swing.table.TableColumn;
+import javax.swing.table.TableColumnModel;
 
 class TechnologyPanel extends JPanel implements GameDataChangeListener {
 
@@ -57,8 +58,9 @@ class TechnologyPanel extends JPanel implements GameDataChangeListener {
 
   private JTable createTechTable() {
     final JTable techTable = new JTable(techModel);
+    // Scroll sideways when the columns don't fit; resizing them would cut off the technology names.
+    techTable.setAutoResizeMode(JTable.AUTO_RESIZE_OFF);
     techTable.getTableHeader().setReorderingAllowed(false);
-    techTable.getColumnModel().getColumn(0).setPreferredWidth(500);
     // show icons for players:
     final TableCellRenderer componentRenderer = new JComponentTableCellRenderer();
     for (int columnId = 1; columnId < techTable.getColumnCount(); columnId++) {
@@ -74,7 +76,39 @@ class TechnologyPanel extends JPanel implements GameDataChangeListener {
     final TableColumn techNameColumn = techTable.getColumnModel().getColumn(0);
     techNameColumn.setHeaderRenderer(techNameComponentRenderer);
     techNameColumn.setCellRenderer(techNameComponentRenderer);
+    // Token counts can grow to two digits during the game.
+    final int minContentWidth =
+        techTable
+            .getDefaultRenderer(Object.class)
+            .getTableCellRendererComponent(techTable, "99", false, false, 0, 1)
+            .getPreferredSize()
+            .width;
+    for (int columnId = 0; columnId < techTable.getColumnCount(); columnId++) {
+      final int contentWidth = Math.max(minContentWidth, getContentWidth(techTable, columnId));
+      final TableColumnModel columns = techTable.getColumnModel();
+      columns.getColumn(columnId).setPreferredWidth(contentWidth + columns.getColumnMargin());
+    }
+    // Measuring cached the values, which may change before the first paint.
+    techModel.markDirty();
     return techTable;
+  }
+
+  /** Returns the width at which neither the header nor any cell of the column is cut off. */
+  private static int getContentWidth(final JTable table, final int columnId) {
+    final TableColumn column = table.getColumnModel().getColumn(columnId);
+    int width =
+        column
+            .getHeaderRenderer()
+            .getTableCellRendererComponent(
+                table, column.getHeaderValue(), false, false, -1, columnId)
+            .getPreferredSize()
+            .width;
+    for (int row = 0; row < table.getRowCount(); row++) {
+      final Component cell =
+          table.prepareRenderer(table.getCellRenderer(row, columnId), row, columnId);
+      width = Math.max(width, cell.getPreferredSize().width);
+    }
+    return width;
   }
 
   static final class TechNameComponentRenderer extends DefaultTableCellRenderer {
