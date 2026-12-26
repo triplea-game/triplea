@@ -83,7 +83,6 @@ public class BidPlaceDelegate extends AbstractPlaceDelegate {
       final @Nullable Collection<Unit> units,
       final Territory to,
       final GamePlayer player,
-      final boolean countSwitchedProductionToNeighbors,
       final Collection<Territory> notUsableAsOtherProducers,
       final Map<Territory, Integer> currentAvailablePlacementForOtherProducers) {
     if (units == null) {

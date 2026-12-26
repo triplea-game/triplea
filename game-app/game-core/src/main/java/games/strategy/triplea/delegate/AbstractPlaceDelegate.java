@@ -212,35 +212,29 @@ public abstract class AbstractPlaceDelegate extends BaseTripleADelegate
     if (error.isPresent()) {
       return error;
     }
-    final List<Territory> producers = getAllProducers(at, player, units);
-    producers.sort(getBestProducerComparator(at, units, player));
     final IntegerMap<Territory> maxPlaceableMap = getMaxUnitsToBePlacedMap(units, at, player);
 
-    // sort both producers and units so that the "to/at" territory comes first, and so that all
-    // constructions come first
+    // both producers and units are sorted so that the "to/at" territory comes first, and so that
+    // all constructions come first
     // this is because the PRODUCER for ALL CONSTRUCTIONS must be the SAME as the TERRITORY they are
     // going into
     final List<Unit> unitsLeftToPlace = new ArrayList<>(units);
     unitsLeftToPlace.sort(getUnitConstructionComparator());
 
-    while (!unitsLeftToPlace.isEmpty() && !producers.isEmpty()) {
-      // Get next producer territory
-      final Territory producer = producers.removeFirst();
-
-      int maxPlaceable = maxPlaceableMap.getInt(producer);
+    for (final Entry<Territory, Integer> entry : maxPlaceableMap.entrySet()) {
+      if (unitsLeftToPlace.isEmpty()) {
+        break;
+      }
+      final Territory producer = entry.getKey();
+      int maxPlaceable = entry.getValue();
       if (maxPlaceable == 0) {
         continue;
       }
 
       // units may have special restrictions like RequiresUnits
-      final List<Unit> unitsCanBePlacedByThisProducer;
-      if (hasUnitPlacementRestrictions()) {
-        unitsCanBePlacedByThisProducer =
-            CollectionUtils.getMatches(
-                unitsLeftToPlace, unitWhichRequiresUnitsHasRequiredUnits(producer, false));
-      } else {
-        unitsCanBePlacedByThisProducer = new ArrayList<>(unitsLeftToPlace);
-      }
+      final List<Unit> unitsCanBePlacedByThisProducer =
+          CollectionUtils.getMatches(
+              unitsLeftToPlace, unitWhichRequiresUnitsHasRequiredUnits(producer, false));
 
       unitsCanBePlacedByThisProducer.sort(getHardestToPlaceWithRequiresUnitsRestrictions());
       final int maxForThisProducer =
@@ -721,8 +715,7 @@ public abstract class AbstractPlaceDelegate extends BaseTripleADelegate
       return Optional.empty();
     }
     // make sure some unit has fulfilled requiresUnits requirements
-    if (hasUnitPlacementRestrictions()
-        && !testUnits.isEmpty()
+    if (!testUnits.isEmpty()
         && testUnits.stream().noneMatch(unitWhichRequiresUnitsHasRequiredUnits(producer, false))) {
       return Optional.of("You do not have the required units to build in " + producer.getName());
     }
@@ -804,8 +797,6 @@ public abstract class AbstractPlaceDelegate extends BaseTripleADelegate
     if (producers.isEmpty()) {
       return Optional.of(String.format("No factory in or adjacent to %s", to.getName()));
     }
-    // if it's an original factory then unlimited production
-    producers.sort(getBestProducerComparator(to, units, player));
     if (!getCanAllUnitsWithRequiresUnitsBePlacedCorrectly(units, to)) {
       return Optional.of(
           "Cannot place more units which require units, than production capacity of "
@@ -918,7 +909,6 @@ public abstract class AbstractPlaceDelegate extends BaseTripleADelegate
   }
 
   protected boolean hasUnitPlacementRestrictions() {
-    // Note: Overridden by BidPlaceDelegate.
     return Properties.getUnitPlacementRestrictions(getProperties());
   }
 
@@ -973,38 +963,32 @@ public abstract class AbstractPlaceDelegate extends BaseTripleADelegate
     placeableUnits.removeIf(
         not(Matches.unitWhichConsumesUnitsHasRequiredUnits(unitsAtStartOfTurnInTo)));
 
-    final Collection<Unit> placeableUnits2;
-    if (hasUnitPlacementRestrictions()) {
-      final int territoryProduction = TerritoryAttachment.getProduction(to);
-      placeableUnits2 = new ArrayList<>();
-      for (final Unit currentUnit : placeableUnits) {
-        final UnitAttachment ua = currentUnit.getUnitAttachment();
-        final int requiredProduction = ua.getCanOnlyBePlacedInTerritoryValuedAtX();
-        if (requiredProduction != -1 && requiredProduction > territoryProduction) {
-          continue;
-        }
-        if (!unitWhichRequiresUnitsHasRequiredUnits(to, true).test(currentUnit)) {
-          continue;
-        }
-        if (Matches.unitCanOnlyPlaceInOriginalTerritories().test(currentUnit)
-            && !Matches.territoryIsOriginallyOwnedBy(player).test(to)) {
-          continue;
-        }
-        // account for any unit placement restrictions by territory
-        if (!ua.unitPlacementRestrictionsContain(to)) {
-          placeableUnits2.add(currentUnit);
-        }
-      }
-    } else {
-      placeableUnits2 = placeableUnits;
+    placeableUnits.removeIf(not(unitIsAllowedByPlacementRestrictions(to)));
+    if (hasUnitPlacementRestrictions() && !Matches.territoryIsOriginallyOwnedBy(player).test(to)) {
+      placeableUnits.removeIf(Matches.unitCanOnlyPlaceInOriginalTerritories());
     }
     // Limit count of each unit type to the max that can be placed based on unit requirements.
     for (UnitType ut : UnitUtils.getUnitTypesFromUnitList(placeableUnits)) {
-      var unitsOfType = CollectionUtils.getMatches(placeableUnits2, Matches.unitIsOfType(ut));
-      placeableUnits2.removeAll(getUnitsThatCantBePlacedThatRequireUnits(unitsOfType, to));
+      var unitsOfType = CollectionUtils.getMatches(placeableUnits, Matches.unitIsOfType(ut));
+      placeableUnits.removeAll(getUnitsThatCantBePlacedThatRequireUnits(unitsOfType, to));
     }
     // now check stacking limits
-    return applyStackingLimitsPerUnitType(placeableUnits2, to);
+    return applyStackingLimitsPerUnitType(placeableUnits, to);
+  }
+
+  private Predicate<Unit> unitIsAllowedByPlacementRestrictions(final Territory to) {
+    if (!hasUnitPlacementRestrictions()) {
+      return unit -> true;
+    }
+    final int territoryProduction = TerritoryAttachment.getProduction(to);
+    final Predicate<Unit> allowedInTerritory =
+        unit -> {
+          final UnitAttachment ua = unit.getUnitAttachment();
+          final int requiredProduction = ua.getCanOnlyBePlacedInTerritoryValuedAtX();
+          return (requiredProduction == -1 || requiredProduction <= territoryProduction)
+              && !ua.unitPlacementRestrictionsContain(to);
+        };
+    return allowedInTerritory.and(unitWhichRequiresUnitsHasRequiredUnits(to, true));
   }
 
   protected void addConstructionUnits(
@@ -1111,14 +1095,14 @@ public abstract class AbstractPlaceDelegate extends BaseTripleADelegate
     return production;
   }
 
-  /** Returns -1 somewhere in the map if we can place unlimited units. */
+  /**
+   * Returns the producers for {@code to}, best one first, with how many units each can place; -1
+   * means unlimited.
+   */
   private IntegerMap<Territory> getMaxUnitsToBePlacedMap(
       final Collection<Unit> units, final Territory to, final GamePlayer player) {
     final IntegerMap<Territory> maxUnitsToBePlacedMap = new IntegerMap<>();
     final List<Territory> producers = getAllProducers(to, player, units);
-    if (producers.isEmpty()) {
-      return maxUnitsToBePlacedMap;
-    }
     producers.sort(getBestProducerComparator(to, units, player));
     final Collection<Territory> notUsableAsOtherProducers = new ArrayList<>(producers);
     final Map<Territory, Integer> currentAvailablePlacementForOtherProducers = new HashMap<>();
@@ -1129,7 +1113,6 @@ public abstract class AbstractPlaceDelegate extends BaseTripleADelegate
               units,
               to,
               player,
-              true,
               notUsableAsOtherProducers,
               currentAvailablePlacementForOtherProducers);
       maxUnitsToBePlacedMap.put(producerTerritory, prodT);
@@ -1143,39 +1126,31 @@ public abstract class AbstractPlaceDelegate extends BaseTripleADelegate
       final Collection<Unit> units,
       final Territory to,
       final GamePlayer player) {
-    return getMaxUnitsToBePlacedFrom(producer, units, to, player, false, null, null);
+    return getMaxUnitsToBePlacedFrom(producer, units, to, player, null, null);
   }
 
-  /** Returns -1 if we can place unlimited units. */
+  /**
+   * Returns -1 if we can place unlimited units.
+   *
+   * @param notUsableAsOtherProducers if not null, units already produced here that another producer
+   *     could take over don't count against the limit; these producers can't take over any
+   * @param currentAvailablePlacementForOtherProducers what the other producers have left to take
+   *     over; null only if {@code notUsableAsOtherProducers} is
+   */
   protected int getMaxUnitsToBePlacedFrom(
       final Territory producer,
       final Collection<Unit> units,
       final Territory to,
       final GamePlayer player,
-      final boolean countSwitchedProductionToNeighbors,
       final @Nullable Collection<Territory> notUsableAsOtherProducers,
       final @Nullable Map<Territory, Integer> currentAvailablePlacementForOtherProducers) {
     final GameProperties properties = getProperties();
-    final boolean unitPlacementRestrictions = hasUnitPlacementRestrictions();
     // we may have special units with requiresUnits restrictions
-    final Collection<Unit> unitsCanBePlacedByThisProducer;
-    if (unitPlacementRestrictions) {
-      unitsCanBePlacedByThisProducer =
-          CollectionUtils.getMatches(
-              units, unitWhichRequiresUnitsHasRequiredUnits(producer, false));
-    } else {
-      unitsCanBePlacedByThisProducer = new ArrayList<>(units);
-    }
+    final Collection<Unit> unitsCanBePlacedByThisProducer =
+        CollectionUtils.getMatches(units, unitWhichRequiresUnitsHasRequiredUnits(producer, false));
     if (unitsCanBePlacedByThisProducer.isEmpty()) {
       return 0;
     }
-    // if it's an original factory then unlimited production
-    final Predicate<Unit> factoryMatch =
-        Matches.unitIsOwnedAndIsFactoryOrCanProduceUnits(player)
-            .and(Matches.unitIsBeingTransported().negate())
-            .and(producer.isWater() ? Matches.unitIsLand().negate() : Matches.unitIsSea().negate());
-    final Collection<Unit> factoryUnits = producer.getMatches(factoryMatch);
-    // boolean placementRestrictedByFactory = isPlacementRestrictedByFactory();
     final boolean unitPlacementPerTerritoryRestricted =
         Properties.getUnitPlacementPerTerritoryRestricted(properties);
     final boolean originalFactory =
@@ -1183,10 +1158,14 @@ public abstract class AbstractPlaceDelegate extends BaseTripleADelegate
             .map(TerritoryAttachment::getOriginalFactory)
             .orElse(false);
     final boolean playerIsOriginalOwner =
-        !factoryUnits.isEmpty() && this.player.equals(getOriginalFactoryOwner(producer));
+        producer.anyUnitsMatch(unitCanProduceIn(producer, player))
+            && producer.anyUnitsMatch(
+                Matches.unitCanProduceUnits()
+                    .and(unit -> this.player.equals(unit.getOriginalOwner())));
     final RulesAttachment ra = player.getRulesAttachment();
     final Collection<Unit> alreadyProducedUnits = getAlreadyProduced(producer);
     final int unitCountAlreadyProduced = alreadyProducedUnits.size();
+    // if it's an original factory then unlimited production
     if (originalFactory && playerIsOriginalOwner) {
       if (ra != null && ra.getMaxPlacePerTerritory() != -1) {
         return Math.max(0, ra.getMaxPlacePerTerritory() - unitCountAlreadyProduced);
@@ -1238,17 +1217,7 @@ public abstract class AbstractPlaceDelegate extends BaseTripleADelegate
     production += CollectionUtils.countMatches(alreadyProducedUnits, Matches.unitIsConstruction());
     // Now we check if units we have already produced here could be produced by a different producer
     int unitCountHaveToAndHaveBeenBeProducedHere = unitCountAlreadyProduced;
-    if (countSwitchedProductionToNeighbors && unitCountAlreadyProduced > 0) {
-      if (notUsableAsOtherProducers == null) {
-        throw new IllegalStateException(
-            "notUsableAsOtherProducers cannot be null if "
-                + "countSwitchedProductionToNeighbors is true");
-      }
-      if (currentAvailablePlacementForOtherProducers == null) {
-        throw new IllegalStateException(
-            "currentAvailablePlacementForOtherProducers cannot be null if "
-                + "countSwitchedProductionToNeighbors is true");
-      }
+    if (notUsableAsOtherProducers != null && unitCountAlreadyProduced > 0) {
       int productionCanNotBeMoved = 0;
       int productionThatCanBeTakenOver = 0;
       // try to find a placement move (to an adjacent sea zone) that can be taken over by some other
@@ -1308,12 +1277,6 @@ public abstract class AbstractPlaceDelegate extends BaseTripleADelegate
                 break;
               }
             }
-            if (productionThatCanBeTakenOverFromThisPlacement
-                > maxProductionThatCanBeTakenOverFromThisPlacement) {
-              throw new IllegalStateException(
-                  "productionThatCanBeTakenOverFromThisPlacement should never be larger "
-                      + "than maxProductionThatCanBeTakenOverFromThisPlacement");
-            }
             productionThatCanBeTakenOver += productionThatCanBeTakenOverFromThisPlacement;
           }
           if (productionThatCanBeTakenOver >= unitCountAlreadyProduced - productionCanNotBeMoved) {
@@ -1325,9 +1288,7 @@ public abstract class AbstractPlaceDelegate extends BaseTripleADelegate
           Math.max(0, unitCountAlreadyProduced - productionThatCanBeTakenOver);
     }
     if (ra != null && ra.getMaxPlacePerTerritory() > 0) {
-      int currentValue = unitCountHaveToAndHaveBeenBeProducedHere;
-      int value = Math.min(production - currentValue, ra.getMaxPlacePerTerritory() - currentValue);
-      return Math.max(0, value);
+      production = Math.min(production, ra.getMaxPlacePerTerritory());
     }
     return Math.max(0, production - unitCountHaveToAndHaveBeenBeProducedHere);
   }
@@ -1346,41 +1307,31 @@ public abstract class AbstractPlaceDelegate extends BaseTripleADelegate
    *
    * @param constructionType the construction type whose cap is being evaluated
    * @param existingByType count of each existing unit type already present in the territory
-   * @param existingTypeToConstructionType maps the unit type to the construction type of each unit
-   *     type in {@code existingByType}
    * @param heldByType count of each unit type the player has in its pool that is placeable
-   * @param heldTypeToConstructionType maps the unit type to the construction type of each unit type
-   *     in {@code heldByType}
-   * @param consumesUnitsByType for each held unit type, the unit types and counts it consumes on
-   *     placement
    * @return the amount by which the construction cap for {@code constructionType} should be
    *     increased in this territory
    */
-  private int getConstructionConsumptionBonus(
+  private static int getConstructionConsumptionBonus(
       final String constructionType,
       final IntegerMap<UnitType> existingByType,
-      final Map<UnitType, String> existingTypeToConstructionType,
-      final IntegerMap<UnitType> heldByType,
-      final Map<UnitType, String> heldTypeToConstructionType,
-      final Map<UnitType, IntegerMap<UnitType>> consumesUnitsByType) {
+      final IntegerMap<UnitType> heldByType) {
     int consumptionBonus = 0;
     // Filter existing units down to the ones that have the same constructionType we are evaluating
     for (final UnitType consumedType : existingByType.keySet()) {
-      if (!constructionType.equals(existingTypeToConstructionType.get(consumedType))) {
+      if (!constructionType.equals(consumedType.getUnitAttachment().getConstructionType())) {
         continue;
       }
       int potentialConsumption = 0;
       // Filter held units down to the ones that have the same constructionType we are evaluating
       for (final UnitType heldType : heldByType.keySet()) {
-        if (!constructionType.equals(heldTypeToConstructionType.get(heldType))) {
+        final UnitAttachment ua = heldType.getUnitAttachment();
+        if (!constructionType.equals(ua.getConstructionType())) {
           continue;
         }
-        final IntegerMap<UnitType> consumesUnits = consumesUnitsByType.get(heldType);
-        if (consumesUnits != null) {
-          // Each held unit of heldType consumes consumesUnits.getInt(consumedType) number of units
-          // of consumedType, so multiply by how many of heldType could be placed
-          potentialConsumption += heldByType.getInt(heldType) * consumesUnits.getInt(consumedType);
-        }
+        // Each held unit of heldType consumes this many units of consumedType, so multiply by how
+        // many of heldType could be placed
+        potentialConsumption +=
+            heldByType.getInt(heldType) * ua.getConsumesUnits().getInt(consumedType);
       }
       // The bonus from this existing type can't exceed what's actually present
       // (existingByType.getInt(consumedType)) — you can't consume more than exists —
@@ -1420,24 +1371,13 @@ public abstract class AbstractPlaceDelegate extends BaseTripleADelegate
     // per-unit-type breakdown of held units, so we can work out exactly how many
     // existing units of the same constructionType would be consumed on placement
     final IntegerMap<UnitType> heldByType = new IntegerMap<>();
-    final Map<UnitType, String> heldTypeToConstructionType = new HashMap<>();
-    final Map<UnitType, IntegerMap<UnitType>> consumesUnitsByType = new HashMap<>();
     final int maxFactory = Properties.getFactoriesPerCountry(getProperties());
     final int territoryProduction = TerritoryAttachment.getProduction(to);
+    final Predicate<Unit> allowedByRestrictions = unitIsAllowedByPlacementRestrictions(to);
     for (final Unit currentUnit : CollectionUtils.getMatches(units, Matches.unitIsConstruction())) {
       final UnitAttachment ua = currentUnit.getUnitAttachment();
-      // account for any unit placement restrictions by territory
-      if (hasUnitPlacementRestrictions()) {
-        if (ua.unitPlacementRestrictionsContain(to)) {
-          continue;
-        }
-        final int requiredProduction = ua.getCanOnlyBePlacedInTerritoryValuedAtX();
-        if (requiredProduction != -1 && requiredProduction > territoryProduction) {
-          continue;
-        }
-        if (unitWhichRequiresUnitsHasRequiredUnits(to, true).negate().test(currentUnit)) {
-          continue;
-        }
+      if (!allowedByRestrictions.test(currentUnit)) {
+        continue;
       }
       // remove any units that require other units to be consumed on creation (veqryn)
       if (!Matches.unitWhichConsumesUnitsHasRequiredUnits(unitsAtStartOfTurnInTo)
@@ -1453,8 +1393,6 @@ public abstract class AbstractPlaceDelegate extends BaseTripleADelegate
         unitMapMaxType.put(constructionType, ua.getMaxConstructionsPerTypePerTerr());
       }
       heldByType.add(currentUnit.getType(), 1);
-      heldTypeToConstructionType.put(currentUnit.getType(), constructionType);
-      consumesUnitsByType.put(currentUnit.getType(), ua.getConsumesUnits());
     }
     final boolean moreWithoutFactory =
         Properties.getMoreConstructionsWithoutFactory(getProperties());
@@ -1462,22 +1400,17 @@ public abstract class AbstractPlaceDelegate extends BaseTripleADelegate
     final boolean unlimitedConstructions = Properties.getUnlimitedConstructions(getProperties());
     final boolean wasFactoryThereAtStart =
         wasOwnedUnitThatCanProduceUnitsOrIsFactoryInTerritoryAtStartOfStep(to, player);
-    // build an integer map of each construction unit in the territory, plus a per-unit-type
-    // breakdown (at start of turn) of units that are actually available to be consumed
-    final IntegerMap<String> unitMapTo = new IntegerMap<>();
-    final IntegerMap<UnitType> existingByType = new IntegerMap<>();
-    final Map<UnitType, String> existingTypeToConstructionType = new HashMap<>();
-    for (final Unit u :
-        CollectionUtils.getMatches(unitsAtStartOfTurnInTo, Matches.unitIsConstruction())) {
-      existingByType.add(u.getType(), 1);
-      existingTypeToConstructionType.put(u.getType(), u.getUnitAttachment().getConstructionType());
-    }
+    // constructions at start of turn, the ones that are available to be consumed
+    final IntegerMap<UnitType> existingByType =
+        new IntegerMap<>(
+            CollectionUtils.getMatches(unitsAtStartOfTurnInTo, Matches.unitIsConstruction()),
+            Unit::getType);
     final var existingConstruction =
         CollectionUtils.getMatches(to.getUnits(), Matches.unitIsConstruction());
     if (!existingConstruction.isEmpty()) {
-      for (final Unit u : existingConstruction) {
-        unitMapTo.add(u.getUnitAttachment().getConstructionType(), 1);
-      }
+      final IntegerMap<String> unitMapTo =
+          new IntegerMap<>(
+              existingConstruction, unit -> unit.getUnitAttachment().getConstructionType());
       // account for units already in the territory, based on max
       for (final String constructionType : unitMapHeld.keySet()) {
         int unitMax = unitMapMaxType.getInt(constructionType);
@@ -1492,13 +1425,7 @@ public abstract class AbstractPlaceDelegate extends BaseTripleADelegate
         // constructions can be placed when the cap is reached (Example: factory_upgrade consumes
         // factory_minor in Global 1940, and maxFactoriesPerTerritory is set to 1). See issue #3359.
         final int consumptionBonus =
-            getConstructionConsumptionBonus(
-                constructionType,
-                existingByType,
-                existingTypeToConstructionType,
-                heldByType,
-                heldTypeToConstructionType,
-                consumesUnitsByType);
+            getConstructionConsumptionBonus(constructionType, existingByType, heldByType);
         final int value =
             Math.min(
                 unitMax - existingCount + consumptionBonus, unitMapHeld.getInt(constructionType));
@@ -1527,7 +1454,8 @@ public abstract class AbstractPlaceDelegate extends BaseTripleADelegate
   /**
    * Returns a predicate that indicates whether the territory contains one of the required combos of
    * units (and if 'doNotCountNeighbors' is false, and territory is water, will return true if an
-   * adjacent land territory has one of the required combos as well).
+   * adjacent land territory has one of the required combos as well). Always true if the game has no
+   * unit placement restrictions.
    *
    * @param to - Territory we are testing for required units
    * @param countNeighbors If true, and 'to' is water, then we will test neighboring land
@@ -1535,6 +1463,9 @@ public abstract class AbstractPlaceDelegate extends BaseTripleADelegate
    */
   protected Predicate<Unit> unitWhichRequiresUnitsHasRequiredUnits(
       final Territory to, final boolean countNeighbors) {
+    if (!hasUnitPlacementRestrictions()) {
+      return unit -> true;
+    }
     return unitWhichRequiresUnits -> {
       if (!Matches.unitRequiresUnitsOnCreation().test(unitWhichRequiresUnits)) {
         return true;
@@ -1572,29 +1503,19 @@ public abstract class AbstractPlaceDelegate extends BaseTripleADelegate
         || units.stream().noneMatch(Matches.unitRequiresUnitsOnCreation())) {
       return List.of();
     }
-    final IntegerMap<Territory> producersMap = getMaxUnitsToBePlacedMap(units, to, player);
-    final List<Territory> producers = getAllProducers(to, player, units);
-    if (producers.isEmpty()) {
-      return units;
-    }
-    producers.sort(getBestProducerComparator(to, units, player));
     final Collection<Unit> unitsLeftToPlace = new ArrayList<>(units);
-    for (final Territory t : producers) {
-      if (unitsLeftToPlace.isEmpty()) {
-        return List.of();
-      }
-      final int productionHere = producersMap.getInt(t);
+    for (final Entry<Territory, Integer> entry :
+        getMaxUnitsToBePlacedMap(units, to, player).entrySet()) {
+      final int productionHere = entry.getValue();
       final List<Unit> canBePlacedHere =
           CollectionUtils.getMatches(
-              unitsLeftToPlace, unitWhichRequiresUnitsHasRequiredUnits(t, false));
+              unitsLeftToPlace, unitWhichRequiresUnitsHasRequiredUnits(entry.getKey(), false));
       if (productionHere == -1 || productionHere >= canBePlacedHere.size()) {
         unitsLeftToPlace.removeAll(canBePlacedHere);
         continue;
       }
       canBePlacedHere.sort(getHardestToPlaceWithRequiresUnitsRestrictions());
-      final Collection<Unit> placedHere =
-          CollectionUtils.getNMatches(canBePlacedHere, productionHere, it -> true);
-      unitsLeftToPlace.removeAll(placedHere);
+      unitsLeftToPlace.removeAll(canBePlacedHere.subList(0, productionHere));
     }
     return unitsLeftToPlace;
   }
@@ -1631,50 +1552,17 @@ public abstract class AbstractPlaceDelegate extends BaseTripleADelegate
   }
 
   private static Comparator<Unit> getUnitConstructionComparator() {
-    return (u1, u2) -> {
-      final boolean construction1 = Matches.unitIsConstruction().test(u1);
-      final boolean construction2 = Matches.unitIsConstruction().test(u2);
-      if (construction1 == construction2) {
-        return 0;
-      } else if (construction1) {
-        return -1;
-      } else {
-        return 1;
-      }
-    };
+    return Comparator.comparing(Matches.unitIsNotConstruction()::test);
   }
 
   private static Comparator<Unit> getHardestToPlaceWithRequiresUnitsRestrictions() {
-    return (u1, u2) -> {
-      if (Objects.equals(u1, u2)) {
-        return 0;
-      }
-      final UnitAttachment ua1 = u1.getUnitAttachment();
-      final UnitAttachment ua2 = u2.getUnitAttachment();
-      if (ua1 == null && ua2 == null) {
-        return 0;
-      }
-      if (ua1 != null && ua2 == null) {
-        return -1;
-      }
-      if (ua1 == null) {
-        return 1;
-      }
-
-      // constructions go ahead first
-      final int constructionSort = getUnitConstructionComparator().compare(u1, u2);
-      if (constructionSort != 0) {
-        return constructionSort;
-      }
-      final List<String[]> ru1 = ua1.getRequiresUnits();
-      final List<String[]> ru2 = ua2.getRequiresUnits();
-      final int rus1 =
-          (ru1 == null ? Integer.MAX_VALUE : (ru1.isEmpty() ? Integer.MAX_VALUE : ru1.size()));
-      final int rus2 =
-          (ru2 == null ? Integer.MAX_VALUE : (ru2.isEmpty() ? Integer.MAX_VALUE : ru2.size()));
-      // fewer means more difficult, and more difficult goes to front of list.
-      return Integer.compare(rus1, rus2);
-    };
+    // constructions go ahead first, then the units with the fewest options for required units
+    return getUnitConstructionComparator()
+        .thenComparingInt(
+            unit -> {
+              final int options = unit.getUnitAttachment().getRequiresUnits().size();
+              return options == 0 ? Integer.MAX_VALUE : options;
+            });
   }
 
   /**
@@ -1713,31 +1601,16 @@ public abstract class AbstractPlaceDelegate extends BaseTripleADelegate
    */
   private boolean wasOwnedUnitThatCanProduceUnitsOrIsFactoryInTerritoryAtStartOfStep(
       final Territory to, final GamePlayer player) {
-    final Collection<Unit> unitsAtStartOfTurnInTo = unitsAtStartOfStepInTerritory(to);
-    final Predicate<Unit> factoryMatch =
-        Matches.unitIsOwnedAndIsFactoryOrCanProduceUnits(player)
-            .and(Matches.unitIsBeingTransported().negate())
-            // land factories in water can't produce, and sea factories in land can't produce.
-            // air can produce like land if in land, and like sea if in water.
-            .and(to.isWater() ? Matches.unitIsLand().negate() : Matches.unitIsSea().negate());
-    return unitsAtStartOfTurnInTo.stream().anyMatch(factoryMatch);
+    return unitsAtStartOfStepInTerritory(to).stream().anyMatch(unitCanProduceIn(to, player));
   }
 
-  /**
-   * There must be a factory in the territory or an illegal state exception will be thrown. return
-   * value may be null.
-   */
-  private GamePlayer getOriginalFactoryOwner(final Territory territory) {
-    final Collection<Unit> factoryUnits = territory.getMatches(Matches.unitCanProduceUnits());
-    if (factoryUnits.isEmpty()) {
-      throw new IllegalStateException("No factory in territory: " + territory);
-    }
-    for (final Unit factory : factoryUnits) {
-      if (player.equals(factory.getOriginalOwner())) {
-        return factory.getOriginalOwner();
-      }
-    }
-    return CollectionUtils.getAny(factoryUnits).getOriginalOwner();
+  private static Predicate<Unit> unitCanProduceIn(
+      final Territory territory, final GamePlayer player) {
+    return Matches.unitIsOwnedAndIsFactoryOrCanProduceUnits(player)
+        .and(Matches.unitIsBeingTransported().negate())
+        // land factories in water can't produce, and sea factories in land can't produce.
+        // air can produce like land if in land, and like sea if in water.
+        .and(territory.isWater() ? Matches.unitIsNotLand() : Matches.unitIsNotSea());
   }
 
   private static Optional<@Nls String> validateNewAirCanLandOnCarriers(

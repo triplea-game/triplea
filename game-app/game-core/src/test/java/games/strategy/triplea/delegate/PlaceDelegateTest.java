@@ -107,6 +107,42 @@ class PlaceDelegateTest extends PlaceDelegateTestCommon {
   }
 
   @Test
+  void testRequiredTerritoryValueLimitsUnitsAndConstructions() throws Exception {
+    gameData.getProperties().set(UNIT_PLACEMENT_RESTRICTIONS, true);
+    // Anglo Sudan Egypt has a production of 2
+    for (final var type : List.of(infantry, factory)) {
+      type.getUnitAttachment()
+          .getPropertyOrThrow("canOnlyBePlacedInTerritoryValuedAtX")
+          .setValue(3);
+    }
+    egypt.getUnitCollection().addAll(create(british, factory, 1));
+    assertThat(delegate.getPlaceableUnits(create(british, infantry, 1), egypt).getUnits())
+        .isEmpty();
+    egypt.getUnitCollection().clear();
+    assertError(delegate.canUnitsBePlaced(egypt, create(british, factory, 1), british));
+
+    factory
+        .getUnitAttachment()
+        .getPropertyOrThrow("canOnlyBePlacedInTerritoryValuedAtX")
+        .setValue(2);
+    assertValid(delegate.canUnitsBePlaced(egypt, create(british, factory, 1), british));
+  }
+
+  @Test
+  void testOriginalFactoryIsUnlimitedOnlyForItsOriginalOwner() {
+    final var units = create(british, infantry, 11);
+    final var factories = uk.getMatches(Matches.unitCanProduceUnits());
+
+    delegate
+        .getBridge()
+        .addChange(OriginalOwnerTracker.addOriginalOwnerChange(factories, japanese));
+    assertEquals(10, delegate.getPlaceableUnits(units, uk).getMaxUnits());
+
+    delegate.getBridge().addChange(OriginalOwnerTracker.addOriginalOwnerChange(factories, british));
+    assertEquals(-1, delegate.getPlaceableUnits(units, uk).getMaxUnits());
+  }
+
+  @Test
   void testAlreadyProducedUnits() {
     delegate.setProduced(Map.of(westCanada, create(british, infantry, 2)));
     final PlaceableUnits response =
