@@ -10,7 +10,9 @@ import static org.mockito.Mockito.when;
 import games.strategy.engine.framework.startup.login.ClientLoginValidator;
 import java.io.IOException;
 import java.io.Serializable;
+import java.net.InetAddress;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
@@ -43,18 +45,25 @@ class LobbyBanCheckTest {
   }
 
   private IClientMessenger join(final String name) throws Exception {
+    return join(name, mock(IConnectionLogin.class));
+  }
+
+  private IClientMessenger join(final String name, final IConnectionLogin login) throws Exception {
     return new ClientMessenger(
         "localhost",
         host.getLocalNode().getSocketAddress().getPort(),
         name,
         SystemId.of("system-id"),
         new DefaultObjectStreamFactory(),
-        mock(IConnectionLogin.class));
+        login);
   }
 
   @Test
   void gameContinuesWhileTheLobbyIsSlow() throws Exception {
+    // The first player joins before the game is in the lobby, so only the second is looked up.
+    host.setGameToLobbyConnection(null);
     final IClientMessenger player = join("player");
+    host.setGameToLobbyConnection(lobby);
     final CountDownLatch lobbyAsked = new CountDownLatch(1);
     final CountDownLatch lobbyAnswers = new CountDownLatch(1);
     when(lobby.isPlayerBanned(any()))
@@ -87,6 +96,43 @@ class LobbyBanCheckTest {
     when(lobby.isPlayerBanned(any())).thenReturn(true, false);
 
     assertThatThrownBy(() -> join("player")).hasMessageContaining("banned");
+    assertThat(join("player").isConnected()).isTrue();
+  }
+
+  @Test
+  void banReportedDuringTheLoginIsRespected() throws Exception {
+    final IConnectionLogin login = mock(IConnectionLogin.class);
+    when(login.getProperties(any()))
+        .thenAnswer(
+            invocation -> {
+              host.addLobbyBan(InetAddress.getByName("localhost"));
+              return Map.of();
+            });
+
+    assertThatThrownBy(() -> join("player", login)).hasMessageContaining("banned");
+    assertThatThrownBy(() -> join("player")).hasMessageContaining("banned");
+  }
+
+  @Test
+  void banReportedWhileTheLobbyIsAskedIsKept() {
+    when(lobby.isPlayerBanned(any()))
+        .thenAnswer(
+            invocation -> {
+              host.addLobbyBan(InetAddress.getByName("localhost"));
+              return false;
+            });
+
+    assertThatThrownBy(() -> join("player")).hasMessageContaining("banned");
+  }
+
+  @Test
+  void playerWhoComesBackDoesNotNeedTheLobbyAgain() throws Exception {
+    when(lobby.isPlayerBanned(any()))
+        .thenReturn(false)
+        .thenThrow(new IllegalStateException("lobby is down"));
+
+    join("player").shutDown();
+
     assertThat(join("player").isConnected()).isTrue();
   }
 
