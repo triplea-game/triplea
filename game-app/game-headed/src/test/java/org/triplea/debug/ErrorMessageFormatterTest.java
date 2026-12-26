@@ -157,4 +157,26 @@ class ErrorMessageFormatterTest {
 
     assertThat(result).contains(UrlConstants.GITHUB_ISSUES);
   }
+
+  @Test
+  void knownCauseShowsHowToFixItInsteadOfTheException() {
+    lenient().when(logRecord.getLogMessage()).thenReturn(LOG_MESSAGE);
+    lenient().when(logRecord.isError()).thenReturn(true);
+    lenient()
+        .when(logRecord.getExceptions())
+        .thenReturn(
+            List.of(
+                ExceptionDetails.builder()
+                    .exceptionClassName("java.io.IOException")
+                    .exceptionMessage("No space left on device")
+                    .build()));
+
+    final String result = errorMessageFormatter.apply(logRecord);
+
+    assertThat(result)
+        .startsWith(
+            "<html><b>Your disk is full</b><br/><br/>" + LOG_MESSAGE + "<br/><br/>To fix it: ")
+        .contains(UrlConstants.GITHUB_ISSUES)
+        .doesNotContain("IOException");
+  }
 }

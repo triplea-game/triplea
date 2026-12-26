@@ -122,7 +122,9 @@ public enum ErrorMessage {
     // that is 'normal' (but maybe not happy, like no internet) and something they can fix
     // (or perhaps something that we simply can never fix). Hence, for warning we want to inform
     // the user that the problem happened, how to fix it, and let them create a bug report manually.
-    INSTANCE.uploadButton.setVisible(logRecord.isError());
+    // An error with a known cause is such a problem too.
+    INSTANCE.uploadButton.setVisible(
+        logRecord.isError() && KnownCause.find(logRecord.getExceptions()).isEmpty());
 
     final ErrorReportClient errorReportClient = ErrorReportClient.newClient(lobbyUri);
 
