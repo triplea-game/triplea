@@ -37,6 +37,11 @@ public class LatestVersionClient {
             .addQueryParameter("everyBuild", "true"));
   }
 
+  /** Where install4j's updater finds the installers of the newest build. */
+  public static String getUpdateDescriptorUrl(URI serverUri) {
+    return latestVersionUrl(serverUri).addPathSegment("updates.xml").toString();
+  }
+
   private static HttpUrl.Builder latestVersionUrl(URI serverUri) {
     return HttpUrl.get(serverUri).newBuilder().addPathSegments(ServerPaths.LATEST_VERSION_PATH);
   }

@@ -20,11 +20,30 @@ import org.triplea.swing.SwingComponents;
 /** Asks the server for a newer version of TripleA, and offers it to the player. */
 @UtilityClass
 public class EngineVersionCheck {
-  private static final String TITLE = "Update TripleA";
+  static final String TITLE = "Update TripleA";
 
-  /** Offers an update that the player should have, or any newer build if they chose that. */
+  /**
+   * Offers an update that the player should have, or any newer build if they chose that. If the
+   * last update failed, says so instead, as its installer may have ended without a word.
+   */
   static void checkAtStartup(final Component parent) {
-    check(parent, false);
+    final String version = ProductVersionReader.getCurrentVersion();
+    final boolean updateFailed =
+        ClientSetting.versionBeforeUpdate.getValue().filter(version::equals).isPresent();
+    ClientSetting.versionBeforeUpdate.resetValue();
+    if (updateFailed) {
+      SwingComponents.showWarning(
+          parent,
+          TITLE,
+          String.format(
+"""
+The last update did not finish. You still have %s.
+Try again with 'Check for Updates', or get the new version from
+%s""",
+              version, UrlConstants.DOWNLOAD_WEBSITE));
+    } else {
+      check(parent, false);
+    }
   }
 
   /** Offers any newer build, and tells the player if there is none. */
@@ -60,18 +79,52 @@ public class EngineVersionCheck {
       return;
     }
 
+    final String updatesUrl = LatestVersionClient.getUpdateDescriptorUrl(server);
+    final Optional<String> newVersion =
+        hasUpdater() ? EngineUpdater.findNewVersion(updatesUrl) : Optional.empty();
+    // An update closes TripleA, so it is offered on the start screen, not during a game.
+    if (newVersion.isEmpty() || !parent.isShowing()) {
+      final int selectedOption =
+          JOptionPane.showOptionDialog(
+              parent,
+              new JEditorPaneWithClickableLinks(response.getUpgradeMessageHtml()),
+              TITLE,
+              JOptionPane.DEFAULT_OPTION,
+              JOptionPane.PLAIN_MESSAGE,
+              null,
+              new Object[] {"Open Download Page"},
+              null);
+      if (selectedOption == 0) {
+        OpenFileUtility.openUrl(parent, response.getDownloadPageUrl());
+      }
+      return;
+    }
     final int selectedOption =
         JOptionPane.showOptionDialog(
             parent,
-            new JEditorPaneWithClickableLinks(response.getUpgradeMessageHtml()),
+            String.format(
+"""
+TripleA %s is available. You have %s.
+Update now? TripleA will close, and open again when it's done.""",
+                newVersion.get(), version),
             TITLE,
             JOptionPane.DEFAULT_OPTION,
             JOptionPane.PLAIN_MESSAGE,
             null,
-            new Object[] {"Open Download Page"},
-            null);
+            new Object[] {"Update Now", "Not Now"},
+            "Update Now");
     if (selectedOption == 0) {
-      OpenFileUtility.openUrl(parent, response.getDownloadPageUrl());
+      EngineUpdater.update(parent, updatesUrl, newVersion.get());
     }
+  }
+
+  /**
+   * install4j's launcher sets the property that this looks for. A zip and a development build don't
+   * have that launcher, and a hosted or joined game is not started by it.
+   */
+  @VisibleForTesting
+  static boolean hasUpdater() {
+    return ClientSetting.useInstall4jUpdater.getSetting()
+        && System.getProperty("install4j.launcherId") != null;
   }
 }

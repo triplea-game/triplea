@@ -1,23 +1,27 @@
 package games.strategy.engine.auto.update;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.withSettings;
 
 import games.strategy.triplea.settings.AbstractClientSettingTestCase;
 import games.strategy.triplea.settings.ClientSetting;
 import java.awt.Component;
+import java.nio.file.Path;
 import java.util.Optional;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
+import javax.xml.parsers.DocumentBuilderFactory;
+import javax.xml.xpath.XPathFactory;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
-import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockMakers;
 import org.mockito.MockedStatic;
 import org.triplea.awt.OpenFileUtility;
@@ -44,6 +48,22 @@ final class EngineVersionCheckTest extends AbstractClientSettingTestCase {
     messages.close();
     questions.close();
     browser.close();
+    System.clearProperty("install4j.launcherId");
+  }
+
+  @Test
+  void updaterIsOffByDefault() {
+    System.setProperty("install4j.launcherId", "33");
+
+    assertThat(EngineVersionCheck.hasUpdater()).isFalse();
+  }
+
+  @Test
+  void anInstalledCopyHasTheUpdaterOnceThePlayerTurnsItOn() {
+    System.setProperty("install4j.launcherId", "33");
+    ClientSetting.useInstall4jUpdater.setValue(true);
+
+    assertThat(EngineVersionCheck.hasUpdater()).isTrue();
   }
 
   @ParameterizedTest
@@ -87,9 +107,12 @@ final class EngineVersionCheckTest extends AbstractClientSettingTestCase {
         () -> SwingComponents.showError(any(), any(), contains("Could not reach")), times(told));
   }
 
+  /** The test has no install4j launcher, just like a zip and a development build. */
   @ParameterizedTest
-  @ValueSource(booleans = {true, false})
-  void theButtonOpensTheDownloadPage(final boolean askedByPlayer) {
+  @CsvSource({"true, true", "true, false", "false, true", "false, false"})
+  void withoutInstall4jsLauncherTheButtonOpensTheDownloadPage(
+      final boolean askedByPlayer, final boolean updaterSetting) {
+    ClientSetting.useInstall4jUpdater.setValue(updaterSetting);
     serverAnswers("UPDATE_RECOMMENDED");
     playerChooses(0);
 
@@ -106,6 +129,52 @@ final class EngineVersionCheckTest extends AbstractClientSettingTestCase {
     EngineVersionCheck.check(parent, true);
 
     browser.verifyNoInteractions();
+  }
+
+  @Test
+  void aFailedUpdateIsReportedOnceAtTheStart() {
+    ClientSetting.versionBeforeUpdate.setValue("0.0+00000");
+
+    EngineVersionCheck.checkAtStartup(parent);
+    EngineVersionCheck.checkAtStartup(parent);
+
+    messages.verify(
+        () -> SwingComponents.showWarning(any(), any(), contains("You still have 0.0+00000")),
+        times(1));
+  }
+
+  @Test
+  void anUpdateThatArrivedIsNotReported() {
+    ClientSetting.versionBeforeUpdate.setValue("2026-12.16.16060");
+
+    EngineVersionCheck.checkAtStartup(parent);
+
+    messages.verify(() -> SwingComponents.showWarning(any(), any(), any()), never());
+    assertThat(ClientSetting.versionBeforeUpdate.isSet()).isFalse();
+  }
+
+  /**
+   * The support server lists the installers under these IDs, and installed copies look for them.
+   */
+  @ParameterizedTest
+  @CsvSource({
+    EngineUpdater.UPDATER_ID + ", application, Updater",
+    "87,  windows, Windows 64 bit",
+    "557, macosArchive, macOS Single Bundle Archive",
+    "36,  unixInstaller, Unix",
+  })
+  void idsInTheInstallerConfigStayTheSame(
+      final String id, final String element, final String expectedName) throws Exception {
+    final var config =
+        DocumentBuilderFactory.newInstance()
+            .newDocumentBuilder()
+            .parse(Path.of("build.install4j").toFile());
+
+    assertThat(
+            XPathFactory.newInstance()
+                .newXPath()
+                .evaluate("//" + element + "[@id='" + id + "']/@name", config))
+        .isEqualTo(expectedName);
   }
 
   private void serverAnswers(final String recommendedUpdateAction) {

@@ -181,6 +181,17 @@ public abstract class ClientSetting<T> implements GameSetting<T> {
   public static final BooleanClientSetting soundEnabled =
       new BooleanClientSetting("SOUND_ENABLED", true);
 
+  /**
+   * When true, updates are installed from inside TripleA instead of only pointing to the download
+   * page. Lets players try this before it becomes the only way, which ends this setting.
+   */
+  public static final BooleanClientSetting useInstall4jUpdater =
+      new BooleanClientSetting("USE_INSTALL4J_UPDATER");
+
+  /** Set while an installer replaces this version. If the next start is still it, that failed. */
+  public static final ClientSetting<String> versionBeforeUpdate =
+      new StringClientSetting("VERSION_BEFORE_UPDATE");
+
   /** When false, the engine offers only the updates that every player should have. */
   public static final BooleanClientSetting updateToEveryBuild =
       new BooleanClientSetting("UPDATE_TO_EVERY_BUILD");

@@ -56,4 +56,10 @@ class LatestVersionClientTest {
     assertThat(requests)
         .containsExactly("/support/latest-version?clientVersion=2026-12.16.16032&everyBuild=true");
   }
+
+  @Test
+  void updateDescriptorIsOnTheSameServer() {
+    assertThat(LatestVersionClient.getUpdateDescriptorUrl(serverUri))
+        .isEqualTo(serverUri + "/support/latest-version/updates.xml");
+  }
 }
