@@ -279,6 +279,20 @@ class GameRelayRouterTest {
     assertThat(host.payloads(GameRelayEnvelope.TYPE_GAME)).hasSize(1);
   }
 
+  @Test
+  @DisplayName("A message's signature is passed on unchanged")
+  void signatureIsPassedOn() {
+    final FakeSession host = join("game", "host");
+    final FakeSession client = join("game", "client");
+
+    client.says(
+        router,
+        new GameRelayEnvelope(
+            null, null, null, GameRelayEnvelope.TYPE_GAME, "payload", "signature"));
+
+    assertThat(host.received.get(host.received.size() - 1).signature()).isEqualTo("signature");
+  }
+
   /** JSON can be written so that one character of a message becomes seven when it is passed on. */
   @Test
   @DisplayName("Whoever sends messages that would grow when they are passed on is disconnected")

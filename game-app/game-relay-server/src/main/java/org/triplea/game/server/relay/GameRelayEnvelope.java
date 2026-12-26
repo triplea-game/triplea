@@ -21,14 +21,26 @@ import org.triplea.http.client.web.socket.messages.WebSocketMessage;
  * @param from Origin nodeId (the relay re-stamps this with the authoritative id on forward).
  * @param type Routing/control type; see the {@code TYPE_*} constants.
  * @param payload Opaque data payload (data messages) or control-message JSON (control messages).
+ * @param signature The sender's signature of a data message, for the recipients to check, or null
+ *     in games without passes. The relay passes it on as it is.
  */
 public record GameRelayEnvelope(
     @Nullable String gameId,
     @Nullable String to,
     @Nullable String from,
     String type,
-    @Nullable String payload)
+    @Nullable String payload,
+    @Nullable String signature)
     implements WebSocketMessage {
+
+  public GameRelayEnvelope(
+      @Nullable final String gameId,
+      @Nullable final String to,
+      @Nullable final String from,
+      final String type,
+      @Nullable final String payload) {
+    this(gameId, to, from, type, payload, null);
+  }
 
   public static final MessageType<GameRelayEnvelope> TYPE = MessageType.of(GameRelayEnvelope.class);
 
