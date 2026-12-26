@@ -8,13 +8,13 @@ import com.google.gson.JsonParseException;
 import java.net.InetAddress;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import javax.annotation.Nullable;
@@ -25,6 +25,7 @@ import org.triplea.game.server.relay.RelayControl.MemberInfo;
 import org.triplea.game.server.relay.RelayControl.MemberJoinedPayload;
 import org.triplea.game.server.relay.RelayControl.MemberLeftPayload;
 import org.triplea.game.server.relay.RelayControl.WelcomePayload;
+import org.triplea.web.socket.ClientNetwork;
 import org.triplea.web.socket.LimitedLog;
 import org.triplea.web.socket.OutgoingMessage;
 import org.triplea.web.socket.WebSocketSession;
@@ -53,6 +54,7 @@ public class GameRelayRouter {
   private static final Gson COMPACT_GSON = new GsonBuilder().disableHtmlEscaping().create();
 
   private static final int MAX_NAME_LENGTH = 50;
+  private static final String BANNED = "You have been banned";
 
   /** Room for what the relay adds to a message: the game's ID, and the sender's. */
   private static final int MAX_ADDED_LENGTH = 1024;
@@ -66,15 +68,17 @@ public class GameRelayRouter {
   private final Map<String, Map<String, Member>> games = new HashMap<>();
 
   private final Map<String, Member> membersBySessionId = new HashMap<>();
-  private final Set<InetAddress> bannedIps = ConcurrentHashMap.newKeySet();
+
+  /**
+   * Lasts until the relay stops, because a host who lost the connection can host the game again.
+   */
+  private final Set<GameBan> bans = new HashSet<>();
+
+  private record GameBan(String gameId, InetAddress client) {}
 
   /** A connected, joined participant of a game. */
   private record Member(
       String nodeId, String name, String gameId, WebSocketSession session, boolean host) {}
-
-  public boolean isIpBanned(final InetAddress inetAddress) {
-    return bannedIps.contains(inetAddress);
-  }
 
   /**
    * @param receivedLength How many characters the client sent for this message.
@@ -115,6 +119,10 @@ public class GameRelayRouter {
     if (!session.isOpen()) {
       return;
     }
+    if (isBanned(session.getRemoteAddress(), gameId)) {
+      refuse(session, BANNED);
+      return;
+    }
 
     final Map<String, Member> members = games.computeIfAbsent(gameId, key -> new LinkedHashMap<>());
     final Member member =
@@ -143,6 +151,15 @@ public class GameRelayRouter {
             member,
             GameRelayEnvelope.TYPE_MEMBER_JOINED,
             new MemberJoinedPayload(member.nodeId, member.name)));
+  }
+
+  private boolean isBanned(final InetAddress address, final String gameId) {
+    return bans.contains(new GameBan(gameId, ClientNetwork.of(address)));
+  }
+
+  private void refuse(final WebSocketSession session, final String reason) {
+    clientLog.info("Refusing a player: {}", reason);
+    close(session, reason);
   }
 
   /** Players are told apart by name, so a duplicate would let a client pass as another player. */
@@ -212,9 +229,9 @@ public class GameRelayRouter {
       return;
     }
     if (boot.ban()) {
-      bannedIps.add(target.session.getRemoteAddress());
+      bans.add(new GameBan(requester.gameId, ClientNetwork.of(target.session.getRemoteAddress())));
     }
-    disconnect(target, boot.ban() ? "You have been banned" : "Removed by host");
+    disconnect(target, boot.ban() ? BANNED : "Removed by host");
   }
 
   /** Invoked by the messaging bus when a session disconnects; cleans up any membership. */
@@ -224,7 +241,7 @@ public class GameRelayRouter {
 
   private void disconnect(final Member member, final String reason) {
     removeMember(member);
-    close(member, reason);
+    close(member.session, reason);
   }
 
   private void removeMember(final Member member) {
@@ -234,7 +251,7 @@ public class GameRelayRouter {
     if (member.host) {
       games.remove(member.gameId);
       members.values().forEach(m -> membersBySessionId.remove(m.session.getId()));
-      members.values().forEach(m -> close(m, "The host left the game"));
+      members.values().forEach(m -> close(m.session, "The host left the game"));
       return;
     }
     send(
@@ -246,9 +263,9 @@ public class GameRelayRouter {
    * Closes on another thread, because closing takes the connection's lock. A connection that is
    * closing itself holds that lock while it waits for ours in {@link #onDisconnect}.
    */
-  private static void close(final Member member, final String reason) {
+  private static void close(final WebSocketSession session, final String reason) {
     final CloseReason closeReason = new CloseReason(CloseReason.CloseCodes.NORMAL_CLOSURE, reason);
-    Thread.startVirtualThread(() -> member.session.close(closeReason));
+    Thread.startVirtualThread(() -> session.close(closeReason));
   }
 
   private List<Member> othersInGame(final Member member) {
