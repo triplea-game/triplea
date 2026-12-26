@@ -858,7 +858,7 @@ public class MoveValidator {
     if (!isEditMode && route.anyMatch(Matches.territoryIsImpassable())) {
       return result.setErrorReturnResult(CANT_MOVE_THROUGH_IMPASSABLE);
     }
-    if (canPayToCrossNeutralTerritory(route, player, result).hasError()) {
+    if (canPayToCrossNeutralTerritory(units, route, player, result).hasError()) {
       return result;
     }
     if (Properties.getNeutralsImpassable(data.getProperties())
@@ -1166,14 +1166,40 @@ public class MoveValidator {
   // can't cross neutral
   // territories in WW2V2.
   private MoveValidationResult canPayToCrossNeutralTerritory(
-      final Route route, final GamePlayer player, final MoveValidationResult result) {
+      final Collection<Unit> units,
+      final Route route,
+      final GamePlayer player,
+      final MoveValidationResult result) {
     // neutrals we will overfly in the first place
-    final Collection<Territory> neutrals = MoveDelegate.getEmptyNeutral(route);
+    final Set<Territory> neutrals = new HashSet<>(MoveDelegate.getEmptyNeutral(route));
+    if (!getEditMode(data.getProperties()) && units.stream().anyMatch(Matches.unitIsLand())) {
+      if (Matches.territoryIsNeutralButNotWater().test(route.getEnd())) {
+        neutrals.add(route.getEnd());
+      }
+      if (!neutrals.isEmpty()) {
+        // Defended neutrals are paid for when captured, so the PUs must cover all of this turn's.
+        neutrals.addAll(getNeutralsUnderLandAttack());
+      }
+    }
     final int pus = player.isNull() ? 0 : player.getResources().getQuantity(Constants.PUS);
     if (pus < getNeutralCharge(data.getProperties(), neutrals.size())) {
       return result.setErrorReturnResult(TOO_POOR_TO_VIOLATE_NEUTRALITY);
     }
     return result;
+  }
+
+  private Collection<Territory> getNeutralsUnderLandAttack() {
+    final BattleTracker battleTracker = AbstractMoveDelegate.getBattleTracker(data);
+    return battleTracker.getPendingBattleSitesWithoutBombing().stream()
+        .filter(Matches.territoryIsNeutralButNotWater())
+        .filter(
+            territory -> {
+              final IBattle battle =
+                  battleTracker.getPendingBattle(territory, IBattle.BattleType.NORMAL);
+              return battle != null
+                  && battle.getAttackingUnits().stream().anyMatch(Matches.unitIsLand());
+            })
+        .toList();
   }
 
   private static Territory getTerritoryTransportHasUnloadedTo(
