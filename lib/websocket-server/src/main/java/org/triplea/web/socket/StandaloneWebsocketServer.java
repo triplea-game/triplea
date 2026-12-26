@@ -57,6 +57,8 @@ public class StandaloneWebsocketServer extends WebSocketServer {
       final GenericWebSocket genericWebSocket, final InetSocketAddress bindAddress) {
     super(bindAddress, List.of(new SizeLimitedDraft()));
     this.genericWebSocket = genericWebSocket;
+    // Otherwise a small message waits until the client has confirmed the one before it.
+    setTcpNoDelay(true);
     // Lets a server restart on the port of one that has just stopped.
     setReuseAddr(true);
     setWebSocketFactory(new ConnectionFactory());
