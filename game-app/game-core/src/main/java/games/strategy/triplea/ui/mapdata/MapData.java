@@ -555,8 +555,8 @@ public class MapData {
     }
     if (errors.length() > 0) {
       throw new IllegalStateException(
-          "The game does not match the installed map. If this is a saved game, it was probably"
-              + " made with a different version of the map.\n"
+          "The game does not match the installed map or map skin. One of them is probably from a"
+              + " different version of the map.\n"
               + errors);
     }
   }
