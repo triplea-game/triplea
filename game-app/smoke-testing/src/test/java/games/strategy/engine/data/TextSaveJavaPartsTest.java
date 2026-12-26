@@ -37,7 +37,6 @@ class TextSaveJavaPartsTest {
             "gameData",
             "BattleExtendedDelegateState.battles",
             "MoveExtendedDelegateState.superState",
-            "PlaceExtendedDelegateState.placements",
             "SpecialMoveExtendedDelegateState.superState");
   }
 
