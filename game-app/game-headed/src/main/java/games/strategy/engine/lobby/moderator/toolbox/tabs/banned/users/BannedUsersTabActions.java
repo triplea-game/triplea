@@ -52,10 +52,11 @@ class BannedUsersTabActions {
               MessagePopup.showMessage(parentFrame, "Ban confirmed: " + bannedUserName);
             } catch (final FeignException.BadRequest e) {
               log.info("Could not confirm the ban of {}", bannedUserName, e);
-              MessagePopup.showMessage(
+              SwingComponents.showDialog(
                   parentFrame,
-                  "Not confirmed. Either you recorded this infraction yourself, or the ban is over"
-                      + " or already confirmed.");
+                  "Ban Not Confirmed",
+                  "Either you recorded this infraction yourself, or the ban is over or already"
+                      + " confirmed.");
             }
             refreshTableData(table);
           });
