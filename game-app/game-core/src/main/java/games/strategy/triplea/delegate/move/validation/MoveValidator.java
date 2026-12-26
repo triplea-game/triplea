@@ -1206,14 +1206,6 @@ public class MoveValidator {
     if (!route.hasWater() || units.stream().allMatch(Matches.unitIsAir())) {
       return result;
     }
-    // If there are non-sea transports return
-    final boolean loadingNonSeaTransportsOnly =
-        !unitsToSeaTransports.isEmpty()
-            && unitsToSeaTransports.values().stream()
-                .noneMatch(Matches.unitIsSea().and(Matches.unitCanTransport()));
-    if (loadingNonSeaTransportsOnly) {
-      return result;
-    }
     final Territory routeEnd = route.getEnd();
     final Territory routeStart = route.getStart();
     // if unloading make sure length of route is only 1
@@ -1362,6 +1354,23 @@ public class MoveValidator {
         return result.setErrorReturnResult(I18n.text("rules.MoveValidator.enemySeaUnitsPresent"));
       }
       if (!isEditMode) {
+        final IntegerMap<Unit> loads = new IntegerMap<>();
+        for (final Map.Entry<Unit, Unit> entry : unitsToSeaTransports.entrySet()) {
+          final Unit unit = entry.getKey();
+          final Unit transport = entry.getValue();
+          loads.add(transport, unit.getUnitAttachment().getTransportCost());
+          final int alreadyUsed =
+              TransportUtils.getTransportCost(TransportTracker.transportingAndUnloaded(transport));
+          // Not 'getAvailableCapacity': on Pacific maps it leaves room only on Japanese destroyers,
+          // while the Pro AI also loads those of other players.
+          if (!units.contains(unit)
+              || !Matches.unitCanBeTransported().test(unit)
+              || !Matches.unitIsSeaTransport().and(Matches.alliedUnit(player)).test(transport)
+              || alreadyUsed + loads.getInt(transport)
+                  > transport.getUnitAttachment().getTransportCapacity()) {
+            result.addDisallowedUnit("Not enough transports", unit);
+          }
+        }
         for (final Unit baseUnit : land) {
           if (baseUnit.hasMoved()) {
             result.addDisallowedUnit(I18n.text("rules.MoveValidator.movedBeforeLoading"), baseUnit);
