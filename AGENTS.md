@@ -86,6 +86,11 @@ http-clients/lobby-client → domain-data, lib/feign-common, lib/java-extras, li
 - Refer to objects by interfaces (e.g., `Collection<>` not `ArrayList<>`)
 - TODO comments must include a tracking token (e.g., `TODO: Issue#1234`)
 
+## Design
+
+Read [Code design](docs/development/code-conventions/code-design.md) before you write or restructure
+Java code.
+
 ## Testing
 
 - JUnit 5 with AssertJ `assertThat` assertions (the standard for all tests)
