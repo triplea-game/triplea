@@ -4,6 +4,7 @@ import com.google.common.collect.Multimap;
 import com.google.common.primitives.Primitives;
 import games.strategy.engine.data.CompositeChange;
 import games.strategy.engine.history.History;
+import games.strategy.triplea.delegate.data.BattleRecords;
 import java.lang.reflect.Array;
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
@@ -22,6 +23,8 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicReference;
+import javax.annotation.Nullable;
+import org.triplea.java.collections.IntegerMap;
 
 /**
  * Compares two objects, and everything they refer to, field by field. Unlike a comparison of what a
@@ -38,6 +41,7 @@ public final class ObjectGraphDiff {
   private static final Map<Class<?>, List<Field>> FIELDS_BY_CLASS = new ConcurrentHashMap<>();
 
   private final Set<String> ignoredFields;
+  private final boolean ignoresEmpty;
   private final Set<IdentityPair> seen = new HashSet<>();
 
   /** For each expected object, the actual one that was found first in the same place. */
@@ -46,8 +50,9 @@ public final class ObjectGraphDiff {
   private final Deque<Pair> open = new ArrayDeque<>();
   private final List<String> differences = new ArrayList<>();
 
-  private ObjectGraphDiff(final Set<String> ignoredFields) {
+  private ObjectGraphDiff(final Set<String> ignoredFields, final boolean ignoresEmpty) {
     this.ignoredFields = ignoredFields;
+    this.ignoresEmpty = ignoresEmpty;
   }
 
   /**
@@ -57,7 +62,17 @@ public final class ObjectGraphDiff {
    */
   public static List<String> between(
       final Object expected, final Object actual, final String... ignoredFields) {
-    return new ObjectGraphDiff(Set.of(ignoredFields)).compareAll(expected, actual);
+    return new ObjectGraphDiff(Set.of(ignoredFields), false).compareAll(expected, actual);
+  }
+
+  /**
+   * Like {@link #between}, but takes null for the same as an empty collection or map, and a missing
+   * map entry for the same as an empty one. In an {@link IntegerMap}, a missing entry is the same
+   * as 0; in any other map it is not, eg: a game option of 0 differs from one that is not set.
+   */
+  public static List<String> betweenIgnoringEmpty(
+      final Object expected, final Object actual, final String... ignoredFields) {
+    return new ObjectGraphDiff(Set.of(ignoredFields), true).compareAll(expected, actual);
   }
 
   private List<String> compareAll(final Object expected, final Object actual) {
@@ -94,7 +109,9 @@ public final class ObjectGraphDiff {
       return;
     }
     if (expected == null || actual == null) {
-      report(pair, expected + " != " + actual);
+      if (!ignoresEmpty || !isEmpty(expected) || !isEmpty(actual)) {
+        report(pair, expected + " != " + actual);
+      }
       return;
     }
     if (!seen.add(new IdentityPair(expected, actual))) {
@@ -108,6 +125,8 @@ public final class ObjectGraphDiff {
           compareMaps(pair, byCounterpart(set), byItself(other));
       case Multimap<?, ?> map when actual instanceof Multimap<?, ?> other ->
           compareMaps(pair, toMapOfSets(map), toMapOfSets(other));
+      case IntegerMap<?> map when ignoresEmpty && actual instanceof IntegerMap<?> other ->
+          compareMaps(pair, withoutZeros(map), withoutZeros(other));
       // the fields of its superclass are out of reach
       case History history when actual instanceof History other ->
           compareLists(pair, history.getRecords(), other.getRecords());
@@ -127,6 +146,18 @@ public final class ObjectGraphDiff {
         }
       }
     }
+  }
+
+  private static boolean isEmpty(final @Nullable Object object) {
+    return switch (object) {
+      case null -> true;
+      case Collection<?> collection -> collection.isEmpty();
+      case Map<?, ?> map -> map.isEmpty();
+      case Multimap<?, ?> map -> map.isEmpty();
+      case IntegerMap<?> map -> map.allValuesEqual(0);
+      case BattleRecords records -> BattleRecords.getAllRecords(records).isEmpty();
+      default -> false;
+    };
   }
 
   static boolean isValue(final Object object) {
@@ -159,6 +190,14 @@ public final class ObjectGraphDiff {
     return map;
   }
 
+  private static Map<Object, Object> withoutZeros(final IntegerMap<?> numbers) {
+    final Map<Object, Object> map = new HashMap<>();
+    numbers.entrySet().stream()
+        .filter(entry -> entry.getValue() != 0)
+        .forEach(entry -> map.put(entry.getKey(), entry.getValue()));
+    return map;
+  }
+
   static List<Object> toList(final Object array) {
     final List<Object> list = new ArrayList<>();
     for (int i = 0; i < Array.getLength(array); i++) {
@@ -173,14 +212,21 @@ public final class ObjectGraphDiff {
     for (final Map.Entry<?, ?> entry : expected.entrySet()) {
       final String path = pair.path + "[" + entry.getKey() + "]";
       if (!actualByKey.containsKey(entry.getKey())) {
-        report(pair, "lacks " + entry.getKey());
+        if (!isIgnoredEntry(entry.getValue())) {
+          report(pair, "lacks " + entry.getKey());
+        }
       } else {
         open.add(new Pair(path, entry.getValue(), actualByKey.remove(entry.getKey())));
       }
     }
+    actualByKey.values().removeIf(this::isIgnoredEntry);
     if (!actualByKey.isEmpty()) {
       report(pair, "has unexpected " + actualByKey.keySet());
     }
+  }
+
+  private boolean isIgnoredEntry(final @Nullable Object value) {
+    return ignoresEmpty && isEmpty(value);
   }
 
   private void compareLists(final Pair pair, final List<?> expected, final List<?> actual) {

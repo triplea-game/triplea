@@ -28,6 +28,7 @@ import games.strategy.engine.data.events.GameDataChangeListener;
 import games.strategy.engine.framework.ClientGame;
 import games.strategy.engine.framework.GameDataManager;
 import games.strategy.engine.framework.GameDataUtils;
+import games.strategy.engine.framework.GameReplay;
 import games.strategy.engine.framework.GameShutdownRegistry;
 import games.strategy.engine.framework.HistorySynchronizer;
 import games.strategy.engine.framework.I18n;
@@ -2179,7 +2180,10 @@ public final class TripleAFrame extends JFrame implements QuitHandler {
     }
     gameDataForSave.getSequence().setRoundAndStep(round, stepName, stepDisplayName, currentPlayer);
     gameDataForSave.resetStepRunCounts();
-    return Optional.of(gameDataForSave);
+    return Optional.of(
+        GameDataManager.isTextSaveFormatEnabled()
+            ? GameReplay.replay(gameDataForSave).orElse(gameDataForSave)
+            : gameDataForSave);
   }
 
   private static class HistoryPanelPopupMenuBuilder {

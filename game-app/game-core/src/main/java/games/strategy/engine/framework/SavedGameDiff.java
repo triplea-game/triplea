@@ -1,8 +1,10 @@
 package games.strategy.engine.framework;
 
 import com.google.common.collect.ImmutableSet;
+import com.google.common.collect.ObjectArrays;
 import games.strategy.engine.data.GameData;
 import games.strategy.engine.data.GamePlayer;
+import games.strategy.engine.data.NamedUnitHolder;
 import games.strategy.engine.data.Unit;
 import games.strategy.engine.data.UnitType;
 import games.strategy.engine.data.serializer.ObjectGraphDiff;
@@ -13,8 +15,10 @@ import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import lombok.experimental.UtilityClass;
 
 /**
@@ -53,6 +57,36 @@ class SavedGameDiff {
   static List<String> between(final GameData original, final GameData rebuilt) {
     return ObjectGraphDiff.between(
         partsOf(original, rebuilt), partsOf(rebuilt, rebuilt), IGNORED_FIELDS);
+  }
+
+  /**
+   * Like {@link #between}, but for a game that was taken back by undoing changes. It leaves out
+   * what that doesn't restore: the order of the units in a place, the round in which a relationship
+   * began, and whether something empty was there at all, eg: a resource that a player has none of.
+   * It also leaves out the delegates, as their state is not taken back.
+   */
+  static List<String> betweenTakenBack(final GameData takenBack, final GameData replayed) {
+    return ObjectGraphDiff.betweenIgnoringEmpty(
+        List.of(gamePartsOf(takenBack, replayed), getUnitIdsByPlace(takenBack)),
+        List.of(gamePartsOf(replayed, replayed), getUnitIdsByPlace(replayed)),
+        ObjectArrays.concat(
+            IGNORED_FIELDS,
+            new String[] {
+              "Territory.unitCollection", "GamePlayer.unitsHeld", "Relationship.roundCreated"
+            },
+            String.class));
+  }
+
+  private static Map<String, Set<UUID>> getUnitIdsByPlace(final GameData data) {
+    return Stream.<NamedUnitHolder>concat(
+            data.getMap().getTerritories().stream(), data.getPlayerList().getPlayers().stream())
+        .collect(
+            Collectors.toMap(
+                holder -> holder.getType() + " " + holder.getName(),
+                holder ->
+                    holder.getUnitCollection().stream()
+                        .map(Unit::getId)
+                        .collect(Collectors.toSet())));
   }
 
   private static Map<String, Object> partsOf(final GameData data, final GameData rebuilt) {
