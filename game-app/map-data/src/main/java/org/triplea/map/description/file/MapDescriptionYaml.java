@@ -194,7 +194,8 @@ public class MapDescriptionYaml {
             .map(MapGame::getXmlFileName);
 
     if (fileName.isEmpty()) {
-      log.warn(
+      // not a warning, which would open a dialog: the running game may be missing from map.yml
+      log.info(
           "Failed to find game name {} in map.yml file, map.yml had the following entries: {}",
           gameName,
           mapGameList.stream().map(MapGame::getGameName).sorted().collect(Collectors.toList()));

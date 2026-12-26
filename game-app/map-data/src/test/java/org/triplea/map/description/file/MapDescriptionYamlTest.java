@@ -2,12 +2,17 @@ package org.triplea.map.description.file;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.slf4j.LoggerFactory;
 
 class MapDescriptionYamlTest {
 
@@ -47,6 +52,32 @@ class MapDescriptionYamlTest {
     final Optional<Path> gameFilePath = mapDescriptionYaml.getGameXmlPathByGameName("Great Game");
     assertThat(gameFilePath)
         .contains(mapFolder.resolve("games").resolve("game1").resolve("game-file.xml"));
+  }
+
+  /** The game client shows each log message of level 'warn' or above to the player in a dialog. */
+  @Test
+  void getGameXmlPathByGameNameLogsNoWarningForUnlistedGame() throws Exception {
+    final Path ymlFile =
+        Path.of(
+            MapDescriptionYamlTest.class
+                .getClassLoader()
+                .getResource("map_yml_example/map.yml")
+                .toURI());
+    final MapDescriptionYaml mapDescriptionYaml =
+        MapDescriptionYaml.fromFile(ymlFile).orElseThrow();
+    final Logger logger = (Logger) LoggerFactory.getLogger(MapDescriptionYaml.class);
+    final ListAppender<ILoggingEvent> warnings = new ListAppender<>();
+    warnings.start();
+    logger.setLevel(Level.WARN);
+    logger.addAppender(warnings);
+
+    try {
+      assertThat(mapDescriptionYaml.getGameXmlPathByGameName("Unlisted Game")).isEmpty();
+      assertThat(warnings.list).isEmpty();
+    } finally {
+      logger.detachAppender(warnings);
+      logger.setLevel(null);
+    }
   }
 
   @Test
