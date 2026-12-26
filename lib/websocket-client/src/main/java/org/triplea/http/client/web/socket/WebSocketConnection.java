@@ -42,10 +42,13 @@ class WebSocketConnection {
   @VisibleForTesting static final String CLIENT_DISCONNECT_MESSAGE = "Client disconnect.";
 
   /**
-   * Close reason sent by the server when a player has been banned. This is a terminal condition; we
-   * do not attempt to reconnect.
+   * Start of the close reason sent by the lobby server when a player has been banned; the server
+   * may append the ban duration.
    */
-  @VisibleForTesting static final String SERVER_BAN_DISCONNECT_MESSAGE = "You have been banned";
+  private static final String SERVER_BAN_DISCONNECT_PREFIX = "You have been banned";
+
+  /** Close reason sent by the lobby server when a moderator disconnects a player. */
+  private static final String SERVER_MODERATOR_DISCONNECT_MESSAGE = "Disconnected by moderator";
 
   /** Normal closure status code per RFC 6455. */
   @VisibleForTesting static final int NORMAL_CLOSURE = 1000;
@@ -317,14 +320,19 @@ class WebSocketConnection {
         return;
       }
 
-      if (reason.equals(SERVER_BAN_DISCONNECT_MESSAGE)) {
-        log.info("Connection terminated by server (ban): {}", reason);
+      if (isRemovedByModerator(reason)) {
+        log.info("Connection terminated by server: {}", reason);
         listener.connectionTerminated(reason);
         return;
       }
 
       log.info("Unexpected disconnect, attempting to reconnect...");
       reconnectAsync();
+    }
+
+    private static boolean isRemovedByModerator(final String closeReason) {
+      return closeReason.startsWith(SERVER_BAN_DISCONNECT_PREFIX)
+          || closeReason.equals(SERVER_MODERATOR_DISCONNECT_MESSAGE);
     }
 
     @Override
