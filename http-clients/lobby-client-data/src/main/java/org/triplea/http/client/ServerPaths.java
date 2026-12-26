@@ -43,6 +43,7 @@ public class ServerPaths {
   public static final String GET_USER_BANS_PATH = "lobby/moderator-toolbox/get-user-bans";
   public static final String REMOVE_USER_BAN_PATH = "lobby/moderator-toolbox/remove-user-ban";
   public static final String BAN_USER_PATH = "lobby/moderator-toolbox/ban-user";
+  public static final String FETCH_INFRACTIONS_PATH = "lobby/moderator-toolbox/fetch-infractions";
   public static final String CONFIRM_USER_BAN_PATH = "lobby/moderator-toolbox/confirm-user-ban";
 
   public static final String FETCH_ACCESS_LOG_PATH = "lobby/moderator-toolbox/access-log";
