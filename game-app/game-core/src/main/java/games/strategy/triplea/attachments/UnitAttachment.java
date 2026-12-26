@@ -1207,14 +1207,14 @@ public class UnitAttachment extends DefaultAttachment {
     String effect;
     String unknown;
 
-    WhenCombatDamaged(final Tuple<Tuple<Integer, Integer>, Tuple<String, String>> tuple) {
+    public WhenCombatDamaged(final Tuple<Tuple<Integer, Integer>, Tuple<String, String>> tuple) {
       damageMin = tuple.getFirst().getFirst();
       damageMax = tuple.getFirst().getSecond();
       effect = tuple.getSecond().getFirst();
       unknown = tuple.getSecond().getSecond();
     }
 
-    Tuple<Tuple<Integer, Integer>, Tuple<String, String>> toTuple() {
+    public Tuple<Tuple<Integer, Integer>, Tuple<String, String>> toTuple() {
       return Tuple.of(Tuple.of(damageMin, damageMax), Tuple.of(effect, unknown));
     }
   }
@@ -2502,7 +2502,7 @@ public class UnitAttachment extends DefaultAttachment {
     tuv = -1;
   }
 
-  public void setCanRetreatOnStalemate(final boolean value) {
+  public void setCanRetreatOnStalemate(final @Nullable Boolean value) {
     canRetreatOnStalemate = value;
   }
 

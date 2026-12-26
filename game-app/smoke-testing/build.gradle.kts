@@ -8,6 +8,8 @@ dependencies {
     testImplementation(project(":game-headless"))
     testImplementation(project(":java-extras"))
     testImplementation(project(":test-common"))
+    testImplementation(testFixtures(project(":game-core")))
+    testImplementation(libs.gson)
 }
 
 tasks.named<Test>("test") {

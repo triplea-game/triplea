@@ -7,10 +7,11 @@ import javax.annotation.Nullable;
 import lombok.Getter;
 
 /** A game data change that captures a change to an attachment property value. */
+@Getter
 public class ChangeAttachmentChange extends Change {
   private static final long serialVersionUID = -6447264150952218283L;
-  @Getter private final Attachable attachedTo;
-  @Getter private final String attachmentName;
+  private final Attachable attachedTo;
+  private final String attachmentName;
   private final Object newValue;
   private final Object oldValue;
   private final String property;

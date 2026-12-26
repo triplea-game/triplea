@@ -6,9 +6,13 @@ import static games.strategy.engine.data.TechnologyFrontierList.getTechnologyFro
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
+import games.strategy.engine.data.Attachable;
 import games.strategy.engine.data.Change;
+import games.strategy.engine.data.ChangeAttachmentChange;
 import games.strategy.engine.data.CompositeChange;
+import games.strategy.engine.data.DynamicallyModifiable;
 import games.strategy.engine.data.GamePlayer;
+import games.strategy.engine.data.IAttachment;
 import games.strategy.engine.data.ProductionFrontier;
 import games.strategy.engine.data.ProductionRule;
 import games.strategy.engine.data.TechnologyFrontier;
@@ -20,6 +24,8 @@ import games.strategy.engine.data.changefactory.units.UnitDamageReceivedChange;
 import games.strategy.engine.data.serializer.GameRefResolver;
 import games.strategy.engine.data.serializer.SaveFields;
 import games.strategy.engine.data.serializer.SaveRef.RefKind;
+import games.strategy.triplea.Constants;
+import games.strategy.triplea.attachments.TechAttachment;
 import games.strategy.triplea.delegate.TechAdvance;
 import games.strategy.triplea.delegate.data.BattleRecords;
 import games.strategy.triplea.delegate.data.BattleRecordsSaver;
@@ -48,6 +54,11 @@ public final class ChangeSavers {
   private static final String REMOVE_UNITS = "removeUnits";
   private static final String CHANGES = "changes";
   private static final String UNITS = "units";
+
+  /** The game properties that change during a game, with the types of their values. */
+  private static final Map<String, Class<?>> GAME_PROPERTIES =
+      // BidPurchaseDelegate sets "Bid Spent" from #15563 on
+      Map.of(Constants.EDIT_MODE, Boolean.class, "Bid Spent", Integer.class);
 
   private static final List<Saver<?>> SAVERS =
       List.of(
@@ -103,6 +114,23 @@ public final class ChangeSavers {
                     JsonPrimitive::new);
               },
               ChangeSavers::readUnitOwner),
+          new Saver<>(
+              "unitProperty",
+              ObjectPropertyChange.class,
+              (change, out) -> {
+                out.put("unit", change.getObject().getId().toString());
+                out.put("property", change.getProperty());
+                out.putValue("newValue", change.getNewValue());
+                out.putValue("oldValue", change.getOldValue());
+              },
+              in -> {
+                final Unit unit = (Unit) in.entity(RefKind.UNIT, "unit");
+                return new ObjectPropertyChange(
+                    unit,
+                    readProperty(unit, in),
+                    readValueFor(unit, "newValue", in),
+                    readValueFor(unit, "oldValue", in));
+              }),
           new Saver<>(
               "unitHits",
               UnitDamageReceivedChange.class,
@@ -213,6 +241,81 @@ public final class ChangeSavers {
                   writeTech(change.getPlayer(), change.getFrontier(), change.getTech(), out),
               in -> new RemoveAvailableTech(readTechFrontier(in), readTech(in), readPlayer(in))),
           new Saver<>(
+              "attachmentProperty",
+              ChangeAttachmentChange.class,
+              (change, out) -> {
+                writeAttachment(change.getAttachedTo(), change.getAttachmentName(), out);
+                out.put("property", change.getProperty());
+                out.putValue("newValue", change.getNewValue());
+                out.putValue("oldValue", change.getOldValue());
+                out.put("clearFirst", change.isClearFirst());
+              },
+              in ->
+                  new ChangeAttachmentChange(
+                      readAttachedTo(in),
+                      in.string("attachment"),
+                      readValueFor(readAttachment(in), "newValue", in),
+                      readValueFor(readAttachment(in), "oldValue", in),
+                      readProperty(readAttachment(in), in),
+                      in.flag("clearFirst"))),
+          new Saver<>(
+              "attachmentPropertyReset",
+              AttachmentPropertyReset.class,
+              (change, out) -> {
+                writeAttachment(change.getAttachedTo(), change.getAttachmentName(), out);
+                out.put("property", change.getProperty());
+                out.putValue("oldValue", change.getOldValue());
+              },
+              in ->
+                  new AttachmentPropertyReset(
+                      readAttachedTo(in),
+                      in.string("attachment"),
+                      readValueFor(readAttachment(in), "oldValue", in),
+                      readProperty(readAttachment(in), in))),
+          new Saver<>(
+              "attachmentPropertyResetUndo",
+              AttachmentPropertyResetUndo.class,
+              (change, out) -> {
+                writeAttachment(change.getAttachedTo(), change.getAttachmentName(), out);
+                out.put("property", change.getProperty());
+                out.putValue("newValue", change.getNewValue());
+              },
+              in ->
+                  new AttachmentPropertyResetUndo(
+                      readAttachedTo(in),
+                      in.string("attachment"),
+                      readValueFor(readAttachment(in), "newValue", in),
+                      readProperty(readAttachment(in), in))),
+          new Saver<>(
+              "genericTech",
+              GenericTechChange.class,
+              (change, out) -> {
+                writeAttachment(change.getAttachedTo(), change.getAttachmentName(), out);
+                out.put("tech", change.getProperty());
+                out.put("newValue", change.isNewValue());
+                out.put("oldValue", change.isOldValue());
+              },
+              in ->
+                  new GenericTechChange(
+                      readAttachedTo(in),
+                      in.string("attachment"),
+                      in.flag("newValue"),
+                      in.flag("oldValue"),
+                      readGenericTech(in))),
+          new Saver<>(
+              "gameProperty",
+              SetPropertyChange.class,
+              (change, out) -> {
+                out.put("property", checkGameProperty(change.getProperty()));
+                out.putValue("newValue", change.getValue());
+                out.putValue("oldValue", change.getOldValue());
+              },
+              in ->
+                  new SetPropertyChange(
+                      checkGameProperty(in.string("property")),
+                      readGamePropertyValue("newValue", in),
+                      readGamePropertyValue("oldValue", in))),
+          new Saver<>(
               "addBattleRecords",
               AddBattleRecordsChange.class,
               (change, out) -> writeRecords(change.getRecordsToAdd(), change.getRound(), out),
@@ -268,8 +371,8 @@ public final class ChangeSavers {
   }
 
   /**
-   * Creates units before anything is read, because a composite change can refer to a new unit
-   * before it adds the unit.
+   * Creates units before anything is read, because a composite change can set the properties of a
+   * new unit before it adds the unit.
    */
   private static void createMissingUnits(final JsonObject json, final GameRefResolver refs) {
     final SaveFields in = new SaveFields(json, refs);
@@ -413,6 +516,57 @@ public final class ChangeSavers {
 
   private static TechAdvance readTech(final SaveFields in) {
     return (TechAdvance) in.entity(RefKind.TECH_ADVANCE, "tech");
+  }
+
+  private static void writeAttachment(
+      final Attachable attachedTo, final String attachmentName, final SaveFields out) {
+    out.json().add("attachedTo", out.refs().writeRef(attachedTo));
+    out.put("attachment", attachmentName);
+  }
+
+  private static Attachable readAttachedTo(final SaveFields in) {
+    return (Attachable) in.refs().readRef(in.object("attachedTo"));
+  }
+
+  private static IAttachment readAttachment(final SaveFields in) {
+    final @Nullable IAttachment attachment =
+        readAttachedTo(in).getAttachment(in.string("attachment"));
+    if (attachment == null) {
+      throw new IllegalStateException("Change refers to an unknown attachment: " + in.json());
+    }
+    return attachment;
+  }
+
+  private static String readProperty(final DynamicallyModifiable owner, final SaveFields in) {
+    return PropertyTypes.getPresentName(owner, in.string("property"));
+  }
+
+  /** Reads a value for the property of {@code owner} that the change names. */
+  private static @Nullable Object readValueFor(
+      final DynamicallyModifiable owner, final String field, final SaveFields in) {
+    final Object value = in.value(field);
+    PropertyTypes.checkValue(owner, readProperty(owner, in), value);
+    return value;
+  }
+
+  private static String readGenericTech(final SaveFields in) {
+    final String tech = in.string("tech");
+    if (!((TechAttachment) readAttachment(in)).getGenericTech().containsKey(tech)) {
+      throw new IllegalStateException("Change refers to an unknown tech: " + tech);
+    }
+    return tech;
+  }
+
+  private static String checkGameProperty(final String property) {
+    if (!GAME_PROPERTIES.containsKey(property)) {
+      throw new IllegalArgumentException("Game property cannot be changed: " + property);
+    }
+    return property;
+  }
+
+  /** Null if the property was never set. */
+  private static @Nullable Object readGamePropertyValue(final String field, final SaveFields in) {
+    return GAME_PROPERTIES.get(in.string("property")).cast(in.value(field));
   }
 
   private static @Nullable String checkWhoAmI(final @Nullable String whoAmI) {

@@ -3,6 +3,7 @@ package games.strategy.engine.data.serializer;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonParseException;
 import com.google.gson.JsonPrimitive;
+import java.math.BigDecimal;
 import lombok.experimental.UtilityClass;
 
 /**
@@ -36,5 +37,16 @@ public class JsonValues {
       throw new JsonParseException("Not a number: " + json);
     }
     return number.getAsBigDecimal().intValueExact();
+  }
+
+  /**
+   * Returns a decimal that is stored as text.
+   *
+   * @throws NumberFormatException if it is no decimal, or if its digits or its exponent are beyond
+   *     Gson's limits. Adding 1 to 1e100000000 takes half a minute.
+   */
+  public static BigDecimal toDecimal(final JsonElement json) {
+    toText(json);
+    return json.getAsBigDecimal();
   }
 }

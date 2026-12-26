@@ -78,6 +78,12 @@ public abstract class AbstractTriggerAttachment extends AbstractConditionsAttach
     setConditions(conditions);
   }
 
+  /** Only tells the type of the property, as a trigger can only be set by its name. */
+  @SuppressWarnings("unused")
+  private void setTrigger(final List<RulesAttachment> value) {
+    throw new IllegalStateException("Can't set trigger directly");
+  }
+
   /**
    * Returns the attached rule attachments.
    *
@@ -301,12 +307,7 @@ public abstract class AbstractTriggerAttachment extends AbstractConditionsAttach
       case "trigger" ->
           Optional.of(
               MutableProperty.of(
-                  l -> {
-                    throw new IllegalStateException("Can't set trigger directly");
-                  },
-                  this::setTrigger,
-                  this::getTrigger,
-                  this::resetTrigger));
+                  this::setTrigger, this::setTrigger, this::getTrigger, this::resetTrigger));
       default -> super.getPropertyOrEmpty(propertyName);
     };
   }

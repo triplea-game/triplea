@@ -21,6 +21,12 @@ class SaveFieldsTest {
   }
 
   @ParameterizedTest
+  @ValueSource(strings = {"1", "\"true\"", "null"})
+  void otherValueThanFlagIsRefused(final String value) {
+    assertThatThrownBy(() -> withX(value).flag("x")).isInstanceOf(RuntimeException.class);
+  }
+
+  @ParameterizedTest
   @ValueSource(strings = {"1", "[\"a\"]", "null"})
   void otherValueThanTextIsRefused(final String value) {
     assertThatThrownBy(() -> withX(value).string("x")).isInstanceOf(RuntimeException.class);

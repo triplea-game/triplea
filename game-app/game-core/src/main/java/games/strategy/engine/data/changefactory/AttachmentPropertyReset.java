@@ -6,8 +6,11 @@ import games.strategy.engine.data.Attachable;
 import games.strategy.engine.data.Change;
 import games.strategy.engine.data.GameState;
 import games.strategy.engine.data.IAttachment;
+import lombok.AccessLevel;
+import lombok.Getter;
 
 /** Resets the value to the default value. */
+@Getter(AccessLevel.PACKAGE)
 class AttachmentPropertyReset extends Change {
   private static final long serialVersionUID = 9208154387325299072L;
 

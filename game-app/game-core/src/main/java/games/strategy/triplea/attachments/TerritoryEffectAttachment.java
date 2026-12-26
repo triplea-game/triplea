@@ -126,13 +126,7 @@ public class TerritoryEffectAttachment extends DefaultAttachment {
           "movementCostModifier must have a count and at least one unitType" + thisErrorMsg());
     }
     final Iterator<String> iter = List.of(s).iterator();
-    final BigDecimal effect;
-    try {
-      effect = new BigDecimal(iter.next());
-    } catch (final NumberFormatException e) {
-      throw new IllegalArgumentException(
-          "Attachments: " + s[0] + " is not a valid decimal value", e);
-    }
+    final BigDecimal effect = getDecimal(iter.next());
     while (iter.hasNext()) {
       if (movementCostModifier == null) {
         movementCostModifier = new HashMap<>();
