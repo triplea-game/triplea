@@ -1113,7 +1113,6 @@ public abstract class AbstractPlaceDelegate extends BaseTripleADelegate
               units,
               to,
               player,
-              true,
               notUsableAsOtherProducers,
               currentAvailablePlacementForOtherProducers);
       maxUnitsToBePlacedMap.put(producerTerritory, prodT);
@@ -1127,16 +1126,22 @@ public abstract class AbstractPlaceDelegate extends BaseTripleADelegate
       final Collection<Unit> units,
       final Territory to,
       final GamePlayer player) {
-    return getMaxUnitsToBePlacedFrom(producer, units, to, player, false, null, null);
+    return getMaxUnitsToBePlacedFrom(producer, units, to, player, null, null);
   }
 
-  /** Returns -1 if we can place unlimited units. */
+  /**
+   * Returns -1 if we can place unlimited units.
+   *
+   * @param notUsableAsOtherProducers if not null, units already produced here that another producer
+   *     could take over don't count against the limit; these producers can't take over any
+   * @param currentAvailablePlacementForOtherProducers what the other producers have left to take
+   *     over; null only if {@code notUsableAsOtherProducers} is
+   */
   protected int getMaxUnitsToBePlacedFrom(
       final Territory producer,
       final Collection<Unit> units,
       final Territory to,
       final GamePlayer player,
-      final boolean countSwitchedProductionToNeighbors,
       final @Nullable Collection<Territory> notUsableAsOtherProducers,
       final @Nullable Map<Territory, Integer> currentAvailablePlacementForOtherProducers) {
     final GameProperties properties = getProperties();
@@ -1146,13 +1151,6 @@ public abstract class AbstractPlaceDelegate extends BaseTripleADelegate
     if (unitsCanBePlacedByThisProducer.isEmpty()) {
       return 0;
     }
-    // if it's an original factory then unlimited production
-    final Predicate<Unit> factoryMatch =
-        Matches.unitIsOwnedAndIsFactoryOrCanProduceUnits(player)
-            .and(Matches.unitIsBeingTransported().negate())
-            .and(producer.isWater() ? Matches.unitIsLand().negate() : Matches.unitIsSea().negate());
-    final Collection<Unit> factoryUnits = producer.getMatches(factoryMatch);
-    // boolean placementRestrictedByFactory = isPlacementRestrictedByFactory();
     final boolean unitPlacementPerTerritoryRestricted =
         Properties.getUnitPlacementPerTerritoryRestricted(properties);
     final boolean originalFactory =
@@ -1160,10 +1158,14 @@ public abstract class AbstractPlaceDelegate extends BaseTripleADelegate
             .map(TerritoryAttachment::getOriginalFactory)
             .orElse(false);
     final boolean playerIsOriginalOwner =
-        !factoryUnits.isEmpty() && this.player.equals(getOriginalFactoryOwner(producer));
+        producer.anyUnitsMatch(unitCanProduceIn(producer, player))
+            && producer.anyUnitsMatch(
+                Matches.unitCanProduceUnits()
+                    .and(unit -> this.player.equals(unit.getOriginalOwner())));
     final RulesAttachment ra = player.getRulesAttachment();
     final Collection<Unit> alreadyProducedUnits = getAlreadyProduced(producer);
     final int unitCountAlreadyProduced = alreadyProducedUnits.size();
+    // if it's an original factory then unlimited production
     if (originalFactory && playerIsOriginalOwner) {
       if (ra != null && ra.getMaxPlacePerTerritory() != -1) {
         return Math.max(0, ra.getMaxPlacePerTerritory() - unitCountAlreadyProduced);
@@ -1215,17 +1217,7 @@ public abstract class AbstractPlaceDelegate extends BaseTripleADelegate
     production += CollectionUtils.countMatches(alreadyProducedUnits, Matches.unitIsConstruction());
     // Now we check if units we have already produced here could be produced by a different producer
     int unitCountHaveToAndHaveBeenBeProducedHere = unitCountAlreadyProduced;
-    if (countSwitchedProductionToNeighbors && unitCountAlreadyProduced > 0) {
-      if (notUsableAsOtherProducers == null) {
-        throw new IllegalStateException(
-            "notUsableAsOtherProducers cannot be null if "
-                + "countSwitchedProductionToNeighbors is true");
-      }
-      if (currentAvailablePlacementForOtherProducers == null) {
-        throw new IllegalStateException(
-            "currentAvailablePlacementForOtherProducers cannot be null if "
-                + "countSwitchedProductionToNeighbors is true");
-      }
+    if (notUsableAsOtherProducers != null && unitCountAlreadyProduced > 0) {
       int productionCanNotBeMoved = 0;
       int productionThatCanBeTakenOver = 0;
       // try to find a placement move (to an adjacent sea zone) that can be taken over by some other
@@ -1285,12 +1277,6 @@ public abstract class AbstractPlaceDelegate extends BaseTripleADelegate
                 break;
               }
             }
-            if (productionThatCanBeTakenOverFromThisPlacement
-                > maxProductionThatCanBeTakenOverFromThisPlacement) {
-              throw new IllegalStateException(
-                  "productionThatCanBeTakenOverFromThisPlacement should never be larger "
-                      + "than maxProductionThatCanBeTakenOverFromThisPlacement");
-            }
             productionThatCanBeTakenOver += productionThatCanBeTakenOverFromThisPlacement;
           }
           if (productionThatCanBeTakenOver >= unitCountAlreadyProduced - productionCanNotBeMoved) {
@@ -1302,9 +1288,7 @@ public abstract class AbstractPlaceDelegate extends BaseTripleADelegate
           Math.max(0, unitCountAlreadyProduced - productionThatCanBeTakenOver);
     }
     if (ra != null && ra.getMaxPlacePerTerritory() > 0) {
-      int currentValue = unitCountHaveToAndHaveBeenBeProducedHere;
-      int value = Math.min(production - currentValue, ra.getMaxPlacePerTerritory() - currentValue);
-      return Math.max(0, value);
+      production = Math.min(production, ra.getMaxPlacePerTerritory());
     }
     return Math.max(0, production - unitCountHaveToAndHaveBeenBeProducedHere);
   }
@@ -1675,31 +1659,16 @@ public abstract class AbstractPlaceDelegate extends BaseTripleADelegate
    */
   private boolean wasOwnedUnitThatCanProduceUnitsOrIsFactoryInTerritoryAtStartOfStep(
       final Territory to, final GamePlayer player) {
-    final Collection<Unit> unitsAtStartOfTurnInTo = unitsAtStartOfStepInTerritory(to);
-    final Predicate<Unit> factoryMatch =
-        Matches.unitIsOwnedAndIsFactoryOrCanProduceUnits(player)
-            .and(Matches.unitIsBeingTransported().negate())
-            // land factories in water can't produce, and sea factories in land can't produce.
-            // air can produce like land if in land, and like sea if in water.
-            .and(to.isWater() ? Matches.unitIsLand().negate() : Matches.unitIsSea().negate());
-    return unitsAtStartOfTurnInTo.stream().anyMatch(factoryMatch);
+    return unitsAtStartOfStepInTerritory(to).stream().anyMatch(unitCanProduceIn(to, player));
   }
 
-  /**
-   * There must be a factory in the territory or an illegal state exception will be thrown. return
-   * value may be null.
-   */
-  private GamePlayer getOriginalFactoryOwner(final Territory territory) {
-    final Collection<Unit> factoryUnits = territory.getMatches(Matches.unitCanProduceUnits());
-    if (factoryUnits.isEmpty()) {
-      throw new IllegalStateException("No factory in territory: " + territory);
-    }
-    for (final Unit factory : factoryUnits) {
-      if (player.equals(factory.getOriginalOwner())) {
-        return factory.getOriginalOwner();
-      }
-    }
-    return CollectionUtils.getAny(factoryUnits).getOriginalOwner();
+  private static Predicate<Unit> unitCanProduceIn(
+      final Territory territory, final GamePlayer player) {
+    return Matches.unitIsOwnedAndIsFactoryOrCanProduceUnits(player)
+        .and(Matches.unitIsBeingTransported().negate())
+        // land factories in water can't produce, and sea factories in land can't produce.
+        // air can produce like land if in land, and like sea if in water.
+        .and(territory.isWater() ? Matches.unitIsNotLand() : Matches.unitIsNotSea());
   }
 
   private static Optional<@Nls String> validateNewAirCanLandOnCarriers(
