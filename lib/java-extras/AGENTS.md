@@ -9,8 +9,7 @@ maintain backward compatibility.
 | Package | Purpose |
 |---------|---------|
 | `org.triplea.io` | File operations, HTTP downloads, zip extraction, stream utilities |
-| `org.triplea.java` | String/date/color utilities, argument validation, retry logic |
-| `org.triplea.java.cache.ttl` | Caffeine-backed TTL cache with expiry listeners |
+| `org.triplea.java` | String/date/color utilities, argument validation |
 | `org.triplea.java.collections` | `IntegerMap` (counting map) and collection helpers |
 | `org.triplea.java.concurrency` | Thread-safe interrupt handling, async runners, latch management |
 | `org.triplea.java.exception` | `UnhandledSwitchCaseException` for exhaustive switch defaults |
@@ -25,7 +24,7 @@ maintain backward compatibility.
 ### I/O and Network
 
 - **`FileUtils`** — static helpers for reading (UTF-8, ISO-8859-1 fallback),
-  writing, deleting, listing, and atomically replacing folders.
+  writing, deleting and listing.
 - **`ZipExtractor`** — secure zip extraction with Zip-Slip path traversal
   protection and a `MAX_DEPTH=10` limit to prevent zip-bomb recursion.
 - **`ContentDownloader`** — HTTP GET with single retry on `IOException` and
@@ -38,8 +37,6 @@ maintain backward compatibility.
 - **`Interruptibles`** — wraps `InterruptedException`-throwing operations and
   always re-interrupts the thread. Use `await()`, `awaitResult()`, `join()`,
   `sleep()`.
-- **`Retriable<T>`** — fluent builder for retrying a task with fixed backoff:
-  `Retriable.builder().withMaxAttempts(3).withFixedBackOff(Duration.ofSeconds(1)).withTask(task).buildAndExecute()`.
 - **`ThrowingFunction` / `ThrowingConsumer` / `ThrowingSupplier` /
   `ThrowingRunnable` / `ThrowingBiFunction`** — functional interfaces that
   declare `throws Exception`, filling a gap in `java.util.function`.
@@ -52,8 +49,6 @@ maintain backward compatibility.
 - **`IntegerMap<T>`** — `Serializable` counting map used throughout game logic.
   `getInt(key)` returns `0` for missing keys (not `Optional`). Supports
   `add()`, `multiplyAllValuesBy()`, `totalValues()`, `greaterThanOrEqualTo()`.
-- **`ExpiringAfterWriteTtlCache`** — Caffeine-backed cache implementing
-  `TtlCache`. Fires removal listeners on expiry.
 
 ### Utilities
 
@@ -99,7 +94,7 @@ maintain backward compatibility.
 JUnit 5 with AssertJ assertions. Parameterized tests are common
 (`@ParameterizedTest` with `@ValueSource` / `@MethodSource`). Test doubles are
 injected via constructor parameters (e.g., `UrlStreams` accepts a connection
-factory, `Retriable` accepts a sleep consumer to avoid real delays in tests).
+factory).
 
 ## Build
 
