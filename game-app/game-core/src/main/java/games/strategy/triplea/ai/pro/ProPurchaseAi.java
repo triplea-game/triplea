@@ -242,24 +242,7 @@ class ProPurchaseAi {
           purchaseOptions.getAirOptions(),
           true);
 
-      // Find strategic value for each territory
-      ProLogger.info("Find strategic value for place territories");
-      final Set<Territory> territoriesToCheck = new HashSet<>();
-      for (final ProPurchaseTerritory t : purchaseTerritories.values()) {
-        for (final ProPlaceTerritory ppt : t.getCanPlaceTerritories()) {
-          territoriesToCheck.add(ppt.getTerritory());
-        }
-      }
-      final Map<Territory, Double> territoryValueMap =
-          ProTerritoryValueUtils.findTerritoryValues(
-              proData, player, List.of(), List.of(), territoriesToCheck);
-      for (final ProPurchaseTerritory t : purchaseTerritories.values()) {
-        for (final ProPlaceTerritory ppt : t.getCanPlaceTerritories()) {
-          ppt.setStrategicValue(territoryValueMap.get(ppt.getTerritory()));
-          ProLogger.debug(
-              ppt.getTerritory() + ", strategicValue=" + territoryValueMap.get(ppt.getTerritory()));
-        }
-      }
+      findStrategicValues(purchaseTerritories);
 
       // Prioritize land place options purchase AA then land units
       final List<ProPlaceTerritory> prioritizedLandTerritories =
@@ -588,24 +571,7 @@ class ProPurchaseAi {
       purchaseDefenceAgainstCombinedAttacks(purchaseTerritories, purchaseOptions);
     }
 
-    // Find strategic value for each territory
-    ProLogger.info("Find strategic value for place territories");
-    final Set<Territory> territoriesToCheck = new HashSet<>();
-    for (final Territory t : purchaseTerritories.keySet()) {
-      for (final ProPlaceTerritory ppt : purchaseTerritories.get(t).getCanPlaceTerritories()) {
-        territoriesToCheck.add(ppt.getTerritory());
-      }
-    }
-    final Map<Territory, Double> territoryValueMap =
-        ProTerritoryValueUtils.findTerritoryValues(
-            proData, player, List.of(), List.of(), territoriesToCheck);
-    for (final Territory t : purchaseTerritories.keySet()) {
-      for (final ProPlaceTerritory ppt : purchaseTerritories.get(t).getCanPlaceTerritories()) {
-        ppt.setStrategicValue(territoryValueMap.get(ppt.getTerritory()));
-        ProLogger.debug(
-            ppt.getTerritory() + ", strategicValue=" + territoryValueMap.get(ppt.getTerritory()));
-      }
-    }
+    findStrategicValues(purchaseTerritories);
 
     // Prioritize land place options purchase AA then land units
     final List<ProPlaceTerritory> prioritizedLandTerritories =
@@ -813,24 +779,7 @@ class ProPurchaseAi {
         prioritizeTerritoriesToDefend(placeNonConstructionTerritories, false);
     placeDefenders(placeNonConstructionTerritories, needToDefendSeaTerritories, placeDelegate);
 
-    // Find strategic value for each territory
-    ProLogger.info("Find strategic value for place territories");
-    final Set<Territory> territoriesToCheck = new HashSet<>();
-    for (final ProPurchaseTerritory t : placeNonConstructionTerritories.values()) {
-      for (final ProPlaceTerritory ppt : t.getCanPlaceTerritories()) {
-        territoriesToCheck.add(ppt.getTerritory());
-      }
-    }
-    final Map<Territory, Double> territoryValueMap =
-        ProTerritoryValueUtils.findTerritoryValues(
-            proData, player, List.of(), List.of(), territoriesToCheck);
-    for (final ProPurchaseTerritory t : placeNonConstructionTerritories.values()) {
-      for (final ProPlaceTerritory ppt : t.getCanPlaceTerritories()) {
-        ppt.setStrategicValue(territoryValueMap.get(ppt.getTerritory()));
-        ProLogger.debug(
-            ppt.getTerritory() + ", strategicValue=" + territoryValueMap.get(ppt.getTerritory()));
-      }
-    }
+    findStrategicValues(placeNonConstructionTerritories);
 
     // Prioritize place territories
     final List<ProPlaceTerritory> prioritizedTerritories =
@@ -884,6 +833,25 @@ class ProPurchaseAi {
         final List<Unit> units = t.getMatches(Matches.isUnitAllied(player));
         placeTerritory.setDefendingUnits(units);
         ProLogger.debug(t + " has numDefenders=" + units.size());
+      }
+    }
+  }
+
+  private void findStrategicValues(final Map<Territory, ProPurchaseTerritory> purchaseTerritories) {
+    ProLogger.info("Find strategic value for place territories");
+    final Set<Territory> territoriesToCheck = new HashSet<>();
+    for (final ProPurchaseTerritory t : purchaseTerritories.values()) {
+      for (final ProPlaceTerritory ppt : t.getCanPlaceTerritories()) {
+        territoriesToCheck.add(ppt.getTerritory());
+      }
+    }
+    final Map<Territory, Double> territoryValueMap =
+        ProTerritoryValueUtils.findTerritoryValues(
+            proData, player, List.of(), List.of(), territoriesToCheck);
+    for (final ProPurchaseTerritory t : purchaseTerritories.values()) {
+      for (final ProPlaceTerritory ppt : t.getCanPlaceTerritories()) {
+        ppt.setStrategicValue(territoryValueMap.get(ppt.getTerritory()));
+        ProLogger.debug(ppt.getTerritory() + ", strategicValue=" + ppt.getStrategicValue());
       }
     }
   }
