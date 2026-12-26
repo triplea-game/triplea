@@ -3,7 +3,12 @@ package org.triplea.web.socket;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import com.google.gson.Gson;
+import java.net.InetSocketAddress;
 import java.net.Socket;
 import java.net.StandardSocketOptions;
 import java.net.URI;
@@ -20,11 +25,18 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.slf4j.LoggerFactory;
 import org.triplea.http.client.web.socket.GenericWebSocketClient;
 
 class StandaloneWebsocketServerTest {
   private final WebSocketMessagingBus messagingBus = new WebSocketMessagingBus();
-  private final StandaloneWebsocketServer server = new StandaloneWebsocketServer(messagingBus, 0);
+  private final StandaloneWebsocketServer server =
+      new StandaloneWebsocketServer(
+          new GenericWebSocket(messagingBus),
+          new InetSocketAddress(0),
+          ConnectionLimitsTest.LIMITS.toBuilder()
+              .maxStrangerMessageBytes(StandaloneWebsocketServer.MAX_MESSAGE_BYTES)
+              .build());
 
   @BeforeEach
   void startServer() throws Exception {
@@ -72,6 +84,46 @@ class StandaloneWebsocketServerTest {
       assertThat(attacker.readCloseCode()).isEqualTo(CloseFrame.TOOBIG);
       bystander.sendFrame(Opcode.PING, true, new byte[0]);
       assertThat(bystander.readFrame().getOpcode()).isEqualTo(Opcode.PONG);
+    }
+  }
+
+  /**
+   * A player who hosts sees each warning and error as a dialog, so a stranger must not cause any.
+   */
+  @Test
+  @DisplayName("Bad data from a client is logged below 'warn'")
+  void badDataIsNoWarning() throws Exception {
+    final Logger logger = (Logger) LoggerFactory.getLogger("org.triplea.web.socket");
+    final Logger messagingBusLogger = (Logger) LoggerFactory.getLogger(WebSocketMessagingBus.class);
+    final Logger websocketLogger = (Logger) LoggerFactory.getLogger(GenericWebSocket.class);
+    final Level messagingBusLevel = messagingBusLogger.getLevel();
+    final Level websocketLevel = websocketLogger.getLevel();
+    final ListAppender<ILoggingEvent> logged = new ListAppender<>();
+    logged.start();
+    logger.addAppender(logged);
+    messagingBusLogger.setLevel(Level.INFO);
+    websocketLogger.setLevel(Level.INFO);
+    try (RawWebsocketClient hugeFrame = new RawWebsocketClient(server.getPort());
+        RawWebsocketClient notStarted = new RawWebsocketClient(server.getPort());
+        RawWebsocketClient notUtf8 = new RawWebsocketClient(server.getPort());
+        RawWebsocketClient badReason = new RawWebsocketClient(server.getPort());
+        RawWebsocketClient notJson = new RawWebsocketClient(server.getPort())) {
+      hugeFrame.sendFrameHeader(Opcode.TEXT, true, 1L << 40);
+      notStarted.sendFrame(Opcode.CONTINUOUS, false, new byte[1]);
+      notUtf8.sendFrame(Opcode.TEXT, true, new byte[] {(byte) 0xFF});
+      badReason.sendFrame(Opcode.CLOSING, true, new byte[] {0x03, (byte) 0xE8, (byte) 0xFF});
+      notJson.sendFrame(Opcode.TEXT, true, new byte[] {'x'});
+
+      assertThat(hugeFrame.readCloseCode()).isEqualTo(CloseFrame.TOOBIG);
+      assertThat(notStarted.readCloseCode()).isEqualTo(CloseFrame.PROTOCOL_ERROR);
+      assertThat(notUtf8.readCloseCode()).isEqualTo(CloseFrame.NO_UTF8);
+      assertThat(badReason.readCloseCode()).isEqualTo(CloseFrame.PROTOCOL_ERROR);
+      assertThat(notJson.readFrame().getOpcode()).isEqualTo(Opcode.TEXT);
+      assertThat(logged.list).hasSize(5).allMatch(event -> event.getLevel() == Level.INFO);
+    } finally {
+      logger.detachAppender(logged);
+      messagingBusLogger.setLevel(messagingBusLevel);
+      websocketLogger.setLevel(websocketLevel);
     }
   }
 

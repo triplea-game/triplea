@@ -20,7 +20,7 @@ Test utilities for Swing components. Helpers for testing UI code.
 Shared test utilities used across modules. `Instant` construction (`IsInstant`), test data file loading, JSON serialization helpers, RSA key pair loading for security tests, and Swing test utilities (headless detection, component lookup). See [test-common/AGENTS.md](test-common/AGENTS.md) for details.
 
 ### websocket-client
-WebSocket client library built on Java 11+ `java.net.http.WebSocket` (stdlib). Provides `GenericWebSocketClient` for connecting to WebSocket servers, with JSON message serialization via Gson and type-safe listener dispatch. See [websocket-client/AGENTS.md](websocket-client/AGENTS.md) for details.
+WebSocket client library built on OkHttp (`okhttp3.WebSocket`). Provides `GenericWebSocketClient` for connecting to WebSocket servers, with JSON message serialization via Gson and type-safe listener dispatch. See [websocket-client/AGENTS.md](websocket-client/AGENTS.md) for details.
 
 ### websocket-server
 WebSocket server library. Provides `StandaloneWebsocketServer` (extends `org.java_websocket.server.WebSocketServer`) with message routing via `WebSocketMessagingBus`, session management, and broadcast support.

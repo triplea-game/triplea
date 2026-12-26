@@ -6,11 +6,16 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.google.gson.Gson;
 import java.io.IOException;
 import java.net.BindException;
+import java.net.http.HttpClient;
+import java.net.http.WebSocket;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionStage;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.TimeUnit;
 import org.awaitility.Awaitility;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
@@ -144,6 +149,39 @@ class GameRelayServerTest {
     final GameRelayServer second = new GameRelayServer(port);
     second.start();
     second.stop();
+  }
+
+  /** Uses Java's own client, because ours connects again when it is disconnected. */
+  @Test
+  @DisplayName("A large message before joining closes the connection")
+  void largeMessageBeforeJoiningIsRefused() throws Exception {
+    // Not with which code: the end of the connection can overtake the frame that says so.
+    final CompletableFuture<Void> closed = new CompletableFuture<>();
+    try (HttpClient httpClient = HttpClient.newHttpClient()) {
+      final WebSocket client =
+          httpClient
+              .newWebSocketBuilder()
+              .buildAsync(
+                  GameRelayServer.createLocalhostConnectionUri(gameRelayServer.getPort()),
+                  new WebSocket.Listener() {
+                    @Override
+                    public CompletionStage<?> onClose(
+                        final WebSocket webSocket, final int code, final String reason) {
+                      closed.complete(null);
+                      return null;
+                    }
+
+                    @Override
+                    public void onError(final WebSocket webSocket, final Throwable error) {
+                      closed.complete(null);
+                    }
+                  })
+              .get(5, TimeUnit.SECONDS);
+
+      client.sendText("x".repeat(10_000), true);
+
+      assertThat(closed).succeedsWithin(TIMEOUT);
+    }
   }
 
   /** A test harness client that connects, joins a game, and records received relay envelopes. */
