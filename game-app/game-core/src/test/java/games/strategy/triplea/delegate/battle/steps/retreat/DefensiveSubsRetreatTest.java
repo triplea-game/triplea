@@ -12,6 +12,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -453,9 +454,69 @@ class DefensiveSubsRetreatTest extends AbstractClientSettingTestCase {
   }
 
   @Test
-  void asksToSubmergeVsOnlyAirWhenSubsRetreatAfterBattle() {
+  void submergesVsOnlyAirWithoutAskingAfterBattleWhenAaDoesNotFireNextRound() {
     final GameData gameData =
         givenGameData().withSubmersibleSubs(true).withSubRetreatBeforeBattle(false).build();
+    final Unit sub = givenRealUnitCanEvade(gameData, defender);
+    when(sub.getUnitAttachment().getCanNotBeTargetedBy()).thenReturn(Set.of(mock(UnitType.class)));
+    final Unit airWithAa = givenUnitIsAir();
+    when(airWithAa.getUnitAttachment().isAaForCombatOnly()).thenReturn(true);
+    when(airWithAa.getUnitAttachment().getMaxRoundsAa()).thenReturn(2);
+    when(delegateBridge.getDisplayChannelBroadcaster()).thenReturn(mock(IDisplay.class));
+    when(delegateBridge.getHistoryWriter()).thenReturn(mock(IDelegateHistoryWriter.class));
+    final BattleState battleState =
+        spy(
+            givenBattleStateBuilder()
+                .battleRound(2)
+                .defendingUnits(List.of(sub))
+                .attackingUnits(List.of(airWithAa))
+                .gameData(gameData)
+                .build());
+
+    new DefensiveSubsRetreat(battleState, battleActions).execute(executionStack, delegateBridge);
+
+    verify(battleActions, never())
+        .querySubmergeTerritory(any(), any(), any(), anyCollection(), anyString());
+    verify(battleState).retreatUnits(DEFENSE, List.of(sub));
+  }
+
+  @Test
+  void asksToSubmergeVsOnlyAirAfterBattleWhenAaFiresNextRound() {
+    final GameData gameData =
+        givenGameData().withSubmersibleSubs(true).withSubRetreatBeforeBattle(false).build();
+    final Unit sub = givenRealUnitCanEvade(gameData, defender);
+    lenient()
+        .when(sub.getUnitAttachment().getCanNotBeTargetedBy())
+        .thenReturn(Set.of(mock(UnitType.class)));
+    final Unit airWithAa = givenAnyUnit();
+    lenient().when(airWithAa.getUnitAttachment().isAir()).thenReturn(true);
+    when(airWithAa.getUnitAttachment().isAaForCombatOnly()).thenReturn(true);
+    when(airWithAa.getUnitAttachment().getMaxRoundsAa()).thenReturn(3);
+    when(delegateBridge.getDisplayChannelBroadcaster()).thenReturn(mock(IDisplay.class));
+    final BattleState battleState =
+        givenBattleStateBuilder()
+            .battleRound(2)
+            .defendingUnits(List.of(sub))
+            .attackingUnits(List.of(airWithAa))
+            .gameData(gameData)
+            .build();
+
+    new DefensiveSubsRetreat(battleState, battleActions).execute(executionStack, delegateBridge);
+
+    verify(battleActions).querySubmergeTerritory(any(), any(), any(), anyCollection(), anyString());
+  }
+
+  @Test
+  void asksToWithdrawVsOnlyAirWhenSubsAreNotSubmersible() {
+    final Territory freeSeaZone = mock(Territory.class);
+    when(freeSeaZone.isWater()).thenReturn(true);
+    final GameData gameData =
+        givenGameData()
+            .withSubmersibleSubs(false)
+            .withSubmarinesDefendingMaySubmergeOrRetreat(false)
+            .withSubRetreatBeforeBattle(true)
+            .withTerritoryHasNeighbors(battleSite, Set.of(freeSeaZone))
+            .build();
     final Unit sub = givenRealUnitCanEvade(gameData, defender);
     lenient()
         .when(sub.getUnitAttachment().getCanNotBeTargetedBy())
@@ -465,6 +526,7 @@ class DefensiveSubsRetreatTest extends AbstractClientSettingTestCase {
     when(delegateBridge.getDisplayChannelBroadcaster()).thenReturn(mock(IDisplay.class));
     final BattleState battleState =
         givenBattleStateBuilder()
+            .battleSite(battleSite)
             .defendingUnits(List.of(sub))
             .attackingUnits(List.of(air))
             .gameData(gameData)
@@ -472,6 +534,7 @@ class DefensiveSubsRetreatTest extends AbstractClientSettingTestCase {
 
     new DefensiveSubsRetreat(battleState, battleActions).execute(executionStack, delegateBridge);
 
-    verify(battleActions).querySubmergeTerritory(any(), any(), any(), anyCollection(), anyString());
+    verify(battleActions)
+        .queryRetreatTerritory(any(), any(), any(), eq(List.of(freeSeaZone)), anyString());
   }
 }

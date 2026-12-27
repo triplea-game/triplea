@@ -72,18 +72,30 @@ public class SubmergeSubsVsOnlyAirStep implements BattleStep {
   }
 
   /**
-   * Returns true if the sub retreat step comes before this step and this step is going to submerge
-   * every unit that the player could submerge there, ie: the player has no real choice.
+   * Returns true if this step is going to submerge every unit that the player could submerge in the
+   * sub retreat step, before anything else can happen to them, ie: the player has no real choice.
    */
   public static boolean willSubmergeAllEvadersAfterRetreat(
       final BattleState battleState, final BattleState.Side side) {
     final GameProperties properties = battleState.getGameData().getProperties();
-    return Properties.getSubRetreatBeforeBattle(properties)
+    // After the battle, the attacker is still asked for a general retreat; the defender's step is
+    // the last of the round, so only the AA fire that opens the next round can come in between.
+    final boolean nothingComesInBetween =
+        Properties.getSubRetreatBeforeBattle(properties)
+            || (side == DEFENSE && !canAaFireNextRound(battleState));
+    return nothingComesInBetween
         && Properties.getSubmersibleSubs(properties)
         && sideOnlyHasAirThatCanNotTargetSubs(battleState, side.getOpposite())
         && battleState.filterUnits(ALIVE, side).stream()
             .filter(Matches.unitCanEvade())
             .allMatch(canNotBeTargetedByAllMatch);
+  }
+
+  private static boolean canAaFireNextRound(final BattleState battleState) {
+    return battleState.filterUnits(ALIVE, OFFENSE, DEFENSE).stream()
+        .anyMatch(
+            Matches.unitIsAaForCombatOnly()
+                .and(Matches.unitIsAaThatCanFireOnRound(battleState.getStatus().getRound() + 1)));
   }
 
   private static boolean sideOnlyHasAirThatCanNotTargetSubs(
