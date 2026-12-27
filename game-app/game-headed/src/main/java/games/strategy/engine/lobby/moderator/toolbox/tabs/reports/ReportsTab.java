@@ -1,5 +1,6 @@
 package games.strategy.engine.lobby.moderator.toolbox.tabs.reports;
 
+import com.google.common.annotations.VisibleForTesting;
 import feign.FeignException;
 import games.strategy.engine.framework.I18n;
 import games.strategy.engine.lobby.client.ui.action.RecordInfractionAction;
@@ -7,6 +8,7 @@ import java.awt.Component;
 import java.util.List;
 import java.util.function.Supplier;
 import javax.swing.JFrame;
+import javax.swing.JOptionPane;
 import javax.swing.JTable;
 import lombok.extern.slf4j.Slf4j;
 import org.triplea.http.client.lobby.moderator.toolbox.banned.user.ToolboxUserBanClient;
@@ -15,6 +17,7 @@ import org.triplea.http.client.lobby.report.PlayerReport;
 import org.triplea.swing.ButtonColumn;
 import org.triplea.swing.JButtonBuilder;
 import org.triplea.swing.JTableBuilder;
+import org.triplea.swing.JTextAreaBuilder;
 import org.triplea.swing.SwingComponents;
 import org.triplea.swing.jpanel.JPanelBuilder;
 
@@ -75,12 +78,27 @@ public final class ReportsTab implements Supplier<Component> {
   }
 
   private void showChat(final PlayerReport report) {
-    SwingComponents.showDialog(
+    JOptionPane.showMessageDialog(
         parentFrame,
+        buildChat(report),
         I18n.text("lobby.ReportsTab.chat.title", report.getReportedName()),
-        I18n.text("lobby.ReportsTab.chat.source", report.getReporterName())
-            + "\n\n"
-            + report.getChat());
+        JOptionPane.PLAIN_MESSAGE);
+  }
+
+  @VisibleForTesting
+  static Component buildChat(final PlayerReport report) {
+    return SwingComponents.newJScrollPane(
+        new JTextAreaBuilder()
+            .readOnly()
+            .rows(20)
+            .columns(60)
+            .text(
+                String.join(
+                    "\n\n",
+                    I18n.text("lobby.ReportsTabModel.reason") + ": " + report.getReason(),
+                    I18n.text("lobby.ReportsTab.chat.source", report.getReporterName()),
+                    report.getChat()))
+            .build());
   }
 
   private void recordInfraction(final PlayerReport report) {
