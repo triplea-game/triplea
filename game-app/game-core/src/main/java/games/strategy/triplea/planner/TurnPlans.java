@@ -9,9 +9,11 @@ import games.strategy.engine.data.Territory;
 import games.strategy.engine.data.Unit;
 import games.strategy.triplea.delegate.Matches;
 import games.strategy.triplea.delegate.UndoableMove;
+import games.strategy.triplea.delegate.move.validation.MoveValidator;
 import games.strategy.triplea.planner.MoveAdder.Travellers;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -23,6 +25,7 @@ import java.util.UUID;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 import javax.annotation.Nullable;
 
 /**
@@ -96,6 +99,42 @@ public class TurnPlans {
         .map(player -> plans.getOrDefault(player.getName(), TurnPlan.EMPTY))
         .flatMap(plan -> TurnPlanMover.getTripsLeft(gameData, plan, movesMade).stream())
         .toList();
+  }
+
+  /** Finds the way these units would take. Troops at sea stay on board as long as they can. */
+  public Optional<Route> findRoute(
+      final Territory start, final Territory end, final Collection<Unit> units) {
+    try (GameData.Unlocker ignored = gameData.acquireReadLock()) {
+      final boolean isLanding =
+          start.isWater() && !end.isWater() && units.stream().noneMatch(Matches.unitIsAir());
+      return (isLanding ? findRouteOverSea(start, end, units) : Optional.<Route>empty())
+          .or(() -> findBestRoute(start, end, units));
+    }
+  }
+
+  private Optional<Route> findRouteOverSea(
+      final Territory start, final Territory end, final Collection<Unit> units) {
+    return gameData.getMap().getNeighbors(end, Territory::isWater).stream()
+        .flatMap(
+            coast ->
+                coast.equals(start)
+                    ? Stream.of(new Route(start, end))
+                    : findBestRoute(start, coast, units).stream()
+                        .filter(
+                            route ->
+                                route.getAllTerritories().stream().allMatch(Territory::isWater))
+                        .map(
+                            route ->
+                                new Route(
+                                    Stream.concat(
+                                            route.getAllTerritories().stream(), Stream.of(end))
+                                        .toList())))
+        .min(Comparator.comparingInt(Route::numberOfSteps));
+  }
+
+  private Optional<Route> findBestRoute(
+      final Territory start, final Territory end, final Collection<Unit> units) {
+    return MoveValidator.getBestRoute(start, end, gameData, ownerOf(units), units, true);
   }
 
   /**

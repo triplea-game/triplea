@@ -176,6 +176,14 @@ class TurnPlansTest extends AbstractDelegateTestCase {
   }
 
   @Test
+  void troopsAtSeaLandWhereTheyAreGoingAndDoNotWalkThere() {
+    final List<Unit> tank = pick(1, armour, egypt);
+
+    assertThat(plans.findRoute(redSea, kenya, tank))
+        .contains(new Route(redSea, mozambiqueSeaZone, kenya));
+  }
+
+  @Test
   void enemiesWhoShareTheScreenDoNotSeeEachOthersPlans() {
     final GamePlayer americans = gameData.getPlayerList().getPlayerId("Americans");
     final TurnPlans shared = newPlans(british, germans, americans);

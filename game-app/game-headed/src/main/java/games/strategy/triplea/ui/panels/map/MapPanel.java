@@ -211,6 +211,9 @@ public class MapPanel extends ImageScrollerLargeView {
 
           @Override
           public void mouseExited(final MouseEvent e) {
+            if (isOverlayActive()) {
+              overlay.mouseExited();
+            }
             if (unitsChanged(null)) {
               currentUnits = null;
               notifyMouseEnterUnit(List.of(), getTerritory(e.getX(), e.getY()));

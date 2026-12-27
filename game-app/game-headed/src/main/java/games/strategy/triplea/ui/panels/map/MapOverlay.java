@@ -15,6 +15,9 @@ public interface MapOverlay {
 
   void mouseMoved(@Nullable Territory territory, MouseDetails mouseDetails);
 
+  /** Called when the mouse leaves the map. */
+  void mouseExited();
+
   /**
    * @param units The stack at the mouse, empty if there is none.
    */

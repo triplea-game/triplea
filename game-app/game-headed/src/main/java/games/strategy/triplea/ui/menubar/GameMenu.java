@@ -58,7 +58,7 @@ final class GameMenu {
   public enum Mnemonic {
     ENGINE_SETTINGS(KeyCode.E),
     SHOW_GAME(KeyCode.G),
-    PLAN_TURN(KeyCode.T),
+    PLAN_TURN(KeyCode.N),
     SHOW_HISTORY(KeyCode.H),
     SHOW_HISTORY_MAC(KeyCode.Y),
     GAME_OPTIONS(KeyCode.O),

@@ -30,7 +30,7 @@ The core game engine module. Contains the generic turn-based strategy engine fra
 - **`attachments/`** — Unit/territory/player attachments that customize game rules per map
 - **`formatter/`** — Display formatting for game data
 - **`odds/calculator/`** — Battle odds simulation
-- **`planner/`** — Turn planner: `TurnPlan` (moves a player intends to make, over several turns, not checked against the rules), `TripEstimator` (in which turn units arrive), `TurnPlanMover` (makes planned moves through `IMoveDelegate`), `TurnPlanFiles` (plans on this computer, outside the save game)
+- **`planner/`** — Turn planner: `TurnPlans` (the plans of the players on this computer), `TurnPlan` (moves a player intends to make, over several turns, not checked against the rules), `TripEstimator` (in which turn units arrive), `TurnPlanMover` (makes planned moves through `IMoveDelegate`), `TurnPlanFiles` (plans on this computer, outside the save game)
 - **`Properties.java`** — Game property constants (single file, not a package)
 - **`settings/`** — Client settings management
 - **`ui/`** — Swing-free UI support shared with game-headless (see [UI Layer](#ui-layer) below); the Swing gameplay UI lives in game-headed
