@@ -7,9 +7,13 @@ import java.awt.Graphics2D;
 import java.util.List;
 import javax.annotation.Nullable;
 
-/** Draws on top of the map. While it is active, it gets the clicks on the map instead of others. */
+/** Draws on top of the map, and can take the clicks on the map from others. */
 public interface MapOverlay {
+  /** Whether it is drawn. */
   boolean isActive();
+
+  /** Whether it gets the clicks and the moves of the mouse. */
+  boolean takesMouse();
 
   void paint(Graphics2D graphics, MapRouteDrawer routeDrawer);
 

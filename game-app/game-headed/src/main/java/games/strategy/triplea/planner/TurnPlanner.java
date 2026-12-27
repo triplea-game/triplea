@@ -4,6 +4,7 @@ import com.google.common.collect.Iterables;
 import games.strategy.engine.ClientFileSystemHelper;
 import games.strategy.engine.data.GameData;
 import games.strategy.engine.data.GamePlayer;
+import games.strategy.engine.data.GameStep;
 import games.strategy.engine.data.Route;
 import games.strategy.engine.data.Territory;
 import games.strategy.engine.data.Unit;
@@ -22,7 +23,6 @@ import games.strategy.triplea.ui.panels.map.MapRouteDrawer;
 import games.strategy.triplea.util.UnitSeparator;
 import java.awt.Color;
 import java.awt.Graphics2D;
-import java.awt.event.ItemEvent;
 import java.awt.event.MouseEvent;
 import java.awt.geom.Point2D;
 import java.util.ArrayList;
@@ -77,6 +77,7 @@ public class TurnPlanner implements MapOverlay {
   private Optional<Hit> hit = Optional.empty();
   private @Nullable Selection selection = null;
   private @Nullable Territory destination = null;
+  private boolean isPlacing = false;
 
   public TurnPlanner(final TripleAFrame frame) {
     this.frame = frame;
@@ -91,14 +92,16 @@ public class TurnPlanner implements MapOverlay {
             localPlayers,
             new TurnPlanFiles(ClientFileSystemHelper.getUserRootFolder().resolve("turnPlans")));
     switchModel.setEnabled(!localPlayers.isEmpty());
-    switchModel.addItemListener(this::onSwitched);
+    switchModel.addItemListener(event -> onSwitched());
     makeAllButton.setVisible(false);
     gameData.addDataChangeListener(change -> refreshSoon());
   }
 
-  private void onSwitched(final ItemEvent event) {
+  private void onSwitched() {
     select(null);
-    frame.prepareForPlanning();
+    if (isOn()) {
+      frame.prepareForPlanning();
+    }
     makeAllButton.setVisible(isOn());
   }
 
@@ -112,8 +115,23 @@ public class TurnPlanner implements MapOverlay {
     return isOn() && getMap().getData() == gameData;
   }
 
+  /** The player needs the clicks to place units. */
+  @Override
+  public boolean takesMouse() {
+    return isActive() && !isPlacing;
+  }
+
   /** Called when the game goes to another step. */
   public void updateStep() {
+    try (GameData.Unlocker ignored = gameData.acquireReadLock()) {
+      final GameStep step = gameData.getSequence().getStep();
+      isPlacing =
+          GameStep.isPlaceStepName(step.getName())
+              && frame.getLocalPlayers().playing(step.getPlayerId());
+    }
+    if (isPlacing && selection != null) {
+      select(null);
+    }
     final Map<PlannedMove, String> removed = plans.updateStep();
     if (!removed.isEmpty()) {
       frame.notifyMessageOffEdt(
