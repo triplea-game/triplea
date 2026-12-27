@@ -379,8 +379,7 @@ class SignedRelaySessionTest {
     final RelayCredentials evePass = lobby.guestPass("game", "eve");
     final Player host = relay.join(lobby.hostPass("game", "host"));
     final Player ann = relay.join(lobby.guestPass("game", "ann"));
-    final String hostConnection =
-        MessageSignature.parse(ann.delivered.get(0).signature()).orElseThrow().connection();
+    final String hostConnection = connectionOf(ann.delivered.get(0));
     final Player eve = relay.connect(evePass);
     host.receive(memberJoined(eve.nodeId, "eve", evePass.getSignedPass()));
     final MessageSignature signature =
@@ -410,6 +409,53 @@ class SignedRelaySessionTest {
     assertThat(host.otherNames()).containsExactly("ann");
     assertThat(eve.delivered).as("Booted without an answer").isEmpty();
     assertThat(relay.isMember(eve)).isFalse();
+  }
+
+  @Test
+  @DisplayName("Members with the same connection ID are told apart by their keys")
+  void sameConnectionId() {
+    final RelayCredentials bobPass = lobby.guestPass("game", "bob");
+    final Player host = relay.join(lobby.hostPass("game", "host"));
+    final Player ann = relay.join(lobby.guestPass("game", "ann"));
+    final Player bob = relay.connect(bobPass);
+    bob.held = new ArrayList<>();
+    host.receive(memberJoined(bob.nodeId, "bob", bobPass.getSignedPass()));
+    bob.receive(
+        welcome(
+            bob.nodeId,
+            false,
+            new MemberInfo(host.nodeId, "host", host.credentials.getSignedPass()),
+            new MemberInfo(ann.nodeId, "ann", ann.credentials.getSignedPass()),
+            new MemberInfo(bob.nodeId, "bob", bobPass.getSignedPass())));
+    final GameRelayEnvelope checkpointFromHost = bob.held.get(0);
+    bob.held = null;
+    final MessageSignature checkpointFromAnn =
+        MessageSignature.sign(
+            ann.credentials.getPlayerKeys().getPrivate(),
+            ann.credentials.getSignedPass(),
+            Purpose.CHECKPOINT,
+            "game",
+            bobPass.getPass().playerPublicKey() + "/" + connectionOf(bob.sent.get(0)),
+            connectionOf(checkpointFromHost),
+            0,
+            1,
+            MessageSignature.hash(""));
+
+    bob.receive(
+        new GameRelayEnvelope(
+            "game",
+            bob.nodeId,
+            ann.nodeId,
+            GameRelayEnvelope.TYPE_GAME,
+            "",
+            checkpointFromAnn.toText()));
+    bob.receive(checkpointFromHost);
+    host.sendToAll("one");
+
+    assertThat(bob.leftBecause).isNull();
+    assertThat(bob.otherNames()).containsExactly("ann", "host");
+    assertThat(bob.host).isEqualTo(host.localNode);
+    assertThat(bob.received).containsExactly("host: one");
   }
 
   @Test
@@ -744,6 +790,10 @@ class SignedRelaySessionTest {
       final String nodeId, final String name, final String pass) {
     return FakeRelay.control(
         GameRelayEnvelope.TYPE_MEMBER_JOINED, new MemberInfo(nodeId, name, pass));
+  }
+
+  private static String connectionOf(final GameRelayEnvelope envelope) {
+    return MessageSignature.parse(envelope.signature()).orElseThrow().connection();
   }
 
   private static GameRelayEnvelope withPayload(
