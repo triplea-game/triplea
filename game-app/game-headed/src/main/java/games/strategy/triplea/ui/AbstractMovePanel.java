@@ -140,7 +140,11 @@ public abstract class AbstractMovePanel extends ActionPanel {
     undoableMoves = movesMade;
     this.undoableMovesPanel.setMoves(new ArrayList<>(undoableMoves));
     undoAllButton.setEnabled(!undoableMoves.isEmpty());
+    onMovesShown(undoableMoves);
   }
+
+  /** Called with the moves made in this phase, whenever they may have changed. */
+  protected void onMovesShown(final List<UndoableMove> movesMade) {}
 
   /**
    * Makes a call to the host without freezing the UI while waiting for the answer. Until then, this
@@ -225,18 +229,33 @@ public abstract class AbstractMovePanel extends ActionPanel {
   private void undo(
       final Function<IAbstractMoveDelegate<UndoableMove>, List<String>> undoAction,
       final Consumer<List<String>> onErrors) {
+    changeMoves(
+        undoAction,
+        errors -> {
+          undoMoveSpecific();
+          onErrors.accept(errors);
+        });
+  }
+
+  /**
+   * Makes or undoes moves, then shows the moves that are made now.
+   *
+   * @param action Run on a background thread.
+   * @param onAnswer Run on the EDT with what the action returned.
+   */
+  protected final <T> void changeMoves(
+      final Function<IAbstractMoveDelegate<UndoableMove>, T> action, final Consumer<T> onAnswer) {
     final IAbstractMoveDelegate<UndoableMove> moveDelegate = getMoveDelegate();
     callHost(
         () -> {
-          final List<String> errors = undoAction.apply(moveDelegate);
-          return Tuple.of(errors, moveDelegate.getMovesMade());
+          final T result = action.apply(moveDelegate);
+          return Tuple.of(result, moveDelegate.getMovesMade());
         },
-        errorsAndMovesLeft -> {
+        resultAndMovesMade -> {
           // clean up any state we may have
           cancelMove();
-          showMoves(errorsAndMovesLeft.getSecond());
-          undoMoveSpecific();
-          onErrors.accept(errorsAndMovesLeft.getFirst());
+          showMoves(resultAndMovesMade.getSecond());
+          onAnswer.accept(resultAndMovesMade.getFirst());
         });
   }
 

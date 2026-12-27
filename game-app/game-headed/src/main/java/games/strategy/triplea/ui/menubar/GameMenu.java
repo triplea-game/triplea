@@ -58,6 +58,7 @@ final class GameMenu {
   public enum Mnemonic {
     ENGINE_SETTINGS(KeyCode.E),
     SHOW_GAME(KeyCode.G),
+    PLAN_TURN(KeyCode.T),
     SHOW_HISTORY(KeyCode.H),
     SHOW_HISTORY_MAC(KeyCode.Y),
     GAME_OPTIONS(KeyCode.O),
@@ -104,6 +105,7 @@ final class GameMenu {
                 // 'H' is a reserved hotkey in Mac, used to minimize apps use 'Y' instead for macOS.
                 (SystemProperties.isMac() ? Mnemonic.SHOW_HISTORY_MAC : Mnemonic.SHOW_HISTORY)
                     .getMnemonicCode()))
+        .addMenuItem(addPlanTurn(frame))
         .addSeparator()
         .addMenuItemIf(
             !gameData.getProperties().getEditableProperties().isEmpty(),
@@ -168,6 +170,18 @@ final class GameMenu {
             .build();
     editMode.setModel(frame.getEditModeButtonModel());
     return editMode;
+  }
+
+  private static JCheckBoxMenuItem addPlanTurn(final TripleAFrame frame) {
+    final KeyCode mnemonicAndAccelerator = Mnemonic.PLAN_TURN.getMnemonicCode();
+    final JCheckBoxMenuItem planTurn =
+        new JMenuItemCheckBoxBuilder(I18n.text("game.GameMenu.planTurn"), mnemonicAndAccelerator)
+            // dummy action as menu checkbox button model is linked to the planner
+            .actionListener(selected -> {})
+            .accelerator(mnemonicAndAccelerator)
+            .build();
+    planTurn.setModel(frame.getTurnPlanner().getSwitchModel());
+    return planTurn;
   }
 
   private static JCheckBoxMenuItem addPauseAi(final TripleAFrame frame) {

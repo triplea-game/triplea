@@ -18,6 +18,7 @@ import games.strategy.engine.data.Unit;
 import games.strategy.engine.player.PlayerBridge;
 import games.strategy.triplea.delegate.remote.IMoveDelegate;
 import games.strategy.triplea.image.UnitImageFactory;
+import games.strategy.triplea.planner.TurnPlanner;
 import games.strategy.triplea.settings.AbstractClientSettingTestCase;
 import games.strategy.triplea.ui.MouseDetails;
 import games.strategy.triplea.ui.TripleAFrame;
@@ -32,6 +33,7 @@ import java.awt.event.MouseEvent;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
+import javax.swing.JButton;
 import javax.swing.JComponent;
 import javax.swing.JPanel;
 import javax.swing.JRootPane;
@@ -87,6 +89,9 @@ final class MovePanelTest extends AbstractClientSettingTestCase {
         mock(TripleAFrame.class, withSettings().mockMaker(MockMakers.INLINE));
     when(frame.getMapPanel()).thenReturn(mapPanel);
     when(frame.getRootPane()).thenReturn(rootPane);
+    final TurnPlanner turnPlanner = mock(TurnPlanner.class);
+    when(turnPlanner.getMakeAllButton()).thenReturn(new JButton());
+    when(frame.getTurnPlanner()).thenReturn(turnPlanner);
     final PlayerBridge bridge = mock(PlayerBridge.class);
     when(bridge.getRemoteDelegate()).thenReturn(mock(IMoveDelegate.class));
 

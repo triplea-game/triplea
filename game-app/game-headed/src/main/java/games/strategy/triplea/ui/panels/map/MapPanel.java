@@ -79,6 +79,7 @@ import javax.swing.Timer;
 import lombok.AccessLevel;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
+import lombok.Setter;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.Range;
 import org.triplea.java.Interruptibles;
@@ -121,6 +122,7 @@ public class MapPanel extends ImageScrollerLargeView {
       new BattleOddsCardMouseHandler(this::repaint, () -> mouseShadowImage != null);
   private @Nullable Cursor hiddenCursor = null;
   private volatile MapRouteDrawer routeDrawer;
+  @Setter private @Nullable MapOverlay overlay = null;
   private Set<Territory> countriesToUpdate = new HashSet<>();
   private final Object countriesToUpdateLock = new Object();
 
@@ -228,6 +230,13 @@ public class MapPanel extends ImageScrollerLargeView {
             final double x = normalizeX(scaledMouseX + getXOffset());
             final double y = normalizeY(scaledMouseY + getYOffset());
             final @Nullable Territory terr = getTerritory(x, y);
+            if (isOverlayActive() && e.getButton() != 4 && e.getButton() != 5) {
+              final Tuple<Territory, List<Unit>> stack =
+                  Optional.ofNullable(tileManager.getUnitsAtPoint(x, y, gameData))
+                      .orElse(Tuple.of(terr, List.of()));
+              overlay.mouseReleased(stack.getSecond(), stack.getFirst(), md);
+              return;
+            }
             if (terr != null) {
               notifyTerritorySelected(terr, md);
             }
@@ -348,6 +357,9 @@ public class MapPanel extends ImageScrollerLargeView {
     }
     if (md != null) {
       notifyMouseMoved(terr, md);
+      if (isOverlayActive()) {
+        overlay.mouseMoved(terr, md);
+      }
     }
     final Tuple<Territory, List<Unit>> tuple = tileManager.getUnitsAtPoint(x, y, gameData);
     if (unitsChanged(tuple)) {
@@ -358,6 +370,10 @@ public class MapPanel extends ImageScrollerLargeView {
         notifyMouseEnterUnit(tuple.getSecond(), tuple.getFirst());
       }
     }
+  }
+
+  private boolean isOverlayActive() {
+    return overlay != null && overlay.isActive();
   }
 
   private void recreateTiles(final GameData data, final UiContext uiContext) {
@@ -815,6 +831,9 @@ public class MapPanel extends ImageScrollerLargeView {
                 normalizeX(r.getX() - getXOffset()), normalizeY(r.getY() - getYOffset()));
         g2d.drawImage(image, transform, this);
       }
+    }
+    if (isOverlayActive()) {
+      overlay.paint(g2d, routeDrawer);
     }
     // draw the tiles nearest us first
     // then draw farther away
