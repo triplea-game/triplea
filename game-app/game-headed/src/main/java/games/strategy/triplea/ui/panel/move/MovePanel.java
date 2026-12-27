@@ -79,6 +79,7 @@ import org.triplea.java.collections.CollectionUtils;
 import org.triplea.java.collections.IntegerMap;
 import org.triplea.swing.CollapsiblePanel;
 import org.triplea.swing.JLabelBuilder;
+import org.triplea.swing.SwingComponents;
 import org.triplea.swing.jpanel.JPanelBuilder;
 import org.triplea.swing.key.binding.KeyCode;
 import org.triplea.swing.key.binding.SwingKeyBinding;
@@ -1563,7 +1564,7 @@ public class MovePanel extends AbstractMovePanel {
 
   @Override
   protected List<Component> getAdditionalButtons() {
-    return List.of(frame.getTurnPlanner().getMakeAllButton());
+    return List.of(SwingComponents.leftBox(frame.getTurnPlanner().getMakeAllButton()));
   }
 
   /** Whether {@link #makePlannedMoves} can be called now. */

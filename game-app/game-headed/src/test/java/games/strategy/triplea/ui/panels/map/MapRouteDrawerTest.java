@@ -16,13 +16,16 @@ import games.strategy.engine.data.Route;
 import games.strategy.engine.data.Territory;
 import games.strategy.triplea.image.ResourceImageFactory;
 import games.strategy.triplea.ui.mapdata.MapData;
+import java.awt.Color;
 import java.awt.Dimension;
 import java.awt.Graphics2D;
 import java.awt.Point;
 import java.awt.Shape;
 import java.awt.geom.Point2D;
 import java.awt.geom.Point2D.Double;
+import java.awt.image.BufferedImage;
 import java.util.Arrays;
+import java.util.List;
 import java.util.stream.Stream;
 import org.apache.commons.math3.analysis.interpolation.SplineInterpolator;
 import org.apache.commons.math3.analysis.polynomials.PolynomialSplineFunction;
@@ -107,6 +110,25 @@ final class MapRouteDrawerTest {
 
     verify(dummyRouteDescription, times(2)).getRoute();
     verify(dummyRouteDescription.getRoute(), atLeastOnce()).getAllTerritories();
+  }
+
+  @Test
+  void plannedRouteChangesColorWhereThisTurnEnds() {
+    final List<Territory> route =
+        List.of(mock(Territory.class), mock(Territory.class), mock(Territory.class));
+    for (int i = 0; i < route.size(); i++) {
+      when(dummyMapData.getCenter(route.get(i))).thenReturn(new Point(20 + 100 * i, 50));
+    }
+    final MapPanel mapPanel = mock(MapPanel.class);
+    when(mapPanel.getScale()).thenReturn(1.0);
+    final BufferedImage image = new BufferedImage(300, 100, BufferedImage.TYPE_INT_RGB);
+
+    new MapRouteDrawer(mapPanel, dummyMapData).drawPlannedRoute(image.createGraphics(), route, 1);
+
+    final Color thisTurn = new Color(image.getRGB(70, 50));
+    final Color later = new Color(image.getRGB(170, 50));
+    assertThat(thisTurn).isEqualTo(Color.red);
+    assertThat(later.getBlue()).isGreaterThan(later.getRed());
   }
 
   /**

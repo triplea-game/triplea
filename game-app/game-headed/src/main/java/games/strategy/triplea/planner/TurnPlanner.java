@@ -10,7 +10,6 @@ import games.strategy.engine.data.Unit;
 import games.strategy.engine.framework.I18n;
 import games.strategy.triplea.delegate.Matches;
 import games.strategy.triplea.delegate.UndoableMove;
-import games.strategy.triplea.delegate.move.validation.MoveValidator;
 import games.strategy.triplea.formatter.MyFormatter;
 import games.strategy.triplea.planner.Badge.Button;
 import games.strategy.triplea.planner.Badge.Hit;
@@ -118,11 +117,12 @@ public class TurnPlanner implements MapOverlay {
     final Map<PlannedMove, String> removed = plans.updateStep();
     if (!removed.isEmpty()) {
       frame.notifyMessageOffEdt(
-          I18n.text("actions.TurnPlanner.removed")
-              + "\n\n"
+          "<html>"
+              + I18n.text("actions.TurnPlanner.removed")
+              + "<br><br>"
               + removed.entrySet().stream()
                   .map(refusal -> describe(refusal.getKey(), refusal.getValue()))
-                  .collect(Collectors.joining("\n")),
+                  .collect(Collectors.joining("<br>")),
           I18n.text("actions.TurnPlanner.removedTitle"));
     }
     refreshSoon();
@@ -161,15 +161,7 @@ public class TurnPlanner implements MapOverlay {
     if (selection == null || destination == null || destination.equals(selection.start())) {
       return Optional.empty();
     }
-    try (GameData.Unlocker ignored = gameData.acquireReadLock()) {
-      return MoveValidator.getBestRoute(
-          selection.start(),
-          destination,
-          gameData,
-          ownerOf(selection.units()),
-          selection.units(),
-          true);
-    }
+    return plans.findRoute(selection.start(), destination, selection.units());
   }
 
   @Override
@@ -230,10 +222,20 @@ public class TurnPlanner implements MapOverlay {
       showStatus();
       getMap().repaint();
     }
+    if (selection != null) {
+      highlight(selection.units());
+    }
     if (selection != null && hit.isEmpty() && territory != null && !territory.equals(destination)) {
       destination = territory;
       refresh();
     }
+  }
+
+  @Override
+  public void mouseExited() {
+    hit = Optional.empty();
+    showStatus();
+    getMap().repaint();
   }
 
   @Override
@@ -360,9 +362,17 @@ public class TurnPlanner implements MapOverlay {
     selection = newSelection;
     destination = null;
     hit = Optional.empty();
-    getMap().setUnitHighlight(selection == null ? List.of() : List.of(selection.units()));
+    highlight(selection == null ? List.of() : selection.units());
     showStatus();
     refresh();
+  }
+
+  /** The panel of the move phase highlights units too, so this must be repeated. */
+  private void highlight(final Collection<Unit> units) {
+    final Collection<Collection<Unit>> highlighted = units.isEmpty() ? List.of() : List.of(units);
+    if (!getMap().getHighlightedUnits().equals(highlighted)) {
+      getMap().setUnitHighlight(highlighted);
+    }
   }
 
   private void showStatus() {
