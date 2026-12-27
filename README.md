@@ -55,6 +55,19 @@ Under GNU GPL version 3 section 7, we grant additional permission to convey the 
 |:--------|:---------|:------------|:----------------|
 | Jakarta Mail | com.sun.mail | jakarta.mail | GPL-2.0-only |
 
+#### App Stores
+
+The terms that app stores require of the applications they distribute can conflict with the GNU GPL, which does not allow further restrictions on recipients (section 10). So that this conflict does not keep TripleA out of those stores, the copyright holders of TripleA grant the following additional permission under GNU GPL version 3 section 7:
+
+> You may convey the Program, or a work based on it, in object code form through Google Play, Steam or the Apple App Store (including the Mac App Store), or a successor of one of these services (each a "Store"). Doing so does not violate this License merely because the terms and technical measures that the operator of the Store applies to every application it distributes conflict with this License. The same permission applies to the operator of the Store for the copies it distributes for you.
+>
+> For that purpose you may link or combine the Program with libraries that the operator of a Store provides for applications distributed through that Store, such as the Steamworks SDK, and convey the resulting work through that Store. The Corresponding Source need not include the source code of those libraries.
+>
+> This permission applies only as long as you:
+>
+> 1. comply with this License in every other respect, including section 6: the Corresponding Source must be publicly available at no charge, and the Store listing or the application must say where to find it; and
+> 2. add no restriction of your own, and none that the operator of the Store leaves optional.
+
 ## Acknowledgments
 
 ### YourKit Profiler
