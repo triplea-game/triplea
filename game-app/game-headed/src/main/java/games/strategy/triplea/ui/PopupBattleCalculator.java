@@ -14,6 +14,8 @@ import games.strategy.triplea.odds.calculator.PendingBattleSetup;
 import games.strategy.triplea.settings.ClientSetting;
 import games.strategy.triplea.ui.panels.map.BattleOddsCard;
 import games.strategy.triplea.ui.panels.map.BattleOddsCard.Side;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -25,8 +27,6 @@ import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BiFunction;
 import java.util.function.Supplier;
-import java.util.stream.Collectors;
-import java.util.stream.StreamSupport;
 import javax.annotation.Nullable;
 import lombok.extern.slf4j.Slf4j;
 
@@ -91,7 +91,7 @@ final class PopupBattleCalculator {
   // only touched on the executor thread
   private Map<Territory, Entry> entries = Map.of();
   private @Nullable IBattleCalculator copiedFor;
-  private Set<Unit> landedInCopy = Set.of();
+  private @Nullable CopiedUnits inCopy;
 
   /** For the host, including local games: only the host's battle tracker is kept up to date. */
   static PopupBattleCalculator forHost(final GameData data, final CardDisplay display) {
@@ -279,17 +279,18 @@ final class PopupBattleCalculator {
       return;
     }
     final List<PendingBattleSetup> battles;
-    final Set<Unit> landed;
+    final CopiedUnits units;
     try (GameData.Unlocker ignored = data.acquireReadLock()) {
       battles = battleFinder.apply(data, player);
-      landed = landedThisTurn();
+      units = copiedUnits();
     }
     // The standard calculator fights with its own copy of each unit, so a copy made before units
-    // landed would leave out the marines' landing bonus.
-    if (calc != copiedFor || !landed.equals(landedInCopy)) {
+    // landed or boarded would leave out the marines' landing bonus or the troops a sunk
+    // transport takes down.
+    if (calc != copiedFor || !units.equals(inCopy)) {
       calc.setGameData(data);
       copiedFor = calc;
-      landedInCopy = landed;
+      inCopy = units;
     }
     final Map<Territory, Entry> next = new LinkedHashMap<>();
     for (final PendingBattleSetup battle : battles) {
@@ -329,11 +330,22 @@ final class PopupBattleCalculator {
     }
   }
 
-  private Set<Unit> landedThisTurn() {
-    return StreamSupport.stream(data.getUnits().spliterator(), false)
-        .filter(Unit::getWasAmphibious)
-        .collect(Collectors.toSet());
+  private CopiedUnits copiedUnits() {
+    final Set<Unit> landed = new HashSet<>();
+    final Map<Unit, Unit> aboard = new HashMap<>();
+    for (final Unit unit : data.getUnits()) {
+      if (unit.getWasAmphibious()) {
+        landed.add(unit);
+      }
+      final Unit transport = unit.getTransportedBy();
+      if (transport != null) {
+        aboard.put(unit, transport);
+      }
+    }
+    return new CopiedUnits(landed, aboard);
   }
+
+  private record CopiedUnits(Set<Unit> landed, Map<Unit, Unit> aboard) {}
 
   private synchronized boolean isCurrent(final int refreshGeneration) {
     return refreshGeneration == generation;

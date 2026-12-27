@@ -738,11 +738,8 @@ class BattleCalculatorPanel extends JPanel {
   void setUpFor(final PendingBattleSetup battle) {
     final List<Unit> attacking = new ArrayList<>(battle.attackingUnits());
     attacking.addAll(battle.bombardingUnits());
-    attacking.addAll(cargoAboard(battle.territory(), Matches.unitIsOwnedBy(battle.attacker())));
     setAttackerWithUnits(battle.attacker(), attacking);
-    final List<Unit> defending = new ArrayList<>(battle.defendingUnits());
-    defending.addAll(cargoAboard(battle.territory(), Matches.enemyUnit(battle.attacker())));
-    setDefenderWithUnits(battle.defender(), defending);
+    setDefenderWithUnits(battle.defender(), battle.defendingUnits());
     amphibiousCheckBox.setSelected(battle.amphibious());
     setWidgetActivation();
   }
@@ -797,11 +794,6 @@ class BattleCalculatorPanel extends JPanel {
 
   private List<Unit> cargoAmong(final List<Unit> units) {
     return isLandBattle() ? List.of() : CollectionUtils.getMatches(units, isCargo());
-  }
-
-  @VisibleForTesting
-  static List<Unit> cargoAboard(final Territory territory, final Predicate<Unit> side) {
-    return territory.getMatches(side.and(isCargo()));
   }
 
   private static Predicate<Unit> isCargo() {

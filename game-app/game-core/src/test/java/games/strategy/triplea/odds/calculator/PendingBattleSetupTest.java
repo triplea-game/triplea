@@ -242,6 +242,39 @@ class PendingBattleSetupTest {
     assertThat(battle.bombardingUnits()).isEmpty();
   }
 
+  @Test
+  void troopsAboardTransportsInASeaBattleFightWithThem() {
+    removeFrom(seaZone, List.copyOf(seaZone.getUnits()));
+    final List<Unit> germanCargo = loadedTransport(germans, 2);
+    final List<Unit> russianCargo = loadedTransport(russians, 1);
+    addTo(seaZone, destroyer(gameData).create(1, germans));
+
+    final PendingBattleSetup battle = battleIn(seaZone);
+
+    assertThat(battle.attackingUnits()).containsAll(germanCargo).hasSize(4);
+    assertThat(battle.defendingUnits()).containsAll(russianCargo).hasSize(2);
+  }
+
+  @Test
+  void troopsCarriedIntoALandBattleAreCountedOnce() {
+    final Unit bomber = bomber(gameData).create(1, germans).getFirst();
+    final List<Unit> paratroopers = infantry(gameData).create(2, germans);
+    paratroopers.forEach(unit -> unit.setTransportedBy(bomber));
+    addTo(karelia, List.of(bomber));
+    addTo(karelia, paratroopers);
+
+    assertThat(battleIn(karelia).attackingUnits()).doesNotHaveDuplicates().hasSize(3);
+  }
+
+  private List<Unit> loadedTransport(final GamePlayer owner, final int infantryAboard) {
+    final Unit loaded = transport(gameData).create(1, owner).getFirst();
+    final List<Unit> cargo = infantry(gameData).create(infantryAboard, owner);
+    cargo.forEach(unit -> unit.setTransportedBy(loaded));
+    addTo(seaZone, List.of(loaded));
+    addTo(seaZone, cargo);
+    return cargo;
+  }
+
   private Unit landFromSeaZoneWithBattleship() {
     // the map starts with a Russian sub here, which would be a sea battle of its own
     removeFrom(seaZone, List.copyOf(seaZone.getUnits()));

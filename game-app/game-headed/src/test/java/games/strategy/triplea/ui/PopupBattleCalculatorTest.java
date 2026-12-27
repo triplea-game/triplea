@@ -2,12 +2,17 @@ package games.strategy.triplea.ui;
 
 import static games.strategy.triplea.delegate.GameDataTestUtil.addTo;
 import static games.strategy.triplea.delegate.GameDataTestUtil.americans;
+import static games.strategy.triplea.delegate.GameDataTestUtil.british;
+import static games.strategy.triplea.delegate.GameDataTestUtil.destroyer;
+import static games.strategy.triplea.delegate.GameDataTestUtil.fighter;
 import static games.strategy.triplea.delegate.GameDataTestUtil.germans;
 import static games.strategy.triplea.delegate.GameDataTestUtil.infantry;
 import static games.strategy.triplea.delegate.GameDataTestUtil.japanese;
 import static games.strategy.triplea.delegate.GameDataTestUtil.marine;
 import static games.strategy.triplea.delegate.GameDataTestUtil.removeFrom;
+import static games.strategy.triplea.delegate.GameDataTestUtil.transport;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.within;
 
 import games.strategy.engine.data.GameData;
 import games.strategy.engine.data.GamePlayer;
@@ -146,6 +151,58 @@ class PopupBattleCalculatorTest extends AbstractClientSettingTestCase {
     } finally {
       globalPopup.shutDown();
     }
+  }
+
+  @Test
+  void troopsAboardASunkTransportCountAsLost() throws InterruptedException {
+    final Territory seaZone = gameData.getMap().getTerritoryOrNull("4 Sea Zone");
+    removeFrom(seaZone, List.copyOf(seaZone.getUnits()));
+    transport(gameData).getUnitAttachment().setDefense(0);
+    final Unit loaded = transport(gameData).create(1, british(gameData)).getFirst();
+    final List<Unit> cargo = infantry(gameData).create(2, british(gameData));
+    cargo.forEach(unit -> unit.setTransportedBy(loaded));
+    addTo(seaZone, List.of(loaded));
+    addTo(seaZone, cargo);
+    popup.start(germans(gameData));
+
+    addTo(seaZone, fighter(gameData).create(2, germans(gameData)));
+
+    // the transport costs 8 and each infantry 3, and nothing can hit the fighters
+    assertThat(awaitCards(cards -> cards.size() == 1 && !cards.getFirst().calculating()))
+        .singleElement()
+        .satisfies(card -> assertThat(card.defender().fighting()).isEqualTo(3))
+        .satisfies(card -> assertThat(card.tuvSwing()).isCloseTo(14, within(0.01)));
+  }
+
+  @Test
+  void troopsLoadedAfterTheCardsStartGoDownWithTheirTransport() throws InterruptedException {
+    final Territory seaZone = gameData.getMap().getTerritoryOrNull("4 Sea Zone");
+    removeFrom(seaZone, List.copyOf(seaZone.getUnits()));
+    // the destroyer always hits, and the transport is the attacker's weakest unit
+    destroyer(gameData).getUnitAttachment().setDefense(6);
+    addTo(seaZone, destroyer(gameData).create(1, british(gameData)));
+    final Unit loaded = transport(gameData).create(1, germans(gameData)).getFirst();
+    addTo(seaZone, List.of(loaded));
+    addTo(seaZone, fighter(gameData).create(2, germans(gameData)));
+    final List<Unit> cargo = infantry(gameData).create(2, germans(gameData));
+    addTo(karelia, cargo);
+    popup.start(germans(gameData));
+    awaitCards(cards -> cards.size() == 1 && !cards.getFirst().calculating());
+
+    removeFrom(karelia, cargo);
+    cargo.forEach(unit -> unit.setTransportedBy(loaded));
+    addTo(seaZone, cargo);
+
+    assertThat(
+            awaitCards(
+                    cards ->
+                        cards.size() == 1
+                            && !cards.getFirst().calculating()
+                            && cards.getFirst().attacker().fighting() == 5)
+                .getFirst()
+                .attacker()
+                .surviving())
+        .isLessThanOrEqualTo(2);
   }
 
   private void moveInfantryIntoKarelia() {
