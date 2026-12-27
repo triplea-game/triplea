@@ -26,13 +26,12 @@ import games.strategy.triplea.delegate.remote.IMoveDelegate;
 import games.strategy.triplea.planner.PlannedMove;
 import games.strategy.triplea.settings.ClientSetting;
 import games.strategy.triplea.ui.AbstractMovePanel;
-import games.strategy.triplea.ui.DefaultMapSelectionListener;
 import games.strategy.triplea.ui.MouseDetails;
 import games.strategy.triplea.ui.SimpleUnitPanel;
 import games.strategy.triplea.ui.TripleAFrame;
 import games.strategy.triplea.ui.UndoableMovesPanel;
 import games.strategy.triplea.ui.UnitChooser;
-import games.strategy.triplea.ui.panels.map.MapSelectionListener;
+import games.strategy.triplea.ui.panels.map.MapHoverListener;
 import games.strategy.triplea.ui.panels.map.MouseOverUnitListener;
 import games.strategy.triplea.ui.panels.map.UnitSelectionListener;
 import games.strategy.triplea.ui.unit.scroller.UnitScroller;
@@ -990,8 +989,8 @@ public class MovePanel extends AbstractMovePanel {
         }
       };
 
-  private final MapSelectionListener mapSelectionListener =
-      new DefaultMapSelectionListener() {
+  private final MapHoverListener mapHoverListener =
+      new MapHoverListener() {
         @Override
         public void mouseMoved(final @Nullable Territory territory, final MouseDetails me) {
           if (!getListening()) {
@@ -1525,7 +1524,7 @@ public class MovePanel extends AbstractMovePanel {
 
   @Override
   protected final void cleanUpSpecific() {
-    getMap().removeMapSelectionListener(mapSelectionListener);
+    getMap().removeMapHoverListener(mapHoverListener);
     getMap().removeUnitSelectionListener(unitSelectionListener);
     getMap().removeMouseOverUnitListener(mouseOverUnitListener);
     getMap().setUnitHighlight(Set.of());
@@ -1599,7 +1598,7 @@ public class MovePanel extends AbstractMovePanel {
   protected final void setUpSpecific() {
     setFirstSelectedTerritory(null);
     forced = null;
-    getMap().addMapSelectionListener(mapSelectionListener);
+    getMap().addMapHoverListener(mapHoverListener);
     getMap().addUnitSelectionListener(unitSelectionListener);
     getMap().addMouseOverUnitListener(mouseOverUnitListener);
   }

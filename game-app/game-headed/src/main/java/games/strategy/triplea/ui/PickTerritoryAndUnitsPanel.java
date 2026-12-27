@@ -79,7 +79,7 @@ public class PickTerritoryAndUnitsPanel extends ActionPanel {
       };
 
   private final MapSelectionListener mapSelectionListener =
-      new DefaultMapSelectionListener() {
+      new MapSelectionListener() {
         @Override
         public void territorySelected(final Territory territory, final MouseDetails md) {
           if (currentAction == selectTerritoryAction) {
@@ -165,6 +165,7 @@ public class PickTerritoryAndUnitsPanel extends ActionPanel {
 
   @Override
   public void performDone() {
+    getMap().removeMapSelectionListener(mapSelectionListener);
     currentAction = doneButton.getAction();
     setWidgetActivation();
     if (pickedTerritory == null || !territoryChoices.contains(pickedTerritory)) {

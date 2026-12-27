@@ -7,13 +7,12 @@ import java.awt.Graphics2D;
 import java.util.List;
 import javax.annotation.Nullable;
 
-/** Draws on top of the map, and can take the clicks on the map from others. */
+/**
+ * Draws on top of the map. It gets the clicks and the moves of the mouse instead of the {@link
+ * UnitSelectionListener}s, except while a {@link MapSelectionListener} waits for a click.
+ */
 public interface MapOverlay {
-  /** Whether it is drawn. */
   boolean isActive();
-
-  /** Whether it gets the clicks and the moves of the mouse. */
-  boolean takesMouse();
 
   void paint(Graphics2D graphics, MapRouteDrawer routeDrawer);
 
@@ -21,6 +20,9 @@ public interface MapOverlay {
 
   /** Called when the mouse leaves the map. */
   void mouseExited();
+
+  /** Called when a {@link MapSelectionListener} starts to wait for a click. */
+  void mouseTaken();
 
   /**
    * @param units The stack at the mouse, empty if there is none.

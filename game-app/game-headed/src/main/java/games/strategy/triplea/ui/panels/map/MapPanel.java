@@ -72,6 +72,7 @@ import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
+import java.util.stream.Stream;
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
 import javax.swing.SwingUtilities;
@@ -93,6 +94,7 @@ import org.triplea.util.Tuple;
 @Slf4j
 public class MapPanel extends ImageScrollerLargeView {
   private static final long serialVersionUID = -3571551538356292556L;
+  private final List<MapHoverListener> mapHoverListeners = new ArrayList<>();
   private final List<MapSelectionListener> mapSelectionListeners = new ArrayList<>();
   private final List<UnitSelectionListener> unitSelectionListeners = new ArrayList<>();
   private final List<MouseOverUnitListener> mouseOverUnitsListeners = new ArrayList<>();
@@ -375,8 +377,9 @@ public class MapPanel extends ImageScrollerLargeView {
     }
   }
 
+  /** Whoever waits for a click on a territory goes before the overlay. */
   private boolean overlayTakesMouse() {
-    return overlay != null && overlay.takesMouse();
+    return overlay != null && overlay.isActive() && mapSelectionListeners.isEmpty();
   }
 
   private void recreateTiles(final GameData data, final UiContext uiContext) {
@@ -553,7 +556,18 @@ public class MapPanel extends ImageScrollerLargeView {
     zoomMapListeners.remove(listener);
   }
 
+  public void addMapHoverListener(final MapHoverListener listener) {
+    mapHoverListeners.add(listener);
+  }
+
+  public void removeMapHoverListener(final MapHoverListener listener) {
+    mapHoverListeners.remove(listener);
+  }
+
   public void addMapSelectionListener(final MapSelectionListener listener) {
+    if (overlayTakesMouse()) {
+      overlay.mouseTaken();
+    }
     mapSelectionListeners.add(listener);
   }
 
@@ -576,15 +590,15 @@ public class MapPanel extends ImageScrollerLargeView {
   }
 
   private void notifyMouseMoved(final Territory t, final MouseDetails me) {
-    for (final MapSelectionListener msl : new ArrayList<>(mapSelectionListeners)) {
-      msl.mouseMoved(t, me);
-    }
+    getHoverListeners().forEach(listener -> listener.mouseMoved(t, me));
   }
 
   private void notifyMouseEntered(final Territory t) {
-    for (final MapSelectionListener msl : new ArrayList<>(mapSelectionListeners)) {
-      msl.mouseEntered(t);
-    }
+    getHoverListeners().forEach(listener -> listener.mouseEntered(t));
+  }
+
+  private Collection<MapHoverListener> getHoverListeners() {
+    return Stream.concat(mapHoverListeners.stream(), mapSelectionListeners.stream()).toList();
   }
 
   public void addUnitSelectionListener(final UnitSelectionListener listener) {

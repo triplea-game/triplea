@@ -4,7 +4,6 @@ import com.google.common.collect.Iterables;
 import games.strategy.engine.ClientFileSystemHelper;
 import games.strategy.engine.data.GameData;
 import games.strategy.engine.data.GamePlayer;
-import games.strategy.engine.data.GameStep;
 import games.strategy.engine.data.Route;
 import games.strategy.engine.data.Territory;
 import games.strategy.engine.data.Unit;
@@ -77,7 +76,6 @@ public class TurnPlanner implements MapOverlay {
   private Optional<Hit> hit = Optional.empty();
   private @Nullable Selection selection = null;
   private @Nullable Territory destination = null;
-  private boolean isPlacing = false;
 
   public TurnPlanner(final TripleAFrame frame) {
     this.frame = frame;
@@ -115,23 +113,8 @@ public class TurnPlanner implements MapOverlay {
     return isOn() && getMap().getData() == gameData;
   }
 
-  /** The player needs the clicks to place units. */
-  @Override
-  public boolean takesMouse() {
-    return isActive() && !isPlacing;
-  }
-
   /** Called when the game goes to another step. */
   public void updateStep() {
-    try (GameData.Unlocker ignored = gameData.acquireReadLock()) {
-      final GameStep step = gameData.getSequence().getStep();
-      isPlacing =
-          GameStep.isPlaceStepName(step.getName())
-              && frame.getLocalPlayers().playing(step.getPlayerId());
-    }
-    if (isPlacing && selection != null) {
-      select(null);
-    }
     final Map<PlannedMove, String> removed = plans.updateStep();
     if (!removed.isEmpty()) {
       frame.notifyMessageOffEdt(
@@ -254,6 +237,11 @@ public class TurnPlanner implements MapOverlay {
     hit = Optional.empty();
     showStatus();
     getMap().repaint();
+  }
+
+  @Override
+  public void mouseTaken() {
+    select(null);
   }
 
   @Override

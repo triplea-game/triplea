@@ -45,7 +45,7 @@ class PlacePanel extends AbstractMovePanel implements GameDataChangeListener {
   private final SimpleUnitPanel unitsToPlacePanel;
   private transient PlaceData placeData;
   private final transient MapSelectionListener placeMapSelectionListener =
-      new DefaultMapSelectionListener() {
+      new MapSelectionListener() {
 
         /** Returns the player's units that could go in this type of territory. */
         private Collection<Unit> getCandidateUnits(final Territory territory) {
