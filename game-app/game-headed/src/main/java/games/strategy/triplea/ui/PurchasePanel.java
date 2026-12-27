@@ -16,6 +16,8 @@ import games.strategy.triplea.UnitUtils;
 import games.strategy.triplea.attachments.RulesAttachment;
 import games.strategy.triplea.delegate.Matches;
 import games.strategy.triplea.delegate.PurchaseDelegate;
+import games.strategy.triplea.planner.TurnPlanner;
+import games.strategy.triplea.settings.ClientSetting;
 import games.strategy.triplea.ui.panels.map.MapPanel;
 import java.awt.event.ActionEvent;
 import java.util.Collection;
@@ -44,6 +46,8 @@ public class PurchasePanel extends ActionPanel {
   private final JLabel purchasedLabel = createIndentedLabel();
   private final JButton buyButton;
   @Setter private boolean keepCurrentPurchase;
+  private final TurnPlanner turnPlanner;
+  private boolean startsWithPlan = false;
 
   private final AbstractAction purchaseAction =
       new AbstractAction() {
@@ -61,8 +65,13 @@ public class PurchasePanel extends ActionPanel {
             final var savedPurchase = purchaseDelegate.getPendingProductionRules();
             if (savedPurchase != null) {
               purchase = savedPurchase;
+              startsWithPlan = false;
             }
           }
+          if (startsWithPlan && !bid && ClientSetting.showBetaFeatures.getValueOrThrow()) {
+            purchase = turnPlanner.getPurchase(player);
+          }
+          startsWithPlan = false;
 
           purchase =
               TabbedProductionPanel.getProduction(
@@ -93,8 +102,9 @@ public class PurchasePanel extends ActionPanel {
         }
       };
 
-  public PurchasePanel(final GameData data, final MapPanel map) {
+  public PurchasePanel(final GameData data, final MapPanel map, final TurnPlanner turnPlanner) {
     super(data, map);
+    this.turnPlanner = turnPlanner;
     purchasedPreviousRoundsUnits = new SimpleUnitPanel(map.getUiContext());
     purchasedUnits = new SimpleUnitPanel(map.getUiContext());
     buyButton = new JButton(I18n.text("actions.PurchasePanel.buy"));
@@ -111,6 +121,7 @@ public class PurchasePanel extends ActionPanel {
       keepCurrentPurchase = false;
     } else {
       purchase.clear();
+      startsWithPlan = true;
     }
     SwingUtilities.invokeLater(
         () -> {

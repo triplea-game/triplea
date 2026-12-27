@@ -59,6 +59,7 @@ final class GameMenu {
     ENGINE_SETTINGS(KeyCode.E),
     SHOW_GAME(KeyCode.G),
     PLAN_TURN(KeyCode.N),
+    PLAN_PURCHASE(KeyCode.C),
     SHOW_HISTORY(KeyCode.H),
     SHOW_HISTORY_MAC(KeyCode.Y),
     GAME_OPTIONS(KeyCode.O),
@@ -106,6 +107,8 @@ final class GameMenu {
                 (SystemProperties.isMac() ? Mnemonic.SHOW_HISTORY_MAC : Mnemonic.SHOW_HISTORY)
                     .getMnemonicCode()))
         .addMenuItemIf(ClientSetting.showBetaFeatures.getValueOrThrow(), () -> addPlanTurn(frame))
+        .addMenuItemIf(
+            ClientSetting.showBetaFeatures.getValueOrThrow(), () -> addPlanPurchase(frame))
         .addSeparator()
         .addMenuItemIf(
             !gameData.getProperties().getEditableProperties().isEmpty(),
@@ -198,6 +201,13 @@ final class GameMenu {
               frame.getBottomBar().setAiPaused(selected);
             })
         .build();
+  }
+
+  private static JMenuItem addPlanPurchase(final TripleAFrame frame) {
+    // a menu item from JMenuItemBuilder stays enabled when its action is disabled
+    final JMenuItem planPurchase = new JMenuItem(frame.getTurnPlanner().getPlanPurchaseAction());
+    planPurchase.setMnemonic(Mnemonic.PLAN_PURCHASE.getValue());
+    return planPurchase;
   }
 
   /**

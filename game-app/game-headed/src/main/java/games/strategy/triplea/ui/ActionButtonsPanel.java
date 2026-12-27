@@ -70,7 +70,7 @@ public class ActionButtonsPanel extends JPanel {
     final GameData gameData = mapPanel.getData();
     battlePanel = new BattlePanel(frame);
     this.movePanel = movePanel;
-    purchasePanel = new PurchasePanel(gameData, mapPanel);
+    purchasePanel = new PurchasePanel(gameData, mapPanel, frame.getTurnPlanner());
     repairPanel = new RepairPanel(gameData, mapPanel);
     placePanel = new PlacePanel(frame);
     techPanel = new TechPanel(gameData, mapPanel);
