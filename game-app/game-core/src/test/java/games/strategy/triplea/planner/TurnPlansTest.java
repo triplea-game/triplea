@@ -368,4 +368,30 @@ class TurnPlansTest extends AbstractDelegateTestCase {
     assertThat(purchase.rules()).isEqualTo(purchaseOf("buyInfantry", 2));
     assertThat(purchase.leftOut()).isEqualTo(new IntegerMap<>(Map.of(infantry, 1)));
   }
+
+  @Test
+  void whatWasLeftOutStaysInThePlanUnlessThePlayerChangesThePurchase() {
+    goToStep("japaneseCombatMove");
+    plans.setPurchase(british, purchaseOf("buyInfantry", 3));
+    setPus(7);
+    final IntegerMap<ProductionRule> shown = plans.getPurchase(british).rules();
+
+    plans.changePurchase(british, shown, purchaseOf("buyInfantry", 2));
+    setPus(9);
+    assertThat(plans.getPurchase(british).rules()).isEqualTo(purchaseOf("buyInfantry", 3));
+
+    plans.changePurchase(british, shown, purchaseOf("buyInfantry", 1));
+    assertThat(plans.getPurchase(british).rules()).isEqualTo(purchaseOf("buyInfantry", 1));
+  }
+
+  @Test
+  void aPurchaseOfWhichNothingIsAffordableIsShownAsNoPurchase() {
+    goToStep("japaneseCombatMove");
+    plans.setPurchase(british, purchaseOf("buyInfantry", 3));
+    setPus(0);
+
+    plans.changePurchase(british, plans.getPurchase(british).rules(), new IntegerMap<>());
+
+    assertThat(plans.getPlan(british).purchase()).isEqualTo(Map.of("buyInfantry", 3));
+  }
 }
