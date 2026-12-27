@@ -7,13 +7,19 @@ import static games.strategy.engine.framework.CliProperties.TRIPLEA_CLIENT;
 import static games.strategy.engine.framework.CliProperties.TRIPLEA_GAME;
 import static games.strategy.engine.framework.CliProperties.TRIPLEA_HOST;
 import static games.strategy.engine.framework.CliProperties.TRIPLEA_NAME;
+import static games.strategy.engine.framework.CliProperties.TRIPLEA_NEXT_HOST_FILE;
 import static games.strategy.engine.framework.CliProperties.TRIPLEA_PORT;
 import static games.strategy.engine.framework.CliProperties.TRIPLEA_RELAY_GAME;
 import static games.strategy.engine.framework.CliProperties.TRIPLEA_SERVER;
 
+import games.strategy.engine.framework.relay.NextHost;
 import games.strategy.engine.framework.relay.RelayGame;
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.net.URI;
+import java.nio.file.Path;
 import java.util.List;
+import java.util.function.Consumer;
 import org.triplea.domain.data.UserName;
 import org.triplea.game.client.HeadedApplicationContext;
 import org.triplea.lobby.common.GameDescription;
@@ -63,13 +69,31 @@ public class GameProcess {
     }
   }
 
-  /** Spawns a new process to join a game on a relay server. */
-  public static void joinRelayGame(final RelayGame relayGame) {
+  /**
+   * Spawns a new process to join a game on a relay server.
+   *
+   * @param nextHostListener Called if the process ends because the game's host is gone, and the
+   *     player wants to go on with the next one.
+   */
+  public static void joinRelayGame(
+      final RelayGame relayGame, final Consumer<NextHost> nextHostListener) {
+    final Path nextHostFile;
+    try {
+      nextHostFile = NextHost.createFile();
+    } catch (final IOException e) {
+      throw new UncheckedIOException(e);
+    }
     final List<String> commands = ProcessRunnerUtil.createBasicJavaArgs();
     commands.add("-D" + TRIPLEA_CLIENT + "=true");
     commands.add("-D" + TRIPLEA_RELAY_GAME + "=true");
+    commands.add("-D" + TRIPLEA_NEXT_HOST_FILE + "=" + nextHostFile);
     commands.add(getMainClassName());
-    ProcessRunnerUtil.exec(commands, relayGame.toJson());
+    ProcessRunnerUtil.exec(commands, relayGame.toJson())
+        .ifPresent(
+            process ->
+                process
+                    .onExit()
+                    .thenRun(() -> NextHost.take(nextHostFile).ifPresent(nextHostListener)));
   }
 
   /** Spawns a new process to join a network game on another computer. */

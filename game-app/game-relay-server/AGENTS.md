@@ -137,6 +137,12 @@ What follows from it:
   key that came with the reservation (`GameToLobbyConnection.forRelayGame`). It delists
   the game when it loses the relay.
 - A player who dropped out joins again from the lobby window, which gets a new pass.
+- When the host is gone for good, the game goes on as a new one, without any part of the
+  relay or the lobby. Each player's process works out the same next host
+  (`ClientGame.findNextHost`), saves its copy of the game, tells the lobby window who it is
+  (`NextHost`) and ends. The next host's lobby window hosts the copy; the others' wait until
+  that game is listed, and join it with the password of the old one. Everybody takes their
+  countries again. Games without a lobby window (LAN, direct) end, as before.
 - The lobby checks the game's password, and takes it only with the reservation. So the
   host can't change it later, and the menus don't offer to.
 - If no relay has room, the game is hosted with sockets, as with the setting off. So a
@@ -224,7 +230,3 @@ The game runs with this module on its classpath, so do not add a dependency that
 relay server needs. For the same reason, the relay server's `logback.xml` is not in the
 jar: the game has one of its own. `shadowJar` and the `Dockerfile` make the image, which
 `build-headless-docker.yml` publishes.
-
-## Not implemented
-
-Handing a game to another host.

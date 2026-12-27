@@ -18,6 +18,9 @@ public class CliProperties {
    */
   @NonNls public static final String TRIPLEA_RELAY_GAME = "triplea.relay.game";
 
+  /** See {@link games.strategy.engine.framework.relay.NextHost}. */
+  @NonNls public static final String TRIPLEA_NEXT_HOST_FILE = "triplea.next.host.file";
+
   @NonNls public static final String SERVER_PASSWORD = "triplea.server.password";
   @NonNls public static final String LOBBY_URI = "triplea.lobby.uri";
   @NonNls public static final String LOBBY_GAME_COMMENTS = "triplea.lobby.game.comments";

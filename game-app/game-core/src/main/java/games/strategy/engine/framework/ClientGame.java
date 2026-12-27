@@ -20,8 +20,10 @@ import games.strategy.triplea.delegate.PurchaseDelegate;
 import games.strategy.triplea.delegate.battle.casualty.CasualtySelector;
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.Collection;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import javax.annotation.Nullable;
 import lombok.extern.slf4j.Slf4j;
@@ -229,6 +231,19 @@ public class ClientGame extends AbstractGame {
       return !firstRun
           && !gamePlayers.isEmpty()
           && !(gameData.getSequence().getStep().getDelegate() instanceof EndRoundDelegate);
+    }
+  }
+
+  /**
+   * Returns who hosts the game next if its host is gone: of the players who are still there, the
+   * one whose country comes first on the map. All players get the same answer.
+   */
+  public Optional<INode> findNextHost(final Collection<INode> remainingPlayers) {
+    try (GameData.Unlocker ignored = gameData.acquireReadLock()) {
+      return gameData.getPlayerList().getPlayers().stream()
+          .map(player -> playerManager.getNode(player.getName()))
+          .filter(node -> node != null && remainingPlayers.contains(node))
+          .findFirst();
     }
   }
 

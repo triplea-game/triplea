@@ -404,7 +404,7 @@ abstract class RelayMessenger implements IMessenger {
     }
   }
 
-  Set<INode> currentNodes() {
+  public Set<INode> currentNodes() {
     return Set.copyOf(nodeIdToNode.values());
   }
 

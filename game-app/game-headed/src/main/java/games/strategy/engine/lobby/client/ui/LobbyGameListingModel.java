@@ -2,6 +2,7 @@ package games.strategy.engine.lobby.client.ui;
 
 import com.google.common.annotations.VisibleForTesting;
 import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.CopyOnWriteArrayList;
 import javax.swing.SwingUtilities;
 import org.triplea.http.client.lobby.game.lobby.watcher.LobbyGameListing;
@@ -130,6 +131,15 @@ class LobbyGameListingModel {
       games.remove(gameToRemove);
       notifyListeners();
     }
+  }
+
+  /** Returns the relay game of that name that the player hosts, if it is listed yet. */
+  Optional<LobbyGameListing> findRelayGame(final String hostName, final String gameName) {
+    return games.stream()
+        .filter(game -> Boolean.TRUE.equals(game.getLobbyGame().getRelayed()))
+        .filter(game -> hostName.equals(game.getLobbyGame().getHostName()))
+        .filter(game -> gameName.equals(game.getLobbyGame().getMapName()))
+        .findAny();
   }
 
   private LobbyGameListing findGame(final String gameId) {

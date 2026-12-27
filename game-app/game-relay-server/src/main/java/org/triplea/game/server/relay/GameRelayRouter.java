@@ -762,7 +762,7 @@ public class GameRelayRouter {
       games.remove(member.gameId);
       guestsWaitingBytes.keySet().removeIf(client -> client.gameId.equals(member.gameId));
       members.values().forEach(this::forget);
-      members.values().forEach(m -> close(m.session(), "The host left the game"));
+      members.values().forEach(m -> close(m.session(), RelayControl.HOST_LEFT));
       return;
     }
     send(

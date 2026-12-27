@@ -17,6 +17,7 @@ import games.strategy.engine.framework.I18n;
 import games.strategy.engine.framework.SavedMapException;
 import games.strategy.engine.framework.UpdateNeededHandler;
 import games.strategy.engine.framework.message.PlayerListing;
+import games.strategy.engine.framework.relay.NextHost;
 import games.strategy.engine.framework.relay.RelayGame;
 import games.strategy.engine.framework.startup.launcher.IServerReady;
 import games.strategy.engine.framework.startup.launcher.LaunchAction;
@@ -38,6 +39,8 @@ import games.strategy.net.websocket.transport.WebsocketClientMessenger;
 import games.strategy.triplea.settings.ClientSetting;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -52,6 +55,7 @@ import lombok.Builder;
 import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
 import org.triplea.game.chat.ChatModel;
+import org.triplea.game.server.relay.RelayControl;
 import org.triplea.java.ThreadRunner;
 import org.triplea.java.concurrency.AsyncRunner;
 
@@ -435,8 +439,56 @@ public class ClientModel implements IMessengerErrorListener {
       Optional.ofNullable(chatModel.getChat())
           .ifPresent(chat -> chat.sendMessage("*** Was Disconnected ***"));
     }
-    // Only a relay says why, in words for players.
-    ui.showConnectionLost(messenger instanceof WebsocketClientMessenger ? reason.getMessage() : "");
+    if (messenger instanceof WebsocketClientMessenger relayMessenger) {
+      // Only a relay says why, in words for players.
+      if (!RelayControl.HOST_LEFT.equals(reason.getMessage())
+          || !goOnWithNextHost(relayMessenger, game)) {
+        ui.showConnectionLost(reason.getMessage());
+      }
+    } else {
+      ui.showConnectionLost("");
+    }
+  }
+
+  /**
+   * Leaves it to the lobby window to host the game again, or to join its next host, and ends this
+   * process.
+   *
+   * @return Whether that worked, and the player wanted it.
+   */
+  private boolean goOnWithNextHost(
+      final WebsocketClientMessenger relayMessenger, @Nullable final ClientGame lostGame) {
+    final Path nextHostFile = NextHost.findFile().orElse(null);
+    if (nextHostFile == null
+        || lostGame == null
+        || lostGame.isGameOver()
+        || !lostGame.isWorthSaving()) {
+      return false;
+    }
+    final INode lostHost = relayMessenger.getServerNode();
+    final Set<INode> remainingPlayers = new HashSet<>(relayMessenger.currentNodes());
+    remainingPlayers.remove(lostHost);
+    final INode nextHost = lostGame.findNextHost(remainingPlayers).orElse(null);
+    if (nextHost == null
+        || !ui.askToGoOnWithNextHost(
+            lostHost.getName(),
+            nextHost.getName(),
+            nextHost.equals(relayMessenger.getLocalNode()))) {
+      return false;
+    }
+    try {
+      // Every player does, in case the next host doesn't open the game after all
+      final Path save = launchAction.getAutoSaveFile();
+      Files.createDirectories(save.getParent());
+      lostGame.saveGame(save);
+      ClientSetting.defaultGameUri.setValueAndFlush(save.toUri().toString());
+      new NextHost(nextHost.getName(), lostGame.getData().getGameName()).writeTo(nextHostFile);
+    } catch (final IOException | RuntimeException e) {
+      log.error("Could not go on with the game", e);
+      return false;
+    }
+    ui.endProgram();
+    return true;
   }
 
   private boolean getIsServerHeadlessTest() {
