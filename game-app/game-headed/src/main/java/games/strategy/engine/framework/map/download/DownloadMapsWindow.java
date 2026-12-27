@@ -4,6 +4,7 @@ import static com.google.common.base.Preconditions.checkNotNull;
 import static com.google.common.base.Preconditions.checkState;
 
 import com.google.common.annotations.VisibleForTesting;
+import com.google.common.html.HtmlEscapers;
 import games.strategy.engine.framework.I18n;
 import games.strategy.engine.framework.lookandfeel.LookAndFeelSwingFrameListener;
 import games.strategy.engine.framework.map.download.DownloadFile.DownloadState;
@@ -270,11 +271,12 @@ public class DownloadMapsWindow extends JFrame {
     return sb.toString();
   }
 
-  private static String formatIgnoredPendingMapsMessage(final Collection<String> unknownMapNames) {
+  @VisibleForTesting
+  static String formatIgnoredPendingMapsMessage(final Collection<String> unknownMapNames) {
     final StringBuilder sb = new StringBuilder();
     sb.append("<html>").append(I18n.text("setup.DownloadMapsWindow.unknownMaps")).append("<ul>");
     for (final String mapName : unknownMapNames) {
-      sb.append("<li>").append(mapName).append("</li>");
+      sb.append("<li>").append(HtmlEscapers.htmlEscaper().escape(mapName)).append("</li>");
     }
     sb.append("</ul></html>");
     return sb.toString();
