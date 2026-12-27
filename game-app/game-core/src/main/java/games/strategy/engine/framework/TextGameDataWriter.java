@@ -84,13 +84,23 @@ final class TextGameDataWriter {
 
   /** Writes the copied game to {@code file}, zipped. */
   void write(final Path file) throws IOException {
-    if (delegates == null || !writeText(file, delegates)) {
+    if (!writeText(file)) {
       GameDataManager.writeZippedFile(file, out -> out.write(javaSave));
     }
   }
 
+  /** Like {@link #write}, but throws where that writes a Java save. */
+  void writeTextOnly(final Path file) throws IOException {
+    if (!writeText(file)) {
+      throw new IOException(I18n.text("startup.TextGame.OnlyOverSockets"));
+    }
+  }
+
   /** Returns false, with anything in {@code file}, if text does not give the same game. */
-  private boolean writeText(final Path file, final List<JsonObject> delegates) {
+  private boolean writeText(final Path file) {
+    if (delegates == null) {
+      return false;
+    }
     try {
       final GameData game =
           GameDataManager.loadGameUncompressed(new ByteArrayInputStream(javaSave)).orElseThrow();

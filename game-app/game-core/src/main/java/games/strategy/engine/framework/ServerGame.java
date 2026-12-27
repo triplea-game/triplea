@@ -66,6 +66,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.jetbrains.annotations.NonNls;
 import org.triplea.java.Interruptibles;
 import org.triplea.java.ThreadRunner;
+import org.triplea.java.function.ThrowingSupplier;
 import org.triplea.util.ExitStatus;
 
 /** Implementation of {@link IGame} for a network server node. */
@@ -192,8 +193,23 @@ public class ServerGame extends AbstractGame {
         () ->
             savedGameRequests.answer(
                 MessageContext.getSender(),
-                () -> GameDataWriter.writeToBytes(data, delegateExecutionManager));
+                () -> {
+                  try {
+                    return copyForOtherNode().get();
+                  } catch (final IOException e) {
+                    throw new IllegalStateException(e.getMessage(), e);
+                  }
+                });
     messengers.registerRemote(serverRemote, SERVER_REMOTE);
+  }
+
+  /** Returns what writes the copy. The game only has to stand still until this returns. */
+  private ThrowingSupplier<byte[], IOException> copyForOtherNode() throws IOException {
+    if (messengers.sendsJson()) {
+      return GameDataWriter.copyAsTextOnly(gameData, delegateExecutionManager);
+    }
+    final byte[] bytes = GameDataWriter.writeToBytes(gameData, delegateExecutionManager);
+    return () -> bytes;
   }
 
   private void importDiceStats(final HistoryNode node) {
@@ -224,7 +240,7 @@ public class ServerGame extends AbstractGame {
    * sent once the observer is ready for them.
    */
   public void addObserver(final IObserverWaitingToJoin observer, final INode newNode) {
-    final byte[] bytes;
+    final ThrowingSupplier<byte[], IOException> copy;
     try {
       if (!delegateExecutionManager.blockDelegateExecution(2000)) {
         observer.cannotJoinGame("Could not block delegate execution");
@@ -237,7 +253,7 @@ public class ServerGame extends AbstractGame {
     }
     try {
       messengers.holdBroadcasts(IGame.GAME_MODIFICATION_CHANNEL, newNode);
-      bytes = GameDataWriter.writeToBytes(gameData, delegateExecutionManager);
+      copy = copyForOtherNode();
     } catch (final Exception e) {
       log.error("Failed to join game", e);
       messengers.discardHeldBroadcasts(IGame.GAME_MODIFICATION_CHANNEL, newNode);
@@ -246,16 +262,21 @@ public class ServerGame extends AbstractGame {
     } finally {
       delegateExecutionManager.resumeDelegateExecution();
     }
-    sendGameToObserver(bytes, observer, newNode);
+    sendGameToObserver(copy, observer, newNode);
   }
 
   private void sendGameToObserver(
-      final byte[] bytes, final IObserverWaitingToJoin observer, final INode newNode) {
+      final ThrowingSupplier<byte[], IOException> game,
+      final IObserverWaitingToJoin observer,
+      final INode newNode) {
     final CountDownLatch waitOnObserver = new CountDownLatch(1);
     ThreadRunner.runInNewThread(
         () -> {
           try {
-            observer.joinGame(bytes, playerManager.getPlayerMapping());
+            observer.joinGame(game.get(), playerManager.getPlayerMapping());
+          } catch (final IOException e) {
+            log.info("Could not send the game to {}", newNode.getName(), e);
+            observer.cannotJoinGame(e.getMessage());
           } catch (final Exception e) {
             if (e.getCause() instanceof MessengerException
                 || e.getCause() instanceof RemoteFailureException) {

@@ -1,15 +1,20 @@
 package games.strategy.engine.framework.startup.mc;
 
+import static games.strategy.triplea.xml.TestMapInstaller.installMap;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import games.strategy.engine.data.GameData;
 import games.strategy.engine.data.GameStep;
+import games.strategy.engine.data.gameparser.GameParser;
+import games.strategy.engine.framework.GameDataManager;
 import games.strategy.engine.framework.GameModifiedMessages;
 import games.strategy.engine.framework.GameObjectStreamFactory;
 import games.strategy.engine.framework.IGame;
@@ -21,12 +26,18 @@ import games.strategy.engine.framework.startup.ui.PlayerTypes;
 import games.strategy.engine.framework.startup.ui.panels.main.game.selector.GameSelectorModel;
 import games.strategy.engine.message.GameMessage;
 import games.strategy.engine.player.Player;
+import games.strategy.net.IServerMessenger;
 import games.strategy.net.Messengers;
 import games.strategy.net.ServerMessenger;
+import games.strategy.net.websocket.transport.WebsocketServerMessenger;
+import games.strategy.net.websocket.transport.WebsocketTransport;
 import games.strategy.triplea.delegate.EndRoundDelegate;
 import games.strategy.triplea.settings.AbstractClientSettingTestCase;
+import games.strategy.triplea.settings.ClientSetting;
 import games.strategy.triplea.xml.TestMapGameData;
 import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -34,8 +45,11 @@ import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.mockito.ArgumentCaptor;
 import org.triplea.game.chat.ChatModel;
+import org.triplea.game.server.GameRelayServer;
+import org.triplea.io.FileUtils;
 
 /** Runs over a real connection, since the host ends a game with messages on two channels. */
 class ClientModelTest extends AbstractClientSettingTestCase {
@@ -49,6 +63,8 @@ class ClientModelTest extends AbstractClientSettingTestCase {
   private final ClientModelUi ui = mock(ClientModelUi.class);
   private final LaunchAction launchAction = mock(LaunchAction.class);
 
+  @TempDir private Path mapsFolder;
+  private GameRelayServer relay;
   private Messengers host;
   private ClientModel client;
   private IGame clientGame;
@@ -57,6 +73,9 @@ class ClientModelTest extends AbstractClientSettingTestCase {
   void disconnect() {
     client.cancel();
     host.shutDown();
+    if (relay != null) {
+      relay.stop();
+    }
   }
 
   @Test
@@ -117,10 +136,84 @@ class ClientModelTest extends AbstractClientSettingTestCase {
     verify(ui, never()).offerToSave(any());
   }
 
+  @Test
+  void gameOverARelayIsText() throws Exception {
+    final GameData game = parseInstalledMap();
+    joinHostOverRelay();
+
+    sendGame(GameDataManager.copyAsTextOnly(game).get());
+
+    assertThat(readyClients.tryAcquire(TIMEOUT_MILLIS, TimeUnit.MILLISECONDS)).isTrue();
+    verify(ui, never()).showCannotJoinGame(any());
+  }
+
+  @Test
+  void javaSaveOverARelayIsRefused() throws Exception {
+    joinHostOverRelay();
+
+    sendGame(gameData.toBytes());
+
+    verify(ui, timeout(TIMEOUT_MILLIS))
+        .showCannotJoinGame("The game that the host sent could not be loaded.");
+    verify(launchAction, never()).startGame(any(), any(), any(), any());
+  }
+
+  @Test
+  void playerIsToldThatTheHostHasAnotherVersionOfTheMap() throws Exception {
+    final byte[] game = GameDataManager.copyAsTextOnly(parseInstalledMap()).get();
+    final Path gameXml = mapsFolder.resolve("Mini").resolve("map").resolve("games/game.xml");
+    Files.writeString(gameXml, Files.readString(gameXml) + "<!-- changed -->");
+    joinHostOverRelay();
+
+    sendGame(game);
+
+    verify(ui, timeout(TIMEOUT_MILLIS))
+        .showCannotJoinGame(contains("another version of the map 'Mini'"));
+  }
+
+  @Test
+  void playerIsToldThatTheMapIsMissing() throws Exception {
+    final byte[] game = GameDataManager.copyAsTextOnly(parseInstalledMap()).get();
+    FileUtils.deleteDirectory(mapsFolder.resolve("Mini"));
+    joinHostOverRelay();
+
+    sendGame(game);
+
+    verify(ui, timeout(TIMEOUT_MILLIS)).showCannotJoinGame(contains("don't have the map 'Mini'"));
+  }
+
+  private GameData parseInstalledMap() throws IOException {
+    ClientSetting.mapFolderOverride.setValue(mapsFolder);
+    return GameParser.parse(installMap(mapsFolder, "Mini", "minimap.xml"), false).orElseThrow();
+  }
+
+  private void sendGame(final byte[] game) {
+    sendToClients(new IClientChannel.DoneSelectingPlayersMessage(game, Map.of()));
+  }
+
   private void joinHost(final Map<String, String> playersToNodes) throws IOException {
     final ServerMessenger hostMessenger =
         new ServerMessenger("host", 0, new GameObjectStreamFactory(gameData));
     hostMessenger.setAcceptNewConnections(true);
+    joinHost(hostMessenger, hostMessenger.getLocalNode().getPort(), playersToNodes);
+  }
+
+  private void joinHostOverRelay() throws IOException {
+    ClientSetting.useWebsocketTransport.setValue(true);
+    relay = new GameRelayServer(0);
+    relay.start();
+    final var hostMessenger =
+        new WebsocketServerMessenger(
+            GameRelayServer.createLocalhostConnectionUri(relay.getPort()),
+            WebsocketTransport.GAME_ID,
+            "host");
+    joinHost(hostMessenger, relay.getPort(), CLIENT_OBSERVES);
+  }
+
+  private void joinHost(
+      final IServerMessenger hostMessenger,
+      final int port,
+      final Map<String, String> playersToNodes) {
     host = new Messengers(hostMessenger);
     ServerModel.registerMessageHandlers(host);
     IGameModifiedChannel.registerHandlers(host, gameData);
@@ -133,7 +226,7 @@ class ClientModelTest extends AbstractClientSettingTestCase {
             Optional.of(
                 ClientModel.ClientProps.builder()
                     .host("localhost")
-                    .port(hostMessenger.getLocalNode().getPort())
+                    .port(port)
                     .name("client")
                     .build()));
     when(launchAction.createChatModel(any(), any())).thenReturn(mock(ChatModel.class));
@@ -148,7 +241,7 @@ class ClientModelTest extends AbstractClientSettingTestCase {
   }
 
   private void hostStartsGame() throws Exception {
-    sendToClients(new IClientChannel.DoneSelectingPlayersMessage(gameData.toBytes(), Map.of()));
+    sendGame(gameData.toBytes());
     assertThat(readyClients.tryAcquire(TIMEOUT_MILLIS, TimeUnit.MILLISECONDS)).isTrue();
     final ArgumentCaptor<IGame> game = ArgumentCaptor.forClass(IGame.class);
     verify(launchAction).startGame(any(), game.capture(), any(), any());

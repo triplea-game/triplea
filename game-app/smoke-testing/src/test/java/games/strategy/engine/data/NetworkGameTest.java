@@ -22,7 +22,6 @@ import games.strategy.engine.framework.startup.launcher.LaunchAction;
 import games.strategy.engine.framework.startup.mc.IClientChannel;
 import games.strategy.engine.framework.startup.mc.IClientChannel.DoneSelectingPlayersMessage;
 import games.strategy.engine.framework.startup.mc.IObserverWaitingToJoin;
-import games.strategy.engine.framework.startup.mc.IObserverWaitingToJoin.JoinGameRequest;
 import games.strategy.engine.framework.startup.mc.IServerStartupRemote;
 import games.strategy.engine.framework.startup.ui.PlayerTypes;
 import games.strategy.engine.message.GameMessage;
@@ -48,6 +47,8 @@ import games.strategy.triplea.ai.weak.WeakAi;
 import games.strategy.triplea.delegate.remote.IAbstractPlaceDelegate;
 import games.strategy.triplea.delegate.remote.IMoveDelegate;
 import games.strategy.triplea.delegate.remote.IPurchaseDelegate;
+import games.strategy.triplea.settings.ClientSetting;
+import games.strategy.triplea.xml.TestMapInstaller;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.nio.file.Path;
@@ -93,6 +94,7 @@ class NetworkGameTest {
 
   private static final List<GameMessageType<?>> ALL_MESSAGES = WireMessageTypes.findAll();
 
+  @TempDir private static Path mapsFolder;
   @TempDir private Path tempDir;
 
   private final LaunchAction launchAction =
@@ -101,6 +103,7 @@ class NetworkGameTest {
   @BeforeAll
   static void setUp() throws IOException {
     GameTestUtils.setUp();
+    ClientSetting.mapFolderOverride.setValue(mapsFolder);
   }
 
   @ParameterizedTest
@@ -110,6 +113,7 @@ class NetworkGameTest {
     "ww2v2.xml, socket",
     "ww2v2.xml, relay",
     "WW2v3-1941.xml, socket",
+    "WW2v3-1941.xml, relay",
     "imperialism_1974_board_game.xml, socket"
   })
   void clientAndObserverEndWithTheHostsGame(final String mapXml, final String transport)
@@ -140,7 +144,6 @@ class NetworkGameTest {
         .allMatch(line -> line.contains("Only the player whose step is running"));
   }
 
-  /** A client reads the bytes of the game as Java objects. */
   @Test
   void onlyTheHostStartsTheGameOfAClient() throws Exception {
     final GameData gameOfHost = parse("ww2v2.xml");
@@ -153,57 +156,46 @@ class NetworkGameTest {
       final CompletableFuture<ClientGame> startedClient =
           startWhenPlayersAreSelected(client, connections.clientStreams, Set.of());
 
-      final List<Throwable> reads =
-          JavaObjectReads.during(
-              () -> {
-                observer.sendChannelMessage(
-                    IClientChannel.CHANNEL_NAME,
-                    new DoneSelectingPlayersMessage(gameOfObserver.toBytes(), Map.of()));
-                awaitRoundTrip(observer);
-                awaitRoundTrip(client);
-              });
+      observer.sendChannelMessage(
+          IClientChannel.CHANNEL_NAME,
+          new DoneSelectingPlayersMessage(writeFor(observer, gameOfObserver), Map.of()));
+      awaitRoundTrip(observer);
+      awaitRoundTrip(client);
       host.sendChannelMessage(
           IClientChannel.CHANNEL_NAME,
-          new DoneSelectingPlayersMessage(gameOfHost.toBytes(), Map.of()));
+          new DoneSelectingPlayersMessage(writeFor(host, gameOfHost), Map.of()));
 
       assertThat(startedClient.get(30, TimeUnit.SECONDS).getData().getGameName())
           .as("the first game that the client started")
           .isEqualTo(gameOfHost.getGameName());
-      assertThat(reads).isEmpty();
     }
   }
 
-  /**
-   * What a node receives over a relay is JSON. Three messages hold a whole game in the Java form of
-   * a save. A node that starts or joins a game reads it; a client that asks for one to save it,
-   * with {@code GetSavedGameRequest}, only writes it to a file.
-   */
+  /** The host compares the text of its game with a Java save that it made itself. */
   @Test
-  void overARelayOnlyWholeGamesAreReadAsJavaObjects() throws Exception {
+  void overARelayNothingThatArrivesIsReadAsJavaObjects() throws Exception {
     final List<Throwable> reads =
         JavaObjectReads.during(() -> playGame("ww2v2.xml", Connections.overRelay(), false));
 
-    final Set<String> messagesWithAWholeGame =
-        Set.of(DoneSelectingPlayersMessage.class.getName(), JoinGameRequest.class.getName());
-    assertThat(
-            reads.stream()
-                .flatMap(read -> Stream.of(read.getStackTrace()))
-                .map(StackTraceElement::getClassName)
-                .filter(messagesWithAWholeGame::contains))
-        .as("both arrived, and reading them was noticed")
-        .containsAll(messagesWithAWholeGame);
     assertThat(reads)
-        .filteredOn(
+        .as("reads are noticed")
+        .isNotEmpty()
+        .allMatch(
             read ->
                 Stream.of(read.getStackTrace())
                     .map(StackTraceElement::getClassName)
-                    .noneMatch(messagesWithAWholeGame::contains))
-        .isEmpty();
+                    .anyMatch("games.strategy.engine.framework.TextGameDataWriter"::equals));
   }
 
-  private static GameData parse(final String mapXml) {
-    return GameParser.parse(Path.of("src", "test", "resources", "map-xmls", mapXml), false)
+  private static GameData parse(final String mapXml) throws IOException {
+    final Path source = Path.of("src", "test", "resources", "map-xmls", mapXml);
+    return GameParser.parse(TestMapInstaller.installMap(mapsFolder, mapXml, source), false)
         .orElseThrow();
+  }
+
+  private static byte[] writeFor(final Messengers messengers, final GameData game)
+      throws IOException {
+    return messengers.sendsJson() ? GameDataManager.copyAsTextOnly(game).get() : game.toBytes();
   }
 
   private void playGame(
@@ -224,9 +216,9 @@ class NetworkGameTest {
         }
       }
 
-      final byte[] startOfGame = hostData.toBytes();
       final Set<Player> hostAis = hostData.getGameLoader().newPlayers(hostPlayers);
       final var hostMessengers = new Messengers(connections.host);
+      final byte[] startOfGame = writeFor(hostMessengers, hostData);
       answerRoundTrips(hostMessengers);
       final var hostGame =
           new ServerGame(hostData, hostAis, remotePlayers, hostMessengers, launchAction);
@@ -380,7 +372,15 @@ class NetworkGameTest {
       final Map<String, INode> players,
       final Messengers messengers,
       final GameObjectStreamFactory streams) {
-    final GameData data = GameDataManager.loadGame(new ByteArrayInputStream(bytes)).orElseThrow();
+    final GameData data;
+    try {
+      data =
+          messengers.sendsJson()
+              ? GameDataManager.loadTextGame(bytes)
+              : GameDataManager.loadGame(new ByteArrayInputStream(bytes)).orElseThrow();
+    } catch (final IOException e) {
+      throw new AssertionError(e);
+    }
     streams.setData(data);
     final Set<Player> ais = localPlayers.stream().map(ClientAi::new).collect(Collectors.toSet());
     final var game = new ClientGame(data, ais, players, messengers);
