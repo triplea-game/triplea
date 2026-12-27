@@ -4,14 +4,15 @@ import com.google.common.base.Preconditions;
 import java.awt.Component;
 import java.awt.Dimension;
 import java.awt.Window;
+import java.awt.event.KeyEvent;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.Function;
+import javax.swing.JComponent;
 import javax.swing.JDialog;
-import org.triplea.swing.key.binding.KeyCode;
-import org.triplea.swing.key.binding.SwingKeyBinding;
+import javax.swing.KeyStroke;
 
 /**
  * Builder to construct a JDialog. A JDialog is essentially a pop-up window, it generally should be
@@ -44,7 +45,13 @@ public class JDialogBuilder {
         .map(componentFunction -> componentFunction.apply(dialog))
         .forEach(component -> dialog.getContentPane().add(component));
     if (escapeKeyCloses) {
-      SwingKeyBinding.addKeyBinding(dialog, KeyCode.ESCAPE, dialog::dispose);
+      // Not SwingKeyBinding, it ignores the key while a text component has the focus.
+      dialog
+          .getRootPane()
+          .registerKeyboardAction(
+              e -> dialog.dispose(),
+              KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0),
+              JComponent.WHEN_IN_FOCUSED_WINDOW);
     }
     dialog.setLocationRelativeTo(parent);
     dialog.setAlwaysOnTop(alwaysOnTop);
@@ -83,10 +90,6 @@ public class JDialogBuilder {
    *   .add(dialog -> new JButtonBuilder("Close").actionListener(dialog::dispose).build())
    *   .build();
    * }</pre>
-   *
-   * WARNING: if the dialog contains any text components, the escape key event may be captured by
-   * the text component and might not be sent to dialog window. To overcome this, you need to add a
-   * keylistener to the text area that will dispose this dialog when enter key is pressed.
    */
   public JDialogBuilder add(final Function<JDialog, Component> component) {
     components.add(component);
