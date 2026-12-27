@@ -18,6 +18,7 @@ dependencies {
     implementation(project(":domain-data"))
     implementation(project(":game-core"))
     implementation(project(":java-extras"))
+    testImplementation(testFixtures(project(":game-core")))
 }
 
 tasks.named<Jar>("jar") {
