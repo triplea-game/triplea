@@ -96,4 +96,40 @@ class ServerLauncherTest extends AbstractClientSettingTestCase {
     verify(launchAction, timeout(10_000)).onGameInterrupt();
     verify(messengers, never()).sendChannelMessage(any(), any());
   }
+
+  @Test
+  void playerWhoDropsWhileTheGameStartsLosesOnlyTheirOwnSeats() {
+    ClientSetting.serverStartGameSyncWaitTime.setValue(30);
+    final INode dropped = new Node("dropped", InetAddress.getLoopbackAddress(), 3301);
+    final INode other = new Node("other", InetAddress.getLoopbackAddress(), 3302);
+    final GameSelectorModel gameSelectorModel = new GameSelectorModel();
+    gameSelectorModel.setGameData(TestMapGameData.MINIMAP.getGameData());
+    final ServerModel serverModel = mock(ServerModel.class);
+    when(serverModel.getChatModel()).thenReturn(mock(ChatModel.class));
+    when(serverModel.getPlayersToNodeListing())
+        .thenReturn(new HashMap<>(Map.of("Germans", "dropped", "Russians", "other")));
+    final Messengers messengers = mock(Messengers.class);
+    when(messengers.getLocalNode())
+        .thenReturn(new Node("host", InetAddress.getLoopbackAddress(), 3300));
+    final ServerLauncher launcher =
+        new ServerLauncher(
+            Set.of(dropped, other),
+            messengers,
+            gameSelectorModel,
+            mock(PlayerListing.class),
+            Map.of("Germans", dropped, "Russians", other),
+            serverModel,
+            mock(LaunchAction.class),
+            null);
+    final var launch = CompletableFuture.runAsync(launcher::launch, Thread::startVirtualThread);
+    verify(messengers, timeout(10_000))
+        .sendChannelMessage(
+            eq(IClientChannel.CHANNEL_NAME), any(IClientChannel.DoneSelectingPlayersMessage.class));
+
+    launcher.connectionLost(dropped);
+
+    assertThat(launch).succeedsWithin(Duration.ofSeconds(10));
+    verify(serverModel).releasePlayer("Germans");
+    verify(serverModel, never()).releasePlayer("Russians");
+  }
 }

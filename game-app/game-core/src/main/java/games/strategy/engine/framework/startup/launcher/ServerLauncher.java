@@ -270,6 +270,7 @@ public class ServerLauncher implements ILauncher {
         return;
       }
       // a player has dropped out, abort
+      releaseSeats(droppedNode);
       abortLaunch = true;
       serverReady.countDownAll();
       return;
@@ -279,18 +280,25 @@ public class ServerLauncher implements ILauncher {
     if (serverGame.getPlayerManager().isPlaying(droppedNode)) {
       if (serverGame.isGameSequenceRunning()) {
         saveAndEndGame(droppedNode);
-        // Release any countries played by the player that dropped. The other seating assignments
-        // are preserved for the game lobby that will be shown.
-        for (final String countryName : serverGame.getPlayerManager().getPlayedBy(droppedNode)) {
-          serverModel.releasePlayer(countryName);
-        }
+        releaseSeats(droppedNode);
+        // The other seats are kept for the setup screen that will be shown
         serverModel.persistPlayersToNodesMapping();
       } else {
         stopGame();
+        releaseSeats(droppedNode);
       }
       // if the game already exited do to a networking error we need to let them continue
       errorLatch.countDown();
     }
+  }
+
+  private void releaseSeats(final INode droppedNode) {
+    remotePlayers.forEach(
+        (countryName, node) -> {
+          if (node.equals(droppedNode)) {
+            serverModel.releasePlayer(countryName);
+          }
+        });
   }
 
   private void stopGame() {
