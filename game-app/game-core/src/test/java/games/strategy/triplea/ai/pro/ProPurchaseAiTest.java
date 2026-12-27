@@ -754,6 +754,31 @@ public class ProPurchaseAiTest {
     assertThat(british.getMatches(Matches.unitIsSeaTransport())).isEmpty();
   }
 
+  /// Britain may own a single infantry, so once it is bought nothing is left to fill a transport.
+  @Test
+  void noTransportsAreBoughtOnceTheirCargoReachesItsBuildLimit() throws Exception {
+    final GameData ww2v3 = TestMapGameData.WW2V3_1941.getGameData();
+    final GamePlayer british = british(ww2v3);
+    for (final Territory t : ww2v3.getMap().getTerritories()) {
+      removeFrom(t, t.getMatches(Matches.unitCanProduceUnits().negate()));
+    }
+    final ProductionRuleList rules = ww2v3.getProductionRuleList();
+    british.setProductionFrontier(
+        new ProductionFrontier(
+            "infantry, transports and destroyers",
+            ww2v3,
+            List.of(
+                rules.getProductionRule("buyInfantry"),
+                rules.getProductionRule("buyTransport"),
+                rules.getProductionRule("buyDestroyer"))));
+    infantry(ww2v3).getUnitAttachment().getPropertyOrThrow("maxBuiltPerPlayer").setValue(1);
+
+    purchaseForBritain(ww2v3, false);
+
+    assertThat(british.getMatches(Matches.unitIsLand())).hasSize(1);
+    assertThat(british.getMatches(Matches.unitIsSeaTransport())).hasSizeLessThanOrEqualTo(1);
+  }
+
   /// Britain fills its slots with transports and infantry, and has PUs left to swap infantry for
   /// tanks, which can't be shipped here.
   @Test

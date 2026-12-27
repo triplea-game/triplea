@@ -2319,11 +2319,6 @@ class ProPurchaseAi {
                 t, summarizeUnits(potentialUnitsToLoad), summarizeUnits(transportsThatNeedUnits)));
 
         // Purchase transports and amphib units
-        final int smallestCargo =
-            amphibPurchaseOptionsForTerritory.stream()
-                .mapToInt(ProPurchaseOption::getTransportCost)
-                .min()
-                .orElse(Integer.MAX_VALUE);
         final List<Unit> amphibUnitsToPlace = new ArrayList<>();
         final List<Unit> transportUnitsToPlace = new ArrayList<>();
         while (true) {
@@ -2398,10 +2393,22 @@ class ProPurchaseAi {
                 purchaseTerritories,
                 0,
                 t);
+            ProPurchaseValidationUtils.removeInvalidPurchaseOptions(
+                proData,
+                player,
+                startOfTurnData,
+                amphibPurchaseOptionsForTerritory,
+                resourceTracker,
+                remainingUnitProduction,
+                amphibUnitsToPlace,
+                purchaseTerritories,
+                0,
+                t);
             final Map<ProPurchaseOption, Double> transportEfficiencies = new HashMap<>();
             for (final ProPurchaseOption ppo : seaTransportPurchaseOptionsForTerritory) {
               final int capacity = ppo.getUnitType().getUnitAttachment().getTransportCapacity();
-              if (capacity >= smallestCargo
+              if (amphibPurchaseOptionsForTerritory.stream()
+                      .anyMatch(cargo -> cargo.getTransportCost() <= capacity)
                   || potentialUnitsToLoad.stream()
                       .anyMatch(u -> u.getUnitAttachment().getTransportCost() <= capacity)) {
                 transportEfficiencies.put(ppo, ppo.getTransportEfficiencyRatio());
