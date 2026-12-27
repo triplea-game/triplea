@@ -123,6 +123,15 @@ public record TurnPlan(List<PlannedMove> moves) {
     return new TurnPlan(kept);
   }
 
+  /** Returns where each unit will be after its last move, given where they are now. */
+  Map<UUID, String> getLocationsAfter(final Map<UUID, String> locations) {
+    final Map<UUID, String> planned = new HashMap<>(locations);
+    for (final PlannedMove move : moves) {
+      move.units().forEach(unit -> planned.replace(unit, move.start(), move.end()));
+    }
+    return planned;
+  }
+
   private TurnPlan append(final Set<UUID> units, final List<String> route) {
     return new TurnPlan(
         Stream.concat(moves.stream(), Stream.of(new PlannedMove(UUID.randomUUID(), units, route)))

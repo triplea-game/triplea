@@ -1,0 +1,160 @@
+package games.strategy.triplea.planner;
+
+import static games.strategy.triplea.delegate.MockDelegateBridge.advanceToStep;
+import static games.strategy.triplea.delegate.MockDelegateBridge.newDelegateBridge;
+import static org.assertj.core.api.Assertions.assertThat;
+
+import games.strategy.engine.data.Route;
+import games.strategy.engine.data.Territory;
+import games.strategy.engine.data.Unit;
+import games.strategy.engine.data.UnitType;
+import games.strategy.engine.data.changefactory.ChangeFactory;
+import games.strategy.engine.delegate.IDelegateBridge;
+import games.strategy.triplea.delegate.AbstractDelegateTestCase;
+import games.strategy.triplea.delegate.remote.IMoveDelegate;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+class TurnPlansTest extends AbstractDelegateTestCase {
+  @TempDir private Path folder;
+  private IMoveDelegate moveDelegate;
+  private TurnPlans plans;
+
+  @BeforeEach
+  void startCombatMove() {
+    final IDelegateBridge bridge = newDelegateBridge(british);
+    advanceToStep(bridge, "britishCombatMove");
+    moveDelegate = (IMoveDelegate) gameData.getSequence().getStep().getDelegate();
+    moveDelegate.setDelegateBridgeAndPlayer(bridge);
+    moveDelegate.start();
+    plans = new TurnPlans(gameData, new TurnPlanFiles(folder));
+  }
+
+  private List<Unit> pick(final int count, final UnitType type, final Territory from) {
+    return from.getUnits().stream()
+        .filter(unit -> unit.getType().equals(type) && unit.isOwnedBy(british))
+        .limit(count)
+        .toList();
+  }
+
+  private static Set<UUID> idsOf(final List<Unit> units) {
+    return units.stream().map(Unit::getId).collect(Collectors.toSet());
+  }
+
+  private static List<String> namesOf(final Territory... territories) {
+    return Stream.of(territories).map(Territory::getName).toList();
+  }
+
+  private List<List<String>> routesLeft() {
+    return plans.getTripsLeft().stream().map(trip -> trip.move().route()).toList();
+  }
+
+  private Map<PlannedMove, String> makeAllMoves() {
+    final Map<PlannedMove, String> refusals =
+        new TurnPlanMover(gameData, moveDelegate).makeAllMoves(plans.getPlan(british));
+    plans.setMovesMade(moveDelegate.getMovesMade());
+    return refusals;
+  }
+
+  @Test
+  void aPlannedMoveIsStillThereAfterARestart() {
+    plans.addMove(Set.of(), pick(1, armour, egypt), new Route(egypt, eastAfrica));
+
+    final TurnPlans restarted = new TurnPlans(gameData, new TurnPlanFiles(folder));
+
+    assertThat(restarted.getPlan(british)).isEqualTo(plans.getPlan(british));
+    assertThat(restarted.getPlan(british).isEmpty()).isFalse();
+  }
+
+  @Test
+  void oneRouteOverSeaTakesTroopsToTheOtherCoastThisTurn() {
+    final List<Unit> tank = pick(1, armour, egypt);
+    plans.addMove(Set.of(), tank, new Route(egypt, redSea, mozambiqueSeaZone, kenya));
+
+    assertThat(makeAllMoves()).isEmpty();
+
+    assertThat(kenya.getUnits()).containsAll(tank);
+    assertThat(plans.getTripsLeft()).isEmpty();
+  }
+
+  @Test
+  void troopsPlannedLaterGetATransportOfTheirOwn() {
+    final List<Unit> tank = pick(1, armour, egypt);
+    final List<Unit> infantryman = pick(1, infantry, eastAfrica);
+    plans.addMove(Set.of(), tank, new Route(egypt, redSea, mozambiqueSeaZone));
+    plans.addMove(Set.of(), infantryman, new Route(eastAfrica, redSea, mozambiqueSeaZone));
+
+    final List<Set<UUID>> transports =
+        plans.getPlan(british).moves().stream()
+            .filter(move -> move.route().equals(namesOf(redSea, mozambiqueSeaZone)))
+            .map(PlannedMove::units)
+            .map(
+                units ->
+                    units.stream()
+                        .filter(id -> gameData.getUnits().get(id).getType().equals(transport))
+                        .collect(Collectors.toSet()))
+            .toList();
+    assertThat(transports).hasSize(2).doesNotHaveDuplicates().allMatch(ids -> ids.size() == 1);
+  }
+
+  @Test
+  void finishingThePhaseLeavesTheRestOfALongMove() {
+    plans.addMove(
+        Set.of(), pick(1, armour, egypt), new Route(egypt, eastAfrica, kenya, southAfrica));
+    makeAllMoves();
+
+    plans.finishMovePhase();
+
+    assertThat(plans.getPlan(british).moves())
+        .extracting(PlannedMove::route)
+        .containsExactly(namesOf(kenya, southAfrica));
+  }
+
+  @Test
+  void refusedMovesAreRemovedWithWhatFollowsThemAndUntriedOnesStay() {
+    final List<Unit> infantrymen = pick(2, infantry, eastAfrica);
+    plans.addMove(Set.of(), infantrymen, new Route(eastAfrica, southAfrica));
+    final PlannedMove refused = plans.getPlan(british).moves().getFirst();
+    plans.addMove(Set.of(refused.id()), infantrymen, new Route(southAfrica, kenya));
+    plans.addRefusals(makeAllMoves());
+    assertThat(plans.getRefusal(refused)).isPresent();
+    plans.addMove(Set.of(), pick(1, armour, egypt), new Route(egypt, eastAfrica));
+    gameData.performChange(ChangeFactory.removeUnits(eastAfrica, infantrymen.subList(0, 1)));
+
+    plans.finishMovePhase();
+
+    assertThat(plans.removeRefusedMoves().keySet())
+        .extracting(PlannedMove::units)
+        .containsExactly(idsOf(infantrymen.subList(1, 2)));
+    assertThat(routesLeft()).containsExactly(namesOf(egypt, eastAfrica));
+  }
+
+  @Test
+  void aRefusedMoveThatWasMadeAfterAllIsNotRemoved() {
+    plans.addMove(Set.of(), pick(1, armour, egypt), new Route(egypt, eastAfrica));
+    plans.addRefusals(Map.of(plans.getPlan(british).moves().getFirst(), "Not in combat move"));
+    makeAllMoves();
+
+    plans.finishMovePhase();
+
+    assertThat(plans.removeRefusedMoves()).isEmpty();
+  }
+
+  @Test
+  void aTripIsReadyOnceItsUnitsAreAtTheStart() {
+    final List<Unit> tank = pick(1, armour, egypt);
+    plans.addMove(Set.of(), tank, new Route(egypt, eastAfrica));
+    plans.addMove(
+        Set.of(plans.getPlan(british).moves().getFirst().id()), tank, new Route(eastAfrica, kenya));
+
+    assertThat(plans.getTripsLeft()).extracting(plans::canStart).containsExactly(true, false);
+  }
+}
