@@ -14,6 +14,7 @@ import games.strategy.engine.framework.GameObjectStreamFactory;
 import games.strategy.engine.framework.GameRunner;
 import games.strategy.engine.framework.GameState;
 import games.strategy.engine.framework.I18n;
+import games.strategy.engine.framework.SavedMapException;
 import games.strategy.engine.framework.UpdateNeededHandler;
 import games.strategy.engine.framework.message.PlayerListing;
 import games.strategy.engine.framework.relay.RelayGame;
@@ -275,8 +276,19 @@ public class ClientModel implements IMessengerErrorListener {
 
   private void startGameInNewThread(
       final byte[] gameData, final Map<String, INode> players, final boolean gameRunning) {
-    // this normally takes a couple seconds, but can take up to 60 seconds for a huge game
-    final GameData data = GameDataManager.loadGame(new ByteArrayInputStream(gameData)).orElse(null);
+    final GameData data;
+    try {
+      // this normally takes a couple seconds, but can take up to 60 seconds for a huge game
+      data =
+          messengers.sendsJson()
+              ? GameDataManager.loadTextGame(gameData)
+              : GameDataManager.loadGame(new ByteArrayInputStream(gameData)).orElse(null);
+    } catch (final IOException e) {
+      log.info("Could not load the game that the host sent", e);
+      ui.hideGameLoading();
+      ui.showCannotJoinGame(explainNotLoaded(e));
+      return;
+    }
     if (data == null) {
       ui.hideGameLoading();
       return;
@@ -319,6 +331,18 @@ public class ClientModel implements IMessengerErrorListener {
             ui.hideGameLoading();
           }
         });
+  }
+
+  private static String explainNotLoaded(final IOException e) {
+    if (e instanceof SavedMapException problem) {
+      return switch (problem.getProblem()) {
+        case NOT_INSTALLED -> I18n.text("setup.ClientModel.mapNotInstalled", problem.getMapName());
+        case OTHER_VERSION, DOES_NOT_FIT ->
+            I18n.text("setup.ClientModel.mapOtherVersion", problem.getMapName());
+        case OTHER_ENGINE -> I18n.text("setup.ClientModel.otherEngine");
+      };
+    }
+    return I18n.text("setup.ClientModel.gameNotLoaded");
   }
 
   private void leaveGameThatFailedToStart() {
@@ -416,8 +440,8 @@ public class ClientModel implements IMessengerErrorListener {
   }
 
   private boolean getIsServerHeadlessTest() {
-    final IServerStartupRemote serverRemote = getServerStartup();
-    hostIsHeadlessBot = serverRemote != null && serverRemote.getIsServerHeadless();
+    // Bots host over sockets only
+    hostIsHeadlessBot = !messengers.sendsJson() && getServerStartup().getIsServerHeadless();
     return hostIsHeadlessBot;
   }
 

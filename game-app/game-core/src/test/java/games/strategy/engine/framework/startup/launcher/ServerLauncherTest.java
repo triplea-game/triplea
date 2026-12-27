@@ -2,8 +2,10 @@ package games.strategy.engine.framework.startup.launcher;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -65,5 +67,33 @@ class ServerLauncherTest extends AbstractClientSettingTestCase {
     launcher.connectionLost(client);
 
     assertThat(launch).succeedsWithin(Duration.ofSeconds(10));
+  }
+
+  @Test
+  void hostIsToldThatAGameCannotGoOverARelay() {
+    final GameSelectorModel gameSelectorModel = new GameSelectorModel();
+    // Its map is not installed, so nobody could load it from text
+    gameSelectorModel.setGameData(TestMapGameData.MINIMAP.getGameData());
+    final ServerModel serverModel = mock(ServerModel.class);
+    when(serverModel.getPlayersToNodeListing())
+        .thenReturn(new HashMap<>(Map.of("Russians", "host")));
+    final Messengers messengers = mock(Messengers.class);
+    when(messengers.sendsJson()).thenReturn(true);
+    final LaunchAction launchAction = mock(LaunchAction.class);
+
+    new ServerLauncher(
+            Set.of(),
+            messengers,
+            gameSelectorModel,
+            mock(PlayerListing.class),
+            Map.of(),
+            serverModel,
+            launchAction,
+            null)
+        .launch();
+
+    verify(launchAction).handleError(contains("can't be played over a relay"));
+    verify(launchAction, timeout(10_000)).onGameInterrupt();
+    verify(messengers, never()).sendChannelMessage(any(), any());
   }
 }

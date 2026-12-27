@@ -16,6 +16,7 @@ import javax.annotation.Nullable;
 import lombok.experimental.UtilityClass;
 import org.triplea.io.IoUtils;
 import org.triplea.java.function.ThrowingConsumer;
+import org.triplea.java.function.ThrowingSupplier;
 
 /** Responsible to write game data to a file or output bytes. */
 @UtilityClass
@@ -38,6 +39,21 @@ public class GameDataWriter {
               GameDataWriter.writeToOutputStream(gameData, outputStream, delegateExecutionManager));
     } catch (final IOException e) {
       throw new IllegalStateException(e);
+    }
+  }
+
+  /**
+   * Copies the game as text, see {@link GameDataManager#copyAsTextOnly}. The game can go on while
+   * the result of this writes the copy.
+   */
+  public static ThrowingSupplier<byte[], IOException> copyAsTextOnly(
+      final GameData gameData, final DelegateExecutionManager delegateExecutionManager)
+      throws IOException {
+    acquireDelegateLock(delegateExecutionManager);
+    try {
+      return GameDataManager.copyAsTextOnly(gameData);
+    } finally {
+      delegateExecutionManager.resumeDelegateExecution();
     }
   }
 

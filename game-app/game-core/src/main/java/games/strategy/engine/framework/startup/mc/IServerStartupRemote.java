@@ -58,6 +58,10 @@ public interface IServerStartupRemote extends IRemote {
         ChangeServerGameToRequest.TYPE,
         (final ChangeServerGameToRequest request, final IServerStartupRemote server) ->
             server.changeServerGameTo(request.getGameName()));
+    if (messengers.sendsJson()) {
+      // The others hold Java objects, and are for bots, which host over sockets only
+      return;
+    }
     messengers.registerAction(
         ChangeToGameSaveRequest.TYPE,
         (final ChangeToGameSaveRequest request, final IServerStartupRemote server) ->

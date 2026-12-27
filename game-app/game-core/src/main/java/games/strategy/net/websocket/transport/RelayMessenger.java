@@ -384,6 +384,11 @@ abstract class RelayMessenger implements IMessenger {
   }
 
   @Override
+  public boolean sendsJson() {
+    return true;
+  }
+
+  @Override
   public GameMessenger newGameMessenger(final TypedMessageRegistry messageRegistry) {
     return new JsonMessenger(this, messageRegistry);
   }

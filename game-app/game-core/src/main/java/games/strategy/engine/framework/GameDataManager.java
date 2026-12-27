@@ -38,6 +38,7 @@ import org.triplea.config.product.ProductVersionReader;
 import org.triplea.io.IoUtils;
 import org.triplea.java.function.ThrowingConsumer;
 import org.triplea.java.function.ThrowingFunction;
+import org.triplea.java.function.ThrowingSupplier;
 
 /** Responsible for loading saved games, new games from xml, and saving games. */
 @Slf4j
@@ -105,6 +106,20 @@ public final class GameDataManager {
     } catch (final SavedMapException e) {
       log.warn(e.getMessage());
       return Optional.empty();
+    }
+  }
+
+  /**
+   * Loads a game that {@link #copyAsTextOnly} wrote on another computer.
+   *
+   * @throws SavedMapException if this computer doesn't have the same map, or the same rules
+   * @throws IOException if this is no such game
+   */
+  public static GameData loadTextGame(final byte[] game) throws IOException {
+    try (InputStream is = new GZIPInputStream(new ByteArrayInputStream(game))) {
+      return TextGameDataReader.load(is, OtherMapVersion.REFUSED);
+    } catch (final RuntimeException e) {
+      throw new IOException("Not a valid game", e);
     }
   }
 
@@ -306,6 +321,19 @@ public final class GameDataManager {
     checkNotNull(gameData);
     final TextGameDataWriter copy = TextGameDataWriter.copy(gameData);
     return out -> writeViaTempFile(checkNotNull(out), copy::write);
+  }
+
+  /**
+   * Like {@link #copyForTextSave}, for a game that is sent to players who take only text, see
+   * {@link #loadTextGame}.
+   *
+   * @return Writes the game. Throws if the game can't be text, eg: because an older release started
+   *     it. The message is for the player.
+   */
+  public static ThrowingSupplier<byte[], IOException> copyAsTextOnly(final GameData gameData)
+      throws IOException {
+    final TextGameDataWriter copy = TextGameDataWriter.copy(gameData);
+    return () -> IoUtils.writeToMemory(out -> writeViaTempFile(out, copy::writeTextOnly));
   }
 
   private static void writeViaTempFile(

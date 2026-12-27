@@ -2,6 +2,7 @@ package games.strategy.engine.framework;
 
 import static games.strategy.triplea.delegate.GameDataTestUtil.battleDelegate;
 import static games.strategy.triplea.delegate.GameDataTestUtil.territory;
+import static games.strategy.triplea.xml.TestMapInstaller.installMap;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -10,15 +11,19 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import games.strategy.engine.data.GameData;
+import games.strategy.engine.data.gameparser.GameParser;
 import games.strategy.net.INode;
 import games.strategy.net.Messengers;
 import games.strategy.triplea.settings.AbstractClientSettingTestCase;
+import games.strategy.triplea.settings.ClientSetting;
 import games.strategy.triplea.xml.TestMapGameData;
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Map;
 import java.util.Set;
+import java.util.zip.GZIPInputStream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -77,6 +82,34 @@ class ClientGameSaveTest extends AbstractClientSettingTestCase {
         .isInstanceOf(IOException.class);
 
     assertThat(existingSave).hasContent("earlier save");
+  }
+
+  @Test
+  void javaSaveOverARelayIsRefused() {
+    final Path file = folder.resolve("save.tsvg");
+    when(messengers.isConnected()).thenReturn(true);
+    when(messengers.sendsJson()).thenReturn(true);
+
+    assertThatThrownBy(() -> saveGame(gameData::toBytes, file))
+        .isInstanceOf(IllegalStateException.class);
+
+    assertThat(file).doesNotExist();
+  }
+
+  @Test
+  void saveOfAGameOverARelayIsAJavaSave() throws Exception {
+    ClientSetting.mapFolderOverride.setValue(folder);
+    final GameData game =
+        GameParser.parse(installMap(folder, "Revised", "revised_test.xml"), false).orElseThrow();
+    final Path file = folder.resolve("save.tsvg");
+    when(messengers.sendsJson()).thenReturn(true);
+    final byte[] text = GameDataManager.copyAsTextOnly(game).get();
+
+    saveGame(() -> text, file);
+
+    try (InputStream save = new GZIPInputStream(Files.newInputStream(file))) {
+      assertThat(GameDataManager.loadGameUncompressed(save)).as("a Java save").isPresent();
+    }
   }
 
   @Test

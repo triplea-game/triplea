@@ -173,6 +173,11 @@ public class Messengers implements IMessenger, GameMessenger {
   }
 
   @Override
+  public boolean sendsJson() {
+    return messenger.sendsJson();
+  }
+
+  @Override
   public boolean isConnected() {
     return messenger.isConnected();
   }

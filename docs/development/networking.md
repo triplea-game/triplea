@@ -38,9 +38,10 @@ All nodes of a game use the same kind of connection, and that decides in which f
   older releases understand. The handler makes that call on the sender's node, with a proxy as the
   endpoint. So a node registers the handlers of what it sends, too.
 - **Websocket relay**, `JsonMessenger`: as JSON, inside a frame that says where it goes, see
-  `MessageFrames`. Java still reads the content of a few messages: the game that is sent when a game
-  starts or when an observer joins, and the save and the game options that a player and a bot send each
-  other. If players join with passes, `SignedRelaySession` signs that JSON as it is sent, and checks it
+  `MessageFrames`. A whole game, eg: for an observer who joins, is a text save. So everyone needs the
+  same version of the map, and a game that can't be saved as text can't be played over a relay. A bot
+  hosts over sockets only, so the save and the game options that it exchanges with a player don't exist
+  here. If players join with passes, `SignedRelaySession` signs that JSON as it is sent, and checks it
   before it is read, see "Signed messages" in the
   [relay's AGENTS.md](../../game-app/game-relay-server/AGENTS.md#signed-messages).
 

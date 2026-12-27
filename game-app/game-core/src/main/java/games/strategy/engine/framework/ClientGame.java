@@ -254,10 +254,10 @@ public class ClientGame extends AbstractGame {
 
   @Override
   public void saveGameForOtherPlayers(final Path f) throws IOException {
-    // the host sends the game in the binary format
     saveGame(f);
   }
 
+  /** Returns a Java save, which older releases can open too. */
   private byte[] getSavedGame() {
     if (isGameOver) {
       // The host may play another game by now, and would send that one
@@ -267,13 +267,17 @@ public class ClientGame extends AbstractGame {
       // The host answers one request at a time, and the player can save while a turn is being
       // posted
       synchronized (saveRequestLock) {
-        return messengers
-            .invokeRemoteMessage(
-                ServerGame.SERVER_REMOTE,
-                new IServerRemote.GetSavedGameRequest(),
-                IServerRemote.GetSavedGameResponse.TYPE)
-            .getSavedGame();
+        final byte[] game =
+            messengers
+                .invokeRemoteMessage(
+                    ServerGame.SERVER_REMOTE,
+                    new IServerRemote.GetSavedGameRequest(),
+                    IServerRemote.GetSavedGameResponse.TYPE)
+                .getSavedGame();
+        return messengers.sendsJson() ? GameDataManager.loadTextGame(game).toBytes() : game;
       }
+    } catch (final IOException e) {
+      throw new IllegalStateException(e.getMessage(), e);
     } catch (final RuntimeException e) {
       if (messengers.isConnected()) {
         throw e;
