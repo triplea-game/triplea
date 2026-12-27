@@ -98,6 +98,7 @@ public final class GameParser {
   /** What the game is parsed for. */
   private enum Purpose {
     PLAYING,
+    LOADING_SAVE,
     CONVERTING_OLD_SAVE
   }
 
@@ -138,12 +139,13 @@ public final class GameParser {
 
   /**
    * Like {@link #parse(Path, boolean)}, but gives the units that the XML places the ids in {@code
-   * unitIds}, in the order in which it places them. Any further units get new ids.
+   * unitIds}, in the order in which it places them. Any further units get new ids. If it fails,
+   * only the log tells: whoever loads a save knows whether it can still be opened.
    */
   public static Optional<GameData> parse(final Path xmlFile, final List<UUID> unitIds) {
     final Iterator<UUID> ids = unitIds.iterator();
     return parseAndName(
-        xmlFile, false, () -> ids.hasNext() ? ids.next() : Unit.newId(), Purpose.PLAYING);
+        xmlFile, false, () -> ids.hasNext() ? ids.next() : Unit.newId(), Purpose.LOADING_SAVE);
   }
 
   private static Optional<GameData> parseAndName(
