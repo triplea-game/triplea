@@ -17,6 +17,7 @@ import games.strategy.triplea.ai.pro.logging.ProLogger;
 import games.strategy.triplea.ai.pro.simulate.ProDummyDelegateBridge;
 import games.strategy.triplea.ai.pro.util.ProOddsCalculator;
 import games.strategy.triplea.ai.pro.util.ProUtils;
+import games.strategy.triplea.attachments.TerritoryAttachment;
 import games.strategy.triplea.delegate.Matches;
 import games.strategy.triplea.delegate.remote.IMoveDelegate;
 import java.time.Duration;
@@ -474,9 +475,8 @@ final class ProBidPlanner {
   }
 
   static double value(final Territory t) {
-    final ProCombatMoveAi.ProductionAndIsCapital pc = ProCombatMoveAi.getProductionAndIsCapital(t);
     final int isCapital = ProUtils.captureStopsIncome(t, t.getData().getMap()) ? 1 : 0;
-    return PRODUCTION_WEIGHT * pc.production + CAPITAL_VALUE * isCapital;
+    return PRODUCTION_WEIGHT * TerritoryAttachment.getProduction(t) + CAPITAL_VALUE * isCapital;
   }
 
   private static double clampWin(final ProBattleResult r) {
