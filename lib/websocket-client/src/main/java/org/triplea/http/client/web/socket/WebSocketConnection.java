@@ -102,7 +102,7 @@ class WebSocketConnection {
    */
   private final boolean terminateWhenLost;
 
-  private boolean closed = false;
+  private volatile boolean closed = false;
 
   /** Why the server is closing the connection; empty if it is not, or gave no reason. */
   private volatile String serverCloseReason = "";
@@ -203,12 +203,17 @@ class WebSocketConnection {
   }
 
   private void retryConnection() {
+    if (closed) {
+      return;
+    }
     connectionIsOpen = false;
     attemptConnect()
         .exceptionally(
             throwable -> {
               log.info("Failed to connect", throwable);
-              errorHandler.accept("Failed to connect: " + throwable.getMessage());
+              if (!closed) {
+                errorHandler.accept("Failed to connect: " + throwable.getMessage());
+              }
               return null;
             });
   }
