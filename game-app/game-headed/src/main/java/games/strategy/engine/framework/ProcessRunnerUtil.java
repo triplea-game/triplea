@@ -55,8 +55,10 @@ class ProcessRunnerUtil {
   /**
    * Starts a process that can read the text on its standard input, and nothing after it. For what
    * other users of the computer must not see, as they can the command.
+   *
+   * @return Empty if the process did not start.
    */
-  static void exec(final List<String> commands, final String standardInput) {
+  static Optional<Process> exec(final List<String> commands, final String standardInput) {
     try {
       final Process process =
           new ProcessBuilder(commands)
@@ -66,8 +68,10 @@ class ProcessRunnerUtil {
       try (Writer writer = process.outputWriter(StandardCharsets.UTF_8)) {
         writer.write(standardInput);
       }
+      return Optional.of(process);
     } catch (final IOException e) {
       log.error("Failed to start new process", e);
+      return Optional.empty();
     }
   }
 

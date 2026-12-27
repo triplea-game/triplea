@@ -57,6 +57,7 @@ class LobbyGamePanel extends JPanel {
     gameLauncher =
         new LobbyGameLauncher(
             this,
+            gameListingModel,
             loginResult.getUsername(),
             new RelayPassRequester(
                 gameListingModel.getConnection().getHttpLobbyClient(),

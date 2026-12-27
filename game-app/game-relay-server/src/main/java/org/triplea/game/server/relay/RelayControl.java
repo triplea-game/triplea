@@ -11,6 +11,9 @@ import org.triplea.http.client.lobby.game.relay.JoinPassSigner;
  * serializes and deserializes them. Kept as small records with primitive/String fields for Gson.
  */
 public final class RelayControl {
+  /** The reason that the relay gives when it closes the connections of a game without a host. */
+  public static final String HOST_LEFT = "The host left the game";
+
   private RelayControl() {}
 
   /**

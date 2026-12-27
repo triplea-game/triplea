@@ -23,6 +23,7 @@ import org.triplea.swing.EventThreadJOptionPane;
 import org.triplea.swing.EventThreadJOptionPane.ConfirmDialogType;
 import org.triplea.swing.SwingAction;
 import org.triplea.swing.SwingComponents;
+import org.triplea.util.ExitStatus;
 
 /** Swing implementation of {@link ClientModelUi}. */
 @Slf4j
@@ -160,6 +161,21 @@ public class HeadedClientModelUi implements ClientModelUi {
   }
 
   @Override
+  public boolean askToGoOnWithNextHost(
+      final String lostHost, final String nextHost, final boolean isLocalPlayer) {
+    return EventThreadJOptionPane.showConfirmDialog(
+        // Not 'ui', which is hidden while a game is on
+        null,
+        (isLocalPlayer
+                ? I18n.text("setup.ClientModel.nextHost.you", lostHost)
+                : I18n.text("setup.ClientModel.nextHost.other", lostHost, nextHost))
+            + "\n\n"
+            + I18n.text("setup.ClientModel.playOnFromCopy"),
+        I18n.text("setup.ClientModel.nextHost.title"),
+        ConfirmDialogType.YES_NO);
+  }
+
+  @Override
   public void offerToSave(final IGame endedGame) {
     SwingUtilities.invokeLater(
         () -> {
@@ -216,5 +232,10 @@ public class HeadedClientModelUi implements ClientModelUi {
   @Override
   public void hideMainFrame() {
     SwingUtilities.invokeLater(() -> ui.setVisible(false));
+  }
+
+  @Override
+  public void endProgram() {
+    ExitStatus.SUCCESS.exit();
   }
 }

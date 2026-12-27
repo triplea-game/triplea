@@ -22,6 +22,7 @@ import games.strategy.triplea.xml.TestMapGameData;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
@@ -90,6 +91,26 @@ class ClientGameTest extends AbstractClientSettingTestCase {
     assertThat(purchaseDelegate(clientData).getPendingProductionRules())
         .as("the Russians must not be offered the purchase of the Germans")
         .isNull();
+  }
+
+  @Test
+  void nextHostIsWhoeverIsLeftWithTheFirstCountryOnTheMap() {
+    final Messengers messengers = mock(Messengers.class);
+    when(messengers.getLocalNode()).thenReturn(mock(INode.class));
+    final GameData gameData = TestMapGameData.REVISED.getGameData();
+    final INode host = mock(INode.class);
+    final INode ann = mock(INode.class);
+    final INode bob = mock(INode.class);
+    final INode observer = mock(INode.class);
+    final List<String> countries =
+        gameData.getPlayerList().getPlayers().stream().map(GamePlayer::getName).toList();
+    final Map<String, INode> players =
+        Map.of(countries.get(0), host, countries.get(1), bob, countries.get(2), ann);
+    final ClientGame game = new ClientGame(gameData, Set.of(), players, messengers);
+
+    assertThat(game.findNextHost(Set.of(observer, ann, bob))).contains(bob);
+    assertThat(game.findNextHost(Set.of(observer, ann))).contains(ann);
+    assertThat(game.findNextHost(Set.of(observer))).isEmpty();
   }
 
   /** The host refuses a second request while it answers the first. */
