@@ -40,29 +40,23 @@ public class TurnPlanMover {
   private final GameData gameData;
   private final IMoveDelegate moveDelegate;
 
-  /** Returns what is left of the plan, given the moves made in this phase. */
-  public List<PlannedTrip> getTripsLeft(final TurnPlan plan) {
-    return getTripsLeft(plan, toLegs(moveDelegate.getMovesMade()));
-  }
-
   /**
    * Makes this turn's part of one planned move. Does nothing if not all its units are at the start,
    * or if they have no movement left.
    *
-   * @return Why it was refused, if it was.
+   * @return Why it was refused, if it was. Units that got separated can be refused separately.
    */
-  public Optional<String> makeMove(final TurnPlan plan, final UUID move) {
-    return Optional.ofNullable(
-        makeMoves(plan, (trip, movesMade) -> trip.move().id().equals(move)).get(move));
+  public Map<PlannedMove, String> makeMove(final TurnPlan plan, final UUID move) {
+    return makeMoves(plan, (trip, movesMade) -> trip.move().id().equals(move));
   }
 
   /**
    * Makes this turn's part of each planned move, in the order of the plan. Units that went into a
    * fight in this phase stay for it.
    *
-   * @return Why moves were refused, by id of the planned move.
+   * @return Why moves were refused.
    */
-  public Map<UUID, String> makeAllMoves(final TurnPlan plan) {
+  public Map<PlannedMove, String> makeAllMoves(final TurnPlan plan) {
     return makeMoves(plan, (trip, movesMade) -> !isLeavingFight(trip.move(), movesMade));
   }
 
@@ -70,16 +64,16 @@ public class TurnPlanMover {
     boolean test(PlannedTrip trip, List<Leg> movesMade);
   }
 
-  private Map<UUID, String> makeMoves(final TurnPlan plan, final TripFilter filter) {
-    final Map<UUID, String> refusals = new LinkedHashMap<>();
+  private Map<PlannedMove, String> makeMoves(final TurnPlan plan, final TripFilter filter) {
+    final Map<PlannedMove, String> refusals = new LinkedHashMap<>();
     // A move that is neither refused nor made, eg: the player shies away from AA fire, must not
     // come up again.
     final SetMultimap<UUID, UUID> triedUnitsByMove = HashMultimap.create();
     while (true) {
       final List<Leg> movesMade = toLegs(moveDelegate.getMovesMade());
-      final Map<UUID, String> locations = getLocations(movesMade);
+      final Map<UUID, String> locations = getLocations(gameData, movesMade);
       final Optional<PlannedTrip> next =
-          getTripsLeft(plan, movesMade).stream()
+          getTripsLeft(gameData, plan, movesMade).stream()
               .filter(trip -> haveArrivedAtStart(trip.move(), locations))
               .filter(trip -> trip.legThisTurn().isPresent())
               .filter(
@@ -95,14 +89,16 @@ public class TurnPlanMover {
       triedUnitsByMove.putAll(move.id(), move.units());
       moveDelegate
           .performMove(describe(next.get().legThisTurn().orElseThrow(), plan))
-          .ifPresent(refusal -> refusals.put(move.id(), refusal));
+          .ifPresent(refusal -> refusals.put(move, refusal));
     }
   }
 
-  private List<PlannedTrip> getTripsLeft(final TurnPlan plan, final List<Leg> movesMade) {
+  /** Returns what is left of the plan, given the moves made in this phase. */
+  static List<PlannedTrip> getTripsLeft(
+      final GameData gameData, final TurnPlan plan, final List<Leg> movesMade) {
     try (GameData.Unlocker ignored = gameData.acquireReadLock()) {
       return TripEstimator.estimate(
-          plan.afterMoving(movesMade).keepReachable(getLocations(movesMade)),
+          plan.afterMoving(movesMade).keepReachable(getLocations(gameData, movesMade)),
           new GameMovementPoints(
               gameData.getMap(),
               gameData.getUnits(),
@@ -115,7 +111,7 @@ public class TurnPlanMover {
    * Returns the territory of each unit. A network client can hear that a move was made before it
    * hears what that changed, so the moves are applied to units that still seem to be at the start.
    */
-  private Map<UUID, String> getLocations(final List<Leg> movesMade) {
+  static Map<UUID, String> getLocations(final GameData gameData, final List<Leg> movesMade) {
     final Map<UUID, String> locations = new HashMap<>();
     try (GameData.Unlocker ignored = gameData.acquireReadLock()) {
       for (final Territory territory : gameData.getMap().getTerritories()) {
@@ -132,8 +128,7 @@ public class TurnPlanMover {
     return locations;
   }
 
-  private static boolean haveArrivedAtStart(
-      final PlannedMove move, final Map<UUID, String> locations) {
+  static boolean haveArrivedAtStart(final PlannedMove move, final Map<UUID, String> locations) {
     return move.units().stream().allMatch(unit -> move.start().equals(locations.get(unit)));
   }
 
@@ -218,7 +213,7 @@ public class TurnPlanMover {
     return units.iterator().next();
   }
 
-  private static List<Leg> toLegs(final List<UndoableMove> moves) {
+  static List<Leg> toLegs(final List<UndoableMove> moves) {
     final List<Leg> legs = new ArrayList<>();
     for (final UndoableMove move : moves) {
       legs.add(
