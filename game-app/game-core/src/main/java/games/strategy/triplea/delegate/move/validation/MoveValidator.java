@@ -1203,7 +1203,8 @@ public class MoveValidator {
       final GamePlayer player,
       final Map<Unit, Unit> unitsToSeaTransports,
       final MoveValidationResult result) {
-    if (!route.hasWater() || units.stream().allMatch(Matches.unitIsAir())) {
+    if (!route.hasWater()
+        || (unitsToSeaTransports.isEmpty() && units.stream().allMatch(Matches.unitIsAir()))) {
       return result;
     }
     final Territory routeEnd = route.getEnd();

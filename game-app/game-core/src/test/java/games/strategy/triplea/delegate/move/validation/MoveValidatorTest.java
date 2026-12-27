@@ -445,6 +445,22 @@ class MoveValidatorTest extends AbstractDelegateTestCase {
     }
 
     @Test
+    void unitThatDoesNotMoveCannotLoadWhileOnlyAirMoves() {
+      addTo(westCanadaSeaZone, carrier.create(1, british));
+      final Unit ship = addTransport(british);
+      final Unit staying = infantry.create(british);
+      final List<Unit> fighters = fighter.create(1, british);
+      addTo(westCanada, List.of(staying));
+      addTo(westCanada, fighters);
+
+      final var flight = new MoveDescription(fighters, route);
+      final var flightThatLoads = new MoveDescription(fighters, route, Map.of(staying, ship));
+
+      assertThat(moveValidator.validateMove(flight, british).isMoveValid()).isTrue();
+      assertThat(moveValidator.validateMove(flightThatLoads, british).isMoveValid()).isFalse();
+    }
+
+    @Test
     void unitThatCannotBeTransportedDoesNotAddRoom() {
       addTo(westCanadaSeaZone, carrier.create(1, british));
       final Unit ship = addTransport(british);
