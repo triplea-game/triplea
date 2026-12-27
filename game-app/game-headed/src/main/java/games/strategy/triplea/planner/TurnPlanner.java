@@ -5,6 +5,7 @@ import games.strategy.engine.ClientFileSystemHelper;
 import games.strategy.engine.data.GameData;
 import games.strategy.engine.data.GamePlayer;
 import games.strategy.engine.data.ProductionRule;
+import games.strategy.engine.data.ResourceCollection;
 import games.strategy.engine.data.Route;
 import games.strategy.engine.data.Territory;
 import games.strategy.engine.data.Unit;
@@ -479,17 +480,17 @@ public class TurnPlanner implements MapOverlay {
     final List<GamePlayer> players = plans.getPurchasePlanners();
     final Optional<GamePlayer> chosen =
         players.size() > 1 ? letPlayerChoose(players) : players.stream().findFirst();
-    chosen.ifPresent(
-        player ->
-            plans.setPurchase(
-                player,
-                PlannedProductionPanel.getProduction(
-                    player,
-                    frame,
-                    gameData,
-                    plans.getBudget(player),
-                    getPurchase(player),
-                    getMap().getUiContext())));
+    chosen.ifPresent(this::openPurchase);
+  }
+
+  private void openPurchase(final GamePlayer player) {
+    final ResourceCollection budget = plans.getBudget(player);
+    final IntegerMap<ProductionRule> shown = getPurchase(player);
+    plans.changePurchase(
+        player,
+        shown,
+        PlannedProductionPanel.getProduction(
+            player, frame, gameData, budget, shown, getMap().getUiContext()));
   }
 
   private Optional<GamePlayer> letPlayerChoose(final List<GamePlayer> players) {

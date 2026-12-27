@@ -380,8 +380,21 @@ public class TurnPlans {
     }
   }
 
+  /**
+   * Plans what the player chose, unless they left the purchase as it was shown: what was left out
+   * of it may be affordable in the purchase phase.
+   */
+  public void changePurchase(
+      final GamePlayer player,
+      final IntegerMap<ProductionRule> shown,
+      final IntegerMap<ProductionRule> chosen) {
+    if (!chosen.equals(shown)) {
+      setPurchase(player, chosen);
+    }
+  }
+
   /** Plans the next purchase. It replaces the one that was planned. */
-  public void setPurchase(final GamePlayer player, final IntegerMap<ProductionRule> purchase) {
+  void setPurchase(final GamePlayer player, final IntegerMap<ProductionRule> purchase) {
     plansByPlayer.put(
         player.getName(),
         getPlan(player)
