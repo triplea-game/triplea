@@ -170,7 +170,7 @@ public class TechnologyDelegate extends BaseTripleADelegate implements ITechDele
       final int newTokens,
       final IntegerMap<GamePlayer> whoPaysHowMuch) {
     if (!isLegalRoll(techRolls, techToRollFor, newTokens, whoPaysHowMuch)) {
-      return new TechResults("May not make this tech roll right now.");
+      return new TechResults(I18n.text("rules.TechnologyDelegate.rollNotAllowed"));
     }
     int rollCount = techRolls;
     if (Properties.getWW2V3TechModel(getData().getProperties())) {

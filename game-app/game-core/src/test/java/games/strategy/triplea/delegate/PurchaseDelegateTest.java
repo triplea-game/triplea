@@ -21,6 +21,7 @@ import games.strategy.engine.data.Unit;
 import games.strategy.engine.data.changefactory.ChangeFactory;
 import games.strategy.engine.delegate.IDelegateBridge;
 import games.strategy.engine.framework.GameDataUtils;
+import games.strategy.engine.framework.I18n;
 import games.strategy.triplea.settings.AbstractClientSettingTestCase;
 import games.strategy.triplea.xml.TestMapGameData;
 import java.util.List;
@@ -165,7 +166,7 @@ class PurchaseDelegateTest extends AbstractClientSettingTestCase {
     final IntegerMap<RepairRule> repairs = IntegerMap.of(Map.of(repairRule(), Integer.MAX_VALUE));
 
     assertThat(startPurchase().purchaseRepair(Map.of(factory, repairs, secondFactory, repairs)))
-        .isEqualTo(PurchaseDelegate.NOT_ENOUGH_RESOURCES);
+        .isEqualTo(I18n.text("rules.PurchaseDelegate.notEnoughResources"));
 
     assertNothingChanged();
   }

@@ -168,7 +168,7 @@ public class PurchaseDelegate extends BaseTripleADelegate
   public @Nullable String purchase(final IntegerMap<ProductionRule> productionRules) {
     final ProductionFrontier frontier = player.getProductionFrontier();
     if (!isLegalOrder(productionRules, frontier == null ? List.of() : frontier.getRules())) {
-      return "May not make this purchase right now";
+      return I18n.text("rules.PurchaseDelegate.purchaseNotAllowed");
     }
     final IntegerMap<Resource> costs = getCosts(productionRules);
     final IntegerMap<NamedAttachable> results = getResults(productionRules);
@@ -261,13 +261,13 @@ public class PurchaseDelegate extends BaseTripleADelegate
     final RepairFrontier frontier = player.getRepairFrontier();
     final Collection<RepairRule> allowedRules = frontier == null ? List.of() : frontier.getRules();
     if (!repairRules.values().stream().allMatch(rules -> isLegalOrder(rules, allowedRules))) {
-      return "May not make this repair right now";
+      return I18n.text("rules.PurchaseDelegate.repairNotAllowed");
     }
     final Collection<GamePlayer> repairPlayers =
         GameStepPropertiesHelper.getRepairPlayers(getData(), player);
     for (final Unit unit : repairRules.keySet()) {
       if (!repairPlayers.contains(unit.getOwner())) {
-        return "May not repair units of " + unit.getOwner().getName() + " right now";
+        return I18n.text("rules.PurchaseDelegate.repairOwnerNotAllowed", unit.getOwner().getName());
       }
     }
     final IntegerMap<Resource> costs = getRepairCosts(repairRules, player);
