@@ -45,18 +45,27 @@ public final class TypedMessageRegistry {
   }
 
   /**
+   * Returns the type of a message that another node sent to this one.
+   *
+   * @throws IllegalArgumentException If its label has no handler here.
+   */
+  public GameMessageType<?> typeOf(final MessageEnvelope envelope) {
+    final String label = envelope.getMessageTypeId();
+    final Registration registration = label == null ? null : registrationsByLabel.get(label);
+    if (registration == null) {
+      throw refusal("Unknown message: " + label);
+    }
+    return registration.type;
+  }
+
+  /**
    * Reads what another node sent as a message to this one.
    *
    * @throws IllegalArgumentException If its label has no handler here, or its content is not that
    *     of such a message.
    */
   public GameMessage read(final MessageEnvelope envelope) {
-    final String label = envelope.getMessageTypeId();
-    final Registration registration = label == null ? null : registrationsByLabel.get(label);
-    if (registration == null) {
-      throw refusal("Unknown message: " + label);
-    }
-    return read(envelope, registration.type);
+    return read(envelope, typeOf(envelope));
   }
 
   /**

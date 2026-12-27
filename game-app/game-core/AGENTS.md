@@ -259,7 +259,7 @@ Serializable
 
 1. **Send**: The message goes to the hub in a `HubInvoke`, with its label and the name of the endpoint.
 2. **Hub routing**: The hub forwards it in a `SpokeInvoke` without reading it. The request of a client goes to the host, that of the host to the node which the caller names, eg: the one that plays a country, and a broadcast to every node that has the endpoint.
-3. **Execution**: The receiver reads the message with the `TypedMessageRegistry`, refuses it if that fails, takes a sequence number of the `EndPoint`, and runs the message's handler with the endpoint's implementor.
+3. **Execution**: The receiver asks the `SenderCheck` whether the sender may send this, by the `SenderRule` of its type, reads the message with the `TypedMessageRegistry`, refuses it if either fails, takes a sequence number of the `EndPoint`, and runs the message's handler with the endpoint's implementor.
 4. **Result return**: The reply or a `RemoteError` flows back as `HubInvocationResults` → hub → `SpokeInvocationResults` → caller. The hub accepts it only from the node that was asked, and the caller only the type of reply that it expects.
 
 Changes to the game and history events are sent with a local call: subscribers on the host get the `Change` itself, and the message is only written if another node listens. What must happen before any later message is handled, on whatever endpoint, goes in an arrival action, which runs on the connection's thread before step 3 takes its number.

@@ -18,7 +18,10 @@ class SlapMessage implements GameMessage {
 
 - **Label**: a short fixed name, `<area>.<message>`, that says which message it is. The class can be
   renamed and moved, the label can't. `WireMessageLabelsTest` checks that labels are unique.
-- **Sender rule**: who may send it, see `SenderRule`.
+- **Sender rule**: who may send it, see `SenderRule`. In a relay game, `SenderCheck` refuses a message
+  from anyone else. A delegate then hears a player on another node only during the step of that player,
+  so a window must wait for its last request before it ends the step. What a player sends is limited to
+  a million characters, and to 10,000 if it goes to everyone.
 - **Handler**: what the receiver does with it. The interface of the endpoint registers one for each of
   its messages, in `registerHandlers`. A request that has nothing to answer is registered with
   `registerAction`.

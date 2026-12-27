@@ -22,6 +22,12 @@ import org.triplea.java.StringUtils;
 /** The hub node in a spoke-hub messaging architecture. */
 @Slf4j
 class JsonMessengerHub implements IMessageListener, IConnectionChangeListener {
+  /**
+   * What a client may send to everyone, in characters. The host passes it on to each other client,
+   * and clients only have chat lines for everyone.
+   */
+  private static final int MAX_BROADCAST_LENGTH_FROM_CLIENT = 10_000;
+
   private final JsonMessenger localMessenger;
   // the messenger we are based on
   private final IMessenger messenger;
@@ -119,8 +125,11 @@ class JsonMessengerHub implements IMessageListener, IConnectionChangeListener {
       if (invoke.needsReply()) {
         // Clients only have something to ask of the host
         invoke(messenger.getLocalNode(), invoke, from);
-      } else {
+      } else if (from.equals(messenger.getLocalNode())
+          || invoke.length() <= MAX_BROADCAST_LENGTH_FROM_CLIENT) {
         broadcast(invoke, from);
+      } else {
+        log.info("Refused a broadcast of {}: Too long: {}", from.getName(), invoke.length());
       }
     } else if (msg instanceof HubInvocationResults) {
       final HubInvocationResults results = (HubInvocationResults) msg;

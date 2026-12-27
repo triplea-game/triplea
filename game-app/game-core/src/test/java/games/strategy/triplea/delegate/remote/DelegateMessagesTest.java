@@ -27,6 +27,7 @@ import games.strategy.engine.framework.GameDataManager;
 import games.strategy.engine.framework.GameDataUtils;
 import games.strategy.engine.message.JsonReceiver;
 import games.strategy.engine.message.RemoteName;
+import games.strategy.engine.message.json.MessageRefusedException;
 import games.strategy.net.Messengers;
 import games.strategy.triplea.attachments.PoliticalActionAttachment;
 import games.strategy.triplea.attachments.UserActionAttachment;
@@ -299,6 +300,20 @@ class DelegateMessagesTest {
 
     assertThat(linkTo(delegate, IEditDelegate.class).changePoliticalRelationships(changes))
         .isEqualTo("Friends forever");
+  }
+
+  @Test
+  void editAfterTheEndOfTheStepIsAnErrorForThePlayer() {
+    final Messengers messengers = mock(Messengers.class);
+    when(messengers.invokeRemoteMessage(any(), any(), any()))
+        .thenThrow(
+            new RuntimeException("Exception on remote", new MessageRefusedException("Too late")));
+    final RemoteName edit = new RemoteName("edit", IEditDelegate.class);
+
+    assertThat(
+            ((IEditDelegate) DelegateMessages.to(edit, messengers, playersGame))
+                .addComment("Good game"))
+        .isEqualTo("You can only do this during your turn");
   }
 
   @Test

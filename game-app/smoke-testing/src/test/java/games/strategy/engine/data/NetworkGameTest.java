@@ -1,6 +1,7 @@
 package games.strategy.engine.data;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 import static org.mockito.Mockito.mock;
 
@@ -8,11 +9,14 @@ import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.AppenderBase;
+import com.google.gson.Gson;
 import games.strategy.engine.chat.Chat;
 import games.strategy.engine.data.gameparser.GameParser;
+import games.strategy.engine.delegate.IDelegate;
 import games.strategy.engine.framework.ClientGame;
 import games.strategy.engine.framework.GameDataManager;
 import games.strategy.engine.framework.GameObjectStreamFactory;
+import games.strategy.engine.framework.IGame;
 import games.strategy.engine.framework.ServerGame;
 import games.strategy.engine.framework.startup.launcher.LaunchAction;
 import games.strategy.engine.framework.startup.mc.IClientChannel;
@@ -21,8 +25,15 @@ import games.strategy.engine.framework.startup.mc.IObserverWaitingToJoin;
 import games.strategy.engine.framework.startup.mc.IObserverWaitingToJoin.JoinGameRequest;
 import games.strategy.engine.framework.startup.mc.IServerStartupRemote;
 import games.strategy.engine.framework.startup.ui.PlayerTypes;
+import games.strategy.engine.message.GameMessage;
+import games.strategy.engine.message.GameMessageType;
 import games.strategy.engine.message.RemoteName;
+import games.strategy.engine.message.SenderRule;
+import games.strategy.engine.message.WireMessageTypes;
+import games.strategy.engine.message.json.HasEndPointImplementor;
+import games.strategy.engine.message.json.HubInvoke;
 import games.strategy.engine.message.wire.BooleanResponse;
+import games.strategy.engine.message.wire.VoidAck;
 import games.strategy.engine.player.Player;
 import games.strategy.engine.random.CryptoRandomSource;
 import games.strategy.net.ClientMessenger;
@@ -52,6 +63,7 @@ import java.util.TreeMap;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeAll;
@@ -64,6 +76,7 @@ import org.triplea.domain.data.SystemId;
 import org.triplea.game.server.GameRelayServer;
 import org.triplea.game.server.HeadlessGameServer;
 import org.triplea.game.server.HeadlessLaunchAction;
+import org.triplea.http.client.web.socket.MessageEnvelope;
 import org.triplea.java.Interruptibles;
 
 /**
@@ -77,6 +90,8 @@ class NetworkGameTest {
       new RemoteName("round-trip", IServerStartupRemote.class);
   private static final RemoteName OBSERVER =
       new RemoteName("observer", IObserverWaitingToJoin.class);
+
+  private static final List<GameMessageType<?>> ALL_MESSAGES = WireMessageTypes.findAll();
 
   @TempDir private Path tempDir;
 
@@ -100,9 +115,62 @@ class NetworkGameTest {
   void clientAndObserverEndWithTheHostsGame(final String mapXml, final String transport)
       throws Exception {
     final Complaints complaints =
-        Complaints.during(() -> playGame(mapXml, Connections.over(transport)));
+        Complaints.during(() -> playGame(mapXml, Connections.over(transport), false));
 
     assertThat(complaints.lines).isEmpty();
+  }
+
+  /** The observer sends every message that only others may send, as long as the game goes on. */
+  @Test
+  void observerCannotInterfere() throws Exception {
+    final Complaints complaints =
+        Complaints.during(() -> playGame("minimap.xml", Connections.overRelay(), true));
+
+    assertThat(complaints.lines).allMatch(line -> line.contains("from observer: "));
+    assertThat(complaints.lines)
+        .as("on the host and on the client")
+        .filteredOn(line -> line.startsWith("Refused gameChange.gameDataChanged "))
+        .hasSizeGreaterThanOrEqualTo(2)
+        .allMatch(line -> line.endsWith("Only the host may send this"));
+    assertThat(complaints.lines)
+        .as("on the host")
+        .filteredOn(line -> line.startsWith("Refused move.performMoveRequest for "))
+        .filteredOn(line -> line.contains("DELEGATE_REMOTE"))
+        .isNotEmpty()
+        .allMatch(line -> line.contains("Only the player whose step is running"));
+  }
+
+  /** A client reads the bytes of the game as Java objects. */
+  @Test
+  void onlyTheHostStartsTheGameOfAClient() throws Exception {
+    final GameData gameOfHost = parse("ww2v2.xml");
+    final GameData gameOfObserver = parse("minimap.xml");
+    try (Connections connections = Connections.overRelay()) {
+      final Messengers host = new Messengers(connections.host);
+      final Messengers client = new Messengers(connections.client);
+      final Messengers observer = new Messengers(connections.observer);
+      answerRoundTrips(host);
+      final CompletableFuture<ClientGame> startedClient =
+          startWhenPlayersAreSelected(client, connections.clientStreams, Set.of());
+
+      final List<Throwable> reads =
+          JavaObjectReads.during(
+              () -> {
+                observer.sendChannelMessage(
+                    IClientChannel.CHANNEL_NAME,
+                    new DoneSelectingPlayersMessage(gameOfObserver.toBytes(), Map.of()));
+                awaitRoundTrip(observer);
+                awaitRoundTrip(client);
+              });
+      host.sendChannelMessage(
+          IClientChannel.CHANNEL_NAME,
+          new DoneSelectingPlayersMessage(gameOfHost.toBytes(), Map.of()));
+
+      assertThat(startedClient.get(30, TimeUnit.SECONDS).getData().getGameName())
+          .as("the first game that the client started")
+          .isEqualTo(gameOfHost.getGameName());
+      assertThat(reads).isEmpty();
+    }
   }
 
   /**
@@ -113,7 +181,7 @@ class NetworkGameTest {
   @Test
   void overARelayOnlyWholeGamesAreReadAsJavaObjects() throws Exception {
     final List<Throwable> reads =
-        JavaObjectReads.during(() -> playGame("ww2v2.xml", Connections.overRelay()));
+        JavaObjectReads.during(() -> playGame("ww2v2.xml", Connections.overRelay(), false));
 
     final Set<String> messagesWithAWholeGame =
         Set.of(DoneSelectingPlayersMessage.class.getName(), JoinGameRequest.class.getName());
@@ -138,7 +206,9 @@ class NetworkGameTest {
         .orElseThrow();
   }
 
-  private void playGame(final String mapXml, final Connections openConnections) throws Exception {
+  private void playGame(
+      final String mapXml, final Connections openConnections, final boolean observerInterferes)
+      throws Exception {
     final GameData hostData = parse(mapXml);
     try (Connections connections = openConnections) {
       connections.hostStreams.setData(hostData);
@@ -193,10 +263,20 @@ class NetworkGameTest {
       final CompletableFuture<Void> observerJoins =
           CompletableFuture.runAsync(
               () -> hostGame.addObserver(observer, connections.observer.getLocalNode()));
+      final AtomicBoolean interferes = new AtomicBoolean(observerInterferes);
+      final CompletableFuture<Void> interference =
+          CompletableFuture.runAsync(
+              () -> {
+                while (interferes.get()) {
+                  interfere(observerMessengers, hostGame);
+                }
+              });
       while (!hostGame.isGameOver() && hostData.getSequence().getRound() <= ROUNDS) {
         hostGame.runNextStep();
       }
       observerJoins.join();
+      interferes.set(false);
+      interference.join();
 
       final List<String> hostState = describe(hostData);
       await()
@@ -209,6 +289,62 @@ class NetworkGameTest {
       assertThat(connections.client.isConnected()).isTrue();
       assertThat(connections.observer.isConnected()).isTrue();
     }
+  }
+
+  private static void interfere(final Messengers observer, final ServerGame hostGame) {
+    // Would be asked in place of the client, or besides it
+    for (final GamePlayer player : hostGame.getData().getPlayerList()) {
+      claim(observer, ServerGame.getRemoteName(player));
+      claim(observer, ServerGame.getRemoteRandomName(player));
+      claim(
+          observer,
+          ClientGame.getRemoteStepAdvancerName(
+              hostGame.getPlayerManager().getNode(player.getName())));
+    }
+    for (final GameMessageType<?> type : ALL_MESSAGES) {
+      if (type.getSenderRule() != SenderRule.ANYONE) {
+        final MessageEnvelope message = withoutContent(type);
+        observer.sendToServer(
+            new HubInvoke(null, IGame.GAME_MODIFICATION_CHANNEL.getName(), message));
+        assertThatThrownBy(
+                () ->
+                    observer.invokeRemoteMessage(
+                        getDelegateOfCurrentStep(hostGame), asMessage(message), VoidAck.TYPE))
+            .as("The host has no handler for some, eg: those for the setup of a game")
+            .cause()
+            .message()
+            .matches(
+                "Only the .*may send this.*|Nobody asked for this|.*Unknown message: "
+                    + type.getMessageTypeId());
+      }
+    }
+  }
+
+  private static GameMessage asMessage(final MessageEnvelope envelope) {
+    return new GameMessage() {
+      @Override
+      public MessageEnvelope toEnvelope() {
+        return envelope;
+      }
+    };
+  }
+
+  private static void claim(final Messengers observer, final RemoteName remote) {
+    observer.sendToServer(new HasEndPointImplementor(remote.getName()));
+  }
+
+  private static RemoteName getDelegateOfCurrentStep(final ServerGame game) {
+    final IDelegate delegate = game.getData().getSequence().getStep().getDelegate();
+    return ServerGame.getRemoteName(
+        delegate.getRemoteType() == null ? game.getData().getDelegate("edit") : delegate);
+  }
+
+  private static MessageEnvelope withoutContent(final GameMessageType<?> type) {
+    return new Gson()
+        .fromJson(
+            String.format(
+                "{\"messageTypeId\": \"%s\", \"payload\": \"{}\"}", type.getMessageTypeId()),
+            MessageEnvelope.class);
   }
 
   /** The client gets the game as from a host that starts one. */
@@ -254,15 +390,22 @@ class NetworkGameTest {
   }
 
   private static void answerRoundTrips(final Messengers hostMessengers) {
-    IServerStartupRemote.registerHandlers(hostMessengers);
+    registerRoundTrip(hostMessengers);
     IClientChannel.registerHandlers(hostMessengers);
     IObserverWaitingToJoin.registerHandlers(hostMessengers);
     hostMessengers.registerRemote(mock(IServerStartupRemote.class), ROUND_TRIP);
   }
 
+  private static void registerRoundTrip(final Messengers messengers) {
+    messengers.registerMessageHandler(
+        IServerStartupRemote.GetServerHeadlessRequest.TYPE,
+        (final IServerStartupRemote.GetServerHeadlessRequest request,
+            final IServerStartupRemote host) -> new BooleanResponse(host.getIsServerHeadless()));
+  }
+
   /** Messages arrive in order, so the host knows by now what the node registered before this. */
   private static void awaitRoundTrip(final Messengers messengers) {
-    IServerStartupRemote.registerHandlers(messengers);
+    registerRoundTrip(messengers);
     messengers.invokeRemoteMessage(
         ROUND_TRIP, new IServerStartupRemote.GetServerHeadlessRequest(), BooleanResponse.TYPE);
   }

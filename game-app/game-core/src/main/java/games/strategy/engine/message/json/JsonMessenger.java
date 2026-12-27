@@ -17,6 +17,7 @@ import games.strategy.net.IMessenger;
 import games.strategy.net.INode;
 import java.awt.EventQueue;
 import java.io.Serializable;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -57,11 +58,13 @@ public class JsonMessenger implements GameMessenger {
   // only non null for the server
   private JsonMessengerHub hub;
   private final TypedMessageRegistry typedMessageRegistry;
+  private final SenderCheck senderCheck;
 
   public JsonMessenger(
       final IMessenger messenger, final TypedMessageRegistry typedMessageRegistry) {
     this.messenger = messenger;
     this.typedMessageRegistry = typedMessageRegistry;
+    senderCheck = new SenderCheck(messenger);
     this.messenger.addMessageListener(this::messageReceived);
     if (messenger instanceof IClientMessenger clientMessenger) {
       clientMessenger.addErrorListener(this::messengerInvalid);
@@ -69,6 +72,11 @@ public class JsonMessenger implements GameMessenger {
     if (this.messenger.isServer()) {
       hub = new JsonMessengerHub(this.messenger, this);
     }
+  }
+
+  @Override
+  public OpenTurn openTurn(final INode player, final Collection<RemoteName> delegates) {
+    return senderCheck.openTurn(player, delegates);
   }
 
   private void messengerInvalid(final Throwable cause) {
@@ -171,6 +179,12 @@ public class JsonMessenger implements GameMessenger {
       final GameMessageType<?> replyType) {
     if (results.error() != null) {
       return new TypedInvocationResult(results.error().toException());
+    }
+    if (hub != null
+        && results.reply() != null
+        && results.reply().getLength() > SenderCheck.MAX_LENGTH_FROM_PLAYER) {
+      log.info("Refused the reply of {}: Too long: {}", endPointName, results.reply().getLength());
+      return new TypedInvocationResult(new MessageRefusedException("The reply is too long"));
     }
     try {
       return new TypedInvocationResult(
@@ -391,11 +405,24 @@ public class JsonMessenger implements GameMessenger {
 
   private void processMessage(final EndPoint local, final SpokeInvoke invoke, final INode from) {
     final INode invoker;
-    final GameMessage message;
+    final Runnable onHandled;
     try {
       invoker = invoke.invoker().toNode();
+      onHandled =
+          senderCheck.admit(
+              typedMessageRegistry.typeOf(invoke.message()),
+              invoke.message().getLength(),
+              invoker,
+              invoke.endPointName());
+    } catch (final IllegalArgumentException | MessageRefusedException e) {
+      refuse(invoke, e, from);
+      return;
+    }
+    final GameMessage message;
+    try {
       message = typedMessageRegistry.read(invoke.message());
     } catch (final IllegalArgumentException e) {
+      onHandled.run();
       refuse(invoke, e, from);
       return;
     }
@@ -417,8 +444,12 @@ public class JsonMessenger implements GameMessenger {
     // reading messages per connection, so run with out thread pool
     AsyncRunner.runAsync(
             () -> {
-              final List<TypedInvocationResult> results =
-                  handle(message, local, methodRunNumber, invoker);
+              final List<TypedInvocationResult> results;
+              try {
+                results = handle(message, local, methodRunNumber, invoker);
+              } finally {
+                onHandled.run();
+              }
               if (invoke.needsReply()) {
                 final TypedInvocationResult result;
                 if (results.size() == 1) {

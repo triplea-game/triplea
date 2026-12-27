@@ -1,9 +1,11 @@
 package games.strategy.engine.message;
 
+import games.strategy.engine.message.json.OpenTurn;
 import games.strategy.engine.message.unifiedmessenger.TypedMessageRegistry;
 import games.strategy.engine.message.unifiedmessenger.UnifiedMessenger;
 import games.strategy.net.IMessenger;
 import games.strategy.net.INode;
+import java.util.Collection;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
@@ -105,6 +107,12 @@ public class RemoteCallMessenger implements GameMessenger {
   @Override
   public void unregisterRemote(final String name) {
     remoteMessenger.unregisterRemote(name);
+  }
+
+  /** Remote calls don't depend on the turn. */
+  @Override
+  public OpenTurn openTurn(final INode player, final Collection<RemoteName> delegates) {
+    return OpenTurn.NONE;
   }
 
   @Override

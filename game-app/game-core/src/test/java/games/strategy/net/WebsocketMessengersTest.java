@@ -4,10 +4,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 
+import com.google.gson.Gson;
 import games.strategy.engine.message.ConnectionLostException;
 import games.strategy.engine.message.GameMessage;
 import games.strategy.engine.message.GameMessageType;
 import games.strategy.engine.message.RemoteFailureException;
+import games.strategy.engine.message.RemoteName;
 import games.strategy.engine.message.RemoteNotFoundException;
 import games.strategy.engine.message.SenderRule;
 import games.strategy.engine.message.json.HasEndPointImplementor;
@@ -31,7 +33,10 @@ import java.util.function.Supplier;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.triplea.game.server.GameRelayServer;
+import org.triplea.http.client.web.socket.MessageEnvelope;
 
 /** A blocking request hangs over the relay if replies are handled on the wrong thread. */
 class WebsocketMessengersTest extends AbstractMessengersTest {
@@ -273,6 +278,135 @@ class WebsocketMessengersTest extends AbstractMessengersTest {
     return next;
   }
 
+  @Test
+  void broadcastOfAClientThatIsTooLongIsDropped() {
+    final List<List<String>> hostReceived = subscribe(server);
+    final List<List<String>> received2 = subscribe(client2);
+
+    await()
+        .until(
+            () -> {
+              broadcast(client, "<".repeat(10_001));
+              broadcast(client, "next");
+              return !hostReceived.isEmpty() && !received2.isEmpty();
+            });
+    assertThat(hostReceived).containsOnly(List.of("next"));
+    assertThat(received2).containsOnly(List.of("next"));
+
+    broadcast(server, "<".repeat(10_001));
+    await().until(() -> received2.contains(List.of("<".repeat(10_001))));
+  }
+
+  @ParameterizedTest
+  @CsvSource({"10001, 1", "1, 10001", "5001, 5001"})
+  void broadcastOfAClientWithLongNamesIsNotPassedOn(final int labelLength, final int nameLength) {
+    final RemoteName longChannel = new RemoteName("n".repeat(nameLength), TestChannel.class);
+    client2.registerChannelSubscriber((TestChannel) lines -> {}, longChannel);
+    subscribe(client2);
+    client2.registerRemote((TestRemote) text -> text, REMOTE);
+    awaitKnown(client2);
+    final List<String> passedOn = new CopyOnWriteArrayList<>();
+    client2.addMessageListener(
+        (frame, from) -> {
+          if (frame instanceof SpokeInvoke invoke && !invoke.endPointName().equals("remote")) {
+            passedOn.add(invoke.message().getMessageTypeId());
+          }
+        });
+
+    for (final String label : List.of("l".repeat(labelLength), "short")) {
+      final MessageEnvelope message =
+          new Gson()
+              .fromJson("{'messageTypeId':'" + label + "','payload':'{}'}", MessageEnvelope.class);
+      client.sendToServer(
+          new HubInvoke(
+              null, label.equals("short") ? CHANNEL.getName() : longChannel.getName(), message));
+    }
+
+    await().until(() -> !passedOn.isEmpty());
+    assertThat(passedOn).containsExactly("short");
+  }
+
+  @Test
+  void requestOrReplyOfAClientThatIsTooLongIsRefused() {
+    final TestRemote repeatForAMillion = text -> text.equals("<") ? "<".repeat(1_000_000) : text;
+    server.registerRemote(repeatForAMillion, REMOTE);
+    client.registerRemote(repeatForAMillion, REMOTE);
+    awaitHostKnowsRemote();
+
+    assertThatThrownBy(() -> ask(client, "<".repeat(1_000_000)))
+        .hasCauseInstanceOf(MessageRefusedException.class);
+    assertThatThrownBy(() -> askClient(client, "<"))
+        .hasCauseInstanceOf(MessageRefusedException.class);
+    assertThat(ask(client, "<")).as("the host may reply that much").hasSize(1_000_000);
+    assertThat(askClient(client, "next")).isEqualTo("next");
+  }
+
+  @Test
+  void hostSpeaksForTheEngine() {
+    final List<List<String>> received = subscribe(client);
+    client.registerRemote((TestRemote) text -> text, REMOTE);
+    awaitHostKnowsRemote();
+
+    server.sendChannelMessage(CHANNEL, new EngineMessage());
+
+    assertThat(
+            server.invokeRemoteMessage(
+                    client.getLocalNode(), REMOTE, new EngineRequest(), TextResponse.TYPE)
+                .text)
+        .isEqualTo("from the engine");
+    await().untilAsserted(() -> assertThat(received).containsExactly(List.of("from the engine")));
+  }
+
+  @Test
+  void requestThatOnlyTheEngineMaySendIsRefusedFromAClient() {
+    final List<String> answered = new CopyOnWriteArrayList<>();
+    server.registerRemote(
+        (TestRemote)
+            text -> {
+              answered.add(text);
+              return text;
+            },
+        REMOTE);
+
+    assertThatThrownBy(
+            () -> client.invokeRemoteMessage(REMOTE, new EngineRequest(), TextResponse.TYPE))
+        .hasCauseInstanceOf(MessageRefusedException.class);
+    assertThat(ask(client, "next")).isEqualTo("next");
+    assertThat(answered).containsExactly("next");
+  }
+
+  @Test
+  void broadcastThatOnlyTheEngineMaySendIsDroppedFromAClient() {
+    final List<List<String>> hostReceived = subscribe(server);
+    final List<List<String>> received2 = subscribe(client2);
+    final List<String> arrivals = new CopyOnWriteArrayList<>();
+    server.registerArrivalAction(EngineMessage.TYPE, message -> arrivals.add("on the host"));
+    client2.registerArrivalAction(EngineMessage.TYPE, message -> arrivals.add("on a client"));
+
+    await()
+        .until(
+            () -> {
+              client.sendChannelMessage(CHANNEL, new EngineMessage());
+              broadcast(client, "next");
+              return !hostReceived.isEmpty() && !received2.isEmpty();
+            });
+
+    assertThat(hostReceived).containsOnly(List.of("next"));
+    assertThat(received2).containsOnly(List.of("next"));
+    assertThat(arrivals).isEmpty();
+  }
+
+  @Test
+  void contentOfARefusedMessageIsNotRead() {
+    server.registerRemote((TestRemote) text -> text, REMOTE);
+
+    assertThatThrownBy(
+            () ->
+                client.invokeRemoteMessage(REMOTE, new MalformedEngineRequest(), TextResponse.TYPE))
+        .as("the reason is the sender, not the content")
+        .hasCauseInstanceOf(MessageRefusedException.class);
+  }
+
   /** No node has a handler for it. */
   private static final class UnknownMessage implements GameMessage {
     static final GameMessageType<UnknownMessage> TYPE =
@@ -356,5 +490,12 @@ class WebsocketMessengersTest extends AbstractMessengersTest {
 
     assertThat(askClient(client, "hello")).isEqualTo("hello from client");
     assertThat(askClient(client2, "hello")).isEqualTo("hello from client2");
+  }
+
+  private static final class MalformedEngineRequest implements GameMessage {
+    static final GameMessageType<MalformedEngineRequest> TYPE =
+        GameMessageType.of(
+            EngineRequest.TYPE.getMessageTypeId(), SenderRule.ENGINE, MalformedEngineRequest.class);
+    final List<String> text = List.of("a list", "rather than a text");
   }
 }
