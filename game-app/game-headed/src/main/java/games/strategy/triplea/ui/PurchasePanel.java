@@ -1,5 +1,6 @@
 package games.strategy.triplea.ui;
 
+import com.google.common.annotations.VisibleForTesting;
 import games.strategy.engine.data.GameData;
 import games.strategy.engine.data.GamePlayer;
 import games.strategy.engine.data.NamedAttachable;
@@ -190,10 +191,7 @@ public class PurchasePanel extends ActionPanel {
           && totalProduced + unitsNeedingFactory.size() > totalProd
           && !isUnlimitedProduction(player)) {
         final String text =
-            I18n.text(
-                "actions.PurchasePanel.confirmTooMany",
-                totalProduced + unitsNeedingFactory.size(),
-                totalProd);
+            getOverbuyWarning(totalProduced + unitsNeedingFactory.size(), totalProd, properties);
         final int selectedOption =
             JOptionPane.showConfirmDialog(
                 JOptionPane.getFrameForComponent(PurchasePanel.this),
@@ -211,6 +209,14 @@ public class PurchasePanel extends ActionPanel {
       purchaseDelegate.setPendingProductionRules(null);
     }
     release();
+  }
+
+  @VisibleForTesting
+  static String getOverbuyWarning(
+      final int purchasedCount, final int placeableCount, final GameProperties properties) {
+    return Properties.getUnplacedUnitsLive(properties)
+        ? I18n.text("actions.PurchasePanel.confirmTooMany.kept", purchasedCount, placeableCount)
+        : I18n.text("actions.PurchasePanel.confirmTooMany.lost", purchasedCount, placeableCount);
   }
 
   private void refreshActionLabelText() {
