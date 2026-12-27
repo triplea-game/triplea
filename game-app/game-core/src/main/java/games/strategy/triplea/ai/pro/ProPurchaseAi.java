@@ -680,11 +680,10 @@ class ProPurchaseAi {
   }
 
   private boolean canReachEnemyByLand(final Set<Territory> from) {
+    // Impassable neutrals count as enemy territories, so the destination must be enterable too
+    final Predicate<Territory> canEnter = ProMatches.territoryCanPotentiallyMoveLandUnits(player);
     return territoryManager
-        .findClosestTerritory(
-            from,
-            ProMatches.territoryCanPotentiallyMoveLandUnits(player),
-            Matches.isTerritoryEnemy(player).and(Matches.territoryIsLand()))
+        .findClosestTerritory(from, canEnter, Matches.isTerritoryEnemy(player).and(canEnter))
         .isPresent();
   }
 
