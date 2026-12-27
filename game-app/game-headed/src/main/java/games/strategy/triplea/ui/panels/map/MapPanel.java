@@ -944,21 +944,10 @@ public class MapPanel extends ImageScrollerLargeView {
    */
   @VisibleForTesting
   static Range<BigDecimal> getMinAndMaxMovementLeft(final Collection<Unit> units) {
-    BigDecimal min = new BigDecimal(100_000);
-    BigDecimal max = BigDecimal.ZERO;
-    for (final Unit unit : units) {
-      final BigDecimal left = unit.getMovementLeft();
-      if (left.compareTo(max) > 0) {
-        max = left;
-      }
-      if (left.compareTo(min) < 0) {
-        min = left;
-      }
-    }
-    if (max.compareTo(min) < 0) {
-      min = max;
-    }
-    return Range.between(min, max);
+    final List<BigDecimal> left = units.stream().map(Unit::getMovementLeft).sorted().toList();
+    return left.isEmpty()
+        ? Range.is(BigDecimal.ZERO)
+        : Range.between(left.getFirst(), left.getLast());
   }
 
   public void setTerritoryOverlay(final Territory territory, final Color color, final int alpha) {
