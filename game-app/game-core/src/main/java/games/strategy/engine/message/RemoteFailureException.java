@@ -7,4 +7,11 @@ public class RemoteFailureException extends RuntimeException {
   public RemoteFailureException(final Throwable failure) {
     super(failure.getMessage(), failure);
   }
+
+  /**
+   * @param message Tells what the other node threw. The trace is in the log of that node.
+   */
+  public RemoteFailureException(final String message) {
+    super(message);
+  }
 }

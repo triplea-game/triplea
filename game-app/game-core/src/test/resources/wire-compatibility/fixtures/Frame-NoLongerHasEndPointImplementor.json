@@ -1,0 +1,6 @@
+{
+  "type": "noLongerHasEndPointImplementor",
+  "payload": {
+    "endPointName": "display"
+  }
+}

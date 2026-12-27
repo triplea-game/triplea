@@ -9,6 +9,7 @@ import games.strategy.engine.message.unifiedmessenger.TypedMessageHandler;
 import games.strategy.net.Messengers;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.function.Consumer;
 import lombok.Getter;
 import org.triplea.http.client.web.socket.messages.MessageType;
 
@@ -18,6 +19,7 @@ public final class JsonReceiver {
   @Getter private final Messengers messengers = mock(Messengers.class);
 
   private final Map<Class<?>, TypedMessageHandler<GameMessage, Object>> handlers = new HashMap<>();
+  private final Map<Class<?>, Consumer<GameMessage>> arrivalActions = new HashMap<>();
 
   public JsonReceiver() {
     doAnswer(
@@ -28,6 +30,18 @@ public final class JsonReceiver {
         .when(messengers)
         .registerMessageHandler(any(), any());
     doCallRealMethod().when(messengers).registerAction(any(), any());
+    doAnswer(
+            invocation -> {
+              final MessageType<?> type = invocation.getArgument(0);
+              return arrivalActions.put(type.getPayloadType(), invocation.getArgument(1));
+            })
+        .when(messengers)
+        .registerArrivalAction(any(), any());
+  }
+
+  /** The message arrives, but it is not yet its turn to be handled. */
+  public void arrive(final GameMessage message) {
+    arrivalActions.getOrDefault(message.getClass(), m -> {}).accept(sendAsJson(message));
   }
 
   /** Returns the reply as it reaches the sender. */

@@ -37,6 +37,15 @@ public interface IGameModifiedChannel extends IChannelSubscriber {
         (final StepChangedMessage message, final IGameModifiedChannel channel) ->
             message.invokeCallback(channel, gameData));
     messengers.registerAction(ShutDownMessage.TYPE, ShutDownMessage::invokeCallback);
+    // The next message can be for the display, which doesn't wait for this channel, and can name a
+    // unit that is new in one of these
+    messengers.registerArrivalAction(
+        GameDataChangedMessage.TYPE,
+        message -> ChangeSavers.addMissingUnits(message.change.get(), newRefResolver(gameData)));
+    messengers.registerArrivalAction(
+        StartHistoryEventMessage.TYPE, message -> addMissingUnits(message.renderingData, gameData));
+    messengers.registerArrivalAction(
+        AddChildToEventMessage.TYPE, message -> addMissingUnits(message.renderingData, gameData));
   }
 
   private static GameRefResolver newRefResolver(final GameData gameData) {
@@ -56,6 +65,13 @@ public interface IGameModifiedChannel extends IChannelSubscriber {
     return renderingData == null
         ? null
         : RenderingData.read(renderingData.get(), newRefResolver(gameData));
+  }
+
+  private static void addMissingUnits(
+      final @Nullable SavedJson renderingData, final GameData gameData) {
+    if (renderingData != null) {
+      RenderingData.addMissingUnits(renderingData.get(), newRefResolver(gameData));
+    }
   }
 
   @RemoteActionCode(1)

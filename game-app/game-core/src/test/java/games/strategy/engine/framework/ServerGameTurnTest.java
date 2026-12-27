@@ -20,6 +20,7 @@ import games.strategy.engine.framework.startup.launcher.LaunchAction;
 import games.strategy.engine.history.HistoryNode;
 import games.strategy.engine.history.Step;
 import games.strategy.engine.message.ConnectionLostException;
+import games.strategy.engine.message.IRemote;
 import games.strategy.engine.message.RemoteNotFoundException;
 import games.strategy.engine.player.Player;
 import games.strategy.engine.player.PlayerQuestions;
@@ -33,6 +34,7 @@ import games.strategy.net.ServerMessenger;
 import games.strategy.triplea.ai.weak.WeakAi;
 import games.strategy.triplea.delegate.EditDelegate;
 import games.strategy.triplea.delegate.PurchaseDelegate;
+import games.strategy.triplea.delegate.remote.DelegateMessages;
 import games.strategy.triplea.delegate.remote.IEditDelegate;
 import games.strategy.triplea.delegate.remote.IPurchaseDelegate;
 import games.strategy.triplea.settings.AbstractClientSettingTestCase;
@@ -98,6 +100,7 @@ class ServerGameTurnTest extends AbstractClientSettingTestCase {
               new GameObjectStreamFactory(gameData),
               null);
       client = new Messengers(clientMessenger);
+      AbstractGame.registerMessageHandlers(client, gameData);
       final Map<String, INode> players = new HashMap<>();
       for (final GamePlayer player : gameData.getPlayerList()) {
         players.put(player.getName(), client.getLocalNode());
@@ -142,8 +145,12 @@ class ServerGameTurnTest extends AbstractClientSettingTestCase {
     }
 
     private String buy(final IDelegate purchase, final IntegerMap<ProductionRule> units) {
-      final var remote = (IPurchaseDelegate) client.getRemote(ServerGame.getRemoteName(purchase));
+      final var remote = (IPurchaseDelegate) messagesTo(purchase);
       return Strings.nullToEmpty(remote.purchase(units));
+    }
+
+    private IRemote messagesTo(final IDelegate delegate) {
+      return DelegateMessages.to(ServerGame.getRemoteName(delegate), client, gameData);
     }
 
     /** More calls wait for the first one than the host has threads for calls. */
@@ -168,9 +175,7 @@ class ServerGameTurnTest extends AbstractClientSettingTestCase {
                       .toList();
               Interruptibles.await(asked);
 
-              final var edit =
-                  (IEditDelegate)
-                      client.getRemote(ServerGame.getRemoteName(gameData.getDelegate("edit")));
+              final var edit = (IEditDelegate) messagesTo(gameData.getDelegate("edit"));
               assertThat(edit.addComment("hello")).isNull();
               assertThat(getRandomStats()).isNotNull();
               assertThat(replies).as("calls that wait").isEmpty();
@@ -225,8 +230,12 @@ class ServerGameTurnTest extends AbstractClientSettingTestCase {
 
     /** The host answers calls in order, so it knows by then what the client registered. */
     private RandomStatsDetails getRandomStats() {
-      return ((IRandomStats) client.getRemote(IRandomStats.RANDOM_STATS_REMOTE_NAME))
-          .getRandomStats(6);
+      return client
+          .invokeRemoteMessage(
+              IRandomStats.RANDOM_STATS_REMOTE_NAME,
+              new IRandomStats.GetRandomStatsRequest(),
+              IRandomStats.GetRandomStatsResponse.TYPE)
+          .getRandomStats(gameData);
     }
 
     private static CompletableFuture<Void> callInBackground(final Runnable call) {

@@ -10,6 +10,7 @@ import static org.mockito.Mockito.when;
 
 import games.strategy.engine.data.GameData;
 import games.strategy.engine.data.GameStep;
+import games.strategy.engine.framework.GameModifiedMessages;
 import games.strategy.engine.framework.GameObjectStreamFactory;
 import games.strategy.engine.framework.IGame;
 import games.strategy.engine.framework.IGameModifiedChannel;
@@ -18,6 +19,7 @@ import games.strategy.engine.framework.startup.launcher.IServerReady;
 import games.strategy.engine.framework.startup.launcher.LaunchAction;
 import games.strategy.engine.framework.startup.ui.PlayerTypes;
 import games.strategy.engine.framework.startup.ui.panels.main.game.selector.GameSelectorModel;
+import games.strategy.engine.message.GameMessage;
 import games.strategy.engine.player.Player;
 import games.strategy.net.Messengers;
 import games.strategy.net.ServerMessenger;
@@ -120,6 +122,8 @@ class ClientModelTest extends AbstractClientSettingTestCase {
         new ServerMessenger("host", 0, new GameObjectStreamFactory(gameData));
     hostMessenger.setAcceptNewConnections(true);
     host = new Messengers(hostMessenger);
+    ServerModel.registerMessageHandlers(host);
+    IGameModifiedChannel.registerHandlers(host, gameData);
     when(startupRemote.getPlayerListing()).thenReturn(listing(playersToNodes));
     host.registerRemote(startupRemote, ServerModel.SERVER_REMOTE_NAME);
     host.registerRemote((IServerReady) readyClients::release, ClientModel.CLIENT_READY_CHANNEL);
@@ -144,7 +148,7 @@ class ClientModelTest extends AbstractClientSettingTestCase {
   }
 
   private void hostStartsGame() throws Exception {
-    clientChannel().doneSelectingPlayers(gameData.toBytes(), Map.of());
+    sendToClients(new IClientChannel.DoneSelectingPlayersMessage(gameData.toBytes(), Map.of()));
     assertThat(readyClients.tryAcquire(TIMEOUT_MILLIS, TimeUnit.MILLISECONDS)).isTrue();
     final ArgumentCaptor<IGame> game = ArgumentCaptor.forClass(IGame.class);
     verify(launchAction).startGame(any(), game.capture(), any(), any());
@@ -167,9 +171,10 @@ class ClientModelTest extends AbstractClientSettingTestCase {
     gameChannel().shutDown();
     // The host pauses between the two messages, which the client handles on different threads
     await().until(clientGame::isGameOver);
-    clientChannel().gameReset();
+    sendToClients(new IClientChannel.GameResetMessage());
     // The client handles the messages of one channel in order
-    clientChannel().playerListingChanged(listing(Map.of("Russians", "nobody")));
+    sendToClients(
+        new IClientChannel.PlayerListingChangedMessage(listing(Map.of("Russians", "nobody"))));
     await().until(() -> client.getPlayerToNodesMapping().containsValue("nobody"));
   }
 
@@ -179,10 +184,10 @@ class ClientModelTest extends AbstractClientSettingTestCase {
   }
 
   private IGameModifiedChannel gameChannel() {
-    return (IGameModifiedChannel) host.getChannelBroadcaster(IGame.GAME_MODIFICATION_CHANNEL);
+    return new GameModifiedMessages(host, gameData);
   }
 
-  private IClientChannel clientChannel() {
-    return (IClientChannel) host.getChannelBroadcaster(IClientChannel.CHANNEL_NAME);
+  private void sendToClients(final GameMessage message) {
+    host.sendChannelMessage(IClientChannel.CHANNEL_NAME, message);
   }
 }

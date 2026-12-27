@@ -23,11 +23,40 @@ class SlapMessage implements GameMessage {
   its messages, in `registerHandlers`. A request that has nothing to answer is registered with
   `registerAction`.
 - **Sending**: `Messengers.sendChannelMessage` broadcasts, `invokeRemoteMessage` sends a request and
-  waits for its reply, and `sendRemoteMessage` sends one without waiting.
+  waits for its reply, and `sendRemoteMessage` sends one without waiting. A player's computer asks the
+  host only; the host names the node that it asks.
 
-**So far, a message is not sent as it is.** `Messengers` makes the remote call that it stands for, so
-that players with older releases still understand it. The handler does that on the sender's node, with a
-proxy as the endpoint. So a node registers the handlers of what it sends, too.
+## How a message travels
+
+All nodes of a game use the same kind of connection, and that decides in which form a message is sent.
+`IMessenger.newGameMessenger` returns the `GameMessenger` for it:
+
+- **Sockets**, `RemoteCallMessenger`: as the remote call that the message stands for, which players with
+  older releases understand. The handler makes that call on the sender's node, with a proxy as the
+  endpoint. So a node registers the handlers of what it sends, too.
+- **Websocket relay**, `JsonMessenger`: as JSON, inside a frame that says where it goes, see
+  `MessageFrames`. Java still reads the content of a few messages: the game that is sent when a game
+  starts or when an observer joins, and the save and the game options that a player and a bot send each
+  other. If players join with passes, `SignedRelaySession` signs that JSON as it is sent, and checks it
+  before it is read, see "Signed messages" in the
+  [relay's AGENTS.md](../../game-app/game-relay-server/AGENTS.md#signed-messages).
+
+### What only sockets need
+
+It can go in one step, once no game uses sockets any more:
+
+- `RemoteCallMessenger` and what it alone uses: `UnifiedMessenger`, `UnifiedMessengerHub`,
+  `InvocationInProgress`, `RemoteMessenger` and `ChannelMessenger` with their interfaces,
+  `UnifiedInvocationHandler`, `RemoteInterfaceHelper`, and `RemoteActionCode` with its numbers and
+  `required-op-codes.csv`.
+- The classes that are sent as Java objects: `RemoteMethodCall`, `RemoteMethodCallResults`, `Invoke`,
+  `InvocationResults` and the frames in `engine.message` and `engine.message.unifiedmessenger`. Those in
+  `engine.message.json` have the same names and stay.
+- `ServerMessenger` and `ClientMessenger` with the package `games.strategy.net.nio`, `MessageHeader`, and
+  `IObjectStreamFactory` with its two implementations.
+
+`EndPoint` and `TypedMessageRegistry` are for both. Older releases know the classes that are sent by
+their names and packages, so these can't be moved before.
 
 ## What a message holds
 
@@ -49,8 +78,7 @@ Each message has an example in `game-app/game-core/src/test/resources/wire-compa
 
 ## Changing a message
 
-Players with different releases play together. Once messages are sent as they are, a change must not
-break that. `WireCompatibilityFixtureTest` reads and writes each example and fails if anything of it is
+Players with different releases play together over a relay, and a change must not break that. `WireCompatibilityFixtureTest` reads and writes each example and fails if anything of it is
 lost.
 
 - Add a field freely. An older node leaves it out and ignores it, so the code must cope with the default
@@ -58,3 +86,6 @@ lost.
 - Don't remove, rename or retype a field, or use it for something else, and don't change a label.
 - If that isn't enough, add a new message with a label of its own, and keep the old one until no player
   can send it any more.
+
+Over sockets the remote calls must stay as they are, too: no other number in `@RemoteActionCode`, and no
+other parameters. `RemoteActionCodeTest` compares the numbers.

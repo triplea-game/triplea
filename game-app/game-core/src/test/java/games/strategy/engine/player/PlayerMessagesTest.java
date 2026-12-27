@@ -24,6 +24,7 @@ import games.strategy.engine.history.IDelegateHistoryWriter;
 import games.strategy.engine.message.ConnectionLostException;
 import games.strategy.engine.message.JsonReceiver;
 import games.strategy.engine.message.RemoteFailureException;
+import games.strategy.net.INode;
 import games.strategy.net.Messengers;
 import games.strategy.triplea.delegate.DiceRoll;
 import games.strategy.triplea.delegate.data.CasualtyDetails;
@@ -51,14 +52,15 @@ class PlayerMessagesTest {
   private final List<Unit> units = List.copyOf(germany.getUnits());
   private final Player player = mock(Player.class);
   private final Messengers messengers = mock(Messengers.class);
-  private final Player remotePlayer = new PlayerMessages(messengers, germans(gameData));
+  private final INode node = mock(INode.class);
+  private final Player remotePlayer = new PlayerMessages(messengers, node, germans(gameData));
 
   @BeforeEach
   void connect() {
     final JsonReceiver playersNode = new JsonReceiver();
     Player.registerHandlers(playersNode.getMessengers(), gameData);
-    when(messengers.invokeRemoteMessage(any(), any(), any()))
-        .thenAnswer(invocation -> playersNode.handle(invocation.getArgument(1), player));
+    when(messengers.invokeRemoteMessage(eq(node), any(), any(), any()))
+        .thenAnswer(invocation -> playersNode.handle(invocation.getArgument(2), player));
   }
 
   @Test
@@ -281,10 +283,10 @@ class PlayerMessagesTest {
   /** A lost connection is another matter. */
   @Test
   void gameGoesOnIfThePlayersProgramCannotShowSomething() {
-    doThrow(failure(new RemoteFailureException(new IllegalStateException("No window"))))
+    doThrow(failure(new RemoteFailureException("No window")))
         .doThrow(failure(new ConnectionLostException("Gone")))
         .when(messengers)
-        .invokeRemoteMessage(any(), any(), any());
+        .invokeRemoteMessage(eq(node), any(), any(), any());
 
     remotePlayer.reportMessage("A message", "A title");
 

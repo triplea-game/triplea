@@ -15,6 +15,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import games.strategy.engine.data.GamePlayer;
+import games.strategy.engine.data.PlayerManager;
 import games.strategy.engine.framework.IGame;
 import games.strategy.engine.message.GameMessage;
 import games.strategy.engine.message.wire.IntArrayResponse;
@@ -116,10 +117,11 @@ class CryptoRandomSourceTest {
     private IGame newGame() {
       when(remotePlayer.generate(anyInt(), anyInt(), any(), any())).thenReturn(new int[] {0});
       final Messengers messengers = mock(Messengers.class);
-      when(messengers.invokeRemoteMessage(any(), any(), any()))
-          .thenAnswer(invocation -> answer(invocation.getArgument(1)));
+      when(messengers.invokeRemoteMessage(any(), any(), any(), any()))
+          .thenAnswer(invocation -> answer(invocation.getArgument(2)));
       final IGame game = mock(IGame.class);
       when(game.getMessengers()).thenReturn(messengers);
+      when(game.getPlayerManager()).thenReturn(mock(PlayerManager.class));
       when(game.getVault()).thenReturn(vault);
       when(vault.lock(any())).thenReturn(VaultId.of(mock(INode.class), 1));
       return game;

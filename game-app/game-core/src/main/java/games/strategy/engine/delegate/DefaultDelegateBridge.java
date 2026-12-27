@@ -98,7 +98,12 @@ public class DefaultDelegateBridge implements IDelegateBridge {
     // Nobody plays the null player, eg: neutral countries
     return gamePlayer.isNull()
         ? new WeakAi(gamePlayer.getName())
-        : (Player) getOutbound(new PlayerMessages(game.getMessengers(), gamePlayer));
+        : (Player)
+            getOutbound(
+                new PlayerMessages(
+                    game.getMessengers(),
+                    game.getPlayerManager().getNode(gamePlayer.getName()),
+                    gamePlayer));
   }
 
   @Override

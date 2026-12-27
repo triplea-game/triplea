@@ -1,21 +1,18 @@
 package games.strategy.net.websocket.transport;
 
 import com.google.gson.Gson;
+import games.strategy.engine.message.GameMessenger;
+import games.strategy.engine.message.json.JsonMessenger;
+import games.strategy.engine.message.json.MessageFrames;
+import games.strategy.engine.message.unifiedmessenger.TypedMessageRegistry;
 import games.strategy.net.IConnectionChangeListener;
 import games.strategy.net.IMessageListener;
 import games.strategy.net.IMessenger;
 import games.strategy.net.IMessengerErrorListener;
 import games.strategy.net.INode;
-import games.strategy.net.IObjectStreamFactory;
-import games.strategy.net.MessageHeader;
-import java.io.ByteArrayInputStream;
-import java.io.ByteArrayOutputStream;
 import java.io.IOException;
-import java.io.ObjectInputStream;
-import java.io.ObjectOutputStream;
 import java.io.Serializable;
 import java.net.URI;
-import java.util.Base64;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -44,9 +41,8 @@ import org.triplea.java.StringUtils;
  * Behaviour shared by the host's and the clients' relay messengers. Both dial out to a {@code
  * GameRelayServer} and exchange {@link GameRelayEnvelope}s with it.
  *
- * <p>Game messages are serialized with the given {@link IObjectStreamFactory}, as on the socket
- * messengers, and base64-encoded into {@link GameRelayEnvelope#payload()}, which the relay does not
- * read.
+ * <p>The {@link GameRelayEnvelope#payload()} of a game message is JSON, see {@link MessageFrames},
+ * which the relay does not read.
  *
  * <p>With {@link RelayCredentials}, a {@link SignedRelaySession} checks the members and what they
  * send before this class hears of them. Without, in direct and LAN games, the relay runs in the
@@ -68,8 +64,6 @@ abstract class RelayMessenger implements IMessenger {
 
   /** Null if players join without passes. */
   @Nullable private final SignedRelaySession signedSession;
-
-  private final IObjectStreamFactory objectStreamFactory;
 
   /** Released when the relay admits us, or when joining fails and 'handshakeError' is set. */
   private final CountDownLatch handshakeLatch = new CountDownLatch(1);
@@ -97,35 +91,25 @@ abstract class RelayMessenger implements IMessenger {
   private volatile INode serverNode;
   private final AtomicBoolean shutDown = new AtomicBoolean(false);
 
-  RelayMessenger(
-      final URI relayUri,
-      final String gameId,
-      final String playerName,
-      final IObjectStreamFactory objectStreamFactory)
+  RelayMessenger(final URI relayUri, final String gameId, final String playerName)
       throws IOException {
-    this(relayUri, gameId, new JoinPayload(playerName), null, objectStreamFactory);
+    this(relayUri, gameId, new JoinPayload(playerName), null);
   }
 
   /** Joins the game that the pass is for, and signs all messages. */
-  RelayMessenger(
-      final URI relayUri,
-      final RelayCredentials credentials,
-      final IObjectStreamFactory objectStreamFactory)
-      throws IOException {
+  RelayMessenger(final URI relayUri, final RelayCredentials credentials) throws IOException {
     this(
         relayUri,
         credentials.getPass().gameId(),
         new JoinPayload(null, credentials.getSignedPass()),
-        credentials,
-        objectStreamFactory);
+        credentials);
   }
 
   private RelayMessenger(
       final URI relayUri,
       final String gameId,
       final JoinPayload join,
-      @Nullable final RelayCredentials credentials,
-      final IObjectStreamFactory objectStreamFactory)
+      @Nullable final RelayCredentials credentials)
       throws IOException {
     if (credentials != null && credentials.getPass().host() != isServer()) {
       throw new IllegalArgumentException("Hosting takes a host's pass, and joining a guest's");
@@ -133,7 +117,6 @@ abstract class RelayMessenger implements IMessenger {
     signedSession =
         credentials == null ? null : new SignedRelaySession(credentials, new SessionEvents());
     this.gameId = gameId;
-    this.objectStreamFactory = objectStreamFactory;
     client =
         GenericWebSocketClient.builder()
             .websocketUri(relayUri)
@@ -265,7 +248,6 @@ abstract class RelayMessenger implements IMessenger {
   }
 
   private void deliver(final String fromNodeId, @Nullable final String payload) {
-    // The message header also names a sender, but it is written by the peer and can be forged.
     final INode sender = nodeIdToNode.get(fromNodeId);
     if (sender == null) {
       return;
@@ -275,13 +257,9 @@ abstract class RelayMessenger implements IMessenger {
       log.info("Dropped a message of {}, who is not the host", sender.getName());
       return;
     }
-    final MessageHeader header = deserialize(payload);
-    if (header == null) {
-      return;
-    }
-    for (final IMessageListener listener : messageListeners) {
-      listener.messageReceived(header.getMessage(), sender);
-    }
+    MessageFrames.read(payload, sender)
+        .ifPresent(
+            frame -> messageListeners.forEach(listener -> listener.messageReceived(frame, sender)));
   }
 
   private INode register(final String nodeId, final String name) {
@@ -349,10 +327,7 @@ abstract class RelayMessenger implements IMessenger {
     if (to != null && toNodeId == null) {
       return () -> {};
     }
-    final String payload = serialize(new MessageHeader(to, localNode, msg));
-    if (payload == null) {
-      return () -> {};
-    }
+    final String payload = MessageFrames.toJson(msg);
     return signedSession == null
         ? () -> sendToRelay(toNodeId, GameRelayEnvelope.TYPE_GAME, payload)
         : () -> signedSession.send(toNodeId, payload);
@@ -374,30 +349,6 @@ abstract class RelayMessenger implements IMessenger {
     }
   }
 
-  private @Nullable String serialize(final MessageHeader header) {
-    final ByteArrayOutputStream bytes = new ByteArrayOutputStream();
-    try (ObjectOutputStream out = objectStreamFactory.create(bytes)) {
-      out.writeObject(header);
-    } catch (final IOException e) {
-      log.error("Failed to serialize outbound message", e);
-      return null;
-    }
-    return Base64.getEncoder().encodeToString(bytes.toByteArray());
-  }
-
-  private @Nullable MessageHeader deserialize(final @Nullable String payload) {
-    if (payload == null) {
-      return null;
-    }
-    final byte[] bytes = Base64.getDecoder().decode(payload);
-    try (ObjectInputStream in = objectStreamFactory.create(new ByteArrayInputStream(bytes))) {
-      return (MessageHeader) in.readObject();
-    } catch (final IOException | ClassNotFoundException e) {
-      log.error("Failed to deserialize inbound message", e);
-      return null;
-    }
-  }
-
   /** Asks the relay to disconnect a node. The relay ignores this unless we are the host. */
   void sendBoot(final INode target, final boolean ban) {
     final String targetNodeId = nodeToNodeId.get(target);
@@ -414,6 +365,11 @@ abstract class RelayMessenger implements IMessenger {
 
   Set<INode> currentNodes() {
     return Set.copyOf(nodeIdToNode.values());
+  }
+
+  @Override
+  public GameMessenger newGameMessenger(final TypedMessageRegistry messageRegistry) {
+    return new JsonMessenger(this, messageRegistry);
   }
 
   @Override

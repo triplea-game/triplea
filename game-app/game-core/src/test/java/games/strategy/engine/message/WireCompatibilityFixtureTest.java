@@ -9,6 +9,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.annotations.JsonAdapter;
+import games.strategy.engine.message.json.MessageFrames;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStream;
@@ -77,27 +78,30 @@ class WireCompatibilityFixtureTest {
         is(true));
   }
 
-  /** A message is named by its label, and any other value type by its class. */
+  /** A message or a frame is named by its label, and any other value type by its class. */
   private static Class<?> payloadType(final String type) throws Exception {
     for (final MessageType<?> messageType : messageTypes) {
       if (messageType.getMessageTypeId().equals(type)) {
         return messageType.getPayloadType();
       }
     }
-    return Class.forName(type);
+    return MessageFrames.TYPES_BY_LABEL.containsKey(type)
+        ? MessageFrames.TYPES_BY_LABEL.get(type)
+        : Class.forName(type);
   }
 
   @Test
-  @DisplayName("every message has a fixture, so that its form cannot change unnoticed")
-  void everyMessageHasFixture() {
+  @DisplayName("every message and frame has a fixture, so that its form cannot change unnoticed")
+  void everyMessageAndFrameHasFixture() {
     final Set<String> typesWithFixture =
         fixtureNames()
             .map(name -> readFixture(name).get("type").getAsString())
             .collect(Collectors.toSet());
 
     final Set<String> typesWithoutFixture =
-        messageTypes.stream()
-            .map(MessageType::getMessageTypeId)
+        Stream.concat(
+                messageTypes.stream().map(MessageType::getMessageTypeId),
+                MessageFrames.TYPES_BY_LABEL.keySet().stream())
             .filter(label -> !typesWithFixture.contains(label))
             .collect(Collectors.toSet());
 

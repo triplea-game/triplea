@@ -6,15 +6,10 @@ import static org.awaitility.Awaitility.await;
 import static org.junit.jupiter.api.Named.named;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
-import games.strategy.engine.message.IRemote;
-import games.strategy.engine.message.RemoteActionCode;
-import games.strategy.engine.message.RemoteName;
-import games.strategy.net.DefaultObjectStreamFactory;
+import games.strategy.engine.message.json.HasEndPointImplementor;
+import games.strategy.engine.message.json.MessageFrames;
 import games.strategy.net.INode;
-import games.strategy.net.Messengers;
 import java.io.IOException;
-import java.io.InputStream;
-import java.io.ObjectInputStream;
 import java.io.Serializable;
 import java.io.UncheckedIOException;
 import java.net.InetAddress;
@@ -68,16 +63,14 @@ class SignedMessengerIntegrationTest {
 
   private WebsocketServerMessenger host(final URI uri, final RelayCredentials credentials)
       throws IOException {
-    final var messenger =
-        new WebsocketServerMessenger(uri, credentials, new DefaultObjectStreamFactory());
+    final var messenger = new WebsocketServerMessenger(uri, credentials);
     messengers.add(messenger);
     return messenger;
   }
 
   private WebsocketClientMessenger join(final URI uri, final RelayCredentials credentials)
       throws IOException {
-    final var messenger =
-        new WebsocketClientMessenger(uri, credentials, new DefaultObjectStreamFactory());
+    final var messenger = new WebsocketClientMessenger(uri, credentials);
     messengers.add(messenger);
     return messenger;
   }
@@ -93,29 +86,15 @@ class SignedMessengerIntegrationTest {
     final List<String> receivedByAnn = collectMessages(ann);
     final List<String> receivedByHost = collectMessages(host);
 
-    host.send("one", ann.getLocalNode());
-    host.send("two", null);
-    ann.send("three", ann.getServerNode());
+    host.send(frame("one"), ann.getLocalNode());
+    host.send(frame("two"), null);
+    ann.send(frame("three"), ann.getServerNode());
 
     await().atMost(TIMEOUT).until(() -> receivedByAnn.size() == 2 && receivedByHost.size() == 1);
     assertThat(receivedByAnn).containsExactly("host: one", "host: two");
     assertThat(receivedByHost).containsExactly("ann: three");
     assertThat(ann.getServerNode()).isEqualTo(host.getLocalNode());
     assertThat(bob.currentNodes()).isEqualTo(host.getNodes());
-  }
-
-  @Test
-  @DisplayName("Remote calls work as soon as a guest has joined")
-  void remoteCalls() throws IOException {
-    final RemoteName name = new RemoteName("adder", IAdder.class);
-    final Messengers host = new Messengers(host(relayUri, lobby.hostPass("game", "host")));
-    host.registerRemote((IAdder) number -> number + 1, name);
-    final Messengers ann = new Messengers(join(relayUri, lobby.guestPass("game", "ann")));
-
-    final IAdder adder = (IAdder) ann.getRemote(name);
-
-    assertThat(adder.addOne(1)).isEqualTo(2);
-    assertThat(adder.addOne(2)).isEqualTo(3);
   }
 
   @Test
@@ -130,7 +109,7 @@ class SignedMessengerIntegrationTest {
       Thread.startVirtualThread(
           () -> {
             for (int message = 0; message < 100; message++) {
-              host.send("x", message % 2 == 0 ? ann.getLocalNode() : null);
+              host.send(frame("x"), message % 2 == 0 ? ann.getLocalNode() : null);
             }
           });
     }
@@ -145,13 +124,13 @@ class SignedMessengerIntegrationTest {
     final WebsocketServerMessenger host = host(relayUri, lobby.hostPass("game", "host"));
     final WebsocketClientMessenger ann = join(relayUri, lobby.guestPass("game", "ann"));
     await().atMost(TIMEOUT).until(() -> host.getNodes().size() == 2);
-    final List<Serializable> received = new CopyOnWriteArrayList<>();
-    ann.addMessageListener((message, from) -> received.add(message));
+    final List<String> received = collectMessages(ann);
+    final String large = "x".repeat(8 * 1024 * 1024);
 
-    host.send(new byte[8 * 1024 * 1024], ann.getLocalNode());
+    host.send(frame(large), ann.getLocalNode());
 
     await().atMost(TIMEOUT).until(() -> received.size() == 1);
-    assertThat((byte[]) received.get(0)).hasSize(8 * 1024 * 1024);
+    assertThat(received.get(0)).hasSameSizeAs("host: " + large);
   }
 
   @Test
@@ -199,13 +178,13 @@ class SignedMessengerIntegrationTest {
 
       host.removeConnection(ann.getLocalNode());
       assertThat(host.getNodes()).doesNotContain(ann.getLocalNode());
-      ann.send("from ann", ann.getServerNode());
-      bob.send("from bob", bob.getServerNode());
+      ann.send(frame("from ann"), ann.getServerNode());
+      bob.send(frame("from bob"), bob.getServerNode());
 
       await().atMost(TIMEOUT).until(() -> !receivedByHost.isEmpty());
       assertThat(ann.isConnected()).isTrue();
-      ann.send("again", ann.getServerNode());
-      bob.send("bob again", bob.getServerNode());
+      ann.send(frame("again"), ann.getServerNode());
+      bob.send(frame("bob again"), bob.getServerNode());
       await().atMost(TIMEOUT).until(() -> receivedByHost.contains("bob: bob again"));
       assertThat(receivedByHost).containsExactly("bob: from bob", "bob: bob again");
     }
@@ -241,7 +220,7 @@ class SignedMessengerIntegrationTest {
       assertThat(joining).isNotDone();
 
       proxy.toPlayer = envelope -> List.of(held.get(0), envelope);
-      host.send("anything", null);
+      host.send(frame("anything"), null);
       assertThat(joining.get(10, TimeUnit.SECONDS).getServerNode()).isEqualTo(host.getLocalNode());
     }
   }
@@ -262,7 +241,7 @@ class SignedMessengerIntegrationTest {
     await().atMost(TIMEOUT).until(() -> errors.size() == 1);
     assertThat(errors).containsExactly("You joined again from another connection");
     final List<String> received = collectMessages(ann);
-    host.send("hello", ann.getLocalNode());
+    host.send(frame("hello"), ann.getLocalNode());
     await().atMost(TIMEOUT).until(() -> received.size() == 1);
   }
 
@@ -285,12 +264,8 @@ class SignedMessengerIntegrationTest {
         tampering(
             "alters",
             0,
-            envelope -> {
-              final String payload = envelope.payload();
-              final String altered =
-                  payload.substring(0, payload.length() - 8) + "AAAA" + payload.substring(4, 8);
-              return List.of(copy(envelope, envelope.to(), altered));
-            }),
+            envelope ->
+                List.of(copy(envelope, envelope.to(), MessageFrames.toJson(frame("other"))))),
         tampering(
             "drops the first",
             0,
@@ -322,25 +297,14 @@ class SignedMessengerIntegrationTest {
 
   @ParameterizedTest
   @MethodSource
-  @DisplayName("A tampered message is not even read, and the guest leaves with a clear message")
+  @DisplayName("A tampered message does not arrive, and the guest leaves with a clear message")
   void tampering(
       final Function<GameRelayEnvelope, List<GameRelayEnvelope>> change, final int expectedMessages)
       throws IOException {
-    final AtomicInteger read = new AtomicInteger();
     final WebsocketServerMessenger host = host(relayUri, lobby.hostPass("game", "host"));
     try (TamperingProxy proxy = new TamperingProxy(relayUri)) {
-      final WebsocketClientMessenger ann =
-          new WebsocketClientMessenger(
-              proxy.getUri(),
-              lobby.guestPass("game", "ann"),
-              new DefaultObjectStreamFactory() {
-                @Override
-                public ObjectInputStream create(final InputStream stream) throws IOException {
-                  read.incrementAndGet();
-                  return super.create(stream);
-                }
-              });
-      messengers.add(ann);
+      final WebsocketClientMessenger ann = join(proxy.getUri(), lobby.guestPass("game", "ann"));
+      final List<String> received = collectMessages(ann);
       final List<String> errors = collectErrors(ann);
       await().atMost(TIMEOUT).until(() -> host.getNodes().size() == 2);
       proxy.toPlayer =
@@ -349,15 +313,15 @@ class SignedMessengerIntegrationTest {
                   ? change.apply(envelope)
                   : List.of(envelope);
 
-      host.send("one", ann.getLocalNode());
-      host.send("two", ann.getLocalNode());
-      host.send("three", ann.getLocalNode());
+      host.send(frame("one"), ann.getLocalNode());
+      host.send(frame("two"), ann.getLocalNode());
+      host.send(frame("three"), ann.getLocalNode());
 
       await().atMost(TIMEOUT).until(() -> errors.size() == 1);
       assertThat(errors)
           .containsExactly(
               "The connection to the host is broken: a message was lost or changed on its way");
-      assertThat(read).hasValue(expectedMessages);
+      assertThat(received).hasSize(expectedMessages);
       assertThat(ann.isConnected()).isFalse();
       // The others learn of it, instead of waiting for a player who is gone.
       await().atMost(TIMEOUT).until(() -> host.getNodes().size() == 1);
@@ -376,10 +340,10 @@ class SignedMessengerIntegrationTest {
       proxy.toPlayer =
           envelope ->
               GameRelayEnvelope.TYPE_GAME.equals(envelope.type())
-                  ? List.of(copy(envelope, envelope.to(), "AAAA"))
+                  ? List.of(copy(envelope, envelope.to(), MessageFrames.toJson(frame("other"))))
                   : List.of(envelope);
 
-      ann.send("one", ann.getServerNode());
+      ann.send(frame("one"), ann.getServerNode());
 
       await().atMost(TIMEOUT).until(() -> errors.size() == 1);
       assertThat(errors).containsExactly("Removed by host");
@@ -396,11 +360,16 @@ class SignedMessengerIntegrationTest {
         envelope.gameId(), to, envelope.from(), envelope.type(), payload, envelope.signature());
   }
 
+  private static Serializable frame(final String text) {
+    return new HasEndPointImplementor(text);
+  }
+
   private static List<String> collectMessages(final RelayMessenger messenger) {
     final List<String> messages = new CopyOnWriteArrayList<>();
     messenger.addMessageListener(
         (final Serializable message, final INode from) ->
-            messages.add(from.getName() + ": " + message));
+            messages.add(
+                from.getName() + ": " + ((HasEndPointImplementor) message).endPointName()));
     return messages;
   }
 
@@ -408,11 +377,5 @@ class SignedMessengerIntegrationTest {
     final List<String> errors = new CopyOnWriteArrayList<>();
     messenger.addErrorListener(cause -> errors.add(cause.getMessage()));
     return errors;
-  }
-
-  /** A remote that a test registers with the host. */
-  public interface IAdder extends IRemote {
-    @RemoteActionCode(0)
-    int addOne(int number);
   }
 }

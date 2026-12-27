@@ -15,6 +15,7 @@ import games.strategy.engine.framework.startup.ui.PlayerTypes;
 import games.strategy.engine.history.HistoryNode;
 import games.strategy.engine.history.Step;
 import games.strategy.engine.message.RemoteName;
+import games.strategy.engine.message.wire.VoidAck;
 import games.strategy.engine.player.Player;
 import games.strategy.net.ClientMessenger;
 import games.strategy.net.Messengers;
@@ -144,7 +145,9 @@ class SaveAfterHostLostTest {
     // The host handles the client's messages in order, so once it answers, it knows the listeners
     final var hostKnowsListeners = new RemoteName("host knows listeners", IServerReady.class);
     hostMessengers.registerRemote((IServerReady) () -> {}, hostKnowsListeners);
-    ((IServerReady) clientMessengers.getRemote(hostKnowsListeners)).clientReady();
+    IServerReady.registerHandlers(clientMessengers);
+    clientMessengers.invokeRemoteMessage(
+        hostKnowsListeners, new IServerReady.ClientReadyRequest(), VoidAck.TYPE);
 
     final var launchAction = new HeadlessLaunchAction(mock(HeadlessGameServer.class));
     final Set<Player> ais =

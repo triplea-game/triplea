@@ -27,17 +27,18 @@ public interface IObserverWaitingToJoin extends IRemote {
   }
 
   /** Returns what sends each call to the observer as a message. */
-  static IObserverWaitingToJoin sendingTo(final RemoteName observer, final Messengers messengers) {
+  static IObserverWaitingToJoin sendingTo(
+      final INode observer, final RemoteName remote, final Messengers messengers) {
     return new IObserverWaitingToJoin() {
       @Override
       public void joinGame(final byte[] gameData, final Map<String, INode> players) {
         messengers.invokeRemoteMessage(
-            observer, new JoinGameRequest(gameData, players), VoidAck.TYPE);
+            observer, remote, new JoinGameRequest(gameData, players), VoidAck.TYPE);
       }
 
       @Override
       public void cannotJoinGame(final String reason) {
-        messengers.sendRemoteMessage(observer, new CannotJoinGameRequest(reason));
+        messengers.sendRemoteMessage(observer, remote, new CannotJoinGameRequest(reason));
       }
     };
   }

@@ -361,6 +361,32 @@ public final class ChangeSavers {
         });
   }
 
+  /**
+   * Adds the units that the change names and that the game does not have yet, so that they can be
+   * found before the change is read. The caller must not hold the read lock of the game.
+   */
+  public static void addMissingUnits(final JsonObject json, final GameRefResolver refs) {
+    if (hasMissingUnits(json, refs)) {
+      refs.readAddingUnits(
+          refsWithNewUnits -> {
+            createMissingUnits(json, refsWithNewUnits);
+            return null;
+          });
+    }
+  }
+
+  private static boolean hasMissingUnits(final JsonObject json, final GameRefResolver refs) {
+    final SaveFields in = new SaveFields(json, refs);
+    return switch (in.string(LABEL)) {
+      case COMPOSITE ->
+          in.array(CHANGES).asList().stream()
+              .anyMatch(change -> hasMissingUnits(change.getAsJsonObject(), refs));
+      case ADD_UNITS, REMOVE_UNITS ->
+          in.objects(UNITS, unit -> unit.id("id")).stream().anyMatch(id -> !refs.hasUnit(id));
+      default -> false;
+    };
+  }
+
   private static Change readChange(final JsonObject json, final GameRefResolver refs) {
     final SaveFields in = new SaveFields(json, refs);
     final Saver<?> saver = SAVERS_BY_LABEL.get(in.string(LABEL));

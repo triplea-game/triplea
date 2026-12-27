@@ -4,6 +4,7 @@ import com.google.common.collect.Iterables;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonNull;
+import com.google.gson.JsonObject;
 import games.strategy.engine.data.GamePlayer;
 import games.strategy.engine.data.MoveDescription;
 import games.strategy.engine.data.Route;
@@ -97,6 +98,20 @@ public class RenderingData {
    */
   public static @Nullable Object read(final JsonElement json, final GameRefResolver refs) {
     return refs.readAddingUnits(refsWithNewUnits -> readData(json, refsWithNewUnits));
+  }
+
+  /**
+   * Adds the units that the data names and that the game does not have yet, so that they can be
+   * found before the data is read. The caller must not hold the read lock of the game.
+   */
+  public static void addMissingUnits(final JsonObject json, final GameRefResolver refs) {
+    final SaveFields in = new SaveFields(json, refs);
+    if (in.has(UNITS)
+        && in.objects(UNITS, group -> group.strings("ids")).stream()
+            .flatMap(List::stream)
+            .anyMatch(id -> !refs.hasUnit(UUID.fromString(id)))) {
+      refs.readAddingUnits(refsWithNewUnits -> readUnits(new SaveFields(json, refsWithNewUnits)));
+    }
   }
 
   private static @Nullable Object readData(final JsonElement json, final GameRefResolver refs) {

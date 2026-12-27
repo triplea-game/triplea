@@ -13,6 +13,7 @@ source — this module is tests only.
 | `ParseGameXmlsTest` | Parameterized test that parses every XML in `src/test/resources/map-xmls/` (~95 maps) via `GameParser.parse()` |
 | `GameSaveCompatibilityTest` | Deserializes the old `.tsvg` save files in `src/test/resources/save-games/`, asserting all major `GameData` accessors return non-null |
 | `SaveAfterHostLostTest` | Loses the host of a network game in the middle of a step, saves on the client, and plays on from that save |
+| `NetworkGameTest` | Plays all-AI games between a host and a client over sockets and over a relay while an observer joins, and compares the three games. No message of a game may be refused |
 | `GameSaveTest` | Starts all-AI games on selected maps, damages and moves a unit, saves them, and verifies that the loaded game matches |
 | `MapPointerGamesTest` | Plays all-AI games on several maps and saves them as text at many points: the save holds neither the map nor anything Java-serialized, loads the same game field by field as a Java save, and goes on with the same result. A game of an older release is saved as Java |
 | `ChangeSaversHistoryTest` | Plays the history of every save file of this release forwards and backwards, once with the changes as they are and once with the changes read from JSON, all written at the end of the game as in a save, and compares the two games field by field |

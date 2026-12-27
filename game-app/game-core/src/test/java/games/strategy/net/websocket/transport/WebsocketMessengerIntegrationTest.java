@@ -5,21 +5,26 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
-import games.strategy.net.DefaultObjectStreamFactory;
+import games.strategy.engine.framework.startup.mc.messages.ModeratorMessage;
+import games.strategy.engine.message.json.HasEndPointImplementor;
+import games.strategy.engine.message.json.MessageFrames;
 import games.strategy.net.IConnectionChangeListener;
 import games.strategy.net.IMessageListener;
 import games.strategy.net.INode;
 import java.io.IOException;
-import java.io.ObjectInputStream;
 import java.io.Serializable;
 import java.net.URI;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Base64;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import javax.annotation.Nullable;
 import org.awaitility.Awaitility;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -27,6 +32,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.triplea.game.server.GameRelayServer;
+import org.triplea.game.server.relay.GameRelayEnvelope;
+import org.triplea.http.client.web.socket.GenericWebSocketClient;
 import org.triplea.java.Interruptibles;
 
 /**
@@ -56,14 +63,9 @@ class WebsocketMessengerIntegrationTest {
     relay.start();
     relayUri = GameRelayServer.createLocalhostConnectionUri(relay.getPort());
     // The host must join first so the relay designates it as host.
-    server =
-        new WebsocketServerMessenger(relayUri, GAME_ID, "host", new DefaultObjectStreamFactory());
-    client1 =
-        new WebsocketClientMessenger(
-            relayUri, GAME_ID, "client1", new DefaultObjectStreamFactory());
-    client2 =
-        new WebsocketClientMessenger(
-            relayUri, GAME_ID, "client2", new DefaultObjectStreamFactory());
+    server = new WebsocketServerMessenger(relayUri, GAME_ID, "host");
+    client1 = new WebsocketClientMessenger(relayUri, GAME_ID, "client1");
+    client2 = new WebsocketClientMessenger(relayUri, GAME_ID, "client2");
     server.addMessageListener(serverListener);
     client1.addMessageListener(client1Listener);
     client2.addMessageListener(client2Listener);
@@ -106,21 +108,33 @@ class WebsocketMessengerIntegrationTest {
   @Test
   @DisplayName("Server to client delivers to only the addressed client")
   void serverToClient() {
-    server.send("hello", client1.getLocalNode());
+    server.send(frame("hello"), client1.getLocalNode());
 
     client1Listener.await(1);
-    assertThat(client1Listener.messages()).containsExactly("hello");
+    assertThat(client1Listener.messages()).containsExactly(frame("hello"));
     assertThat(client1Listener.senders()).containsExactly(server.getLocalNode());
     assertThat(client2Listener.messages()).isEmpty();
   }
 
   @Test
+  @DisplayName("A prepared message is sent only when its action runs")
+  void preparedMessageWaitsForItsAction() {
+    final Runnable send = server.prepareSend(frame("prepared"), client1.getLocalNode());
+    server.send(frame("direct"), client1.getLocalNode());
+
+    send.run();
+
+    client1Listener.await(2);
+    assertThat(client1Listener.messages()).containsExactly(frame("direct"), frame("prepared"));
+  }
+
+  @Test
   @DisplayName("Client to server delivers to only the server")
   void clientToServer() {
-    client1.send("hello", server.getLocalNode());
+    client1.send(frame("hello"), server.getLocalNode());
 
     serverListener.await(1);
-    assertThat(serverListener.messages()).containsExactly("hello");
+    assertThat(serverListener.messages()).containsExactly(frame("hello"));
     assertThat(serverListener.senders()).containsExactly(client1.getLocalNode());
     assertThat(client2Listener.messages()).isEmpty();
   }
@@ -128,39 +142,26 @@ class WebsocketMessengerIntegrationTest {
   @Test
   @DisplayName("A client drops what another client sends, directly or to all")
   void clientToClient() {
-    client1.send("to client2", client2.getLocalNode());
-    client1.send("to all", null);
+    client1.send(frame("to client2"), client2.getLocalNode());
+    client1.send(frame("to all"), null);
     // The relay has passed on what client1 sent before, so the client receives this last
     serverListener.await(1);
-    server.send("from the host", client2.getLocalNode());
+    server.send(frame("from the host"), client2.getLocalNode());
 
     client2Listener.await(1);
-    assertThat(client2Listener.messages()).containsExactly("from the host");
-    assertThat(serverListener.messages()).containsExactly("to all");
-  }
-
-  @Test
-  @DisplayName("A client doesn't read what another client sends")
-  void messageOfAnotherClientIsNotRead() {
-    client1.send(new CountsReads(), client2.getLocalNode());
-    client1.send("to all", null);
-    // The relay has passed on what client1 sent before, so the client receives this last
-    serverListener.await(1);
-    server.send("from the host", client2.getLocalNode());
-
-    client2Listener.await(1);
-    assertThat(CountsReads.reads).hasValue(0);
+    assertThat(client2Listener.messages()).containsExactly(frame("from the host"));
+    assertThat(serverListener.messages()).containsExactly(frame("to all"));
   }
 
   @Test
   @DisplayName("A broadcast reaches every other peer but not the sender")
   void broadcastReachesOthersExcludingSender() {
-    server.send("broadcast", null);
+    server.send(frame("broadcast"), null);
 
     client1Listener.await(1);
     client2Listener.await(1);
-    assertThat(client1Listener.messages()).containsExactly("broadcast");
-    assertThat(client2Listener.messages()).containsExactly("broadcast");
+    assertThat(client1Listener.messages()).containsExactly(frame("broadcast"));
+    assertThat(client2Listener.messages()).containsExactly(frame("broadcast"));
     assertThat(serverListener.messages()).isEmpty();
   }
 
@@ -173,8 +174,8 @@ class WebsocketMessengerIntegrationTest {
   void messagesArriveInSendOrder() {
     final List<Serializable> sent = new ArrayList<>();
     for (int i = 0; i < 2000; i++) {
-      sent.add(i);
-      client1.send(i, server.getLocalNode());
+      sent.add(frame("hello " + i));
+      client1.send(sent.get(i), server.getLocalNode());
     }
 
     serverListener.await(2000);
@@ -182,29 +183,15 @@ class WebsocketMessengerIntegrationTest {
   }
 
   @Test
-  @DisplayName("A Serializable payload round-trips by value, not by reference")
-  void serializablePayloadRoundTripsByValue() {
-    final Payload sent = new Payload("map", 42);
+  @DisplayName("A message round-trips by value, not by reference")
+  void messageRoundTripsByValue() {
+    final Serializable sent = ModeratorMessage.newBan("client2");
     server.send(sent, client1.getLocalNode());
 
     client1Listener.await(1);
     final Serializable received = client1Listener.messages().get(0);
     assertThat(received).isEqualTo(sent);
     assertThat(received).isNotSameAs(sent);
-  }
-
-  /** The host holds game changes for an observer that is still loading the game. */
-  @Test
-  @DisplayName("A message that is sent later arrives as it was when it was prepared")
-  void preparedMessageKeepsItsContent() {
-    final ArrayList<String> message = new ArrayList<>(List.of("before"));
-    final Runnable send = server.prepareSend(message, client1.getLocalNode());
-    message.set(0, "after");
-
-    send.run();
-
-    client1Listener.await(1);
-    assertThat(client1Listener.messages()).containsExactly(new ArrayList<>(List.of("before")));
   }
 
   @Test
@@ -224,8 +211,7 @@ class WebsocketMessengerIntegrationTest {
     server.addConnectionChangeListener(listener);
     try {
       final WebsocketClientMessenger transient3 =
-          new WebsocketClientMessenger(
-              relayUri, GAME_ID, "transient", new DefaultObjectStreamFactory());
+          new WebsocketClientMessenger(relayUri, GAME_ID, "transient");
       await().atMost(TIMEOUT).until(() -> server.currentNodes().size() == 4);
 
       transient3.shutDown();
@@ -242,8 +228,7 @@ class WebsocketMessengerIntegrationTest {
   @DisplayName("shutDown closes cleanly: isConnected() false afterward, idempotent, no throw")
   void shutDownClosesCleanly() throws Exception {
     final WebsocketClientMessenger transient3 =
-        new WebsocketClientMessenger(
-            relayUri, GAME_ID, "shutdown-clean", new DefaultObjectStreamFactory());
+        new WebsocketClientMessenger(relayUri, GAME_ID, "shutdown-clean");
     assertThat(transient3.isConnected()).isTrue();
 
     transient3.shutDown();
@@ -264,14 +249,11 @@ class WebsocketMessengerIntegrationTest {
           for (int i = 0; i < 40; i++) {
             final String gameId = "leak-test-" + i;
             final WebsocketServerMessenger host =
-                new WebsocketServerMessenger(
-                    relayUri, gameId, "host", new DefaultObjectStreamFactory());
+                new WebsocketServerMessenger(relayUri, gameId, "host");
             final WebsocketClientMessenger c1 =
-                new WebsocketClientMessenger(
-                    relayUri, gameId, "c1", new DefaultObjectStreamFactory());
+                new WebsocketClientMessenger(relayUri, gameId, "c1");
             final WebsocketClientMessenger c2 =
-                new WebsocketClientMessenger(
-                    relayUri, gameId, "c2", new DefaultObjectStreamFactory());
+                new WebsocketClientMessenger(relayUri, gameId, "c2");
 
             c1.shutDown();
             c2.shutDown();
@@ -292,11 +274,9 @@ class WebsocketMessengerIntegrationTest {
     final URI deadUri = GameRelayServer.createLocalhostConnectionUri(deadRelay.getPort());
 
     final WebsocketServerMessenger deadHost =
-        new WebsocketServerMessenger(
-            deadUri, "relay-death", "host", new DefaultObjectStreamFactory());
+        new WebsocketServerMessenger(deadUri, "relay-death", "host");
     final WebsocketClientMessenger deadClient =
-        new WebsocketClientMessenger(
-            deadUri, "relay-death", "client", new DefaultObjectStreamFactory());
+        new WebsocketClientMessenger(deadUri, "relay-death", "client");
     final AtomicBoolean clientErrored = new AtomicBoolean(false);
     deadClient.addErrorListener(cause -> clientErrored.set(true));
 
@@ -355,7 +335,7 @@ class WebsocketMessengerIntegrationTest {
       final List<INode> removed = collectRemovedNodes(host);
 
       // A message that is over OkHttp's queue limit makes it close the host's connection.
-      host.send(new byte[13 * 1024 * 1024], null);
+      host.send(frame("€".repeat(6_000_000)), null);
 
       await().atMost(TIMEOUT).until(() -> removed.size() >= 2);
       assertThat(removed).containsExactlyInAnyOrder(clientA.getLocalNode(), clientB.getLocalNode());
@@ -406,11 +386,9 @@ class WebsocketMessengerIntegrationTest {
     final GameRelayServer banRelay = new GameRelayServer(0);
     banRelay.start();
     final URI uri = GameRelayServer.createLocalhostConnectionUri(banRelay.getPort());
-    final WebsocketServerMessenger host =
-        new WebsocketServerMessenger(uri, "ban", "host", new DefaultObjectStreamFactory());
+    final WebsocketServerMessenger host = new WebsocketServerMessenger(uri, "ban", "host");
     try {
-      final WebsocketClientMessenger victim =
-          new WebsocketClientMessenger(uri, "ban", "victim", new DefaultObjectStreamFactory());
+      final WebsocketClientMessenger victim = new WebsocketClientMessenger(uri, "ban", "victim");
       final AtomicBoolean victimErrored = new AtomicBoolean(false);
       victim.addErrorListener(cause -> victimErrored.set(true));
       await().atMost(TIMEOUT).until(() -> host.getNodes().size() == 2);
@@ -422,16 +400,74 @@ class WebsocketMessengerIntegrationTest {
       assertTimeoutPreemptively(
           TIMEOUT,
           () ->
-              assertThatThrownBy(
-                      () ->
-                          new WebsocketClientMessenger(
-                              uri, "ban", "victim", new DefaultObjectStreamFactory()))
+              assertThatThrownBy(() -> new WebsocketClientMessenger(uri, "ban", "victim"))
                   .isInstanceOf(IOException.class)
                   .hasMessageEndingWith("You have been banned"));
     } finally {
       host.shutDown();
       banRelay.stop();
     }
+  }
+
+  /** The host sends the starting game to each player, all at once. */
+  @Test
+  @DisplayName("Messages that are more than the connection can queue all arrive")
+  void severalLargeMessagesAtOnce() {
+    final Serializable game = frame("x".repeat(5_000_000));
+    for (int i = 0; i < 3; i++) {
+      server.send(game, client1.getLocalNode());
+      server.send(game, client2.getLocalNode());
+    }
+    server.send(frame("last"), client1.getLocalNode());
+
+    client1Listener.await(4);
+    client2Listener.await(3);
+    assertThat(client1Listener.messages()).containsExactly(game, game, game, frame("last"));
+    assertThat(server.isConnected()).isTrue();
+  }
+
+  /** A program that joined the game can send any text as a game message. */
+  @Test
+  @DisplayName("What is no message is dropped, and later messages arrive")
+  void whatIsNoMessageIsDropped() throws Exception {
+    final WebsocketServerMessenger host = hostGame("malformed");
+    final CollectingListener hostListener = new CollectingListener();
+    host.addMessageListener(hostListener);
+    final WebsocketClientMessenger client = joinGame("malformed", "client");
+    final GenericWebSocketClient stranger = new GenericWebSocketClient(relayUri, Map.of());
+    try {
+      stranger.connect();
+      sendToRelay(stranger, GameRelayEnvelope.TYPE_JOIN, "{\"playerName\":\"stranger\"}");
+      final String good = MessageFrames.toJson(frame("from the stranger"));
+      for (final String payload :
+          Arrays.asList(
+              null,
+              "",
+              "hello",
+              // the start of a Java object
+              Base64.getEncoder().encodeToString(new byte[] {(byte) 0xAC, (byte) 0xED, 0, 5, 115}),
+              good.substring(0, good.length() - 3),
+              good.replace("hasEndPointImplementor", "unknown"),
+              "{\"a\":".repeat(100_000) + "1" + "}".repeat(100_000),
+              good)) {
+        sendToRelay(stranger, GameRelayEnvelope.TYPE_GAME, payload);
+      }
+
+      hostListener.await(1);
+      client.send(frame("from the client"), client.getServerNode());
+      hostListener.await(2);
+      assertThat(hostListener.messages())
+          .containsExactly(frame("from the stranger"), frame("from the client"));
+    } finally {
+      stranger.shutdown();
+      client.shutDown();
+      host.shutDown();
+    }
+  }
+
+  private static void sendToRelay(
+      final GenericWebSocketClient client, final String type, final @Nullable String payload) {
+    client.sendMessage(new GameRelayEnvelope("malformed", null, null, type, payload));
   }
 
   /** The host stops its game in this callback, which needs replies from the remaining clients. */
@@ -454,10 +490,10 @@ class WebsocketMessengerIntegrationTest {
         });
     final WebsocketClientMessenger client = joinGame("blocked-listener", "client");
     try {
-      client.send("hello", client.getServerNode());
+      client.send(frame("hello"), client.getServerNode());
 
       hostListener.await(1);
-      assertThat(hostListener.messages()).containsExactly("hello");
+      assertThat(hostListener.messages()).containsExactly(frame("hello"));
     } finally {
       release.countDown();
       client.shutDown();
@@ -481,12 +517,12 @@ class WebsocketMessengerIntegrationTest {
   }
 
   private static WebsocketServerMessenger hostGame(final String gameId) throws IOException {
-    return new WebsocketServerMessenger(relayUri, gameId, "host", new DefaultObjectStreamFactory());
+    return new WebsocketServerMessenger(relayUri, gameId, "host");
   }
 
   private static WebsocketClientMessenger joinGame(final String gameId, final String name)
       throws IOException {
-    return new WebsocketClientMessenger(relayUri, gameId, name, new DefaultObjectStreamFactory());
+    return new WebsocketClientMessenger(relayUri, gameId, name);
   }
 
   private static void shutDownQuietly(final RelayMessenger messenger) {
@@ -499,17 +535,8 @@ class WebsocketMessengerIntegrationTest {
     }
   }
 
-  /** A non-String Serializable to prove arbitrary payloads round-trip by value across the relay. */
-  private record Payload(String name, int value) implements Serializable {}
-
-  private static final class CountsReads implements Serializable {
-    private static final long serialVersionUID = 1L;
-    static final AtomicInteger reads = new AtomicInteger();
-
-    private void readObject(final ObjectInputStream in) throws IOException, ClassNotFoundException {
-      in.defaultReadObject();
-      reads.incrementAndGet();
-    }
+  private static Serializable frame(final String text) {
+    return new HasEndPointImplementor(text);
   }
 
   private static final class CollectingListener implements IMessageListener {

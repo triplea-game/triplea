@@ -15,11 +15,11 @@ public final class FakeLobby {
   private final KeyPair keys = Ed25519.generateKeyPair();
   public final JoinPassVerifier passVerifier = new JoinPassVerifier(List.of(keys.getPublic()));
 
-  RelayCredentials hostPass(final String gameId, final String playerName) {
+  public RelayCredentials hostPass(final String gameId, final String playerName) {
     return credentials(gameId, playerName, true, Ed25519.generateKeyPair(), Long.MAX_VALUE);
   }
 
-  RelayCredentials guestPass(final String gameId, final String playerName) {
+  public RelayCredentials guestPass(final String gameId, final String playerName) {
     return guestPass(gameId, playerName, Ed25519.generateKeyPair());
   }
 

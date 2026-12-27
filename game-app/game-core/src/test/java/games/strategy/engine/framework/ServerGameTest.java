@@ -42,7 +42,13 @@ class ServerGameTest extends AbstractClientSettingTestCase {
 
   private static CompletableFuture<byte[]> requestSave(final Messengers messengers) {
     return CompletableFuture.supplyAsync(
-        () -> ((IServerRemote) messengers.getRemote(ServerGame.SERVER_REMOTE)).getSavedGame(),
+        () ->
+            messengers
+                .invokeRemoteMessage(
+                    ServerGame.SERVER_REMOTE,
+                    new IServerRemote.GetSavedGameRequest(),
+                    IServerRemote.GetSavedGameResponse.TYPE)
+                .getSavedGame(),
         Thread::startVirtualThread);
   }
 }

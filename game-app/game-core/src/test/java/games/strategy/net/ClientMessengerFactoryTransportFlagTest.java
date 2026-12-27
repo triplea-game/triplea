@@ -76,8 +76,7 @@ class ClientMessengerFactoryTransportFlagTest extends AbstractClientSettingTestC
         new WebsocketServerMessenger(
             GameRelayServer.createLocalhostConnectionUri(relay.getPort()),
             WebsocketTransport.GAME_ID,
-            "host",
-            new GameObjectStreamFactory(null));
+            "host");
 
     ClientSetting.useWebsocketTransport.setValue(true);
     final ClientModel.ClientProps props =
