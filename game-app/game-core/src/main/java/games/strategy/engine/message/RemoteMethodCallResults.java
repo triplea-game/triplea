@@ -11,6 +11,9 @@ import lombok.Getter;
  * since the method can either throw or return.
  */
 public class RemoteMethodCallResults implements Externalizable {
+  /** Message of the exception that the caller of a remote method gets, caused by the remote one. */
+  public static final String EXCEPTION_ON_REMOTE = "Exception on remote";
+
   private static final long serialVersionUID = 4562274411264858613L;
   private Object returnValue;
   // throwable implements Serializable
