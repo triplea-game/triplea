@@ -14,8 +14,11 @@ import games.strategy.engine.data.Unit;
 import games.strategy.engine.data.UnitType;
 import games.strategy.engine.data.changefactory.ChangeFactory;
 import games.strategy.engine.delegate.IDelegateBridge;
+import games.strategy.triplea.Constants;
 import games.strategy.triplea.delegate.AbstractDelegateTestCase;
 import games.strategy.triplea.delegate.remote.IMoveDelegate;
+import games.strategy.triplea.planner.PlannedTrip.Stop;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -131,6 +134,95 @@ class TurnPlanMoverTest extends AbstractDelegateTestCase {
         moveDelegate.undoMove(i);
       }
     }
+  }
+
+  private Set<UUID> add(final int count, final UnitType type, final Territory to) {
+    final List<Unit> units = type.create(count, british);
+    gameData.performChange(ChangeFactory.addUnits(to, units));
+    return units.stream().map(Unit::getId).collect(Collectors.toSet());
+  }
+
+  private static Set<UUID> union(final Collection<UUID> first, final Collection<UUID> second) {
+    return Stream.concat(first.stream(), second.stream()).collect(Collectors.toSet());
+  }
+
+  @Test
+  void troopsLoadedTogetherSailOnToDifferentSeaZones() {
+    final Set<UUID> someTroops = add(2, infantry, egypt);
+    final Set<UUID> otherTroops = add(2, infantry, egypt);
+    final List<UUID> ships = List.copyOf(pick(2, transport, redSea));
+    for (final List<UUID> assigned : List.of(ships, ships.reversed())) {
+      final TurnPlan load =
+          TurnPlan.EMPTY.withMove(union(someTroops, otherTroops), route(egypt, redSea));
+      final Set<UUID> loading = Set.of(load.moves().getFirst().id());
+      final TurnPlan plan =
+          load.withMoveAfter(
+                  loading,
+                  union(someTroops, Set.of(assigned.getFirst())),
+                  route(redSea, mozambiqueSeaZone))
+              .withMoveAfter(
+                  loading,
+                  union(otherTroops, Set.of(assigned.getLast())),
+                  route(redSea, mozambiqueSeaZone, southAfricaSeaZone));
+
+      assertThat(mover.makeAllMoves(plan)).isEmpty();
+
+      assertThat(unitsIn(mozambiqueSeaZone)).containsAll(someTroops).contains(assigned.getFirst());
+      assertThat(unitsIn(southAfricaSeaZone)).containsAll(otherTroops).contains(assigned.getLast());
+      for (int i = moveDelegate.getMovesMade().size() - 1; i >= 0; i--) {
+        moveDelegate.undoMove(i);
+      }
+    }
+  }
+
+  @Test
+  void troopsWithoutAnOnwardMoveLeaveThePlannedTransportToTheOthers() {
+    final Set<UUID> sailing = add(2, infantry, egypt);
+    final Set<UUID> staying = add(2, infantry, egypt);
+    final Set<UUID> ship = pick(1, transport, redSea);
+    final TurnPlan load = TurnPlan.EMPTY.withMove(union(sailing, staying), route(egypt, redSea));
+    final TurnPlan plan =
+        load.withMoveAfter(
+            Set.of(load.moves().getFirst().id()),
+            union(sailing, ship),
+            route(redSea, mozambiqueSeaZone));
+
+    assertThat(mover.makeAllMoves(plan)).isEmpty();
+
+    assertThat(unitsIn(mozambiqueSeaZone)).containsAll(sailing).containsAll(ship);
+    assertThat(unitsIn(redSea)).containsAll(staying);
+  }
+
+  @Test
+  void loadingNextToAnIgnoredSubmarineIsNoFightToStayFor() {
+    gameData.getProperties().set(Constants.IGNORE_SUB_IN_MOVEMENT, true);
+    gameData.performChange(ChangeFactory.addUnits(redSea, submarine.create(1, germans)));
+    final Set<UUID> tank = pick(1, armour, egypt);
+    final TurnPlan load = TurnPlan.EMPTY.withMove(tank, route(egypt, redSea));
+    final TurnPlan plan =
+        load.withMoveAfter(
+            Set.of(load.moves().getFirst().id()),
+            union(tank, pick(1, transport, redSea)),
+            route(redSea, mozambiqueSeaZone));
+
+    assertThat(mover.makeAllMoves(plan)).isEmpty();
+
+    assertThat(unitsIn(mozambiqueSeaZone)).containsAll(tank);
+  }
+
+  @Test
+  void bonusMovementOnlyCountsForThisTurn() {
+    final Set<UUID> infantryman = add(1, infantry, egypt);
+    gameData.performChange(
+        ChangeFactory.unitPropertyChange(
+            gameData.getUnits().get(infantryman.iterator().next()),
+            1,
+            Unit.PropertyName.BONUS_MOVEMENT));
+    final TurnPlan plan =
+        TurnPlan.EMPTY.withMove(infantryman, route(egypt, eastAfrica, kenya, southAfrica, angola));
+
+    assertThat(mover.getTripsLeft(plan).getFirst().stops())
+        .containsExactly(new Stop(2, 1), new Stop(3, 2), new Stop(4, 3));
   }
 
   @Test

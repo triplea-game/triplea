@@ -38,7 +38,9 @@ class GameMovementPoints implements MovementPoints {
 
   @Override
   public BigDecimal perTurn(final UUID unit) {
-    return BigDecimal.valueOf(units.get(unit).getMaxMovementAllowed());
+    // without the bonus, eg: from a naval base, which only counts for the current turn
+    final Unit mover = units.get(unit);
+    return BigDecimal.valueOf(mover.getUnitAttachment().getMovement(mover.getOwner()));
   }
 
   @Override
