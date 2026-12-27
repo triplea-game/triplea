@@ -1543,6 +1543,8 @@ public class MovePanel extends AbstractMovePanel {
   @Override
   protected final void undoMoveSpecific() {
     getMap().setRoute(null);
+    getMap().setUnitHighlight(Set.of());
+    isHighlightingUnits = false;
   }
 
   /** Sets the text above the buttons, including the name of the player. */
