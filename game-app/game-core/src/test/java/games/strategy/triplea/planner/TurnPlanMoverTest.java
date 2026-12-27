@@ -63,6 +63,11 @@ class TurnPlanMoverTest extends AbstractDelegateTestCase {
     return territory.getUnits().stream().map(Unit::getId).collect(Collectors.toSet());
   }
 
+  private List<PlannedTrip> getTripsLeft(final TurnPlan plan) {
+    return TurnPlanMover.getTripsLeft(
+        gameData, plan, TurnPlanMover.toLegs(moveDelegate.getMovesMade()));
+  }
+
   @Test
   void makesThisTurnsPartOfALongMove() {
     final Set<UUID> tanks = pick(2, armour, egypt);
@@ -72,7 +77,7 @@ class TurnPlanMoverTest extends AbstractDelegateTestCase {
     assertThat(mover.makeMove(plan, plan.moves().getFirst().id())).isEmpty();
 
     assertThat(unitsIn(kenya)).containsAll(tanks);
-    assertThat(mover.getTripsLeft(plan))
+    assertThat(getTripsLeft(plan))
         .extracting(trip -> trip.move().route())
         .containsExactly(route(kenya, southAfrica));
   }
@@ -81,11 +86,11 @@ class TurnPlanMoverTest extends AbstractDelegateTestCase {
   void undoingAMoveBringsThePlannedMoveBack() {
     final TurnPlan plan = TurnPlan.EMPTY.withMove(pick(1, armour, egypt), route(egypt, eastAfrica));
     mover.makeAllMoves(plan);
-    assertThat(mover.getTripsLeft(plan)).isEmpty();
+    assertThat(getTripsLeft(plan)).isEmpty();
 
     moveDelegate.undoMove(0);
 
-    assertThat(mover.getTripsLeft(plan)).extracting(PlannedTrip::move).isEqualTo(plan.moves());
+    assertThat(getTripsLeft(plan)).extracting(PlannedTrip::move).isEqualTo(plan.moves());
   }
 
   @Test
@@ -110,7 +115,7 @@ class TurnPlanMoverTest extends AbstractDelegateTestCase {
             .withMove(infantryman, route(eastAfrica, southAfrica))
             .withMove(tank, route(egypt, eastAfrica));
 
-    assertThat(mover.makeAllMoves(plan)).containsOnlyKeys(plan.moves().getFirst().id());
+    assertThat(mover.makeAllMoves(plan)).containsOnlyKeys(plan.moves().getFirst());
 
     assertThat(unitsIn(eastAfrica)).containsAll(tank).containsAll(infantryman);
   }
@@ -172,7 +177,7 @@ class TurnPlanMoverTest extends AbstractDelegateTestCase {
     assertThat(mover.makeAllMoves(plan)).isEmpty();
 
     assertThat(unitsIn(egypt)).contains(infantryman.getId());
-    assertThat(mover.getTripsLeft(plan).getFirst().legThisTurn()).isEmpty();
+    assertThat(getTripsLeft(plan).getFirst().legThisTurn()).isEmpty();
   }
 
   private Set<UUID> add(final int count, final UnitType type, final Territory to) {
@@ -282,7 +287,7 @@ class TurnPlanMoverTest extends AbstractDelegateTestCase {
     final TurnPlan plan =
         TurnPlan.EMPTY.withMove(infantryman, route(egypt, eastAfrica, kenya, southAfrica, angola));
 
-    assertThat(mover.getTripsLeft(plan).getFirst().stops())
+    assertThat(getTripsLeft(plan).getFirst().stops())
         .containsExactly(new Stop(2, 1), new Stop(3, 2), new Stop(4, 3));
   }
 
