@@ -205,6 +205,7 @@ public final class TripleAFrame extends JFrame implements QuitHandler {
   private final AtomicBoolean inHistory = new AtomicBoolean(false);
   private final AtomicBoolean inGame = new AtomicBoolean(true);
   private @Nullable HistorySynchronizer historySyncher;
+  private volatile GameData panelsGameData;
   @Getter private UiContext uiContext;
   private final JPanel mapAndChatPanel;
   private final @Nullable ChatPanel chatPanel;
@@ -309,6 +310,7 @@ public final class TripleAFrame extends JFrame implements QuitHandler {
 
     this.game = game;
     data = game.getData();
+    panelsGameData = data;
     addZoomKeyboardShortcuts();
     setDefaultCloseOperation(WindowConstants.DO_NOTHING_ON_CLOSE);
     this.uiContext = uiContext;
@@ -881,7 +883,16 @@ public final class TripleAFrame extends JFrame implements QuitHandler {
                 }));
   }
 
+  /** Shows another board on the map; null goes back to the game or its history. */
+  public void showBoard(final @Nullable GameData board) {
+    final GameData newBoard = board == null ? panelsGameData : board;
+    if (mapPanel.getData() != newBoard) {
+      mapPanel.setGameData(newBoard);
+    }
+  }
+
   private void updatePanelsGameDataOffEdt(final GameData newGameData) {
+    panelsGameData = newGameData;
     mapPanel.setGameData(newGameData);
     bottomBar.setGameDataForCurrentTerritory(newGameData);
     if (!TechAdvance.getTechAdvances(newGameData.getTechnologyFrontier(), null).isEmpty()) {

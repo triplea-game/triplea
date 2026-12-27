@@ -9,6 +9,7 @@ import static org.mockito.Mockito.when;
 
 import games.strategy.engine.data.GameData;
 import games.strategy.engine.data.GamePlayer;
+import games.strategy.engine.data.Territory;
 import games.strategy.engine.delegate.IDelegateBridge;
 import games.strategy.engine.player.PlayerBridge;
 import games.strategy.triplea.ai.AiRandom;
@@ -63,11 +64,19 @@ class ProPlannedMovesTest {
           .as("belong to the real game, not to the AI's copy")
           .allMatch(territory -> territory.getData() == data);
 
+      final GameData predictedBoard = plannedMoves.getPredictedBoard();
+      assertThat(predictedBoard).isNotNull().isNotSameAs(data);
+      assertThat(predictedBoard.getMap().getTerritories())
+          .flatExtracting(Territory::getUnits)
+          .filteredOn(unit -> data.getUnits().get(unit.getId()) == null)
+          .as("the new units are placed")
+          .hasSameSizeAs(germans.getUnits());
+
       advanceToStep(bridge, "germanCombatMove");
       data.getMoveDelegate().setDelegateBridgeAndPlayer(bridge);
       data.getMoveDelegate().start();
       final List<Integer> movesLeft = new ArrayList<>();
-      plannedMoves.setChangeListener(() -> movesLeft.add(plannedMoves.getMoves().size()));
+      plannedMoves.addChangeListener(() -> movesLeft.add(plannedMoves.getMoves().size()));
       ai.move(false, data.getMoveDelegate(), data, germans);
 
       assertThat(movesLeft).as("one arrow less per move").contains(plan.size() - 1);
