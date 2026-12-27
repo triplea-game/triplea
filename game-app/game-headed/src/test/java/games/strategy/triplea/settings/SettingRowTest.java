@@ -170,6 +170,25 @@ final class SettingRowTest extends AbstractClientSettingTestCase {
   }
 
   @Test
+  void undoShowsAnOldNumberOutOfRangeAsTheNearestOneInRange() throws Exception {
+    ClientSetting.arrowKeyScrollSpeed.setValue(9000);
+    SwingUtilities.invokeAndWait(
+        () -> {
+          final SettingRow row =
+              newRow(
+                  SelectionComponentFactory.intValueRange(
+                      ClientSetting.arrowKeyScrollSpeed, 0, 500, ""));
+          final JSpinner spinner = (JSpinner) row.getControl();
+          spinner.setValue(300);
+          row.finishEdit();
+
+          row.undo();
+
+          assertThat(spinner.getValue()).isEqualTo(500);
+        });
+  }
+
+  @Test
   void resetToDefaultStoresTheDefaultAndCanBeUndone() throws Exception {
     ClientSetting.arrowKeyScrollSpeed.setValue(200);
     SwingUtilities.invokeAndWait(

@@ -275,10 +275,7 @@ final class SelectionComponentFactory {
       private final TrackedSetting<Integer> tracked =
           TrackedSetting.of(setting, number -> (number + " " + unit).trim().replace(" %", "%"));
       private final JSpinner spinner =
-          new JSpinner(
-              new SpinnerNumberModel(
-                  // a number that an older version stored can be out of range
-                  Math.clamp(setting.getValueOrThrow(), lo, hi), lo, hi, 1));
+          new JSpinner(new SpinnerNumberModel(storedNumberInRange(), lo, hi, 1));
       private final JComponent component =
           unit.isBlank()
               ? spinner
@@ -323,7 +320,12 @@ final class SelectionComponentFactory {
 
       @Override
       public void reset() {
-        spinner.setValue(setting.getValueOrThrow());
+        spinner.setValue(storedNumberInRange());
+      }
+
+      /** A number that an older version stored can be out of range. */
+      private int storedNumberInRange() {
+        return Math.clamp(setting.getValueOrThrow(), lo, hi);
       }
     };
   }
