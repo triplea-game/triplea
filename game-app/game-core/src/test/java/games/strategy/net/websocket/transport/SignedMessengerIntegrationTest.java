@@ -6,6 +6,7 @@ import static org.awaitility.Awaitility.await;
 import static org.junit.jupiter.api.Named.named;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
+import com.google.gson.Gson;
 import games.strategy.engine.message.json.HasEndPointImplementor;
 import games.strategy.engine.message.json.MessageFrames;
 import games.strategy.net.INode;
@@ -30,9 +31,11 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.triplea.game.server.GameRelayServer;
 import org.triplea.game.server.relay.GameRelayEnvelope;
+import org.triplea.game.server.relay.RelayControl.JoinPayload;
 
 /**
  * Runs the messengers with passes over a real relay server. {@link SignedRelaySessionTest} has the
@@ -146,6 +149,51 @@ class SignedMessengerIntegrationTest {
         .hasMessageEndingWith("No valid pass for this game. Join it again from the lobby.");
   }
 
+  @ParameterizedTest
+  @CsvSource({
+    "1, This game is hosted with a newer version of TripleA. Update TripleA to join it.",
+    "-1, 'The host has an older version of TripleA. Ask them to update it, then join again.'"
+  })
+  @DisplayName("A player with another release than the host reads the same with and without a pass")
+  void playerWithAnotherRelease(final int hostIsAheadBy, final String reason) throws IOException {
+    final GameRelayServer relayWithoutPasses = new GameRelayServer(0);
+    relayWithoutPasses.start();
+    final URI uriWithoutPasses =
+        GameRelayServer.createLocalhostConnectionUri(relayWithoutPasses.getPort());
+    try (TamperingProxy proxy = new TamperingProxy(relayUri);
+        TamperingProxy proxyWithoutPasses = new TamperingProxy(uriWithoutPasses)) {
+      proxy.toRelay = envelope -> List.of(withVersion(envelope, hostIsAheadBy));
+      proxyWithoutPasses.toRelay = proxy.toRelay;
+      host(proxy.getUri(), lobby.hostPass("game", "host"));
+      messengers.add(new WebsocketServerMessenger(proxyWithoutPasses.getUri(), "game", "host"));
+
+      assertThatThrownBy(() -> join(relayUri, lobby.guestPass("game", "ann")))
+          .isInstanceOf(IOException.class)
+          .hasMessageEndingWith(reason);
+      assertThatThrownBy(() -> new WebsocketClientMessenger(uriWithoutPasses, "game", "ann"))
+          .isInstanceOf(IOException.class)
+          .hasMessageEndingWith(reason);
+    } finally {
+      relayWithoutPasses.stop();
+    }
+  }
+
+  /** Has a JOIN say that it is from an older or a newer release. */
+  private static GameRelayEnvelope withVersion(
+      final GameRelayEnvelope envelope, final int versionsAhead) {
+    if (!GameRelayEnvelope.TYPE_JOIN.equals(envelope.type())) {
+      return envelope;
+    }
+    final Gson gson = new Gson();
+    final JoinPayload join = gson.fromJson(envelope.payload(), JoinPayload.class);
+    return copy(
+        envelope,
+        envelope.to(),
+        gson.toJson(
+            new JoinPayload(
+                join.playerName(), join.pass(), join.messagesVersion() + versionsAhead)));
+  }
+
   @Test
   @DisplayName("A player who is removed or banned, or whose host leaves, is told so")
   void disconnectionGivesReason() throws IOException {
@@ -174,7 +222,9 @@ class SignedMessengerIntegrationTest {
       final WebsocketClientMessenger bob = join(relayUri, lobby.guestPass("game", "bob"));
       await().atMost(TIMEOUT).until(() -> host.getNodes().size() == 3);
       final List<String> receivedByHost = collectMessages(host);
-      proxy.passesToRelay = envelope -> !GameRelayEnvelope.TYPE_BOOT.equals(envelope.type());
+      proxy.toRelay =
+          envelope ->
+              GameRelayEnvelope.TYPE_BOOT.equals(envelope.type()) ? List.of() : List.of(envelope);
 
       host.removeConnection(ann.getLocalNode());
       assertThat(host.getNodes()).doesNotContain(ann.getLocalNode());

@@ -89,6 +89,8 @@ lost.
 - Don't remove, rename or retype a field, or use it for something else, and don't change a label.
 - If that isn't enough, add a new message with a label of its own, and keep the old one until no player
   can send it any more.
+- If older releases can't play along even so, raise `MessageFrames.VERSION`. Their players then read that
+  they must update, instead of joining a relay game.
 
 Over sockets the remote calls must stay as they are, too: no other number in `@RemoteActionCode`, and no
 other parameters. `RemoteActionCodeTest` compares the numbers.

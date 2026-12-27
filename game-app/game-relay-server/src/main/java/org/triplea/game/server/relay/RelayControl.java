@@ -14,16 +14,15 @@ public final class RelayControl {
   private RelayControl() {}
 
   /**
-   * {@code JOIN} body. A relay that requires passes reads only the pass, any other relay only the
-   * desired display name (and the gameId on the envelope).
+   * {@code JOIN} body. A relay that requires passes reads only the pass and the version, any other
+   * relay only the desired display name and the version (and the gameId on the envelope).
    *
    * @param pass A signed {@link JoinPass}, as text from {@link JoinPassSigner}.
+   * @param messagesVersion Who has a lower one than the host can't play with it. Older releases
+   *     send none, which reads as 0.
    */
-  public record JoinPayload(@Nullable String playerName, @Nullable String pass) {
-    public JoinPayload(final String playerName) {
-      this(playerName, null);
-    }
-  }
+  public record JoinPayload(
+      @Nullable String playerName, @Nullable String pass, int messagesVersion) {}
 
   /** {@code CHALLENGE} body: random text to sign with {@link JoinProof}. */
   public record ChallengePayload(String challenge) {}
@@ -38,8 +37,13 @@ public final class RelayControl {
    */
   public record MemberInfo(String nodeId, String name, @Nullable String pass) {}
 
-  /** {@code WELCOME} body: the assigned identity plus the current member list. */
-  public record WelcomePayload(String nodeId, boolean host, List<MemberInfo> members) {}
+  /**
+   * {@code WELCOME} body: the assigned identity plus the current member list.
+   *
+   * @param messagesVersion That of the host, 0 if it runs an older release.
+   */
+  public record WelcomePayload(
+      String nodeId, boolean host, List<MemberInfo> members, int messagesVersion) {}
 
   /** {@code MEMBER_LEFT} body. */
   public record MemberLeftPayload(String nodeId) {}

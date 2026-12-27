@@ -1,6 +1,7 @@
 package games.strategy.net.websocket.transport;
 
 import com.google.gson.Gson;
+import games.strategy.engine.message.json.MessageFrames;
 import games.strategy.net.INode;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -191,7 +192,8 @@ final class FakeRelay {
                             member.nodeId,
                             member.credentials.getPass().playerName(),
                             member.credentials.getSignedPass()))
-                .toList()));
+                .toList(),
+            MessageFrames.VERSION));
   }
 
   static GameRelayEnvelope control(final String type, final Object payload) {
