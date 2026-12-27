@@ -299,19 +299,56 @@ class ProCombatMoveAiTest {
     assertThat(libya.getMatches(Matches.unitIsOwnedBy(british))).isEmpty();
   }
 
+  /// Like Germany's usual first turn, but with East Poland too strong to attack. The infantry in
+  /// Karelia, Belorussia and Eastern Ukraine are all needed to win both battles, and Moscow,
+  /// Archangel and the Caucasus can replace them.
+  @Test
+  void hardBetaAttacksWithBorderGuardsThatCanBeReplaced() {
+    final GameData ww2v3 = TestMapGameData.WW2V3_1941.getGameData();
+    final Territory baltic = territory("Baltic States", ww2v3);
+    final Territory ukraine = territory("Ukraine", ww2v3);
+    final Territory eastPoland = territory("East Poland", ww2v3);
+    giveToGermans(baltic, 3, 1, 1);
+    giveToGermans(ukraine, 2, 1, 2);
+    giveToGermans(eastPoland, 4, 0, 3);
+    for (final String name : List.of("Belorussia", "Eastern Ukraine")) {
+      addTo(territory(name, ww2v3), unitType("armour", ww2v3).create(1, russians(ww2v3)));
+    }
+
+    moveInCombat(
+        new ProAi("Russians", "Hard Beta (AI)", true), ww2v3, russians(ww2v3), "russianCombatMove");
+
+    assertThat(baltic.getMatches(Matches.unitIsOwnedBy(russians(ww2v3)))).isNotEmpty();
+    assertThat(ukraine.getMatches(Matches.unitIsOwnedBy(russians(ww2v3)))).isNotEmpty();
+  }
+
+  private static void giveToGermans(
+      final Territory t, final int infantry, final int artillery, final int armour) {
+    final GameData data = t.getData();
+    removeFrom(t, t.getUnits());
+    t.setOwner(germans(data));
+    addTo(t, unitType("infantry", data).create(infantry, germans(data)));
+    addTo(t, unitType("artillery", data).create(artillery, germans(data)));
+    addTo(t, unitType("armour", data).create(armour, germans(data)));
+  }
+
   private void moveBritishInCombat(final ProAi ai) {
-    final GamePlayer british = british(gameData);
+    moveInCombat(ai, gameData, british(gameData), "britishCombatMove");
+  }
+
+  private static void moveInCombat(
+      final ProAi ai, final GameData data, final GamePlayer player, final String step) {
     ClientSetting.setPreferences(new MemoryPreferences());
-    final IDelegateBridge bridge = newDelegateBridge(british);
-    advanceToStep(bridge, "britishCombatMove");
-    final IMoveDelegate moveDelegate = gameData.getMoveDelegate();
+    final IDelegateBridge bridge = newDelegateBridge(player);
+    advanceToStep(bridge, step);
+    final IMoveDelegate moveDelegate = data.getMoveDelegate();
     moveDelegate.setDelegateBridgeAndPlayer(bridge);
     final PlayerBridge playerBridge = mock(PlayerBridge.class);
-    when(playerBridge.getGameData()).thenReturn(gameData);
-    ai.initialize(playerBridge, british);
+    when(playerBridge.getGameData()).thenReturn(data);
+    ai.initialize(playerBridge, player);
 
     try {
-      ai.move(false, moveDelegate, gameData, british);
+      ai.move(false, moveDelegate, data, player);
     } finally {
       // The battle calculator is shared by every ProAi; leave no game data behind for other tests.
       ai.stopGame();

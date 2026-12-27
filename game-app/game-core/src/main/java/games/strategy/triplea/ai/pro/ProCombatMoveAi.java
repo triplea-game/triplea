@@ -120,10 +120,16 @@ public class ProCombatMoveAi {
     removeTerritoriesThatArentWorthAttacking(attackOptions);
 
     // Determine how many units to attack each territory with
-    final List<Unit> alreadyMovedUnits =
-        moveOneDefenderToLandTerritoriesBorderingEnemy(attackOptions);
+    final Map<Unit, Set<Territory>> moveOptionsBeforeGuards =
+        new HashMap<>(territoryManager.getAttackOptions().getUnitMoveMap());
+    List<Unit> alreadyMovedUnits = moveOneDefenderToLandTerritoriesBorderingEnemy(attackOptions);
     final List<ProTerritory> beforeWorthCheck = new ArrayList<>(attackOptions);
     determineUnitsToAttackWith(attackOptions, alreadyMovedUnits);
+    if (proData.isBeta() && attackOptions.size() < beforeWorthCheck.size()) {
+      alreadyMovedUnits =
+          releaseGuardsThatCostAnAttack(
+              attackOptions, beforeWorthCheck, alreadyMovedUnits, moveOptionsBeforeGuards);
+    }
     reAddRemovedAmphibAttacks(
         attackOptions, beforeWorthCheck, removedBySelection, alreadyMovedUnits);
 
@@ -1072,6 +1078,89 @@ public class ProCombatMoveAi {
       }
     }
     return alreadyMovedUnits;
+  }
+
+  /**
+   * Plans again without the {@code guards} that units behind them can replace after combat, and
+   * keeps that plan if its attacks are worth more together. eg: Russia needs the infantry in
+   * Karelia and Eastern Ukraine to attack both Baltic States and Ukraine, and Moscow's infantry can
+   * fill in.
+   *
+   * @return the units still held back as guards
+   */
+  private List<Unit> releaseGuardsThatCostAnAttack(
+      final List<ProTerritory> attackOptions,
+      final List<ProTerritory> beforeWorthCheck,
+      final List<Unit> guards,
+      final Map<Unit, Set<Territory>> moveOptionsBeforeGuards) {
+    final Map<Unit, Set<Territory>> unitMoveMap =
+        territoryManager.getAttackOptions().getUnitMoveMap();
+    final List<Unit> kept = new ArrayList<>();
+    List<ProTerritory> trial;
+    List<Unit> irreplaceable;
+    do {
+      for (final Unit guard : guards) {
+        if (kept.contains(guard)) {
+          unitMoveMap.remove(guard);
+        } else if (moveOptionsBeforeGuards.containsKey(guard)) {
+          unitMoveMap.put(guard, moveOptionsBeforeGuards.get(guard));
+        }
+      }
+      trial = new ArrayList<>(beforeWorthCheck);
+      determineUnitsToAttackWith(trial, kept);
+      irreplaceable = findAttackingGuardsWithoutReplacement(guards);
+      kept.addAll(irreplaceable);
+    } while (!irreplaceable.isEmpty());
+
+    if (totalValue(trial) > totalValue(attackOptions)) {
+      ProLogger.debug("Released guards to save an attack, still held: " + kept);
+      attackOptions.clear();
+      attackOptions.addAll(trial);
+      return kept;
+    }
+    unitMoveMap.keySet().removeAll(guards);
+    determineUnitsToAttackWith(attackOptions, guards);
+    return guards;
+  }
+
+  private static double totalValue(final List<ProTerritory> attacks) {
+    return attacks.stream().mapToDouble(ProTerritory::getValue).sum();
+  }
+
+  /** The guards whose attack leaves their territory empty with no idle land unit to refill it. */
+  private List<Unit> findAttackingGuardsWithoutReplacement(final List<Unit> guards) {
+    final Set<Unit> attacking = new HashSet<>();
+    for (final ProTerritory patd : territoryManager.getAttackOptions().getTerritoryMap().values()) {
+      attacking.addAll(patd.getUnits());
+      attacking.addAll(patd.getAmphibAttackMap().keySet());
+    }
+    final Set<Territory> guarded = new HashSet<>();
+    guards.forEach(guard -> guarded.add(proData.getUnitTerritory(guard)));
+    final Predicate<Unit> isIdleLandUnit =
+        Matches.unitIsOwnedBy(player)
+            .and(Matches.unitIsLand())
+            .and(Matches.unitIsNotInfrastructure())
+            .and(Matches.unitCanMove())
+            .and(u -> !attacking.contains(u));
+    final Set<Unit> replacements = new HashSet<>();
+    final List<Unit> irreplaceable = new ArrayList<>();
+    for (final Unit guard : guards) {
+      final Territory t = proData.getUnitTerritory(guard);
+      if (!attacking.contains(guard) || t.anyUnitsMatch(isIdleLandUnit)) {
+        continue;
+      }
+      final Optional<Unit> replacement =
+          data
+              .getMap()
+              .getNeighbors(t, ProMatches.territoryCanMoveLandUnits(player, false))
+              .stream()
+              .filter(neighbor -> !guarded.contains(neighbor))
+              .flatMap(neighbor -> neighbor.getMatches(isIdleLandUnit).stream())
+              .filter(u -> !replacements.contains(u))
+              .findFirst();
+      replacement.ifPresentOrElse(replacements::add, () -> irreplaceable.add(guard));
+    }
+    return irreplaceable;
   }
 
   private void removeTerritoriesWhereTransportsAreExposed() {
