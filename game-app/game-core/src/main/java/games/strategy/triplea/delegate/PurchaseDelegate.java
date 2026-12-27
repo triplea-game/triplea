@@ -12,12 +12,12 @@ import games.strategy.engine.data.RepairRule;
 import games.strategy.engine.data.Resource;
 import games.strategy.engine.data.ResourceCollection;
 import games.strategy.engine.data.Rule;
-import games.strategy.engine.data.Territory;
 import games.strategy.engine.data.Unit;
 import games.strategy.engine.data.UnitType;
 import games.strategy.engine.data.changefactory.ChangeFactory;
 import games.strategy.engine.framework.I18n;
 import games.strategy.triplea.Properties;
+import games.strategy.triplea.UnitUtils;
 import games.strategy.triplea.attachments.AbstractTriggerAttachment;
 import games.strategy.triplea.attachments.FireTriggerParams;
 import games.strategy.triplea.attachments.ICondition;
@@ -190,13 +190,7 @@ public class PurchaseDelegate extends BaseTripleADelegate
           return I18n.text("rules.PurchaseDelegate.unitNotAllowed", type.getName());
         } else if (maxBuilt > 0) {
           // count how many units are yet to be placed or are in the field
-          int currentlyBuilt = player.getUnitCollection().countMatches(Matches.unitIsOfType(type));
-
-          final Predicate<Unit> unitTypeOwnedBy =
-              Matches.unitIsOfType(type).and(Matches.unitIsOwnedBy(player));
-          for (final Territory t : getData().getMap().getTerritories()) {
-            currentlyBuilt += t.getUnitCollection().countMatches(unitTypeOwnedBy);
-          }
+          final int currentlyBuilt = UnitUtils.getOwnedUnitCount(type, player, getData());
 
           // Use Math.max(0, ...) to avoid negative if existing count exceeds limit.
           final int allowedBuild = Math.max(0, maxBuilt - currentlyBuilt);
