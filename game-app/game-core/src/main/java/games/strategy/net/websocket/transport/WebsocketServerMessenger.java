@@ -8,6 +8,7 @@ import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.net.URI;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import javax.annotation.Nullable;
 import lombok.Getter;
 import lombok.Setter;
@@ -26,6 +27,9 @@ public class WebsocketServerMessenger extends RelayMessenger implements IServerM
   @Setter(onMethod_ = {@Override})
   @Nullable
   private volatile ILoginValidator loginValidator;
+
+  @Getter(onMethod_ = {@Override})
+  private final Set<String> mutedPlayers = ConcurrentHashMap.newKeySet();
 
   /** The relay's address; the local node's own address is synthetic. */
   @Getter(onMethod_ = {@Override})

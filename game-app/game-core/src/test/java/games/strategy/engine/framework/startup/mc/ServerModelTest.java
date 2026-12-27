@@ -9,6 +9,7 @@ import static com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo;
 import static games.strategy.engine.framework.CliProperties.LOBBY_GAME_COMMENTS;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -20,6 +21,9 @@ import static org.mockito.Mockito.when;
 
 import com.github.tomakehurst.wiremock.WireMockServer;
 import com.github.tomakehurst.wiremock.client.WireMock;
+import games.strategy.engine.chat.Chat;
+import games.strategy.engine.chat.ChatMessage;
+import games.strategy.engine.chat.MessengersChatTransmitter;
 import games.strategy.engine.data.GameData;
 import games.strategy.engine.data.GamePlayer;
 import games.strategy.engine.framework.relay.RelayGame;
@@ -27,6 +31,7 @@ import games.strategy.engine.framework.startup.launcher.LaunchAction;
 import games.strategy.engine.framework.startup.launcher.ServerLauncher;
 import games.strategy.engine.framework.startup.login.ClientLogin;
 import games.strategy.engine.framework.startup.login.ClientLoginUi;
+import games.strategy.engine.framework.startup.mc.messages.ModeratorMessage;
 import games.strategy.engine.framework.startup.ui.panels.main.game.selector.GameSelectorModel;
 import games.strategy.engine.message.MessageContext;
 import games.strategy.engine.message.wire.BooleanResponse;
@@ -35,24 +40,29 @@ import games.strategy.net.ClientMessenger;
 import games.strategy.net.DefaultObjectStreamFactory;
 import games.strategy.net.IMessenger;
 import games.strategy.net.INode;
+import games.strategy.net.IServerMessenger;
 import games.strategy.net.MessengerTestUtils;
 import games.strategy.net.Messengers;
 import games.strategy.net.Node;
 import games.strategy.net.websocket.transport.FakeLobby;
+import games.strategy.net.websocket.transport.WebsocketClientMessenger;
 import games.strategy.triplea.settings.AbstractClientSettingTestCase;
 import games.strategy.triplea.settings.ClientSetting;
 import games.strategy.triplea.xml.TestMapGameData;
 import java.io.IOException;
+import java.io.Serializable;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.net.URI;
 import java.time.Duration;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
@@ -65,6 +75,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.triplea.domain.data.SystemId;
+import org.triplea.domain.data.UserName;
 import org.triplea.game.server.GameRelayServer;
 import org.triplea.java.Interruptibles;
 
@@ -365,6 +376,68 @@ class ServerModelTest extends AbstractClientSettingTestCase {
               .withRequestBody(matchingJsonPath("$.gameId", equalTo("reserved-id")))
               .withRequestBody(matchingJsonPath("$.lobbyGame.comments", equalTo("comments"))));
       lobbyServer.verify(0, postRequestedFor(urlEqualTo("/lobby/games/post-game")));
+    }
+
+    private WebsocketClientMessenger join(final String playerName) throws IOException {
+      return new WebsocketClientMessenger(
+          GameRelayServer.createLocalhostConnectionUri(relay.getPort()),
+          lobby.guestPass("reserved-id", playerName));
+    }
+
+    @Test
+    @DisplayName(
+        "The host can mute, disconnect and ban a player from the chat, and nobody else can")
+    void moderatorActions() throws Exception {
+      host();
+      final IServerMessenger ann = serverModel.getMessenger();
+      final List<Serializable> receivedByHost = new CopyOnWriteArrayList<>();
+      ann.addMessageListener((msg, from) -> receivedByHost.add(msg));
+      final WebsocketClientMessenger bob = join("bob");
+      final WebsocketClientMessenger cid = join("cid");
+      try {
+        final List<String> problemsOfBob = new CopyOnWriteArrayList<>();
+        bob.addErrorListener(problem -> problemsOfBob.add(problem.getMessage()));
+        final Chat chatOfBob = newChat(bob);
+        final Chat chatOfCid = newChat(cid);
+
+        final ModeratorMessage fromBob = ModeratorMessage.newDisconnect("cid");
+        bob.send(fromBob, bob.getServerNode());
+        await().until(() -> receivedByHost.contains(fromBob));
+        assertThat(ann.getPlayerNames()).containsExactlyInAnyOrder("ann", "bob", "cid");
+
+        ann.send(ModeratorMessage.newToggleMute("bob"), ann.getServerNode());
+        chatOfBob.sendMessage("while muted");
+        // the host handles the messages of one player in order
+        final ModeratorMessage afterChat = ModeratorMessage.newBan("cid");
+        bob.send(afterChat, bob.getServerNode());
+        await().until(() -> receivedByHost.contains(afterChat));
+        ann.send(ModeratorMessage.newToggleMute("bob"), ann.getServerNode());
+        chatOfBob.sendMessage("after unmuting");
+        await().until(() -> chatOfCid.getChatHistory().size() == 3);
+        assertThat(chatOfCid.getChatHistory())
+            .containsExactly(
+                new ChatMessage(UserName.of("ann"), "bob was muted"),
+                new ChatMessage(UserName.of("ann"), "bob can talk again"),
+                new ChatMessage(UserName.of("bob"), "after unmuting"));
+
+        ann.send(ModeratorMessage.newDisconnect("bob"), ann.getServerNode());
+        await().until(() -> !problemsOfBob.isEmpty());
+        assertThat(problemsOfBob).containsExactly("Removed by host");
+        assertThat(ann.getPlayerNames()).containsExactlyInAnyOrder("ann", "cid");
+
+        ann.send(ModeratorMessage.newBan("cid"), ann.getServerNode());
+        await().until(() -> !cid.isConnected());
+        assertThatThrownBy(() -> join("cid")).hasMessageContaining("banned");
+      } finally {
+        bob.shutDown();
+        cid.shutDown();
+      }
+    }
+
+    private Chat newChat(final IMessenger messenger) {
+      final Messengers messengers = new Messengers(messenger);
+      ServerModel.registerMessageHandlers(messengers);
+      return new Chat(new MessengersChatTransmitter(ServerModel.CHAT_NAME, messengers));
     }
 
     @Test
