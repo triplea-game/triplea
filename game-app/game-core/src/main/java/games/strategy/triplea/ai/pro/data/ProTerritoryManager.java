@@ -1220,6 +1220,7 @@ public class ProTerritoryManager {
             final Set<Territory> loadFromTerritories = new HashSet<>();
             if (!transport.getTransporting(transportTerritory).isEmpty()) {
               haveUnitsToTransport = true;
+              loadFromTerritories.add(transportTerritory);
             } else if (Matches.territoryHasEnemySeaUnits(player).negate().test(from)
                 && (isCheckingEnemyAttacks || ProMatches.transportCanLoad().test(transport))) {
               int capacity = transport.getUnitAttachment().getTransportCapacity();

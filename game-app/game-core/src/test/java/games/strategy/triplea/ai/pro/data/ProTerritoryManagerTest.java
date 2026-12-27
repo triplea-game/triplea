@@ -87,6 +87,44 @@ class ProTerritoryManagerTest {
     assertThat(seaMoves).contains(northSea, westSpainSea).doesNotContain(eastCanadaSea);
   }
 
+  @Test
+  void transportThatStartsTheTurnLoadedCanAssaultAnEnemyCoast() {
+    final GamePlayer british = british(transportData);
+    final Territory france = territory("France", transportData);
+    final Unit loadedTransport = transport(transportData).create(british);
+    final Unit cargo = infantry(transportData).create(british);
+    cargo.setTransportedBy(loadedTransport);
+    addTo(territory("6 Sea Zone", transportData), List.of(loadedTransport, cargo));
+    transportData.getSequence().setRoundAndStep(1, "Combat Move", british);
+
+    final ProData proData = new ProData();
+    proData.initializeSimulation(null, transportData, british);
+    final ProTerritoryManager manager = new ProTerritoryManager(null, proData);
+    manager.populateAttackOptions();
+
+    assertThat(manager.getAttackOptions().getTransportList())
+        .filteredOn(t -> t.getTransport().equals(loadedTransport))
+        .flatExtracting(t -> t.getTransportMap().keySet())
+        .contains(france);
+  }
+
+  @Test
+  void enemyTransportThatIsLoadedThreatensTheCoastItCanReach() {
+    final GamePlayer british = british(transportData);
+    final Territory france = territory("France", transportData);
+    final Unit loadedTransport = transport(transportData).create(british);
+    final Unit cargo = infantry(transportData).create(british);
+    cargo.setTransportedBy(loadedTransport);
+    addTo(territory("6 Sea Zone", transportData), List.of(loadedTransport, cargo));
+
+    final ProData proData = new ProData();
+    proData.initializeSimulation(null, transportData, germans(transportData));
+    final ProTerritoryManager manager = new ProTerritoryManager(null, proData);
+    manager.populateEnemyAttackOptions(List.of(), List.of(france));
+
+    assertThat(manager.getEnemyAttackOptions().getMax(france).getMaxAmphibUnits()).contains(cargo);
+  }
+
   private static void barTransportsFrom(final Territory seaZone, final GameData data)
       throws Exception {
     final var marsh = TerritoryEffectHelper.getEffects(territory("West Canada", data));

@@ -1513,7 +1513,8 @@ class ProNonCombatMoveAi {
           final ProTerritory proTerritory = moveMap.get(t);
           if (proTerritory != null && proTerritory.getValue() > maxValue) {
             // Find units to load
-            final Set<Territory> territoriesCanLoadFrom = amphibData.getSeaTransportMap().get(t);
+            final Set<Territory> territoriesCanLoadFrom =
+                new HashSet<>(amphibData.getSeaTransportMap().get(t));
             // Don't transport adjacent units
             territoriesCanLoadFrom.removeAll(data.getMap().getNeighbors(t));
             final List<Unit> amphibUnitsToAdd =
