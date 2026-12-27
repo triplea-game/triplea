@@ -4,6 +4,7 @@ import com.google.common.collect.Iterables;
 import games.strategy.engine.ClientFileSystemHelper;
 import games.strategy.engine.data.GameData;
 import games.strategy.engine.data.GamePlayer;
+import games.strategy.engine.data.ProductionRule;
 import games.strategy.engine.data.Route;
 import games.strategy.engine.data.Territory;
 import games.strategy.engine.data.Unit;
@@ -14,6 +15,7 @@ import games.strategy.triplea.formatter.MyFormatter;
 import games.strategy.triplea.planner.Badge.Button;
 import games.strategy.triplea.planner.Badge.Hit;
 import games.strategy.triplea.ui.MouseDetails;
+import games.strategy.triplea.ui.PlannedProductionPanel;
 import games.strategy.triplea.ui.TripleAFrame;
 import games.strategy.triplea.ui.UnitChooser;
 import games.strategy.triplea.ui.panels.map.MapOverlay;
@@ -35,13 +37,16 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import javax.annotation.Nullable;
+import javax.swing.Action;
 import javax.swing.ButtonModel;
 import javax.swing.JButton;
 import javax.swing.JOptionPane;
 import javax.swing.JToggleButton;
 import javax.swing.SwingUtilities;
 import lombok.Getter;
+import org.triplea.java.collections.IntegerMap;
 import org.triplea.swing.JButtonBuilder;
+import org.triplea.swing.SwingAction;
 
 /**
  * Shows planned moves as arrows on the map and lets the player change and make them. While it is
@@ -71,6 +76,10 @@ public class TurnPlanner implements MapOverlay {
           .actionListener(this::makeAllMoves)
           .build();
 
+  @Getter
+  private final Action planPurchaseAction =
+      SwingAction.of(I18n.text("actions.TurnPlanner.planPurchase"), this::planPurchase);
+
   private final AtomicBoolean isRefreshPending = new AtomicBoolean(false);
   private List<PlannedTrip> trips = List.of();
   private Optional<Hit> hit = Optional.empty();
@@ -92,6 +101,7 @@ public class TurnPlanner implements MapOverlay {
     switchModel.setEnabled(!localPlayers.isEmpty());
     switchModel.addItemListener(event -> onSwitched());
     makeAllButton.setVisible(false);
+    planPurchaseAction.setEnabled(false);
     gameData.addDataChangeListener(change -> refreshSoon());
   }
 
@@ -101,6 +111,11 @@ public class TurnPlanner implements MapOverlay {
       frame.prepareForPlanning();
     }
     makeAllButton.setVisible(isOn());
+    enablePlanPurchase();
+  }
+
+  private void enablePlanPurchase() {
+    planPurchaseAction.setEnabled(isOn() && !plans.getPurchasePlanners().isEmpty());
   }
 
   public boolean isOn() {
@@ -126,6 +141,7 @@ public class TurnPlanner implements MapOverlay {
                   .collect(Collectors.joining("<br>")),
           I18n.text("actions.TurnPlanner.removedTitle"));
     }
+    enablePlanPurchase();
     refreshSoon();
   }
 
@@ -457,6 +473,52 @@ public class TurnPlanner implements MapOverlay {
                 panel.makePlannedMoves(
                     moveDelegate -> new TurnPlanMover(gameData, moveDelegate).makeAllMoves(plan),
                     this::showRefusals));
+  }
+
+  private void planPurchase() {
+    final List<GamePlayer> players = plans.getPurchasePlanners();
+    final Optional<GamePlayer> chosen =
+        players.size() > 1 ? letPlayerChoose(players) : players.stream().findFirst();
+    chosen.ifPresent(
+        player ->
+            plans.setPurchase(
+                player,
+                PlannedProductionPanel.getProduction(
+                    player,
+                    frame,
+                    gameData,
+                    plans.getBudget(player),
+                    getPurchase(player),
+                    getMap().getUiContext())));
+  }
+
+  private Optional<GamePlayer> letPlayerChoose(final List<GamePlayer> players) {
+    final Object[] names = players.stream().map(GamePlayer::getName).toArray();
+    final Object name =
+        JOptionPane.showInputDialog(
+            frame,
+            I18n.text("actions.TurnPlanner.choosePlayer"),
+            I18n.text("actions.TurnPlanner.planPurchase"),
+            JOptionPane.PLAIN_MESSAGE,
+            null,
+            names,
+            names[0]);
+    return players.stream().filter(player -> player.getName().equals(name)).findFirst();
+  }
+
+  /** Returns what the player can buy of the planned purchase, after telling what they can't. */
+  public IntegerMap<ProductionRule> getPurchase(final GamePlayer player) {
+    final PlannedPurchase purchase = plans.getPurchase(player);
+    if (!purchase.leftOut().isEmpty()) {
+      JOptionPane.showMessageDialog(
+          frame,
+          I18n.text(
+              "actions.TurnPlanner.leftOut",
+              MyFormatter.integerDefaultNamedMapToString(purchase.leftOut(), ", ", " ", true)),
+          I18n.text("actions.TurnPlanner.purchaseTitle", player.getName()),
+          JOptionPane.INFORMATION_MESSAGE);
+    }
+    return purchase.rules();
   }
 
   private void showRefusals(final Map<PlannedMove, String> refusals) {

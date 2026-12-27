@@ -92,13 +92,8 @@ class ProductionPanel extends JPanel {
       final GameData data,
       final boolean bid,
       final IntegerMap<ProductionRule> initialPurchase) {
-    dialog =
-        new JDialog(
-            parent,
-            bid
-                ? I18n.text("actions.ProductionPanel.titleBid")
-                : I18n.text("actions.ProductionPanel.title"),
-            true);
+    this.bid = bid;
+    dialog = new JDialog(parent, getTitle(), true);
     dialog.setContentPane(this);
 
     SwingKeyBinding.addKeyBinding(
@@ -107,7 +102,6 @@ class ProductionPanel extends JPanel {
         () -> dialog.setVisible(false));
     SwingKeyBinding.addKeyBinding(dialog, KeyCode.ESCAPE, () -> dialog.setVisible(false));
 
-    this.bid = bid;
     this.data = data;
     done = new JButton(doneAction);
     done.setToolTipText(I18n.text("actions.ProductionPanel.doneTooltip"));
@@ -121,6 +115,12 @@ class ProductionPanel extends JPanel {
     dialog.setVisible(true);
     dialog.dispose();
     return getProduction();
+  }
+
+  protected String getTitle() {
+    return bid
+        ? I18n.text("actions.ProductionPanel.titleBid")
+        : I18n.text("actions.ProductionPanel.title");
   }
 
   // this method can be accessed by subclasses

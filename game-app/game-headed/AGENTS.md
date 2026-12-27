@@ -204,10 +204,12 @@ Other drawables: `AbstractDrawable` (base impl), `TerritoryDrawable` (base terri
 
 ### Turn Planner (`games.strategy.triplea.planner`)
 
-*Game > Plan Moves* shows planned moves as arrows on the live map. It is only there with
-`ClientSetting.showBetaFeatures`. The rules and the plan are in the same package in game-core
-(`TurnPlans`, `TurnPlan`, `TurnPlanMover`); this module has only the UI:
-- **`TurnPlanner`** — The `MapOverlay`: picks units, adds, removes and makes planned moves.
+*Game > Plan Turn* shows planned moves as arrows on the live map. *Game > Plan Purchase* plans what
+the next purchase dialog opens with. Both are only there with `ClientSetting.showBetaFeatures`. The
+rules and the plan are in the same package in game-core (`TurnPlans`, `TurnPlan`, `TurnPlanMover`);
+this module has only the UI:
+- **`TurnPlanner`** — The `MapOverlay`: picks units, adds, removes and makes planned moves. Opens the
+  dialog for a planned purchase.
 - **`Badge`** — Where the turn numbers are on the map, and which of their buttons the mouse is on.
 
 ### Root UI Components (`ui/`)
@@ -215,7 +217,7 @@ Other drawables: `AbstractDrawable` (base impl), `TerritoryDrawable` (base terri
 Key classes by functional area:
 
 **Production & Resources:**
-- `ProductionPanel`, `EditProductionPanel`, `TabbedProductionPanel` — Unit purchase UI
+- `ProductionPanel`, `EditProductionPanel`, `TabbedProductionPanel`, `PlannedProductionPanel` — Unit purchase UI
 - `ProductionRepairPanel` — Unit repair
 - `ProductionTabsProperties` — Tab configuration
 - `ResourceBar` — Resource display
