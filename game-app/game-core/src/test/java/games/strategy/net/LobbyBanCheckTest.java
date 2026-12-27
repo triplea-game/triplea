@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import games.strategy.engine.framework.startup.login.ClientLoginValidator;
@@ -96,7 +98,18 @@ class LobbyBanCheckTest {
     when(lobby.isPlayerBanned(any())).thenReturn(true, false);
 
     assertThatThrownBy(() -> join("player")).hasMessageContaining("banned");
-    assertThat(join("player").isConnected()).isTrue();
+    await().ignoreExceptions().until(() -> join("player").isConnected());
+  }
+
+  @Test
+  void bannedPlayerWhoKeepsConnectingDoesNotKeepTheLobbyBusy() {
+    when(lobby.isPlayerBanned(any())).thenReturn(true);
+
+    for (int i = 0; i < 3; i++) {
+      assertThatThrownBy(() -> join("player")).hasMessageContaining("banned");
+    }
+
+    verify(lobby, times(1)).isPlayerBanned(any());
   }
 
   @Test

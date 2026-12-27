@@ -72,6 +72,14 @@ public class ServerMessenger implements IServerMessenger, NioSocketListener {
   private final Cache<String, Boolean> recentlyNotBanned =
       Caffeine.newBuilder().expireAfterWrite(Duration.ofMinutes(1)).build();
 
+  /**
+   * Banned addresses the lobby is not asked about again for now. Others can't connect while it is
+   * asked, so a banned player who keeps connecting would lock them out. Short, because the lobby
+   * doesn't report when a ban ends.
+   */
+  private final Cache<String, Boolean> recentlyBanned =
+      Caffeine.newBuilder().expireAfterWrite(Duration.ofSeconds(5)).build();
+
   @Setter @Nullable private GameToLobbyConnection gameToLobbyConnection;
 
   public ServerMessenger(
@@ -199,12 +207,15 @@ public class ServerMessenger implements IServerMessenger, NioSocketListener {
   private boolean updateLobbyBan(final SocketChannel channel) {
     try {
       final String ip = channel.socket().getInetAddress().getHostAddress();
-      if (gameToLobbyConnection == null || recentlyNotBanned.getIfPresent(ip) != null) {
+      if (gameToLobbyConnection == null
+          || recentlyNotBanned.getIfPresent(ip) != null
+          || recentlyBanned.getIfPresent(ip) != null) {
         return true;
       }
       final boolean wasBanned = lobbyBannedIpAddresses.contains(ip);
       if (gameToLobbyConnection.isPlayerBanned(ip)) {
         lobbyBannedIpAddresses.add(ip);
+        recentlyBanned.put(ip, true);
       } else {
         // keeps a ban that the lobby reported while it was being asked
         if (wasBanned) {
