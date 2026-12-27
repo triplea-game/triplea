@@ -1790,6 +1790,8 @@ public class ProCombatMoveAi {
       if (!ProSeaBlockerUtils.canUnloadAt(data, enemyTransports, target, blocks)) {
         continue;
       }
+      // Differs per target: releasing a ship can leave an attack without units
+      final Set<Territory> attacked = attackedTerritories();
       // A warship that isn't attacking can already block: non-combat move will use it
       boolean freeBlocker = false;
       Unit bestShip = null;
@@ -1801,7 +1803,7 @@ public class ProCombatMoveAi {
         }
         for (final Unit u : z.getMatches(warship)) {
           final Optional<Territory> blockZone =
-              findBlockZone(enemyTransports, target, blocks, z, u);
+              findBlockZone(enemyTransports, target, blocks, attacked, z, u);
           if (blockZone.isEmpty()) {
             continue;
           }
@@ -1895,13 +1897,14 @@ public class ProCombatMoveAi {
       final Map<Unit, Territory> enemyTransports,
       final Territory target,
       final Set<Territory> blocks,
+      final Set<Territory> attacked,
       final Territory from,
       final Unit ship) {
     for (final Territory z :
         ProSeaBlockerUtils.seaZonesInReach(data, player, from, ship.getMovementLeft().intValue())) {
       if (enemyTransports.containsValue(z)
           || z.anyUnitsMatch(Matches.enemyUnit(player))
-          || ProSeaBlockerUtils.enemyCanAttack(player, z, attackedTerritories())) {
+          || ProSeaBlockerUtils.enemyCanAttack(player, z, attacked)) {
         continue;
       }
       final Set<Territory> withZone = new HashSet<>(blocks);
