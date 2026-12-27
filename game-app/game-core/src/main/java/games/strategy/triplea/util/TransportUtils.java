@@ -54,15 +54,31 @@ public final class TransportUtils {
   /** Returns a map of unit -> transport. Tries to load units evenly across all transports. */
   public static Map<Unit, Unit> mapTransportsToLoad(
       final Collection<Unit> units, final Collection<Unit> transports) {
+    final Map<Unit, Unit> mapping = new HashMap<>();
+    addTransportsToLoad(units, transports, mapping);
+    return mapping;
+  }
 
-    List<Unit> canBeTransported = CollectionUtils.getMatches(units, Matches.unitCanBeTransported());
+  /**
+   * Like {@link #mapTransportsToLoad}, but adds to a map of unit -> transport. Units that are in it
+   * already stay on their transport and take up room there.
+   */
+  public static void addTransportsToLoad(
+      final Collection<Unit> units,
+      final Collection<Unit> transports,
+      final Map<Unit, Unit> mapping) {
+
+    List<Unit> canBeTransported =
+        CollectionUtils.getMatches(
+            units, Matches.unitCanBeTransported().and(unit -> !mapping.containsKey(unit)));
     canBeTransported = sortByTransportCostDescending(canBeTransported);
     List<Unit> canTransport = CollectionUtils.getMatches(transports, Matches.unitCanTransport());
     canTransport = sortByTransportCapacityDescendingThenMovesDescending(canTransport);
 
     // Add units to transports evenly
-    final Map<Unit, Unit> mapping = new HashMap<>();
     final IntegerMap<Unit> addedLoad = new IntegerMap<>();
+    mapping.forEach(
+        (unit, transport) -> addedLoad.add(transport, unit.getUnitAttachment().getTransportCost()));
     for (final Unit unit : canBeTransported) {
       final Optional<Unit> transport =
           loadUnitIntoFirstAvailableTransport(unit, canTransport, mapping, addedLoad);
@@ -73,7 +89,6 @@ public final class TransportUtils {
         canTransport.add(transport.get());
       }
     }
-    return mapping;
   }
 
   /**

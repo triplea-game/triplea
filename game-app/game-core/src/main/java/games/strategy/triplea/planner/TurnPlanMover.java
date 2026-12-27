@@ -25,6 +25,7 @@ import java.util.UUID;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import lombok.AllArgsConstructor;
+import org.triplea.java.collections.CollectionUtils;
 
 /**
  * Makes planned moves on the board, with the same calls to the host as a move made on the map. The
@@ -130,16 +131,24 @@ public class TurnPlanMover {
     return move.units().stream().allMatch(unit -> move.start().equals(locations.get(unit)));
   }
 
-  /** Landing troops is not leaving the fight: a sea battle comes before the landing. */
+  /**
+   * Landing troops is not leaving the fight: a sea battle comes before the landing. Troops that
+   * were loaded didn't come for a fight at sea.
+   */
   private boolean isLeavingFight(final PlannedMove move, final List<Leg> movesMade) {
-    final boolean arrivedThisPhase =
-        movesMade.stream()
-            .anyMatch(
-                leg ->
-                    leg.end().equals(move.start())
-                        && !Collections.disjoint(leg.units(), move.units()));
     try (GameData.Unlocker ignored = gameData.acquireReadLock()) {
       final Territory start = gameData.getMap().getTerritoryOrThrow(move.start());
+      final Set<UUID> fighters =
+          toUnits(move.units()).stream()
+              .filter(unit -> !start.isWater() || !Matches.unitIsLand().test(unit))
+              .map(Unit::getId)
+              .collect(Collectors.toSet());
+      final boolean arrivedThisPhase =
+          movesMade.stream()
+              .anyMatch(
+                  leg ->
+                      leg.end().equals(move.start())
+                          && !Collections.disjoint(leg.units(), fighters));
       final Territory end = gameData.getMap().getTerritoryOrThrow(move.end());
       final boolean isLanding = start.isWater() && !end.isWater();
       return arrivedThisPhase
@@ -159,31 +168,35 @@ public class TurnPlanMover {
       units.addAll(cargo);
       final boolean isLoading = route.isSeaLoad() && units.stream().anyMatch(Matches.unitIsLand());
       return new MoveDescription(
-          units,
-          route,
-          isLoading
-              ? TransportUtils.mapTransports(route, units, getTransportsToLoad(leg, plan, route))
-              : Map.of());
+          units, route, isLoading ? mapTransportsToLoad(units, plan, route.getEnd()) : Map.of());
     }
   }
 
-  /** Prefers the transports that the units will sail on with, according to the plan. */
-  private Collection<Unit> getTransportsToLoad(
-      final Leg leg, final TurnPlan plan, final Route route) {
-    final Set<UUID> travelCompanions =
-        plan.moves().stream()
-            .filter(move -> move.start().equals(leg.end()))
-            .filter(move -> !Collections.disjoint(move.units(), leg.units()))
-            .flatMap(move -> move.units().stream())
-            .collect(Collectors.toSet());
+  /**
+   * Returns a map of unit -> transport. Units go onto a transport that they will sail on with,
+   * according to the plan. The others take one that stays, if it has room.
+   */
+  private Map<Unit, Unit> mapTransportsToLoad(
+      final Collection<Unit> units, final TurnPlan plan, final Territory seaZone) {
     final Predicate<Unit> isOwnTransport =
         Matches.unitIsSeaTransport()
-            .and(Matches.unitIsOwnedBy(toUnits(leg.units()).getFirst().getOwner()));
-    final List<Unit> transports =
-        route.getEnd().getUnits().stream().filter(isOwnTransport).toList();
-    final List<Unit> planned =
-        transports.stream().filter(unit -> travelCompanions.contains(unit.getId())).toList();
-    return planned.isEmpty() ? transports : planned;
+            .and(Matches.unitIsOwnedBy(CollectionUtils.getAny(units).getOwner()));
+    final List<Unit> transports = seaZone.getMatches(isOwnTransport);
+    final List<Unit> stayingTransports = new ArrayList<>(transports);
+    final Map<Unit, Unit> transportsByUnit = new HashMap<>();
+    for (final PlannedMove move : plan.moves()) {
+      if (move.start().equals(seaZone.getName())) {
+        final Predicate<Unit> isInMove = unit -> move.units().contains(unit.getId());
+        TransportUtils.addTransportsToLoad(
+            CollectionUtils.getMatches(units, isInMove),
+            CollectionUtils.getMatches(transports, isInMove),
+            transportsByUnit);
+        stayingTransports.removeIf(isInMove);
+      }
+    }
+    TransportUtils.addTransportsToLoad(units, stayingTransports, transportsByUnit);
+    TransportUtils.addTransportsToLoad(units, transports, transportsByUnit);
+    return transportsByUnit;
   }
 
   private List<Unit> toUnits(final Collection<UUID> ids) {
