@@ -39,7 +39,7 @@ class LobbyLinkTest {
   }
 
   @AfterEach
-  void stopLink() {
+  void stopLink() throws InterruptedException {
     link.stop();
   }
 

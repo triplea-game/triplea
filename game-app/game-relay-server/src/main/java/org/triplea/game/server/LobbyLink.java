@@ -107,8 +107,10 @@ class LobbyLink {
   }
 
   @VisibleForTesting
-  void stop() {
+  void stop() throws InterruptedException {
     executor.shutdownNow();
+    // It may just be connecting.
+    executor.awaitTermination(10, TimeUnit.SECONDS);
     if (banConnection != null) {
       banConnection.shutdown();
     }
@@ -173,6 +175,9 @@ class LobbyLink {
 
   /** Has the next check connect anew. */
   private void dropBanConnection(final String problem) {
+    if (executor.isShutdown()) {
+      return;
+    }
     log.info("Not told of the lobby's bans, still trying: {}", problem);
     executor.execute(
         () -> {
