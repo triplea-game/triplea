@@ -90,23 +90,7 @@ public final class HeadedTurnPoster {
                 postAndRecord(
                     poster, title, historyLog.toString(), includeSaveGame, postingDelegate, game);
             // the history log is in English, like the posts
-            final StringBuilder sb1 = new StringBuilder();
-            final StringBuilder resultText = new StringBuilder();
-            if (result.isTried()
-                && gameProperties.get(IForumPoster.NAME) != null
-                && poster.getTurnSummaryRef() != null) {
-              sb1.append("\nSummary Text: ").append(poster.getTurnSummaryRef());
-              resultText.append("\n").append(I18n.text("setup.PbemMessagePoster.result.forum"));
-            }
-            if (result.isTried() && gameProperties.get(IEmailSender.SUBJECT) != null) {
-              sb1.append("\nEmails: ").append(poster.getEmailSendStatus());
-              resultText
-                  .append("\n")
-                  .append(
-                      I18n.text(
-                          "setup.PbemMessagePoster.result.email", poster.getEmailSendStatusText()));
-            }
-            historyLog.append(sb1.toString());
+            historyLog.append(describeResult(result, poster));
             historyLog.append("\n");
             if (historyLog.isVisible()) {
               historyLog.setVisible(true);
@@ -114,7 +98,7 @@ public final class HeadedTurnPoster {
             progressWindow.setVisible(false);
             progressWindow.removeAll();
             progressWindow.dispose();
-            final String finalMessage = resultText.toString();
+            final String finalMessage = describeResultForPlayer(result, poster);
             SwingUtilities.invokeLater(
                 () -> {
                   if (postButton != null) {
@@ -131,6 +115,41 @@ public final class HeadedTurnPoster {
   }
 
   record Result(boolean isTried, boolean isOk) {}
+
+  @VisibleForTesting
+  static String describeResult(final Result result, final PbemMessagePoster poster) {
+    if (!result.isTried()) {
+      return "\nNothing was posted: the save game could not be written.";
+    }
+    final GameProperties gameProperties = poster.getGameProperties();
+    final StringBuilder sb = new StringBuilder();
+    if (gameProperties.get(IForumPoster.NAME) != null && poster.getTurnSummaryRef() != null) {
+      sb.append("\nSummary Text: ").append(poster.getTurnSummaryRef());
+    }
+    if (gameProperties.get(IEmailSender.SUBJECT) != null) {
+      sb.append("\nEmails: ").append(poster.getEmailSendStatus());
+    }
+    return sb.toString();
+  }
+
+  /** Says the same as {@link #describeResult}, in the language of the player. */
+  @VisibleForTesting
+  static String describeResultForPlayer(final Result result, final PbemMessagePoster poster) {
+    if (!result.isTried()) {
+      return "\n" + I18n.text("setup.PbemMessagePoster.result.notSaved");
+    }
+    final GameProperties gameProperties = poster.getGameProperties();
+    final StringBuilder sb = new StringBuilder();
+    if (gameProperties.get(IForumPoster.NAME) != null && poster.getTurnSummaryRef() != null) {
+      sb.append("\n").append(I18n.text("setup.PbemMessagePoster.result.forum"));
+    }
+    if (gameProperties.get(IEmailSender.SUBJECT) != null) {
+      sb.append("\n")
+          .append(
+              I18n.text("setup.PbemMessagePoster.result.email", poster.getEmailSendStatusText()));
+    }
+    return sb.toString();
+  }
 
   /**
    * Posts from this computer, which has the save game and the account to post with, and has the
