@@ -5,13 +5,17 @@ import static games.strategy.triplea.delegate.MockDelegateBridge.newDelegateBrid
 import static org.assertj.core.api.Assertions.assertThat;
 
 import games.strategy.engine.data.GamePlayer;
+import games.strategy.engine.data.ProductionRule;
+import games.strategy.engine.data.Resource;
 import games.strategy.engine.data.Route;
 import games.strategy.engine.data.Territory;
 import games.strategy.engine.data.Unit;
 import games.strategy.engine.data.UnitType;
 import games.strategy.engine.data.changefactory.ChangeFactory;
 import games.strategy.engine.delegate.IDelegateBridge;
+import games.strategy.triplea.Constants;
 import games.strategy.triplea.delegate.AbstractDelegateTestCase;
+import games.strategy.triplea.delegate.AbstractEndTurnDelegate;
 import games.strategy.triplea.delegate.remote.IMoveDelegate;
 import java.nio.file.Path;
 import java.util.List;
@@ -23,6 +27,7 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.triplea.java.collections.IntegerMap;
 
 class TurnPlansTest extends AbstractDelegateTestCase {
   @TempDir private Path folder;
@@ -271,5 +276,96 @@ class TurnPlansTest extends AbstractDelegateTestCase {
         .containsAll(idsOf(tanks))
         .contains(tanks.getFirst().getTransportedBy().getId())
         .hasSize(4);
+  }
+
+  private IntegerMap<ProductionRule> purchaseOf(final String rule, final int count) {
+    return new IntegerMap<>(
+        Map.of(gameData.getProductionRuleList().getProductionRule(rule), count));
+  }
+
+  private void setPus(final int count) {
+    final Resource pus = gameData.getResourceList().getResourceOrThrow(Constants.PUS);
+    final int change = count - british.getResources().getQuantity(pus);
+    gameData.performChange(ChangeFactory.changeResourcesChange(british, pus, change));
+  }
+
+  @Test
+  void aPlannedPurchaseIsStillThereInThePurchasePhaseAndGoneAfterIt() {
+    plans.setPurchase(british, purchaseOf("buyInfantry", 2));
+    goToStep("japanesePurchase");
+    goToStep("japaneseCombatMove");
+    goToStep("britishPurchase");
+
+    final TurnPlans restarted = newPlans(british);
+    restarted.updateStep();
+    assertThat(restarted.getPurchase(british).rules()).isEqualTo(purchaseOf("buyInfantry", 2));
+
+    advanceToStep(moveBridge, "britishCombatMove");
+    restarted.updateStep();
+    assertThat(restarted.getPurchase(british).rules().isEmpty()).isTrue();
+    assertThat(folder).isEmptyDirectory();
+  }
+
+  @Test
+  void aPlannedPurchaseIsGoneWhenThePurchasePhaseWasSkipped() {
+    goToStep("russianEndTurn");
+    plans.setPurchase(british, purchaseOf("buyInfantry", 2));
+
+    goToStep("britishBattle");
+
+    assertThat(plans.getPlan(british).isEmpty()).isTrue();
+  }
+
+  @Test
+  void movesOutliveThePurchasePhaseAndPurchasesOutliveAMovePhase() {
+    plans.setPurchase(british, purchaseOf("buyInfantry", 2));
+    plans.addMove(Set.of(), pick(1, armour, egypt), new Route(egypt, eastAfrica, kenya));
+
+    goToStep("britishEndTurn");
+    assertThat(plans.getPurchase(british).rules()).isEqualTo(purchaseOf("buyInfantry", 2));
+    goToStep("britishCombatMove");
+
+    assertThat(plans.getPlan(british).purchase()).isEmpty();
+    assertThat(routesLeft()).containsExactly(namesOf(egypt, eastAfrica, kenya));
+  }
+
+  @Test
+  void playersDoNotPlanAPurchaseWhileTheyBuy() {
+    final GamePlayer americans = gameData.getPlayerList().getPlayerId("Americans");
+    final TurnPlans shared = newPlans(british, americans);
+
+    assertThat(shared.getPurchasePlanners()).containsExactly(british, americans);
+
+    advanceToStep(moveBridge, "britishPurchase");
+    assertThat(shared.getPurchasePlanners()).containsExactly(americans);
+  }
+
+  @Test
+  void theBudgetHasTheIncomeUpToTheNextPurchase() {
+    final Resource pus = gameData.getResourceList().getResourceOrThrow(Constants.PUS);
+    final int income = AbstractEndTurnDelegate.findEstimatedIncome(british, gameData).getInt(pus);
+    assertThat(income).isPositive();
+    setPus(4);
+
+    assertThat(plans.getBudget(british).getQuantity(pus)).isEqualTo(4 + income);
+
+    goToStep("britishEndTurn");
+    assertThat(plans.getBudget(british).getQuantity(pus)).isEqualTo(4);
+    goToStep("japaneseCombatMove");
+    assertThat(plans.getBudget(british).getQuantity(pus)).isEqualTo(4);
+    goToStep("britishPurchase");
+    assertThat(plans.getBudget(british).getQuantity(pus)).isEqualTo(4);
+  }
+
+  @Test
+  void whatThePlayerCannotAffordAnyMoreIsLeftOut() {
+    goToStep("japaneseCombatMove");
+    plans.setPurchase(british, purchaseOf("buyInfantry", 3));
+    setPus(7);
+
+    final PlannedPurchase purchase = plans.getPurchase(british);
+
+    assertThat(purchase.rules()).isEqualTo(purchaseOf("buyInfantry", 2));
+    assertThat(purchase.leftOut()).isEqualTo(new IntegerMap<>(Map.of(infantry, 1)));
   }
 }

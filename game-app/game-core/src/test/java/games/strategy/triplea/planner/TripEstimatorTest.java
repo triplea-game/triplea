@@ -257,7 +257,7 @@ class TripEstimatorTest {
 
     assertThat(
             TripEstimator.estimate(
-                new TurnPlan(List.of(load, bringOtherTransport, sail)),
+                new TurnPlan(List.of(load, bringOtherTransport, sail), Map.of()),
                 new Points(movement, movement, Set.of(infantry, tank))))
         .hasSize(3);
   }

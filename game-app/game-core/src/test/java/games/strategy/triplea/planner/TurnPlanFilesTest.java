@@ -20,8 +20,10 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 class TurnPlanFilesTest {
   private static final TurnPlan PLAN =
-      TurnPlan.EMPTY.withMove(
-          Set.of(UUID.randomUUID(), UUID.randomUUID()), List.of("Berlin", "Poland", "Russia"));
+      TurnPlan.EMPTY
+          .withMove(
+              Set.of(UUID.randomUUID(), UUID.randomUUID()), List.of("Berlin", "Poland", "Russia"))
+          .withPurchase(Map.of("buyInfantry", 3));
 
   @TempDir private Path tempDir;
 
@@ -54,9 +56,35 @@ class TurnPlanFilesTest {
     assertThat(tempDir).isEmptyDirectory();
   }
 
+  @Test
+  void aFileWithoutPurchasesLoads() throws IOException {
+    final TurnPlanFiles files = new TurnPlanFiles(tempDir);
+    final Collection<Unit> units = unitsOfNewGame();
+    final UUID id = UUID.randomUUID();
+    Files.writeString(
+        tempDir.resolve(units.iterator().next().getId() + ".json"),
+        String.format(
+            "{\"British\":{\"moves\":[{\"id\":\"%1$s\",\"units\":[\"%1$s\"],\"route\":[\"Kenya\",\"Egypt\"]}]}}",
+            id));
+
+    assertThat(files.load(units))
+        .isEqualTo(
+            Map.of(
+                "British",
+                new TurnPlan(
+                    List.of(new PlannedMove(id, Set.of(id), List.of("Kenya", "Egypt"))),
+                    Map.of())));
+  }
+
   @ParameterizedTest
   @ValueSource(
-      strings = {"", "{\"British\":", "{\"British\":null}", "{\"British\":{\"moves\":[{}]}}"})
+      strings = {
+        "",
+        "{\"British\":",
+        "{\"British\":null}",
+        "{\"British\":{\"moves\":[{}]}}",
+        "{\"British\":{\"purchase\":{\"buyInfantry\":null}}}"
+      })
   void aDamagedFileCountsAsNoPlan(final String content) throws IOException {
     final TurnPlanFiles files = new TurnPlanFiles(tempDir);
     final Collection<Unit> units = unitsOfNewGame();
