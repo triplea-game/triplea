@@ -411,6 +411,7 @@ then check your firewall rules.""",
             getLocalPlayerTypes(),
             gameSelectorModel.getGameName(),
             gameSelectorModel.getGameRound(),
+            null,
             new HashSet<>(playersAllowedToBeDisabled),
             new LinkedHashMap<>());
       }
@@ -420,6 +421,7 @@ then check your firewall rules.""",
           getLocalPlayerTypes(),
           data.getGameName(),
           data.getSequence().getRound() + "",
+          data.getMapName(),
           new HashSet<>(playersAllowedToBeDisabled),
           playerNamesAndAlliancesInTurnOrder);
     }

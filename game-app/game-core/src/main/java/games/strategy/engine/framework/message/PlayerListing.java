@@ -15,6 +15,7 @@ import java.util.Map.Entry;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.Collectors;
+import javax.annotation.Nullable;
 import lombok.Getter;
 
 /**
@@ -38,6 +39,10 @@ public class PlayerListing implements Serializable {
   private final Collection<String> playersAllowedToBeDisabled;
   private final String gameName;
   private final String gameRound;
+
+  /** Null if the host has no game loaded, or has a version of TripleA that does not send this. */
+  @Nullable private final String mapName;
+
   private final Map<String, Collection<String>> playerNamesAndAlliancesInTurnOrder;
 
   public PlayerListing(
@@ -47,7 +52,7 @@ public class PlayerListing implements Serializable {
       final String gameRound) {
     // we don't need the playerToNode list, the disable-able players, or the alliances list, for a
     // local game
-    this(null, playersEnabledListing, localPlayerTypes, gameName, gameRound, null, null);
+    this(null, playersEnabledListing, localPlayerTypes, gameName, gameRound, null, null, null);
   }
 
   public PlayerListing(
@@ -56,6 +61,7 @@ public class PlayerListing implements Serializable {
       final Map<String, PlayerTypes.Type> localPlayerTypes,
       final String gameName,
       final String gameRound,
+      @Nullable final String mapName,
       final Collection<String> playersAllowedToBeDisabled,
       final Map<String, Collection<String>> playerNamesAndAlliancesInTurnOrder) {
 
@@ -72,6 +78,7 @@ public class PlayerListing implements Serializable {
             .collect(Collectors.toMap(Entry::getKey, e -> e.getValue().getLabel()));
     this.gameName = gameName;
     this.gameRound = gameRound;
+    this.mapName = mapName;
     this.playersAllowedToBeDisabled =
         Optional.ofNullable(playersAllowedToBeDisabled).map(HashSet::new).orElseGet(HashSet::new);
 

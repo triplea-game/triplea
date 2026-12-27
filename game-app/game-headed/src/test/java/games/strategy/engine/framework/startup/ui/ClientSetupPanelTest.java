@@ -1,5 +1,6 @@
 package games.strategy.engine.framework.startup.ui;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -16,6 +17,7 @@ import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.stream.Stream;
 import javax.swing.JButton;
 import javax.swing.SwingUtilities;
@@ -68,6 +70,22 @@ final class ClientSetupPanelTest {
     verify(clientModel, never()).takePlayer("Italians");
     verify(clientModel, never()).takePlayer("Russians");
     verify(clientModel, never()).releasePlayer(any());
+  }
+
+  @Test
+  void downloadIsOfferedOnlyWhileTheMapIsMissing() throws Exception {
+    when(clientModel.getMissingMap()).thenReturn(Optional.of("Some Map"), Optional.empty());
+
+    final ClientSetupPanel panel = new ClientSetupPanel(clientModel);
+    assertThat(buttons(panel)).extracting(JButton::getText).contains("Download Map");
+
+    final ArgumentCaptor<IRemoteModelListener> listener =
+        ArgumentCaptor.forClass(IRemoteModelListener.class);
+    verify(clientModel).setRemoteModelListener(listener.capture());
+    listener.getValue().playerListChanged();
+    SwingUtilities.invokeAndWait(
+        () ->
+            assertThat(buttons(panel)).extracting(JButton::getText).doesNotContain("Download Map"));
   }
 
   /** Shows the panel for the sides set up in the model, then clicks the first such alliance. */

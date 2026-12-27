@@ -16,6 +16,7 @@ import games.strategy.engine.framework.GameState;
 import games.strategy.engine.framework.I18n;
 import games.strategy.engine.framework.SavedMapException;
 import games.strategy.engine.framework.UpdateNeededHandler;
+import games.strategy.engine.framework.map.file.system.loader.InstalledMapsListing;
 import games.strategy.engine.framework.message.PlayerListing;
 import games.strategy.engine.framework.relay.NextHost;
 import games.strategy.engine.framework.relay.RelayGame;
@@ -46,8 +47,10 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.Collectors;
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
@@ -101,6 +104,12 @@ public class ClientModel implements IMessengerErrorListener {
   private Collection<String> playersAllowedToBeDisabled = new HashSet<>();
   private Map<String, Collection<String>> playerNamesAndAlliancesInTurnOrder =
       new LinkedHashMap<>();
+  @Nullable private String mapName;
+  private boolean isMapMissing = false;
+
+  /** Set while this client has yet to ask for the running game, because the map is missing. */
+  private final AtomicBoolean isJoinWaitingForMap = new AtomicBoolean(false);
+
   private final IClientChannel channelListener =
       new IClientChannel() {
         @Override
@@ -238,12 +247,59 @@ public class ClientModel implements IMessengerErrorListener {
     final IServerStartupRemote serverStartup = getServerStartup();
     final PlayerListing players = serverStartup.getPlayerListing();
     internalPlayerListingChanged(players);
-    if (!serverStartup.isGameStarted(messenger.getLocalNode())) {
+    getMissingMap()
+        .ifPresentOrElse(
+            missingMap -> {
+              isJoinWaitingForMap.set(true);
+              ui.offerMapDownload(missingMap, this::mapInstalled);
+            },
+            this::joinGameIfStarted);
+    gameSelectorModel.setIsHostHeadlessBot(hostIsHeadlessBot);
+    return true;
+  }
+
+  /** If the host's game is running, the host answers by sending it to this client. */
+  private void joinGameIfStarted() {
+    if (!getServerStartup().isGameStarted(messenger.getLocalNode())) {
       messengers.unregisterRemote(
           ServerModel.getObserverWaitingToStartName(messenger.getLocalNode()));
     }
-    gameSelectorModel.setIsHostHeadlessBot(hostIsHeadlessBot);
-    return true;
+  }
+
+  /** Call this once a map that was missing is installed. Returns without waiting for the host. */
+  public void mapInstalled() {
+    AsyncRunner.runAsync(this::checkMapAgain)
+        .exceptionally(e -> log.warn("Network communication error", e));
+  }
+
+  private void checkMapAgain() {
+    if (!messenger.isConnected()) {
+      return;
+    }
+    final String mapToCheck;
+    synchronized (this) {
+      mapToCheck = mapName;
+    }
+    final boolean isStillMissing = isMissing(mapToCheck);
+    synchronized (this) {
+      // The host can pick another map meanwhile
+      if (Objects.equals(mapToCheck, mapName)) {
+        isMapMissing = isStillMissing;
+      }
+    }
+    listener.playerListChanged();
+    if (getMissingMap().isEmpty() && isJoinWaitingForMap.compareAndSet(true, false)) {
+      joinGameIfStarted();
+    }
+  }
+
+  private static boolean isMissing(@Nullable final String mapName) {
+    return mapName != null && InstalledMapsListing.searchAllMapsForMapName(mapName).isEmpty();
+  }
+
+  /** The map of the host's game, if it is not installed on this computer. */
+  public synchronized Optional<String> getMissingMap() {
+    return isMapMissing ? Optional.ofNullable(mapName) : Optional.empty();
   }
 
   public IServerStartupRemote getServerStartup() {
@@ -269,6 +325,7 @@ public class ClientModel implements IMessengerErrorListener {
 
   private void startGame(
       final byte[] gameData, final Map<String, INode> players, final boolean gameRunning) {
+    isJoinWaitingForMap.set(false);
     ui.showGameLoading();
     try {
       startGameInNewThread(gameData, players, gameRunning);
@@ -397,13 +454,26 @@ public class ClientModel implements IMessengerErrorListener {
 
   private void internalPlayerListingChanged(final PlayerListing listing) {
     gameSelectorModel.clearDataButKeepGameInfo(listing.getGameName(), listing.getGameRound());
+    final String newMapName = listing.getMapName();
+    final boolean isKnownToBeInstalled;
     synchronized (this) {
+      isKnownToBeInstalled = !isMapMissing && Objects.equals(newMapName, mapName);
+    }
+    // Reads the files of all installed maps, so not for each country that a player takes
+    final boolean isNewMapMissing = !isKnownToBeInstalled && isMissing(newMapName);
+    synchronized (this) {
+      mapName = newMapName;
+      isMapMissing = isNewMapMissing;
       playersToNodes = listing.getPlayerToNodeListing();
       playersEnabledListing = listing.getPlayersEnabledListing();
       playersAllowedToBeDisabled = listing.getPlayersAllowedToBeDisabled();
       playerNamesAndAlliancesInTurnOrder = listing.getPlayerNamesAndAlliancesInTurnOrder();
     }
     listener.playerListChanged();
+    if (isJoinWaitingForMap.get() && !isNewMapMissing) {
+      // The player got the map in another way, or the host changed to one that is installed
+      mapInstalled();
+    }
   }
 
   /** Local player name, eg: US, to remote node (player physical name, eg: "bob) mapping. */

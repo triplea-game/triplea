@@ -37,6 +37,14 @@ public interface ClientModelUi extends ClientLoginUi {
    */
   void offerToSave(IGame endedGame);
 
+  /**
+   * Asks whether to download a map that the host's game needs. Returns without waiting for the
+   * answer.
+   *
+   * @param whenInstalled Runs once the map is downloaded and installed.
+   */
+  void offerMapDownload(String mapName, Runnable whenInstalled);
+
   void showHostBotWelcome(ChatModel chat);
 
   void showGameLoading();

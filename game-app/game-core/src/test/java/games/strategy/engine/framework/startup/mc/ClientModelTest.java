@@ -6,6 +6,7 @@ import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.contains;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.timeout;
@@ -70,6 +71,7 @@ class ClientModelTest extends AbstractClientSettingTestCase {
 
   @TempDir private Path mapsFolder;
   private GameRelayServer relay;
+  private String hostMapName = null;
   private Messengers host;
   private ClientModel client;
   private IGame clientGame;
@@ -262,6 +264,78 @@ class ClientModelTest extends AbstractClientSettingTestCase {
     sendToClients(new IClientChannel.DoneSelectingPlayersMessage(game, players));
   }
 
+  @Test
+  void runningGameIsJoinedOnceItsMissingMapIsInstalled() throws Exception {
+    ClientSetting.mapFolderOverride.setValue(mapsFolder);
+    hostMapName = "Some Map";
+    when(startupRemote.isGameStarted(any())).thenReturn(true);
+
+    joinHost(CLIENT_OBSERVES);
+
+    final ArgumentCaptor<Runnable> whenInstalled = ArgumentCaptor.forClass(Runnable.class);
+    verify(ui).offerMapDownload(eq("Some Map"), whenInstalled.capture());
+    assertThat(client.getMissingMap()).contains("Some Map");
+    verify(startupRemote, never()).isGameStarted(any());
+
+    installMapNamed("Some Map");
+    whenInstalled.getValue().run();
+
+    verify(startupRemote, timeout(TIMEOUT_MILLIS)).isGameStarted(any());
+    assertThat(client.getMissingMap()).isEmpty();
+  }
+
+  @Test
+  void runningGameIsJoinedWhenItsMapWasInstalledInAnotherWay() throws Exception {
+    ClientSetting.mapFolderOverride.setValue(mapsFolder);
+    hostMapName = "Some Map";
+    when(startupRemote.isGameStarted(any())).thenReturn(true);
+    joinHost(CLIENT_OBSERVES);
+
+    installMapNamed("Some Map");
+    sendToClients(new IClientChannel.PlayerListingChangedMessage(listing(CLIENT_OBSERVES)));
+
+    verify(startupRemote, timeout(TIMEOUT_MILLIS)).isGameStarted(any());
+  }
+
+  @Test
+  void mapIsReportedMissingWhenTheHostChangesToIt() throws Exception {
+    ClientSetting.mapFolderOverride.setValue(mapsFolder);
+    installMapNamed("Some Map");
+    hostMapName = "Some Map";
+    joinHost(CLIENT_OBSERVES);
+    assertThat(client.getMissingMap()).isEmpty();
+
+    hostMapName = "Other Map";
+    sendToClients(new IClientChannel.PlayerListingChangedMessage(listing(CLIENT_OBSERVES)));
+
+    await().untilAsserted(() -> assertThat(client.getMissingMap()).contains("Other Map"));
+    verify(ui, never()).offerMapDownload(any(), any());
+  }
+
+  @Test
+  void nothingIsOfferedWhenTheHostDoesNotSendItsMap() throws Exception {
+    joinHost(CLIENT_OBSERVES);
+
+    verify(ui, never()).offerMapDownload(any(), any());
+    verify(startupRemote).isGameStarted(any());
+  }
+
+  private void installMapNamed(final String mapName) throws IOException {
+    final Path mapFolder = Files.createDirectory(mapsFolder.resolve("installed"));
+    Files.createFile(mapFolder.resolve("polygons.txt"));
+    Files.writeString(
+        mapFolder.resolve("map.yml"),
+        "map_name: "
+            + mapName
+            +
+"""
+
+games:
+- game_name: Game
+  file_name: game.xml
+""");
+  }
+
   private void joinHost(final Map<String, String> playersToNodes) throws IOException {
     final ServerMessenger hostMessenger =
         new ServerMessenger("host", 0, new GameObjectStreamFactory(gameData));
@@ -351,9 +425,9 @@ class ClientModelTest extends AbstractClientSettingTestCase {
     await().until(() -> client.getPlayerToNodesMapping().containsValue("nobody"));
   }
 
-  private static PlayerListing listing(final Map<String, String> playersToNodes) {
+  private PlayerListing listing(final Map<String, String> playersToNodes) {
     return new PlayerListing(
-        playersToNodes, Map.of(), Map.of(), "minimap", "1", Set.of(), Map.of());
+        playersToNodes, Map.of(), Map.of(), "minimap", "1", hostMapName, Set.of(), Map.of());
   }
 
   private IGameModifiedChannel gameChannel() {
