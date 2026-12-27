@@ -204,6 +204,51 @@ class TurnPlansTest extends AbstractDelegateTestCase {
     assertThat(plans.getTripsLeft()).extracting(plans::canStart).containsExactly(true, false);
   }
 
+  private List<Unit> addInfantryman(final Territory territory) {
+    final List<Unit> infantryman = infantry.create(1, british);
+    gameData.performChange(ChangeFactory.addUnits(territory, infantryman));
+    return infantryman;
+  }
+
+  @Test
+  void troopsWaitForATransportThatArrivesInALaterTurn() {
+    final List<Unit> infantryman = addInfantryman(southAfrica);
+    plans.addMove(
+        Set.of(),
+        pick(1, transport, redSea),
+        new Route(redSea, mozambiqueSeaZone, southAfricaSeaZone, angolaSeaZone));
+    plans.addMove(Set.of(), infantryman, new Route(southAfrica, angolaSeaZone, congoSeaZone));
+
+    assertThat(plans.getTripsLeft())
+        .extracting(plans::canStart)
+        .containsExactly(true, false, false);
+    assertThat(makeAllMoves()).isEmpty();
+
+    assertThat(southAfrica.getUnits()).containsAll(infantryman);
+    assertThat(goToStep("britishPlace")).isEmpty();
+    assertThat(routesLeft())
+        .containsExactly(
+            namesOf(southAfricaSeaZone, angolaSeaZone),
+            namesOf(southAfrica, angolaSeaZone),
+            namesOf(angolaSeaZone, congoSeaZone));
+  }
+
+  @Test
+  void troopsPlannedBeforeTheirTransportLoadAfterItArrives() {
+    final List<Unit> infantryman = addInfantryman(kenya);
+    plans.addMove(Set.of(), infantryman, new Route(kenya, mozambiqueSeaZone));
+    final UUID loading = plans.getPlan(british).moves().getFirst().id();
+    plans.addMove(Set.of(), pick(1, transport, redSea), new Route(redSea, mozambiqueSeaZone));
+    plans.addMove(Set.of(loading), infantryman, new Route(mozambiqueSeaZone, redSea));
+
+    assertThat(plans.getTripsLeft())
+        .extracting(plans::canStart)
+        .containsExactly(false, true, false);
+    assertThat(makeAllMoves()).isEmpty();
+
+    assertThat(redSea.getUnits()).containsAll(infantryman);
+  }
+
   @Test
   void troopsThatJoinOthersOnBoardGetATransportToo() {
     final List<Unit> tanks = pick(2, armour, egypt);

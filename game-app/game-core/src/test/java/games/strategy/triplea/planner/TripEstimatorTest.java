@@ -8,16 +8,32 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 class TripEstimatorTest {
   private final UUID infantry = UUID.randomUUID();
   private final UUID tank = UUID.randomUUID();
   private final UUID transport = UUID.randomUUID();
 
-  /** Each step costs 1, or 2 into 'Hills'. Territories whose name starts with 'Sea' are water. */
+  /**
+   * Each step costs 1, or 2 into 'Hills'. Territories whose name starts with 'Sea' are water, and
+   * there is a transport now where it says 'Port'.
+   */
   private record Points(Map<UUID, Integer> left, Map<UUID, Integer> perTurn, Set<UUID> landUnits)
       implements MovementPoints {
+    @Override
+    public boolean isSeaTransport(final UUID unit) {
+      return !isLandUnit(unit);
+    }
+
+    @Override
+    public boolean hasSeaTransport(final String seaZone, final UUID troops) {
+      return seaZone.endsWith("Port");
+    }
+
     @Override
     public boolean isWater(final String territory) {
       return territory.startsWith("Sea");
@@ -183,5 +199,66 @@ class TripEstimatorTest {
         .containsExactly(new Stop(1, 1), new Stop(2, 2));
     assertThat(TripEstimator.estimate(inTwoMoves, points).getLast().stops())
         .containsExactly(new Stop(1, 2));
+  }
+
+  @Test
+  void troopsLoadInTheTurnInWhichTheirTransportArrives() {
+    final TurnPlan load = TurnPlan.EMPTY.withMove(Set.of(infantry), List.of("A", "Sea 4"));
+    final TurnPlan arrive =
+        load.withMove(Set.of(transport), List.of("Sea 1", "Sea 2", "Sea 3", "Sea 4"));
+    final TurnPlan plan =
+        arrive.withMoveAfter(
+            arrive.moves().stream().map(PlannedMove::id).collect(Collectors.toSet()),
+            Set.of(infantry, transport),
+            List.of("Sea 4", "Sea 5"));
+    final Points points =
+        new Points(
+            Map.of(infantry, 1, transport, 2), Map.of(infantry, 1, transport, 2), Set.of(infantry));
+
+    final List<PlannedTrip> trips = TripEstimator.estimate(plan, points);
+
+    assertThat(trips)
+        .extracting(PlannedTrip::stops)
+        .containsExactly(
+            List.of(new Stop(1, 2)),
+            List.of(new Stop(2, 1), new Stop(3, 2)),
+            List.of(new Stop(1, 2)));
+    assertThat(trips.getFirst().transports()).containsExactly(transport);
+  }
+
+  @ParameterizedTest
+  @CsvSource({"Sea 3, 2", "Sea 3 Port, 1"})
+  void troopsThatOnlyCrossTheSeaZoneWaitIfNoTransportIsThereYet(
+      final String seaZone, final int turn) {
+    final TurnPlan load = TurnPlan.EMPTY.withMove(Set.of(infantry), List.of("A", seaZone));
+    final TurnPlan land =
+        load.withMoveAfter(
+            Set.of(load.moves().getFirst().id()), Set.of(infantry), List.of(seaZone, "B"));
+    final TurnPlan plan = land.withMove(Set.of(transport), List.of("Sea 1", "Sea 2", seaZone));
+    final Points points =
+        new Points(
+            Map.of(infantry, 1, transport, 1), Map.of(infantry, 1, transport, 1), Set.of(infantry));
+
+    assertThat(TripEstimator.estimate(plan, points).getFirst().stops())
+        .containsExactly(new Stop(1, turn));
+  }
+
+  @Test
+  void movesThatWaitForEachOtherStillGetAnEstimate() {
+    final UUID otherTransport = UUID.randomUUID();
+    final PlannedMove load =
+        new PlannedMove(UUID.randomUUID(), Set.of(infantry, tank), List.of("A", "Sea 1"));
+    final PlannedMove bringOtherTransport =
+        new PlannedMove(
+            UUID.randomUUID(), Set.of(infantry, otherTransport), List.of("Sea 2", "Sea 1"));
+    final PlannedMove sail =
+        new PlannedMove(UUID.randomUUID(), Set.of(tank, otherTransport), List.of("Sea 1", "Sea 3"));
+    final Map<UUID, Integer> movement = Map.of(infantry, 1, tank, 1, otherTransport, 2);
+
+    assertThat(
+            TripEstimator.estimate(
+                new TurnPlan(List.of(load, bringOtherTransport, sail)),
+                new Points(movement, movement, Set.of(infantry, tank))))
+        .hasSize(3);
   }
 }

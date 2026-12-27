@@ -3,54 +3,137 @@ package games.strategy.triplea.planner;
 import games.strategy.triplea.planner.PlannedTrip.Stop;
 import java.math.BigDecimal;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.OptionalInt;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
-import lombok.experimental.UtilityClass;
+import java.util.stream.IntStream;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 
 /**
  * Estimates in which turn units get where. It only counts movement points: a battle or a blocked
  * way can stop the units earlier.
  */
-@UtilityClass
+@RequiredArgsConstructor(access = AccessLevel.PRIVATE)
 class TripEstimator {
   /** When a unit is ready for its next move, and with how much movement. */
   private record Ready(int turn, BigDecimal movement, boolean hasMoved) {}
 
   private record Arrival(
-      List<Stop> stops, int turn, Map<UUID, BigDecimal> movementLeft, boolean hasMoved) {}
+      List<Stop> stops,
+      int turn,
+      Map<UUID, BigDecimal> movementLeft,
+      boolean hasMoved,
+      Set<UUID> transports) {}
+
+  /**
+   * @param turn The one in which the last of them is there.
+   */
+  private record Boarding(Set<UUID> transports, int turn) {
+    private static final Boarding NONE = new Boarding(Set.of(), 1);
+  }
+
+  private final List<PlannedMove> moves;
+  private final MovementPoints points;
+  private final Map<Integer, Arrival> arrivalsByMove = new HashMap<>();
 
   static List<PlannedTrip> estimate(final TurnPlan plan, final MovementPoints points) {
-    final Map<UUID, Ready> ready = new HashMap<>();
-    final List<PlannedTrip> trips = new ArrayList<>();
-    for (final PlannedMove move : plan.moves()) {
-      final Arrival arrival = travel(move, ready, points);
-      arrival
-          .movementLeft()
-          .forEach(
-              (unit, movement) ->
-                  ready.put(unit, new Ready(arrival.turn(), movement, arrival.hasMoved())));
-      trips.add(new PlannedTrip(move, arrival.stops()));
+    final TripEstimator estimator = new TripEstimator(plan.moves(), points);
+    return IntStream.range(0, plan.moves().size()).mapToObj(estimator::estimate).toList();
+  }
+
+  private PlannedTrip estimate(final int index) {
+    final Arrival arrival = arrive(index);
+    return new PlannedTrip(moves.get(index), arrival.stops(), arrival.transports());
+  }
+
+  private Arrival arrive(final int index) {
+    if (!arrivalsByMove.containsKey(index)) {
+      // Moves can wait for each other in a plan that is impossible. This ends the circle.
+      arrivalsByMove.put(index, new Arrival(List.of(), 1, Map.of(), false, Set.of()));
+      arrivalsByMove.put(index, travel(index));
     }
-    return trips;
+    return arrivalsByMove.get(index);
+  }
+
+  /** Returns when the unit can start this move, after its earlier ones. */
+  private Ready getReady(final UUID unit, final int index) {
+    return IntStream.iterate(index - 1, i -> i >= 0, i -> i - 1)
+        .filter(i -> moves.get(i).units().contains(unit))
+        .mapToObj(this::arrive)
+        .findFirst()
+        .map(
+            arrival ->
+                new Ready(
+                    arrival.turn(),
+                    arrival.movementLeft().getOrDefault(unit, points.perTurn(unit)),
+                    arrival.hasMoved()))
+        .orElseGet(() -> new Ready(1, points.left(unit), points.hasMoved(unit)));
+  }
+
+  /** The transports can come later in the plan than the troops that wait for them. */
+  private Boarding getBoarding(final int index) {
+    final PlannedMove move = moves.get(index);
+    if (points.isWater(move.start())
+        || !points.isWater(move.end())
+        || move.units().stream().noneMatch(points::isLandUnit)) {
+      return Boarding.NONE;
+    }
+    final Set<UUID> transports = new HashSet<>();
+    int turn = 1;
+    for (final UUID unit : move.units()) {
+      final OptionalInt next =
+          IntStream.range(index + 1, moves.size())
+              .filter(i -> moves.get(i).units().contains(unit))
+              .findFirst();
+      if (next.isPresent()) {
+        for (final UUID transport : getTransports(moves.get(next.getAsInt()))) {
+          transports.add(transport);
+          turn = Math.max(turn, getReady(transport, next.getAsInt()).turn());
+        }
+      }
+    }
+    return transports.isEmpty() ? getBoardingWithoutSailing(move) : new Boarding(transports, turn);
+  }
+
+  /** Troops that only cross the sea zone take any transport, so the first one that gets there. */
+  private Boarding getBoardingWithoutSailing(final PlannedMove move) {
+    if (points.hasSeaTransport(move.end(), move.units().iterator().next())) {
+      return Boarding.NONE;
+    }
+    return IntStream.range(0, moves.size())
+        .filter(i -> moves.get(i).end().equals(move.end()))
+        .filter(i -> !getTransports(moves.get(i)).isEmpty())
+        .mapToObj(i -> new Boarding(getTransports(moves.get(i)), arrive(i).turn()))
+        .min(Comparator.comparingInt(Boarding::turn))
+        .orElse(Boarding.NONE);
+  }
+
+  private Set<UUID> getTransports(final PlannedMove move) {
+    return move.units().stream().filter(points::isSeaTransport).collect(Collectors.toSet());
   }
 
   /** The units travel together, so they wait for the last one to be ready, and for the slowest. */
-  private static Arrival travel(
-      final PlannedMove move, final Map<UUID, Ready> ready, final MovementPoints points) {
-    final Function<UUID, Ready> readyOrNow =
-        unit -> ready.getOrDefault(unit, new Ready(1, points.left(unit), points.hasMoved(unit)));
+  private Arrival travel(final int index) {
+    final PlannedMove move = moves.get(index);
+    final Boarding boarding = getBoarding(index);
+    final Map<UUID, Ready> ready =
+        move.units().stream()
+            .collect(Collectors.toMap(Function.identity(), unit -> getReady(unit, index)));
     final int firstTurn =
-        move.units().stream().mapToInt(unit -> readyOrNow.apply(unit).turn()).max().orElse(1);
+        Math.max(boarding.turn(), ready.values().stream().mapToInt(Ready::turn).max().orElse(1));
     final Map<UUID, BigDecimal> movement = new HashMap<>();
-    for (final UUID unit : move.units()) {
-      final Ready unitReady = readyOrNow.apply(unit);
-      movement.put(
-          unit, unitReady.turn() == firstTurn ? unitReady.movement() : points.perTurn(unit));
-    }
+    ready.forEach(
+        (unit, unitReady) ->
+            movement.put(
+                unit, unitReady.turn() == firstTurn ? unitReady.movement() : points.perTurn(unit)));
     final Map<UUID, List<BigDecimal>> costs =
         move.units().stream()
             .collect(Collectors.toMap(Function.identity(), unit -> stepCosts(unit, move, points)));
@@ -62,7 +145,7 @@ class TripEstimator {
     boolean hasMoved =
         move.units().stream()
             .filter(points::isLandUnit)
-            .map(readyOrNow)
+            .map(ready::get)
             .anyMatch(unitReady -> unitReady.turn() == firstTurn && unitReady.hasMoved());
     while (true) {
       final int stepAtStartOfTurn = step;
@@ -89,7 +172,7 @@ class TripEstimator {
       hasMoved = false;
       movement.replaceAll((unit, left) -> points.perTurn(unit));
     }
-    return new Arrival(stops, turn, movement, hasMoved);
+    return new Arrival(stops, turn, movement, hasMoved, boarding.transports());
   }
 
   /** The game doesn't check the movement of cargo, which sailing can bring below 0. */

@@ -35,6 +35,18 @@ class GameMovementPoints implements MovementPoints {
   }
 
   @Override
+  public boolean isSeaTransport(final UUID unit) {
+    return Matches.unitIsSeaTransport().test(units.get(unit));
+  }
+
+  @Override
+  public boolean hasSeaTransport(final String seaZone, final UUID troops) {
+    return map.getTerritoryOrThrow(seaZone)
+        .anyUnitsMatch(
+            Matches.unitIsSeaTransport().and(Matches.unitIsOwnedBy(units.get(troops).getOwner())));
+  }
+
+  @Override
   public BigDecimal left(final UUID unit) {
     return units.get(unit).getMovementLeft();
   }
