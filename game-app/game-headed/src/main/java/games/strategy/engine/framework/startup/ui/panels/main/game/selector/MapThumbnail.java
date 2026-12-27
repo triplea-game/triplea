@@ -1,5 +1,6 @@
 package games.strategy.engine.framework.startup.ui.panels.main.game.selector;
 
+import games.strategy.engine.data.GameData;
 import games.strategy.engine.framework.map.file.system.loader.InstalledMapsListing;
 import java.awt.Image;
 import java.awt.image.BufferedImage;
@@ -26,14 +27,17 @@ import org.triplea.java.ThreadRunner;
  */
 @Slf4j
 final class MapThumbnail {
-  /** Keyed by height and normalized map name; empty records a map without a preview image. */
+  /**
+   * Shown until the image is read again, because an update can change it. Keyed by height and
+   * normalized map name.
+   */
   private static final Map<String, Optional<Icon>> cache = new ConcurrentHashMap<>();
 
   private final JLabel label = new JLabel();
   private final int height;
 
-  /** Cache key of the map last asked for; a load that finishes for another map is dropped. */
-  @Nullable private String shownKey;
+  /** The game last asked for; a load that finishes for another game is dropped. */
+  @Nullable private GameData shownGame;
 
   MapThumbnail(final int height) {
     this.height = height;
@@ -46,26 +50,22 @@ final class MapThumbnail {
     return label;
   }
 
-  /** Shows the preview image of the named map. Call on the EDT. */
-  void showMap(final String mapName) {
+  /** Shows the preview image of the game's map. Call on the EDT. */
+  void showMapOf(final GameData gameData) {
+    if (gameData == shownGame) {
+      return;
+    }
+    shownGame = gameData;
+    final String mapName = gameData.getMapName();
     final String key = height + ":" + InstalledMapsListing.normalizeName(mapName);
-    if (key.equals(shownKey)) {
-      return;
-    }
-    shownKey = key;
-    final Optional<Icon> cached = cache.get(key);
-    if (cached != null) {
-      setIcon(cached);
-      return;
-    }
-    label.setVisible(false);
+    setIcon(cache.getOrDefault(key, Optional.empty()));
     ThreadRunner.runInNewThread(
         () -> {
           final Optional<Icon> icon = load(mapName);
           cache.put(key, icon);
           SwingUtilities.invokeLater(
               () -> {
-                if (key.equals(shownKey)) {
+                if (gameData == shownGame) {
                   setIcon(icon);
                 }
               });
@@ -74,7 +74,7 @@ final class MapThumbnail {
 
   /** Hides the thumbnail. Call on the EDT. */
   void clear() {
-    shownKey = null;
+    shownGame = null;
     setIcon(Optional.empty());
   }
 
