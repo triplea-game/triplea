@@ -28,7 +28,7 @@ import org.triplea.swing.jpanel.JPanelBuilder;
  * | +-----------------------------------------------------------------------------+ |^|
  * | | Name  | Access Date | IP  | SystemId | Registered |            |            | | |
  * | +-----------------------------------------------------------------------------+ | |
- * | | name1 | Date        | IP1 | systemId |    T/F     | {Ban Name} | {Ban User} | | |
+ * | | name1 | Date        | IP1 | systemId |    T/F     | {Ban Name} | {Record..} | | |
  * | +-----------------------------------------------------------------------------+ |v|
  * +-----------------------------------------------------------------------------------+
  * </pre>
@@ -85,7 +85,7 @@ public final class AccessLogTab implements Supplier<Component> {
     accessLogTabActions.reload(table, loadMoreButton);
 
     ButtonColumn.attachButtonColumn(table, 5, accessLogTabActions.banUserName());
-    ButtonColumn.attachButtonColumn(table, 6, accessLogTabActions.banUser());
+    ButtonColumn.attachButtonColumn(table, 6, accessLogTabActions.recordInfraction());
     return table;
   }
 

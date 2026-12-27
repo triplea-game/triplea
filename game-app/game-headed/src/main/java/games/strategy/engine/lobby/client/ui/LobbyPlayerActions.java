@@ -1,9 +1,8 @@
 package games.strategy.engine.lobby.client.ui;
 
 import games.strategy.engine.lobby.client.login.LoginResult;
-import games.strategy.engine.lobby.client.ui.action.BanPlayerModeratorAction;
 import games.strategy.engine.lobby.client.ui.action.DisconnectPlayerModeratorAction;
-import games.strategy.engine.lobby.client.ui.action.MutePlayerAction;
+import games.strategy.engine.lobby.client.ui.action.RecordInfractionAction;
 import games.strategy.engine.lobby.client.ui.action.player.info.ShowPlayerInformationAction;
 import java.util.List;
 import javax.swing.Action;
@@ -41,11 +40,15 @@ class LobbyPlayerActions {
     }
     return List.of(
         showPlayerInformationAction,
-        MutePlayerAction.builder()
+        RecordInfractionAction.builder()
             .parent(parentWindow)
-            .playerChatId(PlayerChatId.of(clickedOn.getPlayerChatId()))
-            .playerToLobbyConnection(playerToLobbyConnection)
             .playerName(clickedOn.getUserName())
+            .playerLookup(
+                () ->
+                    playerToLobbyConnection.fetchPlayerInformation(
+                        PlayerChatId.of(clickedOn.getPlayerChatId())))
+            .playerIdentifier(request -> request.playerChatId(clickedOn.getPlayerChatId()))
+            .requestSender(playerToLobbyConnection::recordInfraction)
             .build()
             .toSwingAction(),
         DisconnectPlayerModeratorAction.builder()
@@ -53,13 +56,6 @@ class LobbyPlayerActions {
             .playerToLobbyConnection(playerToLobbyConnection)
             .playerChatId(PlayerChatId.of(clickedOn.getPlayerChatId()))
             .userName(UserName.of(clickedOn.getUserName()))
-            .build()
-            .toSwingAction(),
-        BanPlayerModeratorAction.builder()
-            .parent(parentWindow)
-            .playerToLobbyConnection(playerToLobbyConnection)
-            .playerChatIdToBan(PlayerChatId.of(clickedOn.getPlayerChatId()))
-            .playerName(clickedOn.getUserName())
             .build()
             .toSwingAction());
   }

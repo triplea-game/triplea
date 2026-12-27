@@ -16,8 +16,8 @@ import org.triplea.http.client.ClientIdentifiers;
 import org.triplea.http.client.lobby.HttpLobbyClient;
 import org.triplea.http.client.lobby.game.lobby.watcher.GameListingClient;
 import org.triplea.http.client.lobby.game.lobby.watcher.LobbyGameListing;
-import org.triplea.http.client.lobby.moderator.BanPlayerRequest;
 import org.triplea.http.client.lobby.moderator.PlayerSummary;
+import org.triplea.http.client.lobby.moderator.RecordInfractionRequest;
 import org.triplea.http.client.lobby.moderator.toolbox.ModeratorToolboxClient;
 import org.triplea.http.client.lobby.web.socket.messages.envelopes.chat.ChatSentMessage;
 import org.triplea.http.client.lobby.web.socket.messages.envelopes.chat.ConnectToChatMessage;
@@ -114,8 +114,8 @@ public class PlayerToLobbyConnection {
     httpLobbyClient.getModeratorLobbyClient().disconnectPlayer(playerChatId.getValue());
   }
 
-  public void banPlayer(final BanPlayerRequest banPlayerRequest) {
-    httpLobbyClient.getModeratorLobbyClient().banPlayer(banPlayerRequest);
+  public void recordInfraction(final RecordInfractionRequest recordInfractionRequest) {
+    httpLobbyClient.getModeratorLobbyClient().recordInfraction(recordInfractionRequest);
   }
 
   public String fetchEmail() {
@@ -134,10 +134,6 @@ public class PlayerToLobbyConnection {
     return httpLobbyClient
         .getPlayerLobbyActionsClient()
         .fetchPlayerInformation(playerChatId.getValue());
-  }
-
-  public void mutePlayer(final PlayerChatId playerChatId, final long minutes) {
-    httpLobbyClient.getModeratorLobbyClient().muteUser(playerChatId, minutes);
   }
 
   public Collection<String> fetchPlayersInGame(final String gameId) {
