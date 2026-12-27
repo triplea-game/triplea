@@ -15,7 +15,7 @@ import org.triplea.http.client.lobby.game.relay.JoinPass;
 @UtilityClass
 public class JoinProof {
   private static final SecureRandom RANDOM = new SecureRandom();
-  private static final int CHALLENGE_BYTES = 32;
+  private static final int RANDOM_BYTES = 32;
 
   /**
    * Starts all that is signed here, so that a relay cannot pass off something else as a challenge
@@ -23,8 +23,9 @@ public class JoinProof {
    */
   private static final String PURPOSE = "triplea-relay-join";
 
-  static String newChallenge() {
-    final byte[] bytes = new byte[CHALLENGE_BYTES];
+  /** Makes a challenge, or anything else that nobody may guess. */
+  static String newRandomText() {
+    final byte[] bytes = new byte[RANDOM_BYTES];
     RANDOM.nextBytes(bytes);
     return Base64.getEncoder().encodeToString(bytes);
   }

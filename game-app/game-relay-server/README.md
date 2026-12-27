@@ -79,6 +79,10 @@ If it is not enough, the client that takes up the most is disconnected, and told
 relay and the other games go on. A smaller heap means only that this happens sooner, but
 under about 128 MB, one large message can be too much.
 
+A twelfth of the heap, 64 MB, is for messages that a player has not confirmed yet. The relay
+sends them again if the connection breaks. If they need more, some players can't go on after a
+break, and have to join again.
+
 ### Stop
 
 Stopping a relay ends its games. At the first SIGTERM (or Ctrl-C) it therefore takes no

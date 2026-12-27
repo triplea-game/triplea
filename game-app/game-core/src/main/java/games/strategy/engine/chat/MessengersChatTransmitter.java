@@ -4,6 +4,8 @@ import games.strategy.engine.framework.I18n;
 import games.strategy.engine.message.MessageContext;
 import games.strategy.engine.message.RemoteName;
 import games.strategy.engine.message.wire.VoidAck;
+import games.strategy.net.IConnectionChangeListener;
+import games.strategy.net.INode;
 import games.strategy.net.Messengers;
 import java.util.Collection;
 import lombok.Getter;
@@ -18,6 +20,7 @@ import org.triplea.java.concurrency.AsyncRunner;
 public class MessengersChatTransmitter implements ChatTransmitter {
   private final UserName userName;
   @Getter private final Messengers messengers;
+  private IConnectionChangeListener interruptionListener;
 
   private IChatChannel chatChannelSubscriber;
 
@@ -34,6 +37,34 @@ public class MessengersChatTransmitter implements ChatTransmitter {
   @Override
   public void setChatClient(final ChatClient chatClient) {
     chatChannelSubscriber = chatChannelSubscriber(chatClient);
+    interruptionListener = interruptionListener(chatClient);
+  }
+
+  private IConnectionChangeListener interruptionListener(final ChatClient chatClient) {
+    return new IConnectionChangeListener() {
+      @Override
+      public void connectionAdded(final INode to) {}
+
+      @Override
+      public void connectionRemoved(final INode to) {}
+
+      @Override
+      public void connectionInterrupted(final INode node) {
+        chatClient.eventReceived(
+            node.equals(messengers.getLocalNode())
+                ? I18n.text("lobby.MessengersChatTransmitter.youAreInterrupted")
+                : I18n.text(
+                    "lobby.MessengersChatTransmitter.isInterrupted", node.getPlayerUserName()));
+      }
+
+      @Override
+      public void connectionRestored(final INode node) {
+        chatClient.eventReceived(
+            node.equals(messengers.getLocalNode())
+                ? I18n.text("lobby.MessengersChatTransmitter.youAreBack")
+                : I18n.text("lobby.MessengersChatTransmitter.isBack", node.getPlayerUserName()));
+      }
+    };
   }
 
   private IChatChannel chatChannelSubscriber(final ChatClient chatClient) {
@@ -79,6 +110,7 @@ public class MessengersChatTransmitter implements ChatTransmitter {
     IChatChannel.registerHandlers(messengers);
     IChatController.registerHandlers(messengers);
     messengers.addChatChannelSubscriber(chatChannelSubscriber, chatChannelName);
+    messengers.addConnectionChangeListener(interruptionListener);
     return messengers
         .invokeRemoteMessage(
             ChatController.getChatControllerRemoteName(chatName),
@@ -89,6 +121,7 @@ public class MessengersChatTransmitter implements ChatTransmitter {
 
   @Override
   public void disconnect() {
+    messengers.removeConnectionChangeListener(interruptionListener);
     if (messengers.isConnected()) {
       messengers.invokeRemoteMessage(
           ChatController.getChatControllerRemoteName(chatName),

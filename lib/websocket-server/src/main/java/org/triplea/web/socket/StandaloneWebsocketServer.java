@@ -207,7 +207,8 @@ public class StandaloneWebsocketServer extends WebSocketServer {
 
   public void shutdown() {
     try {
-      super.stop();
+      // With a reason, so that clients can tell this from a broken connection
+      super.stop(0, "The game server has stopped");
     } catch (final InterruptedException e) {
       Thread.currentThread().interrupt();
       log.warn(

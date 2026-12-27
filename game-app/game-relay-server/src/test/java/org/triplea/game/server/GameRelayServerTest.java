@@ -265,8 +265,10 @@ class GameRelayServerTest {
       client.sendMessage(
           new GameRelayEnvelope(
               null, welcome.nodeId(), null, GameRelayEnvelope.TYPE_GAME, "x".repeat(1_000_000)));
-      Awaitility.await().atMost(TIMEOUT).until(() -> received.size() == 3);
-      assertThat(received.get(2).payload()).hasSize(1_000_000);
+      Awaitility.await()
+          .atMost(TIMEOUT)
+          .until(() -> GameRelayEnvelope.TYPE_GAME.equals(received.getLast().type()));
+      assertThat(received.getLast().payload()).hasSize(1_000_000);
     } finally {
       client.shutdown();
       relay.stop();

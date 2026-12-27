@@ -26,6 +26,7 @@ import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import javax.annotation.Nullable;
 import lombok.extern.slf4j.Slf4j;
@@ -33,9 +34,8 @@ import org.triplea.game.server.relay.GameRelayEnvelope;
 import org.triplea.game.server.relay.RelayControl.BootPayload;
 import org.triplea.game.server.relay.RelayControl.JoinPayload;
 import org.triplea.game.server.relay.RelayControl.MemberInfo;
-import org.triplea.game.server.relay.RelayControl.MemberLeftPayload;
+import org.triplea.game.server.relay.RelayControl.MemberPayload;
 import org.triplea.game.server.relay.RelayControl.WelcomePayload;
-import org.triplea.http.client.web.socket.GenericWebSocketClient;
 import org.triplea.java.StringUtils;
 
 /**
@@ -51,6 +51,8 @@ import org.triplea.java.StringUtils;
  *
  * <p>Inbound messages are handled in order on the websocket's reader thread, which must not be
  * blocked: replies to pings are read there too, and the connection is dropped if one is late.
+ *
+ * <p>A {@link RelayLink} gets us through short interruptions, which only delay messages.
  */
 @Slf4j
 abstract class RelayMessenger implements IMessenger {
@@ -63,7 +65,7 @@ abstract class RelayMessenger implements IMessenger {
   /** Leaves time for the host to answer too, which may first have to finish sending a save. */
   private static final long SIGNED_HANDSHAKE_TIMEOUT_SECONDS = 60;
 
-  private final GenericWebSocketClient client;
+  private final RelayLink link;
   private final String gameId;
 
   /** Null if players join without passes. */
@@ -121,20 +123,9 @@ abstract class RelayMessenger implements IMessenger {
     signedSession =
         credentials == null ? null : new SignedRelaySession(credentials, new SessionEvents());
     this.gameId = gameId;
-    client =
-        GenericWebSocketClient.builder()
-            .websocketUri(relayUri)
-            .errorHandler(this::onConnectionLost)
-            .headers(Map.of())
-            // The relay forgets a node when it disconnects, so a new connection cannot resume the
-            // game.
-            .terminateWhenLost(true)
-            .build();
-    client.addListener(GameRelayEnvelope.TYPE, this::onEnvelope);
-    client.addConnectionTerminatedListener(
-        reason -> onConnectionLost(reason.isBlank() ? "No connection to the game server" : reason));
-    client.connect();
-    sendToRelay(null, GameRelayEnvelope.TYPE_JOIN, GSON.toJson(join));
+    link = new RelayLink(relayUri, new LinkEvents());
+    link.join(
+        new GameRelayEnvelope(gameId, null, null, GameRelayEnvelope.TYPE_JOIN, GSON.toJson(join)));
     awaitHandshake();
   }
 
@@ -178,7 +169,7 @@ abstract class RelayMessenger implements IMessenger {
       return;
     }
     // First, because a listener can wait for the player to close a dialog.
-    client.shutdown();
+    link.shutdown();
     // A host has no error listeners; without this, its player would not learn of the failure.
     if (errorListeners.isEmpty()) {
       log.warn("Lost the connection to the game relay: {}", reason);
@@ -193,8 +184,39 @@ abstract class RelayMessenger implements IMessenger {
     releaseResources();
   }
 
+  private class LinkEvents implements RelayLink.Events {
+    @Override
+    public void received(final GameRelayEnvelope envelope) {
+      onEnvelope(envelope);
+    }
+
+    @Override
+    public void interrupted() {
+      notifyConnectionChanged(listener -> listener.connectionInterrupted(localNode));
+    }
+
+    @Override
+    public void restored() {
+      notifyConnectionChanged(listener -> listener.connectionRestored(localNode));
+    }
+
+    @Override
+    public void lost(final String reason) {
+      onConnectionLost(reason.isBlank() ? "No connection to the game server" : reason);
+    }
+  }
+
   private void onEnvelope(final GameRelayEnvelope envelope) {
     try {
+      // The relay's word will do for these two, which are only shown to the player
+      if (GameRelayEnvelope.TYPE_MEMBER_AWAY.equals(envelope.type())) {
+        notifyOfMember(envelope, IConnectionChangeListener::connectionInterrupted);
+        return;
+      }
+      if (GameRelayEnvelope.TYPE_MEMBER_BACK.equals(envelope.type())) {
+        notifyOfMember(envelope, IConnectionChangeListener::connectionRestored);
+        return;
+      }
       if (signedSession != null) {
         signedSession.onEnvelope(envelope);
         return;
@@ -241,8 +263,18 @@ abstract class RelayMessenger implements IMessenger {
   }
 
   private void onMemberLeft(final GameRelayEnvelope envelope) {
-    final MemberLeftPayload left = GSON.fromJson(envelope.payload(), MemberLeftPayload.class);
+    final MemberPayload left = GSON.fromJson(envelope.payload(), MemberPayload.class);
     removeNode(left.nodeId());
+  }
+
+  private void notifyOfMember(
+      final GameRelayEnvelope envelope,
+      final BiConsumer<IConnectionChangeListener, INode> notification) {
+    final MemberPayload member = GSON.fromJson(envelope.payload(), MemberPayload.class);
+    final INode node = nodeIdToNode.get(member.nodeId());
+    if (node != null) {
+      notifyConnectionChanged(listener -> notification.accept(listener, node));
+    }
   }
 
   private void removeNode(final String nodeId) {
@@ -351,14 +383,7 @@ abstract class RelayMessenger implements IMessenger {
   }
 
   private void sendToRelay(final GameRelayEnvelope envelope) {
-    if (shutDown.get()) {
-      return;
-    }
-    try {
-      client.sendMessage(envelope);
-    } catch (final IllegalStateException e) {
-      log.info("Dropping message, the relay connection was closed while sending it", e);
-    }
+    link.send(envelope);
   }
 
   public boolean isOnRelayServer() {
@@ -445,7 +470,7 @@ abstract class RelayMessenger implements IMessenger {
 
   @Override
   public boolean isConnected() {
-    return !shutDown.get() && client.isOpen();
+    return !shutDown.get() && link.isOpen();
   }
 
   @Override
@@ -458,7 +483,7 @@ abstract class RelayMessenger implements IMessenger {
     if (signedSession != null) {
       signedSession.close();
     }
-    client.shutdown();
+    link.shutdown();
     connectionChangeExecutor.shutdown();
   }
 }

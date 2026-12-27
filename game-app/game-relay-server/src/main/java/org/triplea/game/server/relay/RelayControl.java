@@ -41,12 +41,28 @@ public final class RelayControl {
    * {@code WELCOME} body: the assigned identity plus the current member list.
    *
    * @param messagesVersion That of the host, 0 if it runs an older release.
+   * @param resumeToken A secret that lets the member go on over a new connection.
    */
   public record WelcomePayload(
-      String nodeId, boolean host, List<MemberInfo> members, int messagesVersion) {}
+      String nodeId,
+      boolean host,
+      List<MemberInfo> members,
+      int messagesVersion,
+      String resumeToken) {}
 
-  /** {@code MEMBER_LEFT} body. */
-  public record MemberLeftPayload(String nodeId) {}
+  /** {@code MEMBER_LEFT}, {@code MEMBER_AWAY} and {@code MEMBER_BACK} body. */
+  public record MemberPayload(String nodeId) {}
+
+  /**
+   * {@code RESUME} body.
+   *
+   * @param token From the {@link WelcomePayload}.
+   * @param received How many of the relay's messages have arrived.
+   */
+  public record ResumePayload(String token, long received) {}
+
+  /** {@code RECEIVED} and {@code RESUMED} body: how many messages have arrived. */
+  public record ReceivedPayload(long received) {}
 
   /** {@code BOOT} body: the target to remove and whether to also ban its IP. */
   public record BootPayload(String targetNodeId, boolean ban) {}

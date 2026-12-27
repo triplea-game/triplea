@@ -116,6 +116,11 @@ public class WebSocketSessionAdapter {
       }
 
       @Override
+      public boolean isBroken() {
+        return connection().isBroken();
+      }
+
+      @Override
       public void admit() {
         connection().admit();
       }
