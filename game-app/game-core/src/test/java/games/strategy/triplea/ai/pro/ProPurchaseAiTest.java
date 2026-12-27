@@ -2,6 +2,7 @@ package games.strategy.triplea.ai.pro;
 
 import static com.google.common.base.Preconditions.checkNotNull;
 import static games.strategy.triplea.delegate.GameDataTestUtil.addTo;
+import static games.strategy.triplea.delegate.GameDataTestUtil.americans;
 import static games.strategy.triplea.delegate.GameDataTestUtil.armour;
 import static games.strategy.triplea.delegate.GameDataTestUtil.battleship;
 import static games.strategy.triplea.delegate.GameDataTestUtil.british;
@@ -47,6 +48,7 @@ import games.strategy.triplea.delegate.TechTracker;
 import games.strategy.triplea.settings.ClientSetting;
 import games.strategy.triplea.xml.TestMapGameData;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
@@ -280,6 +282,111 @@ public class ProPurchaseAiTest {
         .filter(o -> o.getUnitType().getName().equals(unitType))
         .findFirst()
         .orElseThrow();
+  }
+
+  @Test
+  void tradeFighterIsAFighterThatCanFlyToTheFrontAndBack() {
+    final List<ProPurchaseOption> options = germanLandAndAirOptions();
+    options.removeIf(o -> !o.isAir());
+
+    assertThat(ProPurchaseAi.bestTradeFighter(options, 2))
+        .hasValueSatisfying(o -> assertThat(o.getUnitType().getName()).isEqualTo("fighter"));
+    assertThat(ProPurchaseAi.bestTradeFighter(options, 3)).isEmpty();
+  }
+
+  /// Before the first turn, Germans in Poland and Finland are 3 territories from Russia.
+  @Test
+  void onlyRussiaOfTheAlliedPowersHasALandFrontAtItsCapital() {
+    final GameData ww2v3 = TestMapGameData.WW2V3_1941.getGameData();
+
+    assertThat(landFront(russians(ww2v3), "Russia"))
+        .extracting(Territory::getName)
+        .contains("Poland", "Finland");
+    assertThat(landFront(british(ww2v3), "United Kingdom")).isEmpty();
+    assertThat(landFront(americans(ww2v3), "Eastern United States")).isEmpty();
+  }
+
+  private static Collection<Territory> landFront(final GamePlayer player, final String capital) {
+    final GameData data = player.getData();
+    return ProPurchaseAi.landFront(data.getMap(), player, territory(capital, data));
+  }
+
+  /// The PUs would otherwise all go to infantry: there are slots for 6.
+  @Test
+  void betaBuysOneTradeFighterForAPlayerWithALandFront() {
+    final GameData ww2v3 = russiaFacingGermanTanks(3);
+
+    purchaseInfantryAndFightersForRussia(ww2v3, 18);
+
+    assertThat(russians(ww2v3).getMatches(Matches.unitIsAir())).hasSize(1);
+    assertThat(russians(ww2v3).getMatches(Matches.unitIsLand())).hasSize(2);
+  }
+
+  /// The fighter is too far away to reach the front, and still counts.
+  @Test
+  void betaBuysNoTradeFighterForAPlayerThatOwnsOne() {
+    final GameData ww2v3 = russiaFacingGermanTanks(3);
+    addTo(territory("Buryatia S.S.R.", ww2v3), fighter(ww2v3).create(1, russians(ww2v3)));
+
+    purchaseInfantryAndFightersForRussia(ww2v3, 18);
+
+    assertThat(russians(ww2v3).getUnits()).hasSize(6).noneMatch(Matches.unitIsAir());
+  }
+
+  /// The capital's 6 slots take 18 PUs and don't save it. The other 16 pay for a fighter in the
+  /// Caucasus, which the tanks can't reach.
+  @Test
+  void betaBuysNoTradeFighterWhileItsCapitalCannotBeHeld() {
+    final GameData ww2v3 = russiaFacingGermanTanks(60);
+
+    purchaseInfantryAndFightersForRussia(ww2v3, 34);
+
+    assertThat(russians(ww2v3).getUnits()).hasSize(10).noneMatch(Matches.unitIsAir());
+  }
+
+  /// The tanks are in Archangel, next to Russia and its 10 infantry. Russia (6 slots) and the
+  /// Caucasus (4) have factories, and there are no other units on the map.
+  private static GameData russiaFacingGermanTanks(final int tanks) {
+    final GameData ww2v3 = TestMapGameData.WW2V3_1941.getGameData();
+    final GamePlayer russians = russians(ww2v3);
+    for (final Territory t : ww2v3.getMap().getTerritories()) {
+      removeFrom(t, t.getUnits());
+    }
+    final Territory russia = territory("Russia", ww2v3);
+    addTo(russia, factory(ww2v3).create(1, russians));
+    addTo(russia, infantry(ww2v3).create(10, russians));
+    addTo(territory("Caucasus", ww2v3), factory(ww2v3).create(1, russians));
+    final Territory archangel = territory("Archangel", ww2v3);
+    archangel.setOwner(germans(ww2v3));
+    addTo(archangel, armour(ww2v3).create(tanks, germans(ww2v3)));
+    return ww2v3;
+  }
+
+  private static void purchaseInfantryAndFightersForRussia(
+      final GameData ww2v3, final int pusToSpend) {
+    final GamePlayer russians = russians(ww2v3);
+    setPus(russians, pusToSpend);
+    final ProductionRuleList rules = ww2v3.getProductionRuleList();
+    russians.setProductionFrontier(
+        new ProductionFrontier(
+            "infantry and fighters",
+            ww2v3,
+            List.of(
+                rules.getProductionRule("buyInfantry"), rules.getProductionRule("buyFighter"))));
+    final IDelegateBridge bridge = newDelegateBridge(russians);
+    advanceToStep(bridge, "russianPurchase");
+    final PurchaseDelegate purchase = (PurchaseDelegate) ww2v3.getDelegate("purchase");
+    purchase.setDelegateBridgeAndPlayer(bridge);
+    ClientSetting.setPreferences(new MemoryPreferences());
+    final ProAi beta = new ProAi("Test Name", "Test Player Label", true);
+    beta.prepareData(ww2v3);
+    beta.getProData().initializeSimulation(beta, ww2v3, russians);
+
+    try {
+      new ProPurchaseAi(beta).purchase(purchase, ww2v3);
+    } finally {
+      beta.stopGame();
+    }
   }
 
   @Test

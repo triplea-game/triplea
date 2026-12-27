@@ -3,6 +3,7 @@ package games.strategy.triplea.ai.pro;
 import static games.strategy.triplea.ai.pro.util.ProUtils.summarizeUnits;
 
 import games.strategy.engine.data.GameData;
+import games.strategy.engine.data.GameMap;
 import games.strategy.engine.data.GamePlayer;
 import games.strategy.engine.data.GameState;
 import games.strategy.engine.data.ProductionRule;
@@ -36,6 +37,7 @@ import games.strategy.triplea.ai.pro.util.ProTerritoryValueUtils;
 import games.strategy.triplea.ai.pro.util.ProTransportUtils;
 import games.strategy.triplea.ai.pro.util.ProUtils;
 import games.strategy.triplea.attachments.TerritoryAttachment;
+import games.strategy.triplea.attachments.UnitAttachment;
 import games.strategy.triplea.delegate.AbstractEndTurnDelegate;
 import games.strategy.triplea.delegate.Matches;
 import games.strategy.triplea.delegate.data.PlaceableUnits;
@@ -69,6 +71,10 @@ class ProPurchaseAi {
   private static final int COOKED_HORIZON = 4;
   // Turns of sailing within which a fleet can fight for my capital's waters.
   private static final int NAVAL_RACE_TURNS = 3;
+  // Enemy land units at most this many territories from my capital, by land, make a land front.
+  private static final int LAND_FRONT_DISTANCE = 3;
+  // Fighters a player with a land front wants for its trades; it never buys more for them.
+  private static final int TRADE_FIGHTERS = 1;
 
   /** Which turn's slots a factory purchase checks the PUs against. */
   private enum SlotHorizon {
@@ -321,24 +327,32 @@ class ProPurchaseAi {
    * Buys the cheapest defence at the capital when the enemies' kill-strike clock on it reads 2 or
    * less, or beats my own fastest clock on an enemy capital and reads at most {@link
    * #COOKED_HORIZON}: enough that no round before my strike (between 2 and {@link #COOKED_HORIZON}
-   * rounds out) is a kill, assuming the best defensive buy there on every later turn.
+   * rounds out) is a kill, assuming the best defensive buy there on every later turn. Returns false
+   * if I don't hold a capital to buy for, or it still needs more than could be bought.
    */
-  private void purchaseCapitalDefenceIfCooked(
+  private boolean purchaseCapitalDefenceIfCooked(
       final Map<Territory, ProPurchaseTerritory> purchaseTerritories,
       final ProPurchaseOptionMap purchaseOptions) {
     final Territory capital = proData.getMyCapital();
     if (capital == null || !capital.isOwnedBy(player)) {
-      return;
+      return false;
     }
     final ProPurchaseTerritory ppt = purchaseTerritories.get(capital);
     if (ppt == null) {
-      return;
+      return false;
     }
-    final ProPlaceTerritory place = ppt.getCanPlaceTerritories().getFirst();
+    final ProPlaceTerritory place =
+        ppt.getCanPlaceTerritories().stream()
+            .filter(p -> p.getTerritory().equals(capital))
+            .findFirst()
+            .orElse(null);
+    if (place == null) {
+      return false;
+    }
     final List<GamePlayer> enemies = ProUtils.getEnemyPlayers(player);
     final int theirClock = ProClockUtils.timeToKill(data, enemies, capital, false, CLOCK_HORIZON);
     if (theirClock > COOKED_HORIZON) {
-      return;
+      return true;
     }
     final List<GamePlayer> alliance = new ArrayList<>(ProUtils.getAlliedPlayersInTurnOrder(player));
     if (!alliance.contains(player)) {
@@ -351,7 +365,7 @@ class ProPurchaseAi {
               myClock, ProClockUtils.timeToKill(data, alliance, enemyCapital, true, CLOCK_HORIZON));
     }
     if (theirClock > 2 && theirClock >= myClock) {
-      return;
+      return true;
     }
     final int rounds = Math.max(2, Math.min(myClock, COOKED_HORIZON));
     double deficit = ProClockUtils.defenceDeficit(data, enemies, capital, rounds);
@@ -360,12 +374,12 @@ class ProPurchaseAi {
           2.0 * u.getUnitAttachment().getHitPoints() + u.getUnitAttachment().getDefense(player);
     }
     if (deficit <= 0) {
-      return;
+      return true;
     }
     final Optional<ProPurchaseOption> best =
         findCheapestDefence(ppt, purchaseTerritories, purchaseOptions);
     if (best.isEmpty()) {
-      return;
+      return false;
     }
     final double strength = 2.0 * best.get().getHitPoints() + best.get().getDefense();
     int bought = 0;
@@ -385,10 +399,8 @@ class ProPurchaseAi {
             bought,
             best.get().getUnitType().getName(),
             capital.getName()));
-    if (deficit > 0) {
-      // That unit can't be bought any more, eg: it reached its build limit; try the next best
-      purchaseCapitalDefenceIfCooked(purchaseTerritories, purchaseOptions);
-    }
+    // If that unit can't be bought any more, eg: it reached its build limit, try the next best
+    return deficit <= 0 || purchaseCapitalDefenceIfCooked(purchaseTerritories, purchaseOptions);
   }
 
   /** The land unit with the most defence for its cost that can still be bought and placed there. */
@@ -437,16 +449,7 @@ class ProPurchaseAi {
       while (true) {
         final Optional<ProPurchaseOption> best =
             findCheapestDefence(ppt, purchaseTerritories, purchaseOptions);
-        if (best.isEmpty()) {
-          break;
-        }
-        final List<Unit> defenders = new ArrayList<>(place.getDefendingUnits());
-        defenders.addAll(place.getPlaceUnits());
-        if (!ProCaptureChainUtils.needsDefence(
-            proData,
-            t,
-            chains.runAndLog(
-                proData, calc, territoryManager.getEnemyAttackOptions(), t, defenders))) {
+        if (best.isEmpty() || !fallsToCombinedAttacks(place)) {
           break;
         }
         final List<Unit> units = best.get().createTempUnits();
@@ -461,6 +464,139 @@ class ProPurchaseAi {
                 player.getName(), ProUtils.summarizeUnits(bought), t.getName()));
       }
     }
+  }
+
+  private boolean fallsToCombinedAttacks(final ProPlaceTerritory place) {
+    final Territory t = place.getTerritory();
+    return ProCaptureChainUtils.needsDefence(
+        proData,
+        t,
+        chains.runAndLog(
+            proData,
+            calc,
+            territoryManager.getEnemyAttackOptions(),
+            t,
+            defendersIncludingBought(place)));
+  }
+
+  /**
+   * Buys a player with a land front its fighter for trading territories: it adds its attack to a
+   * small attack every turn, and isn't left behind for the counter-attack. Runs after the defence
+   * purchases, so it only spends what they left, and only if my capital holds with what they
+   * bought. It counts my fighters everywhere, so one out of reach can't make it buy another each
+   * turn.
+   */
+  private void purchaseTradeFighter(
+      final Map<Territory, ProPurchaseTerritory> purchaseTerritories,
+      final List<ProPurchaseOption> airOptions) {
+    final Territory capital = proData.getMyCapital();
+    final Collection<Territory> front = landFront(data.getMap(), player, capital);
+    final List<Unit> myUnits = new ArrayList<>(player.getUnits());
+    myUnits.addAll(placedUnits(purchaseTerritories));
+    for (final Territory t : data.getMap().getTerritories()) {
+      myUnits.addAll(t.getMatches(Matches.unitIsOwnedBy(player)));
+    }
+    final int fighters = CollectionUtils.countMatches(myUnits, this::isFighter);
+    if (front.isEmpty() || fighters >= TRADE_FIGHTERS) {
+      return;
+    }
+
+    final List<ProPlaceTerritory> notHeld =
+        prioritizeTerritoriesToDefend(purchaseTerritories, true);
+    final List<ProPlaceTerritory> held = new ArrayList<>();
+    for (final ProPurchaseTerritory ppt : purchaseTerritories.values()) {
+      final ProPlaceTerritory place = ppt.getCanPlaceTerritories().getFirst();
+      if (place.isCanHold() && !notHeld.contains(place) && !fallsToCombinedAttacks(place)) {
+        held.add(place);
+      }
+    }
+    if (held.stream().noneMatch(place -> place.getTerritory().equals(capital))) {
+      return;
+    }
+
+    // Safest first, then the closest to the action
+    held.sort(
+        Comparator.comparingDouble(
+                (ProPlaceTerritory p) -> p.getMinBattleResult().getWinPercentage())
+            .thenComparing(
+                Comparator.comparingDouble(ProPlaceTerritory::getStrategicValue).reversed()));
+    for (final ProPlaceTerritory place : held) {
+      final Territory t = place.getTerritory();
+      final int flightToFront =
+          front.stream()
+              .mapToInt(
+                  target ->
+                      data.getMap()
+                          .getDistanceIgnoreEndForCondition(
+                              t,
+                              target,
+                              ProMatches.territoryCanMoveAirUnitsAndNoAa(data, player, true)))
+              .filter(distance -> distance > 0)
+              .min()
+              .orElse(Integer.MAX_VALUE);
+      final List<ProPurchaseOption> options =
+          ProPurchaseValidationUtils.findPurchaseOptionsForTerritory(
+              proData, player, airOptions, t, isBid);
+      ProPurchaseValidationUtils.removeInvalidPurchaseOptions(
+          proData,
+          player,
+          startOfTurnData,
+          options,
+          resourceTracker,
+          purchaseTerritories.get(t).getRemainingUnitProduction(),
+          List.of(),
+          purchaseTerritories,
+          0,
+          t);
+      final Optional<ProPurchaseOption> fighter = bestTradeFighter(options, flightToFront);
+      if (fighter.isPresent()) {
+        resourceTracker.purchase(fighter.get());
+        addUnitsToPlace(place, fighter.get().createTempUnits());
+        ProLogger.info(
+            String.format(
+                "%s: bought %s in %s for land trades",
+                player.getName(), fighter.get().getUnitType().getName(), t.getName()));
+        return;
+      }
+    }
+  }
+
+  /**
+   * Enemy land with units that can walk to {@code capital}, at most {@link #LAND_FRONT_DISTANCE}
+   * away. Neutral land is no front and no way through, so the UK has none beside neutral Eire.
+   */
+  static Collection<Territory> landFront(
+      final GameMap map, final GamePlayer player, final Territory capital) {
+    final Predicate<Territory> isWarPath =
+        ProMatches.territoryCanPotentiallyMoveLandUnits(player)
+            .and(t -> !ProUtils.isNeutralLand(t));
+    final Predicate<Unit> isMobileEnemy =
+        ProMatches.unitIsEnemyAndNotInfa(player)
+            .and(Matches.unitIsLand())
+            .and(Matches.unitCanMove());
+    return CollectionUtils.getMatches(
+        map.getNeighbors(capital, LAND_FRONT_DISTANCE, isWarPath),
+        Matches.isTerritoryEnemy(player).and(t -> t.anyUnitsMatch(isMobileEnemy)));
+  }
+
+  /** The owned counterpart of {@link #withoutBomberLikeAir}, without unarmed planes. */
+  private boolean isFighter(final Unit unit) {
+    final UnitAttachment attachment = unit.getUnitAttachment();
+    return attachment.isAir()
+        && attachment.getAttack(player) > 0
+        && attachment.getDefense(player) >= attachment.getAttack(player);
+  }
+
+  /**
+   * The reusable fighter with the most attack per PU that can attack {@code flightToFront}
+   * territories away and fly back. Rules that give several units at once don't count.
+   */
+  static Optional<ProPurchaseOption> bestTradeFighter(
+      final List<ProPurchaseOption> airOptions, final int flightToFront) {
+    return withoutBomberLikeAir(airOptions).stream()
+        .filter(o -> !o.isSingleUse() && o.getQuantity() == 1 && o.getCost() > 0)
+        .filter(o -> o.getAttack() > 0 && o.getMovement() / 2 >= flightToFront)
+        .max(Comparator.comparingDouble(o -> o.getAttack() / o.getCost()));
   }
 
   private static void reserveSlots(
@@ -520,9 +656,8 @@ class ProPurchaseAi {
     findDefendersInPlaceTerritories(purchaseTerritories);
 
     // A cooked capital buys first, so other defenders can't spend the PUs its defence needs.
-    if (proData.isBeta()) {
-      purchaseCapitalDefenceIfCooked(purchaseTerritories, purchaseOptions);
-    }
+    final boolean capitalBeatsClock =
+        proData.isBeta() && purchaseCapitalDefenceIfCooked(purchaseTerritories, purchaseOptions);
 
     findStrategicValues(purchaseTerritories);
 
@@ -556,6 +691,10 @@ class ProPurchaseAi {
         true);
     if (proData.isBeta()) {
       purchaseDefenceAgainstCombinedAttacks(purchaseTerritories, purchaseOptions);
+    }
+
+    if (capitalBeatsClock) {
+      purchaseTradeFighter(purchaseTerritories, purchaseOptions.getAirOptions());
     }
 
     // Prioritize land place options purchase AA then land units
