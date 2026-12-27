@@ -73,6 +73,21 @@ class UnzipMapTest extends AbstractClientSettingTestCase {
   }
 
   @Test
+  void updateWorksWhenAnOldMapThatCannotBeDeletedIsLeftOver() throws IOException {
+    ZippedMapsExtractor.unzipMap(zipWithFile("old.txt"));
+    final Path lockedFolder =
+        Files.createDirectories(mapsFolder.resolve("map.old.unzipping/locked"));
+    Files.writeString(lockedFolder.resolve("file.txt"), "");
+    lockedFolder.toFile().setWritable(false);
+
+    assertThat(ZippedMapsExtractor.unzipMap(zipWithFile("new.txt")))
+        .hasValue(mapsFolder.resolve("map"));
+
+    assertThat(mapsFolder.resolve("map")).isDirectoryNotContaining("glob:**old.txt");
+    assertThat(mapsFolder.resolve("map/new.txt")).exists();
+  }
+
+  @Test
   void newMapThatCannotBeMovedIsUnzippedIntoPlace() throws IOException {
     final Path missingFolder = mapsFolder.resolve("map.unzipping");
 

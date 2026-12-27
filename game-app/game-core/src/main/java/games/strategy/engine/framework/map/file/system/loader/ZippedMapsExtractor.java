@@ -11,6 +11,7 @@ import java.nio.file.StandardCopyOption;
 import java.util.Collection;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.UUID;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
@@ -189,9 +190,7 @@ public class ZippedMapsExtractor {
    */
   @VisibleForTesting
   static void replaceMap(final Path installedMap, final Path newMap) throws IOException {
-    final Path oldMap =
-        installedMap.resolveSibling(installedMap.getFileName() + ".old" + UNZIP_FOLDER_SUFFIX);
-    deleteUnzipFolder(oldMap);
+    final Path oldMap = findFreeFolderForOldMap(installedMap);
     FileUtils.retryOnAccessDenied(() -> Files.move(installedMap, oldMap));
     try {
       FileUtils.retryOnAccessDenied(() -> Files.move(newMap, installedMap));
@@ -200,6 +199,16 @@ public class ZippedMapsExtractor {
       throw e;
     }
     deleteUnzipFolder(oldMap);
+  }
+
+  private static Path findFreeFolderForOldMap(final Path installedMap) {
+    final Path usualFolder =
+        installedMap.resolveSibling(installedMap.getFileName() + ".old" + UNZIP_FOLDER_SUFFIX);
+    deleteUnzipFolder(usualFolder);
+    return Files.exists(usualFolder)
+        ? installedMap.resolveSibling(
+            installedMap.getFileName() + ".old-" + UUID.randomUUID() + UNZIP_FOLDER_SUFFIX)
+        : usualFolder;
   }
 
   private static void deleteUnzipFolder(final Path unzipFolder) {
