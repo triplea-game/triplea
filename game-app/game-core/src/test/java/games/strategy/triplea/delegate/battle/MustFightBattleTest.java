@@ -320,6 +320,30 @@ class MustFightBattleTest extends AbstractClientSettingTestCase {
         .isEqualTo(2);
   }
 
+  @ParameterizedTest
+  @DisplayName("Players have battle triggers if triggers are on and one has a battle 'when'")
+  @CsvSource({
+    "before:eachBattleRound, true, true",
+    "after:eachBattle, true, true",
+    "before:germanyCombatMove, true, false",
+    "before:eachBattle, false, false",
+  })
+  void hasBattleTriggersOnlyWithABattleWhen(
+      final String when, final boolean useTriggers, final boolean expected) throws Exception {
+    final GameData gameData = TestMapGameData.TWW.getGameData();
+    gameData.getProperties().set(Constants.USE_TRIGGERS, useTriggers);
+    final GamePlayer germany = GameDataTestUtil.germany(gameData);
+    final GamePlayer usa = GameDataTestUtil.usa(gameData);
+    givenBattleTriggerPayingOnePu(germany, List.of(when), "any:any:any:any");
+
+    final boolean hasBattleTriggers =
+        MustFightBattle.hasBattleTriggers(gameData.getProperties(), usa, germany);
+
+    assertThat(hasBattleTriggers)
+        .as("the trigger of the defender has 'when' %s, triggers are on: %s", when, useTriggers)
+        .isEqualTo(expected);
+  }
+
   private static void givenBattleTriggerPayingOnePu(
       final GamePlayer player, final List<String> whens, final String eachBattle) throws Exception {
     givenBattleTriggerPayingOnePu(player, "triggerAttachmentBattleTest", whens, eachBattle);

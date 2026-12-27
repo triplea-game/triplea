@@ -52,13 +52,16 @@ when the battle ends. Each call is a step of its own on the `ExecutionStack` (`F
 so a failed dice roll for a chance interrupts only that step. The resumed battle runs the step
 again: it rolls only for the triggers without a result and applies the effects only if it had not
 started to (a second time could apply them twice). `after:eachBattle` runs before `FinishBattle`
-removes the battle from the `BattleTracker`. A simulated battle that continues a running one
-(`setRoundsFought`, used by the Pro AI's retreat and keep-land estimates) starts with the next
-round, skips `before:eachBattle`, and is a draw if the battle's round limit is already reached.
+removes the battle from the `BattleTracker`.
 Simulated (headless) battles fire only those without a chance that change nothing but attachments
 (`TriggerAttachment.onlyChangesAttachmentsMatch`); `DummyDelegateBridge` applies these changes.
+They always start with round 1, also when the AI estimates the rest of a running battle.
+`BattleCalculator` asks `MustFightBattle.hasBattleTriggers` once per `calculate` call and tells
+its battles when there are none (`skipBattleTriggerSearch`), because the search reads every trigger
+of both players.
 After triggers fired, and after `BattleCalculator` took a run's attachment changes back, the
-`CasualtyOrderOfLosses` cache is cleared: it does not key on unit strength. Map-maker view:
+`CasualtyOrderOfLosses` cache is cleared: its key holds the unit types and their attack and defense
+values and rolls, but not everything else a trigger can change (support). Map-maker view:
 `docs/map-making/reference/battle-triggers.md`.
 
 ### Step Subdirectories

@@ -22,6 +22,7 @@ import games.strategy.engine.data.TerritoryEffect;
 import games.strategy.engine.data.Unit;
 import games.strategy.engine.data.UnitType;
 import games.strategy.engine.data.changefactory.ChangeFactory;
+import games.strategy.engine.data.properties.GameProperties;
 import games.strategy.engine.delegate.IDelegateBridge;
 import games.strategy.engine.display.IDisplay;
 import games.strategy.engine.history.IDelegateHistoryWriter;
@@ -163,6 +164,8 @@ public class MustFightBattle extends DependentBattle
   // -1 would mean forever until one side is eliminated (the default is infinite)
   private final int maxRounds;
   private boolean firesBattleTriggers;
+  // only set for simulated battles, which are never saved
+  private transient boolean knownToHaveNoBattleTriggers;
 
   public MustFightBattle(
       final Territory battleSite,
@@ -606,8 +609,8 @@ public class MustFightBattle extends DependentBattle
           testedConditions,
           bridge,
           new FireTriggerParams(beforeOrAfter, stepName, true, true, false, true));
-      // The default casualty order is cached by unit types, not by the strengths a trigger
-      // changes.
+      // The default casualty order is cached by unit types and their strengths, not by all else
+      // a trigger can change (support, for one).
       CasualtySelector.clearOolCache();
       // Triggers start history events of their own; what the battle writes next belongs to the
       // battle again.
@@ -798,24 +801,31 @@ public class MustFightBattle extends DependentBattle
       endBattle(WhoWon.ATTACKER, bridge);
       return;
     }
-    if (maxRounds > 0 && round > maxRounds) {
-      // a simulated battle continues a battle that has fought its last allowed round
-      endBattle(WhoWon.DRAW, bridge);
-      return;
-    }
     firesBattleTriggers =
-        Properties.getTriggers(gameData.getProperties())
-            && !TriggerAttachment.collectForAllTriggersMatching(
-                    new HashSet<>(List.of(attacker, defender)),
-                    AbstractTriggerAttachment.hasBattleWhen)
-                .isEmpty();
+        !knownToHaveNoBattleTriggers
+            && hasBattleTriggers(gameData.getProperties(), attacker, defender);
     // push on stack in opposite order of execution
     stack.push(new StartFirstRound());
     stack.push(new FireBattleTriggers(AbstractTriggerAttachment.BEFORE, EACH_BATTLE_ROUND));
-    if (round == 1) {
-      stack.push(new FireBattleTriggers(AbstractTriggerAttachment.BEFORE, EACH_BATTLE));
-    }
+    stack.push(new FireBattleTriggers(AbstractTriggerAttachment.BEFORE, EACH_BATTLE));
     stack.execute(bridge);
+  }
+
+  /**
+   * Whether one of the two players has a battle trigger. The search reads every trigger of both
+   * players, so the battle calculator asks once for all the battles it simulates.
+   */
+  public static boolean hasBattleTriggers(
+      final GameProperties properties, final GamePlayer attacker, final GamePlayer defender) {
+    return Properties.getTriggers(properties)
+        && !TriggerAttachment.collectForAllTriggersMatching(
+                new HashSet<>(List.of(attacker, defender)), AbstractTriggerAttachment.hasBattleWhen)
+            .isEmpty();
+  }
+
+  /** For a caller that already knows that {@link #hasBattleTriggers} is false for this battle. */
+  public void skipBattleTriggerSearch() {
+    knownToHaveNoBattleTriggers = true;
   }
 
   /** Shows the battle and starts the first round, after the triggers before it have fired. */
@@ -856,14 +866,6 @@ public class MustFightBattle extends DependentBattle
       }
       pushFightLoopOnStack();
     }
-  }
-
-  /**
-   * Makes a simulated battle continue a battle that has already fought this many rounds: it starts
-   * with the next round and does not fire the 'before:eachBattle' triggers again.
-   */
-  public void setRoundsFought(final int roundsFought) {
-    round = roundsFought + 1;
   }
 
   private String getBattleTitle() {

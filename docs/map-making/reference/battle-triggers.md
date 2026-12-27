@@ -95,8 +95,9 @@ battle. The second one also fires after a battle that ended earlier, where it ch
   apply a property that is only reset
   (`-reset-` without a new value). The "bounded context" battle calculator ignores battle
   triggers.
-- When the AI estimates the rest of a running battle, the estimate starts with the next battle
-  round. The battle calculator a player opens always starts with round 1.
+- The battle calculator and the AI always start their simulated battles with round 1, also when
+  the AI estimates the rest of a running battle: `before:eachBattle` and the triggers of the
+  first rounds count again there.
 - If the dice roll for a `chance` is interrupted (a player loses the connection), the resumed
   battle rolls again and goes on. If the interruption comes later, while the triggers are being
   applied, the rest of that one trigger call is left out.

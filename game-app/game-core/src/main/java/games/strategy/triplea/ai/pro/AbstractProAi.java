@@ -34,7 +34,6 @@ import games.strategy.triplea.delegate.battle.AirBattle;
 import games.strategy.triplea.delegate.battle.BattleDelegate;
 import games.strategy.triplea.delegate.battle.IBattle;
 import games.strategy.triplea.delegate.battle.IBattle.BattleType;
-import games.strategy.triplea.delegate.battle.MustFightBattle;
 import games.strategy.triplea.delegate.data.CasualtyDetails;
 import games.strategy.triplea.delegate.data.CasualtyList;
 import games.strategy.triplea.delegate.remote.IAbstractPlaceDelegate;
@@ -427,20 +426,7 @@ public abstract class AbstractProAi extends AbstractAi {
       return Optional.empty();
     }
     prepareData(getGameData());
-    // A retreat is asked after the round's fire, unless the map lets subs retreat before it. There
-    // the round counts as not fought: an estimate must not skip a round that is still to come.
-    final int roundsFought =
-        roundsFought(battle, !Properties.getSubRetreatBeforeBattle(getGameData().getProperties()));
-    return retreatAi.retreatQuery(battleId, battleTerritory, possibleTerritories, roundsFought);
-  }
-
-  /** The estimates simulate a normal battle, so the rounds of an air battle do not count. */
-  private static int roundsFought(
-      @Nullable final IBattle battle, final boolean currentRoundIsFought) {
-    if (!(battle instanceof MustFightBattle)) {
-      return 0;
-    }
-    return battle.getBattleRound() - (currentRoundIsFought ? 0 : 1);
+    return retreatAi.retreatQuery(battleId, battleTerritory, possibleTerritories);
   }
 
   @Override
@@ -717,14 +703,8 @@ public abstract class AbstractProAi extends AbstractAi {
     final double keepLandWin =
         defenders.isEmpty()
             ? 100
-            : calc.calculateRunningBattleResults(
-                    proData,
-                    battleSite,
-                    withLand,
-                    defenders,
-                    // casualties are also chosen before the round's general fire (AA), so the
-                    // current round counts as not fought
-                    roundsFought(battle, false))
+            : calc.calculateBattleResultsNoSubmerge(
+                    proData, battleSite, withLand, defenders, new HashSet<>())
                 .getWinPercentage();
     ProLogger.debug(
         player.getName()

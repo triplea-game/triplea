@@ -98,11 +98,6 @@ public class LazyBattleCalculator implements IBattleCalculator {
   }
 
   @Override
-  public void setRoundsFought(final int value) {
-    delegate().setRoundsFought(value);
-  }
-
-  @Override
   public void setRetreatAfterXUnitsLeft(final int value) {
     delegate().setRetreatAfterXUnitsLeft(value);
   }

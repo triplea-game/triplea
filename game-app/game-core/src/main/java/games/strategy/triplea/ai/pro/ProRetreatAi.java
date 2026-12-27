@@ -15,6 +15,7 @@ import games.strategy.triplea.delegate.battle.BattleDelegate;
 import games.strategy.triplea.delegate.battle.IBattle;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashSet;
 import java.util.Optional;
 import java.util.UUID;
 import javax.annotation.Nullable;
@@ -46,15 +47,10 @@ class ProRetreatAi {
     proData = ai.getProData();
   }
 
-  /**
-   * @param roundsFought the battle rounds that are over; the estimate of the rest of the battle
-   *     starts with the round after them
-   */
   Optional<Territory> retreatQuery(
       final UUID battleId,
       final Territory battleTerritory,
-      final Collection<Territory> possibleTerritories,
-      final int roundsFought) {
+      final Collection<Territory> possibleTerritories) {
 
     // Get battle data
     final GameData data = proData.getData();
@@ -69,8 +65,8 @@ class ProRetreatAi {
 
     // Calculate battle results
     final ProBattleResult result =
-        calc.calculateRunningBattleResults(
-            proData, battleTerritory, attackers, defenders, roundsFought);
+        calc.calculateBattleResultsNoSubmerge(
+            proData, battleTerritory, attackers, defenders, new HashSet<>());
 
     // Calculate current attack value
     double territoryValue = 0;

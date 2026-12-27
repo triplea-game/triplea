@@ -36,7 +36,6 @@ class BattleCalculator {
   @Setter private boolean keepOneAttackingLandUnit = false;
   @Setter private boolean amphibious = false;
   @Setter private int retreatAfterRound = -1;
-  @Setter private int roundsFought = 0;
   @Setter private int retreatAfterXUnitsLeft = -1;
   @Setter private String attackerOrderOfLosses = null;
   @Setter private String defenderOrderOfLosses = null;
@@ -98,6 +97,9 @@ class BattleCalculator {
       final List<Unit> defenderOrderOfLosses =
           OrderOfLoss.getUnitListByOrderOfLoss(
               this.defenderOrderOfLosses, defendingUnits, gameData);
+      // asked once here, not in each simulated battle: a map can have thousands of triggers
+      final boolean hasBattleTriggers =
+          MustFightBattle.hasBattleTriggers(gameData.getProperties(), attacker2, defender2);
       for (int i = 0; i < runCount && !cancelled; i++) {
         final CompositeChange allChanges = new CompositeChange();
         final DummyDelegateBridge bridge =
@@ -116,7 +118,9 @@ class BattleCalculator {
         final MustFightBattle battle =
             new MustFightBattle(location2, attacker2, gameData, battleTracker);
         battle.setHeadless(true);
-        battle.setRoundsFought(roundsFought);
+        if (!hasBattleTriggers) {
+          battle.skipBattleTriggerSearch();
+        }
         if (amphibious) {
           attackingUnits.forEach(unit -> unit.setWasAmphibious(true));
         }
@@ -128,8 +132,9 @@ class BattleCalculator {
         // restore the game to its original state
         gameData.performChange(allChanges.invert());
         if (allChanges.getChanges().stream().anyMatch(ChangeAttachmentChange.class::isInstance)) {
-          // a battle trigger changed unit strengths; the cached casualty order was built on them.
-          // The cache is shared: another thread may still have read such an order before this.
+          // A battle trigger changed attachments. The key of the cached casualty order holds the
+          // unit strengths, but not all else the order is built on (support, for one). The cache
+          // is shared: for those, another thread may still have read such an order before this.
           CasualtySelector.clearOolCache();
         }
         battleTracker.clear();
