@@ -2,21 +2,16 @@ package games.strategy.triplea.planner;
 
 import com.google.common.collect.Sets;
 import games.strategy.engine.data.Unit;
-import games.strategy.engine.data.UnitsList;
-import games.strategy.triplea.delegate.Matches;
 import games.strategy.triplea.util.TransportUtils;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Predicate;
-import java.util.stream.Collectors;
 import lombok.experimental.UtilityClass;
-import org.triplea.java.collections.CollectionUtils;
 
 /** Turns units and a route picked on the map into planned moves. */
 @UtilityClass
@@ -76,34 +71,28 @@ class MoveAdder {
   }
 
   /**
-   * Finds sea transports for troops: the ones they are on, otherwise as few as possible of the
-   * player's transports that will be in the sea zone.
+   * Finds sea transports for troops: the ones they are on, and as few as possible for the others.
    *
-   * @param locations Where each unit will be.
+   * @param free The transports to use first.
+   * @param all The transports to use for troops that do not fit on those.
    */
   static Collection<Unit> findTransports(
-      final Collection<Unit> troops,
-      final String seaZone,
-      final Map<UUID, String> locations,
-      final UnitsList units) {
-    final Set<Unit> boarded =
-        troops.stream()
-            .map(Unit::getTransportedBy)
-            .filter(Objects::nonNull)
-            .collect(Collectors.toSet());
-    if (!boarded.isEmpty()) {
-      return boarded;
+      final Collection<Unit> troops, final Collection<Unit> free, final Collection<Unit> all) {
+    final Set<Unit> found = new HashSet<>();
+    final List<Unit> waiting = new ArrayList<>();
+    for (final Unit unit : troops) {
+      if (unit.getTransportedBy() == null) {
+        waiting.add(unit);
+      } else {
+        found.add(unit.getTransportedBy());
+      }
     }
-    final Predicate<Unit> isOwnTransport =
-        Matches.unitIsSeaTransport()
-            .and(Matches.unitIsOwnedBy(CollectionUtils.getAny(troops).getOwner()));
-    final List<Unit> transports =
-        locations.entrySet().stream()
-            .filter(location -> location.getValue().equals(seaZone))
-            .map(location -> units.get(location.getKey()))
-            .filter(isOwnTransport)
-            .toList();
-    return Set.copyOf(
-        TransportUtils.mapTransportsToLoadUsingMinTransports(troops, transports).values());
+    for (final Collection<Unit> transports : List.of(free, all)) {
+      final Map<Unit, Unit> transportsByUnit =
+          TransportUtils.mapTransportsToLoadUsingMinTransports(waiting, transports);
+      found.addAll(transportsByUnit.values());
+      waiting.removeAll(transportsByUnit.keySet());
+    }
+    return found;
   }
 }
