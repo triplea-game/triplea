@@ -203,4 +203,21 @@ class TurnPlansTest extends AbstractDelegateTestCase {
 
     assertThat(plans.getTripsLeft()).extracting(plans::canStart).containsExactly(true, false);
   }
+
+  @Test
+  void troopsThatJoinOthersOnBoardGetATransportToo() {
+    final List<Unit> tanks = pick(2, armour, egypt);
+    plans.addMove(Set.of(), tanks.subList(0, 1), new Route(egypt, redSea));
+    makeAllMoves();
+    goToStep("britishNonCombatMove");
+    plans.addMove(Set.of(), tanks.subList(1, 2), new Route(egypt, redSea));
+    final UUID loading = plans.getPlan(british).moves().getLast().id();
+
+    plans.addMove(Set.of(loading), tanks, new Route(redSea, mozambiqueSeaZone));
+
+    assertThat(plans.getPlan(british).moves().getLast().units())
+        .containsAll(idsOf(tanks))
+        .contains(tanks.getFirst().getTransportedBy().getId())
+        .hasSize(4);
+  }
 }

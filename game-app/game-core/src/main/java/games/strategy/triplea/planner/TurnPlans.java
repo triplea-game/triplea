@@ -205,22 +205,29 @@ public class TurnPlans {
       final String seaZone,
       final Map<UUID, String> locations,
       final TurnPlan plan) {
+    final Predicate<Unit> isOwnTransport =
+        Matches.unitIsSeaTransport().and(Matches.unitIsOwnedBy(ownerOf(troops)));
+    final List<Unit> transports =
+        locations.entrySet().stream()
+            .filter(location -> location.getValue().equals(seaZone))
+            .map(location -> gameData.getUnits().get(location.getKey()))
+            .filter(isOwnTransport)
+            .toList();
     final Set<UUID> troopIds = idsOf(troops, unit -> true);
-    final Map<UUID, String> locationsOfFreeUnits = new HashMap<>(locations);
-    plan.moves().stream()
-        .map(PlannedMove::units)
-        .filter(
-            units ->
-                units.stream()
-                    .filter(unit -> !troopIds.contains(unit))
-                    .map(gameData.getUnits()::get)
-                    .anyMatch(Matches.unitIsLand()))
-        .forEach(locationsOfFreeUnits.keySet()::removeAll);
-    final Collection<Unit> free =
-        MoveAdder.findTransports(troops, seaZone, locationsOfFreeUnits, gameData.getUnits());
-    return free.isEmpty()
-        ? MoveAdder.findTransports(troops, seaZone, locations, gameData.getUnits())
-        : free;
+    final Set<UUID> sailingWithOthers =
+        plan.moves().stream()
+            .map(PlannedMove::units)
+            .filter(
+                units ->
+                    units.stream()
+                        .filter(unit -> !troopIds.contains(unit))
+                        .map(gameData.getUnits()::get)
+                        .anyMatch(Matches.unitIsLand()))
+            .flatMap(Set::stream)
+            .collect(Collectors.toSet());
+    final List<Unit> free =
+        transports.stream().filter(unit -> !sailingWithOthers.contains(unit.getId())).toList();
+    return MoveAdder.findTransports(troops, free, transports);
   }
 
   /** Removes a move, and what its units would do after it. */
