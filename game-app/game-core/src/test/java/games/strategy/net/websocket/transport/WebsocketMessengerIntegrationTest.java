@@ -10,6 +10,7 @@ import games.strategy.net.IConnectionChangeListener;
 import games.strategy.net.IMessageListener;
 import games.strategy.net.INode;
 import java.io.IOException;
+import java.io.ObjectInputStream;
 import java.io.Serializable;
 import java.net.URI;
 import java.time.Duration;
@@ -136,6 +137,19 @@ class WebsocketMessengerIntegrationTest {
     client2Listener.await(1);
     assertThat(client2Listener.messages()).containsExactly("from the host");
     assertThat(serverListener.messages()).containsExactly("to all");
+  }
+
+  @Test
+  @DisplayName("A client doesn't read what another client sends")
+  void messageOfAnotherClientIsNotRead() {
+    client1.send(new CountsReads(), client2.getLocalNode());
+    client1.send("to all", null);
+    // The relay has passed on what client1 sent before, so the client receives this last
+    serverListener.await(1);
+    server.send("from the host", client2.getLocalNode());
+
+    client2Listener.await(1);
+    assertThat(CountsReads.reads).hasValue(0);
   }
 
   @Test
@@ -487,6 +501,16 @@ class WebsocketMessengerIntegrationTest {
 
   /** A non-String Serializable to prove arbitrary payloads round-trip by value across the relay. */
   private record Payload(String name, int value) implements Serializable {}
+
+  private static final class CountsReads implements Serializable {
+    private static final long serialVersionUID = 1L;
+    static final AtomicInteger reads = new AtomicInteger();
+
+    private void readObject(final ObjectInputStream in) throws IOException, ClassNotFoundException {
+      in.defaultReadObject();
+      reads.incrementAndGet();
+    }
+  }
 
   private static final class CollectingListener implements IMessageListener {
     private final List<Serializable> messages = new CopyOnWriteArrayList<>();
