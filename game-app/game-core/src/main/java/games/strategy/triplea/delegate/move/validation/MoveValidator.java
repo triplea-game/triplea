@@ -1203,48 +1203,14 @@ public class MoveValidator {
         result.addDisallowedUnit(I18n.text("rules.MoveValidator.alliedTransportSameRound"), unit);
       }
       final Collection<Unit> transports = TransportUtils.mapTransports(route, units, null).values();
-      final boolean isScramblingOrKamikazeAttacksEnabled =
-          Properties.getScrambleRulesInEffect(data.getProperties())
-              || Properties.getUseKamikazeSuicideAttacks(data.getProperties());
-      final boolean subsPreventUnescortedAmphibAssaults =
-          Properties.getSubmarinesPreventUnescortedAmphibiousAssaults(data.getProperties());
-      final Predicate<Unit> enemySubMatch =
-          Matches.unitIsEnemyOf(player).and(Matches.unitCanBeMovedThroughByEnemies());
-      final Predicate<Unit> ownedSeaNonTransportMatch =
-          Matches.unitIsOwnedBy(player)
-              .and(Matches.unitIsSea())
-              .and(Matches.unitIsNotSeaTransportButCouldBeCombatSeaTransport());
+      final Optional<String> reasonNotToUnload =
+          getReasonNotToUnload(routeStart, List.of(), routeEnd, player);
       for (final Unit transport : transports) {
-        if (!isNonCombat) {
-          if (Matches.territoryHasEnemyUnits(player).test(routeEnd)
-              || Matches.isTerritoryEnemyAndNotUnownedWater(player).test(routeEnd)) {
-            // this is an amphibious assault
-            if (subsPreventUnescortedAmphibAssaults
-                && !Matches.territoryHasUnitsThatMatch(ownedSeaNonTransportMatch).test(routeStart)
-                && Matches.territoryHasUnitsThatMatch(enemySubMatch).test(routeStart)) {
-              // we must have at least one warship (non-transport) unit, otherwise the enemy sub
-              // stops our unloading for amphibious assault
-              for (final Unit unit : transport.getTransporting()) {
-                result.addDisallowedUnit(
-                    I18n.text("rules.MoveValidator.submarinePreventsLanding"), unit);
-              }
-            }
-          } else if (!AbstractMoveDelegate.getBattleTracker(data).wasConquered(routeEnd)
-              &&
-              // this is an unload to a friendly territory
-              (isScramblingOrKamikazeAttacksEnabled
-                  || !Matches.territoryIsEmptyOfCombatUnits(player).test(routeStart))) {
-            // Unloading a transport from a sea zone with a battle, to a friendly land territory,
-            // during combat move phase, is illegal and in addition to being illegal, it is also
-            // causing problems if
-            // the sea transports get killed (the land units are not dying)
-            // TODO: should we use the battle tracker for this instead?
-            for (final Unit unit : transport.getTransporting()) {
-              result.addDisallowedUnit(
-                  I18n.text("rules.MoveValidator.noUnloadingBeforeCombat"), unit);
-            }
-          }
-        }
+        reasonNotToUnload.ifPresent(
+            reason ->
+                transport
+                    .getTransporting()
+                    .forEach(unit -> result.addDisallowedUnit(reason, unit)));
         // TODO This is very sensitive to the order of the transport collection. The users may need
         // to modify the order in which they perform their actions. check whether transport has
         // already unloaded
@@ -1420,6 +1386,50 @@ public class MoveValidator {
       }
     }
     return result;
+  }
+
+  /**
+   * Returns why sea transports can't unload, as far as that depends on the units in the sea zone
+   * and the owner of the land. Always empty outside the combat move.
+   *
+   * @param arrivingFleet Units that will have joined the ones in the sea zone.
+   */
+  public Optional<String> getReasonNotToUnload(
+      final Territory seaZone,
+      final Collection<Unit> arrivingFleet,
+      final Territory land,
+      final GamePlayer player) {
+    if (isNonCombat) {
+      return Optional.empty();
+    }
+    final boolean isAmphibiousAssault =
+        Matches.territoryHasEnemyUnits(player).test(land)
+            || Matches.isTerritoryEnemyAndNotUnownedWater(player).test(land);
+    if (isAmphibiousAssault) {
+      // An enemy sub stops the assault, unless there is a warship (non-transport) unit.
+      final Predicate<Unit> ownedWarship =
+          Matches.unitIsOwnedBy(player)
+              .and(Matches.unitIsSea())
+              .and(Matches.unitIsNotSeaTransportButCouldBeCombatSeaTransport());
+      final Predicate<Unit> enemySub =
+          Matches.unitIsEnemyOf(player).and(Matches.unitCanBeMovedThroughByEnemies());
+      return Properties.getSubmarinesPreventUnescortedAmphibiousAssaults(data.getProperties())
+              && !seaZone.anyUnitsMatch(ownedWarship)
+              && arrivingFleet.stream().noneMatch(ownedWarship)
+              && seaZone.anyUnitsMatch(enemySub)
+          ? Optional.of(I18n.text("rules.MoveValidator.submarinePreventsLanding"))
+          : Optional.empty();
+    }
+    // Unloading from a sea zone with a battle to friendly land is illegal in the combat move. The
+    // land units would also survive if their transports sink.
+    // TODO: should we use the battle tracker for this instead?
+    final boolean canBeAttackedAtSea =
+        Properties.getScrambleRulesInEffect(data.getProperties())
+            || Properties.getUseKamikazeSuicideAttacks(data.getProperties())
+            || !Matches.territoryIsEmptyOfCombatUnits(player).test(seaZone);
+    return canBeAttackedAtSea && !AbstractMoveDelegate.getBattleTracker(data).wasConquered(land)
+        ? Optional.of(I18n.text("rules.MoveValidator.noUnloadingBeforeCombat"))
+        : Optional.empty();
   }
 
   public static boolean allLandUnitsHaveAirTransport(final Collection<Unit> units) {

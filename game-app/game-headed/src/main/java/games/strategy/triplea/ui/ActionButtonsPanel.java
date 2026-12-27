@@ -232,11 +232,11 @@ public class ActionButtonsPanel extends JPanel {
   /**
    * Blocks until the user moves units.
    *
-   * @return null if no move was made.
+   * @return The moves to perform, one after the other. Empty if no move was made.
    */
-  public MoveDescription waitForMove(final PlayerBridge bridge) {
+  public List<MoveDescription> waitForMove(final PlayerBridge bridge) {
     if (movePanel == null) {
-      return null;
+      return List.of();
     }
     return movePanel.waitForMove(bridge);
   }

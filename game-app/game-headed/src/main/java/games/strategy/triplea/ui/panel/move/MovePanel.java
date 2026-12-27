@@ -29,6 +29,7 @@ import games.strategy.triplea.ui.SimpleUnitPanel;
 import games.strategy.triplea.ui.TripleAFrame;
 import games.strategy.triplea.ui.UndoableMovesPanel;
 import games.strategy.triplea.ui.UnitChooser;
+import games.strategy.triplea.ui.panel.move.SeaLiftPlanner.SeaLift;
 import games.strategy.triplea.ui.panels.map.MapSelectionListener;
 import games.strategy.triplea.ui.panels.map.MouseOverUnitListener;
 import games.strategy.triplea.ui.panels.map.UnitSelectionListener;
@@ -105,6 +106,13 @@ public class MovePanel extends AbstractMovePanel {
   private @Nullable MustMoveWithDetails mustMoveWithDetails = null;
   // cache this so we can update it only when territory/units change
   private Collection<Unit> unitsThatCanMoveOnRoute;
+
+  /** The transports that the player has ctrl-clicked, to load instead of any others. */
+  private final Set<Unit> pickedTransports = new HashSet<>();
+
+  /** How the selected units cross the sea to the territory under the mouse, if they have to. */
+  private @Nullable SeaLift seaLift = null;
+
   private @Nullable Image currentCursorImage;
   private final @Nullable Image warningImage;
   private final @Nullable Image errorImage;
@@ -150,7 +158,7 @@ public class MovePanel extends AbstractMovePanel {
                 && (noSelectedTerritory || isFirstSelectedTerritory)) {
               selectUnitsToMove(units, territory, mouseDetails);
             } else if (!rightMouse && mouseDetails.isControlDown() && !isFirstSelectedTerritory) {
-              selectWayPoint(territory);
+              selectWayPoint(units, territory);
             } else if (!rightMouse
                 && !noSelectedTerritory
                 && !isFirstSelectedTerritory
@@ -537,7 +545,7 @@ public class MovePanel extends AbstractMovePanel {
           }
         }
 
-        private void selectWayPoint(@Nonnull final Territory territory) {
+        private void selectWayPoint(final List<Unit> units, @Nonnull final Territory territory) {
           if (forced == null) {
             forced = new ArrayList<>();
           }
@@ -545,8 +553,16 @@ public class MovePanel extends AbstractMovePanel {
             forced.add(territory);
           }
           @Nullable final Territory firstTerritory = getFirstSelectedTerritory().orElse(null);
+          if (firstTerritory != null && !firstTerritory.isWater()) {
+            pickedTransports.addAll(
+                CollectionUtils.getMatches(
+                    units,
+                    Matches.unitIsSeaTransport().and(Matches.unitIsOwnedBy(getCurrentPlayer()))));
+            highlightPickedTransports();
+          }
           @Nullable
-          final Route route = getRoute(firstTerritory, firstTerritory, selectedUnits).orElse(null);
+          final Route route = getRoute(firstTerritory, territory, selectedUnits).orElse(null);
+          updateUnitsThatCanMoveOnRoute(selectedUnits, route);
           updateRouteAndMouseShadowUnits(route);
         }
 
@@ -563,6 +579,18 @@ public class MovePanel extends AbstractMovePanel {
               getRoute(getFirstSelectedTerritory().orElse(territory), territory, selectedUnits);
           if (unitsThatCanMoveOnRoute.isEmpty() || optionalRoute.isEmpty()) {
             cancelMove();
+            return;
+          }
+          if (seaLift != null) {
+            // A click on an earlier waypoint, where the way does not end.
+            if (!seaLift.route().getEnd().equals(territory)) {
+              cancelMove();
+              return;
+            }
+            final List<MoveDescription> moves = seaLift.moves();
+            if (moves.stream().allMatch(move -> confirmEndPoint(move.getRoute().getEnd()))) {
+              submitMoves(moves);
+            }
             return;
           }
           final Route route = optionalRoute.get();
@@ -624,12 +652,17 @@ public class MovePanel extends AbstractMovePanel {
           airTransportDependents.keySet().removeIf(not(units::contains));
           final MoveDescription message =
               new MoveDescription(units, route, unitsToSeaTransports, airTransportDependents);
-          setMoveMessage(message);
+          submitMoves(List.of(message));
+        }
+
+        private void submitMoves(final List<MoveDescription> moves) {
+          setMoveMessage(moves);
           setFirstSelectedTerritory(null);
           setSelectedEndpointTerritory(null);
           airTransportDependents.clear();
           mouseCurrentTerritory = null;
           forced = null;
+          clearSeaLift();
           updateRouteAndMouseShadowUnits(null);
           release();
         }
@@ -977,7 +1010,7 @@ public class MovePanel extends AbstractMovePanel {
         if (someOwned && isCorrectTerritory) {
           getMap().setUnitHighlight(List.of(Collections.unmodifiableList(units)));
         } else {
-          getMap().setUnitHighlight(Set.of());
+          highlightPickedTransports();
         }
       };
 
@@ -1430,6 +1463,7 @@ public class MovePanel extends AbstractMovePanel {
 
   private void updateUnitsThatCanMoveOnRoute(
       final Collection<Unit> units, final @Nullable Route route) {
+    seaLift = null;
     if (route == null || route.hasNoSteps()) {
       clearStatusMessage();
       getMap().showMouseCursor();
@@ -1438,6 +1472,9 @@ public class MovePanel extends AbstractMovePanel {
       return;
     }
     getMap().hideMouseCursor();
+    if (!pickedTransports.isEmpty() && planSeaLift(units, route)) {
+      return;
+    }
 
     final MovableUnitsFilter unitsFilter =
         new MovableUnitsFilter(
@@ -1452,6 +1489,9 @@ public class MovePanel extends AbstractMovePanel {
     final var result = unitsFilter.filterUnitsThatCanMove(candidateUnits);
     switch (result.getStatus()) {
       case NO_UNITS_CAN_MOVE:
+        if (planSeaLift(units, route)) {
+          return;
+        }
         setStatusErrorMessage(result.getWarningOrErrorMessage().orElseThrow());
         currentCursorImage = errorImage;
         break;
@@ -1479,10 +1519,57 @@ public class MovePanel extends AbstractMovePanel {
     unitsThatCanMoveOnRoute = result.getUnitsWithDependents();
   }
 
+  /**
+   * Plans to take the units to the end of the route by sea transport, and shows how many can go.
+   *
+   * @return Whether any can. If not, nothing is changed.
+   */
+  private boolean planSeaLift(final Collection<Unit> units, final Route route) {
+    if (isEditMode() || moveType == MoveType.SPECIAL || !airTransportDependents.isEmpty()) {
+      return false;
+    }
+    seaLift =
+        new SeaLiftPlanner(getData(), getCurrentPlayer(), nonCombat, getUndoableMoves())
+            .plan(
+                route.getStart(),
+                forced == null ? List.of() : forced,
+                route.getEnd(),
+                units,
+                pickedTransports)
+            .orElse(null);
+    if (seaLift == null) {
+      return false;
+    }
+    unitsThatCanMoveOnRoute = seaLift.units();
+    if (seaLift.units().size() == units.size()) {
+      clearStatusMessage();
+      currentCursorImage = null;
+    } else {
+      setStatusWarningMessage(I18n.text("actions.MovePanel.notAllUnitsCanMove"));
+      currentCursorImage = warningImage;
+    }
+    return true;
+  }
+
+  private void highlightPickedTransports() {
+    getMap()
+        .setUnitHighlight(
+            pickedTransports.isEmpty() ? Set.of() : List.of(List.copyOf(pickedTransports)));
+  }
+
+  private void clearSeaLift() {
+    seaLift = null;
+    if (!pickedTransports.isEmpty()) {
+      pickedTransports.clear();
+      highlightPickedTransports();
+    }
+  }
+
   /** Route can be null. */
   final void updateRouteAndMouseShadowUnits(final @Nullable Route route) {
     routeCached = route;
-    getMap().setRoute(route, mouseSelectedPoint, mouseCurrentPoint, currentCursorImage);
+    final @Nullable Route shownRoute = route == null || seaLift == null ? route : seaLift.route();
+    getMap().setRoute(shownRoute, mouseSelectedPoint, mouseCurrentPoint, currentCursorImage);
     if (route == null) {
       getMap().setMouseShadowUnits(null);
     } else {
@@ -1520,6 +1607,7 @@ public class MovePanel extends AbstractMovePanel {
     getMap().removeMouseOverUnitListener(mouseOverUnitListener);
     getMap().setUnitHighlight(Set.of());
     selectedUnits.clear();
+    clearSeaLift();
     updateRouteAndMouseShadowUnits(null);
     forced = null;
     getMap().showMouseCursor();
@@ -1535,6 +1623,7 @@ public class MovePanel extends AbstractMovePanel {
     selectedUnits.clear();
     airTransportDependents.clear();
     currentCursorImage = null;
+    clearSeaLift();
     updateRouteAndMouseShadowUnits(null);
     getMap().showMouseCursor();
     getMap().setMouseShadowUnits(null);

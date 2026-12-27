@@ -1,6 +1,5 @@
 package games.strategy.triplea.ui;
 
-import com.google.common.annotations.VisibleForTesting;
 import games.strategy.engine.data.GamePlayer;
 import games.strategy.engine.data.MoveDescription;
 import games.strategy.engine.data.Unit;
@@ -46,7 +45,7 @@ public abstract class AbstractMovePanel extends ActionPanel {
   private final TripleAFrame frame;
   private boolean listening = false;
   private boolean waitingForHost = false;
-  private MoveDescription moveMessage;
+  private List<MoveDescription> moveMessage = List.of();
   private List<UndoableMove> undoableMoves;
   private volatile CompletableFuture<Void> movesUpdate = CompletableFuture.completedFuture(null);
 
@@ -75,7 +74,7 @@ public abstract class AbstractMovePanel extends ActionPanel {
   @Override
   public void performDone() {
     if (!waitingForHost && doneMoveAction()) {
-      moveMessage = null;
+      moveMessage = List.of();
       release();
     }
   }
@@ -110,8 +109,9 @@ public abstract class AbstractMovePanel extends ActionPanel {
     return listening;
   }
 
-  protected final void setMoveMessage(final MoveDescription message) {
-    moveMessage = message;
+  /** Sets the moves to perform, one after the other. */
+  protected final void setMoveMessage(final List<MoveDescription> moves) {
+    moveMessage = moves;
   }
 
   protected final List<UndoableMove> getUndoableMoves() {
@@ -256,8 +256,7 @@ public abstract class AbstractMovePanel extends ActionPanel {
    *
    * @return The errors from the moves that could not be undone.
    */
-  @VisibleForTesting
-  static List<String> undoInReverseOrder(
+  public static List<String> undoInReverseOrder(
       final IAbstractMoveDelegate<?> moveDelegate, final Collection<Integer> moveIndexes) {
     return moveIndexes.stream()
         .sorted(Comparator.reverseOrder())
@@ -283,12 +282,17 @@ public abstract class AbstractMovePanel extends ActionPanel {
   /** Subclasses method for undo handling. */
   protected abstract void undoMoveSpecific();
 
-  public final MoveDescription waitForMove(final PlayerBridge bridge) {
+  /**
+   * Blocks until the player moves units.
+   *
+   * @return The moves to perform, one after the other. Empty when the player is done.
+   */
+  public final List<MoveDescription> waitForMove(final PlayerBridge bridge) {
     setUpOffEdt(bridge);
     waitForRelease();
     cleanUpOffEdt();
-    final MoveDescription returnValue = moveMessage;
-    moveMessage = null;
+    final List<MoveDescription> returnValue = moveMessage;
+    moveMessage = List.of();
     return returnValue;
   }
 

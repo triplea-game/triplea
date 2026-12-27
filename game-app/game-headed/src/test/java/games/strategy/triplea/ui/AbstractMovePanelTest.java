@@ -57,7 +57,7 @@ class AbstractMovePanelTest {
             });
     final TestMovePanel panel = new TestMovePanel(newFrame());
 
-    final CompletableFuture<MoveDescription> step =
+    final CompletableFuture<List<MoveDescription>> step =
         CompletableFuture.supplyAsync(() -> panel.waitForMove(playerBridge));
     await().until(panel::hasSetUp);
     await()
@@ -69,7 +69,7 @@ class AbstractMovePanelTest {
             });
     hostAnswers.countDown();
 
-    assertThat(step.get(10, TimeUnit.SECONDS)).isNull();
+    assertThat(step.get(10, TimeUnit.SECONDS)).isEmpty();
   }
 
   @Test
@@ -79,7 +79,7 @@ class AbstractMovePanelTest {
     when(moveDelegate.getMovesMade()).thenThrow(new IllegalStateException("The host refused"));
     final TestMovePanel panel = new TestMovePanel(newFrame());
 
-    final CompletableFuture<MoveDescription> step =
+    final CompletableFuture<List<MoveDescription>> step =
         CompletableFuture.supplyAsync(() -> panel.waitForMove(playerBridge));
     await().until(panel::hasSetUp);
     await()
@@ -89,7 +89,7 @@ class AbstractMovePanelTest {
               assertThat(step).isDone();
             });
 
-    assertThat(step).isCompletedWithValue(null);
+    assertThat(step).isCompletedWithValue(List.of());
   }
 
   private static TripleAFrame newFrame() {

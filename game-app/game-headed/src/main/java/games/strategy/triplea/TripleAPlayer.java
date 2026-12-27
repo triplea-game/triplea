@@ -1,5 +1,6 @@
 package games.strategy.triplea;
 
+import com.google.common.annotations.VisibleForTesting;
 import games.strategy.engine.GameOverException;
 import games.strategy.engine.data.GameData;
 import games.strategy.engine.data.GamePlayer;
@@ -37,6 +38,7 @@ import games.strategy.triplea.delegate.remote.IUserActionDelegate;
 import games.strategy.triplea.formatter.MyFormatter;
 import games.strategy.triplea.player.AbstractBasePlayer;
 import games.strategy.triplea.settings.ClientSetting;
+import games.strategy.triplea.ui.AbstractMovePanel;
 import games.strategy.triplea.ui.BombardmentPlan;
 import games.strategy.triplea.ui.PlaceData;
 import games.strategy.triplea.ui.TripleAFrame;
@@ -52,6 +54,8 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Predicate;
+import java.util.stream.IntStream;
+import java.util.stream.Stream;
 import javax.annotation.Nullable;
 import javax.swing.ButtonModel;
 import javax.swing.JCheckBox;
@@ -313,9 +317,9 @@ public class TripleAPlayer extends AbstractBasePlayer {
     }
     // getMove will block until all moves are done. We recursively call this same method until
     // getMove stops blocking.
-    final MoveDescription moveDescription =
+    final List<MoveDescription> moves =
         ui.getMoveOffEdt(gamePlayer, getPlayerBridge(), nonCombat, stepName);
-    if (moveDescription == null) {
+    if (moves.isEmpty()) {
       if (GameStepPropertiesHelper.isRemoveAirThatCanNotLand(getGameData()) && !canAirLand(true)) {
         // continue with the move loop
         move(nonCombat, stepName);
@@ -325,8 +329,36 @@ public class TripleAPlayer extends AbstractBasePlayer {
       }
       return;
     }
-    moveDel.performMove(moveDescription).ifPresent(error -> ui.notifyErrorOffEdt(error));
+    performAllOrNone(moves, moveDel).ifPresent(error -> ui.notifyErrorOffEdt(error));
     move(nonCombat, stepName);
+  }
+
+  /**
+   * Performs the moves in order. When one is not made, undoes the ones before it, as far as they
+   * can be undone: eg not after AA fire.
+   *
+   * @return The error of the refused move, and of each move that could not be undone.
+   */
+  @VisibleForTesting
+  static Optional<String> performAllOrNone(
+      final List<MoveDescription> moves, final IMoveDelegate moveDelegate) {
+    if (moves.size() == 1) {
+      return moveDelegate.performMove(moves.getFirst());
+    }
+    final int movesBefore = moveDelegate.getMovesMade().size();
+    for (int i = 0; i < moves.size(); i++) {
+      final Optional<String> error = moveDelegate.performMove(moves.get(i));
+      // A move that the player calls off, eg because AA would fire, gives no error.
+      final int movesNow = moveDelegate.getMovesMade().size();
+      if (movesNow <= movesBefore + i) {
+        final List<String> undoErrors =
+            AbstractMovePanel.undoInReverseOrder(
+                moveDelegate, IntStream.range(movesBefore, movesNow).boxed().toList());
+        return Stream.concat(error.stream(), undoErrors.stream())
+            .reduce((first, second) -> first + "\n" + second);
+      }
+    }
+    return Optional.empty();
   }
 
   private boolean canAirLand(final boolean movePhase) {
