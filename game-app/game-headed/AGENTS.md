@@ -198,7 +198,7 @@ Other drawables: `AbstractDrawable` (base impl), `TerritoryDrawable` (base terri
 - **`MouseOverUnitListener`** — Unit hover detection.
 - **`MapRouteDrawer`** — Draws movement routes on the map.
 - **`RouteDescription`** — Route path data.
-- **`MapOverlay`** — Draws on top of the map and gets the clicks on it while it is active, eg: `TurnPlanner`.
+- **`MapOverlay`** — Draws on top of the map and can take the clicks on it, eg: `TurnPlanner`.
 
 ### Turn Planner (`games.strategy.triplea.planner`)
 

@@ -211,7 +211,7 @@ public class MapPanel extends ImageScrollerLargeView {
 
           @Override
           public void mouseExited(final MouseEvent e) {
-            if (isOverlayActive()) {
+            if (overlayTakesMouse()) {
               overlay.mouseExited();
             }
             if (unitsChanged(null)) {
@@ -233,7 +233,7 @@ public class MapPanel extends ImageScrollerLargeView {
             final double x = normalizeX(scaledMouseX + getXOffset());
             final double y = normalizeY(scaledMouseY + getYOffset());
             final @Nullable Territory terr = getTerritory(x, y);
-            if (isOverlayActive() && e.getButton() != 4 && e.getButton() != 5) {
+            if (overlayTakesMouse() && e.getButton() != 4 && e.getButton() != 5) {
               final Tuple<Territory, List<Unit>> stack =
                   Optional.ofNullable(tileManager.getUnitsAtPoint(x, y, gameData))
                       .orElse(Tuple.of(terr, List.of()));
@@ -360,7 +360,7 @@ public class MapPanel extends ImageScrollerLargeView {
     }
     if (md != null) {
       notifyMouseMoved(terr, md);
-      if (isOverlayActive()) {
+      if (overlayTakesMouse()) {
         overlay.mouseMoved(terr, md);
       }
     }
@@ -375,8 +375,8 @@ public class MapPanel extends ImageScrollerLargeView {
     }
   }
 
-  private boolean isOverlayActive() {
-    return overlay != null && overlay.isActive();
+  private boolean overlayTakesMouse() {
+    return overlay != null && overlay.takesMouse();
   }
 
   private void recreateTiles(final GameData data, final UiContext uiContext) {
@@ -835,7 +835,7 @@ public class MapPanel extends ImageScrollerLargeView {
         g2d.drawImage(image, transform, this);
       }
     }
-    if (isOverlayActive()) {
+    if (overlay != null && overlay.isActive()) {
       overlay.paint(g2d, routeDrawer);
     }
     // draw the tiles nearest us first
