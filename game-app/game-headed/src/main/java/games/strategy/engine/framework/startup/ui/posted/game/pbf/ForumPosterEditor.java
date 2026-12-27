@@ -417,7 +417,8 @@ class ForumPosterEditor extends JPanel implements ViewModelListener<ForumPosterE
     viewModel.revokeToken();
   }
 
-  void requestToken() {
-    viewModel.acquireTokenAndDeletePassword();
+  /** Returns false if the player cancelled the login. */
+  boolean requestToken() {
+    return viewModel.acquireTokenAndDeletePassword();
   }
 }

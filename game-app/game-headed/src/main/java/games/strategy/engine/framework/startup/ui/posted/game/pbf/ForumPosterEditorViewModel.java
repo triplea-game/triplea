@@ -96,9 +96,12 @@ class ForumPosterEditorViewModel {
         .generateToken(forumUsername, new String(tempPassword), Strings.emptyToNull(otpCode));
   }
 
-  void acquireTokenAndDeletePassword() {
+  /**
+   * Returns false if the player cancelled the login; the password is then kept for the next one.
+   */
+  boolean acquireTokenAndDeletePassword() {
     if (CharBuffer.wrap(tempPassword).chars().allMatch(c -> c == 0)) {
-      return;
+      return true;
     }
     final ClientSetting<char[]> tokenSetting = getTokenSetting();
 
@@ -121,8 +124,9 @@ class ForumPosterEditorViewModel {
           ThreadRunner.runInNewThread(savedTokenRevocation());
           tokenSetting.setValueAndFlush(tokenInfo.getToken().toCharArray());
           uidSetting.setValueAndFlush(tokenInfo.getUserId());
+          Arrays.fill(tempPassword, '\0');
         });
-    Arrays.fill(tempPassword, '\0');
+    return result.isPresent();
   }
 
   private ClientSetting<char[]> getTokenSetting() {
@@ -250,8 +254,7 @@ class ForumPosterEditorViewModel {
   }
 
   synchronized void testPostButtonClicked() {
-    if (areFieldsValid()) {
-      acquireTokenAndDeletePassword();
+    if (areFieldsValid() && acquireTokenAndDeletePassword()) {
       testPostAction.accept(forumSelection, Integer.parseInt(topicId));
     }
   }
