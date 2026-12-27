@@ -15,21 +15,31 @@ import java.util.stream.Stream;
 import javax.annotation.Nullable;
 
 /**
- * What a player intends to do with their units. The moves of one unit follow each other in the
- * order of the list. A plan says nothing about the rules: a move may turn out to be impossible.
+ * What a player intends to do. The moves of one unit follow each other in the order of the list. A
+ * plan says nothing about the rules: a move or a purchase may turn out to be impossible.
+ *
+ * @param purchase How often to use each production rule in the next purchase phase, by rule name.
  */
-public record TurnPlan(List<PlannedMove> moves) {
-  public static final TurnPlan EMPTY = new TurnPlan(List.of());
+public record TurnPlan(List<PlannedMove> moves, Map<String, Integer> purchase) {
+  public static final TurnPlan EMPTY = new TurnPlan(List.of(), Map.of());
 
-  /**
-   * @param moves Null when read from a file that has none.
-   */
-  public TurnPlan(@Nullable final List<PlannedMove> moves) {
+  /** The parameters are null when read from a file that lacks them. */
+  public TurnPlan(
+      @Nullable final List<PlannedMove> moves, @Nullable final Map<String, Integer> purchase) {
     this.moves = moves == null ? List.of() : List.copyOf(moves);
+    this.purchase = purchase == null ? Map.of() : Map.copyOf(purchase);
   }
 
   public boolean isEmpty() {
-    return moves.isEmpty();
+    return moves.isEmpty() && purchase.isEmpty();
+  }
+
+  public TurnPlan withPurchase(final Map<String, Integer> newPurchase) {
+    return new TurnPlan(moves, newPurchase);
+  }
+
+  private TurnPlan withMoves(final List<PlannedMove> newMoves) {
+    return new TurnPlan(newMoves, purchase);
   }
 
   /** Adds a move from where the units are now. It replaces everything planned for these units. */
@@ -77,7 +87,7 @@ public record TurnPlan(List<PlannedMove> moves) {
 
   private TurnPlan afterMoving(final Leg leg) {
     final Set<UUID> toMatch = new HashSet<>(leg.units());
-    return new TurnPlan(
+    return withMoves(
         moves.stream()
             .flatMap(
                 move -> {
@@ -120,7 +130,7 @@ public record TurnPlan(List<PlannedMove> moves) {
         units.forEach(unit -> planned.put(unit, move.end()));
       }
     }
-    return new TurnPlan(kept);
+    return withMoves(kept);
   }
 
   /** Returns where each unit will be after its last move, given where they are now. */
@@ -133,14 +143,14 @@ public record TurnPlan(List<PlannedMove> moves) {
   }
 
   private TurnPlan append(final Set<UUID> units, final List<String> route) {
-    return new TurnPlan(
+    return withMoves(
         Stream.concat(moves.stream(), Stream.of(new PlannedMove(UUID.randomUUID(), units, route)))
             .toList());
   }
 
   /** Removes the units from the moves at the index and after it. */
   private TurnPlan cutOff(final Collection<UUID> units, final int index) {
-    return new TurnPlan(
+    return withMoves(
         IntStream.range(0, moves.size())
             .mapToObj(
                 i -> {
