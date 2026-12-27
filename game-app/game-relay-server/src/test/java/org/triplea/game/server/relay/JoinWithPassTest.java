@@ -320,6 +320,26 @@ class JoinWithPassTest {
     assertThat(host.isOpen()).isTrue();
   }
 
+  @Test
+  @DisplayName("Joining again, under any name, does not let a guest send more")
+  void floodFromGuestWhoRejoins() {
+    final FakeSession host = joinAsHost("10.0.0.1", "game", "host");
+    host.reads = false;
+    final GameRelayEnvelope megabyte = gameMessage(host.nodeId(), "x".repeat(1024 * 1024));
+    final FakeSession guest = joinAsGuest("10.0.0.2", "game", "guest");
+    IntStream.range(0, 3).forEach(i -> guest.says(router, megabyte));
+    router.onDisconnect(guest);
+
+    final FakeSession sameGuest = joinAsGuest("10.0.0.2", "game", "another name");
+    sameGuest.says(router, megabyte);
+
+    awaitClosed(sameGuest, "You sent more than the others can receive");
+    assertThat(host.payloads(GameRelayEnvelope.TYPE_GAME)).hasSize(3);
+    final FakeSession otherGuest = joinAsGuest("10.0.0.3", "game", "other");
+    otherGuest.says(router, megabyte);
+    assertThat(otherGuest.isOpen()).isTrue();
+  }
+
   /** The connection to the guest has a limit of its own, which is larger. */
   @Test
   @DisplayName("A host can have more waiting for a guest, eg: a saved game")

@@ -147,7 +147,7 @@ game.
 connections that have not joined yet, the time allowed for joining and the size of
 messages before joining. With passes, the connections of one client are limited too, and
 `GameRelayRouter` limits the members that one client can have in a game, the games that
-one player (key) can be in, and what can wait for others from one guest. Without passes
+one player (key) can be in, and what can wait for others from the guests at one address. Without passes
 there are none of these, because everybody at a LAN party can be behind one router.
 
 A client is an IPv4 address or an IPv6 /64, for bans too. Behind a proxy, the relay has to
