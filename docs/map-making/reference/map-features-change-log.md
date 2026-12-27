@@ -3,6 +3,13 @@
 A list of changes to map files that have occurred over time.
 Caution, this list might not be complete, please let us know if there is anything missing.
 
+## Unreleased
+
+- Triggers can fire during a battle: `when` accepts `before:eachBattle`,
+  `before:eachBattleRound` and `after:eachBattle`, and the new trigger option `eachBattle`
+  narrows the battles down by attacker, defender, battle round and territory. See
+  [Battle Triggers](battle-triggers.md).
+
 ## 2.6
 
 XML stays the same so that maps can work with 2.5, there are additional files that

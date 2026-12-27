@@ -3,6 +3,7 @@ package games.strategy.triplea.odds.calculator;
 import static games.strategy.triplea.Constants.EDIT_MODE;
 
 import com.google.common.base.Preconditions;
+import games.strategy.engine.data.ChangeAttachmentChange;
 import games.strategy.engine.data.CompositeChange;
 import games.strategy.engine.data.GameData;
 import games.strategy.engine.data.GamePlayer;
@@ -17,6 +18,7 @@ import games.strategy.engine.random.PlainRandomSource;
 import games.strategy.triplea.delegate.battle.BattleResults;
 import games.strategy.triplea.delegate.battle.BattleTracker;
 import games.strategy.triplea.delegate.battle.MustFightBattle;
+import games.strategy.triplea.delegate.battle.casualty.CasualtySelector;
 import games.strategy.triplea.util.TuvCostsCalculator;
 import java.io.Serializable;
 import java.util.ArrayList;
@@ -100,6 +102,9 @@ class BattleCalculator {
       final List<Unit> defenderOrderOfLosses =
           OrderOfLoss.getUnitListByOrderOfLoss(
               this.defenderOrderOfLosses, defendingUnits, gameData);
+      // asked once here, not in each simulated battle: a map can have thousands of triggers
+      final boolean hasBattleTriggers =
+          MustFightBattle.hasBattleTriggers(gameData.getProperties(), attacker2, defender2);
       for (int i = 0; i < runCount && !cancelled; i++) {
         final CompositeChange allChanges = new CompositeChange();
         final DummyDelegateBridge bridge =
@@ -118,6 +123,9 @@ class BattleCalculator {
         final MustFightBattle battle =
             new MustFightBattle(location2, attacker2, gameData, battleTracker);
         battle.setHeadless(true);
+        if (!hasBattleTriggers) {
+          battle.skipBattleTriggerSearch();
+        }
         if (amphibious) {
           attackingUnits.forEach(unit -> unit.setWasAmphibious(true));
         }
@@ -128,6 +136,12 @@ class BattleCalculator {
         aggregateResults.addResult(new BattleResults(battle, gameData));
         // restore the game to its original state
         gameData.performChange(allChanges.invert());
+        if (allChanges.getChanges().stream().anyMatch(ChangeAttachmentChange.class::isInstance)) {
+          // A battle trigger changed attachments. The key of the cached casualty order holds the
+          // unit strengths, but not all else the order is built on (support, for one). The cache
+          // is shared: for those, another thread may still have read such an order before this.
+          CasualtySelector.clearOolCache();
+        }
         battleTracker.clear();
         battleTracker.clearBattleRecords();
       }

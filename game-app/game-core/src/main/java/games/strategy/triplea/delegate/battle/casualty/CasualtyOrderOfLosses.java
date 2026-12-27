@@ -248,11 +248,22 @@ class CasualtyOrderOfLosses {
   static class AmphibType {
     UnitType type;
     boolean isAmphibious;
+    // The order depends on the strengths, and a battle trigger can change them in a battle. They
+    // are part of the cache key, so that an order is not read for other strengths.
+    List<Integer> strengthsAndRolls;
 
     static AmphibType of(final Unit unit) {
       final UnitAttachment ua = unit.getUnitAttachment();
+      final GamePlayer owner = unit.getOwner();
       // only track amphibious if both marine and was amphibious
-      return new AmphibType(unit.getType(), ua.getIsMarine() != 0 && unit.getWasAmphibious());
+      return new AmphibType(
+          unit.getType(),
+          ua.getIsMarine() != 0 && unit.getWasAmphibious(),
+          List.of(
+              ua.getAttack(owner),
+              ua.getAttackRolls(owner),
+              ua.getDefense(owner),
+              ua.getDefenseRolls(owner)));
     }
 
     boolean matches(final Unit unit) {

@@ -86,7 +86,7 @@ IAttachment (interface, in engine/data/)
 - **`AbstractConditionsAttachment`** — Adds condition evaluation: `conditions` (list of `RulesAttachment`), `conditionType` (AND/OR/numeric range like "2-4"), `invert`, `chance` ("x:y" format). Uses memoized recursive evaluation via `testAllConditionsRecursive()`.
 - **`AbstractRulesAttachment`** — Adds territory-based condition evaluation. `getTerritoryListBasedOnInputFromXml()` parses keywords: "controlled", "original", "enemy", "map", "all", etc.
 - **`AbstractPlayerRulesAttachment`** — Adds placement/movement restriction properties.
-- **`AbstractTriggerAttachment`** — Adds trigger lifecycle: usage limits, round tracking, notification text, `when` (before/after a game step), chance testing.
+- **`AbstractTriggerAttachment`** — Adds trigger lifecycle: usage limits, round tracking, notification text, `when` (before/after a game step, or `eachBattle`/`eachBattleRound` for battle triggers narrowed by the `eachBattle` option), chance testing.
 - **`AbstractUserActionAttachment`** — Adds user-actionable properties: cost (PUs/resources), attempt limits per turn, action acceptance by players.
 
 ### Concrete Attachment Classes

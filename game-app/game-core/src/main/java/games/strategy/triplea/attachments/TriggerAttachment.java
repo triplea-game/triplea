@@ -54,6 +54,7 @@ import java.util.function.Predicate;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import javax.annotation.Nullable;
 import lombok.extern.slf4j.Slf4j;
 import org.jetbrains.annotations.NonNls;
@@ -1158,6 +1159,9 @@ public class TriggerAttachment extends AbstractTriggerAttachment {
     final GameData data = bridge.getData();
     final Collection<TriggerAttachment> trigs =
         filterSatisfiedTriggers(satisfiedTriggers, changeOwnershipMatch(), fireTriggerParams);
+    if (trigs.isEmpty()) {
+      return;
+    }
     final BattleTracker bt = data.getBattleDelegate().getBattleTracker();
     for (final TriggerAttachment t : trigs) {
       if (fireTriggerParams.testChance && !t.testChance(bridge)) {
@@ -1590,6 +1594,29 @@ public class TriggerAttachment extends AbstractTriggerAttachment {
 
   public static Predicate<TriggerAttachment> activateTriggerMatch() {
     return t -> !t.getActivateTrigger().isEmpty();
+  }
+
+  /**
+   * Matches triggers whose only effects are attachment changes (the property options and support).
+   * A simulated battle can fire these: it has no delegates, and its bridge applies no other change.
+   * A new kind of effect that is not an attachment change must be added to the list.
+   */
+  public static Predicate<TriggerAttachment> onlyChangesAttachmentsMatch() {
+    return Stream.of(
+            prodMatch(),
+            prodFrontierEditMatch(),
+            techMatch(),
+            techAvailableMatch(),
+            removeUnitsMatch(),
+            placeMatch(),
+            purchaseMatch(),
+            resourceMatch(),
+            changeOwnershipMatch(),
+            relationshipChangeMatch(),
+            victoryMatch(),
+            activateTriggerMatch())
+        .reduce(t -> false, Predicate::or)
+        .negate();
   }
 
   private List<Tuple<String, String>> getActivateTrigger() {

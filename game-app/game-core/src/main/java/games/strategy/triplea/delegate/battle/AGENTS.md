@@ -46,6 +46,24 @@ Steps execute in this order (each step may be skipped if not applicable):
 
 After step 15, if the battle is not over, the round increments and steps 4–15 repeat.
 
+`MustFightBattle` fires battle triggers (`when` = `before:eachBattle`, `before:eachBattleRound`,
+`after:eachBattle`) of its attacker and defender: before the first round, before each round and
+when the battle ends. Each call is a step of its own on the `ExecutionStack` (`FireBattleTriggers`),
+so a failed dice roll for a chance interrupts only that step. The resumed battle runs the step
+again: it rolls only for the triggers without a result and applies the effects only if it had not
+started to (a second time could apply them twice). `after:eachBattle` runs before `FinishBattle`
+removes the battle from the `BattleTracker`.
+Simulated (headless) battles fire only those without a chance that change nothing but attachments
+(`TriggerAttachment.onlyChangesAttachmentsMatch`); `DummyDelegateBridge` applies these changes.
+They always start with round 1, also when the AI estimates the rest of a running battle.
+`BattleCalculator` asks `MustFightBattle.hasBattleTriggers` once per `calculate` call and tells
+its battles when there are none (`skipBattleTriggerSearch`), because the search reads every trigger
+of both players.
+After triggers fired, and after `BattleCalculator` took a run's attachment changes back, the
+`CasualtyOrderOfLosses` cache is cleared: its key holds the unit types and their attack and defense
+values and rolls, but not everything else a trigger can change (support). Map-maker view:
+`docs/map-making/reference/battle-triggers.md`.
+
 ### Step Subdirectories
 
 **`steps/fire/`** (~25 files) — Firing phases:
