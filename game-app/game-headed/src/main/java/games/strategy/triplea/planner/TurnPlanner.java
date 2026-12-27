@@ -210,7 +210,11 @@ public class TurnPlanner implements MapOverlay {
         getMap().getScale());
   }
 
+  /** While units wait for a destination, a click means the territory, also under a badge. */
   private Optional<Hit> findHit(final MouseDetails mouse) {
+    if (selection != null) {
+      return Optional.empty();
+    }
     final Point2D point = mouse.getMapPoint();
     return Badge.findHit(placeBadges(), hit.map(Hit::badge), point, getMap().getScale());
   }
@@ -226,7 +230,7 @@ public class TurnPlanner implements MapOverlay {
     if (selection != null) {
       highlight(selection.units());
     }
-    if (selection != null && hit.isEmpty() && territory != null && !territory.equals(destination)) {
+    if (selection != null && territory != null && !territory.equals(destination)) {
       destination = territory;
       refresh();
     }
