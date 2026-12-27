@@ -80,6 +80,7 @@ import games.strategy.triplea.ui.history.HistoryPanel;
 import games.strategy.triplea.ui.menubar.TripleAMenuBar;
 import games.strategy.triplea.ui.panel.move.MovePanel;
 import games.strategy.triplea.ui.panels.map.BattleOddsCard;
+import games.strategy.triplea.ui.panels.map.MapHoverListener;
 import games.strategy.triplea.ui.panels.map.MapPanel;
 import games.strategy.triplea.util.TuvCostsCalculator;
 import games.strategy.ui.ImageScrollModel;
@@ -351,8 +352,8 @@ public final class TripleAFrame extends JFrame implements QuitHandler {
     addWindowListener(windowAdapter);
     addWindowFocusListener(windowAdapter);
     tooltipManager = new MapUnitTooltipManager(mapPanel);
-    mapPanel.addMapSelectionListener(
-        new DefaultMapSelectionListener() {
+    mapPanel.addMapHoverListener(
+        new MapHoverListener() {
           @Override
           public void mouseEntered(final Territory territory) {
             bottomBar.setTerritory(territory);

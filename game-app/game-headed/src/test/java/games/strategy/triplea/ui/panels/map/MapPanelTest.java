@@ -2,7 +2,10 @@ package games.strategy.triplea.ui.panels.map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import games.strategy.engine.data.GameData;
@@ -142,6 +145,23 @@ final class MapPanelTest {
     final Shape outline = mapPanel.newCardSite(seaZone, mapData, List.of()).outline();
 
     assertThat(outline.getBounds()).isEqualTo(new Rectangle(-200, 0, 400, 300));
+  }
+
+  @Test
+  void whoeverWaitsForAClickGoesBeforeTheOverlay() {
+    final MapOverlay overlay = mock(MapOverlay.class);
+    when(overlay.isActive()).thenReturn(true);
+    mapPanel.setOverlay(overlay);
+    final MapSelectionListener waiting = mock(MapSelectionListener.class);
+
+    mapPanel.addMapSelectionListener(waiting);
+    release(MouseEvent.BUTTON1);
+    verify(overlay).mouseTaken();
+    verify(overlay, never()).mouseReleased(any(), any(), any());
+
+    mapPanel.removeMapSelectionListener(waiting);
+    release(MouseEvent.BUTTON1);
+    verify(overlay).mouseReleased(any(), any(), any());
   }
 
   private void press(final int button) {

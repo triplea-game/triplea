@@ -188,15 +188,17 @@ DrawLevel (render order, bottom to top):
 
 Other drawables: `AbstractDrawable` (base impl), `TerritoryDrawable` (base territory rendering), `MapTileDrawable` (individual tile rendering).
 
-### Map Panel (`panels/map/`, 7 files)
+### Map Panel (`panels/map/`)
 
 - **`MapPanel`** — The main interactive map display (extends `ImageScrollerLargeView`). Manages `TileManager`, handles pan/zoom, unit selection, territory highlighting, and route drawing.
-- **`MapSelectionListener`** — Territory click/hover events.
+- **`MapSelectionListener`** — Territory clicks. Add one only while the player must click.
+- **`MapHoverListener`** — Territory hover events.
 - **`UnitSelectionListener`** — Unit click events.
 - **`MouseOverUnitListener`** — Unit hover detection.
 - **`MapRouteDrawer`** — Draws movement routes on the map.
 - **`RouteDescription`** — Route path data.
-- **`MapOverlay`** — Draws on top of the map and can take the clicks on it, eg: `TurnPlanner`.
+- **`MapOverlay`** — Draws on top of the map and takes the unit clicks, except while a
+  `MapSelectionListener` is there, eg: `TurnPlanner`.
 
 ### Turn Planner (`games.strategy.triplea.planner`)
 
