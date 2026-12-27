@@ -92,6 +92,32 @@ final class ChatIntegrationTest extends AbstractClientSettingTestCase {
         });
   }
 
+  @Test
+  void messagesOfAMutedPlayerReachNobodyUntilUnmuted() {
+    runChatTest(
+        (server, client1, client2) -> {
+          assertThat(messenger.toggleMute("client1")).contains(true);
+          client1.sendMessage("while muted");
+          // the server handles the messages of one player in order
+          client1.sendSlap(UserName.of("client2"));
+          client2.sendMessage("from client2");
+          waitFor(
+              () ->
+                  assertThat(serverChatMessageListener.lastMessageReceived)
+                      .hasValue("from client2"));
+
+          assertThat(messenger.toggleMute("client1")).contains(false);
+          client1.sendMessage("after unmuting");
+          waitFor(
+              () ->
+                  assertThat(client2ChatMessageListener.lastMessageReceived)
+                      .hasValue("after unmuting"));
+
+          assertThat(serverChatMessageListener.messageCount).hasValue(2);
+          assertThat(client2ChatMessageListener.messageCount).hasValue(2);
+        });
+  }
+
   private void runChatTest(final ChatTest chatTest) {
     assertTimeoutPreemptively(
         Duration.ofSeconds(15),

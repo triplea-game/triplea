@@ -7,13 +7,13 @@ import static games.strategy.engine.framework.CliProperties.TRIPLEA_PORT;
 import static games.strategy.engine.framework.CliProperties.TRIPLEA_SERVER;
 
 import games.strategy.engine.framework.GameRunner;
-import games.strategy.engine.framework.I18nResourceBundle;
+import games.strategy.engine.framework.I18n;
+import games.strategy.engine.framework.Language;
 import games.strategy.engine.framework.map.file.system.loader.ZippedMapsExtractor;
 import games.strategy.triplea.settings.ClientSetting;
 import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.Locale;
 import java.util.function.Predicate;
 import lombok.extern.slf4j.Slf4j;
 import org.triplea.util.ExitStatus;
@@ -34,10 +34,7 @@ public final class HeadlessGameRunner {
    * shut down via administrative command.
    */
   public static void main(final String[] args) {
-    final Locale defaultLocale = Locale.getDefault();
-    if (!I18nResourceBundle.getMapSupportedLocales().contains(defaultLocale)) {
-      Locale.setDefault(Locale.US);
-    }
+    I18n.setLanguage(Language.ENGLISH);
 
     System.setProperty(GameRunner.TRIPLEA_HEADLESS, "true");
     System.setProperty(TRIPLEA_SERVER, "true");

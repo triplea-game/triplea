@@ -1,5 +1,6 @@
 package games.strategy.engine.message;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -17,12 +18,15 @@ import games.strategy.net.INode;
 import games.strategy.net.IServerMessenger;
 import games.strategy.net.Node;
 import games.strategy.net.TestServerMessenger;
+import java.io.IOException;
 import java.net.InetAddress;
+import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -251,6 +255,72 @@ class RemoteMessengerTest {
       final Exception e = assertThrows(ExecutionException.class, future::get);
       assertTrue(e.getCause().getCause() instanceof ConnectionLostException);
     } finally {
+      shutdownServerAndClient(server, client);
+    }
+  }
+
+  @Test
+  void callFailsWhenTheServerIsGone() throws Exception {
+    final RemoteName test = new RemoteName("test", ITestRemote.class);
+    final CountDownLatch connectionLost = new CountDownLatch(1);
+    IServerMessenger server = null;
+    ClientMessenger client = null;
+    try {
+      server = new TestServerMessenger();
+      server.setAcceptNewConnections(true);
+      final int serverPort = server.getLocalNode().getSocketAddress().getPort();
+      client = new ClientMessenger("localhost", serverPort, "client", SystemId.of("system-id"));
+      new RemoteMessenger(new UnifiedMessenger(server)).registerRemote(new TestRemote(), test);
+      final ITestRemote remote =
+          (ITestRemote) new RemoteMessenger(new UnifiedMessenger(client)).getRemote(test);
+      assertEquals(2, remote.increment(1));
+      client.addErrorListener(cause -> connectionLost.countDown());
+      server.removeConnection(client.getLocalNode());
+      assertThat(connectionLost.await(10, TimeUnit.SECONDS)).isTrue();
+
+      final CompletableFuture<Integer> call =
+          CompletableFuture.supplyAsync(() -> remote.increment(1));
+
+      assertThat(call)
+          .failsWithin(Duration.ofSeconds(10))
+          .withThrowableOfType(ExecutionException.class)
+          .withRootCauseInstanceOf(IOException.class);
+    } finally {
+      shutdownServerAndClient(server, client);
+    }
+  }
+
+  /** {@code ClientGame} saves its own copy of the game if there is no connection at that point. */
+  @Test
+  void clientIsDisconnectedOnceACallUnderWayFails() throws Exception {
+    final RemoteName test = new RemoteName("test", IFoo.class);
+    final CountDownLatch callStarted = new CountDownLatch(1);
+    final CountDownLatch testDone = new CountDownLatch(1);
+    IServerMessenger server = null;
+    ClientMessenger client = null;
+    try {
+      server = new TestServerMessenger();
+      server.setAcceptNewConnections(true);
+      final int serverPort = server.getLocalNode().getSocketAddress().getPort();
+      client = new ClientMessenger("localhost", serverPort, "client", SystemId.of("system-id"));
+      final IFoo neverAnswers =
+          () -> {
+            callStarted.countDown();
+            Interruptibles.await(testDone);
+          };
+      new RemoteMessenger(new UnifiedMessenger(server)).registerRemote(neverAnswers, test);
+      final IFoo remote = (IFoo) new RemoteMessenger(new UnifiedMessenger(client)).getRemote(test);
+      // The message about the lost connection holds up its listener like this until it is closed
+      client.addErrorListener(cause -> Interruptibles.await(testDone));
+      final CompletableFuture<Void> call = CompletableFuture.runAsync(remote::foo);
+      assertThat(callStarted.await(10, TimeUnit.SECONDS)).isTrue();
+
+      server.removeConnection(client.getLocalNode());
+
+      assertThat(call).failsWithin(Duration.ofSeconds(10));
+      assertThat(client.isConnected()).isFalse();
+    } finally {
+      testDone.countDown();
       shutdownServerAndClient(server, client);
     }
   }

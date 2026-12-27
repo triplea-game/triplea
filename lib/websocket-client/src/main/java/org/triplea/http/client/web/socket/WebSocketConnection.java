@@ -22,6 +22,7 @@ import okhttp3.Request;
 import okhttp3.Response;
 import okhttp3.WebSocket;
 import okhttp3.WebSocketListener;
+import okio.Utf8;
 import org.triplea.java.Interruptibles;
 
 /**
@@ -42,10 +43,13 @@ class WebSocketConnection {
   @VisibleForTesting static final String CLIENT_DISCONNECT_MESSAGE = "Client disconnect.";
 
   /**
-   * Close reason sent by the server when a player has been banned. This is a terminal condition; we
-   * do not attempt to reconnect.
+   * Start of the close reason sent by the lobby server when a player has been banned; the server
+   * may append the ban duration.
    */
-  @VisibleForTesting static final String SERVER_BAN_DISCONNECT_MESSAGE = "You have been banned";
+  private static final String SERVER_BAN_DISCONNECT_PREFIX = "You have been banned";
+
+  /** Close reason sent by the lobby server when a moderator disconnects a player. */
+  private static final String SERVER_MODERATOR_DISCONNECT_MESSAGE = "Disconnected by moderator";
 
   /** Normal closure status code per RFC 6455. */
   @VisibleForTesting static final int NORMAL_CLOSURE = 1000;
@@ -55,16 +59,24 @@ class WebSocketConnection {
 
   private static final long RECONNECT_BACKOFF_MILLIS = 5000;
 
+  /** OkHttp closes the connection if it would have to queue more. */
+  @VisibleForTesting static final long MAX_OKHTTP_QUEUE_BYTES = 16 * 1024 * 1024;
+
+  private static final long ROOM_CHECK_INTERVAL_MILLIS = 50;
+
   private WebSocketConnectionListener listener;
 
   /** Invoked if the initial connection (including the single retry) fails. */
   private Consumer<String> errorHandler;
 
   /**
-   * If sending messages before a connection is opened, they will be queued. When the connection is
-   * opened, the queue is flushed and messages will be sent in order.
+   * Messages that wait for the connection to open, or for room in the queue of OkHttp. They are
+   * sent in order.
    */
   private final Queue<String> queuedMessages = new ArrayDeque<>();
+
+  /** Whether a thread sends the queued messages as soon as there is room. Guarded by the queue. */
+  private boolean waitingForRoom = false;
 
   private final Map<String, String> headers;
 
@@ -84,7 +96,16 @@ class WebSocketConnection {
 
   private final URI serverUri;
 
+  /**
+   * Whether to report a lost connection with {@link
+   * WebSocketConnectionListener#connectionTerminated} rather than to connect again.
+   */
+  private final boolean terminateWhenLost;
+
   private boolean closed = false;
+
+  /** Why the server is closing the connection; empty if it is not, or gave no reason. */
+  private volatile String serverCloseReason = "";
 
   @Nullable private Thread reconnectThread;
 
@@ -101,13 +122,17 @@ class WebSocketConnection {
       onMethod_ = {@VisibleForTesting})
   private final WebSocketListener internalListener = new InternalWebSocketListener();
 
-  WebSocketConnection(URI serverUri, Map<String, String> headers) {
+  WebSocketConnection(
+      final URI serverUri, final Map<String, String> headers, final boolean terminateWhenLost) {
     this.serverUri = serverUri;
     this.headers = headers;
+    this.terminateWhenLost = terminateWhenLost;
   }
 
-  private static OkHttpClient defaultHttpClient() {
+  @VisibleForTesting
+  static OkHttpClient defaultHttpClient() {
     return new OkHttpClient.Builder()
+        .socketFactory(new NoDelaySocketFactory())
         .connectTimeout(Duration.ofMillis(DEFAULT_CONNECT_TIMEOUT_MILLIS))
         .pingInterval(PING_INTERVAL)
         .build();
@@ -255,7 +280,8 @@ class WebSocketConnection {
   }
 
   /**
-   * Sends a message asynchronously. Messages are queued until a connection has been established.
+   * Sends a message asynchronously. Messages are queued until a connection has been established and
+   * the messages before them are on their way.
    *
    * @throws IllegalStateException If the connection has been closed.
    */
@@ -266,10 +292,40 @@ class WebSocketConnection {
     // If the connection is not yet open, the synchronized block should guarantee that we add
     // to the queued message queue before we start flushing it.
     synchronized (queuedMessages) {
-      if (!connectionIsOpen) {
-        queuedMessages.add(message);
-      } else if (!client.send(message)) {
-        log.error("Failed to send text, message dropped (connection closing or send buffer full)");
+      queuedMessages.add(message);
+      sendQueuedMessages();
+    }
+  }
+
+  /** Must be called while synchronized on the queue. */
+  private void sendQueuedMessages() {
+    while (connectionIsOpen && !queuedMessages.isEmpty() && hasRoomFor(queuedMessages.peek())) {
+      if (!client.send(queuedMessages.remove())) {
+        log.error("Failed to send text, message dropped (connection closing or message too large)");
+      }
+    }
+    if (connectionIsOpen && !queuedMessages.isEmpty() && !waitingForRoom) {
+      waitingForRoom = true;
+      Thread.ofVirtual().name("websocket-queue").start(this::sendWhenThereIsRoom);
+    }
+  }
+
+  private boolean hasRoomFor(final String message) {
+    final long queuedBytes = client.queueSize();
+    // What is too large for an empty queue would wait forever
+    return queuedBytes == 0 || queuedBytes + Utf8.size(message) <= MAX_OKHTTP_QUEUE_BYTES;
+  }
+
+  /** OkHttp doesn't tell when it has room again. */
+  private void sendWhenThereIsRoom() {
+    while (true) {
+      Interruptibles.sleep(ROOM_CHECK_INTERVAL_MILLIS);
+      synchronized (queuedMessages) {
+        sendQueuedMessages();
+        if (closed || !connectionIsOpen || queuedMessages.isEmpty()) {
+          waitingForRoom = false;
+          return;
+        }
       }
     }
   }
@@ -282,8 +338,7 @@ class WebSocketConnection {
       synchronized (queuedMessages) {
         client = webSocket;
         connectionIsOpen = true;
-        queuedMessages.forEach(webSocket::send);
-        queuedMessages.clear();
+        sendQueuedMessages();
       }
       final CompletableFuture<WebSocket> future = connectFuture;
       if (future != null) {
@@ -301,7 +356,9 @@ class WebSocketConnection {
     @Override
     public void onClosing(final WebSocket webSocket, final int code, final String reason) {
       // The server initiated the close handshake; complete it so the socket shuts down cleanly.
-      // The reason-based handling happens in onClosed.
+      // The reason-based handling happens in onClosed, or in onFailure: a server that does not wait
+      // for our answer can be gone before it is sent.
+      serverCloseReason = reason;
       webSocket.close(NORMAL_CLOSURE, null);
     }
 
@@ -315,14 +372,19 @@ class WebSocketConnection {
         return;
       }
 
-      if (reason.equals(SERVER_BAN_DISCONNECT_MESSAGE)) {
-        log.info("Connection terminated by server (ban): {}", reason);
+      if (terminateWhenLost || isRemovedByModerator(reason)) {
+        log.info("Connection terminated by server: {}", reason);
         listener.connectionTerminated(reason);
         return;
       }
 
       log.info("Unexpected disconnect, attempting to reconnect...");
       reconnectAsync();
+    }
+
+    private static boolean isRemovedByModerator(final String closeReason) {
+      return closeReason.startsWith(SERVER_BAN_DISCONNECT_PREFIX)
+          || closeReason.equals(SERVER_MODERATOR_DISCONNECT_MESSAGE);
     }
 
     @Override
@@ -333,6 +395,9 @@ class WebSocketConnection {
       if (future != null && !future.isDone()) {
         // A connect/reconnect attempt failed; whoever awaits this future decides whether to retry.
         future.completeExceptionally(t);
+      } else if (!closed && terminateWhenLost) {
+        log.info("Websocket connection failed", t);
+        listener.connectionTerminated(serverCloseReason);
       } else if (!closed) {
         // An established connection dropped unexpectedly.
         log.info("Websocket connection failed, attempting to reconnect...", t);

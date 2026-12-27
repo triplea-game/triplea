@@ -94,8 +94,7 @@ class ProPurchaseAi {
       final IPurchaseDelegate purchaseDelegate,
       final GameData data,
       final GamePlayer player) {
-    int pusRemaining = initialPusRemaining;
-    ProLogger.info("Repairing factories with PUsRemaining=" + pusRemaining);
+    ProLogger.info("Repairing factories with PUsRemaining=" + initialPusRemaining);
 
     // Current data at the start of combat move
     this.data = data;
@@ -141,16 +140,22 @@ class ProPurchaseAi {
               .test(unitsThatCanProduceNeedingRepair.get(fixUnit))) {
             continue;
           }
-          final int diff = fixUnit.getUnitDamage();
-          if (diff > 0) {
+          final int damage = fixUnit.getUnitDamage();
+          // The delegate refuses a repair the player can't pay for, so ask for less until it
+          // accepts.
+          for (int repairs =
+                  Math.ceilDiv(damage, repairRule.getResults().getInt(fixUnit.getType()));
+              repairs > 0;
+              repairs--) {
             final IntegerMap<RepairRule> repairMap = new IntegerMap<>();
-            repairMap.add(repairRule, diff);
-            final Map<Unit, IntegerMap<RepairRule>> repair = new HashMap<>();
-            repair.put(fixUnit, repairMap);
-            pusRemaining -= diff;
-            ProLogger.debug(
-                "Repairing factory=" + fixUnit + ", damage=" + diff + ", repairRule=" + repairRule);
-            purchaseDelegate.purchaseRepair(repair);
+            repairMap.add(repairRule, repairs);
+            if (purchaseDelegate.purchaseRepair(Map.of(fixUnit, repairMap)) == null) {
+              ProLogger.debug(
+                  String.format(
+                      "Repaired factory=%s, damage=%s, repairs=%s, repairRule=%s",
+                      fixUnit, damage, repairs, repairRule));
+              break;
+            }
           }
         }
       }
@@ -1698,7 +1703,7 @@ class ProPurchaseAi {
       ProPlaceTerritory maxPlacedTerritory = null;
       Unit maxPlacedUnit = null;
       for (final ProPlaceTerritory placeTerritory : prioritizedLandTerritories) {
-        for (final Unit u : placeTerritory.getPlaceUnits()) {
+        for (final Unit u : findBoughtUnits(placeTerritory)) {
           for (final ProPurchaseOption ppo : purchaseOptions.getLandOptions()) {
             if (u.getType().equals(ppo.getUnitType())
                 && ppo.getQuantity() == 1
@@ -2455,7 +2460,7 @@ class ProPurchaseAi {
                   t);
               final Map<ProPurchaseOption, Double> amphibEfficiencies = new HashMap<>();
               for (final ProPurchaseOption ppo : amphibPurchaseOptionsForTerritory) {
-                if (ppo.getTransportCost() <= transportCapacity) {
+                if (ppo.getTransportCost() > 0 && ppo.getTransportCost() <= transportCapacity) {
                   amphibEfficiencies.put(
                       ppo,
                       ppo.getAmphibEfficiency(data, ownedLocalAmphibUnits, amphibUnitsToPlace));
@@ -2950,7 +2955,7 @@ class ProPurchaseAi {
 
         // Find cheapest placed purchase option
         ProPurchaseOption minPurchaseOption = null;
-        for (final Unit u : placeTerritory.getPlaceUnits()) {
+        for (final Unit u : findBoughtUnits(placeTerritory)) {
           for (final ProPurchaseOption ppo : airAndLandPurchaseOptions) {
             if (u.getType().equals(ppo.getUnitType())
                 && (minPurchaseOption == null || ppo.getCost() < minPurchaseOption.getCost())) {
@@ -3024,7 +3029,7 @@ class ProPurchaseAi {
         // Find units to remove
         final List<Unit> unitsToRemove = new ArrayList<>();
         int numUnitsToRemove = minPurchaseOption.getQuantity();
-        for (final Unit u : placeTerritory.getPlaceUnits()) {
+        for (final Unit u : findBoughtUnits(placeTerritory)) {
           if (numUnitsToRemove <= 0) {
             break;
           }
@@ -3051,6 +3056,12 @@ class ProPurchaseAi {
         }
       }
     }
+  }
+
+  /** The units to place that this purchase pays for, not those held from earlier turns. */
+  private List<Unit> findBoughtUnits(final ProPlaceTerritory placeTerritory) {
+    final Collection<Unit> heldUnits = player.getUnits();
+    return CollectionUtils.getMatches(placeTerritory.getPlaceUnits(), u -> !heldUnits.contains(u));
   }
 
   /**

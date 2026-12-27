@@ -59,9 +59,9 @@ public class UnitImageFactory {
 
   private final int unitCounterOffsetWidth;
   private final int unitCounterOffsetHeight;
-  // maps Point -> (scaled) image
-  private final Map<ImageKey, Image> images = new HashMap<>();
-  // maps Point -> (unscaled) Icon
+  // Scaled images and unscaled icons, by full image name. The name depends on the player's techs,
+  // so a tech change cannot leave an old image behind.
+  private final Map<String, Image> images = new HashMap<>();
   private final Map<String, ImageIcon> icons = new HashMap<>();
   // Temporary colorized image files used for URLs for html views (e.g. unit stats table).
   private final Map<ImageKey, URL> colorizedTempFiles = new HashMap<>();
@@ -228,7 +228,7 @@ public class UnitImageFactory {
 
   @Synchronized
   public boolean hasImage(final ImageKey imageKey) {
-    return images.containsKey(imageKey) || getBaseImageUrl(imageKey).isPresent();
+    return images.containsKey(imageKey.getFullName()) || getBaseImageUrl(imageKey).isPresent();
   }
 
   /**
@@ -237,7 +237,7 @@ public class UnitImageFactory {
    */
   @Synchronized
   public Image getImage(final ImageKey imageKey) {
-    return Optional.ofNullable(images.get(imageKey))
+    return Optional.ofNullable(images.get(imageKey.getFullName()))
         .or(() -> getTransformedScaledImage(imageKey))
         .orElseGet(() -> createNoImageImage(imageKey));
   }
@@ -259,7 +259,7 @@ public class UnitImageFactory {
                   baseImage.getScaledInstance(width, height, Image.SCALE_SMOOTH);
               // Ensure the scaling is completed.
               Util.ensureImageLoaded(scaledImage);
-              images.put(imageKey, scaledImage);
+              images.put(imageKey.getFullName(), scaledImage);
               return scaledImage;
             });
   }
@@ -279,7 +279,7 @@ public class UnitImageFactory {
     graphics.setFont(font.deriveFont(8.0f));
     graphics.setColor(Color.LIGHT_GRAY);
     graphics.drawString(imageKey.getBaseImageName(), 5, 28);
-    images.put(imageKey, image);
+    images.put(imageKey.getFullName(), image);
     return image;
   }
 

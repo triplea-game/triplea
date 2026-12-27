@@ -62,7 +62,7 @@ public class ReferenceRetreatPolicy implements RetreatPolicy {
     if (!retreatWhenOnlyAirLeft && retreatAfterXUnitsLeft <= -1) {
       return false;
     }
-    final int unitsLeft = total(cohort);
+    final int unitsLeft = fightingUnitsLeft(cohort);
     if (retreatWhenOnlyAirLeft) {
       final int retreatNum = airLeft(cohort) + Math.max(0, retreatAfterXUnitsLeft);
       if (retreatNum >= unitsLeft) {
@@ -72,8 +72,12 @@ public class ReferenceRetreatPolicy implements RetreatPolicy {
     return retreatAfterXUnitsLeft > -1 && retreatAfterXUnitsLeft >= unitsLeft;
   }
 
-  private static int total(final Map<CombatProfile, Integer> cohort) {
-    return cohort.values().stream().mapToInt(Integer::intValue).sum();
+  /** Leaves out cargo at sea, which the engine drops from the battle before it asks. */
+  private static int fightingUnitsLeft(final Map<CombatProfile, Integer> cohort) {
+    return cohort.entrySet().stream()
+        .filter(entry -> !entry.getKey().flags().contains(CombatFlag.IS_DEPENDENT))
+        .mapToInt(Map.Entry::getValue)
+        .sum();
   }
 
   private static int airLeft(final Map<CombatProfile, Integer> cohort) {

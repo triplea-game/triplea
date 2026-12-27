@@ -3,6 +3,7 @@ package games.strategy.engine.message.unifiedmessenger;
 import static com.google.common.base.Preconditions.checkNotNull;
 
 import com.google.common.base.Preconditions;
+import com.google.common.util.concurrent.MoreExecutors;
 import games.strategy.engine.message.HubInvocationResults;
 import games.strategy.engine.message.HubInvoke;
 import games.strategy.engine.message.RemoteMethodCall;
@@ -25,6 +26,7 @@ import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import javax.annotation.Nullable;
 import lombok.extern.slf4j.Slf4j;
 import org.triplea.java.Interruptibles;
 import org.triplea.java.concurrency.AsyncRunner;
@@ -49,6 +51,9 @@ public class UnifiedMessenger {
   // after the remote has invoked, the results are placed here
   // access should be synchronized on pendingLock
   private final Map<UUID, RemoteMethodCallResults> results = new HashMap<>();
+  // why the connection to the server was lost, or null while there is one
+  // access should be synchronized on pendingLock
+  private @Nullable Throwable connectionLostCause;
   // only non null for the server
   private UnifiedMessengerHub hub;
 
@@ -69,6 +74,7 @@ public class UnifiedMessenger {
 
   private void messengerInvalid(final Throwable cause) {
     synchronized (pendingLock) {
+      connectionLostCause = cause;
       final Set<UUID> pendingInvocationsKeySet = Set.copyOf(pendingInvocations.keySet());
       for (final UUID id : pendingInvocationsKeySet) {
         final CountDownLatch latch = pendingInvocations.remove(id);
@@ -112,6 +118,10 @@ public class UnifiedMessenger {
     final UUID methodCallId = UUID.randomUUID();
     final CountDownLatch latch = new CountDownLatch(1);
     synchronized (pendingLock) {
+      // without a connection, the answer would never come
+      if (connectionLostCause != null) {
+        return new RemoteMethodCallResults(connectionLostCause);
+      }
       pendingInvocations.put(methodCallId, latch);
     }
     // invoke remotely
@@ -149,11 +159,22 @@ public class UnifiedMessenger {
       final long number = endPoint.takeANumber();
       final List<RemoteMethodCallResults> results =
           endPoint.invokeLocal(call, number, getLocalNode());
-      for (final RemoteMethodCallResults r : results) {
-        if (r.getException() != null) {
-          log.warn(
-              "Remote method call exception: " + r.getException().getMessage(), r.getException());
-        }
+      logExceptions(results, getLocalNode());
+    }
+  }
+
+  /** For calls that nobody waits for, so that a failure doesn't go unnoticed. */
+  private void logExceptions(final List<RemoteMethodCallResults> results, final INode sender) {
+    for (final RemoteMethodCallResults r : results) {
+      if (r.getException() == null) {
+        continue;
+      }
+      if (sender.equals(getLocalNode()) || sender.equals(messenger.getServerNode())) {
+        log.warn(
+            "Remote method call exception: " + r.getException().getMessage(), r.getException());
+      } else {
+        // A warning would show a dialog for whatever another player's program gets wrong
+        log.info("Failed to handle a call from {}", sender.getName(), r.getException());
       }
     }
   }
@@ -164,8 +185,29 @@ public class UnifiedMessenger {
       throw new IllegalArgumentException(
           implementor + " does not implement " + endPointDescriptor.getClazz());
     }
-    final EndPoint endPoint = getLocalEndPointOrCreate(endPointDescriptor, singleThreaded);
-    endPoint.addImplementor(implementor);
+    final String name = endPointDescriptor.getName();
+    final boolean isNew;
+    synchronized (endPointMutex) {
+      isNew = !localEndPoints.containsKey(name);
+      localEndPoints
+          .computeIfAbsent(
+              name,
+              k ->
+                  new EndPoint(
+                      name,
+                      endPointDescriptor.getClazz(),
+                      singleThreaded,
+                      // Calls that wait for an earlier one must not keep the threads from other end
+                      // points
+                      singleThreaded
+                          ? MoreExecutors.newSequentialExecutor(threadPool)
+                          : threadPool))
+          .addImplementor(implementor);
+    }
+    // Last, because the hub can answer at once with calls it has held for the implementor
+    if (isNew) {
+      send(new HasEndPointImplementor(name), messenger.getServerNode());
+    }
   }
 
   public INode getLocalNode() {
@@ -214,22 +256,6 @@ public class UnifiedMessenger {
         send(new NoLongerHasEndPointImplementor(name), messenger.getServerNode());
       }
     }
-  }
-
-  private EndPoint getLocalEndPointOrCreate(
-      final RemoteName endPointDescriptor, final boolean singleThreaded) {
-    final EndPoint endPoint;
-    synchronized (endPointMutex) {
-      if (localEndPoints.containsKey(endPointDescriptor.getName())) {
-        return localEndPoints.get(endPointDescriptor.getName());
-      }
-      endPoint =
-          new EndPoint(endPointDescriptor.getName(), endPointDescriptor.getClazz(), singleThreaded);
-      localEndPoints.put(endPointDescriptor.getName(), endPoint);
-    }
-    final HasEndPointImplementor msg = new HasEndPointImplementor(endPointDescriptor.getName());
-    send(msg, messenger.getServerNode());
-    return endPoint;
   }
 
   private void send(final Serializable msg, final INode to) {
@@ -327,9 +353,11 @@ public class UnifiedMessenger {
                                   results.size(), local)));
                 }
                 send(new HubInvocationResults(result, invoke.methodCallId), from);
+              } else {
+                logExceptions(results, invoke.getInvoker());
               }
             },
-            threadPool)
+            local.getExecutor())
         .exceptionally(
             throwable -> {
               log.error("Exception during execution of client request", throwable);

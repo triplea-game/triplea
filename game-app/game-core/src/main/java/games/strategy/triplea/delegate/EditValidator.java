@@ -7,6 +7,7 @@ import games.strategy.engine.data.GameState;
 import games.strategy.engine.data.RelationshipType;
 import games.strategy.engine.data.Territory;
 import games.strategy.engine.data.Unit;
+import games.strategy.engine.framework.I18n;
 import games.strategy.triplea.Constants;
 import games.strategy.triplea.Properties;
 import games.strategy.triplea.attachments.TerritoryAttachment;
@@ -33,7 +34,7 @@ final class EditValidator {
     for (final UndoableMove move : moves) {
       if (move.getRoute().getStart().equals(territory)
           || move.getRoute().getEnd().equals(territory)) {
-        return "Territory is start or end of a pending move";
+        return I18n.text("rules.EditValidator.pendingMove");
       }
     }
     return null;
@@ -43,7 +44,7 @@ final class EditValidator {
     if (territory.isWater()
         && territory.getOwner().isNull()
         && TerritoryAttachment.get(territory).isEmpty()) {
-      return "Territory is water and has no attachment";
+      return I18n.text("rules.EditValidator.waterWithoutAttachment");
     }
     return validateTerritoryBasic(data, territory);
   }
@@ -51,7 +52,7 @@ final class EditValidator {
   static String validateAddUnits(
       final GameData data, final Territory territory, final Collection<Unit> units) {
     if (units.isEmpty()) {
-      return "No units selected";
+      return I18n.text("rules.EditValidator.noUnitsSelected");
     }
     final GamePlayer player = CollectionUtils.getAny(units).getOwner();
     // check land/water sanity
@@ -59,7 +60,7 @@ final class EditValidator {
       if (units.isEmpty() || !units.stream().allMatch(Matches.unitIsSea())) {
         if (units.stream().anyMatch(Matches.unitIsLand())) {
           if (units.isEmpty() || !units.stream().allMatch(Matches.alliedUnit(player))) {
-            return "Can't add mixed nationality units to water";
+            return I18n.text("rules.EditValidator.mixedNationalities");
           }
           final Predicate<Unit> friendlySeaTransports =
               Matches.unitIsSeaTransport().and(Matches.unitIsSea()).and(Matches.alliedUnit(player));
@@ -69,22 +70,22 @@ final class EditValidator {
               CollectionUtils.getMatches(units, Matches.unitIsLand());
           if (landUnitsToAdd.isEmpty()
               || !landUnitsToAdd.stream().allMatch(Matches.unitCanBeTransported())) {
-            return "Can't add land units that can't be transported, to water";
+            return I18n.text("rules.EditValidator.notTransportable");
           }
           seaTransports.addAll(territory.getMatches(friendlySeaTransports));
           if (seaTransports.isEmpty()) {
-            return "Can't add land units to water without enough transports";
+            return I18n.text("rules.EditValidator.notEnoughTransports");
           }
           final Map<Unit, Unit> mapLoading =
               TransportUtils.mapTransportsToLoad(landUnitsToAdd, seaTransports);
           if (!mapLoading.keySet().containsAll(landUnitsToAdd)) {
-            return "Can't add land units to water without enough transports";
+            return I18n.text("rules.EditValidator.notEnoughTransports");
           }
         }
         if (units.stream().anyMatch(Matches.unitIsAir())) {
           if (units.stream()
               .anyMatch(Matches.unitIsAir().and(Matches.unitCanLandOnCarrier().negate()))) {
-            return "Cannot add air to water unless it can land on carriers";
+            return I18n.text("rules.EditValidator.airCannotLandOnCarriers");
           }
           // Set up matches
           final Predicate<Unit> friendlyCarriers =
@@ -101,12 +102,12 @@ final class EditValidator {
               AirMovementValidator.carrierCost(unitPartitions.getLast())
                   + AirMovementValidator.carrierCost(units);
           if (carrierCapacityTotal < carrierCost) {
-            return "Can't add more air units to water without sufficient space";
+            return I18n.text("rules.EditValidator.notEnoughCarrierSpace");
           }
         }
       }
     } else if (units.stream().anyMatch(Matches.unitIsSea())) {
-      return "Can't add sea units to land";
+      return I18n.text("rules.EditValidator.seaUnitsOnLand");
     }
 
     return validateTerritoryBasic(data, territory);
@@ -115,7 +116,7 @@ final class EditValidator {
   static @Nullable String validateRemoveUnits(
       final GameData data, final Territory territory, final Collection<Unit> units) {
     if (units.isEmpty()) {
-      return "No units selected";
+      return I18n.text("rules.EditValidator.noUnitsSelected");
     }
     /*
      * all units should be same owner
@@ -129,14 +130,14 @@ final class EditValidator {
     // if transport selected, all transported units must be deleted too
     for (final Unit unit : CollectionUtils.getMatches(units, Matches.unitCanTransport())) {
       if (!units.containsAll(unit.getTransporting())) {
-        return "Can't remove transport without removing transported units";
+        return I18n.text("rules.EditValidator.transportWithoutCargo");
       }
     }
     // if transported units selected, transport must be deleted too
     for (final Unit unit : CollectionUtils.getMatches(units, Matches.unitCanBeTransported())) {
       final Unit transport = unit.getTransportedBy();
       if (transport != null && !units.contains(transport)) {
-        return "Can't remove transported units without removing transport";
+        return I18n.text("rules.EditValidator.cargoWithoutTransport");
       }
     }
     // TODO: if carrier selected, all carried planes must be deleted too
@@ -147,24 +148,24 @@ final class EditValidator {
   static @Nullable String validateAddTech(
       final GameState data, final Collection<TechAdvance> techs, final GamePlayer player) {
     if (techs == null) {
-      return "No tech selected";
+      return I18n.text("rules.EditValidator.noTechSelected");
     }
     if (player == null) {
-      return "No player selected";
+      return I18n.text("rules.EditValidator.noPlayerSelected");
     }
     if (!Properties.getTechDevelopment(data.getProperties())) {
-      return "Technology not enabled";
+      return I18n.text("rules.EditValidator.techNotEnabled");
     }
     if (player.getAttachment(Constants.TECH_ATTACHMENT_NAME) == null) {
-      return "Player has no Tech Attachment";
+      return I18n.text("rules.EditValidator.noTechAttachment");
     }
     for (final TechAdvance tech : techs) {
       if (tech == null) {
-        return "No tech selected";
+        return I18n.text("rules.EditValidator.noTechSelected");
       }
       if (!TechnologyDelegate.getAvailableTechs(player, data.getTechnologyFrontier())
           .contains(tech)) {
-        return "Technology not available for this player";
+        return I18n.text("rules.EditValidator.techNotAvailable");
       }
     }
     return null;
@@ -173,27 +174,29 @@ final class EditValidator {
   static @Nullable String validateRemoveTech(
       final GameState data, final Collection<TechAdvance> techs, final GamePlayer player) {
     if (techs == null) {
-      return "No tech selected";
+      return I18n.text("rules.EditValidator.noTechSelected");
     }
     if (player == null) {
-      return "No player selected";
+      return I18n.text("rules.EditValidator.noPlayerSelected");
     }
     if (!Properties.getTechDevelopment(data.getProperties())) {
-      return "Technology not enabled";
+      return I18n.text("rules.EditValidator.techNotEnabled");
     }
     for (final TechAdvance tech : techs) {
       if (tech == null) {
-        return "No tech selected";
+        return I18n.text("rules.EditValidator.noTechSelected");
       }
       if (!TechTracker.getCurrentTechAdvances(player, data.getTechnologyFrontier())
           .contains(tech)) {
-        return "Player does not have this tech";
+        return I18n.text("rules.EditValidator.playerDoesNotHaveTech");
       }
       if (tech.getProperty().equals(TechAdvance.TECH_PROPERTY_INDUSTRIAL_TECHNOLOGY)) {
-        return "Cannot remove " + TechAdvance.TECH_NAME_INDUSTRIAL_TECHNOLOGY;
+        return I18n.text(
+            "rules.EditValidator.cannotRemoveTech", TechAdvance.TECH_NAME_INDUSTRIAL_TECHNOLOGY);
       }
       if (tech.getProperty().equals(TechAdvance.TECH_PROPERTY_IMPROVED_SHIPYARDS)) {
-        return "Cannot remove " + TechAdvance.TECH_NAME_IMPROVED_SHIPYARDS;
+        return I18n.text(
+            "rules.EditValidator.cannotRemoveTech", TechAdvance.TECH_NAME_IMPROVED_SHIPYARDS);
       }
     }
     return null;
@@ -202,7 +205,7 @@ final class EditValidator {
   static @Nullable String validateChangeHitDamage(
       final GameData data, final IntegerMap<Unit> unitDamageMap, final Territory territory) {
     if (unitDamageMap == null || unitDamageMap.isEmpty()) {
-      return "Damage map is empty";
+      return I18n.text("rules.EditValidator.noDamage");
     }
     final String result = validateTerritoryBasic(data, territory);
     if (result != null) {
@@ -210,21 +213,20 @@ final class EditValidator {
     }
     final Collection<Unit> units = new ArrayList<>(unitDamageMap.keySet());
     if (!territory.getUnits().containsAll(units)) {
-      return "Selected Territory does not contain all of the selected units";
+      return I18n.text("rules.EditValidator.unitsNotInTerritory");
     }
     final GamePlayer player = CollectionUtils.getAny(units).getOwner();
     // all units should be same owner
     if (units.isEmpty() || !units.stream().allMatch(Matches.unitIsOwnedBy(player))) {
-      return "Not all units have the same owner";
+      return I18n.text("rules.EditValidator.differentOwners");
     }
     if (units.isEmpty() || !units.stream().allMatch(Matches.unitHasMoreThanOneHitPointTotal())) {
-      return "Not all units have more than one total hitpoints";
+      return I18n.text("rules.EditValidator.onlyOneHitPoint");
     }
     for (final Unit u : units) {
       final int dmg = unitDamageMap.getInt(u);
       if (dmg < 0 || dmg >= u.getUnitAttachment().getHitPoints()) {
-        return "Damage cannot be less than zero or equal to or greater than unit "
-            + "hitpoints (if you want to kill the unit, use remove unit)";
+        return I18n.text("rules.EditValidator.invalidHitDamage");
       }
     }
     return null;
@@ -233,31 +235,31 @@ final class EditValidator {
   static @Nullable String validateChangeBombingDamage(
       final GameData data, final IntegerMap<Unit> unitDamageMap, final Territory territory) {
     if (unitDamageMap == null || unitDamageMap.isEmpty()) {
-      return "Damage map is empty";
+      return I18n.text("rules.EditValidator.noDamage");
     }
     final String result = validateTerritoryBasic(data, territory);
     if (result != null) {
       return result;
     }
     if (!Properties.getDamageFromBombingDoneToUnitsInsteadOfTerritories(data.getProperties())) {
-      return "Game does not allow bombing damage";
+      return I18n.text("rules.EditValidator.bombingDamageNotAllowed");
     }
     final Collection<Unit> units = new ArrayList<>(unitDamageMap.keySet());
     if (!territory.getUnits().containsAll(units)) {
-      return "Selected Territory does not contain all of the selected units";
+      return I18n.text("rules.EditValidator.unitsNotInTerritory");
     }
     final GamePlayer player = CollectionUtils.getAny(units).getOwner();
     // all units should be same owner
     if (units.isEmpty() || !units.stream().allMatch(Matches.unitIsOwnedBy(player))) {
-      return "Not all units have the same owner";
+      return I18n.text("rules.EditValidator.differentOwners");
     }
     if (units.isEmpty() || !units.stream().allMatch(Matches.unitCanBeDamaged())) {
-      return "Not all units can take bombing damage";
+      return I18n.text("rules.EditValidator.cannotTakeBombingDamage");
     }
     for (final Unit u : units) {
       final int dmg = unitDamageMap.getInt(u);
       if (dmg < 0 || dmg > u.getHowMuchDamageCanThisUnitTakeTotal(territory)) {
-        return "Damage cannot be less than zero or greater than the max damage of the unit";
+        return I18n.text("rules.EditValidator.invalidBombingDamage");
       }
     }
     return null;
@@ -269,10 +271,10 @@ final class EditValidator {
     for (final Triple<GamePlayer, GamePlayer, RelationshipType> relationshipChange :
         relationshipChanges) {
       if (relationshipChange.getFirst() == null || relationshipChange.getSecond() == null) {
-        return "Players are null";
+        return I18n.text("rules.EditValidator.noPlayers");
       }
       if (relationshipChange.getThird() == null) {
-        return "New Relationship is null";
+        return I18n.text("rules.EditValidator.noRelationship");
       }
     }
     return null;

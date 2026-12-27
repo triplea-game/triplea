@@ -99,6 +99,12 @@ public final class ProSimulateTurnUtils {
         // Make updates to data
         final List<Unit> attackersToRemove = new ArrayList<>(attackers);
         attackersToRemove.removeAll(remainingAttackers);
+        // The result never lists an ally's cargo, which stays afloat with its transport
+        attackersToRemove.removeIf(
+            unit ->
+                !unit.isOwnedBy(player)
+                    && unit.getTransportedBy() != null
+                    && remainingAttackers.contains(unit.getTransportedBy()));
         final List<Unit> defendersToRemove =
             CollectionUtils.getMatches(defenders, Matches.unitIsInfrastructure().negate());
         defendersToRemove.removeAll(remainingDefenders);

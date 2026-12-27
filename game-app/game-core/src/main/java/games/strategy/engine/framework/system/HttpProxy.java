@@ -17,6 +17,14 @@ import org.apache.http.client.methods.HttpRequestBase;
 /** Provides methods to configure the proxy to use for HTTP requests. */
 @Slf4j
 public final class HttpProxy {
+  private static final int CONNECT_TIMEOUT_MS = 20_000;
+
+  /** The longest pause between two packets, not the time for the whole response. */
+  private static final int SOCKET_TIMEOUT_MS = 60_000;
+
+  /** Kept because the first lookup clears Java's default selector. */
+  private static @Nullable ProxySelector systemProxySelector;
+
   private HttpProxy() {}
 
   /**
@@ -55,12 +63,15 @@ public final class HttpProxy {
     // this property is temporarily needed to turn on proxying
     SystemProperties.setJavaNetUseSystemProxies("true");
     try {
-      final ProxySelector def = ProxySelector.getDefault();
-      if (def != null) {
+      if (systemProxySelector == null) {
+        systemProxySelector = ProxySelector.getDefault();
+      }
+      if (systemProxySelector != null) {
         // TODO: if we switch to HTTPS, we will potentially need an https URL, proxies can very by
         // protocol.
         final String anyUrlThatShouldAvailable = "http://sourceforge.net/";
-        final List<Proxy> proxyList = def.select(new URI(anyUrlThatShouldAvailable));
+        final List<Proxy> proxyList =
+            systemProxySelector.select(new URI(anyUrlThatShouldAvailable));
         ProxySelector.setDefault(null);
         if (proxyList != null && !proxyList.isEmpty()) {
           final Proxy proxy = proxyList.get(0);
@@ -76,16 +87,18 @@ public final class HttpProxy {
     return Optional.empty();
   }
 
-  /** Attaches proxy host and port values, if any, to the http request parameter. */
+  /** Sets time limits on the request, and the proxy if there is one. */
   public static void addProxy(final HttpRequestBase request) {
+    final RequestConfig.Builder config =
+        RequestConfig.custom()
+            .setConnectTimeout(CONNECT_TIMEOUT_MS)
+            .setSocketTimeout(SOCKET_TIMEOUT_MS);
     if (ClientSetting.proxyHost.isSet() && ClientSetting.proxyPort.isSet()) {
-      request.setConfig(
-          RequestConfig.copy(request.getConfig())
-              .setProxy(
-                  new HttpHost(
-                      ClientSetting.proxyHost.getValueOrThrow(),
-                      ClientSetting.proxyPort.getValueOrThrow()))
-              .build());
+      config.setProxy(
+          new HttpHost(
+              ClientSetting.proxyHost.getValueOrThrow(),
+              ClientSetting.proxyPort.getValueOrThrow()));
     }
+    request.setConfig(config.build());
   }
 }

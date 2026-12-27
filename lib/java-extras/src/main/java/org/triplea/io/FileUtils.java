@@ -33,7 +33,8 @@ public final class FileUtils {
     }
   }
 
-  private static class FileSystemException extends RuntimeException {
+  /** Thrown if a temporary folder cannot be created, eg: the disk is full. */
+  public static class FileSystemException extends RuntimeException {
     private static final long serialVersionUID = -2046259158805830577L;
 
     FileSystemException(final IOException e) {

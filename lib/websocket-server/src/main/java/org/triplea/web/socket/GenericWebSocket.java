@@ -5,7 +5,9 @@ import com.github.benmanes.caffeine.cache.Caffeine;
 import com.google.common.annotations.VisibleForTesting;
 import com.google.common.base.Preconditions;
 import com.google.gson.Gson;
+import com.google.gson.GsonBuilder;
 import com.google.gson.JsonParseException;
+import com.google.gson.Strictness;
 import java.net.InetAddress;
 import java.time.Duration;
 import java.util.HashMap;
@@ -19,11 +21,9 @@ import javax.websocket.CloseReason;
 import javax.websocket.Session;
 import lombok.AccessLevel;
 import lombok.AllArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.java_websocket.WebSocket;
 import org.triplea.http.client.web.socket.MessageEnvelope;
 import org.triplea.http.client.web.socket.messages.envelopes.ServerErrorMessage;
-import org.triplea.java.StringUtils;
 
 /**
  * Extracts common code between websocket server methods. Each websocket endpoint is essentially
@@ -31,19 +31,29 @@ import org.triplea.java.StringUtils;
  * on messages received. In general there should not be many websocket endpoints and they are
  * grouped by the "types" of connections that are created to them (eg: players or games)
  */
-@Slf4j
 @AllArgsConstructor(access = AccessLevel.PACKAGE)
 public class GenericWebSocket {
   @VisibleForTesting static final int MAX_BAD_MESSAGES = 2;
 
-  private static final Gson GSON = new Gson();
-  private static final Cache<InetAddress, AtomicInteger> badMessageCache =
+  /**
+   * Strict, because a sender could otherwise leave out escapes, which make a message several times
+   * longer when it is passed on.
+   */
+  private static final Gson GSON = new GsonBuilder().setStrictness(Strictness.STRICT).create();
+
+  /**
+   * Bad messages by session ID. Not by address, which players behind one router share: one of them
+   * would have the others ignored too.
+   */
+  private static final Cache<String, AtomicInteger> badMessageCache =
       Caffeine.newBuilder().expireAfterWrite(Duration.ofSeconds(30)).build();
+
   private static final Map<Class<?>, GenericWebSocket> websockets = new HashMap<>();
 
   @Nonnull private final WebSocketMessagingBus webSocketMessagingBus;
   @Nullable private final Predicate<InetAddress> banCheck;
   @Nonnull private final MessageSender messageSender;
+  private final LimitedLog clientLog = new LimitedLog(GenericWebSocket.class);
 
   public GenericWebSocket(@Nonnull final WebSocketMessagingBus webSocketMessagingBus) {
     this(webSocketMessagingBus, ip -> false, new MessageSender());
@@ -109,12 +119,12 @@ public class GenericWebSocket {
   void onMessage(
       final WebSocketSession session,
       final String message,
-      final Cache<InetAddress, AtomicInteger> badMessageCache) {
+      final Cache<String, AtomicInteger> badMessageCache) {
     readJsonMessage(session, message, badMessageCache)
         .ifPresent(
             envelope -> {
               try {
-                webSocketMessagingBus.onMessage(session, envelope);
+                webSocketMessagingBus.onMessage(session, envelope, message.length());
               } catch (final JsonParseException e) {
                 handleBadMessage(session, message, badMessageCache);
               }
@@ -130,7 +140,7 @@ public class GenericWebSocket {
   private Optional<MessageEnvelope> readJsonMessage(
       final WebSocketSession session,
       final String message,
-      final Cache<InetAddress, AtomicInteger> badMessageCache) {
+      final Cache<String, AtomicInteger> badMessageCache) {
 
     if (burnMessagesFromThisSession(session, badMessageCache)) {
       // Burn the message -> no-op
@@ -153,18 +163,16 @@ public class GenericWebSocket {
   private void handleBadMessage(
       final WebSocketSession session,
       final String message,
-      final Cache<InetAddress, AtomicInteger> badMessageCache) {
+      final Cache<String, AtomicInteger> badMessageCache) {
     incrementBadMessageCount(session, badMessageCache);
     logBadMessage(session.getRemoteAddress(), message);
     respondWithServerError(messageSender, session);
   }
 
   private static boolean burnMessagesFromThisSession(
-      final WebSocketSession session, final Cache<InetAddress, AtomicInteger> badMessageCache) {
-    final InetAddress inetAddress = session.getRemoteAddress();
-
+      final WebSocketSession session, final Cache<String, AtomicInteger> badMessageCache) {
     final int badMessageCount =
-        Optional.ofNullable(badMessageCache.getIfPresent(inetAddress))
+        Optional.ofNullable(badMessageCache.getIfPresent(session.getId()))
             .map(AtomicInteger::get)
             .orElse(0);
 
@@ -172,18 +180,18 @@ public class GenericWebSocket {
   }
 
   private static void incrementBadMessageCount(
-      final WebSocketSession session, final Cache<InetAddress, AtomicInteger> badMessageCache) {
+      final WebSocketSession session, final Cache<String, AtomicInteger> badMessageCache) {
     badMessageCache
         .asMap()
-        .computeIfAbsent(session.getRemoteAddress(), inet -> new AtomicInteger(0))
+        .computeIfAbsent(session.getId(), id -> new AtomicInteger(0))
         .incrementAndGet();
   }
 
-  private static void logBadMessage(final InetAddress inetAddress, final String message) {
-    log.warn(
+  private void logBadMessage(final InetAddress inetAddress, final String message) {
+    clientLog.info(
         "Failed to decode JSON string from IP {}, into a MessageEnvelope: {}",
         inetAddress,
-        StringUtils.truncate(message, 500));
+        message);
   }
 
   private static void respondWithServerError(
@@ -194,16 +202,8 @@ public class GenericWebSocket {
             .toEnvelope());
   }
 
-  void onClose(final WebSocket webSocket, final CloseReason closeReason) {
-    onClose(WebSocketSessionAdapter.fromWebSocket(webSocket), closeReason);
-  }
-
-  void onClose(final Session session, final CloseReason closeReason) {
-    onClose(WebSocketSessionAdapter.fromSession(session), closeReason);
-  }
-
-  void onClose(final WebSocketSession session, final CloseReason closeReason) {
-    webSocketMessagingBus.onClose(session);
+  void onClose(final WebSocket webSocket) {
+    webSocketMessagingBus.onClose(WebSocketSessionAdapter.fromWebSocket(webSocket));
   }
 
   public void onError(final WebSocket webSocket, final Throwable throwable) {

@@ -1,5 +1,6 @@
 package games.strategy.engine.lobby.moderator.toolbox.tabs.banned.names;
 
+import games.strategy.engine.framework.I18n;
 import games.strategy.engine.lobby.moderator.toolbox.MessagePopup;
 import java.awt.Component;
 import java.time.Instant;
@@ -9,7 +10,6 @@ import javax.swing.JTable;
 import javax.swing.JTextField;
 import javax.swing.table.DefaultTableModel;
 import lombok.AllArgsConstructor;
-import org.triplea.swing.ButtonColumn;
 import org.triplea.swing.JTableBuilder;
 
 @AllArgsConstructor
@@ -23,7 +23,8 @@ final class BannedUsernamesTabActions {
       final String bannedUserName = String.valueOf(tableModel.getValueAt(rowNum, 0));
       bannedUsernamesTabModel.removeUsernameBan(bannedUserName);
       tableModel.removeRow(rowNum);
-      MessagePopup.showMessage(parentFrame, "Removed banned username: " + bannedUserName);
+      MessagePopup.showMessage(
+          parentFrame, I18n.text("lobby.BannedUsernamesTabActions.removed", bannedUserName));
     };
   }
 
@@ -32,8 +33,12 @@ final class BannedUsernamesTabActions {
     bannedUsernamesTabModel.addUsernameBan(newBannedUserName);
 
     ((DefaultTableModel) table.getModel())
-        .addRow(new String[] {newBannedUserName, Instant.now().toString(), "Remove"});
-    ButtonColumn.attachButtonColumn(table, 2, removeButtonListener());
+        .addRow(
+            new String[] {
+              newBannedUserName,
+              Instant.now().toString(),
+              BannedUsernamesTabModel.removeButtonText()
+            });
 
     addField.setText("");
     button.setEnabled(false);

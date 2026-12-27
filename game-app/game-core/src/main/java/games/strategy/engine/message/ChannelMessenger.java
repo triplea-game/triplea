@@ -4,6 +4,7 @@ import games.strategy.engine.message.unifiedmessenger.UnifiedMessenger;
 import games.strategy.net.INode;
 import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Proxy;
+import java.util.function.Predicate;
 import lombok.Getter;
 
 /** Implementation of IChannelMessenger built on top of an IMessenger. */
@@ -47,6 +48,11 @@ public class ChannelMessenger implements IChannelMessenger {
   @Override
   public void discardHeldBroadcasts(final RemoteName channelName, final INode node) {
     unifiedMessenger.getHub().discardHeldMessages(channelName.getName(), node);
+  }
+
+  @Override
+  public void dropBroadcasts(final RemoteName channelName, final Predicate<INode> sender) {
+    unifiedMessenger.getHub().dropMessages(channelName.getName(), sender);
   }
 
   @Override

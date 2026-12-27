@@ -44,8 +44,21 @@ Main classes (`org.triplea.game.server`):
   starts a thread per message.
 - Clients are untrusted. The relay sets `gameId` and `from` itself, forwards only
   `GAME`, and makes player names unique within a game.
+- A message gets no longer when it is passed on, or a client could have the relay send,
+  and others receive, many times what it sent. JSON has short and long ways to write a
+  character, and Gson uses long ones for `<` and the like unless it is told not to. The
+  relay disconnects a client whose message would still grow.
 - When the host leaves, the relay disconnects the game's other members.
+- A client that is refused or removed gets the reason in the close frame, which holds
+  at most 123 bytes. Players see it, so write it for them.
 
-Not implemented: join authentication (anyone who can reach the relay can join),
-handing a game to another host, and a limit on the number of connections. A ban
-applies to the whole relay, not only to the game it was made in.
+### Limits
+
+`GameRelayServer` has the limits: connections in total, connections that have not joined
+yet, the time allowed for joining and the size of messages before joining. The number of
+players from one address has no limit, because everybody at a LAN party can be behind one
+router. See `lib/websocket-server` for how the limits work.
+
+Not implemented: join authentication (anyone who can reach the relay can join), and
+handing a game to another host. A ban applies to the whole relay, not only to the game it
+was made in.

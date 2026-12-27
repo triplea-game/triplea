@@ -1,7 +1,9 @@
 package games.strategy.triplea.ui;
 
 import games.strategy.engine.data.GamePlayer;
+import games.strategy.engine.framework.I18n;
 import games.strategy.engine.framework.IGame;
+import games.strategy.engine.framework.startup.ui.PlayerTypes;
 import java.awt.Component;
 import javax.swing.JLabel;
 import javax.swing.JOptionPane;
@@ -24,16 +26,26 @@ public class PlayersPanel {
       if (gamePlayer.isAi()) {
         panel.add(
             new JLabel(
-                gamePlayer.getPlayerType().name + " is " + gamePlayer.getName(), JLabel.RIGHT));
+                I18n.text(
+                    "actions.PlayersPanel.playedBy",
+                    PlayerTypes.getDisplayName(gamePlayer.getPlayerType().name),
+                    gamePlayer.getName()),
+                JLabel.RIGHT));
       } else {
         panel.add(
             new JLabel(
-                game.getPlayerManager().getNode(player).getName() + " is " + gamePlayer.getName(),
+                I18n.text(
+                    "actions.PlayersPanel.playedBy",
+                    game.getPlayerManager().getNode(player).getName(),
+                    gamePlayer.getName()),
                 JLabel.RIGHT));
       }
     }
 
     JOptionPane.showMessageDialog(
-        JOptionPane.getFrameForComponent(parent), panel, "Players", JOptionPane.PLAIN_MESSAGE);
+        JOptionPane.getFrameForComponent(parent),
+        panel,
+        I18n.text("actions.PlayersPanel.title"),
+        JOptionPane.PLAIN_MESSAGE);
   }
 }

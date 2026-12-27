@@ -5,6 +5,7 @@ import static java.util.function.Predicate.not;
 import com.google.common.annotations.VisibleForTesting;
 import com.google.common.base.Preconditions;
 import games.strategy.engine.ClientFileSystemHelper;
+import games.strategy.engine.framework.Language;
 import games.strategy.engine.framework.lookandfeel.RelationshipColorScheme;
 import games.strategy.engine.framework.system.HttpProxy;
 import games.strategy.engine.framework.system.SystemProperties;
@@ -98,6 +99,10 @@ public abstract class ClientSetting<T> implements GameSetting<T> {
   public static final ClientSetting<URI> lobbyUri =
       new UriClientSetting("LOBBY_URI", URI.create(UrlConstants.PROD_LOBBY));
 
+  /** Language of the UI, applied when the game starts. */
+  public static final ClientSetting<Language> language =
+      new EnumClientSetting<>(Language.class, "LANGUAGE", Language.ENGLISH);
+
   public static final ClientSetting<char[]> lobbyLoginName =
       new ProtectedStringClientSetting("LOBBY_LOGIN_NAME");
   public static final ClientSetting<char[]> lobbySavedPassword =
@@ -180,8 +185,22 @@ public abstract class ClientSetting<T> implements GameSetting<T> {
       new BooleanClientSetting("SHOW_COMMENT_LOG");
   public static final BooleanClientSetting soundEnabled =
       new BooleanClientSetting("SOUND_ENABLED", true);
-  public static final ClientSetting<Long> lastCheckForEngineUpdate =
-      new LongClientSetting("LAST_CHECK_FOR_ENGINE_UPDATE_EPOCH_MILLI", 0);
+
+  /**
+   * When true, updates are installed from inside TripleA instead of only pointing to the download
+   * page. Lets players try this before it becomes the only way, which ends this setting.
+   */
+  public static final BooleanClientSetting useInstall4jUpdater =
+      new BooleanClientSetting("USE_INSTALL4J_UPDATER");
+
+  /** Set while an installer replaces this version. If the next start is still it, that failed. */
+  public static final ClientSetting<String> versionBeforeUpdate =
+      new StringClientSetting("VERSION_BEFORE_UPDATE");
+
+  /** When false, the engine offers only the updates that every player should have. */
+  public static final BooleanClientSetting updateToEveryBuild =
+      new BooleanClientSetting("UPDATE_TO_EVERY_BUILD");
+
   public static final ClientSetting<Long> lastCheckForMapUpdates =
       new LongClientSetting("TRIPLEA_LAST_CHECK_FOR_MAP_UPDATES_EPOCH_MILLI", 0);
   public static final ClientSetting<Boolean> promptToDownloadTutorialMap =

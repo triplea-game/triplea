@@ -496,21 +496,14 @@ public class MoveDelegate extends AbstractMoveDelegate {
             new HashSet<>(newHitsMap.keySet()));
     bridge.addChange(ChangeFactory.unitsHit(newHitsMap, territoriesToNotify));
 
-    // now if damaged includes any carriers that are repairing, and have damaged abilities set for
-    // not allowing air
-    // units to leave while damaged, we need to remove those air units now
-    final Collection<Unit> damagedCarriers =
-        CollectionUtils.getMatches(
-            fullyRepaired.keySet(),
-            Matches.unitHasWhenCombatDamagedEffect(
-                UnitAttachment.UNITS_MAY_NOT_LEAVE_ALLIED_CARRIER));
-
-    // now cycle through those now-repaired carriers, and remove allied air from being dependent
+    // Damaged carriers may not let allied air units leave. The hits were removed above, so release
+    // the air units on board of carriers that are now repaired.
     final CompositeChange clearAlliedAir = new CompositeChange();
-    for (final Unit carrier : damagedCarriers) {
+    for (final Entry<Unit, Territory> repaired : fullyRepaired.entrySet()) {
+      final Unit unit = repaired.getKey();
       final CompositeChange change =
           TransportTracker.clearTransportedByForAlliedAirOnCarrier(
-              Set.of(carrier), fullyRepaired.get(carrier), carrier.getOwner(), data);
+              Set.of(unit), repaired.getValue(), unit.getOwner(), data);
       if (!change.isEmpty()) {
         clearAlliedAir.add(change);
       }
@@ -619,15 +612,7 @@ public class MoveDelegate extends AbstractMoveDelegate {
         new MoveValidator(data, GameStepPropertiesHelper.isNonCombatMove(data, false))
             .validateMove(move, player, movesToUndo);
     final StringBuilder errorMsg = new StringBuilder(100);
-    final int numProblems = result.getTotalWarningCount() - (result.hasError() ? 0 : 1);
-    final String numErrorsMsg =
-        numProblems > 0
-            ? ("; "
-                + numProblems
-                + " "
-                + MyFormatter.pluralize("error", numProblems)
-                + " not shown")
-            : "";
+    final String numErrorsMsg = getErrorsNotShownText(result);
     if (result.hasError()) {
       return Optional.of(errorMsg.append(result.getError()).append(numErrorsMsg).toString());
     }
@@ -641,11 +626,12 @@ public class MoveDelegate extends AbstractMoveDelegate {
 
     // confirm kamikaze moves, and remove them from unresolved units
     if (getKamikazeAir || move.getUnits().stream().anyMatch(Matches.unitIsKamikaze())) {
-      kamikazeUnits = result.getUnresolvedUnits(AirMovementValidator.NOT_ALL_AIR_UNITS_CAN_LAND);
+      final String notAllAirUnitsCanLand = AirMovementValidator.getNotAllAirUnitsCanLandText();
+      kamikazeUnits = result.getUnresolvedUnits(notAllAirUnitsCanLand);
       if (!kamikazeUnits.isEmpty() && bridge.getRemotePlayer().confirmMoveKamikaze()) {
         for (final Unit unit : kamikazeUnits) {
           if (getKamikazeAir || Matches.unitIsKamikaze().test(unit)) {
-            result.removeUnresolvedUnit(AirMovementValidator.NOT_ALL_AIR_UNITS_CAN_LAND, unit);
+            result.removeUnresolvedUnit(notAllAirUnitsCanLand, unit);
             isKamikaze = true;
           }
         }

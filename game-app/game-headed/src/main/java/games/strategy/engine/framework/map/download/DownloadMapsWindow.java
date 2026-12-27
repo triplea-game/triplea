@@ -3,6 +3,8 @@ package games.strategy.engine.framework.map.download;
 import static com.google.common.base.Preconditions.checkNotNull;
 import static com.google.common.base.Preconditions.checkState;
 
+import com.google.common.annotations.VisibleForTesting;
+import games.strategy.engine.framework.I18n;
 import games.strategy.engine.framework.lookandfeel.LookAndFeelSwingFrameListener;
 import games.strategy.engine.framework.map.download.DownloadFile.DownloadState;
 import games.strategy.engine.framework.map.file.system.loader.InstalledMapsListing;
@@ -73,8 +75,6 @@ public class DownloadMapsWindow extends JFrame {
   private static final int MIN_HEIGHT = 700;
   private static final double SCREEN_SHARE = 0.7;
   private static final int PROGRESS_AREA_HEIGHT = 150;
-  private static final String MULTIPLE_SELECT_MSG =
-      "You can select multiple maps by holding control or shift while clicking map names.";
   private static final SingletonManager SINGLETON_MANAGER = new SingletonManager();
 
   private final MapDownloadProgressPanel progressPanel;
@@ -84,7 +84,7 @@ public class DownloadMapsWindow extends JFrame {
   private DownloadMapsWindow(
       final Collection<String> pendingDownloadMapNames,
       DownloadMapsWindowModel downloadMapsWindowModel) {
-    super("Download Maps");
+    super(I18n.text("setup.DownloadMapsWindow.title"));
     this.downloadMapsWindowModel = downloadMapsWindowModel;
     getMapStore().addMapStatusListener(this::handleMapStatusChange);
 
@@ -137,28 +137,26 @@ public class DownloadMapsWindow extends JFrame {
         });
   }
 
-  private void handleMapStatusChange(ManagedMapStatus oldStatus, ManagedMapStatus newStatus) {
+  @VisibleForTesting
+  void handleMapStatusChange(ManagedMapStatus oldStatus, ManagedMapStatus newStatus) {
+    if (oldStatus == ManagedMapStatus.UPDATE_AVAILABLE) {
+      outOfDateMapTab.refreshFromStore();
+      updateTabTitleUpdatesAvailable();
+    } else if (oldStatus == ManagedMapStatus.AVAILABLE) {
+      availableMapTab.refreshFromStore();
+      updateTabTitleNewMaps();
+    }
     switch (newStatus) {
       case ManagedMapStatus.AVAILABLE -> {
         updateTabTitleNewMaps();
+        updateTabTitleInstalled();
         availableMapTab.setDirty();
         availableMapTab.refreshFromStore();
       }
-      case ManagedMapStatus.INSTALLED, ManagedMapStatus.REMOVING -> {
+      case ManagedMapStatus.INSTALLED -> {
         updateTabTitleInstalled();
-        if (newStatus == ManagedMapStatus.INSTALLED) {
-          installedMapTab.setDirty();
-          installedMapTab.refreshFromStore();
-        }
-      }
-      case ManagedMapStatus.DOWNLOADING -> {
-        if (oldStatus == ManagedMapStatus.UPDATE_AVAILABLE) {
-          outOfDateMapTab.refreshFromStore();
-          updateTabTitleUpdatesAvailable();
-        } else {
-          availableMapTab.refreshFromStore();
-          updateTabTitleNewMaps();
-        }
+        installedMapTab.setDirty();
+        installedMapTab.refreshFromStore();
       }
       case ManagedMapStatus.UPDATE_AVAILABLE -> {
         updateTabTitleUpdatesAvailable();
@@ -166,7 +164,7 @@ public class DownloadMapsWindow extends JFrame {
         outOfDateMapTab.refreshFromStore();
         installedMapTab.setDirty();
       }
-      case ManagedMapStatus.ERROR -> {}
+      case ManagedMapStatus.DOWNLOADING, ManagedMapStatus.ERROR -> {}
     }
   }
 
@@ -216,7 +214,7 @@ public class DownloadMapsWindow extends JFrame {
   /// @return a descriptive HTML string depending on the selection
   private String newMapUrlAndSizeLabelText(final List<ManagedMap> selectedMapItems) {
     if (selectedMapItems.isEmpty()) {
-      return "<html>None selected</html>";
+      return "<html>" + I18n.text("setup.DownloadMapsWindow.noneSelected") + "</html>";
     }
     final @NonNls String doubleSpace = "&nbsp;&nbsp;";
 
@@ -224,7 +222,9 @@ public class DownloadMapsWindow extends JFrame {
         String.join(", ", selectedMapItems.stream().map(ManagedMap::getMapName).toList());
 
     final StringBuilder sb = new StringBuilder();
-    sb.append("<html>").append(String.format("Selected: %s", mapsString)).append(doubleSpace);
+    sb.append("<html>")
+        .append(I18n.text("setup.DownloadMapsWindow.selected", mapsString))
+        .append(doubleSpace);
 
     if (selectedMapItems.size() == 1) {
       final ManagedMap map = selectedMapItems.getFirst();
@@ -246,11 +246,11 @@ public class DownloadMapsWindow extends JFrame {
                     sb.append(FileUtils.byteCountToDisplaySize(Files.size(mapPath)));
                   } catch (final IOException e) {
                     log.warn("Failed to read file size", e);
-                    sb.append("N/A");
+                    sb.append(I18n.text("setup.DownloadMapsWindow.sizeUnknown"));
                   }
                   sb.append(")")
                       .append("<br>")
-                      .append(String.format("Path: %s", mapPath.toAbsolutePath()));
+                      .append(I18n.text("setup.DownloadMapsWindow.path", mapPath.toAbsolutePath()));
                 });
       }
     }
@@ -262,20 +262,11 @@ public class DownloadMapsWindow extends JFrame {
 
   private static String formatIgnoredPendingMapsMessage(final Collection<String> unknownMapNames) {
     final StringBuilder sb = new StringBuilder();
-    sb.append("<html>");
-    sb.append("Some maps were not downloaded.<br>");
-
-    if (!unknownMapNames.isEmpty()) {
-      sb.append("<br>");
-      sb.append("Could not find the following map(s):<br>");
-      sb.append("<ul>");
-      for (final String mapName : unknownMapNames) {
-        sb.append("<li>").append(mapName).append("</li>");
-      }
-      sb.append("</ul>");
+    sb.append("<html>").append(I18n.text("setup.DownloadMapsWindow.unknownMaps")).append("<ul>");
+    for (final String mapName : unknownMapNames) {
+      sb.append("<li>").append(mapName).append("</li>");
     }
-
-    sb.append("</html>");
+    sb.append("</ul></html>");
     return sb.toString();
   }
 
@@ -288,7 +279,8 @@ public class DownloadMapsWindow extends JFrame {
     return getMapStore().getMapByName(normalizedName);
   }
 
-  private JTabbedPane newAvailableInstalledTabbedPanel() {
+  @VisibleForTesting
+  JTabbedPane newAvailableInstalledTabbedPanel() {
 
     final JTabbedPane tabbedPane = new JTabbedPane();
 
@@ -352,7 +344,9 @@ public class DownloadMapsWindow extends JFrame {
   private void updateTabTitleNewMaps() {
     setTabTitle(
         availableMapTab.getContentPanel(),
-        String.format("New Maps (%d)", getMapStore().getCountByStatus(ManagedMapStatus.AVAILABLE)));
+        I18n.text(
+            "setup.DownloadMapsWindow.tab.newMaps",
+            getMapStore().getCountByStatus(ManagedMapStatus.AVAILABLE)));
   }
 
   private void updateTabTitleUpdatesAvailable() {
@@ -361,16 +355,16 @@ public class DownloadMapsWindow extends JFrame {
     }
     setTabTitle(
         outOfDateMapTab.getContentPanel(),
-        String.format(
-            "Updates Available (%d)",
+        I18n.text(
+            "setup.DownloadMapsWindow.tab.updates",
             getMapStore().getCountByStatus(ManagedMapStatus.UPDATE_AVAILABLE)));
   }
 
   private void updateTabTitleInstalled() {
     setTabTitle(
         installedMapTab.getContentPanel(),
-        String.format(
-            "Installed (%d)",
+        I18n.text(
+            "setup.DownloadMapsWindow.tab.installed",
             getMapStore().getCountByStatus(ManagedMapStatus.INSTALLED)
                 + getMapStore().getCountByStatus(ManagedMapStatus.UPDATE_AVAILABLE)));
   }
@@ -411,7 +405,7 @@ public class DownloadMapsWindow extends JFrame {
     if (countSelectedMapItems == 1) {
       descriptionPanelText = downloadMapsWindowModel.toHtmlString(selectedMapItems.getFirst());
     } else if (countSelectedMapItems > 1) {
-      descriptionPanelText = "(multiple maps selected)";
+      descriptionPanelText = I18n.text("setup.DownloadMapsWindow.multipleSelected");
     } else {
       descriptionPanelText = "";
     }
@@ -459,6 +453,7 @@ public class DownloadMapsWindow extends JFrame {
     }
 
     void initializeTabContentPanel() {
+      contentPanel.removeAll();
       final JEditorPane descriptionPane = SwingComponents.newHtmlJEditorPane();
       contentPanel.add(SwingComponents.newJScrollPane(descriptionPane), BorderLayout.CENTER);
 
@@ -484,9 +479,9 @@ public class DownloadMapsWindow extends JFrame {
         descriptionPane.scrollRectToVisible(new Rectangle(0, 0, 0, 0));
 
         // Create label and search field
-        final JLabel searchLabel = new JLabel("Search:");
+        final JLabel searchLabel = new JLabel(I18n.text("setup.DownloadMapsWindow.search"));
         final JTextField searchField = new JTextField(15);
-        searchField.setToolTipText("Search maps...");
+        searchField.setToolTipText(I18n.text("setup.DownloadMapsWindow.search.Tltp"));
         SwingUtilities.invokeLater(searchField::requestFocus);
 
         // Panel for label + field
@@ -549,7 +544,12 @@ public class DownloadMapsWindow extends JFrame {
         contentPanel.add(southPanel, BorderLayout.SOUTH);
 
         mapTabStatus = MapTabStatus.UP_TO_DATE;
+      } else {
+        // no table yet, build the tab again once it has maps to show
+        mapTabStatus = MapTabStatus.NOT_INITIALIZED;
       }
+      contentPanel.revalidate();
+      contentPanel.repaint();
     }
 
     private List<ManagedMap> getMapsListFromStore() {
@@ -645,7 +645,7 @@ public class DownloadMapsWindow extends JFrame {
     private static DownloadMapsWindowModel getMapDownloadListInBackground()
         throws InterruptedException {
       return BackgroundTaskRunner.runInBackgroundAndReturn(
-          "Downloading list of available maps...",
+          I18n.text("setup.DownloadMapsWindow.loading"),
           () -> new DownloadMapsWindowModel(MapListingFetcher.getMapDownloadList()));
     }
 
@@ -687,9 +687,8 @@ public class DownloadMapsWindow extends JFrame {
         .add(Box.createGlue())
         .add(
             new JButtonBuilder()
-                .title("Close")
-                .toolTip(
-                    "Click this button to close the map download window and cancel any in-progress downloads.")
+                .title(I18n.text("common.close"))
+                .toolTip(I18n.text("setup.DownloadMapsWindow.close.Tltp"))
                 .actionListener(
                     () -> {
                       setVisible(false);
@@ -708,21 +707,18 @@ public class DownloadMapsWindow extends JFrame {
     if (action == MapAction.REMOVE) {
       actionButton =
           new JButtonBuilder()
-              .title("Remove")
-              .toolTip(
-                  String.format(
-                      "Click this button to remove the maps selected above from your computer. %s",
-                      MULTIPLE_SELECT_MSG))
+              .title(I18n.text("setup.DownloadMapsWindow.remove"))
+              .toolTip(I18n.text("setup.DownloadMapsWindow.remove.Tltp"))
               .actionListener(removeAction(mapSelection, tableRemoveAction))
               .build();
     } else {
       actionButton =
           new JButtonBuilder()
-              .title((action == MapAction.INSTALL) ? "Install" : "Update")
-              .toolTip(
-                  String.format(
-                      "Click this button to download and install the maps selected above. %s",
-                      MULTIPLE_SELECT_MSG))
+              .title(
+                  (action == MapAction.INSTALL)
+                      ? I18n.text("setup.DownloadMapsWindow.install")
+                      : I18n.text("setup.DownloadMapsWindow.update"))
+              .toolTip(I18n.text("setup.DownloadMapsWindow.install.Tltp"))
               .actionListener(installAction(mapSelection, tableRemoveAction))
               .build();
     }
@@ -735,9 +731,14 @@ public class DownloadMapsWindow extends JFrame {
     return () -> {
       final List<ManagedMap> selectedMaps = mapSelection.get();
       if (!selectedMaps.isEmpty()) {
-        getMapStore().updateStatus(selectedMaps, ManagedMapStatus.REMOVING);
         FileSystemAccessStrategy.remove(
-            this, downloadMapsWindowModel::delete, selectedMaps, tableRemoveAction);
+            this,
+            downloadMapsWindowModel::delete,
+            selectedMaps,
+            removedMaps -> {
+              getMapStore().updateStatus(removedMaps, ManagedMapStatus.AVAILABLE);
+              tableRemoveAction.accept(removedMaps);
+            });
       }
     };
   }

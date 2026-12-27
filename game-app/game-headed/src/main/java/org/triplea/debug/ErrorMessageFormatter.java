@@ -1,5 +1,8 @@
 package org.triplea.debug;
 
+import com.google.common.base.Strings;
+import com.google.common.html.HtmlEscapers;
+import games.strategy.engine.framework.I18n;
 import games.strategy.triplea.UrlConstants;
 import java.util.Optional;
 import java.util.function.Function;
@@ -7,21 +10,46 @@ import org.triplea.swing.JEditorPaneWithClickableLinks;
 
 /** Converts a 'LogRecord' to the text that we display to a user in an alert pop-up. */
 class ErrorMessageFormatter implements Function<LoggerRecord, String> {
-  static final String UNEXPECTED_ERROR_TEXT = "An unexpected error occurred!";
-
   @Override
   public String apply(final LoggerRecord logRecord) {
     final String result =
         "<html>"
-            + format(logRecord)
-            + (logRecord.isWarning()
-                ? "<br><br>If this problem happens frequently and is something you cannot fix,<br>"
-                    + JEditorPaneWithClickableLinks.toLink(
-                        "please report it to TripleA ", UrlConstants.GITHUB_ISSUES)
+            + KnownCause.find(logRecord)
+                .map(cause -> format(cause, logRecord))
+                .orElseGet(() -> format(logRecord))
+            + (!KnownCause.canBeUploaded(logRecord)
+                ? "<br><br>"
+                    + I18n.text(
+                        "lobby.ErrorMessageFormatter.frequentProblem",
+                        JEditorPaneWithClickableLinks.toLink(
+                            I18n.text("lobby.ErrorMessageFormatter.reportLink") + " ",
+                            UrlConstants.GITHUB_ISSUES))
                 : "")
             + "</html>";
 
     return result.replaceAll("\n", "<br/>");
+  }
+
+  /**
+   * Says what is wrong, what failed because of it, and how to fix it. The message of the exception
+   * is included because it may be the only text that names the file or the server.
+   */
+  private static String format(final KnownCause knownCause, final LoggerRecord logRecord) {
+    final String logMessage = Strings.nullToEmpty(logRecord.getLogMessage());
+    final String exceptionMessage =
+        logRecord.getExceptions().stream()
+            .filter(knownCause::matches)
+            .map(ExceptionDetails::getExceptionMessage)
+            .filter(message -> message != null && !logMessage.contains(message))
+            .findFirst()
+            .orElse("");
+    return "<b>"
+        + escape(knownCause.getTitle())
+        + "</b>"
+        + (logMessage.isEmpty() ? "" : "\n\n" + escape(logMessage))
+        + (exceptionMessage.isEmpty() ? "" : "\n\n" + escape(exceptionMessage))
+        + "\n\n"
+        + escape(I18n.text("lobby.ErrorMessageFormatter.toFix", knownCause.getHowToFix()));
   }
 
   /**
@@ -35,7 +63,8 @@ class ErrorMessageFormatter implements Function<LoggerRecord, String> {
    * </pre>
    *
    * We will not print an exception message line if the message is the same as the logger message.
-   * We will also only print up to 3 additional exception messages.
+   * We will also only print up to 3 additional exception messages. The messages are plain text, in
+   * which a line break is the only formatting.
    *
    * <p>There are five ways we will hit our logging handler:
    *
@@ -60,9 +89,12 @@ class ErrorMessageFormatter implements Function<LoggerRecord, String> {
             && logRecord
                 .getLogMessage()
                 .equals(logRecord.getExceptions().get(0).getExceptionMessage()))) {
-      errorMessage.append("<b>").append(UNEXPECTED_ERROR_TEXT).append("</b>");
+      errorMessage
+          .append("<b>")
+          .append(I18n.text("lobby.ErrorMessageFormatter.unexpectedError"))
+          .append("</b>");
     } else {
-      errorMessage.append("<b>").append(logRecord.getLogMessage()).append("</b>");
+      errorMessage.append("<b>").append(escape(logRecord.getLogMessage())).append("</b>");
     }
 
     // Print nested exceptions
@@ -71,13 +103,18 @@ class ErrorMessageFormatter implements Function<LoggerRecord, String> {
 
       errorMessage
           .append("\n\n")
-          .append(formatExceptionClassName(exceptionDetails.getExceptionClassName()));
+          .append(escape(formatExceptionClassName(exceptionDetails.getExceptionClassName())));
 
       Optional.ofNullable(exceptionDetails.getExceptionMessage())
-          .ifPresent(exceptionMessage -> errorMessage.append(": ").append(exceptionMessage));
+          .ifPresent(
+              exceptionMessage -> errorMessage.append(": ").append(escape(exceptionMessage)));
     }
 
     return errorMessage.toString();
+  }
+
+  private static String escape(final String text) {
+    return HtmlEscapers.htmlEscaper().escape(text);
   }
 
   /**

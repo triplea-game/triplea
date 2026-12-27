@@ -2,6 +2,7 @@ package games.strategy.triplea.ui;
 
 import games.strategy.engine.data.GameData;
 import games.strategy.engine.data.GamePlayer;
+import games.strategy.engine.framework.I18n;
 import games.strategy.triplea.ui.panels.map.MapPanel;
 import java.awt.Dimension;
 import java.io.Serial;
@@ -129,9 +130,9 @@ public abstract class ActionPanel extends JPanel {
 
   protected JButton createDoneButton() {
     return new JButtonBuilder()
-        .title("Done")
+        .title(I18n.text("actions.ActionPanel.done"))
         .actionListener(this::performDone)
-        .toolTip(ActionButtonsPanel.DONE_BUTTON_TOOLTIP)
+        .toolTip(I18n.text("actions.ActionPanel.doneTooltip"))
         .build();
   }
 

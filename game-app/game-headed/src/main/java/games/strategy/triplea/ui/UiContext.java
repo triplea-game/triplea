@@ -4,6 +4,7 @@ import com.google.common.annotations.VisibleForTesting;
 import games.strategy.engine.data.GameData;
 import games.strategy.engine.data.GamePlayer;
 import games.strategy.engine.data.UnitType;
+import games.strategy.engine.framework.I18n;
 import games.strategy.engine.framework.LocalPlayers;
 import games.strategy.engine.framework.map.download.DownloadMapsWindow;
 import games.strategy.engine.framework.map.file.system.loader.InstalledMapsListing;
@@ -130,10 +131,8 @@ public class UiContext {
                   SwingUtilities.invokeLater(
                       () ->
                           SwingComponents.promptUser(
-                              "Download Map?",
-                              "Map missing: "
-                                  + mapName
-                                  + "\nWould you like to download the map now?",
+                              I18n.text("actions.UiContext.downloadMapTitle"),
+                              I18n.text("actions.UiContext.downloadMap", mapName),
                               () -> DownloadMapsWindow.showDownloadMapsWindowAndDownload(mapName)));
                   return new MapNotFoundException(mapName);
                 });
@@ -292,6 +291,7 @@ public class UiContext {
               return newContext;
             });
     uiContext.inheritPlayers(previous);
+    uiContext.inheritDisplayOptions(previous);
     // Panels built on the previous context register their shutdown hooks there, so it has to be
     // shut down along with the context that replaces it when the game ends.
     uiContext.addShutdownHook(previous::shutDown);
@@ -322,6 +322,14 @@ public class UiContext {
   void inheritPlayers(final UiContext previous) {
     setLocalPlayers(previous.getLocalPlayers());
     setCurrentPlayer(previous.getCurrentPlayer());
+  }
+
+  /** Carries over the display options the player picked, which would otherwise reset. */
+  @VisibleForTesting
+  void inheritDisplayOptions(final UiContext previous) {
+    setShowUnits(previous.getShowUnits());
+    setShowTerritoryEffects(previous.getShowTerritoryEffects());
+    setShowUnitsInStatusBar(previous.isShowUnitsInStatusBar());
   }
 
   /** Stores a map skin name, or clears it when the player selects the original art. */

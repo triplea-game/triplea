@@ -1,5 +1,6 @@
 package games.strategy.triplea.settings.lobby;
 
+import games.strategy.engine.framework.I18n;
 import games.strategy.triplea.settings.ClientSetting;
 import games.strategy.triplea.settings.SelectionComponent;
 import java.net.URI;
@@ -137,8 +138,8 @@ class LobbySelectionView
     if (!uri.startsWith("http://") && !uri.startsWith("https://")) {
       SwingComponents.showError(
           null,
-          "Invalid Lobby URI",
-          String.format("Invalid URI specified: %s\nMust start with 'https://' or 'http://'", uri));
+          I18n.text("settings.LobbySelectionView.invalidUri.title"),
+          I18n.text("settings.LobbySelectionView.invalidUri.scheme", uri));
     } else {
       try {
         // truncate trailing slash if present on the Uri field
@@ -147,8 +148,8 @@ class LobbySelectionView
       } catch (final URISyntaxException e) {
         SwingComponents.showError(
             null,
-            "Invalid Lobby URI",
-            String.format("Invalid URI specified: %s\n%s", uri, e.getMessage()));
+            I18n.text("settings.LobbySelectionView.invalidUri.title"),
+            I18n.text("settings.LobbySelectionView.invalidUri.message", uri, e.getMessage()));
       }
     }
   }

@@ -1,6 +1,7 @@
 package org.triplea.debug.error.reporting;
 
 import feign.FeignException;
+import games.strategy.engine.framework.I18n;
 import games.strategy.triplea.UrlConstants;
 import java.net.URI;
 import javax.swing.SwingUtilities;
@@ -22,13 +23,13 @@ final class ConfirmationDialogController {
   private static void doShowFailureConfirmation(final FeignException response) {
     SwingComponents.showDialogWithLinks(
         DialogWithLinksParams.builder()
-            .title("Report Upload Failed")
+            .title(I18n.text("lobby.ConfirmationDialogController.failure.title"))
             .dialogType(DialogWithLinksTypes.ERROR)
             .dialogText(
-                "Failure uploading report, please try again or <a href='"
-                    + UrlConstants.GITHUB_ISSUES
-                    + "'>contact support</a>.<br/><br/>"
-                    + response.getMessage())
+                I18n.text(
+                    "lobby.ConfirmationDialogController.failure.message",
+                    UrlConstants.GITHUB_ISSUES,
+                    response.getMessage()))
             .build());
   }
 
@@ -39,12 +40,13 @@ final class ConfirmationDialogController {
   private static void doShowSuccessConfirmation(final URI reportLinkCreated) {
     SwingComponents.showDialogWithLinks(
         DialogWithLinksParams.builder()
-            .title("Report Uploaded Successfully")
+            .title(I18n.text("lobby.ConfirmationDialogController.success.title"))
             .dialogType(DialogWithLinksTypes.INFO)
             .dialogText(
-                String.format(
-                    "Upload success, report created:<br/><br/><a href='%s'>%s</a>",
-                    reportLinkCreated, reportLinkCreated))
+                I18n.text(
+                    "lobby.ConfirmationDialogController.success.message",
+                    reportLinkCreated,
+                    reportLinkCreated))
             .build());
   }
 }

@@ -1,5 +1,6 @@
 package games.strategy.engine.framework.startup;
 
+import games.strategy.engine.framework.I18n;
 import games.strategy.triplea.UrlConstants;
 import java.awt.Component;
 import java.awt.Frame;
@@ -21,10 +22,10 @@ public class HeadedWatcherThreadMessaging implements WatcherThreadMessaging {
           final Frame parentComponent = JOptionPane.getFrameForComponent(parent);
           if (JOptionPane.showConfirmDialog(
                   parentComponent,
-                  COMPUTER_NOT_REACHABLE_ERROR_MESSAGE
-                      + "\nWould you like to view the TripleA user-guide which has a "
-                      + "tutorial on how to host?",
-                  "View Help Website?",
+                  I18n.text("setup.WatcherThreadMessaging.notReachable")
+                      + "\n"
+                      + I18n.text("setup.WatcherThreadMessaging.viewUserGuide"),
+                  I18n.text("setup.WatcherThreadMessaging.viewUserGuide.title"),
                   JOptionPane.YES_NO_OPTION)
               == JOptionPane.YES_OPTION) {
             OpenFileUtility.openUrl(parentComponent, UrlConstants.USER_GUIDE);

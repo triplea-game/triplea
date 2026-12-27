@@ -1,5 +1,6 @@
 package games.strategy.engine.lobby.client.ui.action;
 
+import games.strategy.engine.framework.I18n;
 import games.strategy.engine.lobby.client.ui.action.ActionDurationDialog.ActionName;
 import javax.annotation.Nonnull;
 import javax.swing.Action;
@@ -21,7 +22,7 @@ public class BanPlayerModeratorAction {
 
   public Action toSwingAction() {
     return SwingAction.of(
-        "Ban Player",
+        I18n.text("lobby.BanPlayerModeratorAction.name"),
         e ->
             ActionDurationDialog.builder()
                 .parent(parent)
@@ -33,8 +34,8 @@ public class BanPlayerModeratorAction {
 
   private void banAction(final ActionDuration timespan) {
     SwingComponents.promptUser(
-        "Confirm Ban",
-        "Are you sure you want to ban " + playerName + " for " + timespan,
+        I18n.text("lobby.BanPlayerModeratorAction.confirm.title"),
+        I18n.text("lobby.BanPlayerModeratorAction.confirm.message", playerName, timespan),
         () -> {
           playerToLobbyConnection.banPlayer(
               BanPlayerRequest.builder()
@@ -43,7 +44,9 @@ public class BanPlayerModeratorAction {
                   .build());
 
           SwingComponents.showDialog(
-              parent, playerName + " banned", playerName + " was banned for " + timespan);
+              parent,
+              I18n.text("lobby.BanPlayerModeratorAction.banned.title", playerName),
+              I18n.text("lobby.BanPlayerModeratorAction.banned.message", playerName, timespan));
         });
   }
 }

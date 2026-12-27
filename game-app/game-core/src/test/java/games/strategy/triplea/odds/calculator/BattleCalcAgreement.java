@@ -13,6 +13,7 @@ import games.strategy.engine.random.ScriptedRandomSource;
 import games.strategy.triplea.delegate.TerritoryEffectHelper;
 import games.strategy.triplea.delegate.battle.BattleResults;
 import games.strategy.triplea.odds.calculator.adapter.BoundedContextAggregateResults;
+import games.strategy.triplea.odds.calculator.adapter.CargoSurvivors;
 import games.strategy.triplea.odds.calculator.adapter.EngineRandomSource;
 import games.strategy.triplea.odds.calculator.adapter.GameDataBattleAdapter;
 import games.strategy.triplea.odds.calculator.context.model.BattleOptions;
@@ -204,7 +205,11 @@ class BattleCalcAgreement {
                 bombarding,
                 TerritoryEffectHelper.getEffects(location),
                 options);
-    return new ReferenceBattleSimulator().simulate(scenario, runs, new EngineRandomSource(dice));
+    return CargoSurvivors.settle(
+        new ReferenceBattleSimulator().simulate(scenario, runs, new EngineRandomSource(dice)),
+        scenario,
+        attacking,
+        defending);
   }
 
   private static Outcome outcomeOf(final BattleResults engine) {

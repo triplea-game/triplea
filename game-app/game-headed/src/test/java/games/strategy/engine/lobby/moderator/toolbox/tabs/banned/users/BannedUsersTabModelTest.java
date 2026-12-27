@@ -64,7 +64,7 @@ class BannedUsersTabModelTest {
         BANNED_USER_DATA.getIp(),
         BANNED_USER_DATA.getHashedMac(),
         "2000-1-2 2:59",
-        BannedUsersTabModel.REMOVE_BUTTON_TEXT);
+        BannedUsersTabModel.removeButtonText());
   }
 
   @Test

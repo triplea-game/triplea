@@ -8,6 +8,7 @@ import games.strategy.engine.data.Territory;
 import games.strategy.engine.data.Unit;
 import games.strategy.engine.data.changefactory.ChangeFactory;
 import games.strategy.engine.data.properties.GameProperties;
+import games.strategy.engine.framework.I18n;
 import games.strategy.engine.history.Event;
 import games.strategy.engine.history.EventChild;
 import games.strategy.engine.history.HistoryNode;
@@ -104,7 +105,7 @@ public class EditDelegate extends BasePersistentDelegate implements IEditDelegat
         && units.stream().anyMatch(Matches.unitIsLand())) {
       // this should be exact same as the one in the EditValidator
       if (!units.stream().allMatch(Matches.alliedUnit(player))) {
-        return "Can't add mixed nationality units to water";
+        return I18n.text("rules.EditValidator.mixedNationalities");
       }
       final Predicate<Unit> friendlySeaTransports =
           Matches.unitIsSeaTransport().and(Matches.unitIsSea()).and(Matches.alliedUnit(player));
@@ -114,15 +115,15 @@ public class EditDelegate extends BasePersistentDelegate implements IEditDelegat
           CollectionUtils.getMatches(units, Matches.unitIsLand());
       if (landUnitsToAdd.isEmpty()
           || !landUnitsToAdd.stream().allMatch(Matches.unitCanBeTransported())) {
-        return "Can't add land units that can't be transported, to water";
+        return I18n.text("rules.EditValidator.notTransportable");
       }
       seaTransports.addAll(territory.getMatches(friendlySeaTransports));
       if (seaTransports.isEmpty()) {
-        return "Can't add land units to water without enough transports";
+        return I18n.text("rules.EditValidator.notEnoughTransports");
       }
       mapLoading = TransportUtils.mapTransportsToLoad(landUnitsToAdd, seaTransports);
       if (!mapLoading.keySet().containsAll(landUnitsToAdd)) {
-        return "Can't add land units to water without enough transports";
+        return I18n.text("rules.EditValidator.notEnoughTransports");
       }
     }
     // now perform the changes
@@ -196,10 +197,10 @@ public class EditDelegate extends BasePersistentDelegate implements IEditDelegat
         getData().getResourceList().getResourceOptional(resourceName).orElse(null);
     final int oldTotal = player.getResources().getQuantity(resource);
     if (oldTotal == newTotal) {
-      return "New " + resourceName + " total is unchanged";
+      return I18n.text("rules.EditDelegate.resourceUnchanged", resourceName);
     }
     if (newTotal < 0) {
-      return "New " + resourceName + " total must not be negative";
+      return I18n.text("rules.EditDelegate.resourceNegative", resourceName);
     }
     logEvent(
         String.format(
@@ -374,7 +375,7 @@ public class EditDelegate extends BasePersistentDelegate implements IEditDelegat
   private @Nullable String checkPlayerId() {
     final Player remotePlayer = bridge.getRemotePlayer();
     if (!bridge.getGamePlayer().equals(remotePlayer.getGamePlayer())) {
-      return "Edit actions can only be performed during players turn";
+      return I18n.text("rules.EditDelegate.onlyDuringOwnTurn");
     }
     return null;
   }
@@ -386,7 +387,7 @@ public class EditDelegate extends BasePersistentDelegate implements IEditDelegat
       return result;
     }
     if (!getEditMode(getData().getProperties())) {
-      return "Edit mode is not enabled";
+      return I18n.text("rules.EditDelegate.editModeOff");
     }
     return null;
   }

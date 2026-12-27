@@ -19,19 +19,14 @@ public final class UpdateChecks {
   }
 
   private static void checkForUpdates(final Component parentComponent) {
-    if (!shouldRun()) {
-      return;
-    }
-
     TutorialMapCheck.checkForTutorialMap();
 
-    EngineVersionCheck.checkForLatestEngineVersionOut(parentComponent);
+    EngineVersionCheck.checkAtStartup(parentComponent);
     UpdatedMapsCheck.checkDownloadedMapsAreLatest();
   }
 
-  private static boolean shouldRun() {
-    // if we are joining a game online, or hosting, or loading straight into a save game, do not
-    // check
+  /** False when joining a game online, hosting, or loading straight into a save game. */
+  public static boolean shouldRun() {
     return !System.getProperty(TRIPLEA_SERVER, "false").equalsIgnoreCase("true")
         && !System.getProperty(TRIPLEA_CLIENT, "false").equalsIgnoreCase("true")
         && System.getProperty(TRIPLEA_GAME, "").isEmpty();

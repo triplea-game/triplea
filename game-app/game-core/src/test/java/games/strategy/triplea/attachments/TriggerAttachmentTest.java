@@ -592,6 +592,25 @@ class TriggerAttachmentTest {
     }
 
     @Test
+    void resourceChangeReportsWhatThePlayerReceives() throws Exception {
+      final GameData gameData = bridge.getData();
+      gameData.getResourceList().addResource(new Resource(Constants.PUS, gameData));
+      gameData.getProperties().set(Constants.PU_MULTIPLIER, 2);
+      final TriggerAttachment triggerAttachment =
+          new TriggerAttachment(
+              "triggerAttachmentIronOre", new GamePlayer("Germans", gameData), gameData);
+      setPropertyOrThrow(triggerAttachment, "resource", Constants.PUS);
+      setPropertyOrThrow(triggerAttachment, "resourceCount", "5");
+
+      final String report =
+          TriggerAttachment.triggerResourceChange(
+              Set.of(triggerAttachment), bridge, defaultFireTriggerParams);
+
+      assertThat(report)
+          .contains("Germans met a national objective for an additional 10 PUs; end with 10 PUs");
+    }
+
+    @Test
     void testTriggerActivateTriggerOther() throws Exception {
       final GameData gameData = bridge.getData();
 

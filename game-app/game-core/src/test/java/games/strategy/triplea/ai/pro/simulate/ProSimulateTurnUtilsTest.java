@@ -10,6 +10,7 @@ import static games.strategy.triplea.delegate.GameDataTestUtil.infantry;
 import static games.strategy.triplea.delegate.GameDataTestUtil.removeFrom;
 import static games.strategy.triplea.delegate.GameDataTestUtil.russians;
 import static games.strategy.triplea.delegate.GameDataTestUtil.submarine;
+import static games.strategy.triplea.delegate.GameDataTestUtil.transport;
 import static games.strategy.triplea.delegate.MockDelegateBridge.newDelegateBridge;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -22,6 +23,7 @@ import games.strategy.engine.data.GamePlayer;
 import games.strategy.engine.data.Territory;
 import games.strategy.engine.data.Unit;
 import games.strategy.engine.delegate.IDelegateBridge;
+import games.strategy.triplea.Constants;
 import games.strategy.triplea.ai.pro.ProData;
 import games.strategy.triplea.ai.pro.data.ProBattleResult;
 import games.strategy.triplea.ai.pro.util.ProOddsCalculator;
@@ -225,6 +227,39 @@ class ProSimulateTurnUtilsTest {
 
     assertThat(belorussia.getOwner()).isEqualTo(russians);
     assertThat(belorussia.getUnits()).containsExactlyInAnyOrderElementsOf(infantry);
+  }
+
+  @Test
+  void anAllysCargoStaysAfloatWithItsTransportAndSinksWithIt() {
+    // WW2V2 rules leave an ally's units out of the battle
+    gameData.getProperties().set(Constants.WW2V2, false);
+    final GamePlayer british = british(gameData);
+    final Territory seaZone12 = gameData.getMap().getTerritoryOrThrow("12 Sea Zone");
+    final Territory seaZone13 = gameData.getMap().getTerritoryOrThrow("13 Sea Zone");
+    addTo(seaZone12, submarine(gameData).create(1, germans(gameData)));
+    final Unit survivingTransport = transport(gameData).create(1, british).getFirst();
+    final Unit sunkTransport = transport(gameData).create(1, british).getFirst();
+    final Unit survivingCargo = infantry(gameData).create(1, russians(gameData)).getFirst();
+    final Unit sunkCargo = infantry(gameData).create(1, russians(gameData)).getFirst();
+    survivingCargo.setTransportedBy(survivingTransport);
+    sunkCargo.setTransportedBy(sunkTransport);
+    final List<Unit> attackers =
+        List.of(survivingTransport, survivingCargo, sunkTransport, sunkCargo);
+    addTo(seaZone12, attackers);
+    final IDelegateBridge bridge = newDelegateBridge(british);
+    battleTracker.addBattle(
+        gameData.getMap().getRouteOrElseThrow(seaZone13, seaZone12, it -> true),
+        attackers,
+        british,
+        bridge,
+        null,
+        List.of());
+    when(calc.callBattleCalc(any(), any(), any(), any(), any()))
+        .thenReturn(new ProBattleResult(100, 0, true, List.of(survivingTransport), List.of(), 1));
+
+    ProSimulateTurnUtils.simulateBattles(new ProData(), gameData, british, bridge, calc, Map.of());
+
+    assertThat(seaZone12.getUnits()).containsExactlyInAnyOrder(survivingTransport, survivingCargo);
   }
 
   private IDelegateBridge attackBelorussia(

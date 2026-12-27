@@ -8,6 +8,7 @@ import games.strategy.triplea.ai.pro.util.ProUtils;
 import games.strategy.triplea.delegate.Matches;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 import java.util.stream.Collectors;
@@ -17,6 +18,7 @@ import lombok.AccessLevel;
 import lombok.Builder;
 import lombok.RequiredArgsConstructor;
 import lombok.Value;
+import org.triplea.java.collections.IntegerMap;
 
 /**
  * Utility class with methods to pick players for the battle calculator.
@@ -149,29 +151,31 @@ public class AttackerAndDefenderSelector {
     // in the given territory.
     assert territory != null; // should not occur as checked in calling method getBestDefender
 
+    // A harbour or factory alone does not make its owner the defender of another player's army.
+    final IntegerMap<GamePlayer> combatUnitCounts = new IntegerMap<>();
+    territory.getUnits().stream()
+        .filter(Matches.unitIsNotInfrastructure())
+        .forEach(unit -> combatUnitCounts.add(unit.getOwner(), 1));
+
     final GamePlayer territoryOwner = territory.getOwner();
-    if (potentialDefenders.contains(territoryOwner)) {
-      // In case the owner is a potential defender and has units in the land it's the defender
-      if (territory.getUnits().stream()
-          .map(Unit::getOwner)
-          .filter(territoryOwner::equals)
-          .findAny()
-          .isPresent()) {
-        return territoryOwner;
-      }
+    // In case the owner is a potential defender and has units in the land it's the defender
+    if (potentialDefenders.contains(territoryOwner)
+        && combatUnitCounts.getInt(territoryOwner) > 0) {
+      return territoryOwner;
     }
 
     // When deciding for an enemy, usually a player having more units is
     // more important and more likely to be meant, e.g. a territory with 10 units of player A
     // and 1 unit of player B. Thus, we use lists and ordered streams.
-    final List<GamePlayer> sortedPlayersForDefender =
-        territory.getUnitCollection().getPlayersSortedByUnitCount();
+    final List<GamePlayer> sortedPlayersForDefender = new ArrayList<>(combatUnitCounts.keySet());
+    sortedPlayersForDefender.sort(Comparator.comparingInt(combatUnitCounts::getInt).reversed());
 
-    // Add the territory owner at the end of the priority list. This way, when attacking an
+    // Add the territory owner after the players with combat units. This way, when attacking an
     // empty territory, the owner gets preferred even though they have no units in their land.
     if (!territory.isWater()) {
       sortedPlayersForDefender.add(territoryOwner);
     }
+    sortedPlayersForDefender.addAll(territory.getUnitCollection().getPlayersSortedByUnitCount());
     sortedPlayersForDefender.removeIf(p -> !potentialDefenders.contains(p));
     sortedPlayersForDefender.add(nextPlayerAsDefender);
 

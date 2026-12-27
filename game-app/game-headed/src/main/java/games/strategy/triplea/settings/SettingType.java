@@ -1,34 +1,40 @@
 package games.strategy.triplea.settings;
 
+import games.strategy.engine.framework.I18n;
+
 /**
  * Groups settings together. Each {@link GameSettingUiBinding} will map to one {@code SettingType}.
  * Each {@code SettingType} will have its own tab in the SettingsWindow, every ui binding with that
  * type will be shown on that tab.
  */
 public enum SettingType {
-  AI("AI"),
+  AI("settings.SettingType.ai"),
 
-  BATTLE_SIMULATOR("Battle Simulator"),
+  BATTLE_SIMULATOR("settings.SettingType.battleSimulator"),
 
-  COMBAT("Combat"),
+  COMBAT("settings.SettingType.combat"),
 
-  GAME("Game"),
+  GAME("settings.SettingType.game"),
 
-  MAP_SCROLLING("Map Scrolling"),
+  MAP_SCROLLING("settings.SettingType.mapScrolling"),
 
-  NETWORK("Network"),
+  NETWORK("settings.SettingType.network"),
 
-  LOOK_AND_FEEL("UI Theme"),
+  LOOK_AND_FEEL("settings.SettingType.uiTheme"),
 
-  FOLDER_LOCATIONS("Folders"),
+  FOLDER_LOCATIONS("settings.SettingType.folders"),
 
-  TESTING("Testing"),
+  TESTING("settings.SettingType.testing"),
 
-  PLAY_BY_FORUM_EMAIL("Play by Forum/Email");
+  PLAY_BY_FORUM_EMAIL("settings.SettingType.playByForumEmail");
 
-  final String tabTitle;
+  private final String tabTitleKey;
 
-  SettingType(final String tabTitle) {
-    this.tabTitle = tabTitle;
+  SettingType(final String tabTitleKey) {
+    this.tabTitleKey = tabTitleKey;
+  }
+
+  String getTabTitle() {
+    return I18n.text(tabTitleKey);
   }
 }

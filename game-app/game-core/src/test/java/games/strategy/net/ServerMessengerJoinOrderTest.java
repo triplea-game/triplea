@@ -8,12 +8,14 @@ import static org.mockito.Mockito.withSettings;
 
 import games.strategy.engine.framework.GameRunner;
 import games.strategy.net.nio.ServerQuarantineConversation;
+import java.io.Serializable;
 import java.net.InetSocketAddress;
 import java.nio.channels.SocketChannel;
 import java.nio.channels.spi.SelectorProvider;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -61,6 +63,36 @@ class ServerMessengerJoinOrderTest {
     players.forEach(CompletableFuture::join);
     assertThat(connected).hasValue(0);
     assertThat(host.isModerator(join("last", 1))).isTrue();
+  }
+
+  @Test
+  void bansAndMutesEndWhenTheirModeratorLeaves() {
+    final INode moderator = join("moderator", 1);
+    join("muted", 2);
+    host.banPlayer("192.0.2.9", null);
+    assertThat(host.toggleMute("muted")).contains(true);
+
+    host.removeConnection(moderator);
+
+    assertThat(host.isPlayerBanned("192.0.2.9", null)).isFalse();
+    assertThat(host.isMuted(new Node("muted", new InetSocketAddress("192.0.2.1", 2)))).isFalse();
+  }
+
+  @Test
+  void hostReceivesItsOwnMessages() {
+    final AtomicReference<Serializable> received = new AtomicReference<>();
+    host.addMessageListener((message, from) -> received.set(message));
+
+    host.send("mute", host.getLocalNode());
+
+    assertThat(received).hasValue("mute");
+  }
+
+  @Test
+  void moderatorsCannotBeMuted() {
+    join("moderator", 1);
+
+    assertThat(host.toggleMute("moderator")).isEmpty();
   }
 
   private void joinAndLeaveRepeatedly(final int player) {

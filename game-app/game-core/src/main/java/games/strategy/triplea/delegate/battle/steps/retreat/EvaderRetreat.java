@@ -12,6 +12,7 @@ import games.strategy.triplea.delegate.battle.BattleActions;
 import games.strategy.triplea.delegate.battle.BattleState;
 import games.strategy.triplea.delegate.battle.MustFightBattle;
 import games.strategy.triplea.delegate.battle.SoundUtils;
+import games.strategy.triplea.delegate.battle.steps.retreat.sub.SubmergeSubsVsOnlyAirStep;
 import games.strategy.triplea.formatter.MyFormatter;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -37,6 +38,12 @@ public class EvaderRetreat {
       final Parameters parameters,
       final Collection<Territory> possibleRetreatSites,
       final String step) {
+    if (SubmergeSubsVsOnlyAirStep.willSubmergeAllEvadersAfterRetreat(
+        parameters.battleState, parameters.side)) {
+      submergeEvaders(parameters);
+      return;
+    }
+
     final GamePlayer retreatingPlayer = parameters.battleState.getPlayer(parameters.side);
     final String text = retreatingPlayer.getName() + " retreat subs?";
 

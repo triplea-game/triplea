@@ -74,8 +74,7 @@ public class ZipExtractor {
       try {
         Files.createDirectories(destDir);
       } catch (final IOException e) {
-        throw new IllegalStateException(
-            "Error, was not able to create directory: " + destDir.toAbsolutePath(), e);
+        throw new FileSystemException(fileZip, e);
       }
     }
 

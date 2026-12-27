@@ -4,6 +4,7 @@ import static com.google.common.base.Preconditions.checkNotNull;
 
 import games.strategy.engine.data.GameData;
 import games.strategy.engine.framework.ExportFolder;
+import games.strategy.engine.framework.I18n;
 import games.strategy.engine.history.HistoryNode;
 import games.strategy.engine.history.Round;
 import games.strategy.triplea.image.MapImage;
@@ -61,7 +62,7 @@ public final class ScreenshotExporter {
   private Optional<Path> promptSaveFile() {
     return FileChooser.builder()
         .parent(frame)
-        .title("Export Screenshot")
+        .title(I18n.text("calc.ScreenshotExporter.chooseFile.title"))
         .directory(ExportFolder.get())
         .fileExtension("png")
         .filenameFilter((dir, name) -> name.toLowerCase(Locale.ROOT).endsWith(".png"))
@@ -74,7 +75,7 @@ public final class ScreenshotExporter {
     final CompletableFuture<?> future =
         SwingComponents.runWithProgressBar(
                 frame,
-                "Saving picture of the game board...",
+                I18n.text("calc.ScreenshotExporter.saving"),
                 () -> {
                   save(gameData, node, file);
                   return null;
@@ -86,14 +87,14 @@ public final class ScreenshotExporter {
                           if (e == null) {
                             JOptionPane.showMessageDialog(
                                 frame,
-                                "Saved to: " + file.toAbsolutePath(),
-                                "Game Board Picture Saved",
+                                I18n.text("calc.ScreenshotExporter.savedTo", file.toAbsolutePath()),
+                                I18n.text("calc.ScreenshotExporter.saved.title"),
                                 JOptionPane.INFORMATION_MESSAGE);
                           } else {
                             JOptionPane.showMessageDialog(
                                 frame,
                                 e.getMessage(),
-                                "Error Saving Game Board Picture",
+                                I18n.text("calc.ScreenshotExporter.error.title"),
                                 JOptionPane.ERROR_MESSAGE);
                           }
                         }));
@@ -151,7 +152,10 @@ public final class ScreenshotExporter {
       mapGraphics.setFont(new Font(MapImage.FONT_FAMILY_DEFAULT, Font.BOLD, titleSize));
       mapGraphics.setColor(titleColor);
       if (uiContext.getMapData().getBooleanProperty(MapData.PROPERTY_SCREENSHOT_TITLE_ENABLED)) {
-        mapGraphics.drawString(gameData.getGameName() + " Round " + round, titleX, titleY);
+        mapGraphics.drawString(
+            I18n.text("calc.ScreenshotExporter.pictureTitle", gameData.getGameName(), round),
+            titleX,
+            titleY);
       }
 
       // save Image as .png

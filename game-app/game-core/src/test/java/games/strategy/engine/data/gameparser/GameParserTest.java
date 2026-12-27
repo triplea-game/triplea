@@ -10,11 +10,15 @@ import games.strategy.triplea.attachments.RulesAttachment;
 import games.strategy.triplea.attachments.TerritoryAttachment;
 import games.strategy.triplea.attachments.UnitAttachment;
 import games.strategy.triplea.xml.TestMapGameDataLoader;
+import java.io.InputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.triplea.util.Tuple;
 
 final class GameParserTest {
@@ -26,6 +30,28 @@ final class GameParserTest {
     assertNotNullGameData(gameData);
 
     verifyLegacyPropertiesAreUpdated(gameData);
+  }
+
+  @Test
+  void gameNameComesFromXmlWhenMapYamlHasNoEntryForIt(@TempDir final Path mapFolder)
+      throws Exception {
+    Files.writeString(
+        mapFolder.resolve("map.yml"),
+        """
+        map_name: Some Map
+        games:
+        - game_name: Listed Game
+          file_name: listed.xml
+        """);
+    final Path gameXml = mapFolder.resolve("listed - Copy.xml");
+    try (InputStream minimap = getClass().getClassLoader().getResourceAsStream("minimap.xml")) {
+      Files.copy(minimap, gameXml);
+    }
+
+    final GameData gameData = GameParser.parse(gameXml, false).orElseThrow();
+
+    assertThat(gameData.getGameName()).isEqualTo("Minimap");
+    assertThat(gameData.getMapName()).isEqualTo("Some Map");
   }
 
   /** Asserts that we loaded a relatively complete looking game data. */

@@ -60,7 +60,8 @@ public final class MartiDiceRoller implements IRemoteDiceServer {
   }
 
   @Override
-  public String postRequest(final int max, final int numDice) throws IOException {
+  public String postRequest(final int max, final int numDice, final String description)
+      throws IOException {
     try (CloseableHttpClient httpClient =
         HttpClientBuilder.create().setRedirectStrategy(new AdvancedRedirectStrategy()).build()) {
       final HttpPost httpPost = new HttpPost(DICE_ROLLER_PATH);
@@ -69,7 +70,8 @@ public final class MartiDiceRoller implements IRemoteDiceServer {
               new BasicNameValuePair("times", String.valueOf(numDice)),
               new BasicNameValuePair("max", String.valueOf(max)),
               new BasicNameValuePair("email1", getToAddress()),
-              new BasicNameValuePair("email2", getCcAddress()));
+              new BasicNameValuePair("email2", getCcAddress()),
+              new BasicNameValuePair("description", description));
       httpPost.setEntity(new UrlEncodedFormEntity(params, StandardCharsets.UTF_8));
       httpPost.addHeader("User-Agent", "triplea/" + ProductVersionReader.getCurrentVersion());
       final HttpHost hostConfig =

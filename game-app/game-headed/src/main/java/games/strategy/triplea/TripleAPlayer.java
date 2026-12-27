@@ -10,6 +10,7 @@ import games.strategy.engine.data.RepairRule;
 import games.strategy.engine.data.Resource;
 import games.strategy.engine.data.Territory;
 import games.strategy.engine.data.Unit;
+import games.strategy.engine.framework.I18n;
 import games.strategy.triplea.attachments.PlayerAttachment;
 import games.strategy.triplea.attachments.PoliticalActionAttachment;
 import games.strategy.triplea.attachments.TerritoryAttachment;
@@ -17,6 +18,7 @@ import games.strategy.triplea.attachments.UserActionAttachment;
 import games.strategy.triplea.delegate.DiceRoll;
 import games.strategy.triplea.delegate.GameStepPropertiesHelper;
 import games.strategy.triplea.delegate.Matches;
+import games.strategy.triplea.delegate.battle.BattleDelegate;
 import games.strategy.triplea.delegate.data.BattleListing;
 import games.strategy.triplea.delegate.data.CasualtyDetails;
 import games.strategy.triplea.delegate.data.CasualtyList;
@@ -35,6 +37,7 @@ import games.strategy.triplea.delegate.remote.IUserActionDelegate;
 import games.strategy.triplea.formatter.MyFormatter;
 import games.strategy.triplea.player.AbstractBasePlayer;
 import games.strategy.triplea.settings.ClientSetting;
+import games.strategy.triplea.ui.BombardmentPlan;
 import games.strategy.triplea.ui.PlaceData;
 import games.strategy.triplea.ui.TripleAFrame;
 import java.awt.event.ActionListener;
@@ -79,21 +82,25 @@ public class TripleAPlayer extends AbstractBasePlayer {
   private boolean soundPlayedAlreadyBattle = false;
   private boolean soundPlayedAlreadyEndTurn = false;
   private boolean soundPlayedAlreadyPlacement = false;
+  private final BombardmentPlan bombardmentPlan =
+      new BombardmentPlan(
+          (seaZone, ships, targets, chosen) ->
+              ui.getBattlePanel().getBombardment(seaZone, ships, targets, chosen));
   private final ActionListener editModeAction =
       e -> {
         final boolean editMode = ((ButtonModel) e.getSource()).isSelected();
-        try {
-          // Set edit mode
-          // All GameDataChangeListeners will be notified upon success
-          final IEditDelegate editDelegate =
-              (IEditDelegate) getPlayerBridge().getRemotePersistentDelegate("edit");
-          AsyncRunner.runAsync(() -> editDelegate.setEditMode(editMode))
-              .exceptionally(throwable -> log.error("Failed to toggle edit mode", throwable));
-        } catch (final Exception exception) {
-          log.error("Failed to set edit mode to " + editMode, exception);
-          // toggle back to previous state since setEditMode failed
-          ui.getEditModeButtonModel().setSelected(!ui.getEditModeButtonModel().isSelected());
-        }
+        // All GameDataChangeListeners will be notified upon success
+        AsyncRunner.runAsync(
+                () ->
+                    ((IEditDelegate) getPlayerBridge().getRemotePersistentDelegate("edit"))
+                        .setEditMode(editMode))
+            .exceptionally(
+                throwable -> {
+                  log.error("Failed to set edit mode to " + editMode, throwable);
+                  // toggle back to previous state since setEditMode failed
+                  SwingUtilities.invokeLater(
+                      () -> ui.getEditModeButtonModel().setSelected(!editMode));
+                });
       };
 
   public TripleAPlayer(final String name, final String playerLabel, final boolean isClient) {
@@ -528,7 +535,15 @@ public class TripleAPlayer extends AbstractBasePlayer {
       final Territory unitTerritory,
       final Collection<Territory> territories,
       final boolean noneAvailable) {
-    return ui.getBattlePanel().getBombardment(unit, unitTerritory, territories);
+    return bombardmentPlan
+        .getTarget(unit, unitTerritory, getShipsThatCanBombard(unitTerritory), territories)
+        .orElse(null);
+  }
+
+  private Collection<Unit> getShipsThatCanBombard(final Territory seaZone) {
+    try (GameData.Unlocker ignored = getGameData().acquireReadLock()) {
+      return BattleDelegate.getShipsThatCanBombard(seaZone, getGamePlayer());
+    }
   }
 
   @Override
@@ -548,6 +563,7 @@ public class TripleAPlayer extends AbstractBasePlayer {
 
   @Override
   public boolean selectShoreBombard(final Territory unitTerritory) {
+    bombardmentPlan.clear();
     return ui.getBattlePanel().getShoreBombard(unitTerritory);
   }
 
@@ -602,10 +618,10 @@ public class TripleAPlayer extends AbstractBasePlayer {
       return true;
     }
     String question =
-        "Your units will be fired on in: "
-            + MyFormatter.defaultNamedToTextList(aaFiringTerritories)
-            + ".  Do you still want to move?";
-    JCheckBox dontWarnAgain = new JCheckBox("Don't show this warning again");
+        I18n.text(
+            "game.TripleAPlayer.aaWarning",
+            MyFormatter.defaultNamedToTextList(aaFiringTerritories));
+    JCheckBox dontWarnAgain = new JCheckBox(I18n.text("game.TripleAPlayer.dontShowAgain"));
     JPanel panel =
         new JPanelBuilder()
             .borderLayout()
@@ -621,8 +637,7 @@ public class TripleAPlayer extends AbstractBasePlayer {
 
   @Override
   public boolean confirmMoveKamikaze() {
-    final String question =
-        "Not all air units in destination territory can land, do you still want to move?";
+    final String question = I18n.text("game.TripleAPlayer.airCannotAllLand");
     return ui.getOkOffEdt(question, question);
   }
 
@@ -635,7 +650,7 @@ public class TripleAPlayer extends AbstractBasePlayer {
         || getPlayerBridge().isGameOver()
         || ui.acceptActionOffEdt(
             playerSendingProposal,
-            "To " + getGamePlayer().getName() + ": " + acceptanceQuestion,
+            I18n.text("game.TripleAPlayer.toPlayer", getGamePlayer().getName(), acceptanceQuestion),
             politics);
   }
 

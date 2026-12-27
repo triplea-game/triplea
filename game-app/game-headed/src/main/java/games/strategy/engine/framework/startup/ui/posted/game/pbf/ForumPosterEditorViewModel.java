@@ -4,6 +4,7 @@ import com.google.common.annotations.VisibleForTesting;
 import com.google.common.base.Preconditions;
 import com.google.common.base.Strings;
 import games.strategy.engine.data.properties.GameProperties;
+import games.strategy.engine.framework.I18n;
 import games.strategy.engine.framework.startup.ui.posted.game.HelpTexts;
 import games.strategy.engine.framework.startup.ui.posted.game.pbf.test.post.SwingTestPostProgressDisplayFactory;
 import games.strategy.engine.framework.startup.ui.posted.game.pbf.test.post.TestPostAction;
@@ -111,7 +112,8 @@ class ForumPosterEditorViewModel {
             ? Interruptibles.awaitResult(
                     () ->
                         BackgroundTaskRunner.runInBackgroundAndReturn(
-                            "Logging in...", this::renewToken))
+                            I18n.text("setup.ForumPosterEditorViewModel.loggingIn"),
+                            this::renewToken))
                 .result
             : Optional.of(renewToken());
 
@@ -209,8 +211,8 @@ class ForumPosterEditorViewModel {
 
   String getForumProviderHelpText() {
     return forumSelection.equals(NodeBbForumPoster.TRIPLEA_FORUM_DISPLAY_NAME)
-        ? HelpTexts.TRIPLEA_FORUM
-        : HelpTexts.AXIS_AND_ALLIES_DOT_ORG_FORUM;
+        ? HelpTexts.tripleaForum()
+        : HelpTexts.axisAndAlliesForum();
   }
 
   boolean isForumPasswordValid() {

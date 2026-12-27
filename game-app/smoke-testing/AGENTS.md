@@ -12,6 +12,7 @@ source — this module is tests only.
 |------|---------|
 | `ParseGameXmlsTest` | Parameterized test that parses every XML in `src/test/resources/map-xmls/` (~95 maps) via `GameParser.parse()` |
 | `GameSaveCompatibilityTest` | Deserializes the old `.tsvg` save files in `src/test/resources/save-games/`, asserting all major `GameData` accessors return non-null |
+| `SaveAfterHostLostTest` | Loses the host of a network game in the middle of a step, saves on the client, and plays on from that save |
 | `GameSaveTest` | Starts all-AI games on selected maps, damages and moves a unit, saves them, and verifies that the loaded game matches |
 | `AiGameTest` | Runs all-AI games (Pro AI) to completion on `Test1.xml` and `imperialism_1974_board_game.xml`, asserting victory conditions and unit counts |
 | `GameTestUtils` | Shared setup: configures headless mode, creates `ServerGame` with all Pro AI players, provides helpers for running game steps and counting units |

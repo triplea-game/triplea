@@ -121,7 +121,7 @@ Clients without authentication (login, error reporting, maps, forgot-password) u
 |---|---|---|
 | `POST /support/error-report` | `ErrorReportClient` | `uploadErrorReport` |
 | `POST /support/error-report-check` | `ErrorReportClient` | `canUploadErrorReport` |
-| `GET /support/latest-version` | `LatestVersionClient` | `fetchLatestVersion` |
+| `GET /support/latest-version` | `LatestVersionClient` | `fetchLatestVersion`, `fetchLatestBuild` |
 
 ## WebSocket Connections
 
@@ -137,7 +137,7 @@ Facade combining `HttpLobbyClient` + WebSocket on `WebsocketPaths.PLAYER_CONNECT
 ### GameToLobbyConnection
 
 Facade combining `HttpLobbyClient` + `LobbyWatcherClient` + WebSocket on `WebsocketPaths.GAME_CONNECTIONS`. Provides:
-- Game lifecycle (post, update, keep-alive, remove)
+- Game lifecycle (post, update, keep-alive, remove) — update and remove are sent asynchronously
 - Player notifications (joined, left) — sent asynchronously via `AsyncRunner`
 - Ban checking (`isPlayerBanned`)
 - Lifecycle listeners

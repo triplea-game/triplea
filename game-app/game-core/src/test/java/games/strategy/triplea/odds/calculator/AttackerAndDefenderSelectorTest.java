@@ -16,6 +16,7 @@ import games.strategy.engine.data.GameData;
 import games.strategy.engine.data.GamePlayer;
 import games.strategy.engine.data.Territory;
 import games.strategy.engine.data.Unit;
+import games.strategy.engine.data.changefactory.ChangeFactory;
 import games.strategy.triplea.delegate.Matches;
 import games.strategy.triplea.xml.TestMapGameData;
 import java.util.ArrayList;
@@ -486,6 +487,36 @@ public class AttackerAndDefenderSelectorTest {
       assertThat(attAndDef.getDefendingUnits()).isEqualTo(uk.getUnits());
       assertThat(attAndDef.getAttacker()).contains(germans); // next in turn after current init step
       assertThat(attAndDef.getAttackingUnits()).isEmpty();
+    }
+
+    @Test
+    void ownerOfHarbourAloneIsNotTheDefender() {
+      // Malaya holds a UK_Pacific harbour, 3 British infantry and 1 ANZAC infantry.
+      final Territory malaya = gameData.getMap().getTerritoryOrThrow("Malaya");
+      assertThat(malaya.getOwner().getName()).isEqualTo("UK_Pacific");
+
+      assertThat(attackedByJapanese(malaya).getDefender()).contains(british);
+    }
+
+    @Test
+    void ownerWithOnlyInfrastructureDefendsWhenNobodyElseIsThere() {
+      final Territory malaya = gameData.getMap().getTerritoryOrThrow("Malaya");
+      gameData.performChange(
+          ChangeFactory.removeUnits(
+              malaya, malaya.getUnitCollection().getMatches(Matches.unitIsNotInfrastructure())));
+
+      assertThat(attackedByJapanese(malaya).getDefender()).contains(malaya.getOwner());
+    }
+
+    private AttackerAndDefenderSelector.AttackerAndDefender attackedByJapanese(
+        final Territory territory) {
+      return AttackerAndDefenderSelector.builder()
+          .players(gameData.getPlayerList().getPlayers())
+          .currentPlayer(japanese(gameData))
+          .relationshipTracker(gameData.getRelationshipTracker())
+          .territory(territory)
+          .build()
+          .getAttackerAndDefender();
     }
   }
 }

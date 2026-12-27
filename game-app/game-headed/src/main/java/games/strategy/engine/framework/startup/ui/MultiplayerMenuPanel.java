@@ -1,8 +1,7 @@
 package games.strategy.engine.framework.startup.ui;
 
 import games.strategy.engine.framework.HtmlUtils;
-import games.strategy.engine.framework.I18nEngineFramework;
-import games.strategy.engine.framework.I18nResourceBundle;
+import games.strategy.engine.framework.I18n;
 import games.strategy.engine.framework.startup.ui.panels.main.HeadedServerSetupModel;
 import java.util.List;
 import javax.swing.JButton;
@@ -15,40 +14,36 @@ public class MultiplayerMenuPanel extends MenuPanel {
   public MultiplayerMenuPanel(final HeadedServerSetupModel model) {
     super(
         List.of(
-            new JButtonBuilder(
-                    I18nEngineFramework.get().getText("startup.SetupPanelModel.btn.PlayOnline.Lbl"))
+            new JButtonBuilder(I18n.text("startup.SetupPanelModel.btn.PlayOnline.Lbl"))
                 .toolTipText(
-                    HtmlUtils.getHtml(
-                        I18nEngineFramework.get()
-                            .getText("startup.SetupPanelModel.btn.PlayOnline.Tltp")))
+                    HtmlUtils.getHtml(I18n.text("startup.SetupPanelModel.btn.PlayOnline.Tltp")))
                 .actionListener(model::login)
                 .build()),
         buildSecondaryButtons(model));
   }
 
   private static List<JButton> buildSecondaryButtons(final HeadedServerSetupModel model) {
-    final I18nResourceBundle bundle = I18nEngineFramework.get();
     return List.of(
-        new JButtonBuilder(bundle.getText("startup.SetupPanelModel.btn.PlayByForum.Lbl"))
+        new JButtonBuilder(I18n.text("startup.SetupPanelModel.btn.PlayByForum.Lbl"))
             .toolTipText(
-                HtmlUtils.getHtml(bundle.getText("startup.SetupPanelModel.btn.PlayByForum.Tltp")))
+                HtmlUtils.getHtml(I18n.text("startup.SetupPanelModel.btn.PlayByForum.Tltp")))
             .actionListener(model::showPbf)
             .build(),
-        new JButtonBuilder(bundle.getText("startup.SetupPanelModel.btn.PlayByEmail.Lbl"))
+        new JButtonBuilder(I18n.text("startup.SetupPanelModel.btn.PlayByEmail.Lbl"))
             .toolTipText(
-                HtmlUtils.getHtml(bundle.getText("startup.SetupPanelModel.btn.PlayByEmail.Tltp")))
+                HtmlUtils.getHtml(I18n.text("startup.SetupPanelModel.btn.PlayByEmail.Tltp")))
             .actionListener(model::showPbem)
             .build(),
-        new JButtonBuilder(bundle.getText("startup.SetupPanelModel.btn.HostNetworkGame.Lbl"))
+        new JButtonBuilder(I18n.text("startup.SetupPanelModel.btn.HostNetworkGame.Lbl"))
             .toolTipText(
                 HtmlUtils.getHtml(
-                    bundle.getText("startup.SetupPanelModel.btn.PlayOnline.HostNetworkGame.Tltp")))
+                    I18n.text("startup.SetupPanelModel.btn.PlayOnline.HostNetworkGame.Tltp")))
             .actionListener(() -> new Thread(model::showServer).start())
             .build(),
-        new JButtonBuilder(bundle.getText("startup.SetupPanelModel.btn.ConnectToNetworkedGame.Lbl"))
+        new JButtonBuilder(I18n.text("startup.SetupPanelModel.btn.ConnectToNetworkedGame.Lbl"))
             .toolTipText(
                 HtmlUtils.getHtml(
-                    bundle.getText(
+                    I18n.text(
                         "startup.SetupPanelModel.btn.PlayOnline.ConnectToNetworkedGame.Tltp")))
             .actionListener(() -> new Thread(model::showClient).start())
             .build());

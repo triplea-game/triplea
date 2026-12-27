@@ -1,5 +1,6 @@
 package games.strategy.triplea.ai.weak;
 
+import com.google.common.annotations.VisibleForTesting;
 import com.google.common.collect.Streams;
 import games.strategy.engine.data.GameData;
 import games.strategy.engine.data.GamePlayer;
@@ -388,8 +389,8 @@ public class WeakAi extends AbstractAi {
   }
 
   // searches for amphibious attack on empty territory
-  private static Optional<Route> getAlternativeAmphibRoute(
-      final GamePlayer player, final GameState data) {
+  @VisibleForTesting
+  static Optional<Route> getAlternativeAmphibRoute(final GamePlayer player, final GameState data) {
     if (!isAmphibAttack(player, data)) {
       return Optional.empty();
     }
@@ -408,7 +409,7 @@ public class WeakAi extends AbstractAi {
             .and(Matches.territoryIsNeutralButNotWater().negate())
             .and(Matches.territoryIsEmpty());
     Optional<Route> altRoute = Optional.empty();
-    final int length = Integer.MAX_VALUE;
+    int length = Integer.MAX_VALUE;
     for (final Territory t : data.getMap()) {
       if (!transportOnSea.test(t)) {
         continue;
@@ -419,6 +420,7 @@ public class WeakAi extends AbstractAi {
             Utils.findNearest(t, enemyTerritory, routeCondition, data);
         if (optionalNewRoute.isPresent() && length > optionalNewRoute.get().numberOfSteps()) {
           altRoute = optionalNewRoute;
+          length = optionalNewRoute.get().numberOfSteps();
         }
       }
     }

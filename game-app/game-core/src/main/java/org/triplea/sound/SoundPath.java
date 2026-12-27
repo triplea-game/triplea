@@ -1,5 +1,6 @@
 package org.triplea.sound;
 
+import games.strategy.engine.framework.I18n;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -75,65 +76,74 @@ public final class SoundPath {
     return getAllSoundOptionsWithDescription().keySet();
   }
 
+  /** Maps each clip name to the key of its description. */
   private static Map<String, String> getAllSoundOptionsWithDescription() {
     final Map<String, String> soundOptions = new HashMap<>();
 
-    soundOptions.put(SoundPath.CLIP_CHAT_MESSAGE, "Chat Messaging");
-    soundOptions.put(SoundPath.CLIP_CHAT_SLAP, "Chat Slapping");
-    soundOptions.put(SoundPath.CLIP_CHAT_JOIN_GAME, "Joined Chat");
-    soundOptions.put(SoundPath.CLIP_CLICK_BUTTON, "Click Button");
-    soundOptions.put(SoundPath.CLIP_GAME_START, "Game Start");
-    soundOptions.put(SoundPath.CLIP_GAME_WON, "Game Won");
-    soundOptions.put(SoundPath.CLIP_REQUIRED_YOUR_TURN_SERIES, "Start of Your Turn Control");
-    soundOptions.put(SoundPath.CLIP_BATTLE_AA_HIT, "AA Hit");
-    soundOptions.put(SoundPath.CLIP_BATTLE_AA_MISS, "AA Miss");
-    soundOptions.put(SoundPath.CLIP_BATTLE_AIR, "Air Battle");
-    soundOptions.put(SoundPath.CLIP_BATTLE_AIR_SUCCESSFUL, "Air Battle Won");
-    soundOptions.put(SoundPath.CLIP_BATTLE_BOMBARD, "Bombardment");
-    soundOptions.put(SoundPath.CLIP_BATTLE_FAILURE, "Battle Lost");
-    soundOptions.put(SoundPath.CLIP_BATTLE_LAND, "Land Battle");
-    soundOptions.put(SoundPath.CLIP_BATTLE_RETREAT_AIR, "Air Retreat");
-    soundOptions.put(SoundPath.CLIP_BATTLE_RETREAT_LAND, "Land Retreat");
-    soundOptions.put(SoundPath.CLIP_BATTLE_RETREAT_SEA, "Sea Retreat");
-    soundOptions.put(SoundPath.CLIP_BATTLE_RETREAT_SUBMERGE, "Sub Submerge");
-    soundOptions.put(SoundPath.CLIP_BATTLE_SEA_NORMAL, "Naval Battle");
-    soundOptions.put(SoundPath.CLIP_BATTLE_SEA_SUBS, "Submarine Battle");
-    soundOptions.put(SoundPath.CLIP_BATTLE_SEA_SUCCESSFUL, "Sea Battle Won");
-    soundOptions.put(SoundPath.CLIP_BATTLE_STALEMATE, "Battle Stalemate");
-    soundOptions.put(SoundPath.CLIP_BOMBING_ROCKET, "Rocket Attack");
-    soundOptions.put(SoundPath.CLIP_BOMBING_STRATEGIC, "Strategic Bombing");
-    soundOptions.put(SoundPath.CLIP_PHASE_BATTLE, "Phase: Battle");
-    soundOptions.put(SoundPath.CLIP_PHASE_END_TURN, "Phase: End Turn");
-    soundOptions.put(SoundPath.CLIP_PHASE_MOVE_COMBAT, "Phase: Combat Movement");
-    soundOptions.put(SoundPath.CLIP_PHASE_MOVE_NONCOMBAT, "Phase: NonCombat Movement");
-    soundOptions.put(SoundPath.CLIP_PHASE_PLACEMENT, "Phase: Placement");
-    soundOptions.put(SoundPath.CLIP_PHASE_POLITICS, "Phase: Politics");
-    soundOptions.put(SoundPath.CLIP_PHASE_PURCHASE, "Phase: Purchase Phase");
-    soundOptions.put(SoundPath.CLIP_PHASE_TECHNOLOGY, "Phase: Technology");
-    soundOptions.put(SoundPath.CLIP_PHASE_USER_ACTIONS, "Phase: User Actions");
-    soundOptions.put(SoundPath.CLIP_PLACED_AIR, "Place Air Units");
-    soundOptions.put(SoundPath.CLIP_PLACED_INFRASTRUCTURE, "Place Infrastructure");
-    soundOptions.put(SoundPath.CLIP_PLACED_LAND, "Place Land Units");
-    soundOptions.put(SoundPath.CLIP_PLACED_SEA, "Place Sea Units");
-    soundOptions.put(SoundPath.CLIP_POLITICAL_ACTION_FAILURE, "Political Action Failed");
-    soundOptions.put(SoundPath.CLIP_POLITICAL_ACTION_SUCCESSFUL, "Political Action Successful");
-    soundOptions.put(SoundPath.CLIP_TECHNOLOGY_FAILURE, "Technology Failed");
-    soundOptions.put(SoundPath.CLIP_TECHNOLOGY_SUCCESSFUL, "Technology Researched");
-    soundOptions.put(SoundPath.CLIP_TERRITORY_CAPTURE_BLITZ, "Captured By Blitzing");
-    soundOptions.put(SoundPath.CLIP_TERRITORY_CAPTURE_CAPITAL, "Captured Capital");
-    soundOptions.put(SoundPath.CLIP_TERRITORY_CAPTURE_LAND, "Captured Land Territory");
-    soundOptions.put(SoundPath.CLIP_TERRITORY_CAPTURE_SEA, "Captured Sea Zone");
-    soundOptions.put(SoundPath.CLIP_TRIGGERED_NOTIFICATION_SOUND, "Triggered Notification Sound");
-    soundOptions.put(SoundPath.CLIP_TRIGGERED_DEFEAT_SOUND, "Triggered Defeat Sound");
-    soundOptions.put(SoundPath.CLIP_TRIGGERED_VICTORY_SOUND, "Triggered Victory Sound");
-    soundOptions.put(SoundPath.CLIP_USER_ACTION_FAILURE, "Action Operation Failed");
-    soundOptions.put(SoundPath.CLIP_USER_ACTION_SUCCESSFUL, "Action Operation Successful");
+    soundOptions.put(SoundPath.CLIP_CHAT_MESSAGE, "calc.SoundPath.chatMessage");
+    soundOptions.put(SoundPath.CLIP_CHAT_SLAP, "calc.SoundPath.chatSlap");
+    soundOptions.put(SoundPath.CLIP_CHAT_JOIN_GAME, "calc.SoundPath.chatJoinGame");
+    soundOptions.put(SoundPath.CLIP_CLICK_BUTTON, "calc.SoundPath.clickButton");
+    soundOptions.put(SoundPath.CLIP_GAME_START, "calc.SoundPath.gameStart");
+    soundOptions.put(SoundPath.CLIP_GAME_WON, "calc.SoundPath.gameWon");
+    soundOptions.put(
+        SoundPath.CLIP_REQUIRED_YOUR_TURN_SERIES, "calc.SoundPath.requiredYourTurnSeries");
+    soundOptions.put(SoundPath.CLIP_BATTLE_AA_HIT, "calc.SoundPath.battleAaHit");
+    soundOptions.put(SoundPath.CLIP_BATTLE_AA_MISS, "calc.SoundPath.battleAaMiss");
+    soundOptions.put(SoundPath.CLIP_BATTLE_AIR, "calc.SoundPath.battleAir");
+    soundOptions.put(SoundPath.CLIP_BATTLE_AIR_SUCCESSFUL, "calc.SoundPath.battleAirSuccessful");
+    soundOptions.put(SoundPath.CLIP_BATTLE_BOMBARD, "calc.SoundPath.battleBombard");
+    soundOptions.put(SoundPath.CLIP_BATTLE_FAILURE, "calc.SoundPath.battleFailure");
+    soundOptions.put(SoundPath.CLIP_BATTLE_LAND, "calc.SoundPath.battleLand");
+    soundOptions.put(SoundPath.CLIP_BATTLE_RETREAT_AIR, "calc.SoundPath.battleRetreatAir");
+    soundOptions.put(SoundPath.CLIP_BATTLE_RETREAT_LAND, "calc.SoundPath.battleRetreatLand");
+    soundOptions.put(SoundPath.CLIP_BATTLE_RETREAT_SEA, "calc.SoundPath.battleRetreatSea");
+    soundOptions.put(
+        SoundPath.CLIP_BATTLE_RETREAT_SUBMERGE, "calc.SoundPath.battleRetreatSubmerge");
+    soundOptions.put(SoundPath.CLIP_BATTLE_SEA_NORMAL, "calc.SoundPath.battleSeaNormal");
+    soundOptions.put(SoundPath.CLIP_BATTLE_SEA_SUBS, "calc.SoundPath.battleSeaSubs");
+    soundOptions.put(SoundPath.CLIP_BATTLE_SEA_SUCCESSFUL, "calc.SoundPath.battleSeaSuccessful");
+    soundOptions.put(SoundPath.CLIP_BATTLE_STALEMATE, "calc.SoundPath.battleStalemate");
+    soundOptions.put(SoundPath.CLIP_BOMBING_ROCKET, "calc.SoundPath.bombingRocket");
+    soundOptions.put(SoundPath.CLIP_BOMBING_STRATEGIC, "calc.SoundPath.bombingStrategic");
+    soundOptions.put(SoundPath.CLIP_PHASE_BATTLE, "calc.SoundPath.phaseBattle");
+    soundOptions.put(SoundPath.CLIP_PHASE_END_TURN, "calc.SoundPath.phaseEndTurn");
+    soundOptions.put(SoundPath.CLIP_PHASE_MOVE_COMBAT, "calc.SoundPath.phaseMoveCombat");
+    soundOptions.put(SoundPath.CLIP_PHASE_MOVE_NONCOMBAT, "calc.SoundPath.phaseMoveNoncombat");
+    soundOptions.put(SoundPath.CLIP_PHASE_PLACEMENT, "calc.SoundPath.phasePlacement");
+    soundOptions.put(SoundPath.CLIP_PHASE_POLITICS, "calc.SoundPath.phasePolitics");
+    soundOptions.put(SoundPath.CLIP_PHASE_PURCHASE, "calc.SoundPath.phasePurchase");
+    soundOptions.put(SoundPath.CLIP_PHASE_TECHNOLOGY, "calc.SoundPath.phaseTechnology");
+    soundOptions.put(SoundPath.CLIP_PHASE_USER_ACTIONS, "calc.SoundPath.phaseUserActions");
+    soundOptions.put(SoundPath.CLIP_PLACED_AIR, "calc.SoundPath.placedAir");
+    soundOptions.put(SoundPath.CLIP_PLACED_INFRASTRUCTURE, "calc.SoundPath.placedInfrastructure");
+    soundOptions.put(SoundPath.CLIP_PLACED_LAND, "calc.SoundPath.placedLand");
+    soundOptions.put(SoundPath.CLIP_PLACED_SEA, "calc.SoundPath.placedSea");
+    soundOptions.put(
+        SoundPath.CLIP_POLITICAL_ACTION_FAILURE, "calc.SoundPath.politicalActionFailure");
+    soundOptions.put(
+        SoundPath.CLIP_POLITICAL_ACTION_SUCCESSFUL, "calc.SoundPath.politicalActionSuccessful");
+    soundOptions.put(SoundPath.CLIP_TECHNOLOGY_FAILURE, "calc.SoundPath.technologyFailure");
+    soundOptions.put(SoundPath.CLIP_TECHNOLOGY_SUCCESSFUL, "calc.SoundPath.technologySuccessful");
+    soundOptions.put(
+        SoundPath.CLIP_TERRITORY_CAPTURE_BLITZ, "calc.SoundPath.territoryCaptureBlitz");
+    soundOptions.put(
+        SoundPath.CLIP_TERRITORY_CAPTURE_CAPITAL, "calc.SoundPath.territoryCaptureCapital");
+    soundOptions.put(SoundPath.CLIP_TERRITORY_CAPTURE_LAND, "calc.SoundPath.territoryCaptureLand");
+    soundOptions.put(SoundPath.CLIP_TERRITORY_CAPTURE_SEA, "calc.SoundPath.territoryCaptureSea");
+    soundOptions.put(
+        SoundPath.CLIP_TRIGGERED_NOTIFICATION_SOUND, "calc.SoundPath.triggeredNotificationSound");
+    soundOptions.put(SoundPath.CLIP_TRIGGERED_DEFEAT_SOUND, "calc.SoundPath.triggeredDefeatSound");
+    soundOptions.put(
+        SoundPath.CLIP_TRIGGERED_VICTORY_SOUND, "calc.SoundPath.triggeredVictorySound");
+    soundOptions.put(SoundPath.CLIP_USER_ACTION_FAILURE, "calc.SoundPath.userActionFailure");
+    soundOptions.put(SoundPath.CLIP_USER_ACTION_SUCCESSFUL, "calc.SoundPath.userActionSuccessful");
     return soundOptions;
   }
 
   public static List<SoundOptionCheckBox> getSoundOptions() {
     return getAllSoundOptionsWithDescription().entrySet().stream()
-        .map(e -> new SoundOptionCheckBox(e.getKey(), e.getValue()))
+        .map(e -> new SoundOptionCheckBox(e.getKey(), I18n.text(e.getValue())))
         .collect(Collectors.toList());
   }
 }

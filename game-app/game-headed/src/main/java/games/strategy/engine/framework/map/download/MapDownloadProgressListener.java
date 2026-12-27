@@ -1,5 +1,6 @@
 package games.strategy.engine.framework.map.download;
 
+import games.strategy.engine.framework.I18n;
 import javax.swing.JProgressBar;
 import javax.swing.SwingUtilities;
 import org.triplea.http.client.lobby.maps.listing.MapDownloadItem;
@@ -31,7 +32,7 @@ final class MapDownloadProgressListener {
   }
 
   void downloadUpdated(final long currentLength) {
-    final String toolTipText = "Installing..";
+    final String toolTipText = I18n.text("setup.MapDownloadProgressListener.installing");
 
     updateProgressBarWithPercentComplete(
         toolTipText, percentComplete(currentLength, downloadLength));
@@ -42,7 +43,8 @@ final class MapDownloadProgressListener {
   }
 
   void downloadCompleted() {
-    updateProgressBarWithPercentComplete(String.format("Installed %s", download.getMapName()), 100);
+    updateProgressBarWithPercentComplete(
+        I18n.text("setup.MapDownloadProgressListener.installed", download.getMapName()), 100);
   }
 
   void downloadFailed() {

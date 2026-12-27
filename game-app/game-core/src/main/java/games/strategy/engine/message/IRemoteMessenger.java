@@ -71,6 +71,13 @@ public interface IRemoteMessenger {
    */
   void registerRemote(Object implementor, RemoteName name);
 
+  /**
+   * Registers a remote whose calls run one after another, eg: a delegate, which checks a request
+   * and then carries it out. A call can wait for the answer of a player, and the next one waits as
+   * long, so the remote must not be called to find that answer.
+   */
+  void registerSingleThreadedRemote(Object implementor, RemoteName name);
+
   /** Remove the remote registered under name. */
   void unregisterRemote(String name);
 

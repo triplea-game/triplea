@@ -26,6 +26,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.io.IOUtils;
 import org.jetbrains.annotations.NonNls;
 import org.triplea.config.product.ProductVersionReader;
+import org.triplea.io.IoUtils;
 import org.triplea.java.function.ThrowingConsumer;
 
 /** Responsible for loading saved games, new games from xml, and saving games. */
@@ -79,7 +80,10 @@ public final class GameDataManager {
     } catch (final EOFException e) {
       log.warn("Bad save game file (corrupted or truncated) try redownloading the save file.", e);
     } catch (final ZipException e) {
-      log.error("Unzipping the file has failed. Check that the correct file was selected.", e);
+      log.warn(
+          "Not a valid TripleA save game: the file is corrupted or is a different kind of file. "
+              + "Check that the correct file was selected.",
+          e);
     } catch (final Exception e) {
       log.error("Error loading game data", e);
     }
@@ -141,7 +145,10 @@ public final class GameDataManager {
   public static void saveGame(final OutputStream out, final GameData gameData) throws IOException {
     checkNotNull(out);
     checkNotNull(gameData);
-    writeZipped(out, zipped -> saveGameUncompressed(zipped, gameData, Options.forSaveGame()));
+    // Zip only after the game data is unlocked again: the UI can't draw while it is locked.
+    final byte[] uncompressed =
+        IoUtils.writeToMemory(os -> saveGameUncompressed(os, gameData, Options.forSaveGame()));
+    writeZipped(out, zipped -> zipped.write(uncompressed));
   }
 
   /**

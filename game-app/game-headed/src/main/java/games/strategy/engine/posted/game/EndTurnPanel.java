@@ -1,6 +1,8 @@
 package games.strategy.engine.posted.game;
 
 import games.strategy.engine.data.GameData;
+import games.strategy.engine.framework.I18n;
+import games.strategy.engine.posted.game.pbem.PbemMessagePoster;
 import games.strategy.triplea.ui.panels.map.MapPanel;
 import javax.swing.JOptionPane;
 
@@ -18,8 +20,8 @@ public class EndTurnPanel extends AbstractForumPosterPanel {
             || JOptionPane.YES_OPTION
                 == JOptionPane.showConfirmDialog(
                     JOptionPane.getFrameForComponent(EndTurnPanel.this),
-                    "Are you sure you don't want to post?",
-                    "Bypass post",
+                    I18n.text("setup.EndTurnPanel.skipPosting"),
+                    I18n.text("setup.EndTurnPanel.skipPosting.title"),
                     JOptionPane.YES_NO_OPTION))) {
       release();
     }
@@ -27,7 +29,7 @@ public class EndTurnPanel extends AbstractForumPosterPanel {
 
   @Override
   protected String getTitle() {
-    return "Turn Summary";
+    return PbemMessagePoster.TURN_SUMMARY;
   }
 
   @Override

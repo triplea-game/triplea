@@ -60,7 +60,8 @@ class AaInMoveUtil implements Serializable {
       final Collection<Unit> units,
       final Comparator<Unit> decreasingMovement,
       final UndoableMove currentMove) {
-    if (executionStack.isEmpty()) {
+    // A game saved while the AA fires comes back here when it is loaded, with a step still running.
+    if (!executionStack.isExecuting()) {
       populateExecutionStack(route, units, decreasingMovement, currentMove);
     }
     executionStack.execute(bridge);

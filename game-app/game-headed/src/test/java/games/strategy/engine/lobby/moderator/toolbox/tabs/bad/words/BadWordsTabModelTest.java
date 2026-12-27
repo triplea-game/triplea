@@ -36,7 +36,7 @@ class BadWordsTabModelTest {
 
     for (int i = 0; i < badWords.size(); i++) {
       ToolboxTabModelTestUtil.verifyTableDataAtRow(
-          tableData, i, badWords.get(i), BadWordsTabActions.REMOVE_BUTTON_TEXT);
+          tableData, i, badWords.get(i), BadWordsTabActions.removeButtonText());
     }
   }
 

@@ -4,6 +4,7 @@ import com.google.common.annotations.VisibleForTesting;
 import games.strategy.engine.data.DefaultAttachment;
 import games.strategy.engine.data.GamePlayer;
 import games.strategy.engine.data.ResourceCollection;
+import games.strategy.engine.framework.I18n;
 import games.strategy.triplea.attachments.UserActionAttachment;
 import games.strategy.triplea.delegate.remote.IUserActionDelegate;
 import java.awt.GridBagConstraints;
@@ -45,12 +46,13 @@ public class UserActionPanel extends ActionPanel {
    * trigger waitForRelease().
    */
   private final Action selectUserActionAction =
-      new AbstractAction("Take Action...") {
+      new AbstractAction(I18n.text("actions.UserActionPanel.takeAction")) {
         @Serial private static final long serialVersionUID = 2389485901611958851L;
 
         @Override
         public void actionPerformed(final ActionEvent event) {
-          final JDialog userChoiceDialog = new JDialog(frame, "Actions and Operations", true);
+          final JDialog userChoiceDialog =
+              new JDialog(frame, I18n.text("actions.UserActionPanel.dialogTitle"), true);
 
           final JPanel userChoicePanel = new JPanel();
           userChoicePanel.setBorder(BorderFactory.createEmptyBorder(8, 8, 8, 8));
@@ -76,7 +78,10 @@ public class UserActionPanel extends ActionPanel {
                   0));
 
           final JButton noActionButton =
-              new JButton(SwingAction.of("No Actions", e -> userChoiceDialog.setVisible(false)));
+              new JButton(
+                  SwingAction.of(
+                      I18n.text("actions.UserActionPanel.noActions"),
+                      e -> userChoiceDialog.setVisible(false)));
           SwingUtilities.invokeLater(noActionButton::requestFocusInWindow);
           userChoicePanel.add(
               noActionButton,
@@ -118,7 +123,7 @@ public class UserActionPanel extends ActionPanel {
     SwingUtilities.invokeLater(
         () -> {
           removeAll();
-          actionLabel.setText(gamePlayer.getName() + " Actions and Operations");
+          actionLabel.setText(I18n.text("actions.UserActionPanel.title", gamePlayer.getName()));
           add(SwingComponents.leftBox(actionLabel));
 
           selectUserActionButton = new JButton(selectUserActionAction);
@@ -137,8 +142,8 @@ public class UserActionPanel extends ActionPanel {
     if (!firstRun
         || JOptionPane.showConfirmDialog(
                 JOptionPane.getFrameForComponent(UserActionPanel.this),
-                "Are you sure you don't want to do anything?",
-                "End Actions",
+                I18n.text("actions.UserActionPanel.confirmDone"),
+                I18n.text("actions.UserActionPanel.confirmDoneTitle"),
                 JOptionPane.YES_NO_OPTION)
             == JOptionPane.YES_OPTION) {
       choice = null;

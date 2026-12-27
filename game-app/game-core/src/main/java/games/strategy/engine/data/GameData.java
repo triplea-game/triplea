@@ -299,10 +299,23 @@ public class GameData implements Serializable, GameState {
           && !isPartlyPlayed
           && step.getDelegate() instanceof InitializationDelegate setup) {
         // The old one remembers that it has set up the game, and would not do so again.
-        final InitializationDelegate newSetup = new InitializationDelegate();
-        newSetup.initialize(setup.getName(), setup.getDisplayName());
-        addDelegate(newSetup);
+        addDelegate(newDelegateLike(setup));
       }
+    }
+  }
+
+  /// Replaces all delegates by new ones, which remember nothing of what they did in this game.
+  public void resetDelegates() {
+    delegates.replaceAll((name, delegate) -> newDelegateLike(delegate));
+  }
+
+  private static IDelegate newDelegateLike(final IDelegate delegate) {
+    try {
+      final IDelegate newDelegate = delegate.getClass().getDeclaredConstructor().newInstance();
+      newDelegate.initialize(delegate.getName(), delegate.getDisplayName());
+      return newDelegate;
+    } catch (final ReflectiveOperationException e) {
+      throw new IllegalStateException("Failed to create delegate " + delegate.getName(), e);
     }
   }
 

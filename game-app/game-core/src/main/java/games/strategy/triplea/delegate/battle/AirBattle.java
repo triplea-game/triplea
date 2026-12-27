@@ -34,8 +34,7 @@ import games.strategy.triplea.util.TuvUtils;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
-import java.util.HashMap;
-import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -56,12 +55,12 @@ import org.triplea.sound.SoundPath;
  */
 @Slf4j
 public class AirBattle extends AbstractBattle {
-  protected static final String AIR_BATTLE = "Air Battle";
-  protected static final String INTERCEPTORS_LAUNCH = "Defender Launches Interceptors";
-  protected static final String ATTACKERS_FIRE = "Attackers Fire";
-  protected static final String DEFENDERS_FIRE = "Defenders Fire";
-  protected static final String ATTACKERS_WITHDRAW = "Attackers Withdraw?";
-  protected static final String DEFENDERS_WITHDRAW = "Defenders Withdraw?";
+  public static final String AIR_BATTLE = "Air Battle";
+  public static final String INTERCEPTORS_LAUNCH = "Defender Launches Interceptors";
+  public static final String ATTACKERS_FIRE = "Attackers Fire";
+  public static final String DEFENDERS_FIRE = "Defenders Fire";
+  public static final String ATTACKERS_WITHDRAW = "Attackers Withdraw?";
+  public static final String DEFENDERS_WITHDRAW = "Defenders Withdraw?";
   private static final long serialVersionUID = 4686241714027216395L;
 
   protected final ExecutionStack stack = new ExecutionStack();
@@ -376,12 +375,14 @@ public class AirBattle extends AbstractBattle {
       final Collection<Unit> bombers =
           CollectionUtils.getMatches(attackingUnits, Matches.unitIsStrategicBomber());
       if (!bombers.isEmpty()) {
-        Map<Unit, Set<Unit>> targets = null;
         final Collection<Unit> enemyTargetsTotal =
             battleSite.getMatches(
                 Matches.enemyUnit(bridge.getGamePlayer())
                     .and(Matches.unitCanBeDamaged())
                     .and(Matches.unitIsBeingTransported().negate()));
+        // A game saved during a question runs this step again when it is loaded, so ask about every
+        // bomber before adding the first one to the raid.
+        final Map<Unit, Unit> targetsByBomber = new LinkedHashMap<>();
         for (final Unit unit : bombers) {
           final Collection<Unit> enemyTargets =
               CollectionUtils.getMatches(
@@ -398,22 +399,21 @@ public class AirBattle extends AbstractBattle {
             } else {
               target = CollectionUtils.getAny(enemyTargets);
             }
-            if (target != null) {
-              targets = new HashMap<>();
-              targets.put(target, new HashSet<>(Set.of(unit)));
-            }
-            battleTracker.addBattle(
-                new RouteScripted(battleSite),
-                Set.of(unit),
-                true,
-                attacker,
-                bridge,
-                null,
-                null,
-                targets,
-                true);
+            targetsByBomber.put(unit, target);
           }
         }
+        targetsByBomber.forEach(
+            (bomber, target) ->
+                battleTracker.addBattle(
+                    new RouteScripted(battleSite),
+                    Set.of(bomber),
+                    true,
+                    attacker,
+                    bridge,
+                    null,
+                    null,
+                    Map.of(target, Set.of(bomber)),
+                    true));
         final IBattle battle = battleTracker.getPendingBombingBattle(battleSite);
         final IBattle dependent = battleTracker.getPendingBattle(battleSite, BattleType.NORMAL);
         if (dependent != null) {

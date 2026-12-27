@@ -96,9 +96,9 @@ public class DefaultEmailSender implements IEmailSender {
       final MimeBodyPart bodypart = new MimeBodyPart();
       bodypart.setText(htmlMessage, "UTF-8");
       bodypart.setHeader("Content-Type", "text/html");
+      final Multipart multipart = new MimeMultipart();
+      multipart.addBodyPart(bodypart);
       if (saveGame != null) {
-        final Multipart multipart = new MimeMultipart();
-        multipart.addBodyPart(bodypart);
         // add save game
         try (InputStream fin = Files.newInputStream(saveGame)) {
           final DataSource source = new ByteArrayDataSource(fin, "application/triplea");
@@ -107,8 +107,8 @@ public class DefaultEmailSender implements IEmailSender {
           messageBodyPart.setFileName(saveGameName);
           multipart.addBodyPart(messageBodyPart);
         }
-        mimeMessage.setContent(multipart);
       }
+      mimeMessage.setContent(multipart);
       // date
       try {
         mimeMessage.setSentDate(Date.from(Instant.now()));

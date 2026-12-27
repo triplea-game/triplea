@@ -3,6 +3,7 @@ package org.triplea.http.client.web.socket;
 import com.google.common.annotations.VisibleForTesting;
 import com.google.common.base.Preconditions;
 import com.google.gson.Gson;
+import com.google.gson.GsonBuilder;
 import java.net.URI;
 import java.util.Collection;
 import java.util.HashSet;
@@ -33,7 +34,7 @@ import org.triplea.http.client.web.socket.messages.envelopes.ServerErrorMessage;
  */
 @Slf4j
 public class GenericWebSocketClient implements WebSocket, WebSocketConnectionListener {
-  private static final Gson gson = new Gson();
+  private static final Gson gson = new GsonBuilder().disableHtmlEscaping().create();
 
   /** These are called whenever connection is closed, whether by us or server. */
   private final Collection<Runnable> connectionClosedListeners = new CopyOnWriteArrayList<>();
@@ -60,20 +61,27 @@ public class GenericWebSocketClient implements WebSocket, WebSocketConnectionLis
     @Nonnull Consumer<T> originalHandler;
   }
 
+  /**
+   * @param terminateWhenLost For a server that keeps nothing about a client it lost, so that a new
+   *     connection could not go on where the old one ended. A connection that ends without us
+   *     asking for it is then reported to the listeners for terminated connections. By default, the
+   *     client connects again.
+   */
   @Builder
   public GenericWebSocketClient(
       @Nonnull URI websocketUri,
       @Nonnull Consumer<String> errorHandler,
-      @Nonnull Map<String, String> headers) {
+      @Nonnull Map<String, String> headers,
+      boolean terminateWhenLost) {
     this(
         new WebSocketProtocolSwapper().apply(websocketUri),
         errorHandler,
-        uri -> new WebSocketConnection(uri, headers));
+        uri -> new WebSocketConnection(uri, headers, terminateWhenLost));
   }
 
   @VisibleForTesting
   public GenericWebSocketClient(final URI websocketUri, Map<String, String> headers) {
-    this(websocketUri, log::warn, headers);
+    this(websocketUri, log::warn, headers, false);
   }
 
   GenericWebSocketClient(

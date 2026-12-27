@@ -3,6 +3,7 @@ package games.strategy.engine.framework.startup.ui.posted.game.pbem;
 import com.google.common.annotations.VisibleForTesting;
 import com.google.common.base.Preconditions;
 import games.strategy.engine.data.properties.GameProperties;
+import games.strategy.engine.framework.I18n;
 import games.strategy.engine.framework.startup.ui.posted.game.HelpTexts;
 import games.strategy.engine.posted.game.pbem.IEmailSender;
 import games.strategy.triplea.settings.ClientSetting;
@@ -57,6 +58,17 @@ class EmailSenderEditorViewModel {
         EmailProviderPreset.GMAIL.getName(),
         EmailProviderPreset.HOTMAIL.getName(),
         GENERIC_SMTP);
+  }
+
+  /** Returns the name of a provider option in the language of the UI. */
+  static String getProviderDisplayName(final String provider) {
+    if (PROVIDER_DISABLED.equals(provider)) {
+      return I18n.text("setup.EmailSenderEditor.provider.disabled");
+    } else if (GENERIC_SMTP.equals(provider)) {
+      return I18n.text("setup.EmailSenderEditor.provider.genericSmtp");
+    } else {
+      return provider;
+    }
   }
 
   boolean isTestEmailButtonEnabled() {
@@ -121,13 +133,13 @@ class EmailSenderEditorViewModel {
 
   String getEmailHelpText() {
     if (selectedProvider.equals(EmailSenderEditorViewModel.PROVIDER_DISABLED)) {
-      return HelpTexts.SMTP_DISABLED;
+      return HelpTexts.emailDisabled();
     } else if (selectedProvider.equals(EmailProviderPreset.GMAIL.getName())) {
       return HelpTexts.gmailHelpText();
     } else if (selectedProvider.equals(EmailProviderPreset.HOTMAIL.getName())) {
       return HelpTexts.hotmailHelpText();
     } else {
-      return HelpTexts.GENERIC_SMTP_SERVER;
+      return HelpTexts.genericSmtp();
     }
   }
 

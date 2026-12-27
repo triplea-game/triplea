@@ -4,6 +4,7 @@ import games.strategy.engine.data.GameData;
 import games.strategy.engine.data.GamePlayer;
 import games.strategy.engine.data.Territory;
 import games.strategy.engine.data.Unit;
+import games.strategy.engine.framework.I18n;
 import games.strategy.triplea.delegate.Matches;
 import games.strategy.triplea.ui.TripleAFrame;
 import java.awt.BorderLayout;
@@ -36,7 +37,7 @@ public class BattleCalculatorDialog extends JDialog {
   private final BattleCalculatorPanel panel;
 
   BattleCalculatorDialog(final BattleCalculatorPanel panel, final JFrame parent) {
-    super(parent, "Battle Calculator");
+    super(parent, I18n.text("calc.BattleCalculatorDialog.title"));
     this.panel = panel;
     getContentPane().setLayout(new BorderLayout());
     getContentPane().add(panel, BorderLayout.CENTER);

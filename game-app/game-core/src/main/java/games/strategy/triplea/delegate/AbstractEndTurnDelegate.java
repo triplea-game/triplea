@@ -625,9 +625,8 @@ public abstract class AbstractEndTurnDelegate extends BaseTripleADelegate
   }
 
   @Override
-  public boolean postTurnSummary(final PbemMessagePoster poster, final String title) {
-    hasPostedTurnSummary = poster.post(bridge.getHistoryWriter(), title);
-    return hasPostedTurnSummary;
+  public void recordTurnSummary(final List<String> events) {
+    events.forEach(bridge.getHistoryWriter()::startEvent);
   }
 
   @Override

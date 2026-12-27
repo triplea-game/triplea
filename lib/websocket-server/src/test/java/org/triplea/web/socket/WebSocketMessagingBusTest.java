@@ -1,12 +1,15 @@
 package org.triplea.web.socket;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.google.gson.Gson;
+import com.google.gson.JsonParseException;
 import java.util.Collection;
 import java.util.List;
 import java.util.function.BiConsumer;
@@ -17,6 +20,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
@@ -68,7 +73,7 @@ class WebSocketMessagingBusTest {
 
       // trigger message
       final BooleanMessage message = new BooleanMessage(true);
-      webSocketMessagingBus.onMessage(session, message.toEnvelope());
+      webSocketMessagingBus.onMessage(session, message.toEnvelope(), 0);
 
       // capture argument passed to listener
       final ArgumentCaptor<WebSocketMessageContext<BooleanMessage>> argumentCaptor =
@@ -88,6 +93,21 @@ class WebSocketMessagingBusTest {
           .isEqualTo(session);
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"", ",'payload':null", ",'payload':'null'", ",'payload':''"})
+    @DisplayName("A message without a payload is refused like one that cannot be read")
+    void missingPayload(final String payloadField) {
+      final WebSocketMessagingBus webSocketMessagingBus = new WebSocketMessagingBus();
+      webSocketMessagingBus.addMessageListener(BooleanMessage.TYPE, booleanMessageListener);
+      final String json =
+          "{'messageTypeId':'" + BooleanMessage.TYPE.getMessageTypeId() + "'" + payloadField + "}";
+      final MessageEnvelope envelope = new Gson().fromJson(json, MessageEnvelope.class);
+
+      assertThatThrownBy(() -> webSocketMessagingBus.onMessage(session, envelope, 0))
+          .isInstanceOf(JsonParseException.class);
+      verify(booleanMessageListener, never()).accept(any());
+    }
+
     @DisplayName(
         "Add listeners of different types, trigger message receipt, "
             + "verify listener of matching type is invoked")
@@ -97,7 +117,7 @@ class WebSocketMessagingBusTest {
       webSocketMessagingBus.addMessageListener(BooleanMessage.TYPE, booleanMessageListener);
       webSocketMessagingBus.addMessageListener(StringMessage.TYPE, stringMessageListener);
 
-      webSocketMessagingBus.onMessage(session, new BooleanMessage(true).toEnvelope());
+      webSocketMessagingBus.onMessage(session, new BooleanMessage(true).toEnvelope(), 0);
 
       verify(booleanMessageListener).accept(any());
       verify(stringMessageListener, never()).accept(any());
@@ -111,7 +131,7 @@ class WebSocketMessagingBusTest {
       webSocketMessagingBus.addMessageListener(BooleanMessage.TYPE, booleanMessageListener);
       webSocketMessagingBus.addMessageListener(BooleanMessage.TYPE, booleanMessageListenerSecond);
 
-      webSocketMessagingBus.onMessage(session, new BooleanMessage(true).toEnvelope());
+      webSocketMessagingBus.onMessage(session, new BooleanMessage(true).toEnvelope(), 0);
 
       verify(booleanMessageListener).accept(any());
       verify(booleanMessageListenerSecond).accept(any());

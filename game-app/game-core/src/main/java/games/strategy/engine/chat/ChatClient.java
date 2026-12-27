@@ -14,7 +14,10 @@ import org.triplea.http.client.lobby.web.socket.messages.envelopes.chat.ChatPart
  */
 public interface ChatClient {
   /**
-   * Initial (async) connection to server is established. Not invoked for synchronous connections.
+   * An (async) connection to server is established, for the first time or again after it was lost.
+   * Not invoked for synchronous connections.
+   *
+   * @param chatters Everybody who is in the chat now.
    */
   void connected(List<ChatParticipant> chatters);
 

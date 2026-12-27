@@ -2,6 +2,7 @@ package games.strategy.triplea.ui.panels.map;
 
 import static com.google.common.base.Preconditions.checkNotNull;
 
+import com.google.common.annotations.VisibleForTesting;
 import games.strategy.engine.data.Change;
 import games.strategy.engine.data.ChangeAttachmentChange;
 import games.strategy.engine.data.CompositeChange;
@@ -196,7 +197,7 @@ public class MapPanel extends ImageScrollerLargeView {
 
           private boolean is4Pressed = false;
           private boolean is5Pressed = false;
-          private int lastActive = -1;
+          private volatile int lastActive = -1;
 
           @Override
           public void mouseExited(final MouseEvent e) {
@@ -239,15 +240,26 @@ public class MapPanel extends ImageScrollerLargeView {
 
           @Override
           public void mousePressed(final MouseEvent e) {
+            if (e.getButton() != 4 && e.getButton() != 5) {
+              // The release of button 4 or 5 may not arrive here, eg: when it is let go outside
+              // this panel, so pressing any other button also ends the scrolling.
+              is4Pressed = false;
+              is5Pressed = false;
+              lastActive = -1;
+              return;
+            }
             is4Pressed = e.getButton() == 4 || is4Pressed;
             is5Pressed = e.getButton() == 5 || is5Pressed;
-            if (lastActive == -1) {
+            final boolean isScrolling = lastActive != -1;
+            // set before the loop starts, which ends as soon as it finds no active button
+            lastActive = e.getButton();
+            if (!isScrolling) {
               ThreadRunner.runInNewThread(
                   () -> {
                     // Mouse Events are different from key events
                     // That's why we're "simulating" multiple clicks while the mouse button is
                     // held down so the map keeps scrolling
-                    while (lastActive != -1) {
+                    while (lastActive != -1 && !uiContext.isShutDown()) {
                       final int diffPixel = computeScrollSpeed.get();
                       if (lastActive == 5) {
                         setTopLeft(getXOffset() + diffPixel, getYOffset());
@@ -260,7 +272,6 @@ public class MapPanel extends ImageScrollerLargeView {
                     }
                   });
             }
-            lastActive = e.getButton();
           }
         });
     addMouseMotionListener(
@@ -781,9 +792,7 @@ public class MapPanel extends ImageScrollerLargeView {
     for (final Tile tile : undrawnTiles) {
       executor.execute(
           () -> {
-            try (GameData.Unlocker ignored = gameData.acquireReadLock()) {
-              tile.drawImage(gameData, mapData);
-            }
+            tile.drawImage(gameData, mapData);
             SwingUtilities.invokeLater(MapPanel.this::repaint);
           });
     }
@@ -853,15 +862,11 @@ public class MapPanel extends ImageScrollerLargeView {
   }
 
   public Image getTerritoryImage(final Territory territory) {
-    try (GameData.Unlocker ignored = gameData.acquireReadLock()) {
-      return tileManager.newTerritoryImage(territory, gameData, uiContext.getMapData());
-    }
+    return tileManager.newTerritoryImage(territory, gameData, uiContext.getMapData());
   }
 
   public Image getTerritoryImage(final Territory territory, final Territory focusOn) {
-    try (GameData.Unlocker ignored = gameData.acquireReadLock()) {
-      return tileManager.newTerritoryImage(territory, focusOn, gameData, uiContext.getMapData());
-    }
+    return tileManager.newTerritoryImage(territory, focusOn, gameData, uiContext.getMapData());
   }
 
   public double getScale() {
@@ -947,22 +952,12 @@ public class MapPanel extends ImageScrollerLargeView {
    * Returns a range indicating the minimum movement and maximum movement remaining for the
    * specified collection of units.
    */
-  private static Range<BigDecimal> getMinAndMaxMovementLeft(final Collection<Unit> units) {
-    BigDecimal min = new BigDecimal(100_000);
-    BigDecimal max = BigDecimal.ZERO;
-    for (final Unit unit : units) {
-      final BigDecimal left = unit.getMovementLeft();
-      if (left.compareTo(max) > 0) {
-        max = left;
-      }
-      if (left.compareTo(max) < 0) {
-        min = left;
-      }
-    }
-    if (max.compareTo(min) < 0) {
-      min = max;
-    }
-    return Range.between(min, max);
+  @VisibleForTesting
+  static Range<BigDecimal> getMinAndMaxMovementLeft(final Collection<Unit> units) {
+    final List<BigDecimal> left = units.stream().map(Unit::getMovementLeft).sorted().toList();
+    return left.isEmpty()
+        ? Range.is(BigDecimal.ZERO)
+        : Range.between(left.getFirst(), left.getLast());
   }
 
   public void setTerritoryOverlay(final Territory territory, final Color color, final int alpha) {

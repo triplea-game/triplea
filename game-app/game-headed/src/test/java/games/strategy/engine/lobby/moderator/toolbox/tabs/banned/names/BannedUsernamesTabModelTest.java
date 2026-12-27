@@ -52,7 +52,7 @@ class BannedUsernamesTabModelTest {
         0,
         BANNED_USERNAME_DATA.getBannedName(),
         "2010-1-1 23:59",
-        BannedUsernamesTabModel.REMOVE_BUTTON_TEXT);
+        BannedUsernamesTabModel.removeButtonText());
   }
 
   @Test

@@ -34,6 +34,8 @@ class ChannelMessengerTest {
     serverPort = serverMessenger.getLocalNode().getSocketAddress().getPort();
     final SystemId systemId = SystemId.of("system-id");
     clientMessenger = new ClientMessenger("localhost", serverPort, "client1", systemId);
+    // What the server sends to a client it doesn't know yet is dropped
+    await().until(() -> serverMessenger.getNodes().size() == 2);
     final UnifiedMessenger unifiedMessenger = new UnifiedMessenger(serverMessenger);
     unifiedMessengerHub = unifiedMessenger.getHub();
     serverChannelMessenger = new ChannelMessenger(unifiedMessenger);

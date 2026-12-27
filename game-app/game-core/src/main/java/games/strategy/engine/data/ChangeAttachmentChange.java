@@ -83,7 +83,8 @@ public class ChangeAttachmentChange extends Change {
       attachmentProperty.resetValue();
     }
     try {
-      attachmentProperty.setValue(newValue);
+      // The attachment may add to this value later, and the change must stay as it is.
+      attachmentProperty.setValue(DefaultAttachment.copyPropertyValue(newValue));
     } catch (final MutableProperty.InvalidValueException e) {
       throw new IllegalStateException(
           String.format(

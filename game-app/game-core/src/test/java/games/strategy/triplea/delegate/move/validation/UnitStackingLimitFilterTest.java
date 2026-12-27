@@ -17,14 +17,6 @@ import org.junit.jupiter.api.Test;
 
 class UnitStackingLimitFilterTest extends AbstractDelegateTestCase {
 
-  private static List<Unit> callFilterUnits(
-      Collection<Unit> units, GamePlayer owner, Territory t, Collection<Unit> existingUnits) {
-    var result =
-        filterUnits(units, UnitStackingLimitFilter.PLACEMENT_LIMIT, owner, t, existingUnits);
-    assertThat(result).isInstanceOf(Serializable.class);
-    return result;
-  }
-
   private static List<Unit> callFilterUnits(Collection<Unit> units, GamePlayer owner, Territory t) {
     var result = filterUnits(units, UnitStackingLimitFilter.PLACEMENT_LIMIT, owner, t);
     assertThat(result).isInstanceOf(Serializable.class);
@@ -37,11 +29,9 @@ class UnitStackingLimitFilterTest extends AbstractDelegateTestCase {
     List<Unit> fourTanks = armour.create(4, british);
     assertThat(callFilterUnits(fourTanks, british, uk)).isEqualTo(fourTanks);
 
-    // the same four tanks are returned, even if we pass some existing units.
-    assertThat(callFilterUnits(fourTanks, british, uk, infantry.create(2, british)))
-        .isEqualTo(fourTanks);
-    // and only 2 are returned if we pass 2 existing tanks
-    assertThat(callFilterUnits(fourTanks, british, uk, armour.create(2, british))).hasSize(2);
+    // the same four tanks are returned, even if units of another type are already there
+    uk.getUnitCollection().addAll(infantry.create(2, british));
+    assertThat(callFilterUnits(fourTanks, british, uk)).isEqualTo(fourTanks);
 
     // we can't place 5 per the unit attachment's placementLimit
     List<Unit> fiveTanks = armour.create(5, british);

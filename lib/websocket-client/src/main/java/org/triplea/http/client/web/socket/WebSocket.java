@@ -22,11 +22,12 @@ public interface WebSocket {
   void addConnectionClosedListener(Runnable connectionClosedListener);
 
   /**
-   * Adds a listener that is invoked when the connection is closed for any reason other than the
-   * client initiated a disconnect. EG: bans, server shuts down.
+   * Adds a listener that is invoked when the server ends the connection for good: because a
+   * moderator banned or disconnected the player or, for a client that does not reconnect, in any
+   * way.
    *
    * @param connectionTerminatedListener Callback handler invoked on the disconnect, the passed in
-   *     string arg is the close reason reported from server.
+   *     string arg is the close reason reported from server, or empty if there is none.
    */
   void addConnectionTerminatedListener(Consumer<String> connectionTerminatedListener);
 

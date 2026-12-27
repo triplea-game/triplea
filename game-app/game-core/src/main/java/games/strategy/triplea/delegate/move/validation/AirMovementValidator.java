@@ -7,6 +7,7 @@ import games.strategy.engine.data.GameState;
 import games.strategy.engine.data.Route;
 import games.strategy.engine.data.Territory;
 import games.strategy.engine.data.Unit;
+import games.strategy.engine.framework.I18n;
 import games.strategy.triplea.Constants;
 import games.strategy.triplea.Properties;
 import games.strategy.triplea.attachments.UnitAttachment;
@@ -36,8 +37,6 @@ import org.triplea.java.collections.IntegerMap;
 
 /** Provides static methods for evaluating movement of air units. */
 public final class AirMovementValidator {
-  public static final String NOT_ALL_AIR_UNITS_CAN_LAND = "Not all air units can land";
-
   private AirMovementValidator() {}
 
   // TODO: this class does a pretty good job already, but could be improved by having the carriers
@@ -516,8 +515,13 @@ public final class AirMovementValidator {
     }
     // anyone left over cannot land
     for (final Unit air : airThatMustLandOnCarriers) {
-      result.addDisallowedUnit(NOT_ALL_AIR_UNITS_CAN_LAND, air);
+      result.addDisallowedUnit(getNotAllAirUnitsCanLandText(), air);
     }
+  }
+
+  /** The warning for air units without a landing place, in the language of the UI. */
+  public static String getNotAllAirUnitsCanLandText() {
+    return I18n.text("rules.AirMovementValidator.notAllAirUnitsCanLand");
   }
 
   private static Comparator<Territory> getLowestToHighestDistance(
@@ -753,7 +757,7 @@ public final class AirMovementValidator {
           airThatMustLandOnCarriers.add(unit);
         } else {
           // not everything can land on a carrier (i.e. bombers)
-          result.addDisallowedUnit(NOT_ALL_AIR_UNITS_CAN_LAND, unit);
+          result.addDisallowedUnit(getNotAllAirUnitsCanLandText(), unit);
         }
       }
     }

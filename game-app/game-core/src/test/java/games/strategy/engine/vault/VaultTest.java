@@ -1,11 +1,15 @@
 package games.strategy.engine.vault;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import games.strategy.engine.message.ChannelMessenger;
+import games.strategy.engine.message.IChannelMessenger;
 import games.strategy.engine.message.unifiedmessenger.UnifiedMessenger;
 import games.strategy.net.ClientMessenger;
 import games.strategy.net.IMessenger;
@@ -18,6 +22,7 @@ import java.net.InetAddress;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.triplea.domain.data.SystemId;
 
 /**
@@ -64,6 +69,20 @@ class VaultTest {
     vault.unlock(id);
     assertArrayEquals(data, vault.get(id));
     vault.release(id);
+  }
+
+  @Test
+  void unlockOfValueFromBeforeJoiningIsIgnored() throws Exception {
+    final IChannelMessenger messenger = mock(IChannelMessenger.class);
+    when(messenger.getLocalNode()).thenReturn(new Node("observer", InetAddress.getLocalHost(), 1));
+    final Vault vault = new Vault(messenger);
+    final var channel = ArgumentCaptor.forClass(Vault.IRemoteVault.class);
+    verify(messenger).registerChannelSubscriber(channel.capture(), any());
+    final VaultId id = new VaultId(new Node("host", InetAddress.getLocalHost(), 0));
+
+    channel.getValue().unlock(id, new byte[] {1, 2, 3, 4, 5, 6, 7, 8});
+
+    assertFalse(vault.knowsAbout(id));
   }
 
   @Test
