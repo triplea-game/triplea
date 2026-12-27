@@ -9,6 +9,7 @@ import games.strategy.engine.data.RelationshipType;
 import games.strategy.engine.data.Resource;
 import games.strategy.engine.data.ResourceCollection;
 import games.strategy.engine.data.Territory;
+import games.strategy.engine.data.Unit;
 import games.strategy.engine.data.changefactory.ChangeFactory;
 import games.strategy.engine.delegate.IDelegateBridge;
 import games.strategy.engine.random.IRandomStats.DiceType;
@@ -18,6 +19,7 @@ import games.strategy.triplea.attachments.ICondition;
 import games.strategy.triplea.attachments.PoliticalActionAttachment;
 import games.strategy.triplea.attachments.RulesAttachment;
 import games.strategy.triplea.attachments.TriggerAttachment;
+import games.strategy.triplea.attachments.UnitAttachment;
 import games.strategy.triplea.delegate.battle.BattleDelegate;
 import games.strategy.triplea.delegate.remote.IPoliticsDelegate;
 import games.strategy.triplea.formatter.MyFormatter;
@@ -719,6 +721,7 @@ public class PoliticsDelegate extends BaseTripleADelegate implements IPoliticsDe
                               t.getMatches(
                                   Matches.unitIsInfrastructure()
                                       .and(Matches.unitCanMove().negate())
+                                      .and(PoliticsDelegate::isNotCargo)
                                       .and(Matches.unitIsOwnedBy(p1))),
                               originalOwner,
                               t));
@@ -731,5 +734,11 @@ public class PoliticsDelegate extends BaseTripleADelegate implements IPoliticsDe
       bridge.getHistoryWriter().startEvent("Giving back territories to original owners");
       bridge.addChange(change);
     }
+  }
+
+  /** Freight that can't move by itself, such as material for trucks, stays with its owner. */
+  private static boolean isNotCargo(final Unit unit) {
+    final UnitAttachment attachment = unit.getUnitAttachment();
+    return !attachment.isLandTransportable() && !attachment.isAirTransportable();
   }
 }

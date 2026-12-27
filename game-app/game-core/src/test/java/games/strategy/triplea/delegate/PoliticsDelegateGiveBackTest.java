@@ -61,6 +61,18 @@ class PoliticsDelegateGiveBackTest {
     assertThat(chineseFactory.getOwner()).isEqualTo(chinese(gameData));
   }
 
+  @Test
+  void givingBackTerritoryLeavesCargoThatCannotMoveByItselfWithItsOwner() throws Exception {
+    final Unit cargo = factory(gameData).create(1, americans).get(0);
+    cargo.getUnitAttachment().getPropertyOrThrow("isLandTransportable").setValue(true);
+    addTo(india, List.of(cargo));
+
+    endPoliticsStep();
+
+    assertThat(india.getOwner()).isEqualTo(british);
+    assertThat(cargo.getOwner()).isEqualTo(americans);
+  }
+
   private void endPoliticsStep() {
     final PoliticsDelegate politicsDelegate = new PoliticsDelegate();
     politicsDelegate.initialize("politics", "Politics");
