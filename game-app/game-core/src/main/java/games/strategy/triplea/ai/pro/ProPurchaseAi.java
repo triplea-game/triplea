@@ -12,6 +12,7 @@ import games.strategy.engine.data.Resource;
 import games.strategy.engine.data.Route;
 import games.strategy.engine.data.Territory;
 import games.strategy.engine.data.Unit;
+import games.strategy.engine.data.UnitType;
 import games.strategy.triplea.Constants;
 import games.strategy.triplea.Properties;
 import games.strategy.triplea.UnitUtils;
@@ -38,6 +39,7 @@ import games.strategy.triplea.ai.pro.util.ProTransportUtils;
 import games.strategy.triplea.ai.pro.util.ProUtils;
 import games.strategy.triplea.attachments.TerritoryAttachment;
 import games.strategy.triplea.attachments.UnitAttachment;
+import games.strategy.triplea.attachments.UnitSupportAttachment;
 import games.strategy.triplea.delegate.AbstractEndTurnDelegate;
 import games.strategy.triplea.delegate.Matches;
 import games.strategy.triplea.delegate.data.PlaceableUnits;
@@ -75,6 +77,8 @@ class ProPurchaseAi {
   private static final int LAND_FRONT_DISTANCE = 3;
   // Fighters a player with a land front wants for its trades; it never buys more for them.
   private static final int TRADE_FIGHTERS = 1;
+  // Units an attack-support unit must be left to accompany, so that stacks stay mostly fodder.
+  private static final int MIN_SUPPORTED_STACK = 4;
 
   /** Which turn's slots a factory purchase checks the PUs against. */
   private enum SlotHorizon {
@@ -263,7 +267,7 @@ class ProPurchaseAi {
       purchaseUnitsWithRemainingProduction(
           purchaseTerritories, purchaseOptions.getLandOptions(), purchaseOptions.getAirOptions());
       upgradeUnitsWithRemainingPUs(
-          purchaseTerritories, purchaseOptions, purchaseOptions.getAirOptions());
+          purchaseTerritories, purchaseOptions, purchaseOptions.getAirOptions(), List.of());
 
       // Check if no remaining PUs or no unit built this iteration
       final int numUnits =
@@ -741,6 +745,7 @@ class ProPurchaseAi {
       purchaseUnitsWithRemainingProduction(
           purchaseTerritories, purchaseOptions.getLandOptions(), leftoverAirOptions);
 
+      List<UnitType> swappedInSupport = List.of();
       // Beta puts next turn's slots ahead of this turn's firepower upgrades.
       if (proData.isBeta()) {
         purchaseFactory(
@@ -750,9 +755,14 @@ class ProPurchaseAi {
             purchaseOptions,
             true,
             SlotHorizon.NEXT_TURN);
+        swappedInSupport =
+            addAttackSupport(prioritizedLandTerritories, purchaseTerritories, purchaseOptions)
+                .stream()
+                .toList();
       }
 
-      upgradeUnitsWithRemainingPUs(purchaseTerritories, purchaseOptions, leftoverAirOptions);
+      upgradeUnitsWithRemainingPUs(
+          purchaseTerritories, purchaseOptions, leftoverAirOptions, swappedInSupport);
 
       // Try to purchase land/sea factory with extra PUs
       purchaseFactory(
@@ -3219,10 +3229,169 @@ class ProPurchaseAi {
     return hitPointsLost > 0 || gain <= 0 || extraCost <= 0 ? 0 : gain / extraCost;
   }
 
+  /**
+   * When this turn's purchase has no attack support, gives one such unit to the first stack that
+   * lacks it, eg: an artillery in place of an infantry, or of an armour when no PUs are left. When
+   * that works nowhere, a stack gives up two units for it, and {@link
+   * #upgradeUnitsWithRemainingPUs} spends the change. Returns the type swapped in, if any.
+   */
+  private Optional<UnitType> addAttackSupport(
+      final List<ProPlaceTerritory> prioritizedLandTerritories,
+      final Map<Territory, ProPurchaseTerritory> purchaseTerritories,
+      final ProPurchaseOptionMap purchaseOptions) {
+    final List<ProPurchaseOption> cheapestFirst =
+        purchaseOptions.getLandOptions().stream()
+            .filter(o -> o.getQuantity() == 1 && !o.isConsumesUnits() && !o.isSingleUse())
+            .sorted(Comparator.comparingInt(ProPurchaseOption::getCost))
+            .toList();
+    for (int replaced = 1; replaced <= 2; replaced++) {
+      for (final ProPlaceTerritory place : prioritizedLandTerritories) {
+        final Optional<UnitType> support =
+            swapInAttackSupport(place, replaced, cheapestFirst, purchaseTerritories);
+        if (support.isPresent()) {
+          return support;
+        }
+      }
+    }
+    return Optional.empty();
+  }
+
+  /**
+   * Replaces {@code replaced} units bought for {@code place} with one attack-support unit. A swap
+   * that weakens the defence must leave a territory that holds.
+   */
+  private Optional<UnitType> swapInAttackSupport(
+      final ProPlaceTerritory place,
+      final int replaced,
+      final List<ProPurchaseOption> options,
+      final Map<Territory, ProPurchaseTerritory> purchaseTerritories) {
+    final Territory t = place.getTerritory();
+    final List<Unit> stack =
+        CollectionUtils.getMatches(place.getDefendingUnits(), Matches.unitIsOwnedBy(player));
+    stack.addAll(place.getPlaceUnits());
+    final List<Unit> allBought = placedUnits(purchaseTerritories);
+    for (final ProPurchaseOption current : options) {
+      final List<Unit> removed =
+          CollectionUtils.getNMatches(
+              findBoughtUnits(place.getPlaceUnits()),
+              replaced,
+              Matches.unitIsOfType(current.getUnitType()));
+      if (removed.size() < replaced) {
+        continue;
+      }
+      final List<ProPurchaseOption> supportOptions =
+          ProPurchaseValidationUtils.findPurchaseOptionsForTerritory(
+              proData, player, options, t, isBid);
+      removed.forEach(u -> resourceTracker.removeTempPurchase(current));
+      ProPurchaseValidationUtils.removeInvalidPurchaseOptions(
+          proData,
+          player,
+          startOfTurnData,
+          supportOptions,
+          resourceTracker,
+          1,
+          List.of(),
+          purchaseTerritories,
+          0,
+          t);
+      resourceTracker.clearTempPurchases();
+      final Optional<ProPurchaseOption> support =
+          supportOptions.stream()
+              .filter(o -> isAttackSupportSwap(o, current, replaced, stack, allBought, player))
+              .findFirst();
+      if (support.isEmpty()) {
+        continue;
+      }
+      final List<Unit> added = support.get().createTempUnits();
+      final List<Unit> defenders = new ArrayList<>(place.getDefendingUnits());
+      defenders.addAll(place.getPlaceUnits());
+      defenders.removeAll(removed);
+      defenders.addAll(added);
+      final boolean defendsWorse =
+          replaced > 1 || support.get().getDefense() < current.getDefense();
+      if (defendsWorse && !holds(t, defenders)) {
+        continue;
+      }
+      removed.forEach(u -> resourceTracker.removePurchase(current));
+      resourceTracker.purchase(support.get());
+      place.getPlaceUnits().removeAll(removed);
+      addUnitsToPlace(place, added);
+      ProLogger.info(
+          String.format(
+              "%s: swapped %s for %s as attack support",
+              t.getName(), summarizeUnits(removed), summarizeUnits(added)));
+      return Optional.of(support.get().getUnitType());
+    }
+    return Optional.empty();
+  }
+
+  /**
+   * Whether one {@code support} unit should replace {@code replaced} {@code current} units of
+   * {@code stack}: neither the stack nor {@code allBought} has such support, it takes as many hits
+   * as one of them, leaves at least {@link #MIN_SUPPORTED_STACK} units to support, and with the
+   * bonus it gives the stack attacks better, or as well for fewer PUs.
+   */
+  static boolean isAttackSupportSwap(
+      final ProPurchaseOption support,
+      final ProPurchaseOption current,
+      final int replaced,
+      final Collection<Unit> stack,
+      final Collection<Unit> allBought,
+      final GamePlayer player) {
+    final List<UnitSupportAttachment> rules = attackSupportRules(support.getUnitType(), player);
+    final Predicate<UnitType> isSupported =
+        type -> rules.stream().anyMatch(rule -> rule.getUnitType().contains(type));
+    final boolean hasSupport =
+        Stream.concat(stack.stream(), allBought.stream())
+            .flatMap(u -> attackSupportRules(u.getType(), player).stream())
+            .anyMatch(rule -> rule.getUnitType().stream().anyMatch(isSupported));
+    final int left =
+        CollectionUtils.countMatches(stack, u -> isSupported.test(u.getType()))
+            - (isSupported.test(current.getUnitType()) ? replaced : 0);
+    if (hasSupport
+        || left < MIN_SUPPORTED_STACK
+        || support.getHitPoints() < current.getHitPoints()) {
+      return false;
+    }
+    final int bonus =
+        rules.stream().mapToInt(rule -> rule.getBonus() * Math.min(rule.getNumber(), left)).sum();
+    final double attackGain = support.getAttack() + bonus - replaced * current.getAttack();
+    return attackGain > 0 || (attackGain == 0 && support.getCost() < replaced * current.getCost());
+  }
+
+  private static List<UnitSupportAttachment> attackSupportRules(
+      final UnitType unitType, final GamePlayer player) {
+    return UnitSupportAttachment.get(unitType).stream()
+        .filter(rule -> rule.getOffence() && rule.getAllied() && rule.getBonus() > 0)
+        .filter(rule -> rule.getStrength() || rule.getRoll())
+        .filter(rule -> rule.getNumber() > 0 && rule.getUnitType() != null)
+        .filter(rule -> rule.getPlayers().contains(player))
+        .toList();
+  }
+
+  /** Whether {@code defenders} hold {@code t} against the strongest attack and a combined one. */
+  private boolean holds(final Territory t, final List<Unit> defenders) {
+    final ProOtherMoveOptions enemyAttackOptions = territoryManager.getEnemyAttackOptions();
+    final ProTerritory maxAttack = enemyAttackOptions.getMax(t);
+    if (maxAttack == null) {
+      return true;
+    }
+    final Set<Unit> attackers = new HashSet<>(maxAttack.getMaxUnits());
+    attackers.addAll(maxAttack.getMaxAmphibUnits());
+    final ProBattleResult result =
+        calc.calculateBattleResults(
+            proData, t, attackers, defenders, maxAttack.getMaxBombardUnits());
+    return ProScoring.isHeld(result, t.equals(proData.getMyCapital()), proData.getWinPercentage())
+        && !ProCaptureChainUtils.needsDefence(
+            proData, t, chains.runAndLog(proData, calc, enemyAttackOptions, t, defenders));
+  }
+
+  /** Neither replaces nor buys {@code swappedInSupport}: the one just swapped in is enough. */
   private void upgradeUnitsWithRemainingPUs(
       final Map<Territory, ProPurchaseTerritory> purchaseTerritories,
       final ProPurchaseOptionMap purchaseOptions,
-      final List<ProPurchaseOption> airOptions) {
+      final List<ProPurchaseOption> airOptions,
+      final List<UnitType> swappedInSupport) {
 
     if (resourceTracker.isEmpty()) {
       return;
@@ -3255,6 +3424,7 @@ class ProPurchaseAi {
       // Determine units that can be produced in this territory
       final List<ProPurchaseOption> airAndLandPurchaseOptions = new ArrayList<>(airOptions);
       airAndLandPurchaseOptions.addAll(purchaseOptions.getLandOptions());
+      airAndLandPurchaseOptions.removeIf(o -> swappedInSupport.contains(o.getUnitType()));
       final List<ProPurchaseOption> purchaseOptionsForTerritory =
           ProPurchaseValidationUtils.findPurchaseOptionsForTerritory(
               proData, player, airAndLandPurchaseOptions, t, isBid);

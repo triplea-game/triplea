@@ -4,6 +4,7 @@ import static com.google.common.base.Preconditions.checkNotNull;
 import static games.strategy.triplea.delegate.GameDataTestUtil.addTo;
 import static games.strategy.triplea.delegate.GameDataTestUtil.americans;
 import static games.strategy.triplea.delegate.GameDataTestUtil.armour;
+import static games.strategy.triplea.delegate.GameDataTestUtil.artillery;
 import static games.strategy.triplea.delegate.GameDataTestUtil.battleship;
 import static games.strategy.triplea.delegate.GameDataTestUtil.british;
 import static games.strategy.triplea.delegate.GameDataTestUtil.carrier;
@@ -39,6 +40,7 @@ import games.strategy.triplea.ai.AiRandom;
 import games.strategy.triplea.ai.pro.data.ProPurchaseOption;
 import games.strategy.triplea.ai.pro.data.ProPurchaseOptionMap;
 import games.strategy.triplea.ai.pro.data.ProPurchaseTerritory;
+import games.strategy.triplea.attachments.TerritoryAttachment;
 import games.strategy.triplea.delegate.GameDataTestUtil;
 import games.strategy.triplea.delegate.Matches;
 import games.strategy.triplea.delegate.PlaceDelegate;
@@ -52,6 +54,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
+import java.util.stream.Collectors;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
@@ -205,6 +208,103 @@ public class ProPurchaseAiTest {
             ProPurchaseAi.firepowerGainPerPu(
                 option(options, "infantry"), option(options, "armour")))
         .isZero();
+  }
+
+  /// Artillery attacks at 2 and lifts an infantry from 1 to 2, so it adds 3 attack: more than the
+  /// two infantry it replaces, and as much as an armour for 1 PU less.
+  @Test
+  void artilleryReplacesInfantryOrArmourInAnInfantryStack() {
+    final GameData ww2v3 = TestMapGameData.WW2V3_1941.getGameData();
+    final List<Unit> stack = infantry(ww2v3).create(10, germans(ww2v3));
+
+    assertThat(isAttackSupportSwap("artillery", "infantry", 1, stack, List.of())).isTrue();
+    assertThat(isAttackSupportSwap("artillery", "infantry", 2, stack, List.of())).isTrue();
+    assertThat(isAttackSupportSwap("artillery", "infantry", 4, stack, List.of())).isFalse();
+    assertThat(isAttackSupportSwap("artillery", "armour", 1, stack, List.of())).isTrue();
+    assertThat(isAttackSupportSwap("armour", "infantry", 1, stack, List.of())).isFalse();
+  }
+
+  @Test
+  void artilleryDoesNotJoinAStackWhenSomeIsThereOrBoughtOrTheStackIsSmall() {
+    final GameData ww2v3 = TestMapGameData.WW2V3_1941.getGameData();
+    final List<Unit> infantry = infantry(ww2v3).create(10, germans(ww2v3));
+    final List<Unit> artillery = artillery(ww2v3).create(1, germans(ww2v3));
+    final List<Unit> supported = new ArrayList<>(infantry);
+    supported.addAll(artillery);
+
+    assertThat(isAttackSupportSwap("artillery", "infantry", 1, supported, List.of())).isFalse();
+    assertThat(isAttackSupportSwap("artillery", "infantry", 1, infantry, artillery)).isFalse();
+    assertThat(isAttackSupportSwap("artillery", "infantry", 1, infantry.subList(0, 4), List.of()))
+        .isFalse();
+  }
+
+  private static boolean isAttackSupportSwap(
+      final String support,
+      final String current,
+      final int replaced,
+      final List<Unit> stack,
+      final List<Unit> allBought) {
+    final List<ProPurchaseOption> options = germanLandAndAirOptions();
+    return ProPurchaseAi.isAttackSupportSwap(
+        option(options, support),
+        option(options, current),
+        replaced,
+        stack,
+        allBought,
+        stack.getFirst().getOwner());
+  }
+
+  /// The German infantry two moves from Russia makes Beta defend it ahead of time, with all 30 PUs
+  /// in infantry. It can't attack next turn, so the last 3 become an artillery and an armour.
+  @Test
+  void betaTradesInfantryForAnArtilleryAndAnArmourWhereItStillHolds() {
+    assertThat(russianPurchaseAgainstGermanInfantry("East Poland", 21))
+        .containsExactlyInAnyOrderEntriesOf(Map.of("infantry", 7L, "artillery", 1L, "armour", 1L));
+  }
+
+  /// Eastern Ukraine is next to Russia.
+  @Test
+  void betaKeepsAllItsInfantryWhereItDoesNotHold() {
+    assertThat(russianPurchaseAgainstGermanInfantry("Eastern Ukraine", 60))
+        .containsExactlyEntriesOf(Map.of("infantry", 10L));
+  }
+
+  private static Map<String, Long> russianPurchaseAgainstGermanInfantry(
+      final String from, final int germanInfantry) {
+    final GameData ww2v3 = TestMapGameData.WW2V3_1941.getGameData();
+    final GamePlayer russians = russians(ww2v3);
+    final GamePlayer germans = germans(ww2v3);
+    final Territory russia = territory("Russia", ww2v3);
+    for (final Territory t : ww2v3.getMap().getTerritories()) {
+      removeFrom(t, t.getUnits());
+      if (t.isOwnedBy(russians) && !t.equals(russia)) {
+        t.setOwner(germans);
+      }
+    }
+    // Slots for 30 PUs of infantry
+    ww2v3.performChange(
+        ChangeFactory.attachmentPropertyChange(
+            TerritoryAttachment.get(russia).orElseThrow(), 10, "production"));
+    addTo(russia, factory(ww2v3).create(1, russians));
+    addTo(russia, infantry(ww2v3).create(2, russians));
+    addTo(territory(from, ww2v3), infantry(ww2v3).create(germanInfantry, germans));
+    final IDelegateBridge bridge = newDelegateBridge(russians);
+    advanceToStep(bridge, "russianPurchase");
+    final PurchaseDelegate purchase = (PurchaseDelegate) ww2v3.getDelegate("purchase");
+    purchase.setDelegateBridgeAndPlayer(bridge);
+    ClientSetting.setPreferences(new MemoryPreferences());
+    final ProAi beta = new ProAi("Test Name", "Test Player Label", true);
+    beta.prepareData(ww2v3);
+    beta.getProData().initializeSimulation(beta, ww2v3, russians);
+
+    try {
+      new ProPurchaseAi(beta).purchase(purchase, ww2v3);
+    } finally {
+      beta.stopGame();
+    }
+
+    return russians.getUnits().stream()
+        .collect(Collectors.groupingBy(u -> u.getType().getName(), Collectors.counting()));
   }
 
   /// Italy already has 20 fighters; with no air preference Beta's leftover PUs buy land units.
