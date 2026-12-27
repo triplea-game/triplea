@@ -1,12 +1,14 @@
 package games.strategy.triplea.ai.pro;
 
-import games.strategy.engine.data.GameState;
+import games.strategy.engine.data.GameData;
 import games.strategy.engine.data.MoveDescription;
 import games.strategy.engine.data.Route;
 import games.strategy.engine.data.Territory;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.stream.IntStream;
+import javax.annotation.Nullable;
 import lombok.Getter;
 import lombok.Setter;
 
@@ -21,7 +23,11 @@ public final class ProPlannedMoves {
   public record PlannedMove(List<Territory> route, boolean forecast) {}
 
   @Getter private volatile List<PlannedMove> moves = List.of();
-  @Setter private volatile Runnable changeListener = () -> {};
+
+  /** A copy of the game as the AI expects it at the end of its turn, null outside of its turn. */
+  @Getter private volatile @Nullable GameData predictedBoard = null;
+
+  private final List<Runnable> changeListeners = new CopyOnWriteArrayList<>();
 
   /** Called when the plan for the whole turn is ready, before the first move. */
   @Setter private volatile Runnable turnPlannedListener = () -> {};
@@ -30,7 +36,12 @@ public final class ProPlannedMoves {
    * @param routes May belong to a copy of {@code data}.
    * @param combatMoves How many of the routes, from the first on, are the combat moves.
    */
-  void planTurn(final List<Route> routes, final int combatMoves, final GameState data) {
+  void planTurn(
+      final List<Route> routes,
+      final int combatMoves,
+      final GameData data,
+      final GameData predictedBoard) {
+    this.predictedBoard = predictedBoard;
     setMoves(
         IntStream.range(0, routes.size())
             .mapToObj(
@@ -67,9 +78,21 @@ public final class ProPlannedMoves {
     setMoves(List.of());
   }
 
+  void clearPredictedBoard() {
+    predictedBoard = null;
+  }
+
+  public void addChangeListener(final Runnable listener) {
+    changeListeners.add(listener);
+  }
+
+  public void removeChangeListener(final Runnable listener) {
+    changeListeners.remove(listener);
+  }
+
   private void setMoves(final List<PlannedMove> newMoves) {
     moves = List.copyOf(newMoves);
-    changeListener.run();
+    changeListeners.forEach(Runnable::run);
   }
 
   private static PlannedMove toPlannedMove(final MoveDescription move) {

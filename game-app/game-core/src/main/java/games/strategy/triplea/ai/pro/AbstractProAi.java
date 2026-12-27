@@ -8,12 +8,14 @@ import games.strategy.engine.data.GameStep;
 import games.strategy.engine.data.Route;
 import games.strategy.engine.data.Territory;
 import games.strategy.engine.data.Unit;
+import games.strategy.engine.data.changefactory.ChangeFactory;
 import games.strategy.engine.delegate.IDelegateBridge;
 import games.strategy.engine.framework.GameDataManager;
 import games.strategy.engine.framework.GameDataUtils;
 import games.strategy.triplea.Properties;
 import games.strategy.triplea.ai.AbstractAi;
 import games.strategy.triplea.ai.pro.data.ProBattleResult;
+import games.strategy.triplea.ai.pro.data.ProPlaceTerritory;
 import games.strategy.triplea.ai.pro.data.ProPurchaseTerritory;
 import games.strategy.triplea.ai.pro.data.ProTerritory;
 import games.strategy.triplea.ai.pro.data.ProTerritoryManager;
@@ -146,6 +148,7 @@ public abstract class AbstractProAi extends AbstractAi {
   protected void discardStoredMovePlans() {
     storedCombatMoveMap = null;
     storedFactoryMoveMap = null;
+    proData.getPlannedMoves().clearPredictedBoard();
     proData.getPlannedMoves().clear();
   }
 
@@ -343,7 +346,10 @@ public abstract class AbstractProAi extends AbstractAi {
       }
       final List<Route> routes =
           moveDel.getMovesMade().stream().map(UndoableMove::getRoute).toList();
-      proData.getPlannedMoves().planTurn(routes, combatMoves, data);
+      if (storedPurchaseTerritories != null) {
+        addPlannedPlacements(dataCopy, playerCopy, storedPurchaseTerritories.values());
+      }
+      proData.getPlannedMoves().planTurn(routes, combatMoves, data, dataCopy);
     }
     ProLogger.info(player.getName() + " time for purchase=" + (System.currentTimeMillis() - start));
   }
@@ -362,6 +368,25 @@ public abstract class AbstractProAi extends AbstractAi {
       }
     }
     return planes;
+  }
+
+  private static void addPlannedPlacements(
+      final GameData board,
+      final GamePlayer player,
+      final Collection<ProPurchaseTerritory> purchaseTerritories) {
+    for (final ProPurchaseTerritory purchaseTerritory : purchaseTerritories) {
+      for (final ProPlaceTerritory place : purchaseTerritory.getCanPlaceTerritories()) {
+        final Territory territory =
+            board.getMap().getTerritoryOrNull(place.getTerritory().getName());
+        final List<Unit> units =
+            place.getPlaceUnits().stream()
+                .map(unit -> unit.getType().getName())
+                .map(board.getUnitTypeList()::getUnitTypeOrThrow)
+                .map(type -> type.create(player))
+                .toList();
+        board.performChange(ChangeFactory.addUnits(territory, units));
+      }
+    }
   }
 
   @Nullable
@@ -400,6 +425,7 @@ public abstract class AbstractProAi extends AbstractAi {
     initializeData();
     purchaseAi.place(storedPurchaseTerritories, placeDelegate);
     storedPurchaseTerritories = null;
+    proData.getPlannedMoves().clearPredictedBoard();
     ProLogger.info(player.getName() + " time for place=" + (System.currentTimeMillis() - start));
   }
 

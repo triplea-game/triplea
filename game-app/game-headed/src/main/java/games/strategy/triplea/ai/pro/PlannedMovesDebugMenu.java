@@ -8,8 +8,11 @@ import games.strategy.triplea.ui.menubar.debug.AiPlayerDebugOption;
 import games.strategy.triplea.ui.panels.map.MapPanel;
 import games.strategy.triplea.ui.panels.map.MapRouteDrawer;
 import java.awt.Graphics2D;
+import java.awt.event.ItemListener;
 import java.util.List;
+import java.util.Objects;
 import java.util.function.BiConsumer;
+import javax.swing.ButtonModel;
 import javax.swing.SwingUtilities;
 import lombok.experimental.UtilityClass;
 import org.triplea.swing.key.binding.KeyCode;
@@ -19,11 +22,13 @@ import org.triplea.swing.key.binding.KeyCode;
 public final class PlannedMovesDebugMenu {
 
   public static List<AiPlayerDebugOption> buildDebugOptions(final TripleAFrame frame) {
-    final List<ProPlannedMoves> plans =
+    final List<AbstractProAi> ais =
         frame.getLocalPlayers().getLocalPlayers().stream()
             .filter(AbstractProAi.class::isInstance)
-            .map(player -> ((AbstractProAi) player).getProData().getPlannedMoves())
+            .map(AbstractProAi.class::cast)
             .toList();
+    final List<ProPlannedMoves> plans =
+        ais.stream().map(ai -> ai.getProData().getPlannedMoves()).toList();
     return List.of(
         AiPlayerDebugOption.builder()
             .title(I18n.text("game.DebugMenu.showPlannedMoves"))
@@ -36,6 +41,12 @@ public final class PlannedMovesDebugMenu {
             .optionType(AiPlayerDebugOption.OptionType.ON_OFF)
             .actionListener(action -> pauseWhenPlanned(plans, frame, action))
             .mnemonic(KeyCode.P.getInputEventCode())
+            .build(),
+        AiPlayerDebugOption.builder()
+            .title(I18n.text("game.DebugMenu.showPredictedBoard"))
+            .optionType(AiPlayerDebugOption.OptionType.ON_OFF)
+            .actionListener(action -> showPredictedBoard(ais, plans, frame, action))
+            .mnemonic(KeyCode.B.getInputEventCode())
             .build());
   }
 
@@ -53,8 +64,13 @@ public final class PlannedMovesDebugMenu {
                         routeDrawer.drawPlannedRoute(
                             graphics, move.route(), move.forecast() ? 0 : move.route().size() - 1));
     mapPanel.addPainter(painter);
-    plans.forEach(plan -> plan.setChangeListener(mapPanel::repaint));
-    action.onDeselect(() -> mapPanel.removePainter(painter));
+    final Runnable repaint = mapPanel::repaint;
+    plans.forEach(plan -> plan.addChangeListener(repaint));
+    action.onDeselect(
+        () -> {
+          plans.forEach(plan -> plan.removeChangeListener(repaint));
+          mapPanel.removePainter(painter);
+        });
   }
 
   private static void pauseWhenPlanned(
@@ -69,5 +85,37 @@ public final class PlannedMovesDebugMenu {
                   SwingUtilities.invokeLater(() -> frame.getAiPauseModel().setSelected(true));
                 }));
     action.onDeselect(() -> plans.forEach(plan -> plan.setTurnPlannedListener(() -> {})));
+  }
+
+  /** Only while the AI is paused: the map would otherwise not show what it is doing. */
+  private static void showPredictedBoard(
+      final List<AbstractProAi> ais,
+      final List<ProPlannedMoves> plans,
+      final TripleAFrame frame,
+      final AiPlayerDebugAction action) {
+    final ButtonModel pauseModel = frame.getAiPauseModel();
+    final Runnable update =
+        () ->
+            frame.showBoard(
+                ais.stream()
+                    .filter(ai -> pauseModel.isSelected())
+                    .filter(
+                        ai -> ai.getGamePlayer().equals(frame.getUiContext().getCurrentPlayer()))
+                    .map(ai -> ai.getProData().getPlannedMoves().getPredictedBoard())
+                    .filter(Objects::nonNull)
+                    .findFirst()
+                    .orElse(null));
+    final ItemListener pauseListener = event -> update.run();
+    // A plan can get ready after the player has paused
+    final Runnable planListener = () -> SwingUtilities.invokeLater(update);
+    pauseModel.addItemListener(pauseListener);
+    plans.forEach(plan -> plan.addChangeListener(planListener));
+    update.run();
+    action.onDeselect(
+        () -> {
+          pauseModel.removeItemListener(pauseListener);
+          plans.forEach(plan -> plan.removeChangeListener(planListener));
+          frame.showBoard(null);
+        });
   }
 }
