@@ -28,6 +28,7 @@ import games.strategy.triplea.ai.pro.util.ProPurchaseUtils;
 import games.strategy.triplea.ai.pro.util.ProSeaBlockerUtils;
 import games.strategy.triplea.ai.pro.util.ProSortMoveOptionsUtils;
 import games.strategy.triplea.ai.pro.util.ProTerritoryValueUtils;
+import games.strategy.triplea.ai.pro.util.ProThreatUtils;
 import games.strategy.triplea.ai.pro.util.ProTransportUtils;
 import games.strategy.triplea.ai.pro.util.ProUtils;
 import games.strategy.triplea.attachments.TerritoryAttachment;
@@ -263,7 +264,8 @@ public class ProCombatMoveAi {
       double attackValue =
           ProScoring.attackPriority(
               new ProScoring.AttackTarget(
-                  patd.getMaxBattleResult().getTuvSwing(),
+                  patd.getMaxBattleResult().getTuvSwing()
+                      + findExpectedThreatRelief(t, patd.getMaxBattleResult()),
                   production,
                   !t.isWater(),
                   ProUtils.isNeutralLand(t),
@@ -909,6 +911,20 @@ public class ProCombatMoveAi {
     }
   }
 
+  /** The enemy threat an attack on {@code t} removes when it wins, times the odds; 0 for Hard. */
+  private double findExpectedThreatRelief(final Territory t, final ProBattleResult result) {
+    if (!proData.isBeta() || ProUtils.isNeutralLand(t)) {
+      return 0;
+    }
+    final double relief =
+        ProThreatUtils.findThreatRelief(
+                proData, player, t, t.getMatches(ProMatches.unitIsEnemyAndNotInfa(player)))
+            * result.getWinPercentage()
+            / 100;
+    ProLogger.debug(t.getName() + ", threatRelief=" + relief);
+    return relief;
+  }
+
   private void removeTerritoriesThatArentWorthAttacking(
       final List<ProTerritory> prioritizedTerritories) {
     ProLogger.info("Remove territories that aren't worth attacking");
@@ -1519,7 +1535,7 @@ public class ProCombatMoveAi {
                 + ProUtils.capturedTreasury(t, data);
         final double attackValue =
             ProScoring.attackValue(
-                result.getTuvSwing(),
+                result.getTuvSwing() + findExpectedThreatRelief(t, result),
                 isFfa,
                 territoryValue,
                 result.getWinPercentage(),
