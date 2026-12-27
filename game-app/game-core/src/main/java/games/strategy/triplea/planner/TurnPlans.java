@@ -242,11 +242,9 @@ public class TurnPlans {
         : plan;
   }
 
-  /** Whether the units are at the start and have movement left. */
+  /** Whether the move can be made now, as far as movement and transports go. */
   public boolean canStart(final PlannedTrip trip) {
-    return trip.legThisTurn().isPresent()
-        && TurnPlanMover.haveArrivedAtStart(
-            trip.move(), TurnPlanMover.getLocations(gameData, movesMade));
+    return TurnPlanMover.canStart(trip, TurnPlanMover.getLocations(gameData, movesMade));
   }
 
   public void addRefusals(final Map<PlannedMove, String> newRefusals) {

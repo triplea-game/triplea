@@ -10,6 +10,11 @@ interface MovementPoints {
 
   boolean isLandUnit(UUID unit);
 
+  boolean isSeaTransport(UUID unit);
+
+  /** Whether the owner of the troops has a sea transport there now. */
+  boolean hasSeaTransport(String seaZone, UUID troops);
+
   /** What the unit can still use this turn. */
   BigDecimal left(UUID unit);
 

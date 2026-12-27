@@ -42,7 +42,7 @@ public class TurnPlanMover {
 
   /**
    * Makes this turn's part of one planned move. Does nothing if not all its units are at the start,
-   * or if they have no movement left.
+   * or if this turn is too early for it.
    *
    * @return Why it was refused, if it was. Units that got separated can be refused separately.
    */
@@ -74,8 +74,7 @@ public class TurnPlanMover {
       final Map<UUID, String> locations = getLocations(gameData, movesMade);
       final Optional<PlannedTrip> next =
           getTripsLeft(gameData, plan, movesMade).stream()
-              .filter(trip -> haveArrivedAtStart(trip.move(), locations))
-              .filter(trip -> trip.legThisTurn().isPresent())
+              .filter(trip -> canStart(trip, locations))
               .filter(
                   trip ->
                       Collections.disjoint(
@@ -88,7 +87,7 @@ public class TurnPlanMover {
       final PlannedMove move = next.get().move();
       triedUnitsByMove.putAll(move.id(), move.units());
       moveDelegate
-          .performMove(describe(next.get().legThisTurn().orElseThrow(), plan))
+          .performMove(describe(next.get(), plan))
           .ifPresent(refusal -> refusals.put(move, refusal));
     }
   }
@@ -128,8 +127,16 @@ public class TurnPlanMover {
     return locations;
   }
 
-  static boolean haveArrivedAtStart(final PlannedMove move, final Map<UUID, String> locations) {
-    return move.units().stream().allMatch(unit -> move.start().equals(locations.get(unit)));
+  /** Whether the units are at the start with movement left, and what they load onto is there. */
+  static boolean canStart(final PlannedTrip trip, final Map<UUID, String> locations) {
+    return trip.legThisTurn().isPresent()
+        && areAt(trip.move().start(), trip.move().units(), locations)
+        && areAt(trip.move().end(), trip.transports(), locations);
+  }
+
+  private static boolean areAt(
+      final String territory, final Set<UUID> units, final Map<UUID, String> locations) {
+    return units.stream().map(locations::get).allMatch(territory::equals);
   }
 
   /**
@@ -162,7 +169,8 @@ public class TurnPlanMover {
     }
   }
 
-  private MoveDescription describe(final Leg leg, final TurnPlan plan) {
+  private MoveDescription describe(final PlannedTrip trip, final TurnPlan plan) {
+    final Leg leg = trip.legThisTurn().orElseThrow();
     try (GameData.Unlocker ignored = gameData.acquireReadLock()) {
       final Route route =
           new Route(leg.route().stream().map(gameData.getMap()::getTerritoryOrThrow).toList());

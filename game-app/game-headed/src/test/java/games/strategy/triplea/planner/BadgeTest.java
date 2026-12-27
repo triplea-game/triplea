@@ -18,7 +18,9 @@ class BadgeTest {
 
   private static PlannedTrip trip(final List<String> route, final Stop... stops) {
     return new PlannedTrip(
-        new PlannedMove(UUID.randomUUID(), Set.of(UUID.randomUUID()), route), List.of(stops));
+        new PlannedMove(UUID.randomUUID(), Set.of(UUID.randomUUID()), route),
+        List.of(stops),
+        Set.of());
   }
 
   private static List<Badge> placeBadges(final PlannedTrip... trips) {

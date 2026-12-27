@@ -2,13 +2,16 @@ package games.strategy.triplea.planner;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
 
 /**
  * A planned move with an estimate of where its units end each turn.
  *
  * @param stops Ends before the end of the route if the units can't get there.
+ * @param transports Must be at the end of the route before the units go there, to take them aboard.
  */
-public record PlannedTrip(PlannedMove move, List<Stop> stops) {
+public record PlannedTrip(PlannedMove move, List<Stop> stops, Set<UUID> transports) {
   /**
    * The end of a turn on the way.
    *
