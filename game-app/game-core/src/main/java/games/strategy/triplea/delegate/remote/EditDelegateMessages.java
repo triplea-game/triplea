@@ -7,6 +7,7 @@ import games.strategy.engine.data.Territory;
 import games.strategy.engine.data.Unit;
 import games.strategy.engine.message.GameMessage;
 import games.strategy.engine.message.RemoteName;
+import games.strategy.engine.message.json.MessageRefusedException;
 import games.strategy.engine.message.wire.ErrorResponse;
 import games.strategy.engine.message.wire.VoidAck;
 import games.strategy.net.Messengers;
@@ -82,6 +83,14 @@ class EditDelegateMessages extends DelegateMessages implements IEditDelegate {
   }
 
   private String edit(final GameMessage request) {
-    return ask(request, ErrorResponse.TYPE).getError();
+    try {
+      return ask(request, ErrorResponse.TYPE).getError();
+    } catch (final RuntimeException e) {
+      if (e.getCause() instanceof MessageRefusedException) {
+        // The step ended a moment before
+        return "You can only do this during your turn";
+      }
+      throw e;
+    }
   }
 }

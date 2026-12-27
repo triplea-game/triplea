@@ -25,6 +25,7 @@ import games.strategy.engine.message.ConnectionLostException;
 import games.strategy.engine.message.JsonReceiver;
 import games.strategy.engine.message.RemoteFailureException;
 import games.strategy.net.INode;
+import games.strategy.net.IServerMessenger;
 import games.strategy.net.Messengers;
 import games.strategy.triplea.delegate.DiceRoll;
 import games.strategy.triplea.delegate.data.CasualtyDetails;
@@ -283,6 +284,7 @@ class PlayerMessagesTest {
   /** A lost connection is another matter. */
   @Test
   void gameGoesOnIfThePlayersProgramCannotShowSomething() {
+    when(messengers.getServerMessenger()).thenReturn(mock(IServerMessenger.class));
     doThrow(failure(new RemoteFailureException("No window")))
         .doThrow(failure(new ConnectionLostException("Gone")))
         .when(messengers)

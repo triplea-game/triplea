@@ -1,7 +1,9 @@
 package games.strategy.engine.message;
 
+import games.strategy.engine.message.json.OpenTurn;
 import games.strategy.net.IMessenger;
 import games.strategy.net.INode;
+import java.util.Collection;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
@@ -69,4 +71,10 @@ public interface GameMessenger {
   void registerSingleThreadedRemote(Object implementor, RemoteName name);
 
   void unregisterRemote(String name);
+
+  /**
+   * Lets a player on another node call the delegates of a step, until the returned turn is closed.
+   * There is one open turn at a time.
+   */
+  OpenTurn openTurn(INode player, Collection<RemoteName> delegates);
 }

@@ -6,10 +6,12 @@ import games.strategy.engine.message.GameMessageType;
 import games.strategy.engine.message.GameMessenger;
 import games.strategy.engine.message.IChannelSubscriber;
 import games.strategy.engine.message.RemoteName;
+import games.strategy.engine.message.json.OpenTurn;
 import games.strategy.engine.message.unifiedmessenger.TypedMessageHandler;
 import games.strategy.engine.message.unifiedmessenger.TypedMessageRegistry;
 import games.strategy.engine.message.wire.VoidAck;
 import java.io.Serializable;
+import java.util.Collection;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
@@ -88,6 +90,11 @@ public class Messengers implements IMessenger, GameMessenger {
       final GameMessage request,
       final GameMessageType<R> replyType) {
     return gameMessenger.invokeRemoteMessage(receiver, remote, request, replyType);
+  }
+
+  @Override
+  public OpenTurn openTurn(final INode player, final Collection<RemoteName> delegates) {
+    return gameMessenger.openTurn(player, delegates);
   }
 
   // TODO: API could be improved, perhaps return an optional, and/or store exact instance types from

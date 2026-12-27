@@ -24,4 +24,9 @@ public record HubInvoke(@Nullable UUID methodCallId, String endPointName, Messag
   boolean needsReply() {
     return methodCallId != null;
   }
+
+  /** In characters, of everything that the sender chose. */
+  int length() {
+    return endPointName.length() + message.getLength();
+  }
 }

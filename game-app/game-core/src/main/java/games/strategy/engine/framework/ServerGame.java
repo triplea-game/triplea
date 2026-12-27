@@ -28,11 +28,13 @@ import games.strategy.engine.history.EventChild;
 import games.strategy.engine.history.HistoryNode;
 import games.strategy.engine.history.HistoryWriter;
 import games.strategy.engine.history.Step;
-import games.strategy.engine.message.ConnectionLostException;
 import games.strategy.engine.message.IRemote;
 import games.strategy.engine.message.MessageContext;
+import games.strategy.engine.message.MessengerException;
 import games.strategy.engine.message.OneRequestAtATime;
+import games.strategy.engine.message.RemoteFailureException;
 import games.strategy.engine.message.RemoteName;
+import games.strategy.engine.message.json.OpenTurn;
 import games.strategy.engine.message.wire.EntityRef;
 import games.strategy.engine.message.wire.VoidAck;
 import games.strategy.engine.player.Player;
@@ -50,6 +52,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Collection;
 import java.util.Iterator;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -254,9 +257,10 @@ public class ServerGame extends AbstractGame {
           try {
             observer.joinGame(bytes, playerManager.getPlayerMapping());
           } catch (final Exception e) {
-            if (e.getCause() instanceof ConnectionLostException) {
-              // An error would show a dialog to this player
-              log.info("Connection lost to observer while joining: {}", newNode.getName(), e);
+            if (e.getCause() instanceof MessengerException
+                || e.getCause() instanceof RemoteFailureException) {
+              // The observer's node failed. An error would show a dialog to this player.
+              log.info("{} failed to join the game", newNode.getName(), e);
             } else {
               log.error("Failed to join game", e);
             }
@@ -641,12 +645,18 @@ public class ServerGame extends AbstractGame {
     } else {
       // a remote player
       final INode destination = playerManager.getNode(gamePlayer.getName());
-      messengers.invokeRemoteMessage(
-          destination,
-          ClientGame.getRemoteStepAdvancerName(destination),
-          new IGameStepAdvancer.StartPlayerStepRequest(
-              getCurrentStep().getName(), EntityRef.of(gamePlayer)),
-          VoidAck.TYPE);
+      final OpenTurn turn = messengers.openTurn(destination, getDelegatesOfCurrentStep());
+      try {
+        messengers.invokeRemoteMessage(
+            destination,
+            ClientGame.getRemoteStepAdvancerName(destination),
+            new IGameStepAdvancer.StartPlayerStepRequest(
+                getCurrentStep().getName(), EntityRef.of(gamePlayer)),
+            VoidAck.TYPE);
+      } finally {
+        turn.close();
+      }
+      turn.awaitRunningCalls(() -> isGameOver);
     }
   }
 
@@ -660,6 +670,17 @@ public class ServerGame extends AbstractGame {
     return node instanceof Step lastStep
         && lastStep.getStepName().equals(currentStep.getName())
         && lastStep.getPlayerId().equals(Optional.ofNullable(currentStep.getPlayerId()));
+  }
+
+  /** The delegate of the step, and those that take part in every step, eg: the edit delegate. */
+  private List<RemoteName> getDelegatesOfCurrentStep() {
+    final IDelegate currentDelegate = getCurrentStep().getDelegate();
+    return gameData.getDelegates().stream()
+        .filter(
+            delegate -> delegate.equals(currentDelegate) || delegate instanceof IPersistentDelegate)
+        .filter(delegate -> delegate.getRemoteType() != null)
+        .map(ServerGame::getRemoteName)
+        .toList();
   }
 
   private void notifyGameStepChanged(final boolean loadedFromSavedGame) {

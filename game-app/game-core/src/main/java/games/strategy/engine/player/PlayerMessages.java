@@ -8,6 +8,7 @@ import games.strategy.engine.data.Unit;
 import games.strategy.engine.framework.ServerGame;
 import games.strategy.engine.message.GameMessage;
 import games.strategy.engine.message.GameMessageType;
+import games.strategy.engine.message.MessengerException;
 import games.strategy.engine.message.RemoteFailureException;
 import games.strategy.engine.message.wire.BooleanResponse;
 import games.strategy.engine.message.wire.EntityRef;
@@ -45,8 +46,21 @@ public class PlayerMessages implements Player {
 
   private <R extends GameMessage> R ask(
       final GameMessage request, final GameMessageType<R> replyType) {
-    return messengers.invokeRemoteMessage(
-        node, ServerGame.getRemoteName(gamePlayer), request, replyType);
+    try {
+      return messengers.invokeRemoteMessage(
+          node, ServerGame.getRemoteName(gamePlayer), request, replyType);
+    } catch (final RuntimeException e) {
+      if (e.getCause() instanceof MessengerException cause && isOtherConnectedNode()) {
+        // The connection is fine, so this is about the player's program
+        throw new RuntimeException(e.getMessage(), new RemoteFailureException(cause.getMessage()));
+      }
+      throw e;
+    }
+  }
+
+  private boolean isOtherConnectedNode() {
+    return !node.equals(messengers.getLocalNode())
+        && messengers.getServerMessenger().getNodes().contains(node);
   }
 
   /** Finds what the answer names in the game of this node. */
