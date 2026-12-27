@@ -45,6 +45,8 @@ class ServerConnection extends WebSocketImpl {
   /** The client's address, as far as known: a proxy says only with the handshake whom it is for. */
   @Nullable private volatile InetSocketAddress client;
 
+  private volatile boolean closedByClient = false;
+
   /** See {@link WebSocketSession#isBroken}. */
   @Getter private volatile boolean broken = false;
 
@@ -118,6 +120,15 @@ class ServerConnection extends WebSocketImpl {
     super.decode(received);
   }
 
+  @Override
+  public void close(final int code, final String message, final boolean remote) {
+    if (remote) {
+      // Before the reply: the client can be gone before the library has noted that this is no error
+      closedByClient = true;
+    }
+    super.close(code, message, remote);
+  }
+
   /** Every close goes through here, unless it ends the connection at once. */
   @Override
   public synchronized void flushAndClose(
@@ -130,7 +141,9 @@ class ServerConnection extends WebSocketImpl {
 
   @Override
   public void closeConnection(final int code, final String message, final boolean remote) {
-    if (code == CloseFrame.ABNORMAL_CLOSE && getReadyState() != ReadyState.CLOSED) {
+    if (code == CloseFrame.ABNORMAL_CLOSE
+        && getReadyState() != ReadyState.CLOSED
+        && !closedByClient) {
       broken = true;
     }
     super.closeConnection(code, message, remote);

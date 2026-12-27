@@ -112,6 +112,25 @@ class StandaloneWebsocketServerTest {
     }
   }
 
+  /**
+   * The library replies before it notes that the client closed, and can be overtaken by the end.
+   */
+  @Test
+  @DisplayName("A client that closes the connection has left, even if it is gone at once")
+  void closedConnectionIsNotBroken() throws Exception {
+    try (RawWebsocketClient client = new RawWebsocketClient(server.getPort())) {
+      client.sendFrame(Opcode.PING, true, new byte[0]);
+      assertThat(client.readFrame().getOpcode()).isEqualTo(Opcode.PONG);
+      final ServerConnection connection =
+          (ServerConnection) server.getConnections().iterator().next();
+
+      connection.close(CloseFrame.NORMAL, "", true);
+      connection.closeConnection(CloseFrame.ABNORMAL_CLOSE, "", true);
+
+      assertThat(connection.isBroken()).isFalse();
+    }
+  }
+
   @Test
   @DisplayName("Announcing a huge frame closes that connection and no other")
   void hugeFrameClosesOnlyItsOwnConnection() throws Exception {
