@@ -24,7 +24,6 @@ import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentSkipListSet;
@@ -64,8 +63,11 @@ public class ServerMessenger implements IServerMessenger, NioSocketListener {
 
   private final Map<UserName, String> cachedMacAddresses = new ConcurrentHashMap<>();
   private final Set<String> miniBannedIpAddresses = new ConcurrentSkipListSet<>();
+
   // names, because players in one household share an IP
+  @Getter(onMethod_ = {@Override})
   private final Set<String> mutedPlayers = new ConcurrentSkipListSet<>();
+
   private final Set<String> lobbyBannedIpAddresses = new ConcurrentSkipListSet<>();
 
   /** Addresses the lobby is not asked about again for now. It reports new bans on its own. */
@@ -240,35 +242,6 @@ public class ServerMessenger implements IServerMessenger, NioSocketListener {
     miniBannedIpAddresses.add(ip);
   }
 
-  /** Bans & disconnects a player. */
-  public void banPlayer(String playerName) {
-    getNodes().stream()
-        .filter(n -> n.getName().equals(playerName))
-        .findAny()
-        .ifPresent(
-            nodeToBan -> {
-              miniBannedIpAddresses.add(nodeToBan.getIpAddress());
-              removeConnection(nodeToBan);
-            });
-  }
-
-  @Override
-  public boolean isMuted(final INode node) {
-    return mutedPlayers.contains(node.getName());
-  }
-
-  /**
-   * Mutes a player, or lets them talk again if they are muted.
-   *
-   * @return True if the player is muted now, empty if there is no such player or it is a moderator.
-   */
-  public Optional<Boolean> toggleMute(final String playerName) {
-    return getNodes().stream()
-        .filter(n -> n.getName().equals(playerName) && !isModerator(n))
-        .findAny()
-        .map(n -> !mutedPlayers.remove(playerName) && mutedPlayers.add(playerName));
-  }
-
   private void notifyListeners(final MessageHeader msg) {
     for (final IMessageListener listener : listeners) {
       listener.messageReceived(msg.getMessage(), msg.getFrom());
@@ -390,14 +363,6 @@ public class ServerMessenger implements IServerMessenger, NioSocketListener {
    */
   private List<INode> getModerators() {
     return nodeJoinOrder.stream().limit(2).toList();
-  }
-
-  /** Disconnects a player by player name. */
-  public void removeConnection(String playerName) {
-    getNodes().stream()
-        .filter(n -> n.getName().equals(playerName))
-        .findAny()
-        .ifPresent(this::removeConnection);
   }
 
   @Override

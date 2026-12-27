@@ -366,6 +366,10 @@ abstract class RelayMessenger implements IMessenger {
 
   @Override
   public Runnable prepareSend(final Serializable msg, @Nullable final INode to) {
+    if (to != null && to.equals(localNode)) {
+      // eg: a player who hosts bans somebody from the chat
+      return () -> messageListeners.forEach(listener -> listener.messageReceived(msg, localNode));
+    }
     final String toNodeId = to == null ? null : nodeToNodeId.get(to);
     // Fail silently if the target is unknown, matching the socket messengers' contract.
     if (to != null && toNodeId == null) {

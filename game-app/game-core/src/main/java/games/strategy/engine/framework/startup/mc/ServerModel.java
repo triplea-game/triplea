@@ -239,32 +239,27 @@ public class ServerModel extends Observable implements IConnectionChangeListener
       this.serverMessenger = newServerMessenger(props);
       serverMessenger.addConnectionChangeListener(this);
 
-      // add moderator action handlers (eg: ban/disconnect); on a relay only the host is moderator
-      if (serverMessenger instanceof ServerMessenger socketMessenger) {
-        socketMessenger.addMessageListener(
-            (msg, from) -> {
-              // check that message is from a moderator
-              if (msg instanceof ModeratorMessage moderatorMessage) {
-                if (!socketMessenger.isModerator(from)) {
-                  return;
-                }
-
-                if (moderatorMessage.isBan()) {
-                  socketMessenger.banPlayer(moderatorMessage.getPlayerName());
-                } else if (moderatorMessage.isDisconnect()) {
-                  socketMessenger.removeConnection(moderatorMessage.getPlayerName());
-                } else if (moderatorMessage.isToggleMute()) {
-                  final String player = moderatorMessage.getPlayerName();
-                  socketMessenger
-                      .toggleMute(player)
-                      .ifPresent(
-                          muted ->
-                              chatController.announce(
-                                  player + (muted ? " was muted" : " can talk again")));
-                }
+      // moderator actions (eg: ban, disconnect)
+      final IServerMessenger messenger = serverMessenger;
+      messenger.addMessageListener(
+          (msg, from) -> {
+            // check that message is from a moderator
+            if (msg instanceof ModeratorMessage moderatorMessage && messenger.isModerator(from)) {
+              final String player = moderatorMessage.getPlayerName();
+              if (moderatorMessage.isBan()) {
+                messenger.banPlayer(player);
+              } else if (moderatorMessage.isDisconnect()) {
+                messenger.disconnectPlayer(player);
+              } else if (moderatorMessage.isToggleMute()) {
+                messenger
+                    .toggleMute(player)
+                    .ifPresent(
+                        muted ->
+                            chatController.announce(
+                                player + (muted ? " was muted" : " can talk again")));
               }
-            });
-      }
+            }
+          });
 
       messengers = new Messengers(serverMessenger);
       registerMessageHandlers(messengers);
