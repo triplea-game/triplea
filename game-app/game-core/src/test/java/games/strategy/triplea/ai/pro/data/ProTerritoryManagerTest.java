@@ -1,5 +1,6 @@
 package games.strategy.triplea.ai.pro.data;
 
+import static games.strategy.triplea.delegate.GameDataTestUtil.aaGun;
 import static games.strategy.triplea.delegate.GameDataTestUtil.addTo;
 import static games.strategy.triplea.delegate.GameDataTestUtil.british;
 import static games.strategy.triplea.delegate.GameDataTestUtil.factory;
@@ -106,6 +107,28 @@ class ProTerritoryManagerTest {
         .filteredOn(t -> t.getTransport().equals(loadedTransport))
         .flatExtracting(t -> t.getTransportMap().keySet())
         .contains(france);
+  }
+
+  @Test
+  void transportWithAnAaGunAboardCannotAssaultAnEnemyCoast() {
+    final GamePlayer british = british(transportData);
+    final Unit loadedTransport = transport(transportData).create(british);
+    final Unit infantry = infantry(transportData).create(british);
+    final Unit aaGun = aaGun(transportData).create(british);
+    infantry.setTransportedBy(loadedTransport);
+    aaGun.setTransportedBy(loadedTransport);
+    addTo(territory("6 Sea Zone", transportData), List.of(loadedTransport, infantry, aaGun));
+    transportData.getSequence().setRoundAndStep(1, "Combat Move", british);
+
+    final ProData proData = new ProData();
+    proData.initializeSimulation(null, transportData, british);
+    final ProTerritoryManager manager = new ProTerritoryManager(null, proData);
+    manager.populateAttackOptions();
+
+    assertThat(manager.getAttackOptions().getTransportList())
+        .filteredOn(t -> t.getTransport().equals(loadedTransport))
+        .flatExtracting(t -> t.getTransportMap().keySet())
+        .isEmpty();
   }
 
   @Test

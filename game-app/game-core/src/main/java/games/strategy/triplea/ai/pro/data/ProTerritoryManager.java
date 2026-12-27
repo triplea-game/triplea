@@ -1218,9 +1218,14 @@ public class ProTerritoryManager {
             // present
             boolean haveUnitsToTransport = false;
             final Set<Territory> loadFromTerritories = new HashSet<>();
-            if (!transport.getTransporting(transportTerritory).isEmpty()) {
+            final List<Unit> cargo = transport.getTransporting(transportTerritory);
+            if (!cargo.isEmpty()) {
               haveUnitsToTransport = true;
-              loadFromTerritories.add(transportTerritory);
+              // Cargo unloads together, and one unit that can't move in combat bars it all
+              if (!isCombatMove
+                  || cargo.stream().noneMatch(Matches.unitCanNotMoveDuringCombatMove())) {
+                loadFromTerritories.add(transportTerritory);
+              }
             } else if (Matches.territoryHasEnemySeaUnits(player).negate().test(from)
                 && (isCheckingEnemyAttacks || ProMatches.transportCanLoad().test(transport))) {
               int capacity = transport.getUnitAttachment().getTransportCapacity();
