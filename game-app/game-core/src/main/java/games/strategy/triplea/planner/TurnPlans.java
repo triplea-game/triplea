@@ -63,8 +63,9 @@ public class TurnPlans {
    */
   public Collection<GamePlayer> getPlanningPlayers() {
     try (GameData.Unlocker ignored = gameData.acquireReadLock()) {
-      final GamePlayer playerAtTurn = gameData.getSequence().getStep().getPlayerId();
-      return localPlayers.contains(playerAtTurn)
+      // null in steps of the whole game, eg: the end of a round
+      final @Nullable GamePlayer playerAtTurn = gameData.getSequence().getStep().getPlayerId();
+      return playerAtTurn != null && localPlayers.contains(playerAtTurn)
           ? localPlayers.stream()
               .filter(player -> player.equals(playerAtTurn) || player.isAllied(playerAtTurn))
               .toList()
