@@ -88,9 +88,9 @@ public class GameRelayRouter {
   private static final int MAX_GAMES_PER_PLAYER = 5;
 
   /**
-   * What can wait for others from one guest, on a relay with passes. Guests send moves and chat,
-   * which are far smaller. More would let a guest keep the host from receiving anything else, and
-   * finally have the host disconnected for being too far behind.
+   * What can wait for others from the guests at one address, on a relay with passes. Guests send
+   * moves and chat, which are far smaller. More would let a guest keep the host from receiving
+   * anything else, and finally have the host disconnected for being too far behind.
    */
   private static final long MAX_WAITING_BYTES_FROM_GUEST = 4 * 1024 * 1024;
 
@@ -116,7 +116,13 @@ public class GameRelayRouter {
   /**
    * Lasts until the relay stops, because a host who lost the connection can host the game again.
    */
-  private final Set<GameBan> bans = new HashSet<>();
+  private final Set<GameClient> bans = new HashSet<>();
+
+  /**
+   * Size of the messages from the guests at each address that others have not received yet. It is
+   * kept for as long as the game lasts, because the messages still wait if a guest leaves.
+   */
+  private final Map<GameClient, AtomicLong> guestsWaitingBytes = new HashMap<>();
 
   /**
    * Clients that the lobby has banned, by {@link ClientNetwork}. They are kept for a while only,
@@ -133,7 +139,11 @@ public class GameRelayRouter {
   /** Players with a pass who have not proven yet that it is theirs, by session id. */
   private final Map<String, PendingJoin> pendingJoins = new HashMap<>();
 
-  private record GameBan(String gameId, InetAddress client) {}
+  private record GameClient(String gameId, InetAddress network) {
+    static GameClient of(final String gameId, final InetAddress address) {
+      return new GameClient(gameId, ClientNetwork.of(address));
+    }
+  }
 
   /**
    * A connected, joined participant of a game.
@@ -141,6 +151,7 @@ public class GameRelayRouter {
    * @param signedPass Null on a relay without passes, as is the key.
    * @param playerKey What a player is known by; anyone can use the same name in the lobby.
    * @param waitingBytes Size of the messages from this member that others have not received yet.
+   *     Guests at one address share the count, see {@link #guestsWaitingBytes}.
    */
   private record Member(
       String nodeId,
@@ -367,7 +378,10 @@ public class GameRelayRouter {
             pass.host(),
             join.signedPass,
             pass.playerPublicKey(),
-            new AtomicLong()));
+            pass.host()
+                ? new AtomicLong()
+                : guestsWaitingBytes.computeIfAbsent(
+                    GameClient.of(pass.gameId(), address), key -> new AtomicLong())));
   }
 
   /** Whether the owner of the pass is this member. A name alone does not tell. */
@@ -422,7 +436,7 @@ public class GameRelayRouter {
   }
 
   private boolean isBanned(final InetAddress address, final String gameId) {
-    return bans.contains(new GameBan(gameId, ClientNetwork.of(address)));
+    return bans.contains(GameClient.of(gameId, address));
   }
 
   private void refuse(final WebSocketSession session, final String reason) {
@@ -526,7 +540,7 @@ public class GameRelayRouter {
       return;
     }
     if (boot.ban()) {
-      bans.add(new GameBan(requester.gameId, ClientNetwork.of(target.session.getRemoteAddress())));
+      bans.add(GameClient.of(requester.gameId, target.session.getRemoteAddress()));
     }
     disconnect(target, boot.ban() ? BANNED : "Removed by host");
   }
@@ -567,6 +581,7 @@ public class GameRelayRouter {
     members.remove(member.nodeId);
     if (member.host) {
       games.remove(member.gameId);
+      guestsWaitingBytes.keySet().removeIf(client -> client.gameId.equals(member.gameId));
       members.values().forEach(m -> membersBySessionId.remove(m.session.getId()));
       members.values().forEach(m -> close(m.session, "The host left the game"));
       return;
