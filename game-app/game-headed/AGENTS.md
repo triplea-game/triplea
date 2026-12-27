@@ -204,8 +204,9 @@ Other drawables: `AbstractDrawable` (base impl), `TerritoryDrawable` (base terri
 
 ### Turn Planner (`games.strategy.triplea.planner`)
 
-*Game > Plan Moves* shows planned moves as arrows on the live map. The rules and the plan are in the
-same package in game-core (`TurnPlans`, `TurnPlan`, `TurnPlanMover`); this module has only the UI:
+*Game > Plan Moves* shows planned moves as arrows on the live map. It is only there with
+`ClientSetting.showBetaFeatures`. The rules and the plan are in the same package in game-core
+(`TurnPlans`, `TurnPlan`, `TurnPlanMover`); this module has only the UI:
 - **`TurnPlanner`** — The `MapOverlay`: picks units, adds, removes and makes planned moves.
 - **`Badge`** — Where the turn numbers are on the map, and which of their buttons the mouse is on.
 
