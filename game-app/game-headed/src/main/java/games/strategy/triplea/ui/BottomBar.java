@@ -61,6 +61,7 @@ public class BottomBar extends JPanel implements TerritoryListener, ZoomMapListe
   private final JLabel stepLabel = new JLabel();
   private final JLabel roundLabel = new JLabel();
   private final JLabel zoomLabel = new JLabel();
+  private final JLabel aiPausedLabel = new JLabel(I18n.text("actions.BottomBar.aiPaused"));
 
   public BottomBar(final UiContext uiContext, final GameData data, final boolean usingDiceServer) {
     this.uiContext = uiContext;
@@ -112,6 +113,9 @@ public class BottomBar extends JPanel implements TerritoryListener, ZoomMapListe
       diceServerLabel.setBorder(new EtchedBorder(EtchedBorder.RAISED));
       stepPanel.add(diceServerLabel, gridBuilder.gridX(3).build());
     }
+    stepPanel.add(aiPausedLabel, gridBuilder.gridX(4).build());
+    aiPausedLabel.setBorder(new EtchedBorder(EtchedBorder.RAISED));
+    aiPausedLabel.setVisible(false);
     stepLabel.setBorder(new EtchedBorder(EtchedBorder.RAISED));
     roundLabel.setBorder(new EtchedBorder(EtchedBorder.RAISED));
     playerLabel.setBorder(new EtchedBorder(EtchedBorder.RAISED));
@@ -322,6 +326,10 @@ public class BottomBar extends JPanel implements TerritoryListener, ZoomMapListe
         uiContext.isCurrentPlayerRemote()
             ? I18n.text("actions.BottomBar.remote", player.getName())
             : player.getName());
+  }
+
+  public void setAiPaused(final boolean paused) {
+    aiPausedLabel.setVisible(paused);
   }
 
   public void setMapZoomEnabled(boolean enabled) {

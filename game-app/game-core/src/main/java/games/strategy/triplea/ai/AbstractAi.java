@@ -76,6 +76,13 @@ public abstract class AbstractAi extends AbstractBasePlayer {
     super(name, playerLabel);
   }
 
+  @Override
+  public void stopGame() {
+    super.stopGame();
+    // a paused AI would otherwise never return, and the next game would start paused
+    AiPause.resume();
+  }
+
   /**
    * Whether bomber, bombard and rocket targets are picked by value. Off by default, where the first
    * option wins and rockets are scored by raw production.
@@ -588,6 +595,7 @@ public abstract class AbstractAi extends AbstractBasePlayer {
   @Override
   public final void start(final String name) {
     super.start(name);
+    AiPause.awaitResumed();
     final GamePlayer gamePlayer = this.getGamePlayer();
     if (GameStep.isBidStepName(name)) {
       final IPurchaseDelegate purchaseDelegate =
@@ -796,11 +804,13 @@ public abstract class AbstractAi extends AbstractBasePlayer {
   /** Pause the game to allow the human player to see what is going on. */
   public static void movePause() {
     Interruptibles.sleep(ClientSetting.aiMovePauseDuration.getValueOrThrow());
+    AiPause.awaitResumed();
   }
 
   /** Pause the combat to allow the human player to see what is going on. */
   public static void combatStepPause() {
     Interruptibles.sleep(ClientSetting.aiCombatStepPauseDuration.getValueOrThrow());
+    AiPause.awaitResumed();
   }
 
   @Override
