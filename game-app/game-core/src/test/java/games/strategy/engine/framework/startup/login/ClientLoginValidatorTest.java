@@ -102,9 +102,9 @@ final class ClientLoginValidatorTest {
 
       login(validator, OTHER_PASSWORD, "2001:db8:0:1::1");
 
-      assertThat(login(validator, PASSWORD, "2001:db8:0:1::2"))
+      assertThat(login(validator, PASSWORD, "2001:db8:0:2::1"))
           .isEqualTo(ErrorMessages.WAIT_AFTER_WRONG_PASSWORD);
-      assertThat(login(validator, PASSWORD, "2001:db8:0:2::1")).isEqualTo(ErrorMessages.NO_ERROR);
+      assertThat(login(validator, PASSWORD, "2001:db8:1:1::1")).isEqualTo(ErrorMessages.NO_ERROR);
     }
 
     @Test

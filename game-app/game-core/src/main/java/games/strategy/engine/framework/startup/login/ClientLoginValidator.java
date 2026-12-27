@@ -137,10 +137,10 @@ Update TripleA to join it.
     return ErrorMessages.NO_ERROR;
   }
 
-  /** The whole IPv4 address, or the 64 bits of an IPv6 address that name the network. */
+  /** The whole IPv4 address, or the first 48 bits of an IPv6 address. */
   private static ByteBuffer getNetwork(final InetAddress address) {
     final byte[] bytes = address.getAddress();
-    return ByteBuffer.wrap(bytes, 0, Math.min(bytes.length, 8));
+    return ByteBuffer.wrap(bytes, 0, Math.min(bytes.length, 6));
   }
 
   @VisibleForTesting
