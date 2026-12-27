@@ -474,7 +474,10 @@ public class ProOddsCalculator {
   private static Collection<Unit> withoutAlliedCargo(final Collection<Unit> attackingUnits) {
     final Predicate<Unit> aboardAnAlly =
         unit ->
-            unit.getTransportedBy() != null && !unit.getTransportedBy().isOwnedBy(unit.getOwner());
+            unit.getTransportedBy() != null
+                && !unit.getTransportedBy().isOwnedBy(unit.getOwner())
+                // otherwise the unit may be the attacker's own, aboard an ally's transport
+                && attackingUnits.contains(unit.getTransportedBy());
     return CollectionUtils.getMatches(
         attackingUnits, Matches.unitIsLand().and(aboardAnAlly).negate());
   }

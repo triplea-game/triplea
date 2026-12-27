@@ -12,6 +12,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -323,6 +324,35 @@ class ProOddsCalculatorTest extends AbstractClientSettingTestCase {
     assertThat(result.getAverageAttackersRemaining())
         .containsExactlyInAnyOrder(ownCargo, transport, fighter);
     assertThat(result.getTuvSwing()).isEqualTo(8);
+  }
+
+  @Test
+  void ownCargoAboardAnAllysTransportCanBeTheOnlyAttacker() {
+    final Unit alliedTransport =
+        transport(gameData).create(1, gameData.getPlayerList().getPlayerId("Japanese")).getFirst();
+    final Unit ownCargo = infantry(gameData).create(1, germans(gameData)).getFirst();
+    ownCargo.setTransportedBy(alliedTransport);
+    final IBattleCalculator battleCalculator = mockCalculator();
+
+    new ProOddsCalculator(battleCalculator)
+        .callBattleCalc(
+            new ProData(),
+            territory("4 Sea Zone", gameData),
+            List.of(ownCargo),
+            transport(gameData).create(1, russians(gameData)),
+            List.of());
+
+    verify(battleCalculator)
+        .calculate(
+            any(),
+            any(),
+            any(),
+            eq(List.of(ownCargo)),
+            any(),
+            any(),
+            any(),
+            anyBoolean(),
+            anyInt());
   }
 
   private static IBattleCalculator mockCalculator() {
