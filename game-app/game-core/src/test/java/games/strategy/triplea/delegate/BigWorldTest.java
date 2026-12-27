@@ -103,6 +103,37 @@ class BigWorldTest {
     assertThat(attack("Macedonia", "Western Turkey", Matches.unitIsAir())).isEmpty();
   }
 
+  @Test
+  void neutralCannotBeAttackedWhenNeutralsAreImpassable() {
+    startGermanCombatMoveWithNeutralCharge(0, 0);
+    gameData.getProperties().set(Constants.NEUTRALS_ARE_IMPASSABLE, true);
+
+    assertThat(attack("France", "Spain", Matches.unitIsLand()))
+        .contains("Cannot violate neutrality");
+  }
+
+  @Test
+  void landUnitsCannotBlitzThroughNeutralWhenNeutralsAreImpassable() {
+    startGermanCombatMoveWithNeutralCharge(0, 0);
+    gameData.getProperties().set(Constants.NEUTRALS_ARE_IMPASSABLE, true);
+    ((BooleanProperty)
+            gameData
+                .getProperties()
+                .getEditablePropertiesByName()
+                .get(Constants.NEUTRALS_ARE_BLITZABLE))
+        .setValue(true);
+    final Territory westernTurkey = territory("Western Turkey", gameData);
+    gameData.performChange(ChangeFactory.removeUnits(westernTurkey, westernTurkey.getUnits()));
+    final Territory balkans = territory("Balkans", gameData);
+    final Collection<Unit> armour =
+        balkans.getMatches(Matches.unitCanBlitz().and(Matches.unitIsOwnedBy(germans(gameData))));
+    assertThat(armour).isNotEmpty();
+    final Route blitz = new Route(balkans, westernTurkey, territory("Syria", gameData));
+
+    assertThat(moveDelegate(gameData).move(armour, blitz))
+        .contains("Must stop land units when passing through neutral territories");
+  }
+
   private void startGermanCombatMoveWithNeutralCharge(final int charge, final int germanPus) {
     gameData.getProperties().set(Constants.NEUTRAL_CHARGE_PROPERTY, charge);
     final Resource pus = gameData.getResourceList().getResourceOrThrow(Constants.PUS);

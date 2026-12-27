@@ -576,7 +576,8 @@ public class MoveValidator {
       final Route route, final Collection<Unit> units, final GameProperties properties) {
     return route.hasNeutralBeforeEnd()
         && !units.stream().allMatch(Matches.unitIsAir())
-        && isNotNeutralsBlitzable(properties);
+        && (!Properties.getNeutralsBlitzable(properties)
+            || Properties.getNeutralsImpassable(properties));
   }
 
   private MoveValidationResult validateNonCombat(
@@ -845,7 +846,6 @@ public class MoveValidator {
       return result;
     }
     if (Properties.getNeutralsImpassable(data.getProperties())
-        && isNotNeutralsBlitzable(data.getProperties())
         && !route.getMatches(Matches.territoryIsNeutralButNotWater()).isEmpty()) {
       return result.setErrorReturnResult(I18n.text("rules.MoveValidator.cannotViolateNeutrality"));
     }
@@ -1902,11 +1902,6 @@ public class MoveValidator {
                 noEnemyUnits,
                 noAa));
     return prioritizedMovePreferences;
-  }
-
-  private static boolean isNotNeutralsBlitzable(final GameProperties properties) {
-    return !Properties.getNeutralsBlitzable(properties)
-        && !Properties.getNeutralsImpassable(properties);
   }
 
   private static int getNeutralCharge(
