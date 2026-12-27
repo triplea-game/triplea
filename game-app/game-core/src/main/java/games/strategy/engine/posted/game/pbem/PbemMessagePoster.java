@@ -82,7 +82,7 @@ public class PbemMessagePoster {
    * Post summary to form and/or email.
    *
    * @param historyEvents gets the text of an event for each action performed, for the history.
-   * @return true if all posts were successful
+   * @return true if the summary was posted and no post failed
    */
   public boolean post(final Consumer<String> historyEvents, final String title) {
     final Optional<NodeBbForumPoster> forumPoster = newForumPoster();
@@ -158,12 +158,14 @@ public class PbemMessagePoster {
                   }
                 })
             .orElse(false);
+    // The future stays null if posting threw an exception.
+    final boolean forumPosted = forumSuccess != null && !forumSuccess.isCompletedExceptionally();
     final StringBuilder sb = new StringBuilder("Post Turn Summary");
-    if (forumSuccess != null) {
+    if (forumPoster.isPresent()) {
       sb.append(" to ")
           .append(gameProperties.get(IForumPoster.NAME))
           .append(" success = ")
-          .append(forumSuccess.isDone() && !forumSuccess.isCancelled());
+          .append(forumPosted);
     }
     if (emailSender.isPresent()) {
       sb.append(forumPoster.isPresent() ? " and to " : " to ");
@@ -172,7 +174,9 @@ public class PbemMessagePoster {
           .append(emailSuccess);
     }
     historyEvents.accept(sb.toString());
-    return (forumSuccess == null || !forumSuccess.isCancelled()) && emailSuccess;
+    final boolean forumFailed = forumPoster.isPresent() && !forumPosted;
+    final boolean emailFailed = emailSender.isPresent() && !emailSuccess;
+    return (forumPosted || emailSuccess) && !forumFailed && !emailFailed;
   }
 
   private Optional<NodeBbForumPoster> newForumPoster() {
