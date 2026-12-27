@@ -3,7 +3,6 @@ package games.strategy.engine.chat;
 import com.google.common.annotations.VisibleForTesting;
 import games.strategy.engine.framework.I18n;
 import games.strategy.engine.framework.startup.mc.messages.ModeratorMessage;
-import games.strategy.engine.framework.startup.mc.messages.ModeratorPromoted;
 import games.strategy.triplea.EngineImageLoader;
 import java.awt.BorderLayout;
 import java.awt.Dimension;
@@ -63,15 +62,12 @@ public class ChatPlayerPanel extends JPanel implements ChatPlayerListener {
     layoutComponents();
     setupListeners();
     setChat(chat);
-    chat.addMessengersListener(
-        (msg, from) -> {
-          if (msg instanceof ModeratorPromoted msgModetorPromoted) {
-            String newModerator = msgModetorPromoted.getPlayerName();
-            for (int i = 0; i < listModel.getSize(); i++) {
-              if (listModel.get(i).getUserName().toString().equals(newModerator)) {
-                listModel.get(i).setModerator(true);
-                break;
-              }
+    chat.addModeratorListener(
+        newModerator -> {
+          for (int i = 0; i < listModel.getSize(); i++) {
+            if (listModel.get(i).getUserName().toString().equals(newModerator)) {
+              listModel.get(i).setModerator(true);
+              break;
             }
           }
         });
