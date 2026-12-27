@@ -87,11 +87,6 @@ public class MapDescriptionYaml {
     return MapDescriptionYamlWriter.toYamlString(this);
   }
 
-  /** Whether {@link #fromMap(Path)} finds a 'map.yml' file, valid or not. */
-  public static boolean mapHasYamlDescriptor(final Path mapFolder) {
-    return MapDescriptionYamlReader.findMapYmlFile(mapFolder).isPresent();
-  }
-
   public static Optional<MapDescriptionYaml> fromMap(final Path mapFolder) {
     return MapDescriptionYamlReader.readFromMap(mapFolder);
   }

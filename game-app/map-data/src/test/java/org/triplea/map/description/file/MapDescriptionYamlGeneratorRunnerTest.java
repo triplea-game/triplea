@@ -1,6 +1,7 @@
 package org.triplea.map.description.file;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.fail;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -15,8 +16,14 @@ class MapDescriptionYamlGeneratorRunnerTest {
       throws IOException {
     final Path nestedMap = downloadedMaps.resolve("nested");
     givenGameXml(nestedMap.resolve("nested-main"));
-    Files.writeString(nestedMap.resolve("nested-main").resolve("map.yml"), "map_name: nested");
-    // the runner generates files only when more than 4 maps need one
+    Files.writeString(
+        nestedMap.resolve("nested-main").resolve("map.yml"),
+        """
+        map_name: nested
+        games:
+        - game_name: some game
+          file_name: game.xml
+        """);
     for (int i = 0; i < 5; i++) {
       givenGameXml(downloadedMaps.resolve("legacy" + i));
     }
@@ -31,6 +38,20 @@ class MapDescriptionYamlGeneratorRunnerTest {
     assertThat(nestedMap.resolve("map.yml"))
         .as("The map already has a map.yml one folder down, a second one would shadow it")
         .doesNotExist();
+  }
+
+  @Test
+  void generatesForSingleMapWithoutProgressIndicator(@TempDir final Path downloadedMaps)
+      throws IOException {
+    givenGameXml(downloadedMaps.resolve("legacy"));
+
+    MapDescriptionYamlGeneratorRunner.builder()
+        .downloadedMapsFolder(downloadedMaps)
+        .progressIndicator(task -> fail("One map is too quick to show progress for"))
+        .build()
+        .generateYamlFiles();
+
+    assertThat(downloadedMaps.resolve("legacy").resolve("map.yml")).exists();
   }
 
   private static void givenGameXml(final Path mapFolder) throws IOException {
