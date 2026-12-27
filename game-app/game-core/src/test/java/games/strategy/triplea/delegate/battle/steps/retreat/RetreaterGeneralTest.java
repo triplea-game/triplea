@@ -18,6 +18,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import games.strategy.engine.data.GameData;
 import games.strategy.engine.data.GamePlayer;
+import games.strategy.engine.data.GameStep;
 import games.strategy.engine.data.Route;
 import games.strategy.engine.data.Territory;
 import games.strategy.engine.data.Unit;
@@ -98,6 +99,27 @@ class RetreaterGeneralTest extends AbstractClientSettingTestCase {
     assertThat(garrison.get(0).getTransportedBy()).isEqualTo(garrisonTransport);
     assertThat(enemyKarelia.getUnits()).doesNotContainAnyElementsOf(attackers);
     assertThat(conqueredWesternEurope.getUnits()).doesNotContainAnyElementsOf(garrison);
+    assertThat(battleIn(enemyKarelia).getAttackingUnits()).isEmpty();
+  }
+
+  /** So it goes on maps where a player has no noncombat move. */
+  @Test
+  void attackingCargoComesBackWhenTheUnitStateIsResetBeforeTheBattle() {
+    final List<Unit> attackers = infantry(gameData).create(1, germans);
+    final Unit transport = sailWith(attackers);
+    move(attackers, new Route(seaZone5, enemyKarelia));
+    gameData
+        .getSequence()
+        .getStep()
+        .getProperties()
+        .setProperty(GameStep.PropertyKeys.RESET_UNIT_STATE_AT_END, "true");
+    moveDelegate(gameData).end();
+    assertThat(transport.getUnloaded()).isEmpty();
+
+    retreatToSeaZone6();
+
+    assertThat(seaZone6.getUnits()).containsExactlyInAnyOrder(transport, attackers.get(0));
+    assertThat(attackers.get(0).getTransportedBy()).isEqualTo(transport);
     assertThat(battleIn(enemyKarelia).getAttackingUnits()).isEmpty();
   }
 

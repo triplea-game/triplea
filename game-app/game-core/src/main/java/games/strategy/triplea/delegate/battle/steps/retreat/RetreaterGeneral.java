@@ -20,6 +20,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
+import javax.annotation.Nullable;
 import lombok.AllArgsConstructor;
 import org.triplea.java.collections.CollectionUtils;
 
@@ -105,27 +106,43 @@ class RetreaterGeneral implements Retreater {
     final CompositeChange change = new CompositeChange();
     for (final Unit transport :
         CollectionUtils.getMatches(retreatUnits, Matches.unitIsSeaTransport())) {
-      final Territory landing = TransportTracker.getTerritoryTransportHasUnloadedTo(transport);
+      final Territory landing = findLanding(transport);
       if (landing == null) {
         continue;
       }
       // Cargo that never left the transport retreats with it, and lost cargo doesn't come back.
       final Collection<Unit> landed =
+          new HashSet<>(
+              CollectionUtils.getMatches(
+                  battleState.getTransportDependents(List.of(transport)),
+                  Matches.unitIsInTerritory(landing)));
+      final Collection<IBattle> battlesAtLanding =
           CollectionUtils.getMatches(
-              battleState.getTransportDependents(List.of(transport)),
-              Matches.unitIsInTerritory(landing));
+              battleState.getDependentBattles(), battle -> battle.getTerritory().equals(landing));
+      battlesAtLanding.forEach(
+          battle -> landed.addAll(battle.getDependentUnits(List.of(transport))));
       if (landed.isEmpty()) {
         continue;
       }
-      for (final IBattle dependent : battleState.getDependentBattles()) {
-        if (dependent.getTerritory().equals(landing)) {
-          final Route route = new Route(battleState.getBattleSite(), landing);
-          change.add(dependent.removeAttack(route, landed));
-        }
-      }
+      final Route route = new Route(battleState.getBattleSite(), landing);
+      battlesAtLanding.forEach(battle -> change.add(battle.removeAttack(route, landed)));
       TransportTracker.reloadTransports(List.of(transport), change);
       change.add(ChangeFactory.moveUnits(landing, retreatTo, landed));
     }
     return change;
+  }
+
+  private @Nullable Territory findLanding(final Unit transport) {
+    final Territory unloadedTo = TransportTracker.getTerritoryTransportHasUnloadedTo(transport);
+    if (unloadedTo != null) {
+      return unloadedTo;
+    }
+    // Without a noncombat move, the unit state is reset before the battles, and the transport no
+    // longer knows what it unloaded. Attacking cargo is still linked to it.
+    return battleState.getDependentBattles().stream()
+        .filter(battle -> !battle.getDependentUnits(List.of(transport)).isEmpty())
+        .map(IBattle::getTerritory)
+        .findAny()
+        .orElse(null);
   }
 }
