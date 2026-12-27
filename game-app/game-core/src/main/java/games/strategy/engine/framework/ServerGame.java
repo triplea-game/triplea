@@ -642,6 +642,7 @@ public class ServerGame extends AbstractGame {
       // a remote player
       final INode destination = playerManager.getNode(gamePlayer.getName());
       messengers.invokeRemoteMessage(
+          destination,
           ClientGame.getRemoteStepAdvancerName(destination),
           new IGameStepAdvancer.StartPlayerStepRequest(
               getCurrentStep().getName(), EntityRef.of(gamePlayer)),

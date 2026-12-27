@@ -19,6 +19,7 @@ import games.strategy.engine.framework.IGameModifiedChannel.AddChildToEventMessa
 import games.strategy.engine.framework.IGameModifiedChannel.GameDataChangedMessage;
 import games.strategy.engine.framework.IGameModifiedChannel.StartHistoryEventMessage;
 import games.strategy.engine.message.JsonReceiver;
+import games.strategy.engine.message.wire.EntityRef;
 import games.strategy.triplea.Constants;
 import games.strategy.triplea.delegate.DiceRoll;
 import games.strategy.triplea.xml.TestMapGameData;
@@ -131,5 +132,41 @@ class GameModifiedChannelMessagesTest {
     final ArgumentCaptor<Object> received = forClass(Object.class);
     verify(clientsChannel).addChildToEvent(eq("Germans roll"), received.capture());
     assertThat(received.getValue()).usingRecursiveComparison().isEqualTo(dice);
+  }
+
+  /** A display message right after a change names new units, and can be handled before it. */
+  @Test
+  void unitsOfAChangeAreKnownBeforeItIsPerformed() {
+    final Change change = ChangeFactory.addUnits(territory("Germany", hostsGame), newUnits);
+
+    client.arrive(
+        new GameDataChangedMessage(new CompositeChange(new CompositeChange(change)), hostsGame));
+
+    assertThat(EntityRef.resolveUnits(EntityRef.ofUnits(newUnits), clientsGame))
+        .isEqualTo(newUnits)
+        .allMatch(unit -> unit.getOwner() == germans(clientsGame));
+    assertThat(territory("Germany", clientsGame).getUnits()).doesNotContainAnyElementsOf(newUnits);
+  }
+
+  @Test
+  void unitsOfAnEventAreKnownBeforeItIsAdded() {
+    client.arrive(new StartHistoryEventMessage("Germans buy", newUnits.subList(0, 1), hostsGame));
+    client.arrive(new AddChildToEventMessage("one more", newUnits.get(1), hostsGame));
+
+    assertThat(EntityRef.resolveUnits(EntityRef.ofUnits(newUnits), clientsGame))
+        .isEqualTo(newUnits);
+  }
+
+  @Test
+  void arrivalOfAChangeWithoutNewUnitsAddsNothing() {
+    final int unitCount = clientsGame.getUnits().getUnits().size();
+
+    client.arrive(
+        new GameDataChangedMessage(
+            ChangeFactory.removeUnits(
+                territory("Germany", hostsGame), territory("Germany", hostsGame).getUnits()),
+            hostsGame));
+
+    assertThat(clientsGame.getUnits().getUnits()).hasSize(unitCount);
   }
 }

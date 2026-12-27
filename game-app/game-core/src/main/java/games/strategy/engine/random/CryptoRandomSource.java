@@ -138,7 +138,11 @@ public class CryptoRandomSource implements IRandomSource {
   private <R extends GameMessage> R askRemotePlayer(
       final GameMessage request, final GameMessageType<R> replyType) {
     return game.getMessengers()
-        .invokeRemoteMessage(ServerGame.getRemoteRandomName(remotePlayer), request, replyType);
+        .invokeRemoteMessage(
+            game.getPlayerManager().getNode(remotePlayer.getName()),
+            ServerGame.getRemoteRandomName(remotePlayer),
+            request,
+            replyType);
   }
 
   private void awaitVerification() {

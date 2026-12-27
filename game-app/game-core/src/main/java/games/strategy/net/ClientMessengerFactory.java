@@ -28,8 +28,7 @@ public final class ClientMessengerFactory {
       final URI relayUri =
           URI.create("ws://" + HostAndPort.fromParts(props.getHost(), props.getPort()));
       log.info("Connecting to relay: {}", relayUri);
-      return new WebsocketClientMessenger(
-          relayUri, WebsocketTransport.GAME_ID, props.getName(), objectStreamFactory);
+      return new WebsocketClientMessenger(relayUri, WebsocketTransport.GAME_ID, props.getName());
     }
     log.info(String.format("Connecting to bot: %s:%s", props.getHost(), props.getPort()));
     return new ClientMessenger(

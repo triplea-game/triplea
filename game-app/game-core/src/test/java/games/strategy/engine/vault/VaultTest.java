@@ -63,6 +63,7 @@ class VaultTest {
   @Test
   void testLocal() throws Exception {
     final IServerMessenger messenger = mock(IServerMessenger.class);
+    when(messenger.newGameMessenger(any())).thenCallRealMethod();
     when(messenger.getLocalNode()).thenReturn(new Node("dummy", InetAddress.getLocalHost(), 0));
     final Vault vault = newVault(messenger);
     final byte[] data = new byte[] {0, 1, 2, 3, 4, 5};

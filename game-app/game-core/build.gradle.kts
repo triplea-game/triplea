@@ -21,6 +21,7 @@ dependencies {
     // see https://github.com/mockito/mockito/releases/tag/v5.0.0 for more information
 
     testFixturesImplementation(project(":java-extras"))
+    testFixturesImplementation(project(":lobby-client-data"))
     testFixturesImplementation(libs.bundles.junit)
     testFixturesImplementation(libs.bundles.mockito)
     testFixturesImplementation(libs.jsr305) {

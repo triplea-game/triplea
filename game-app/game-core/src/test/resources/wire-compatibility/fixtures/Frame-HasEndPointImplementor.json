@@ -1,0 +1,6 @@
+{
+  "type": "hasEndPointImplementor",
+  "payload": {
+    "endPointName": "display"
+  }
+}

@@ -1,20 +1,13 @@
 package games.strategy.net;
 
-import com.google.common.annotations.VisibleForTesting;
 import games.strategy.engine.chat.IChatChannel;
-import games.strategy.engine.message.ChannelMessenger;
 import games.strategy.engine.message.GameMessage;
 import games.strategy.engine.message.GameMessageType;
-import games.strategy.engine.message.IChannelMessenger;
+import games.strategy.engine.message.GameMessenger;
 import games.strategy.engine.message.IChannelSubscriber;
-import games.strategy.engine.message.IRemote;
-import games.strategy.engine.message.IRemoteMessenger;
-import games.strategy.engine.message.MessageContext;
-import games.strategy.engine.message.RemoteMessenger;
 import games.strategy.engine.message.RemoteName;
 import games.strategy.engine.message.unifiedmessenger.TypedMessageHandler;
 import games.strategy.engine.message.unifiedmessenger.TypedMessageRegistry;
-import games.strategy.engine.message.unifiedmessenger.UnifiedMessenger;
 import games.strategy.engine.message.wire.VoidAck;
 import java.io.Serializable;
 import java.util.function.BiConsumer;
@@ -23,29 +16,16 @@ import java.util.function.Predicate;
 import java.util.function.Supplier;
 import lombok.ToString;
 
-/** Convenience grouping of a messenger, remote messenger and channel messenger. */
+/** Convenience grouping of a messenger and what sends the messages of a game over it. */
 @ToString
-public class Messengers implements IMessenger, IRemoteMessenger, IChannelMessenger {
+public class Messengers implements IMessenger, GameMessenger {
   private final IMessenger messenger;
-  private final IRemoteMessenger remoteMessenger;
-  private final IChannelMessenger channelMessenger;
   private final TypedMessageRegistry messageRegistry = new TypedMessageRegistry();
+  private final GameMessenger gameMessenger;
 
   public Messengers(final IMessenger messenger) {
     this.messenger = messenger;
-    final UnifiedMessenger unifiedMessenger = new UnifiedMessenger(messenger);
-    channelMessenger = new ChannelMessenger(unifiedMessenger);
-    remoteMessenger = new RemoteMessenger(unifiedMessenger);
-  }
-
-  @VisibleForTesting
-  public Messengers(
-      final IMessenger messenger,
-      final IRemoteMessenger remoteMessenger,
-      final IChannelMessenger channelMessenger) {
-    this.messenger = messenger;
-    this.remoteMessenger = remoteMessenger;
-    this.channelMessenger = channelMessenger;
+    gameMessenger = messenger.newGameMessenger(messageRegistry);
   }
 
   /**
@@ -68,45 +48,46 @@ public class Messengers implements IMessenger, IRemoteMessenger, IChannelMesseng
         });
   }
 
-  // A message is sent as the remote call that it stands for, which the players of all releases
-  // understand: its handler makes the call on this node, with a proxy as the endpoint.
-
-  /** Broadcasts a message to every subscriber of the channel. */
-  public void sendChannelMessage(final RemoteName channel, final GameMessage message) {
-    makeCall(message, getChannelBroadcaster(channel));
+  /**
+   * Registers what to do as soon as a message of this type arrives, before any later message is
+   * handled. See {@link TypedMessageRegistry#registerArrivalAction}. Over sockets it never runs, as
+   * only calls arrive there, and reading one adds the units that it names.
+   */
+  public <T extends GameMessage> void registerArrivalAction(
+      final GameMessageType<T> type, final Consumer<T> action) {
+    messageRegistry.registerArrivalAction(type, action);
   }
 
-  /**
-   * Broadcasts a message about something that this node already has as objects, eg: a change to the
-   * game. The subscribers on this node get those objects rather than the message.
-   *
-   * @param localCall Runs with each subscriber on this node, in the order of all broadcasts.
-   */
-  @SuppressWarnings("unchecked")
+  @Override
+  public void sendChannelMessage(final RemoteName channel, final GameMessage message) {
+    gameMessenger.sendChannelMessage(channel, message);
+  }
+
+  @Override
   public <T extends IChannelSubscriber> void sendChannelMessage(
       final RemoteName channel, final Supplier<GameMessage> message, final Consumer<T> localCall) {
-    localCall.accept((T) getChannelBroadcaster(channel));
+    gameMessenger.sendChannelMessage(channel, message, localCall);
   }
 
-  /** Sends a request without waiting for it, ignoring its reply. */
-  public void sendRemoteMessage(final RemoteName remote, final GameMessage request) {
-    makeCall(request, getRemote(remote, true));
+  @Override
+  public void sendRemoteMessage(
+      final INode client, final RemoteName remote, final GameMessage request) {
+    gameMessenger.sendRemoteMessage(client, remote, request);
   }
 
-  /** Sends a request, which can be to this node, and waits for its reply. */
+  /** Sends a request to the host, which can be this node, and waits for its reply. */
   public <R extends GameMessage> R invokeRemoteMessage(
       final RemoteName remote, final GameMessage request, final GameMessageType<R> replyType) {
-    return replyType.getPayloadType().cast(makeCall(request, getRemote(remote)));
+    return invokeRemoteMessage(getServerNode(), remote, request, replyType);
   }
 
-  private GameMessage makeCall(final GameMessage message, final Object proxy) {
-    final INode outerSender = MessageContext.getSender();
-    MessageContext.setSenderNodeForThread(getLocalNode());
-    try {
-      return messageRegistry.handle(message, proxy);
-    } finally {
-      MessageContext.setSenderNodeForThread(outerSender);
-    }
+  @Override
+  public <R extends GameMessage> R invokeRemoteMessage(
+      final INode receiver,
+      final RemoteName remote,
+      final GameMessage request,
+      final GameMessageType<R> replyType) {
+    return gameMessenger.invokeRemoteMessage(receiver, remote, request, replyType);
   }
 
   // TODO: API could be improved, perhaps return an optional, and/or store exact instance types from
@@ -117,73 +98,52 @@ public class Messengers implements IMessenger, IRemoteMessenger, IChannelMesseng
 
   public void addChatChannelSubscriber(
       final IChatChannel chatChannelSubscriber, final String chatChannelName) {
-    channelMessenger.registerChannelSubscriber(
+    gameMessenger.registerChannelSubscriber(
         chatChannelSubscriber, new RemoteName(chatChannelName, IChatChannel.class));
   }
 
   @Override
-  public IChannelSubscriber getChannelBroadcaster(final RemoteName channelName) {
-    return channelMessenger.getChannelBroadcaster(channelName);
-  }
-
-  @Override
   public void registerChannelSubscriber(final Object implementor, final RemoteName channelName) {
-    channelMessenger.registerChannelSubscriber(implementor, channelName);
+    gameMessenger.registerChannelSubscriber(implementor, channelName);
   }
 
   @Override
   public void unregisterChannelSubscriber(final Object implementor, final RemoteName channelName) {
-    channelMessenger.unregisterChannelSubscriber(implementor, channelName);
+    gameMessenger.unregisterChannelSubscriber(implementor, channelName);
   }
 
   @Override
   public void holdBroadcasts(final RemoteName channelName, final INode node) {
-    channelMessenger.holdBroadcasts(channelName, node);
+    gameMessenger.holdBroadcasts(channelName, node);
   }
 
   @Override
   public void discardHeldBroadcasts(final RemoteName channelName, final INode node) {
-    channelMessenger.discardHeldBroadcasts(channelName, node);
+    gameMessenger.discardHeldBroadcasts(channelName, node);
   }
 
   @Override
   public void dropBroadcasts(final RemoteName channelName, final Predicate<INode> sender) {
-    channelMessenger.dropBroadcasts(channelName, sender);
-  }
-
-  @Override
-  public IRemote getRemote(final RemoteName name) {
-    return remoteMessenger.getRemote(name);
-  }
-
-  @Override
-  public IRemote getRemote(final RemoteName name, final boolean ignoreResults) {
-    return remoteMessenger.getRemote(name, ignoreResults);
+    gameMessenger.dropBroadcasts(channelName, sender);
   }
 
   @Override
   public void registerRemote(final Object implementor, final RemoteName name) {
-    remoteMessenger.registerRemote(implementor, name);
+    gameMessenger.registerRemote(implementor, name);
   }
 
   @Override
   public void registerSingleThreadedRemote(final Object implementor, final RemoteName name) {
-    remoteMessenger.registerSingleThreadedRemote(implementor, name);
+    gameMessenger.registerSingleThreadedRemote(implementor, name);
   }
 
   @Override
   public void unregisterRemote(final String name) {
-    remoteMessenger.unregisterRemote(name);
+    gameMessenger.unregisterRemote(name);
   }
 
-  @Override
   public void unregisterRemote(final RemoteName name) {
-    remoteMessenger.unregisterRemote(name);
-  }
-
-  @Override
-  public boolean hasLocalImplementor(final RemoteName name) {
-    return remoteMessenger.hasLocalImplementor(name);
+    unregisterRemote(name.getName());
   }
 
   @Override

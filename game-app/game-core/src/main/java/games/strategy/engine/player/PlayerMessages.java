@@ -13,6 +13,7 @@ import games.strategy.engine.message.wire.BooleanResponse;
 import games.strategy.engine.message.wire.EntityRef;
 import games.strategy.engine.message.wire.IntArrayResponse;
 import games.strategy.engine.message.wire.VoidAck;
+import games.strategy.net.INode;
 import games.strategy.net.Messengers;
 import games.strategy.triplea.delegate.DiceRoll;
 import games.strategy.triplea.delegate.data.CasualtyDetails;
@@ -36,11 +37,16 @@ import org.triplea.util.Tuple;
 @Slf4j
 public class PlayerMessages implements Player {
   private final Messengers messengers;
+
+  /** Where the player is, which can be this node. */
+  private final INode node;
+
   @Getter private final GamePlayer gamePlayer;
 
   private <R extends GameMessage> R ask(
       final GameMessage request, final GameMessageType<R> replyType) {
-    return messengers.invokeRemoteMessage(ServerGame.getRemoteName(gamePlayer), request, replyType);
+    return messengers.invokeRemoteMessage(
+        node, ServerGame.getRemoteName(gamePlayer), request, replyType);
   }
 
   /** Finds what the answer names in the game of this node. */

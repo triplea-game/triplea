@@ -344,8 +344,7 @@ then check your firewall rules.""",
     return new WebsocketServerMessenger(
         GameRelayServer.createLocalhostConnectionUri(gameRelayServer.getPort()),
         WebsocketTransport.GAME_ID,
-        props.getName(),
-        objectStreamFactory);
+        props.getName());
   }
 
   /** Registers the messages between the host and its clients while a game is set up. */
@@ -652,7 +651,7 @@ then check your firewall rules.""",
       if (serverLauncher != null) {
         final RemoteName remoteName = getObserverWaitingToStartName(newNode);
         serverLauncher.addObserver(
-            IObserverWaitingToJoin.sendingTo(remoteName, messengers), newNode);
+            IObserverWaitingToJoin.sendingTo(newNode, remoteName, messengers), newNode);
         return true;
       }
       return false;

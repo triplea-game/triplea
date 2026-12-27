@@ -1,0 +1,10 @@
+{
+  "type": "spokeInvocationResults",
+  "payload": {
+    "methodCallId": "5f0c1f4e-9f3a-4d0b-8a51-1f0f8f6f2a10",
+    "error": {
+      "code": "connectionLost",
+      "text": "Connection to client lost"
+    }
+  }
+}

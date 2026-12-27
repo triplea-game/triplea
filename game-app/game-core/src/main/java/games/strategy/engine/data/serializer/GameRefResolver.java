@@ -76,6 +76,13 @@ public final class GameRefResolver {
     }
   }
 
+  /** Whether the game has a unit with this id. */
+  public boolean hasUnit(final UUID id) {
+    try (GameData.Unlocker ignored = data.acquireReadLock()) {
+      return findUnit(id) != null;
+    }
+  }
+
   /**
    * Returns the unit with this id, creating it if the game has none. Only a change that adds or
    * removes units and the units shown with a history event, which can come before that change, may

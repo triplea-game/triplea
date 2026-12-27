@@ -2,7 +2,6 @@ package games.strategy.net.websocket.transport;
 
 import games.strategy.net.ILoginValidator;
 import games.strategy.net.INode;
-import games.strategy.net.IObjectStreamFactory;
 import games.strategy.net.IServerMessenger;
 import games.strategy.net.IpFinder;
 import java.io.IOException;
@@ -32,23 +31,16 @@ public class WebsocketServerMessenger extends RelayMessenger implements IServerM
   @Getter(onMethod_ = {@Override})
   private final InetSocketAddress hostingAddress;
 
-  public WebsocketServerMessenger(
-      final URI relayUri,
-      final String gameId,
-      final String playerName,
-      final IObjectStreamFactory objectStreamFactory)
+  public WebsocketServerMessenger(final URI relayUri, final String gameId, final String playerName)
       throws IOException {
-    super(relayUri, gameId, playerName, objectStreamFactory);
+    super(relayUri, gameId, playerName);
     hostingAddress = new InetSocketAddress(IpFinder.findInetAddress(), relayUri.getPort());
   }
 
   /** Hosts a game on a relay server, with a host's pass from the lobby. */
-  public WebsocketServerMessenger(
-      final URI relayUri,
-      final RelayCredentials credentials,
-      final IObjectStreamFactory objectStreamFactory)
+  public WebsocketServerMessenger(final URI relayUri, final RelayCredentials credentials)
       throws IOException {
-    super(relayUri, credentials, objectStreamFactory);
+    super(relayUri, credentials);
     // Synthetic too, because nobody connects to this computer.
     hostingAddress = getLocalNode().getSocketAddress();
   }
