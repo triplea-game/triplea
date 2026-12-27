@@ -3,6 +3,7 @@ package games.strategy.triplea;
 import games.strategy.engine.data.Change;
 import games.strategy.engine.data.CompositeChange;
 import games.strategy.engine.data.GamePlayer;
+import games.strategy.engine.data.GameState;
 import games.strategy.engine.data.Territory;
 import games.strategy.engine.data.Unit;
 import games.strategy.engine.data.UnitType;
@@ -261,5 +262,20 @@ public class UnitUtils {
       }
     }
     return player;
+  }
+
+  /** Counts units of the given type currently owned by the player, including unplaced units. */
+  public static int getOwnedUnitCount(
+      final UnitType type, final GamePlayer player, final GameState data) {
+    final Predicate<Unit> ownedOfType =
+        Matches.unitIsOfType(type).and(Matches.unitIsOwnedBy(player));
+
+    int owned = player.getUnitCollection().countMatches(Matches.unitIsOfType(type));
+
+    for (final Territory territory : data.getMap().getTerritories()) {
+      owned += territory.getUnitCollection().countMatches(ownedOfType);
+    }
+
+    return owned;
   }
 }
