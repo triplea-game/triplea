@@ -3,6 +3,7 @@ package games.strategy.net.websocket.transport;
 import com.google.common.annotations.VisibleForTesting;
 import com.google.common.base.Strings;
 import com.google.gson.Gson;
+import games.strategy.engine.message.json.MessageFrames;
 import games.strategy.net.INode;
 import games.strategy.net.websocket.transport.MessageSignature.Purpose;
 import java.nio.ByteBuffer;
@@ -224,6 +225,11 @@ final class SignedRelaySession {
     }
     if (!isHost() && members.values().stream().noneMatch(member -> member.pass.host())) {
       throw new UntrustedRelayException("it let us in without a host");
+    }
+    // The relay refuses a guest that is older than the host
+    if (!isHost() && welcome.messagesVersion() < MessageFrames.VERSION) {
+      leave(RelayMessenger.HOST_IS_OLDER);
+      return;
     }
     joined = true;
     timer.scheduleWithFixedDelay(

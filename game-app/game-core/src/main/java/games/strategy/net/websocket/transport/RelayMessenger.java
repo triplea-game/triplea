@@ -54,6 +54,9 @@ import org.triplea.java.StringUtils;
 @Slf4j
 abstract class RelayMessenger implements IMessenger {
   private static final Gson GSON = new Gson();
+  static final String HOST_IS_OLDER =
+      "The host has an older version of TripleA. Ask them to update it, then join again.";
+
   private static final long HANDSHAKE_TIMEOUT_SECONDS = 20;
 
   /** Leaves time for the host to answer too, which may first have to finish sending a save. */
@@ -93,7 +96,7 @@ abstract class RelayMessenger implements IMessenger {
 
   RelayMessenger(final URI relayUri, final String gameId, final String playerName)
       throws IOException {
-    this(relayUri, gameId, new JoinPayload(playerName), null);
+    this(relayUri, gameId, new JoinPayload(playerName, null, MessageFrames.VERSION), null);
   }
 
   /** Joins the game that the pass is for, and signs all messages. */
@@ -101,7 +104,7 @@ abstract class RelayMessenger implements IMessenger {
     this(
         relayUri,
         credentials.getPass().gameId(),
-        new JoinPayload(null, credentials.getSignedPass()),
+        new JoinPayload(null, credentials.getSignedPass(), MessageFrames.VERSION),
         credentials);
   }
 
@@ -210,6 +213,11 @@ abstract class RelayMessenger implements IMessenger {
     if (welcome.host() != isServer()) {
       onConnectionLost(
           isServer() ? "a game is already hosted there" : "no game is being hosted there");
+      return;
+    }
+    // The relay refuses a client that is older than the host
+    if (!isServer() && welcome.messagesVersion() < MessageFrames.VERSION) {
+      onConnectionLost(HOST_IS_OLDER);
       return;
     }
     for (final MemberInfo member : welcome.members()) {

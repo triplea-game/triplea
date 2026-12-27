@@ -28,6 +28,12 @@ import org.apache.commons.lang3.StringUtils;
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class MessageFrames {
   /**
+   * Goes up when older releases can't cope with the messages any more. Their players then read that
+   * they must update. Releases that sent no JSON over a relay count as 0.
+   */
+  public static final int VERSION = 1;
+
+  /**
    * The largest frames carry a whole game, as Base64. A message to a relay can be 16 MiB, so this
    * leaves room for what is put around the frame.
    */

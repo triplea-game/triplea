@@ -205,7 +205,11 @@ class RelayServerMainTest {
 
     stranger.sendMessage(
         new GameRelayEnvelope(
-            "game", null, null, GameRelayEnvelope.TYPE_JOIN, GSON.toJson(new JoinPayload("host"))));
+            "game",
+            null,
+            null,
+            GameRelayEnvelope.TYPE_JOIN,
+            GSON.toJson(new JoinPayload("host", null, 1))));
 
     await().until(() -> closeReasons.size() == 1);
     assertThat(closeReasons)
@@ -247,7 +251,7 @@ class RelayServerMainTest {
             }
           });
       client.connect();
-      send(GameRelayEnvelope.TYPE_JOIN, new JoinPayload(null, pass));
+      send(GameRelayEnvelope.TYPE_JOIN, new JoinPayload(null, pass, 1));
     }
 
     private void send(final String type, final Object payload) {

@@ -230,7 +230,7 @@ class GameRelayServerTest {
             null,
             null,
             GameRelayEnvelope.TYPE_JOIN,
-            GSON.toJson(new JoinPayload(null, pass))));
+            GSON.toJson(new JoinPayload(null, pass, 1))));
     Awaitility.await().atMost(TIMEOUT).until(() -> received.size() == 1);
     final String challenge =
         GSON.fromJson(received.get(0).payload(), ChallengePayload.class).challenge();
@@ -319,7 +319,11 @@ class GameRelayServerTest {
     private void join(final String name) {
       client.sendMessage(
           new GameRelayEnvelope(
-              gameId, null, null, GameRelayEnvelope.TYPE_JOIN, GSON.toJson(new JoinPayload(name))));
+              gameId,
+              null,
+              null,
+              GameRelayEnvelope.TYPE_JOIN,
+              GSON.toJson(new JoinPayload(name, null, 1))));
       final GameRelayEnvelope welcome = awaitMessages(GameRelayEnvelope.TYPE_WELCOME, 1).get(0);
       final WelcomePayload welcomePayload = GSON.fromJson(welcome.payload(), WelcomePayload.class);
       nodeId = welcomePayload.nodeId();

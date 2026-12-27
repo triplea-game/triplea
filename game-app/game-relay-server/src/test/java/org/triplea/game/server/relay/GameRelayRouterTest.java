@@ -132,6 +132,27 @@ class GameRelayRouterTest {
     assertThat(router.memberCount("game")).isZero();
   }
 
+  /** Releases from before there were versions send only a name. */
+  @Test
+  @DisplayName("A player whose messages are older than the host's reads what to do")
+  void playerOlderThanTheHostIsRefused() {
+    final FakeSession host = join("game", "host");
+    final FakeSession player = new FakeSession("10.0.0.2");
+
+    player.says(
+        router,
+        new GameRelayEnvelope(
+            "game", null, null, GameRelayEnvelope.TYPE_JOIN, "{'playerName':'player'}"));
+
+    await().until(() -> !player.open);
+    assertThat(player.closeReason)
+        .isEqualTo(
+            "This game is hosted with a newer version of TripleA. Update TripleA to join it.");
+    assertThat(player.received).isEmpty();
+    assertThat(host.received).as("only its own welcome").hasSize(1);
+    assertThat(router.memberCount("game")).isEqualTo(1);
+  }
+
   @Test
   @DisplayName("A JOIN handled after its connection closed does not leave a member behind")
   void joinFromClosedSessionIsIgnored() {
@@ -350,7 +371,11 @@ class GameRelayRouterTest {
 
   private static GameRelayEnvelope joinMessage(final String gameId, final String name) {
     return new GameRelayEnvelope(
-        gameId, null, null, GameRelayEnvelope.TYPE_JOIN, GSON.toJson(new JoinPayload(name)));
+        gameId,
+        null,
+        null,
+        GameRelayEnvelope.TYPE_JOIN,
+        GSON.toJson(new JoinPayload(name, null, 1)));
   }
 
   private static GameRelayEnvelope gameMessage(@Nullable final String to, final String payload) {

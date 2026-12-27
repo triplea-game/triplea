@@ -42,10 +42,10 @@ Main classes (`org.triplea.game.server`):
 
 | Type | Direction | Meaning |
 |------|-----------|---------|
-| `JOIN` | client → relay | Join a game, by game id and name or by pass |
+| `JOIN` | client → relay | Join a game, by game id and name or by pass, with the version of its messages |
 | `CHALLENGE` | relay → joiner | Random text to sign. Only with passes |
 | `PROOF` | joiner → relay | The signed challenge. Only with passes |
-| `WELCOME` | relay → joiner | Its node id, whether it is host, and the members in join order (host first), with their passes |
+| `WELCOME` | relay → joiner | Its node id, whether it is host, the members in join order (host first) with their passes, and the version of the host's messages |
 | `MEMBER_JOINED`, `MEMBER_LEFT` | relay → others | Membership changes; a new member comes with its pass |
 | `GAME` | client → relay → members | Game traffic: to one member, or to all others if `to` is absent |
 | `BOOT` | host → relay | Disconnect a member, optionally banning its IP from this game |
@@ -59,6 +59,9 @@ Main classes (`org.triplea.game.server`):
   and others receive, many times what it sent. JSON has short and long ways to write a
   character, and Gson uses long ones for `<` and the like unless it is told not to. The
   relay disconnects a client whose message would still grow.
+- A client whose messages have a lower version than those of the host is refused, with or without
+  a pass. A client with a higher one sees that in the `WELCOME` and leaves. The relay only compares
+  the versions, so it needs no update when they go up.
 - When the host leaves, the relay disconnects the game's other members.
 - A client that is refused or removed gets the reason in the close frame, which holds
   at most 123 bytes. Players see it, so write it for them.

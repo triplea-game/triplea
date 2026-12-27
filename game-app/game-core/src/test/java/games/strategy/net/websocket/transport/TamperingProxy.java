@@ -10,7 +10,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
-import java.util.function.Predicate;
 import org.triplea.game.server.GameRelayServer;
 import org.triplea.game.server.relay.GameRelayEnvelope;
 import org.triplea.http.client.web.socket.GenericWebSocketClient;
@@ -28,12 +27,12 @@ final class TamperingProxy implements AutoCloseable {
   /** What the player gets in place of each envelope from the relay. */
   volatile Function<GameRelayEnvelope, List<GameRelayEnvelope>> toPlayer = List::of;
 
-  /** Whether an envelope from the player gets to the relay. */
-  volatile Predicate<GameRelayEnvelope> passesToRelay = envelope -> true;
+  /** What the relay gets in place of each envelope from the player. */
+  volatile Function<GameRelayEnvelope, List<GameRelayEnvelope>> toRelay = List::of;
 
   private final URI relayUri;
   private final StandaloneWebsocketServer server;
-  private volatile GenericWebSocketClient toRelay;
+  private volatile GenericWebSocketClient relay;
 
   TamperingProxy(final URI relayUri) throws IOException {
     this.relayUri = relayUri;
@@ -41,14 +40,12 @@ final class TamperingProxy implements AutoCloseable {
     messagingBus.addMessageListener(
         GameRelayEnvelope.TYPE,
         context -> {
-          if (toRelay == null) {
-            toRelay = connectToRelay(context.getSenderSession());
+          if (relay == null) {
+            relay = connectToRelay(context.getSenderSession());
           }
-          if (passesToRelay.test(context.getMessage())) {
-            toRelay.sendMessage(context.getMessage());
-          }
+          toRelay.apply(context.getMessage()).forEach(relay::sendMessage);
         });
-    messagingBus.addSessionDisconnectListener((bus, session) -> toRelay.shutdown());
+    messagingBus.addSessionDisconnectListener((bus, session) -> relay.shutdown());
     server =
         new StandaloneWebsocketServer(
             new GenericWebSocket(messagingBus),

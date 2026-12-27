@@ -371,6 +371,28 @@ class WebsocketMessengerIntegrationTest {
         .hasMessageContaining("no game is being hosted there");
   }
 
+  /** Such a host sends only its name, and the relay that it runs passes no version on. */
+  @Test
+  @DisplayName("Joining a host with an older release fails with what to do")
+  void joiningAnOlderHostFails() {
+    final GenericWebSocketClient olderHost = new GenericWebSocketClient(relayUri, Map.of());
+    olderHost.connect();
+    olderHost.sendMessage(
+        new GameRelayEnvelope(
+            "older-host", null, null, GameRelayEnvelope.TYPE_JOIN, "{'playerName':'host'}"));
+    try {
+      await()
+          .untilAsserted(
+              () ->
+                  assertThatThrownBy(() -> joinGame("older-host", "client"))
+                      .isInstanceOf(IOException.class)
+                      .hasMessageContaining(
+                          "The host has an older version of TripleA. Ask them to update it, then join again."));
+    } finally {
+      olderHost.shutdown();
+    }
+  }
+
   @Test
   @DisplayName("Hosting a game that already has a host fails")
   void hostingTheSameGameTwiceFails() {
@@ -437,7 +459,10 @@ class WebsocketMessengerIntegrationTest {
     final GenericWebSocketClient stranger = new GenericWebSocketClient(relayUri, Map.of());
     try {
       stranger.connect();
-      sendToRelay(stranger, GameRelayEnvelope.TYPE_JOIN, "{\"playerName\":\"stranger\"}");
+      sendToRelay(
+          stranger,
+          GameRelayEnvelope.TYPE_JOIN,
+          "{'playerName':'stranger','messagesVersion':" + MessageFrames.VERSION + "}");
       final String good = MessageFrames.toJson(frame("from the stranger"));
       for (final String payload :
           Arrays.asList(

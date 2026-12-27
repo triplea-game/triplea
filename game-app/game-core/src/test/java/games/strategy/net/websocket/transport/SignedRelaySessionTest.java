@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Named.named;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 import com.google.common.base.Strings;
+import games.strategy.engine.message.json.MessageFrames;
 import games.strategy.net.websocket.transport.FakeRelay.Player;
 import games.strategy.net.websocket.transport.MessageSignature.Purpose;
 import java.time.Duration;
@@ -783,7 +784,8 @@ class SignedRelaySessionTest {
   private static GameRelayEnvelope welcome(
       final String nodeId, final boolean host, final MemberInfo... members) {
     return FakeRelay.control(
-        GameRelayEnvelope.TYPE_WELCOME, new WelcomePayload(nodeId, host, List.of(members)));
+        GameRelayEnvelope.TYPE_WELCOME,
+        new WelcomePayload(nodeId, host, List.of(members), MessageFrames.VERSION));
   }
 
   private static GameRelayEnvelope memberJoined(

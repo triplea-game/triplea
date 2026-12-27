@@ -70,6 +70,8 @@ public class GameRelayRouter {
 
   private static final int MAX_NAME_LENGTH = 50;
   private static final String BANNED = "You have been banned";
+  private static final String OLDER_THAN_HOST =
+      "This game is hosted with a newer version of TripleA. Update TripleA to join it.";
   private static final String DRAINING =
       "This server is about to restart and takes no new games. Start again from the lobby.";
 
@@ -143,6 +145,7 @@ public class GameRelayRouter {
   private record Member(
       String nodeId,
       String name,
+      int messagesVersion,
       String gameId,
       WebSocketSession session,
       boolean host,
@@ -176,7 +179,8 @@ public class GameRelayRouter {
     boolean isValid(JoinPass pass, String challenge, String signature);
   }
 
-  private record PendingJoin(JoinPass pass, String signedPass, String challenge) {}
+  private record PendingJoin(
+      JoinPass pass, String signedPass, int messagesVersion, String challenge) {}
 
   /** Creates a router for a relay that anyone may join, eg: in the process of a game's host. */
   public GameRelayRouter() {
@@ -216,11 +220,12 @@ public class GameRelayRouter {
   }
 
   private void handleJoin(final WebSocketSession session, final GameRelayEnvelope envelope) {
-    final Optional<JoinPayload> join = parse(envelope.payload(), JoinPayload.class);
+    final JoinPayload join =
+        parse(envelope.payload(), JoinPayload.class).orElse(new JoinPayload(null, null, 0));
     if (passVerifier == null) {
-      joinWithoutPass(session, envelope.gameId(), join.map(JoinPayload::playerName).orElse(null));
+      joinWithoutPass(session, envelope.gameId(), join);
     } else {
-      challenge(session, join.map(JoinPayload::pass).orElse(""), passVerifier);
+      challenge(session, join, passVerifier);
     }
   }
 
@@ -235,12 +240,11 @@ public class GameRelayRouter {
   }
 
   private synchronized void joinWithoutPass(
-      final WebSocketSession session,
-      @Nullable final String gameId,
-      @Nullable final String requestedName) {
+      final WebSocketSession session, @Nullable final String gameId, final JoinPayload join) {
     if (!canJoin(session)) {
       return;
     }
+    final String requestedName = join.playerName();
     if (gameId == null
         || gameId.length() > MAX_GAME_ID_LENGTH
         || Strings.nullToEmpty(requestedName).isBlank()) {
@@ -256,10 +260,15 @@ public class GameRelayRouter {
       refuse(session, DRAINING);
       return;
     }
+    if (isOlderThanHost(join.messagesVersion(), members.values())) {
+      refuse(session, OLDER_THAN_HOST);
+      return;
+    }
     addMember(
         new Member(
             UUID.randomUUID().toString(),
             uniqueName(requestedName, members),
+            join.messagesVersion(),
             gameId,
             session,
             members.isEmpty(),
@@ -269,10 +278,11 @@ public class GameRelayRouter {
   }
 
   private void challenge(
-      final WebSocketSession session, final String signedPass, final JoinPassVerifier verifier) {
+      final WebSocketSession session, final JoinPayload join, final JoinPassVerifier verifier) {
     if (!canJoin(session)) {
       return;
     }
+    final String signedPass = Strings.nullToEmpty(join.pass());
     final JoinPass pass = verifier.verifyForJoining(signedPass, Instant.now()).orElse(null);
     if (pass == null) {
       refuse(session, "No valid pass for this game. Join it again from the lobby.");
@@ -283,7 +293,8 @@ public class GameRelayRouter {
       if (!canJoin(session)) {
         return;
       }
-      pendingJoins.put(session.getId(), new PendingJoin(pass, signedPass, challenge));
+      pendingJoins.put(
+          session.getId(), new PendingJoin(pass, signedPass, join.messagesVersion(), challenge));
     }
     send(
         session,
@@ -304,7 +315,7 @@ public class GameRelayRouter {
     final String signature =
         parse(envelope.payload(), ProofPayload.class).map(ProofPayload::signature).orElse("");
     if (proofCheck.isValid(join.pass, join.challenge, signature)) {
-      joinWithPass(session, join.pass, join.signedPass);
+      joinWithPass(session, join);
     } else {
       refuse(session, "This pass belongs to another player");
     }
@@ -314,11 +325,11 @@ public class GameRelayRouter {
     return pendingJoins.remove(session.getId());
   }
 
-  private synchronized void joinWithPass(
-      final WebSocketSession session, final JoinPass pass, final String signedPass) {
+  private synchronized void joinWithPass(final WebSocketSession session, final PendingJoin join) {
     if (!canJoin(session)) {
       return;
     }
+    final JoinPass pass = join.pass;
     final InetAddress address = session.getRemoteAddress();
     // A host may have banned a player who shares the host's address.
     if (lobbyBans.getIfPresent(ClientNetwork.of(address)) != null
@@ -335,7 +346,7 @@ public class GameRelayRouter {
       refuse(session, "You are in too many games on this server");
       return;
     }
-    final Optional<String> refusal = reasonToRefuse(pass, address, members);
+    final Optional<String> refusal = reasonToRefuse(join, address, members);
     if (refusal.isPresent()) {
       refuse(session, refusal.get());
       return;
@@ -350,10 +361,11 @@ public class GameRelayRouter {
         new Member(
             UUID.randomUUID().toString(),
             pass.playerName(),
+            join.messagesVersion,
             pass.gameId(),
             session,
             pass.host(),
-            signedPass,
+            join.signedPass,
             pass.playerPublicKey(),
             new AtomicLong()));
   }
@@ -374,7 +386,8 @@ public class GameRelayRouter {
 
   /** Returns what to tell a player whom the game's members leave no place for. */
   private static Optional<String> reasonToRefuse(
-      final JoinPass pass, final InetAddress address, final Collection<Member> members) {
+      final PendingJoin join, final InetAddress address, final Collection<Member> members) {
+    final JoinPass pass = join.pass;
     final List<Member> others =
         members.stream().filter(member -> !isReplacedBy(member, pass)).toList();
     if (pass.host()) {
@@ -384,6 +397,9 @@ public class GameRelayRouter {
     }
     if (members.isEmpty()) {
       return Optional.of("The host has not joined this game yet. Try again in a moment.");
+    }
+    if (isOlderThanHost(join.messagesVersion, members)) {
+      return Optional.of(OLDER_THAN_HOST);
     }
     if (others.stream().anyMatch(member -> member.host && member.isNamed(pass))) {
       return Optional.of("The host of this game has the same name");
@@ -397,6 +413,12 @@ public class GameRelayRouter {
             >= MAX_MEMBERS_PER_CLIENT
         ? Optional.of("Too many players in this game share your address")
         : Optional.empty();
+  }
+
+  private static boolean isOlderThanHost(
+      final int messagesVersion, final Collection<Member> members) {
+    return members.stream()
+        .anyMatch(member -> member.host && messagesVersion < member.messagesVersion);
   }
 
   private boolean isBanned(final InetAddress address, final String gameId) {
@@ -417,12 +439,13 @@ public class GameRelayRouter {
     membersBySessionId.put(member.session.getId(), member);
 
     final List<MemberInfo> memberInfos = members.values().stream().map(Member::info).toList();
+    final int hostsVersion = members.values().iterator().next().messagesVersion;
     send(
         List.of(member),
         control(
             member,
             GameRelayEnvelope.TYPE_WELCOME,
-            new WelcomePayload(member.nodeId, member.host, memberInfos)));
+            new WelcomePayload(member.nodeId, member.host, memberInfos, hostsVersion)));
     send(
         othersInGame(member), control(member, GameRelayEnvelope.TYPE_MEMBER_JOINED, member.info()));
   }

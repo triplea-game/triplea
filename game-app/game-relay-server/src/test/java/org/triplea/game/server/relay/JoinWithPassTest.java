@@ -51,7 +51,7 @@ class JoinWithPassTest {
             null,
             null,
             GameRelayEnvelope.TYPE_JOIN,
-            GSON.toJson(new JoinPayload("Dan", pass("game", "Eve", false)))));
+            GSON.toJson(new JoinPayload("Dan", pass("game", "Eve", false), 1))));
     prove(session, "game", playerKeys);
 
     assertThat(host.welcome().host()).isTrue();
@@ -173,7 +173,7 @@ class JoinWithPassTest {
     final FakeSession expired = new FakeSession("10.0.0.1");
     final FakeSession foreign = new FakeSession("10.0.0.1");
 
-    noPass.says(router, message(GameRelayEnvelope.TYPE_JOIN, new JoinPayload("host")));
+    noPass.says(router, message(GameRelayEnvelope.TYPE_JOIN, new JoinPayload("host", null, 1)));
     expired.says(
         router,
         joinMessage(
@@ -532,7 +532,7 @@ class JoinWithPassTest {
   }
 
   private static GameRelayEnvelope joinMessage(final String signedPass) {
-    return message(GameRelayEnvelope.TYPE_JOIN, new JoinPayload(null, signedPass));
+    return message(GameRelayEnvelope.TYPE_JOIN, new JoinPayload(null, signedPass, 1));
   }
 
   private static GameRelayEnvelope message(final String type, final Object payload) {
