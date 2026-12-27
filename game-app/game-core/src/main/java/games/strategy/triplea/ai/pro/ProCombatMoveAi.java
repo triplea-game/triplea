@@ -459,13 +459,10 @@ public class ProCombatMoveAi {
   }
 
   /**
-   * Whether an attack wins too rarely to plan. Hard Beta counts only wins that keep a land unit to
-   * take the territory; the average survivors can include one when the capture is a coin flip.
+   * Whether an attack wins too rarely to plan. A win can still fail to capture; what that costs
+   * shows in the attack's value.
    */
   private boolean capturesTooRarely(final ProBattleResult result) {
-    if (proData.isBeta()) {
-      return result.getCapturePercentage() < proData.getMinWinPercentage();
-    }
     return result.getWinPercentage() < proData.getMinWinPercentage()
         || !result.isHasLandUnitRemaining();
   }
