@@ -70,6 +70,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
@@ -125,6 +126,7 @@ public class MapPanel extends ImageScrollerLargeView {
   private @Nullable Cursor hiddenCursor = null;
   private volatile MapRouteDrawer routeDrawer;
   @Setter private @Nullable MapOverlay overlay = null;
+  private final List<BiConsumer<Graphics2D, MapRouteDrawer>> painters = new ArrayList<>();
   private Set<Territory> countriesToUpdate = new HashSet<>();
   private final Object countriesToUpdateLock = new Object();
 
@@ -556,6 +558,17 @@ public class MapPanel extends ImageScrollerLargeView {
     zoomMapListeners.remove(listener);
   }
 
+  /** Adds something to draw on top of the map that takes no part in what the mouse does. */
+  public void addPainter(final BiConsumer<Graphics2D, MapRouteDrawer> painter) {
+    painters.add(painter);
+    repaint();
+  }
+
+  public void removePainter(final BiConsumer<Graphics2D, MapRouteDrawer> painter) {
+    painters.remove(painter);
+    repaint();
+  }
+
   public void addMapHoverListener(final MapHoverListener listener) {
     mapHoverListeners.add(listener);
   }
@@ -849,6 +862,7 @@ public class MapPanel extends ImageScrollerLargeView {
         g2d.drawImage(image, transform, this);
       }
     }
+    painters.forEach(painter -> painter.accept(g2d, routeDrawer));
     if (overlay != null && overlay.isActive()) {
       overlay.paint(g2d, routeDrawer);
     }

@@ -5,6 +5,7 @@ import games.strategy.engine.data.GamePlayer;
 import games.strategy.engine.data.GameSequence;
 import games.strategy.engine.data.GameState;
 import games.strategy.engine.data.GameStep;
+import games.strategy.engine.data.Route;
 import games.strategy.engine.data.Territory;
 import games.strategy.engine.data.Unit;
 import games.strategy.engine.delegate.IDelegateBridge;
@@ -30,6 +31,7 @@ import games.strategy.triplea.attachments.PoliticalActionAttachment;
 import games.strategy.triplea.delegate.DiceRoll;
 import games.strategy.triplea.delegate.Matches;
 import games.strategy.triplea.delegate.PoliticsDelegate;
+import games.strategy.triplea.delegate.UndoableMove;
 import games.strategy.triplea.delegate.battle.AirBattle;
 import games.strategy.triplea.delegate.battle.BattleDelegate;
 import games.strategy.triplea.delegate.battle.IBattle;
@@ -143,6 +145,7 @@ public abstract class AbstractProAi extends AbstractAi {
   protected void discardStoredMovePlans() {
     storedCombatMoveMap = null;
     storedFactoryMoveMap = null;
+    proData.getPlannedMoves().clear();
   }
 
   /** Drops the placement plan {@link #purchase} stores for {@link #place}, likewise. */
@@ -169,8 +172,7 @@ public abstract class AbstractProAi extends AbstractAi {
     boolean didCombatMove = false;
     boolean didNonCombatMove = false;
     if (nonCombat) {
-      nonCombatMoveAi.doNonCombatMove(storedFactoryMoveMap, storedPurchaseTerritories, moveDel);
-      storedFactoryMoveMap = null;
+      doNonCombatMove(moveDel);
       didNonCombatMove = true;
     } else {
       if (storedCombatMoveMap == null) {
@@ -180,11 +182,11 @@ public abstract class AbstractProAi extends AbstractAi {
         storedCombatMoveMap = null;
       }
       didCombatMove = true;
+      proData.getPlannedMoves().keepForecast();
       // Some maps only have a single "combat" move phase. For these, do "non-combat" moves too,
       // after combat moves.
       if (!hasNonCombatMove(getGameStepsForPlayer(data, player, 0))) {
-        nonCombatMoveAi.doNonCombatMove(storedFactoryMoveMap, storedPurchaseTerritories, moveDel);
-        storedFactoryMoveMap = null;
+        doNonCombatMove(moveDel);
         didNonCombatMove = true;
       }
     }
@@ -194,6 +196,13 @@ public abstract class AbstractProAi extends AbstractAi {
         String.format(
             "%s move (didCombatMove=%s  didNonCombatMove=%s) time=%s",
             player.getName(), didCombatMove, didNonCombatMove, delta.toMillis()));
+  }
+
+  private void doNonCombatMove(final IMoveDelegate moveDel) {
+    proData.getPlannedMoves().clear();
+    nonCombatMoveAi.doNonCombatMove(storedFactoryMoveMap, storedPurchaseTerritories, moveDel);
+    storedFactoryMoveMap = null;
+    proData.getPlannedMoves().clear();
   }
 
   @Override
@@ -258,6 +267,7 @@ public abstract class AbstractProAi extends AbstractAi {
       final GameSequence sequence = dataCopy.getSequence();
       final int nextStepIndex = sequence.getStepIndex() + 1;
       final List<GameStep> gameSteps = getGameStepsForPlayer(dataCopy, playerCopy, nextStepIndex);
+      int combatMoves = 0;
       for (final GameStep step : gameSteps) {
         sequence.setStepIndex(sequence.getSteps().indexOf(step));
         final String stepName = step.getName();
@@ -282,6 +292,7 @@ public abstract class AbstractProAi extends AbstractAi {
           if (storedCombatMoveMap == null) {
             // transferMoveMap drops canHold, so keep the plan's verdicts by territory name.
             rememberCanHold(moveMap);
+            combatMoves = moveDel.getMovesMade().size();
             storedCombatMoveMap =
                 ProSimulateTurnUtils.transferMoveMap(proData, moveMap, data, player);
           }
@@ -329,6 +340,9 @@ public abstract class AbstractProAi extends AbstractAi {
           }
         }
       }
+      final List<Route> routes =
+          moveDel.getMovesMade().stream().map(UndoableMove::getRoute).toList();
+      proData.getPlannedMoves().planTurn(routes, combatMoves, data);
     }
     ProLogger.info(player.getName() + " time for purchase=" + (System.currentTimeMillis() - start));
   }

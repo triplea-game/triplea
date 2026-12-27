@@ -27,4 +27,7 @@ public interface AiPlayerDebugAction {
    * @param territoryDetailsGetter Takes a territory and returns the additional text for the panel
    */
   void renderInTerritoryDetails(Function<Territory, String> territoryDetailsGetter);
+
+  /** Runs {@code undo} when the option is switched off. */
+  void onDeselect(Runnable undo);
 }

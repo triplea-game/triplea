@@ -470,8 +470,15 @@ public final class ProMoveUtils {
     // TODO: #5499 Use MoveBatcher here - or ideally at the time the moves are being generated.
     mergeSameRouteMoves(moves);
 
+    if (!proData.isSimulation()) {
+      proData.getPlannedMoves().add(moves);
+    }
+
     // Move units
     for (final MoveDescription proposedMove : moves) {
+      if (!proData.isSimulation()) {
+        proData.getPlannedMoves().remove(proposedMove);
+      }
       final MoveDescription move = withoutUnitsOverStackingLimit(proData, proposedMove);
       if (move.getUnits().isEmpty()) {
         continue;

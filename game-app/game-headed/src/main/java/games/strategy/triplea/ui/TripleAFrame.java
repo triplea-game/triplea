@@ -45,6 +45,7 @@ import games.strategy.engine.player.PlayerBridge;
 import games.strategy.engine.random.PbemDiceRoller;
 import games.strategy.triplea.EngineImageLoader;
 import games.strategy.triplea.Properties;
+import games.strategy.triplea.ai.AiPause;
 import games.strategy.triplea.attachments.AbstractConditionsAttachment;
 import games.strategy.triplea.attachments.AbstractTriggerAttachment;
 import games.strategy.triplea.attachments.PoliticalActionAttachment;
@@ -212,6 +213,7 @@ public final class TripleAFrame extends JFrame implements QuitHandler {
   private JSplitPane commentSplit;
   private final EditPanel editPanel;
   @Getter private final ButtonModel editModeButtonModel;
+  @Getter private final ButtonModel aiPauseModel = new JToggleButton.ToggleButtonModel();
   @Getter private IEditDelegate editDelegate;
   private final JSplitPane gameCenterPanel;
   @Getter private final BottomBar bottomBar;
@@ -397,6 +399,17 @@ public final class TripleAFrame extends JFrame implements QuitHandler {
 
     final boolean usingDiceServer = (game.getRandomSource() instanceof PbemDiceRoller);
     bottomBar = new BottomBar(uiContext, data, usingDiceServer);
+    // The AI of a game that was left can still have paused after that game stopped.
+    AiPause.resume();
+    aiPauseModel.addItemListener(
+        event -> {
+          if (aiPauseModel.isSelected()) {
+            AiPause.pause();
+          } else {
+            AiPause.resume();
+          }
+          bottomBar.setAiPaused(aiPauseModel.isSelected());
+        });
 
     gameMainPanel.add(bottomBar, BorderLayout.SOUTH);
     rightHandSidePanel.setLayout(new BorderLayout());
