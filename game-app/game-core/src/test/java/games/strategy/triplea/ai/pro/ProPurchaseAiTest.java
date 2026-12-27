@@ -28,6 +28,7 @@ import games.strategy.engine.data.ProductionRuleList;
 import games.strategy.engine.data.Resource;
 import games.strategy.engine.data.Territory;
 import games.strategy.engine.data.Unit;
+import games.strategy.engine.data.UnitType;
 import games.strategy.engine.data.changefactory.ChangeFactory;
 import games.strategy.engine.delegate.IDelegateBridge;
 import games.strategy.engine.player.PlayerBridge;
@@ -601,6 +602,20 @@ public class ProPurchaseAiTest {
   }
 
   @Test
+  void stockHardDoesNotSaveUpForAFleetThatCouldCarryNobody() throws Exception {
+    final GameData ww2v3 = TestMapGameData.WW2V3_1941.getGameData();
+    for (final UnitType type : ww2v3.getUnitTypeList()) {
+      if (Matches.unitTypeIsLand().test(type)) {
+        type.getUnitAttachment().getPropertyOrThrow("transportCost").setValue(-1);
+      }
+    }
+
+    final GamePlayer british = purchaseForBritainBlockadedByGermanFleet(ww2v3, false, 0);
+
+    assertThat(british.getResources().getQuantity(Constants.PUS)).isLessThan(50);
+  }
+
+  @Test
   void betaSpendsPusWhileSavingUpForAFleet() {
     final GamePlayer british = purchaseForBritainBlockadedByGermanFleet(true, 0);
 
@@ -640,7 +655,12 @@ public class ProPurchaseAiTest {
   /// the United Kingdom's 8 slots can spend.
   private static GamePlayer purchaseForBritainBlockadedByGermanFleet(
       final boolean beta, final int carriers) {
-    final GameData ww2v3 = TestMapGameData.WW2V3_1941.getGameData();
+    return purchaseForBritainBlockadedByGermanFleet(
+        TestMapGameData.WW2V3_1941.getGameData(), beta, carriers);
+  }
+
+  private static GamePlayer purchaseForBritainBlockadedByGermanFleet(
+      final GameData ww2v3, final boolean beta, final int carriers) {
     final GamePlayer british = british(ww2v3);
     for (final String seaZone :
         List.of("2 Sea Zone", "3 Sea Zone", "6 Sea Zone", "7 Sea Zone", "8 Sea Zone")) {

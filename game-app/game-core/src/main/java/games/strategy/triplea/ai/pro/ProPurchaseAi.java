@@ -634,12 +634,25 @@ class ProPurchaseAi {
         .isPresent();
   }
 
+  /** Units that can't be shipped, or take up no room, are not cargo. */
+  private static boolean anyFitsOn(
+      final ProPurchaseOption transport, final List<ProPurchaseOption> cargoOptions) {
+    final int capacity = transport.getUnitType().getUnitAttachment().getTransportCapacity();
+    return cargoOptions.stream()
+        .anyMatch(cargo -> cargo.getTransportCost() > 0 && cargo.getTransportCost() <= capacity);
+  }
+
   private boolean shouldSaveUpForAFleet(
       final ProPurchaseOptionMap purchaseOptions,
       final Map<Territory, ProPurchaseTerritory> purchaseTerritories) {
     if (resourceTracker.isEmpty()
         || purchaseOptions.getSeaDefenseOptions().isEmpty()
         || purchaseOptions.getSeaTransportOptions().isEmpty()) {
+      return false;
+    }
+    if (purchaseOptions.getSeaTransportOptions().stream()
+        .noneMatch(transport -> anyFitsOn(transport, purchaseOptions.getLandOptions()))) {
+      // A fleet could carry none of the land units on sale.
       return false;
     }
     if (canReachEnemyByLand(purchaseTerritories.keySet())) {
@@ -2407,8 +2420,7 @@ class ProPurchaseAi {
             final Map<ProPurchaseOption, Double> transportEfficiencies = new HashMap<>();
             for (final ProPurchaseOption ppo : seaTransportPurchaseOptionsForTerritory) {
               final int capacity = ppo.getUnitType().getUnitAttachment().getTransportCapacity();
-              if (amphibPurchaseOptionsForTerritory.stream()
-                      .anyMatch(cargo -> cargo.getTransportCost() <= capacity)
+              if (anyFitsOn(ppo, amphibPurchaseOptionsForTerritory)
                   || potentialUnitsToLoad.stream()
                       .anyMatch(u -> u.getUnitAttachment().getTransportCost() <= capacity)) {
                 transportEfficiencies.put(ppo, ppo.getTransportEfficiencyRatio());
