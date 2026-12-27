@@ -80,7 +80,10 @@ final class SignedRelaySession {
   /** Keys of guests whom this member, as the host, has banned. */
   private final Set<String> bannedKeys = ConcurrentHashMap.newKeySet();
 
-  /** Connections that any member has had. Only the thread that hands in envelopes uses it. */
+  /**
+   * Connections that any member has had, each with the member's key. Only the thread that hands in
+   * envelopes uses it.
+   */
   private final Set<String> knownConnections = new HashSet<>();
 
   private final ScheduledExecutorService timer =
@@ -340,7 +343,7 @@ final class SignedRelaySession {
       final Member sender, final MessageSignature signature, final boolean toAll) {
     final boolean connectionIsRight =
         sender.connection == null
-            ? !knownConnections.contains(signature.connection())
+            ? !knownConnections.contains(recipient(sender.key, signature.connection()))
             : sender.connection.equals(signature.connection());
     if (!connectionIsRight) {
       return false;
@@ -360,7 +363,7 @@ final class SignedRelaySession {
 
   /** Notes the member's connection, and shows the member that we are there. */
   private void meet(final Member member, final String memberConnection) {
-    knownConnections.add(memberConnection);
+    knownConnections.add(recipient(member.key, memberConnection));
     member.connection = memberConnection;
     sendSigned(Purpose.CHECKPOINT, member, "");
   }
