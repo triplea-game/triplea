@@ -17,7 +17,7 @@ import java.util.concurrent.atomic.AtomicLong;
 import org.triplea.game.server.relay.GameRelayEnvelope;
 import org.triplea.game.server.relay.RelayControl.BootPayload;
 import org.triplea.game.server.relay.RelayControl.MemberInfo;
-import org.triplea.game.server.relay.RelayControl.MemberLeftPayload;
+import org.triplea.game.server.relay.RelayControl.MemberPayload;
 import org.triplea.game.server.relay.RelayControl.WelcomePayload;
 
 /**
@@ -174,8 +174,7 @@ final class FakeRelay {
             other ->
                 deliver(
                     other,
-                    control(
-                        GameRelayEnvelope.TYPE_MEMBER_LEFT, new MemberLeftPayload(player.nodeId))));
+                    control(GameRelayEnvelope.TYPE_MEMBER_LEFT, new MemberPayload(player.nodeId))));
     deliverAll();
   }
 
@@ -193,7 +192,8 @@ final class FakeRelay {
                             member.credentials.getPass().playerName(),
                             member.credentials.getSignedPass()))
                 .toList(),
-            MessageFrames.VERSION));
+            MessageFrames.VERSION,
+            "token"));
   }
 
   static GameRelayEnvelope control(final String type, final Object payload) {

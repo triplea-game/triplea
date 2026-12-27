@@ -352,6 +352,8 @@ then check your firewall rules.""",
     // The messenger joins the relay as it is constructed, so the relay must be running first.
     gameRelayServer = new GameRelayServer(props.getPort());
     gameRelayServer.start();
+    // If the program just ended, the players would wait for the relay to come back
+    ExitStatus.addExitAction(this::cancel);
     return new WebsocketServerMessenger(
         GameRelayServer.createLocalhostConnectionUri(gameRelayServer.getPort()),
         WebsocketTransport.GAME_ID,

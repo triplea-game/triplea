@@ -12,6 +12,8 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -21,6 +23,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.Consumer;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import javax.annotation.Nullable;
@@ -30,11 +33,14 @@ import org.triplea.game.server.relay.RelayControl.BootPayload;
 import org.triplea.game.server.relay.RelayControl.ChallengePayload;
 import org.triplea.game.server.relay.RelayControl.JoinPayload;
 import org.triplea.game.server.relay.RelayControl.MemberInfo;
-import org.triplea.game.server.relay.RelayControl.MemberLeftPayload;
+import org.triplea.game.server.relay.RelayControl.MemberPayload;
 import org.triplea.game.server.relay.RelayControl.ProofPayload;
+import org.triplea.game.server.relay.RelayControl.ReceivedPayload;
+import org.triplea.game.server.relay.RelayControl.ResumePayload;
 import org.triplea.game.server.relay.RelayControl.WelcomePayload;
 import org.triplea.http.client.lobby.game.relay.JoinPass;
 import org.triplea.http.client.lobby.game.relay.JoinPassVerifier;
+import org.triplea.java.Interruptibles;
 import org.triplea.web.socket.ClientNetwork;
 import org.triplea.web.socket.LimitedLog;
 import org.triplea.web.socket.OutgoingMessage;
@@ -48,6 +54,8 @@ import org.triplea.web.socket.WebSocketSession;
  *   <li>A game message with a {@code to} nodeId is delivered only to that member of the same game.
  *   <li>A game's host may boot and ban. The game ends when the host leaves: remaining members are
  *       disconnected.
+ *   <li>A member whose connection breaks keeps its place for a minute. If it resumes by then, it
+ *       gets what it has missed.
  * </ul>
  *
  * <p>A relay that many games share has a {@link JoinPassVerifier} and takes game, name and host
@@ -74,6 +82,22 @@ public class GameRelayRouter {
       "This game is hosted with a newer version of TripleA. Update TripleA to join it.";
   private static final String DRAINING =
       "This server is about to restart and takes no new games. Start again from the lobby.";
+  private static final String GONE = "Your connection was interrupted for too long";
+
+  /** How long a member whose connection broke keeps its place. */
+  private static final Duration MAX_AWAY = Duration.ofMinutes(1);
+
+  /** How long a member is away before the others are told, as most are back sooner. */
+  private static final Duration AWAY_UNNOTICED = Duration.ofSeconds(5);
+
+  /** Of what a member has not confirmed. A larger message is not sent again. */
+  private static final long MAX_KEPT_BYTES_PER_MEMBER = 4 * 1024 * 1024;
+
+  /** Of what all members together have not confirmed: 64 MB of the heap that README.md advises. */
+  private static final long MAX_KEPT_BYTES = Runtime.getRuntime().maxMemory() / 12;
+
+  /** How much of a member's messages may arrive before the relay confirms them. */
+  private static final long MAX_UNCONFIRMED_BYTES = 64 * 1024;
 
   /**
    * Players who share a household or a network may play together, but one client cannot fill a
@@ -112,6 +136,12 @@ public class GameRelayRouter {
   @Nullable private final JoinPassVerifier passVerifier;
 
   private final ProofCheck proofCheck;
+  private final Duration awayUnnoticed;
+  private final Duration maxAway;
+  private final long maxKeptBytes;
+
+  /** Size of the messages in every {@link Link#sent}. */
+  private long keptBytes = 0;
 
   /**
    * Lasts until the relay stops, because a host who lost the connection can host the game again.
@@ -145,6 +175,28 @@ public class GameRelayRouter {
     }
   }
 
+  /** What it takes for a member to go on over a new connection. Guarded by the router's lock. */
+  private static final class Link {
+    WebSocketSession session;
+
+    /** Whether the connection is broken. */
+    boolean away = false;
+
+    boolean othersKnowOfAway = false;
+
+    final String resumeToken = JoinProof.newRandomText();
+    final SentMessages<OutgoingMessage> sent = new SentMessages<>(MAX_KEPT_BYTES_PER_MEMBER);
+
+    /** How many messages have come from the member. */
+    long received = 0;
+
+    long unconfirmedBytes = 0;
+
+    Link(final WebSocketSession session) {
+      this.session = session;
+    }
+  }
+
   /**
    * A connected, joined participant of a game.
    *
@@ -158,14 +210,19 @@ public class GameRelayRouter {
       String name,
       int messagesVersion,
       String gameId,
-      WebSocketSession session,
+      Link link,
       boolean host,
       @Nullable String signedPass,
       @Nullable String playerKey,
       AtomicLong waitingBytes) {
 
+    /** The latest one, which can be broken. */
+    WebSocketSession session() {
+      return link.session;
+    }
+
     boolean isFrom(final InetAddress address) {
-      return ClientNetwork.of(address).equals(ClientNetwork.of(session.getRemoteAddress()));
+      return ClientNetwork.of(address).equals(ClientNetwork.of(session().getRemoteAddress()));
     }
 
     boolean isNamed(final JoinPass pass) {
@@ -205,8 +262,21 @@ public class GameRelayRouter {
 
   @VisibleForTesting
   GameRelayRouter(@Nullable final JoinPassVerifier passVerifier, final ProofCheck proofCheck) {
+    this(passVerifier, proofCheck, AWAY_UNNOTICED, MAX_AWAY, MAX_KEPT_BYTES);
+  }
+
+  @VisibleForTesting
+  GameRelayRouter(
+      @Nullable final JoinPassVerifier passVerifier,
+      final ProofCheck proofCheck,
+      final Duration awayUnnoticed,
+      final Duration maxAway,
+      final long maxKeptBytes) {
     this.passVerifier = passVerifier;
     this.proofCheck = proofCheck;
+    this.awayUnnoticed = awayUnnoticed;
+    this.maxAway = maxAway;
+    this.maxKeptBytes = maxKeptBytes;
   }
 
   /**
@@ -225,6 +295,8 @@ public class GameRelayRouter {
       case GameRelayEnvelope.TYPE_PROOF -> handleProof(session, envelope);
       case GameRelayEnvelope.TYPE_BOOT -> handleBoot(session, envelope);
       case GameRelayEnvelope.TYPE_GAME -> handleGameMessage(session, envelope, receivedLength);
+      case GameRelayEnvelope.TYPE_RECEIVED -> handleReceived(session, envelope);
+      case GameRelayEnvelope.TYPE_RESUME -> handleResume(session, envelope);
       // The remaining types are sent by the relay only; forwarding one would let a client forge it.
       default -> clientLog.info("Ignoring relay message of unexpected type: {}", envelope.type());
     }
@@ -281,7 +353,7 @@ public class GameRelayRouter {
             uniqueName(requestedName, members),
             join.messagesVersion(),
             gameId,
-            session,
+            new Link(session),
             members.isEmpty(),
             null,
             null,
@@ -299,7 +371,7 @@ public class GameRelayRouter {
       refuse(session, "No valid pass for this game. Join it again from the lobby.");
       return;
     }
-    final String challenge = JoinProof.newChallenge();
+    final String challenge = JoinProof.newRandomText();
     synchronized (this) {
       if (!canJoin(session)) {
         return;
@@ -374,7 +446,7 @@ public class GameRelayRouter {
             pass.playerName(),
             join.messagesVersion,
             pass.gameId(),
-            session,
+            new Link(session),
             pass.host(),
             join.signedPass,
             pass.playerPublicKey(),
@@ -446,20 +518,21 @@ public class GameRelayRouter {
 
   private void addMember(final Member member) {
     // Before the reply, because a client that has read it may send large messages.
-    member.session.admit();
+    member.session().admit();
     final Map<String, Member> members =
         games.computeIfAbsent(member.gameId, key -> new LinkedHashMap<>());
     members.put(member.nodeId, member);
-    membersBySessionId.put(member.session.getId(), member);
+    membersBySessionId.put(member.session().getId(), member);
 
     final List<MemberInfo> memberInfos = members.values().stream().map(Member::info).toList();
     final int hostsVersion = members.values().iterator().next().messagesVersion;
     send(
-        List.of(member),
+        member.session(),
         control(
             member,
             GameRelayEnvelope.TYPE_WELCOME,
-            new WelcomePayload(member.nodeId, member.host, memberInfos, hostsVersion)));
+            new WelcomePayload(
+                member.nodeId, member.host, memberInfos, hostsVersion, member.link.resumeToken)));
     send(
         othersInGame(member), control(member, GameRelayEnvelope.TYPE_MEMBER_JOINED, member.info()));
   }
@@ -498,9 +571,10 @@ public class GameRelayRouter {
     final OutgoingMessage message = new OutgoingMessage(text);
     synchronized (this) {
       if (!membersBySessionId.containsKey(session.getId())) {
-        // Removed in the meantime
+        // Removed in the meantime, or resumed over another connection and will send this again
         return;
       }
+      countReceived(sender, message.size());
       if (text.length() > receivedLength + MAX_ADDED_LENGTH) {
         // Any JSON library can write a message so that this does not happen.
         disconnect(sender, "Your game sent a message that cannot be passed on");
@@ -519,8 +593,77 @@ public class GameRelayRouter {
         return;
       }
       targets.forEach(
-          target ->
-              target.session.send(message, () -> sender.waitingBytes.addAndGet(-message.size())));
+          target -> send(target, message, () -> sender.waitingBytes.addAndGet(-message.size())));
+    }
+  }
+
+  /**
+   * Must be called for each message that the member keeps, see {@link GameRelayEnvelope#isKept}.
+   */
+  private void countReceived(final Member member, final long bytes) {
+    final Link link = member.link;
+    link.received++;
+    link.unconfirmedBytes += bytes;
+    if (link.unconfirmedBytes > MAX_UNCONFIRMED_BYTES) {
+      link.unconfirmedBytes = 0;
+      send(
+          link.session,
+          control(member, GameRelayEnvelope.TYPE_RECEIVED, new ReceivedPayload(link.received)));
+    }
+  }
+
+  private synchronized void handleReceived(
+      final WebSocketSession session, final GameRelayEnvelope envelope) {
+    final Member member = membersBySessionId.get(session.getId());
+    if (member != null) {
+      parse(envelope.payload(), ReceivedPayload.class)
+          .ifPresent(payload -> changeKept(member, sent -> sent.confirm(payload.received())));
+    }
+  }
+
+  private synchronized void handleResume(
+      final WebSocketSession session, final GameRelayEnvelope envelope) {
+    if (!canJoin(session)) {
+      return;
+    }
+    final ResumePayload resume = parse(envelope.payload(), ResumePayload.class).orElse(null);
+    final Member member =
+        membersBySessionId.values().stream()
+            .filter(m -> resume != null && m.link.resumeToken.equals(resume.token()))
+            .findAny()
+            .orElse(null);
+    if (member == null) {
+      refuse(session, GONE);
+      return;
+    }
+    final InetAddress address = session.getRemoteAddress();
+    final Optional<List<OutgoingMessage>> missed = member.link.sent.getAllAfter(resume.received());
+    final boolean banned =
+        lobbyBans.getIfPresent(ClientNetwork.of(address)) != null
+            || (!member.host && isBanned(address, member.gameId));
+    if (banned || missed.isEmpty()) {
+      disconnect(member, GONE);
+      refuse(session, banned ? BANNED : GONE);
+      return;
+    }
+    // The client can notice a loss before the relay does
+    membersBySessionId.remove(member.session().getId());
+    close(member.session(), "You resumed over another connection");
+    membersBySessionId.put(session.getId(), member);
+    final Link link = member.link;
+    link.session = session;
+    link.away = false;
+    session.admit();
+    changeKept(member, sent -> sent.confirm(resume.received()));
+    send(
+        session,
+        control(member, GameRelayEnvelope.TYPE_RESUMED, new ReceivedPayload(link.received)));
+    missed.get().forEach(message -> session.send(message, () -> {}));
+    if (link.othersKnowOfAway) {
+      link.othersKnowOfAway = false;
+      send(
+          othersInGame(member),
+          control(member, GameRelayEnvelope.TYPE_MEMBER_BACK, new MemberPayload(member.nodeId)));
     }
   }
 
@@ -531,6 +674,9 @@ public class GameRelayRouter {
   private synchronized void handleBoot(
       final WebSocketSession session, final GameRelayEnvelope envelope) {
     final Member requester = membersBySessionId.get(session.getId());
+    if (requester != null) {
+      countReceived(requester, 0);
+    }
     if (requester == null || !requester.host) {
       clientLog.info("Ignoring BOOT from a session that is not a host");
       return;
@@ -542,7 +688,7 @@ public class GameRelayRouter {
       return;
     }
     if (boot.ban()) {
-      bans.add(GameClient.of(requester.gameId, target.session.getRemoteAddress()));
+      bans.add(GameClient.of(requester.gameId, target.session().getRemoteAddress()));
     }
     disconnect(target, boot.ban() ? BANNED : "Removed by host");
   }
@@ -560,37 +706,73 @@ public class GameRelayRouter {
     lobbyBans.put(ClientNetwork.of(address), true);
     for (final Member member : List.copyOf(membersBySessionId.values())) {
       // Removing a host removes the other members of its game.
-      if (member.isFrom(address) && membersBySessionId.containsKey(member.session.getId())) {
+      if (member.isFrom(address) && membersBySessionId.containsKey(member.session().getId())) {
         disconnect(member, BANNED);
       }
     }
   }
 
-  /** Invoked by the messaging bus when a session disconnects; cleans up any membership. */
+  /**
+   * Invoked by the messaging bus when a session disconnects. A member who closed the connection has
+   * left; one whose connection broke may be back soon.
+   */
   public synchronized void onDisconnect(final WebSocketSession session) {
     removePendingJoin(session);
-    Optional.ofNullable(membersBySessionId.get(session.getId())).ifPresent(this::removeMember);
+    final Member member = membersBySessionId.get(session.getId());
+    if (member == null) {
+      return;
+    }
+    if (session.isBroken()) {
+      member.link.away = true;
+      Thread.startVirtualThread(() -> awaitReturn(member, session));
+    } else {
+      removeMember(member);
+    }
+  }
+
+  private void awaitReturn(final Member member, final WebSocketSession broken) {
+    Interruptibles.sleep(awayUnnoticed.toMillis());
+    synchronized (this) {
+      if (membersBySessionId.get(broken.getId()) != member) {
+        return;
+      }
+      member.link.othersKnowOfAway = true;
+      send(
+          othersInGame(member),
+          control(member, GameRelayEnvelope.TYPE_MEMBER_AWAY, new MemberPayload(member.nodeId)));
+    }
+    Interruptibles.sleep(maxAway.minus(awayUnnoticed).toMillis());
+    synchronized (this) {
+      if (membersBySessionId.get(broken.getId()) == member) {
+        removeMember(member);
+      }
+    }
   }
 
   private void disconnect(final Member member, final String reason) {
     removeMember(member);
-    close(member.session, reason);
+    close(member.session(), reason);
   }
 
   private void removeMember(final Member member) {
-    membersBySessionId.remove(member.session.getId());
+    forget(member);
     final Map<String, Member> members = games.get(member.gameId);
     members.remove(member.nodeId);
     if (member.host) {
       games.remove(member.gameId);
       guestsWaitingBytes.keySet().removeIf(client -> client.gameId.equals(member.gameId));
-      members.values().forEach(m -> membersBySessionId.remove(m.session.getId()));
-      members.values().forEach(m -> close(m.session, "The host left the game"));
+      members.values().forEach(this::forget);
+      members.values().forEach(m -> close(m.session(), "The host left the game"));
       return;
     }
     send(
         List.copyOf(members.values()),
-        control(member, GameRelayEnvelope.TYPE_MEMBER_LEFT, new MemberLeftPayload(member.nodeId)));
+        control(member, GameRelayEnvelope.TYPE_MEMBER_LEFT, new MemberPayload(member.nodeId)));
+  }
+
+  private void forget(final Member member) {
+    membersBySessionId.remove(member.session().getId());
+    keptBytes -= member.link.sent.size();
   }
 
   /**
@@ -617,9 +799,35 @@ public class GameRelayRouter {
    * Sends on the calling thread rather than through the messaging bus, which starts a thread per
    * message and so loses the order that players' game states depend on.
    */
-  private static void send(final List<Member> targets, final GameRelayEnvelope envelope) {
+  private void send(final List<Member> targets, final GameRelayEnvelope envelope) {
     final OutgoingMessage message = new OutgoingMessage(toJson(envelope));
-    targets.forEach(target -> target.session.send(message, () -> {}));
+    targets.forEach(target -> send(target, message, () -> {}));
+  }
+
+  /** Sends one of the messages that members count, see {@link GameRelayEnvelope#isKept}. */
+  private void send(final Member target, final OutgoingMessage message, final Runnable whenGone) {
+    changeKept(target, sent -> sent.add(message, message.size()));
+    while (keptBytes > maxKeptBytes) {
+      changeKept(memberWithMostKept(), SentMessages::dropOldest);
+    }
+    if (target.link.away) {
+      whenGone.run();
+    } else {
+      target.session().send(message, whenGone);
+    }
+  }
+
+  private void changeKept(
+      final Member member, final Consumer<SentMessages<OutgoingMessage>> change) {
+    final SentMessages<OutgoingMessage> sent = member.link.sent;
+    keptBytes -= sent.size();
+    change.accept(sent);
+    keptBytes += sent.size();
+  }
+
+  private Member memberWithMostKept() {
+    return Collections.max(
+        membersBySessionId.values(), Comparator.comparingLong(member -> member.link.sent.size()));
   }
 
   private static void send(final WebSocketSession target, final GameRelayEnvelope envelope) {

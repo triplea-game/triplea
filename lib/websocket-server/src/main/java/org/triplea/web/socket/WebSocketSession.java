@@ -26,6 +26,11 @@ public interface WebSocketSession {
 
   String getId();
 
+  /** Whether the connection has ended without either end closing it, eg: the network failed. */
+  default boolean isBroken() {
+    return false;
+  }
+
   /** Lifts the limits on strangers, once the application knows who this is. */
   default void admit() {}
 }

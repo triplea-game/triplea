@@ -21,7 +21,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.triplea.game.server.relay.GameRelayEnvelope;
 import org.triplea.game.server.relay.RelayControl.MemberInfo;
-import org.triplea.game.server.relay.RelayControl.MemberLeftPayload;
+import org.triplea.game.server.relay.RelayControl.MemberPayload;
 import org.triplea.game.server.relay.RelayControl.WelcomePayload;
 
 /**
@@ -775,7 +775,7 @@ class SignedRelaySessionTest {
 
     relay.leave(ann);
     host.receive(
-        FakeRelay.control(GameRelayEnvelope.TYPE_MEMBER_LEFT, new MemberLeftPayload(ann.nodeId)));
+        FakeRelay.control(GameRelayEnvelope.TYPE_MEMBER_LEFT, new MemberPayload(ann.nodeId)));
 
     assertThat(host.others).isEmpty();
     assertThat(host.leftBecause).isNull();
@@ -785,7 +785,7 @@ class SignedRelaySessionTest {
       final String nodeId, final boolean host, final MemberInfo... members) {
     return FakeRelay.control(
         GameRelayEnvelope.TYPE_WELCOME,
-        new WelcomePayload(nodeId, host, List.of(members), MessageFrames.VERSION));
+        new WelcomePayload(nodeId, host, List.of(members), MessageFrames.VERSION, "token"));
   }
 
   private static GameRelayEnvelope memberJoined(

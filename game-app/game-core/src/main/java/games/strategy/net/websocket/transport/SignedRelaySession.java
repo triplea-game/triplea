@@ -26,7 +26,7 @@ import org.triplea.game.server.relay.JoinProof;
 import org.triplea.game.server.relay.RelayControl.BootPayload;
 import org.triplea.game.server.relay.RelayControl.ChallengePayload;
 import org.triplea.game.server.relay.RelayControl.MemberInfo;
-import org.triplea.game.server.relay.RelayControl.MemberLeftPayload;
+import org.triplea.game.server.relay.RelayControl.MemberPayload;
 import org.triplea.game.server.relay.RelayControl.ProofPayload;
 import org.triplea.game.server.relay.RelayControl.WelcomePayload;
 import org.triplea.http.client.lobby.game.relay.Ed25519;
@@ -200,7 +200,7 @@ final class SignedRelaySession {
       case GameRelayEnvelope.TYPE_MEMBER_JOINED ->
           onMemberJoined(GSON.fromJson(payload, MemberInfo.class));
       case GameRelayEnvelope.TYPE_MEMBER_LEFT ->
-          onMemberLeft(GSON.fromJson(payload, MemberLeftPayload.class));
+          onMemberLeft(GSON.fromJson(payload, MemberPayload.class));
       default -> log.info("Ignoring unexpected relay envelope type: {}", envelope.type());
     }
   }
@@ -281,7 +281,7 @@ final class SignedRelaySession {
     return member;
   }
 
-  private void onMemberLeft(final MemberLeftPayload left) {
+  private void onMemberLeft(final MemberPayload left) {
     final Member member = members.remove(left.nodeId());
     if (member == null) {
       return;

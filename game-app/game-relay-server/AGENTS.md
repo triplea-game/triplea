@@ -45,10 +45,13 @@ Main classes (`org.triplea.game.server`):
 | `JOIN` | client → relay | Join a game, by game id and name or by pass, with the version of its messages |
 | `CHALLENGE` | relay → joiner | Random text to sign. Only with passes |
 | `PROOF` | joiner → relay | The signed challenge. Only with passes |
-| `WELCOME` | relay → joiner | Its node id, whether it is host, the members in join order (host first) with their passes, and the version of the host's messages |
+| `WELCOME` | relay → joiner | Its node id, whether it is host, the members in join order (host first) with their passes, the version of the host's messages, and the `resumeToken` |
 | `MEMBER_JOINED`, `MEMBER_LEFT` | relay → others | Membership changes; a new member comes with its pass |
 | `GAME` | client → relay → members | Game traffic: to one member, or to all others if `to` is absent |
 | `BOOT` | host → relay | Disconnect a member, optionally banning its IP from this game |
+| `RECEIVED` | both ways | How many messages have arrived |
+| `RESUME`, `RESUMED` | client → relay, and its answer | Go on over a new connection; see "Broken connections" |
+| `MEMBER_AWAY`, `MEMBER_BACK` | relay → others | A member's connection is broken, or works again |
 
 - Messages from one sender arrive in the order it sent them. Game state depends
   on this, so the router must not send through `WebSocketMessagingBus`, which
@@ -66,6 +69,28 @@ Main classes (`org.triplea.game.server`):
 - A client that is refused or removed gets the reason in the close frame, which holds
   at most 123 bytes. Players see it, so write it for them.
 
+### Broken connections
+
+A member whose connection breaks keeps its place for a minute, the host too. `RelayLink` in
+game-core connects again meanwhile, and nothing is lost or repeated.
+
+- Broken means that neither end closed it, eg: the network failed, or the player's program
+  crashed. If either end closes the connection, the member has left at once. So a client must close
+  its connection when the player quits, or the others wait a minute for nothing.
+- Both ends count the messages that arrive, tell the other end the count every 64 KB (`RECEIVED`), and
+  keep what they have sent until then. The messages about joining and about the connection itself
+  don't count, see `GameRelayEnvelope.isKept`.
+- To go on, the client sends `RESUME` with its secret `resumeToken` and its count on a new connection.
+  The relay answers `RESUMED` with its own count, and both send what the other end has missed. The old
+  connection may still look open to the relay, which then closes it.
+- The others hear of it after five seconds only (`MEMBER_AWAY`), as most breaks are shorter. The game
+  shows that in the chat, and does nothing else: messages are late, but still come.
+- `SignedRelaySession` doesn't notice either, as its messages still arrive once and in order. It
+  relies on nothing here: a relay that left one out would be caught as before.
+- The relay keeps 4 MB for each member and a twelfth of its heap for all. A member who has missed more
+  can't resume, and has left the game.
+- A relay that restarts knows nobody any more, so its games are over.
+
 ### Joining
 
 Without lobby keys (direct and LAN games), anyone may join any game under any free
@@ -81,7 +106,7 @@ of no use.
   rejoins ends the old game and starts anew. Somebody with the name of a member, but
   another key, is refused: the lobby lets anyone use a name that has no account. So a
   player who rejoins from another computer has to wait until the relay notices that the
-  old connection is lost, for two and a half minutes at most.
+  old connection is lost and has given up its place, for three and a half minutes at most.
 - A player who arrives before the host is refused.
 - Members get each other's passes, so `SignedRelaySession` in game-core checks who the
   others are and who hosts, rather than trust the relay. A client leaves if a pass is
@@ -170,8 +195,7 @@ here could outlast the lobby's.
 
 After `GameRelayServer.startDraining`, the relay refuses to start a game, with or
 without a pass. The games it carries go on, and players can still join them. A host
-who drops can only come back until the relay notices the loss, because that ends the
-game.
+who drops has a minute to resume, like anyone; after that the game is over.
 
 ### Limits
 

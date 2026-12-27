@@ -18,6 +18,7 @@ final class FakeSession implements WebSocketSession {
   final List<GameRelayEnvelope> received = new CopyOnWriteArrayList<>();
   volatile boolean open = true;
   volatile boolean admitted = false;
+  volatile boolean broken = false;
   volatile String closeReason;
 
   /** Called in the thread that closes the session. */
@@ -71,6 +72,18 @@ final class FakeSession implements WebSocketSession {
   @Override
   public String getId() {
     return id;
+  }
+
+  /** Ends the connection as a failure of the network does. */
+  void breakConnection(final GameRelayRouter router) {
+    open = false;
+    broken = true;
+    router.onDisconnect(this);
+  }
+
+  @Override
+  public boolean isBroken() {
+    return broken;
   }
 
   @Override
