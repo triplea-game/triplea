@@ -405,7 +405,7 @@ public class MapData {
   }
 
   public float getMapBlendAlpha() {
-    return Float.parseFloat(mapProperties.getProperty(PROPERTY_MAP_MAPBLENDALPHA, "0.5f"));
+    return getProperty(PROPERTY_MAP_MAPBLENDALPHA, () -> 0.5f, Float::parseFloat);
   }
 
   public boolean drawCapitolMarkers() {
