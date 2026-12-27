@@ -4,6 +4,7 @@ import static games.strategy.triplea.delegate.MockDelegateBridge.advanceToStep;
 import static games.strategy.triplea.delegate.MockDelegateBridge.newDelegateBridge;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import games.strategy.engine.data.GamePlayer;
 import games.strategy.engine.data.Route;
 import games.strategy.engine.data.Territory;
 import games.strategy.engine.data.Unit;
@@ -25,17 +26,28 @@ import org.junit.jupiter.api.io.TempDir;
 
 class TurnPlansTest extends AbstractDelegateTestCase {
   @TempDir private Path folder;
+  private IDelegateBridge moveBridge;
   private IMoveDelegate moveDelegate;
   private TurnPlans plans;
 
   @BeforeEach
   void startCombatMove() {
-    final IDelegateBridge bridge = newDelegateBridge(british);
-    advanceToStep(bridge, "britishCombatMove");
+    moveBridge = newDelegateBridge(british);
+    advanceToStep(moveBridge, "britishCombatMove");
     moveDelegate = (IMoveDelegate) gameData.getSequence().getStep().getDelegate();
-    moveDelegate.setDelegateBridgeAndPlayer(bridge);
+    moveDelegate.setDelegateBridgeAndPlayer(moveBridge);
     moveDelegate.start();
-    plans = new TurnPlans(gameData, new TurnPlanFiles(folder));
+    plans = newPlans(british);
+    plans.updateStep();
+  }
+
+  private TurnPlans newPlans(final GamePlayer... localPlayers) {
+    return new TurnPlans(gameData, List.of(localPlayers), new TurnPlanFiles(folder));
+  }
+
+  private Map<PlannedMove, String> goToStep(final String name) {
+    advanceToStep(moveBridge, name);
+    return plans.updateStep();
   }
 
   private List<Unit> pick(final int count, final UnitType type, final Territory from) {
@@ -68,7 +80,7 @@ class TurnPlansTest extends AbstractDelegateTestCase {
   void aPlannedMoveIsStillThereAfterARestart() {
     plans.addMove(Set.of(), pick(1, armour, egypt), new Route(egypt, eastAfrica));
 
-    final TurnPlans restarted = new TurnPlans(gameData, new TurnPlanFiles(folder));
+    final TurnPlans restarted = newPlans(british);
 
     assertThat(restarted.getPlan(british)).isEqualTo(plans.getPlan(british));
     assertThat(restarted.getPlan(british).isEmpty()).isFalse();
@@ -111,7 +123,7 @@ class TurnPlansTest extends AbstractDelegateTestCase {
         Set.of(), pick(1, armour, egypt), new Route(egypt, eastAfrica, kenya, southAfrica));
     makeAllMoves();
 
-    plans.finishMovePhase();
+    goToStep("britishBattle");
 
     assertThat(plans.getPlan(british).moves())
         .extracting(PlannedMove::route)
@@ -129,9 +141,8 @@ class TurnPlansTest extends AbstractDelegateTestCase {
     plans.addMove(Set.of(), pick(1, armour, egypt), new Route(egypt, eastAfrica));
     gameData.performChange(ChangeFactory.removeUnits(eastAfrica, infantrymen.subList(0, 1)));
 
-    plans.finishMovePhase();
-
-    assertThat(plans.removeRefusedMoves().keySet())
+    assertThat(goToStep("britishNonCombatMove")).isEmpty();
+    assertThat(goToStep("britishPlace").keySet())
         .extracting(PlannedMove::units)
         .containsExactly(idsOf(infantrymen.subList(1, 2)));
     assertThat(routesLeft()).containsExactly(namesOf(egypt, eastAfrica));
@@ -143,9 +154,36 @@ class TurnPlansTest extends AbstractDelegateTestCase {
     plans.addRefusals(Map.of(plans.getPlan(british).moves().getFirst(), "Not in combat move"));
     makeAllMoves();
 
-    plans.finishMovePhase();
+    goToStep("britishBattle");
 
-    assertThat(plans.removeRefusedMoves()).isEmpty();
+    assertThat(goToStep("britishPlace")).isEmpty();
+  }
+
+  @Test
+  void cargoSailsWithItsTransportUnlessItGetsOffFirst() {
+    final List<Unit> tank = pick(1, armour, egypt);
+    plans.addMove(Set.of(), tank, new Route(egypt, redSea));
+    makeAllMoves();
+    goToStep("britishNonCombatMove");
+    final List<Unit> loaded = List.of(tank.getFirst().getTransportedBy());
+
+    plans.addMove(Set.of(), loaded, new Route(redSea, mozambiqueSeaZone));
+    assertThat(plans.getPlan(british).moves().getLast().units()).containsAll(idsOf(tank));
+
+    plans.addMove(Set.of(), tank, new Route(redSea, eastAfrica));
+    plans.addMove(Set.of(), loaded, new Route(redSea, mozambiqueSeaZone));
+    assertThat(plans.getPlan(british).moves().getLast().units()).isEqualTo(idsOf(loaded));
+  }
+
+  @Test
+  void enemiesWhoShareTheScreenDoNotSeeEachOthersPlans() {
+    final GamePlayer americans = gameData.getPlayerList().getPlayerId("Americans");
+    final TurnPlans shared = newPlans(british, germans, americans);
+
+    assertThat(shared.getPlanningPlayers()).containsExactly(british, americans);
+
+    advanceToStep(moveBridge, "japaneseCombatMove");
+    assertThat(shared.getPlanningPlayers()).containsExactly(british, germans, americans);
   }
 
   @Test

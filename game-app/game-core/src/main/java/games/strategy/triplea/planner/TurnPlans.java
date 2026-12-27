@@ -2,6 +2,8 @@ package games.strategy.triplea.planner;
 
 import games.strategy.engine.data.GameData;
 import games.strategy.engine.data.GamePlayer;
+import games.strategy.engine.data.GameSequence;
+import games.strategy.engine.data.GameStep;
 import games.strategy.engine.data.Route;
 import games.strategy.engine.data.Territory;
 import games.strategy.engine.data.Unit;
@@ -20,6 +22,8 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
+import javax.annotation.Nullable;
 
 /**
  * The plans of the players on this computer, for one game. Every change is saved at once.
@@ -29,15 +33,40 @@ import java.util.stream.Collectors;
  */
 public class TurnPlans {
   private final GameData gameData;
+  private final Collection<GamePlayer> localPlayers;
   private final TurnPlanFiles files;
   private final Map<String, TurnPlan> plansByPlayer;
   private List<Leg> movesMade = List.of();
   private final Map<PlannedMove, String> refusals = new LinkedHashMap<>();
+  private @Nullable GamePlayer lastMover;
+  private boolean isMovePhase = false;
 
-  public TurnPlans(final GameData gameData, final TurnPlanFiles files) {
+  /**
+   * @param localPlayers The players of the people on this computer.
+   */
+  public TurnPlans(
+      final GameData gameData,
+      final Collection<GamePlayer> localPlayers,
+      final TurnPlanFiles files) {
     this.gameData = gameData;
+    this.localPlayers = List.copyOf(localPlayers);
     this.files = files;
     plansByPlayer = new HashMap<>(files.load(gameData.getUnits().getUnits()));
+  }
+
+  /**
+   * Returns whose moves can be planned now. During the turn of a player on this computer it leaves
+   * out their enemies, who may be other people that share the screen.
+   */
+  public Collection<GamePlayer> getPlanningPlayers() {
+    try (GameData.Unlocker ignored = gameData.acquireReadLock()) {
+      final GamePlayer playerAtTurn = gameData.getSequence().getStep().getPlayerId();
+      return localPlayers.contains(playerAtTurn)
+          ? localPlayers.stream()
+              .filter(player -> player.equals(playerAtTurn) || player.isAllied(playerAtTurn))
+              .toList()
+          : localPlayers;
+    }
   }
 
   public TurnPlan getPlan(final GamePlayer player) {
@@ -49,7 +78,7 @@ public class TurnPlans {
     movesMade = TurnPlanMover.toLegs(moves);
   }
 
-  /** Returns what is still to do. */
+  /** Returns what the planning players still have to do. */
   public List<PlannedTrip> getTripsLeft() {
     return getTripsLeft(plansByPlayer);
   }
@@ -63,7 +92,8 @@ public class TurnPlans {
   }
 
   private List<PlannedTrip> getTripsLeft(final Map<String, TurnPlan> plans) {
-    return plans.values().stream()
+    return getPlanningPlayers().stream()
+        .map(player -> plans.getOrDefault(player.getName(), TurnPlan.EMPTY))
         .flatMap(plan -> TurnPlanMover.getTripsLeft(gameData, plan, movesMade).stream())
         .toList();
   }
@@ -85,6 +115,7 @@ public class TurnPlans {
     final Set<Unit> travellers = new HashSet<>(units);
     final Set<UUID> allArrivals = new HashSet<>(arrivals);
     try (GameData.Unlocker ignored = gameData.acquireReadLock()) {
+      units.forEach(unit -> travellers.addAll(getCargo(unit, route.getStart(), plan)));
       final List<Unit> troops = units.stream().filter(Matches.unitIsLand()).toList();
       final Optional<Territory> seaZone =
           route.getAllTerritories().stream().filter(Territory::isWater).findFirst();
@@ -98,6 +129,7 @@ public class TurnPlans {
             findTransports(troops, seaZone.get().getName(), plannedLocations, plan);
         travellers.addAll(transports);
         plan.moves().stream()
+            .filter(move -> Collections.disjoint(move.units(), idsOf(troops, unit -> true)))
             .filter(move -> transports.stream().map(Unit::getId).anyMatch(move.units()::contains))
             .forEach(move -> allArrivals.add(move.id()));
       }
@@ -111,6 +143,21 @@ public class TurnPlans {
           route.getAllTerritories().stream().map(Territory::getName).toList(),
           name -> gameData.getMap().getTerritoryOrThrow(name).isWater());
     }
+  }
+
+  /** Leaves out troops that will have got off by themselves. */
+  private static Collection<Unit> getCargo(
+      final Unit transport, final Territory territory, final TurnPlan plan) {
+    return transport.getTransporting(territory).stream()
+        .filter(
+            unit ->
+                plan.moves().stream()
+                    .map(PlannedMove::units)
+                    .filter(units -> units.contains(unit.getId()))
+                    .findFirst()
+                    .map(units -> units.contains(transport.getId()))
+                    .orElse(true))
+        .toList();
   }
 
   /** Prefers transports that no other troops are to sail on. */
@@ -175,8 +222,37 @@ public class TurnPlans {
         && !Collections.disjoint(refused.units(), move.units());
   }
 
-  /** Makes what is left the new plan. Called when a move phase is over. */
-  public void finishMovePhase() {
+  /**
+   * Must be called when the game goes to another step. After a move phase, what is left becomes the
+   * new plan. After the last one of a turn, moves that were refused in it are removed.
+   *
+   * @return Why the removed moves were refused.
+   */
+  public Map<PlannedMove, String> updateStep() {
+    if (isMovePhase) {
+      finishMovePhase();
+    }
+    final boolean isTurnMoving;
+    try (GameData.Unlocker ignored = gameData.acquireReadLock()) {
+      final GameSequence sequence = gameData.getSequence();
+      isTurnMoving = lastMover != null && hasMovePhaseLeft(sequence, lastMover);
+      isMovePhase = GameStep.isMoveStepName(sequence.getStep().getName());
+      if (isMovePhase) {
+        lastMover = sequence.getStep().getPlayerId();
+      }
+    }
+    return isTurnMoving ? Map.of() : removeRefusedMoves();
+  }
+
+  /** Whether the player moves in the current step, or in one that follows it in the same turn. */
+  private static boolean hasMovePhaseLeft(final GameSequence sequence, final GamePlayer player) {
+    return IntStream.range(sequence.getStepIndex(), sequence.size())
+        .mapToObj(sequence::getStep)
+        .takeWhile(step -> player.equals(step.getPlayerId()))
+        .anyMatch(step -> GameStep.isMoveStepName(step.getName()));
+  }
+
+  private void finishMovePhase() {
     final Map<UUID, String> locations = TurnPlanMover.getLocations(gameData, movesMade);
     plansByPlayer.replaceAll(
         (player, plan) -> plan.afterMoving(movesMade).keepReachable(locations));
@@ -184,13 +260,7 @@ public class TurnPlans {
     save();
   }
 
-  /**
-   * Removes the moves that were refused, unless they were made after all. Called when the player
-   * has no more move phases this turn, after {@link #finishMovePhase}.
-   *
-   * @return Why the removed moves were refused.
-   */
-  public Map<PlannedMove, String> removeRefusedMoves() {
+  private Map<PlannedMove, String> removeRefusedMoves() {
     final Map<PlannedMove, String> removed = new LinkedHashMap<>();
     plansByPlayer.values().stream()
         .flatMap(plan -> plan.moves().stream())

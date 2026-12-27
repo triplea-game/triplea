@@ -17,10 +17,13 @@ import games.strategy.triplea.delegate.EditDelegate;
 import games.strategy.triplea.delegate.GameStepPropertiesHelper;
 import games.strategy.triplea.delegate.Matches;
 import games.strategy.triplea.delegate.TransportTracker;
+import games.strategy.triplea.delegate.UndoableMove;
 import games.strategy.triplea.delegate.UnitComparator;
 import games.strategy.triplea.delegate.battle.ScrambleLogic;
 import games.strategy.triplea.delegate.data.MustMoveWithDetails;
 import games.strategy.triplea.delegate.move.validation.MoveValidator;
+import games.strategy.triplea.delegate.remote.IMoveDelegate;
+import games.strategy.triplea.planner.PlannedMove;
 import games.strategy.triplea.settings.ClientSetting;
 import games.strategy.triplea.ui.AbstractMovePanel;
 import games.strategy.triplea.ui.DefaultMapSelectionListener;
@@ -36,6 +39,7 @@ import games.strategy.triplea.ui.unit.scroller.UnitScroller;
 import games.strategy.triplea.util.TransportUtils;
 import games.strategy.triplea.util.UnitCategory;
 import games.strategy.triplea.util.UnitSeparator;
+import java.awt.Component;
 import java.awt.Dimension;
 import java.awt.Image;
 import java.awt.Point;
@@ -55,6 +59,8 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import javax.annotation.Nonnull;
@@ -84,6 +90,8 @@ public class MovePanel extends AbstractMovePanel {
 
   /** Number of units to add/remove when Alt key is down. */
   private static final int MULTI_SELECT_NUMBER = 10;
+
+  private final TripleAFrame frame;
 
   // Map from air transport to units being transported for the current move being made.
   private final Map<Unit, Collection<Unit>> airTransportDependents = new HashMap<>();
@@ -1027,6 +1035,7 @@ public class MovePanel extends AbstractMovePanel {
 
   public MovePanel(final TripleAFrame frame) {
     super(frame);
+    this.frame = frame;
 
     undoableMovesPanel = new UndoableMovesPanel(this);
     mouseCurrentTerritory = null;
@@ -1545,6 +1554,33 @@ public class MovePanel extends AbstractMovePanel {
     getMap().setRoute(null);
     getMap().setUnitHighlight(Set.of());
     isHighlightingUnits = false;
+  }
+
+  @Override
+  protected void onMovesShown(final List<UndoableMove> movesMade) {
+    frame.getTurnPlanner().setMovesMade(movesMade);
+  }
+
+  @Override
+  protected List<Component> getAdditionalButtons() {
+    return List.of(frame.getTurnPlanner().getMakeAllButton());
+  }
+
+  /** Whether {@link #makePlannedMoves} can be called now. */
+  public boolean canMakePlannedMoves() {
+    return getListening() && isActive();
+  }
+
+  /**
+   * Makes moves of the player's plan.
+   *
+   * @param moves Makes the moves and returns why some were refused. Run on a background thread.
+   * @param onAnswer Run on the EDT with the refusals.
+   */
+  public void makePlannedMoves(
+      final Function<IMoveDelegate, Map<PlannedMove, String>> moves,
+      final Consumer<Map<PlannedMove, String>> onAnswer) {
+    changeMoves(moveDelegate -> moves.apply((IMoveDelegate) moveDelegate), onAnswer);
   }
 
   /** Sets the text above the buttons, including the name of the player. */
