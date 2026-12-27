@@ -253,6 +253,7 @@ public class ServerLauncher implements ILauncher {
     if (isLaunching) {
       // this is expected, we told the observer he couldn't join, so now we lose the connection
       if (observersThatTriedToJoinDuringStartup.remove(droppedNode)) {
+        serverReady.stopWaitingFor(droppedNode);
         return;
       }
       // a player has dropped out, abort
@@ -321,7 +322,11 @@ public class ServerLauncher implements ILauncher {
 
     @Override
     public void clientReady() {
-      if (awaitedClients.remove(MessageContext.getSender())) {
+      stopWaitingFor(MessageContext.getSender());
+    }
+
+    void stopWaitingFor(final INode client) {
+      if (awaitedClients.remove(client)) {
         latch.countDown();
       }
     }
