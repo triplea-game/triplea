@@ -80,6 +80,9 @@ public class UnitAttachment extends DefaultAttachment {
 
   @Serial private static final long serialVersionUID = -2946748686268541820L;
 
+  /** Unit help names the unit types that get a support or movement bonus only up to this many. */
+  private static final int MAX_BONUS_UNIT_TYPES_LISTED = 25;
+
   // movement related
   @Accessors(fluent = true)
   @Getter
@@ -3144,7 +3147,7 @@ public class UnitAttachment extends DefaultAttachment {
                         .replace("roll", I18n.text("calc.UnitAttachment.dice.roll"))
                         .replace("strength", I18n.text("calc.UnitAttachment.dice.power")));
         final String units =
-            support.getUnitType().size() > 25
+            support.getUnitType().size() > MAX_BONUS_UNIT_TYPES_LISTED
                 ? I18n.text("calc.UnitAttachment.supportedUnits")
                 : toTextList(support.getUnitType());
         final String text =
@@ -3326,7 +3329,7 @@ public class UnitAttachment extends DefaultAttachment {
 
     if (!getGivesMovement().allValuesEqual(0)
         && Properties.getUnitsMayGiveBonusMovement(getData().getProperties())) {
-      if (getGivesMovement().size() <= 4) {
+      if (getGivesMovement().size() <= MAX_BONUS_UNIT_TYPES_LISTED) {
         formatter.append(
             I18n.text("calc.UnitAttachment.canModifyMovement"),
             MyFormatter.integerDefaultNamedMapToString(getGivesMovement(), " ", "=", false));
