@@ -200,7 +200,7 @@ class OldSaveConverterTest extends AbstractClientSettingTestCase {
         "<option name=\"movement\" value=\"1\"/><option name=\"ofTheFuture\" value=\"1\"/>");
 
     assertThat(convert(SAVE, gameXml)).asString().startsWith("TRIPLEA-JSONL");
-    assertThat(isConverted(open(SAVE))).isFalse();
+    assertOpensAsBefore(SAVE);
   }
 
   /**

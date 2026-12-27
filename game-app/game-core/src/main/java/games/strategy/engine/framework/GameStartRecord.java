@@ -89,7 +89,12 @@ class GameStartRecord {
     }
     final GameData data =
         GameParser.parse(gameXml, unitIds)
-            .orElseThrow(() -> new IOException("Could not read the game " + gameXml));
+            .orElseThrow(
+                () ->
+                    new IOException(
+                        "Could not read the game "
+                            + gameXml
+                            + ". Be sure to use the latest TripleA."));
     checkUnitTypes(data, unitTypes);
     // like in a game that was loaded from any other save
     data.setAttachmentOrderAndValues(null);
