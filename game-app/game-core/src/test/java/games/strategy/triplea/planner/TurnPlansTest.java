@@ -195,6 +195,13 @@ class TurnPlansTest extends AbstractDelegateTestCase {
   }
 
   @Test
+  void everybodyPlansInAStepThatBelongsToNoPlayer() {
+    advanceToStep(moveBridge, "gameInitDelegate");
+
+    assertThat(plans.getPlanningPlayers()).containsExactly(british);
+  }
+
+  @Test
   void aTripIsReadyOnceItsUnitsAreAtTheStart() {
     final List<Unit> tank = pick(1, armour, egypt);
     plans.addMove(Set.of(), tank, new Route(egypt, eastAfrica));
