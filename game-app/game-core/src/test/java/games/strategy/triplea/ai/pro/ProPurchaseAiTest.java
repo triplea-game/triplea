@@ -633,9 +633,9 @@ public class ProPurchaseAiTest {
         .isEqualTo(before + 1);
   }
 
-  /// German battleships ring the United Kingdom and Eire is British, so Britain can reach the enemy
-  /// only by sea, can't defend new ships and saves up for a fleet. It has 100 PUs, more than the
-  /// United Kingdom's 8 slots can spend.
+  /// German battleships ring the United Kingdom and nobody can enter Eire, so Britain can reach the
+  /// enemy only by sea, can't defend new ships and saves up for a fleet. It has 100 PUs, more than
+  /// the United Kingdom's 8 slots can spend.
   private static GamePlayer purchaseForBritainBlockadedByGermanFleet(
       final boolean beta, final int carriers) {
     final GameData ww2v3 = TestMapGameData.WW2V3_1941.getGameData();
@@ -649,7 +649,6 @@ public class ProPurchaseAiTest {
     ww2v3.performChange(
         ChangeFactory.addUnits(
             territory("1 Sea Zone", ww2v3), carrier(ww2v3).create(carriers, british)));
-    ww2v3.performChange(ChangeFactory.changeOwner(territory("Eire", ww2v3), british));
     purchaseForBritain(ww2v3, beta);
     return british;
   }
