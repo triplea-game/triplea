@@ -28,6 +28,8 @@ import java.util.UUID;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import lombok.AllArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.triplea.java.Interruptibles;
 import org.triplea.java.collections.CollectionUtils;
 
 /**
@@ -36,7 +38,11 @@ import org.triplea.java.collections.CollectionUtils;
  * made since, so undoing one brings it back.
  */
 @AllArgsConstructor
+@Slf4j
 public class TurnPlanMover {
+  private static final int MILLIS_BETWEEN_BOARD_CHECKS = 20;
+  private static final int MAX_BOARD_CHECKS = 500;
+
   private final GameData gameData;
   private final IMoveDelegate moveDelegate;
 
@@ -71,6 +77,7 @@ public class TurnPlanMover {
     final SetMultimap<UUID, UUID> triedUnitsByMove = HashMultimap.create();
     while (true) {
       final List<Leg> movesMade = toLegs(moveDelegate.getMovesMade());
+      waitForBoard(movesMade);
       final Map<UUID, String> locations = getLocations(gameData, movesMade);
       final Optional<PlannedTrip> next =
           getTripsLeft(gameData, plan, movesMade).stream()
@@ -90,6 +97,27 @@ public class TurnPlanMover {
           .performMove(describe(next.get(), plan))
           .ifPresent(refusal -> refusals.put(move, refusal));
     }
+  }
+
+  /**
+   * Waits until the board shows the last move. A network client can hear that a move was made
+   * before it hears what that changed. From the old board it would ask for a next move that the
+   * host refuses, eg: onto a transport that isn't there yet.
+   */
+  private void waitForBoard(final List<Leg> movesMade) {
+    if (movesMade.isEmpty()) {
+      return;
+    }
+    final Leg last = movesMade.getLast();
+    for (int tries = 0; tries < MAX_BOARD_CHECKS; tries++) {
+      final Map<UUID, String> locations = getLocations(gameData, List.of());
+      final boolean hasLeft =
+          last.units().stream().map(locations::get).noneMatch(last.start()::equals);
+      if (hasLeft || !Interruptibles.sleep(MILLIS_BETWEEN_BOARD_CHECKS)) {
+        return;
+      }
+    }
+    log.warn("The board still doesn't show the move from {} to {}", last.start(), last.end());
   }
 
   /** Returns what is left of the plan, given the moves made in this phase. */

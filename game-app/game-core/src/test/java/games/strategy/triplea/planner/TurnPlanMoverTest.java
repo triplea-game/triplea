@@ -9,11 +9,16 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.google.common.collect.Sets;
+import games.strategy.engine.data.Change;
+import games.strategy.engine.data.GameData;
 import games.strategy.engine.data.Territory;
 import games.strategy.engine.data.Unit;
 import games.strategy.engine.data.UnitType;
 import games.strategy.engine.data.changefactory.ChangeFactory;
 import games.strategy.engine.delegate.IDelegateBridge;
+import games.strategy.engine.framework.GameDataManager;
+import games.strategy.engine.framework.GameDataUtils;
 import games.strategy.triplea.Constants;
 import games.strategy.triplea.delegate.AbstractDelegateTestCase;
 import games.strategy.triplea.delegate.GameDataTestUtil;
@@ -24,6 +29,9 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
@@ -329,5 +337,48 @@ class TurnPlanMoverTest extends AbstractDelegateTestCase {
     assertThat(mover.makeAllMoves(plan)).isEmpty();
 
     assertThat(unitsIn(redSea)).contains(ship.getId(), alliedFighter.getId());
+  }
+
+  @Test
+  void aNetworkClientPlansOnFromTheBoardThatTheHostHas() throws Exception {
+    final Unit infantryman = infantry.create(1, british).getFirst();
+    gameData.performChange(ChangeFactory.addUnits(kenya, List.of(infantryman)));
+    final GameData client =
+        GameDataUtils.cloneGameData(gameData, GameDataManager.Options.forSaveGame()).orElseThrow();
+    final IMoveDelegate host = mock(IMoveDelegate.class);
+    when(host.getMovesMade()).thenAnswer(call -> moveDelegate.getMovesMade());
+    when(host.performMove(any()))
+        .thenAnswer(
+            call ->
+                moveDelegate.performMove(
+                    GameDataUtils.translateIntoOtherGameData(call.getArgument(0), gameData)));
+    final Set<UUID> troops = Set.of(infantryman.getId());
+    final Set<UUID> ship = pick(1, transport, redSea);
+    final TurnPlan arrive =
+        TurnPlan.EMPTY
+            .withMove(ship, route(redSea, mozambiqueSeaZone))
+            .withMove(troops, route(kenya, mozambiqueSeaZone));
+    final TurnPlan sail =
+        arrive.withMoveAfter(
+            arrive.moves().stream().map(PlannedMove::id).collect(Collectors.toSet()),
+            Sets.union(troops, ship),
+            route(mozambiqueSeaZone, redSea));
+    final Set<UUID> tank = pick(1, armour, egypt);
+    final TurnPlan drive = sail.withMove(tank, route(egypt, eastAfrica, kenya));
+    final TurnPlan plan =
+        drive.withMoveAfter(Set.of(drive.moves().getLast().id()), tank, route(kenya, southAfrica));
+
+    try (ScheduledExecutorService network = Executors.newSingleThreadScheduledExecutor()) {
+      gameData.addDataChangeListener(
+          change -> {
+            final Change received = GameDataUtils.translateIntoOtherGameData(change, client);
+            network.schedule(() -> client.performChange(received), 50, TimeUnit.MILLISECONDS);
+          });
+
+      assertThat(new TurnPlanMover(client, host).makeAllMoves(plan)).isEmpty();
+    }
+
+    assertThat(unitsIn(redSea)).containsAll(troops);
+    assertThat(unitsIn(kenya)).containsAll(tank);
   }
 }
