@@ -105,7 +105,7 @@ final class GameMenu {
                 // 'H' is a reserved hotkey in Mac, used to minimize apps use 'Y' instead for macOS.
                 (SystemProperties.isMac() ? Mnemonic.SHOW_HISTORY_MAC : Mnemonic.SHOW_HISTORY)
                     .getMnemonicCode()))
-        .addMenuItem(addPlanTurn(frame))
+        .addMenuItemIf(ClientSetting.showBetaFeatures.getValueOrThrow(), () -> addPlanTurn(frame))
         .addSeparator()
         .addMenuItemIf(
             !gameData.getProperties().getEditableProperties().isEmpty(),
