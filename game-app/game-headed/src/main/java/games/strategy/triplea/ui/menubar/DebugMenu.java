@@ -3,6 +3,7 @@ package games.strategy.triplea.ui.menubar;
 import games.strategy.engine.framework.I18n;
 import games.strategy.engine.player.Player;
 import games.strategy.triplea.ai.pro.AbstractProAi;
+import games.strategy.triplea.ai.pro.PlannedMovesDebugMenu;
 import games.strategy.triplea.ai.pro.logging.ProLogDebugMenu;
 import games.strategy.triplea.ui.TripleAFrame;
 import games.strategy.triplea.ui.menubar.debug.AiPlayerDebugOption;
@@ -79,6 +80,10 @@ public final class DebugMenu {
                 I18n.text("game.DebugMenu.hardAi"), Mnemonic.AI_HARD.getMnemonicCode());
         renderDebugOption(frame, ProLogDebugMenu.buildDebugOptions(frame))
             .forEach(menuBuilder::addMenuItem);
+        if (!frame.getGame().getMessengers().isConnected()) {
+          renderDebugOption(frame, PlannedMovesDebugMenu.buildDebugOptions(frame))
+              .forEach(menuBuilder::addMenuItem);
+        }
         subMenus.add(menuBuilder.build());
         addedProAiOption = true;
       }
@@ -99,7 +104,8 @@ public final class DebugMenu {
         SwingAction.of(option.getTitle(), evt -> option.getActionListener().accept(action));
     switch (option.getOptionType()) {
       case ON_OFF:
-        return new JCheckBoxMenuItem(swingAction);
+        // no action: it would run when the option is switched off, too
+        return new JCheckBoxMenuItem(option.getTitle());
       case ON_OFF_EXCLUSIVE:
         return new JRadioButtonMenuItem(swingAction);
       case NORMAL:
@@ -121,7 +127,7 @@ public final class DebugMenu {
     // if the option has sub options, then create a JMenu and recurse to create the sub menu items
     // otherwise, if the option has the actionType == NORMAL, then create a JMenuItem
     // if the option has the actionType == ON_OFF, create a JCheckBoxMenuItem and add a listener
-    // to listen for deselection
+    // for selection and deselection
     // if the option has the actionType == ON_OFF_EXCLUSIVE, create a JRadioButtonMenuItem and
     // add a listener for deselection. Also, add the JRadioButtonMenuItem to a ButtonGroup so that
     // each group of radio buttons only allow one to be selected at a time.
@@ -141,7 +147,9 @@ public final class DebugMenu {
                 if (option.getOptionType() == AiPlayerDebugOption.OptionType.ON_OFF) {
                   menuItem.addItemListener(
                       e -> {
-                        if (e.getStateChange() == ItemEvent.DESELECTED) {
+                        if (e.getStateChange() == ItemEvent.SELECTED) {
+                          option.getActionListener().accept(debugAction);
+                        } else {
                           debugAction.deselect();
                         }
                       });

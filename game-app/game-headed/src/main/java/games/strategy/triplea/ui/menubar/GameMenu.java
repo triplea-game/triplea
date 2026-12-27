@@ -11,7 +11,6 @@ import games.strategy.engine.random.IRandomStats;
 import games.strategy.engine.random.PlainRandomSource;
 import games.strategy.engine.random.RandomStatsDetails;
 import games.strategy.engine.random.RandomStatsPanel;
-import games.strategy.triplea.ai.AiPause;
 import games.strategy.triplea.odds.calculator.BattleCalculatorDialog;
 import games.strategy.triplea.settings.ClientSetting;
 import games.strategy.triplea.settings.SettingsWindow;
@@ -189,18 +188,14 @@ final class GameMenu {
 
   private static JCheckBoxMenuItem addPauseAi(final TripleAFrame frame) {
     final KeyCode mnemonicAndAccelerator = Mnemonic.PAUSE_AI.getMnemonicCode();
-    return new JMenuItemCheckBoxBuilder(I18n.text("game.GameMenu.pauseAi"), mnemonicAndAccelerator)
-        .accelerator(mnemonicAndAccelerator)
-        .actionListener(
-            selected -> {
-              if (selected) {
-                AiPause.pause();
-              } else {
-                AiPause.resume();
-              }
-              frame.getBottomBar().setAiPaused(selected);
-            })
-        .build();
+    final JCheckBoxMenuItem pauseAi =
+        new JMenuItemCheckBoxBuilder(I18n.text("game.GameMenu.pauseAi"), mnemonicAndAccelerator)
+            // dummy action as menu checkbox button model is linked to the frame
+            .actionListener(selected -> {})
+            .accelerator(mnemonicAndAccelerator)
+            .build();
+    pauseAi.setModel(frame.getAiPauseModel());
+    return pauseAi;
   }
 
   private static JMenuItem addPlanPurchase(final TripleAFrame frame) {
