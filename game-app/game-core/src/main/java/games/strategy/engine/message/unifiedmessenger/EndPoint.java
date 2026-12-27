@@ -10,8 +10,10 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CopyOnWriteArraySet;
+import java.util.concurrent.Executor;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.Collectors;
+import lombok.Getter;
 import org.triplea.java.collections.CollectionUtils;
 
 /**
@@ -30,10 +32,18 @@ class EndPoint {
   private final Set<Object> implementors = new CopyOnWriteArraySet<>();
   private final boolean singleThreaded;
 
-  EndPoint(final String name, final Class<?> remoteClass, final boolean singleThreaded) {
+  /** Runs the calls from other nodes. */
+  @Getter private final Executor executor;
+
+  EndPoint(
+      final String name,
+      final Class<?> remoteClass,
+      final boolean singleThreaded,
+      final Executor executor) {
     this.name = name;
     this.remoteClass = remoteClass;
     this.singleThreaded = singleThreaded;
+    this.executor = executor;
   }
 
   /**
