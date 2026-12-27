@@ -107,32 +107,15 @@ public final class ProMatches {
 
   public static Predicate<Territory> territoryCanMoveSpecificLandUnit(
       final GamePlayer player, final boolean isCombatMove, final Unit unit) {
-    return t -> {
-      final Predicate<Territory> territoryMatch =
-          Matches.territoryDoesNotCostMoneyToEnter(player.getData().getProperties())
-              .and(
-                  Matches.territoryIsPassableAndNotRestrictedAndOkByRelationships(
-                      player, isCombatMove, true, false, false, false));
-      final Predicate<Unit> unitMatch =
-          Matches.unitIsOfTypes(
-                  TerritoryEffectHelper.getUnitTypesForUnitsNotAllowedIntoTerritory(t))
-              .negate();
-      return territoryMatch.test(t) && unitMatch.test(unit);
-    };
+    return territoryCanMoveLandUnits(player, isCombatMove)
+        .and(Matches.territoryEffectsAllowUnits(List.of(unit)));
   }
 
   public static Predicate<Territory> territoryCanPotentiallyMoveSpecificLandUnit(
       final GamePlayer player, final Unit u) {
-    return t -> {
-      final Predicate<Territory> territoryMatch =
-          Matches.territoryDoesNotCostMoneyToEnter(player.getData().getProperties())
-              .and(Matches.territoryIsPassableAndNotRestricted(player));
-      final Predicate<Unit> unitMatch =
-          Matches.unitIsOfTypes(
-                  TerritoryEffectHelper.getUnitTypesForUnitsNotAllowedIntoTerritory(t))
-              .negate();
-      return territoryMatch.test(t) && unitMatch.test(u);
-    };
+    return Matches.territoryDoesNotCostMoneyToEnter(player.getData().getProperties())
+        .and(Matches.territoryIsPassableAndNotRestricted(player))
+        .and(Matches.territoryEffectsAllowUnits(List.of(u)));
   }
 
   /**
@@ -182,25 +165,14 @@ public final class ProMatches {
       final Territory startTerritory,
       final boolean isCombatMove,
       final List<Territory> enemyTerritories) {
-    return t -> {
-      if (isCombatMove
-          && Matches.unitCanBlitz().test(u)
-          && TerritoryEffectHelper.unitKeepsBlitz(u, startTerritory)) {
-        final Predicate<Territory> alliedWithNoEnemiesMatch =
-            Matches.isTerritoryAllied(player).and(Matches.territoryHasNoEnemyUnits(player));
-        final Predicate<Territory> alliedOrBlitzableMatch =
-            alliedWithNoEnemiesMatch.or(territoryIsBlitzable(player, u));
-        return territoryCanMoveSpecificLandUnit(player, isCombatMove, u)
-            .and(alliedOrBlitzableMatch)
-            .and(not(enemyTerritories::contains))
-            .test(t);
-      }
-      return territoryCanMoveSpecificLandUnit(player, isCombatMove, u)
-          .and(Matches.isTerritoryAllied(player))
-          .and(Matches.territoryHasNoEnemyUnits(player))
-          .and(not(enemyTerritories::contains))
-          .test(t);
-    };
+    Predicate<Territory> alliedMatch =
+        Matches.isTerritoryAllied(player).and(Matches.territoryHasNoEnemyUnits(player));
+    if (isCombatMove && canStartBlitz(u, startTerritory)) {
+      alliedMatch = alliedMatch.or(territoryIsBlitzable(player, u));
+    }
+    return territoryCanMoveSpecificLandUnit(player, isCombatMove, u)
+        .and(alliedMatch)
+        .and(not(enemyTerritories::contains));
   }
 
   public static Predicate<Territory> territoryCanMoveLandUnitsThroughIgnoreEnemyUnits(
@@ -212,17 +184,17 @@ public final class ProMatches {
       final List<Territory> clearedTerritories) {
     Predicate<Territory> alliedMatch =
         Matches.isTerritoryAllied(player).or(clearedTerritories::contains);
-    if (isCombatMove
-        && Matches.unitCanBlitz().test(u)
-        && TerritoryEffectHelper.unitKeepsBlitz(u, startTerritory)) {
-      alliedMatch =
-          Matches.isTerritoryAllied(player)
-              .or(clearedTerritories::contains)
-              .or(territoryIsBlitzable(player, u));
+    if (isCombatMove && canStartBlitz(u, startTerritory)) {
+      alliedMatch = alliedMatch.or(territoryIsBlitzable(player, u));
     }
     return territoryCanMoveSpecificLandUnit(player, isCombatMove, u)
         .and(alliedMatch)
         .and(not(blockedTerritories::contains));
+  }
+
+  private static boolean canStartBlitz(final Unit u, final Territory startTerritory) {
+    return Matches.unitCanBlitz().test(u)
+        && TerritoryEffectHelper.unitKeepsBlitz(u, startTerritory);
   }
 
   private static Predicate<Territory> territoryIsBlitzable(final GamePlayer player, final Unit u) {
@@ -256,16 +228,12 @@ public final class ProMatches {
     return territoryCanMoveSeaUnits(player, isCombatMove).and(territoryHasOnlyIgnoredUnits(player));
   }
 
-  public static Predicate<Territory> territoryCanMoveSeaUnitsThroughOrClearedAndNotInList(
+  public static Predicate<Territory> territoryCanMoveSeaUnitsThroughOrCleared(
       final GamePlayer player,
       final boolean isCombatMove,
-      final List<Territory> clearedTerritories,
-      final List<Territory> notTerritories) {
-    final Predicate<Territory> onlyIgnoredOrClearedMatch =
-        territoryHasOnlyIgnoredUnits(player).or(clearedTerritories::contains);
+      final List<Territory> clearedTerritories) {
     return territoryCanMoveSeaUnits(player, isCombatMove)
-        .and(onlyIgnoredOrClearedMatch)
-        .and(not(notTerritories::contains));
+        .and(territoryHasOnlyIgnoredUnits(player).or(clearedTerritories::contains));
   }
 
   private static Predicate<Territory> territoryHasOnlyIgnoredUnits(final GamePlayer player) {
@@ -385,11 +353,7 @@ public final class ProMatches {
 
   public static Predicate<Territory> territoryHasInfraFactoryAndIsAlliedLand(
       final GamePlayer player) {
-    final Predicate<Unit> infraFactoryMatch =
-        Matches.unitCanProduceUnits().and(Matches.unitIsInfrastructure());
-    return Matches.isTerritoryAllied(player)
-        .and(Matches.territoryIsLand())
-        .and(Matches.territoryHasUnitsThatMatch(infraFactoryMatch));
+    return territoryHasInfraFactoryAndIsLand().and(Matches.isTerritoryAllied(player));
   }
 
   public static Predicate<Territory> territoryHasInfraFactoryAndIsOwnedLandAdjacentToSea(
@@ -444,10 +408,7 @@ public final class ProMatches {
 
   public static Predicate<Territory> territoryIsOrAdjacentToEnemyNotNeutralLand(
       final GamePlayer player) {
-    final Predicate<Territory> isMatch =
-        territoryIsEnemyLand(player)
-            .and(Matches.territoryIsNeutralButNotWater().negate())
-            .and(t -> !ProUtils.isPassiveNeutralPlayer(t.getOwner()));
+    final Predicate<Territory> isMatch = territoryIsEnemyNotPassiveNeutralLand(player);
     final Predicate<Territory> adjacentMatch =
         territoryCanMoveLandUnits(player, false)
             .and(Matches.territoryHasNeighborMatching(player.getData().getMap(), isMatch));
@@ -523,41 +484,36 @@ public final class ProMatches {
         .and(Matches.unitIsNotDisabled());
   }
 
+  private static Predicate<Unit> unitCanBeMovedAndIsOwned(
+      final GamePlayer player, final boolean isCombatMove) {
+    final Predicate<Unit> match = unitCanBeMovedAndIsOwned(player);
+    return isCombatMove ? match.and(Matches.unitCanMoveDuringCombatMove()) : match;
+  }
+
   public static Predicate<Unit> unitCanBeMovedAndIsOwnedAir(
       final GamePlayer player, final boolean isCombatMove) {
-    return u ->
-        (!isCombatMove || !Matches.unitCanNotMoveDuringCombatMove().test(u))
-            && unitCanBeMovedAndIsOwned(player).and(Matches.unitIsAir()).test(u);
+    return unitCanBeMovedAndIsOwned(player, isCombatMove).and(Matches.unitIsAir());
   }
 
   public static Predicate<Unit> unitCanBeMovedAndIsOwnedLand(
       final GamePlayer player, final boolean isCombatMove) {
-    return u ->
-        (!isCombatMove || !Matches.unitCanNotMoveDuringCombatMove().test(u))
-            && unitCanBeMovedAndIsOwned(player)
-                .and(Matches.unitIsLand())
-                .and(Matches.unitIsBeingTransported().negate())
-                .test(u);
+    return unitCanBeMovedAndIsOwned(player, isCombatMove)
+        .and(Matches.unitIsLand())
+        .and(Matches.unitIsBeingTransported().negate());
   }
 
   public static Predicate<Unit> unitCanBeMovedAndIsOwnedSea(
       final GamePlayer player, final boolean isCombatMove) {
-    return u ->
-        (!isCombatMove || !Matches.unitCanNotMoveDuringCombatMove().test(u))
-            && unitCanBeMovedAndIsOwned(player).and(Matches.unitIsSea()).test(u);
+    return unitCanBeMovedAndIsOwned(player, isCombatMove).and(Matches.unitIsSea());
   }
 
   public static Predicate<Unit> unitCanBeMovedAndIsOwnedTransport(
       final GamePlayer player, final boolean isCombatMove) {
-    return u ->
-        (!isCombatMove || !Matches.unitCanNotMoveDuringCombatMove().test(u))
-            && unitCanBeMovedAndIsOwned(player).and(Matches.unitIsSeaTransport()).test(u);
+    return unitCanBeMovedAndIsOwned(player, isCombatMove).and(Matches.unitIsSeaTransport());
   }
 
   public static Predicate<Unit> unitCanBeMovedAndIsOwnedBombard(final GamePlayer player) {
-    return u ->
-        !Matches.unitCanNotMoveDuringCombatMove().test(u)
-            && unitCanBeMovedAndIsOwned(player).and(Matches.unitCanBombard(player)).test(u);
+    return unitCanBeMovedAndIsOwned(player, true).and(Matches.unitCanBombard(player));
   }
 
   public static Predicate<Unit> unitCantBeMovedAndIsAlliedDefender(
