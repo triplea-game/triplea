@@ -80,12 +80,8 @@ class ProPurchaseAi {
   // Units an attack-support unit must be left to accompany, so that stacks stay mostly fodder.
   private static final int MIN_SUPPORTED_STACK = 4;
 
-  /** Which turn's slots a factory purchase checks the PUs against. */
-  private enum SlotHorizon {
-    THIS_TURN,
-    // Only buys when next turn's slots can't absorb the PUs.
-    NEXT_TURN
-  }
+  // A new factory must serve an army that takes the full ones at least this many turns to replace.
+  private static final int TURNS_TO_REPLACE_AN_ARMY = 2;
 
   private final ProOddsCalculator calc;
   private final ProData proData;
@@ -629,6 +625,7 @@ class ProPurchaseAi {
     setGameDataAndPlayerFromProData();
     this.startOfTurnData = startOfTurnData;
     resourceTracker = new ProResourceTracker(player);
+    final int startingPus = resourceTracker.getRemainingPUs(data);
     territoryManager = new ProTerritoryManager(calc, proData);
     chains.clear();
     isBid = false;
@@ -726,8 +723,7 @@ class ProPurchaseAi {
         purchaseTerritories,
         prioritizedLandTerritories,
         purchaseOptions,
-        false,
-        SlotHorizon.THIS_TURN);
+        false);
 
     // Prioritize sea place options and purchase units
     final List<ProPlaceTerritory> prioritizedSeaTerritories =
@@ -746,15 +742,17 @@ class ProPurchaseAi {
           purchaseTerritories, purchaseOptions.getLandOptions(), leftoverAirOptions);
 
       List<UnitType> swappedInSupport = List.of();
-      // Beta puts next turn's slots ahead of this turn's firepower upgrades.
       if (proData.isBeta()) {
-        purchaseFactory(
-            factoryPurchaseTerritories,
-            purchaseTerritories,
-            prioritizedLandTerritories,
-            purchaseOptions,
-            true,
-            SlotHorizon.NEXT_TURN);
+        // One factory a turn: the one bought before the ships adds slots already
+        if (factoryPurchaseTerritories.isEmpty()
+            && slotsKeepLimitingTheBuy(purchaseTerritories, startingPus)) {
+          purchaseFactory(
+              factoryPurchaseTerritories,
+              purchaseTerritories,
+              landPlaces(purchaseTerritories),
+              purchaseOptions,
+              true);
+        }
         swappedInSupport =
             addAttackSupport(prioritizedLandTerritories, purchaseTerritories, purchaseOptions)
                 .stream()
@@ -765,13 +763,14 @@ class ProPurchaseAi {
           purchaseTerritories, purchaseOptions, leftoverAirOptions, swappedInSupport);
 
       // Try to purchase land/sea factory with extra PUs
-      purchaseFactory(
-          factoryPurchaseTerritories,
-          purchaseTerritories,
-          prioritizedLandTerritories,
-          purchaseOptions,
-          true,
-          SlotHorizon.THIS_TURN);
+      if (!proData.isBeta()) {
+        purchaseFactory(
+            factoryPurchaseTerritories,
+            purchaseTerritories,
+            prioritizedLandTerritories,
+            purchaseOptions,
+            true);
+      }
     }
 
     // Add factory purchase territory to list
@@ -1847,37 +1846,21 @@ class ProPurchaseAi {
       final Map<Territory, ProPurchaseTerritory> purchaseTerritories,
       final List<ProPlaceTerritory> prioritizedLandTerritories,
       final ProPurchaseOptionMap purchaseOptions,
-      final boolean hasExtraPUs,
-      final SlotHorizon slotHorizon) {
+      final boolean hasExtraPUs) {
 
     if (resourceTracker.isEmpty()) {
       return;
     }
     ProLogger.info(
-        "Purchase factory with resources: "
-            + resourceTracker
-            + ", hasExtraPUs="
-            + hasExtraPUs
-            + ", slotHorizon="
-            + slotHorizon);
+        "Purchase factory with resources: " + resourceTracker + ", hasExtraPUs=" + hasExtraPUs);
 
+    // Beta spends extra PUs only on a factory whose slots a front needs, and is as strict about its
+    // production and safety as without extra PUs
+    final boolean isForSlots = proData.isBeta() && hasExtraPUs;
     final ProOtherMoveOptions enemyAttackOptions = territoryManager.getEnemyAttackOptions();
 
-    // Hard Beta buys a factory for the extra slots when the PUs outrun the slots it has.
-    final boolean slotConstrained =
-        proData.isBeta()
-            && (slotHorizon == SlotHorizon.NEXT_TURN
-                ? isNextTurnSlotConstrained(factoryPurchaseTerritories.keySet(), purchaseOptions)
-                : isSlotConstrained(purchaseTerritories, purchaseOptions));
-    if (slotConstrained) {
-      ProLogger.debug("Production slots can't absorb the PUs: " + resourceTracker);
-    } else if (slotHorizon == SlotHorizon.NEXT_TURN) {
-      return;
-    }
-
     // Only try to purchase a factory if all production was used in prioritized land territories
-    for (final ProPlaceTerritory placeTerritory :
-        slotConstrained ? List.<ProPlaceTerritory>of() : prioritizedLandTerritories) {
+    for (final ProPlaceTerritory placeTerritory : prioritizedLandTerritories) {
       final Territory t = placeTerritory.getTerritory();
       if (purchaseTerritories.get(t).getRemainingUnitProduction() > 0) {
         ProLogger.debug("Not purchasing a factory since remaining land production in " + t);
@@ -1900,7 +1883,7 @@ class ProPurchaseAi {
       // PUs
       final int production =
           TerritoryAttachment.get(t).map(TerritoryAttachment::getProduction).orElse(0);
-      if ((production < 3 && !hasExtraPUs && !slotConstrained) || production < 2) {
+      if ((production < 3 && (!hasExtraPUs || isForSlots)) || production < 2) {
         continue;
       }
 
@@ -1956,7 +1939,7 @@ class ProPurchaseAi {
     ProLogger.debug("Possible factory territories: " + purchaseFactoryTerritories);
 
     // Remove any territories that don't have local land superiority
-    if (!hasExtraPUs || slotConstrained) {
+    if (!hasExtraPUs || isForSlots) {
       purchaseFactoryTerritories.removeIf(
           t ->
               !ProBattleUtils.territoryHasLocalLandSuperiority(
@@ -1989,10 +1972,12 @@ class ProPurchaseAi {
               + value
               + ", numNearbyEnemyTerritories="
               + numNearbyEnemyTerritories);
-      if (value > maxValue
-          && ((numNearbyEnemyTerritories >= 4 && territoryValueMap.get(t) >= 1)
-              || (isAdjacentToSea && hasExtraPUs)
-              || slotConstrained)) {
+      final boolean isUseful =
+          isForSlots
+              ? isFrontThatNeedsSlots(t, purchaseTerritories)
+              : (numNearbyEnemyTerritories >= 4 && territoryValueMap.get(t) >= 1)
+                  || (isAdjacentToSea && hasExtraPUs);
+      if (value > maxValue && isUseful) {
         maxValue = value;
         maxTerritory = t;
       }
@@ -2017,6 +2002,17 @@ class ProPurchaseAi {
               maxPlacedUnit = u;
             }
           }
+        }
+      }
+
+      // Pay for the whole factory rather than give up a unit its territory needs
+      if (isForSlots && maxPlacedUnit != null) {
+        final List<Unit> defenders = defendersIncludingBought(maxPlacedTerritory);
+        defenders.remove(maxPlacedUnit);
+        if (!holds(maxPlacedTerritory.getTerritory(), defenders)) {
+          maxPlacedOption = null;
+          maxPlacedTerritory = null;
+          maxPlacedUnit = null;
         }
       }
 
@@ -2067,67 +2063,66 @@ class ProPurchaseAi {
     }
   }
 
-  private boolean isSlotConstrained(
-      final Map<Territory, ProPurchaseTerritory> purchaseTerritories,
-      final ProPurchaseOptionMap purchaseOptions) {
-    final long freeSlots =
-        purchaseTerritories.values().stream()
-            .mapToLong(ppt -> Math.max(0, ppt.getRemainingUnitProduction()))
-            .sum();
-    return isSlotConstrained(
-        resourceTracker.getRemainingPUs(data), freeSlots, typicalLandUnitCost(purchaseOptions));
-  }
-
   /**
-   * Whether next turn's slots can't absorb the PUs left now plus next turn's income. The purchase
-   * runs on the simulated end-of-turn board, so the territories I own there forecast that income
-   * and the slots, including those of factories captured this turn.
+   * Whether next turn's income buys at least one unit more than next turn's slots take, at the
+   * average cost of the units bought so far: the mix wanted before slots run out. The purchase runs
+   * on the simulated end-of-turn board, so factories captured this turn count.
    */
-  private boolean isNextTurnSlotConstrained(
-      final Set<Territory> boughtFactoryTerritories, final ProPurchaseOptionMap purchaseOptions) {
+  private boolean slotsKeepLimitingTheBuy(
+      final Map<Territory, ProPurchaseTerritory> purchaseTerritories, final int startingPus) {
     final List<Territory> owned = data.getMap().getTerritoriesOwnedBy(player);
-    final long nextTurnSlots = nextTurnSlots(owned, boughtFactoryTerritories, data, player);
-    final int income = AbstractEndTurnDelegate.getProduction(owned, data);
-    return isSlotConstrained(
-        resourceTracker.getRemainingPUs(data) + income,
-        nextTurnSlots,
-        typicalLandUnitCost(purchaseOptions));
-  }
-
-  /** Slots of the factories in {@code owned} plus those of the factories bought this turn. */
-  static long nextTurnSlots(
-      final Collection<Territory> owned,
-      final Collection<Territory> boughtFactoryTerritories,
-      final GameState data,
-      final GamePlayer player) {
-    final long existing =
+    final long nextTurnSlots =
         owned.stream()
             .filter(ProMatches.territoryHasFactoryAndIsOwnedLand(player))
             .mapToLong(t -> Math.max(0, ProPurchaseUtils.getUnitProduction(data, t, player)))
             .sum();
-    final long bought =
-        boughtFactoryTerritories.stream()
-            .mapToLong(t -> TerritoryAttachment.getProduction(t))
-            .sum();
-    return existing + bought;
+    final long income = AbstractEndTurnDelegate.getProduction(owned, data);
+    final int units = findBoughtUnits(placedUnits(purchaseTerritories)).size();
+    final int spent = startingPus - resourceTracker.getRemainingPUs(data);
+    ProLogger.debug(
+        units + " units for " + spent + ", next " + nextTurnSlots + " slots for " + income);
+    return units == 0 ? nextTurnSlots == 0 : income * units >= spent * (nextTurnSlots + 1);
   }
 
-  private static int typicalLandUnitCost(final ProPurchaseOptionMap purchaseOptions) {
-    return (int)
-        Math.round(
-            purchaseOptions.getLandOptions().stream()
-                .filter(o -> !o.isConstruction() && o.getQuantity() == 1 && o.getCost() > 0)
-                .mapToInt(ProPurchaseOption::getCost)
-                .average()
-                .orElse(0));
+  private static List<ProPlaceTerritory> landPlaces(
+      final Map<Territory, ProPurchaseTerritory> purchaseTerritories) {
+    return purchaseTerritories.values().stream()
+        .flatMap(ppt -> ppt.getCanPlaceTerritories().stream())
+        .filter(place -> !place.getTerritory().isWater())
+        .toList();
   }
 
   /**
-   * True when the PUs can't all be spent in the free slots at the typical unit cost. Maps without a
-   * production limit report Integer.MAX_VALUE slots per factory, hence the long.
+   * Whether {@code t} borders an enemy, or is nearer to one by land than each of the full
+   * factories, and an army fights there that they can't replace soon. Without the army, a factory
+   * opens a new front, eg: the UK's in India, which the purchase before the ships decides on.
    */
-  static boolean isSlotConstrained(final int pus, final long freeSlots, final int typicalUnitCost) {
-    return typicalUnitCost > 0 && pus >= typicalUnitCost && pus > freeSlots * typicalUnitCost;
+  private boolean isFrontThatNeedsSlots(
+      final Territory t, final Map<Territory, ProPurchaseTerritory> fullFactories) {
+    final int distance = ProUtils.getClosestEnemyLandTerritoryDistance(data, player, t);
+    final boolean isBehindAFactory =
+        fullFactories.keySet().stream()
+            .mapToInt(f -> ProUtils.getClosestEnemyLandTerritoryDistance(data, player, f))
+            .anyMatch(d -> d > 0 && d <= distance);
+    if (distance < 1 || (distance > 1 && isBehindAFactory)) {
+      return false;
+    }
+    final Predicate<Unit> isMyArmy =
+        Matches.unitIsOwnedBy(player)
+            .and(Matches.unitIsLand())
+            .and(Matches.unitIsNotInfrastructure());
+    final Set<Territory> front =
+        data.getMap()
+            .getNeighbors(
+                t,
+                ProBattleUtils.MEDIUM_RANGE,
+                ProMatches.territoryCanMoveLandUnits(player, false));
+    front.add(t);
+    final int army = front.stream().mapToInt(near -> near.getMatches(isMyArmy).size()).sum();
+    final long slots =
+        fullFactories.values().stream().mapToLong(ProPurchaseTerritory::getUnitProduction).sum();
+    ProLogger.trace(t + ", distance=" + distance + ", army=" + army + ", slots=" + slots);
+    return army >= TURNS_TO_REPLACE_AN_ARMY * slots;
   }
 
   private List<ProPlaceTerritory> prioritizeSeaTerritories(
