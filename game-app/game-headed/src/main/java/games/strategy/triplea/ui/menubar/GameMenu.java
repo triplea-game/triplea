@@ -6,10 +6,12 @@ import games.strategy.engine.framework.ClientGame;
 import games.strategy.engine.framework.I18n;
 import games.strategy.engine.framework.IGame;
 import games.strategy.engine.framework.system.SystemProperties;
+import games.strategy.engine.player.Player;
 import games.strategy.engine.random.IRandomStats;
 import games.strategy.engine.random.PlainRandomSource;
 import games.strategy.engine.random.RandomStatsDetails;
 import games.strategy.engine.random.RandomStatsPanel;
+import games.strategy.triplea.ai.AiPause;
 import games.strategy.triplea.odds.calculator.BattleCalculatorDialog;
 import games.strategy.triplea.settings.ClientSetting;
 import games.strategy.triplea.settings.SettingsWindow;
@@ -62,6 +64,7 @@ final class GameMenu {
     SHOW_VERIFIED_DICE(KeyCode.V),
     BATTLE_CALCULATOR(KeyCode.B),
     ENABLE_EDIT_MODE(KeyCode.E),
+    PAUSE_AI(KeyCode.I),
     SHOW_POLITICS_PANEL(KeyCode.P),
     USER_NOTIFICATIONS(KeyCode.U),
     SHOW_DICE_STATS(KeyCode.D),
@@ -80,6 +83,10 @@ final class GameMenu {
     return new JMenuBuilder(
             I18n.text("game.GameMenu.game"), TripleAMenuBar.Mnemonic.GAME.getMnemonicCode())
         .addMenuItem(addEditMode(frame))
+        .addMenuItemIf(
+            !frame.getGame().getMessengers().isConnected()
+                && frame.getLocalPlayers().getLocalPlayers().stream().anyMatch(Player::isAi),
+            () -> addPauseAi(frame))
         .addSeparator()
         .addMenuItem(
             new JMenuItemBuilder(
@@ -161,6 +168,22 @@ final class GameMenu {
             .build();
     editMode.setModel(frame.getEditModeButtonModel());
     return editMode;
+  }
+
+  private static JCheckBoxMenuItem addPauseAi(final TripleAFrame frame) {
+    final KeyCode mnemonicAndAccelerator = Mnemonic.PAUSE_AI.getMnemonicCode();
+    return new JMenuItemCheckBoxBuilder(I18n.text("game.GameMenu.pauseAi"), mnemonicAndAccelerator)
+        .accelerator(mnemonicAndAccelerator)
+        .actionListener(
+            selected -> {
+              if (selected) {
+                AiPause.pause();
+              } else {
+                AiPause.resume();
+              }
+              frame.getBottomBar().setAiPaused(selected);
+            })
+        .build();
   }
 
   /**
