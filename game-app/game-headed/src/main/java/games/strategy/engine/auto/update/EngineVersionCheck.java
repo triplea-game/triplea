@@ -40,10 +40,7 @@ public class EngineVersionCheck {
     if (!hasUpdater()) {
       return;
     }
-    // The installer opens TripleA shortly before its own end.
-    if (System.getProperty(TRIPLEA_OPENED_BY_INSTALLER) == null
-        && ClientSetting.versionBeforeUpdate.isSet()
-        && OtherTripleAProcesses.isInstallerRunning()) {
+    if (isBeingReplaced()) {
       final JDialog message =
           new JOptionPane(I18n.text("setup.EngineVersionCheck.beingUpdated"))
               .createDialog(I18n.text("setup.EngineVersionCheck.title"));
@@ -73,6 +70,17 @@ public class EngineVersionCheck {
     } else {
       check(parent, false);
     }
+  }
+
+  /**
+   * The installer opens the new version shortly before its own end, and up to #15508 without saying
+   * so. That one must not wait, only the version that is still being replaced.
+   */
+  @VisibleForTesting
+  static boolean isBeingReplaced() {
+    return System.getProperty(TRIPLEA_OPENED_BY_INSTALLER) == null
+        && hasLastUpdateFailed()
+        && OtherTripleAProcesses.isInstallerRunning();
   }
 
   static boolean hasLastUpdateFailed() {

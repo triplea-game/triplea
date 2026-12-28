@@ -223,6 +223,18 @@ final class EngineVersionCheckTest extends AbstractClientSettingTestCase {
     }
   }
 
+  @ParameterizedTest
+  @CsvSource({"0.0+00000, true", "2026-12.16.16060, false"})
+  void onlyTheOldVersionWaitsForTheInstaller(
+      final String versionBeforeUpdate, final boolean isWaiting) {
+    ClientSetting.versionBeforeUpdate.setValue(versionBeforeUpdate);
+    try (MockedStatic<OtherTripleAProcesses> processes = mockAll(OtherTripleAProcesses.class)) {
+      processes.when(OtherTripleAProcesses::isInstallerRunning).thenReturn(true);
+
+      assertThat(EngineVersionCheck.isBeingReplaced()).isEqualTo(isWaiting);
+    }
+  }
+
   /**
    * The support server lists the installers under these IDs, and installed copies look for them.
    */
