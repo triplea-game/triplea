@@ -291,13 +291,7 @@ public class UnitImageFactory {
     final String fileName =
         FILE_NAME_BASE + "/" + gamePlayer.getName() + "/" + baseImageName + ".png";
     @NonNls final String fileName2 = FILE_NAME_BASE + "/" + baseImageName + ".png";
-    URL url = resourceLoader.getResource(fileName, fileName2);
-    if (null == url) {
-      @NonNls final String assetsfileName = ResourceLoader.getAssetsFileLocation(fileName);
-      @NonNls final String assetsfileName2 = ResourceLoader.getAssetsFileLocation(fileName2);
-      url = resourceLoader.getResource(assetsfileName, assetsfileName2);
-    }
-    return Optional.ofNullable(url);
+    return Optional.ofNullable(resourceLoader.getResource(fileName, fileName2));
   }
 
   @Synchronized
