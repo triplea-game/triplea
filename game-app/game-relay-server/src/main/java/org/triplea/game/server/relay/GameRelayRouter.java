@@ -487,9 +487,11 @@ public class GameRelayRouter {
           envelope.to() == null
               ? othersInGame(sender)
               : Stream.ofNullable(games.get(sender.gameId).get(envelope.to())).toList();
-      if (sender.waitingBytes.addAndGet(message.size() * targets.size())
-              > MAX_WAITING_BYTES_FROM_GUEST
+      final long addedBytes = message.size() * targets.size();
+      if (sender.waitingBytes.addAndGet(addedBytes) > MAX_WAITING_BYTES_FROM_GUEST
           && sender.isLimitedGuest()) {
+        // Nobody receives this message, and the count lives on when the guest rejoins.
+        sender.waitingBytes.addAndGet(-addedBytes);
         disconnect(sender, "You sent more than the others can receive");
         return;
       }
