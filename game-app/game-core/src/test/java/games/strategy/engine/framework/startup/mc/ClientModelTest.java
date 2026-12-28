@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.after;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.timeout;
@@ -295,6 +296,20 @@ class ClientModelTest extends AbstractClientSettingTestCase {
     sendToClients(new IClientChannel.PlayerListingChangedMessage(listing(CLIENT_OBSERVES)));
 
     verify(startupRemote, timeout(TIMEOUT_MILLIS)).isGameStarted(any());
+  }
+
+  @Test
+  void aMapThatIsInstalledAfterTheGameEndedDoesNotJoinTheNextLaunch() throws Exception {
+    ClientSetting.mapFolderOverride.setValue(mapsFolder);
+    hostMapName = "Some Map";
+    joinHost(CLIENT_OBSERVES);
+
+    clientChannel().gameReset();
+    installMap("Some Map");
+    clientChannel().playerListingChanged(listing(CLIENT_OBSERVES));
+
+    await().untilAsserted(() -> assertThat(client.getMissingMap()).isEmpty());
+    verify(startupRemote, after(500).never()).isGameStarted(any());
   }
 
   @Test

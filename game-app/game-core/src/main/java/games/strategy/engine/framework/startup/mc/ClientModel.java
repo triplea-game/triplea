@@ -119,6 +119,8 @@ public class ClientModel implements IMessengerErrorListener {
 
         @Override
         public void gameReset() {
+          // The game that this client waited for is over, and the next one comes with its launch
+          isJoinWaitingForMap.set(false);
           objectStreamFactory.setData(null);
           showMainFrame.run();
           // A bot saves the game itself, and its players go on from that

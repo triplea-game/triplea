@@ -270,6 +270,9 @@ public class ServerLauncher implements ILauncher {
         serverReady.stopWaitingFor(droppedNode);
         return;
       }
+      if (isLateObserver(droppedNode)) {
+        return;
+      }
       // a player has dropped out, abort
       abortLaunch = true;
       serverReady.countDownAll();
@@ -292,6 +295,12 @@ public class ServerLauncher implements ILauncher {
       // if the game already exited do to a networking error we need to let them continue
       errorLatch.countDown();
     }
+  }
+
+  /** Whether the node connected after the launch began, so that the game starts without it. */
+  private boolean isLateObserver(final INode node) {
+    return !clients.contains(node)
+        && !serverModel.getPlayersToNodeListing().containsValue(node.getName());
   }
 
   private void stopGame() {
