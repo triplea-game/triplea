@@ -1,12 +1,29 @@
 name: Package and Upload Game Installers
 on:
+  # Refreshes the 'continuous' pre-release.
+  push:
+    branches:
+      - main
+    # Same list as the check below
+    paths:
+      - 'build.gradle.kts'
+      - 'game-app/**'
+      - 'gradle/**'
+      - 'http-clients/**'
+      - 'lib/**'
+      - '.github/workflows/upload-game-installers.yml'
+  # Publishes the daily release.
   schedule:
     # Off the full hour, when GitHub delays or drops scheduled runs.
     - cron: '17 9 * * *'
-  # Does the same right away, eg: for an urgent fix or a revert.
+  # Publishes a daily release right away, eg: for an urgent fix or a revert.
   workflow_dispatch:
 permissions:
   contents: write
+# In a burst of merges, only the running build and the newest one waiting are built. Merges and
+# daily releases queue apart, so a merge can't replace a waiting daily release.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}
 jobs:
   check:
     # A manual run can be started from any branch, only main is released.
@@ -21,6 +38,7 @@ jobs:
           fetch-depth: '0'
       - name: Check for game changes since the latest release
         id: diff
+        if: github.event_name != 'push'
         run: |
           latest=$(gh release view --json tagName --jq .tagName)
           if git diff --quiet "$latest" HEAD -- \
@@ -36,7 +54,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
   build:
     needs: check
-    if: needs.check.outputs.changed == 'true'
+    if: github.event_name == 'push' || needs.check.outputs.changed == 'true'
     runs-on: Ubuntu-latest
     steps:
       - name: Checkout code
@@ -59,7 +77,29 @@ jobs:
         run: ./game-app/run/package
         env:
           INSTALL4J_LICENSE_KEY: ${{ secrets.INSTALL4J_LICENSE_KEY }}
+      - name: Move the continuous tag
+        if: github.event_name == 'push'
+        run: git push --force origin HEAD:refs/tags/continuous
+      # Updates one release in place: watchers are notified of a new release, not of an update.
+      - name: Update Continuous Pre-release
+        if: github.event_name == 'push'
+        uses: ncipollo/release-action@339a81892b84b4eeb0f6e744e4574d79d0d9b8dd # v1.21.0
+        with:
+          allowUpdates: true
+          artifacts: build/artifacts/*
+          artifactErrorsFailBuild: true
+          # The version is in the file names, so new files don't replace the old ones.
+          removeArtifacts: true
+          tag: continuous
+          name: Continuous build - ${{ env.build_version }}
+          body: |
+            The newest build of `main`, replaced after every merge that changes the game. For testing a change early.
+
+            To play, take the [latest daily release](https://github.com/triplea-game/triplea/releases/latest).
+          prerelease: true
+          token: ${{ secrets.GITHUB_TOKEN }}
       - name: Create Github Release
+        if: github.event_name != 'push'
         uses: ncipollo/release-action@339a81892b84b4eeb0f6e744e4574d79d0d9b8dd # v1.21.0
         with:
           artifacts: build/artifacts/*
