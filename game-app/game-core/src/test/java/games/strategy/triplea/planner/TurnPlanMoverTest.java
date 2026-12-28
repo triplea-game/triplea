@@ -16,6 +16,7 @@ import games.strategy.engine.data.changefactory.ChangeFactory;
 import games.strategy.engine.delegate.IDelegateBridge;
 import games.strategy.triplea.Constants;
 import games.strategy.triplea.delegate.AbstractDelegateTestCase;
+import games.strategy.triplea.delegate.GameDataTestUtil;
 import games.strategy.triplea.delegate.remote.IMoveDelegate;
 import games.strategy.triplea.planner.PlannedTrip.Stop;
 import java.util.Collection;
@@ -276,5 +277,18 @@ class TurnPlanMoverTest extends AbstractDelegateTestCase {
     assertThat(new TurnPlanMover(gameData, callsOff).makeAllMoves(plan)).isEmpty();
 
     verify(callsOff, times(1)).performMove(any());
+  }
+
+  @Test
+  void aCarrierTakesTheFightersOfAnAllyAlong() {
+    final Unit ship = carrier.create(1, british).getFirst();
+    final Unit alliedFighter = fighter.create(1, GameDataTestUtil.americans(gameData)).getFirst();
+    gameData.performChange(ChangeFactory.addUnits(mozambiqueSeaZone, List.of(ship, alliedFighter)));
+    final TurnPlan plan =
+        TurnPlan.EMPTY.withMove(Set.of(ship.getId()), route(mozambiqueSeaZone, redSea));
+
+    assertThat(mover.makeAllMoves(plan)).isEmpty();
+
+    assertThat(unitsIn(redSea)).contains(ship.getId(), alliedFighter.getId());
   }
 }

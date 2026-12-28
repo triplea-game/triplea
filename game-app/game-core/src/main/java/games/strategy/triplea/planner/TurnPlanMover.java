@@ -10,6 +10,8 @@ import games.strategy.engine.data.Territory;
 import games.strategy.engine.data.Unit;
 import games.strategy.triplea.delegate.Matches;
 import games.strategy.triplea.delegate.UndoableMove;
+import games.strategy.triplea.delegate.data.MustMoveWithDetails;
+import games.strategy.triplea.delegate.move.validation.MoveValidator;
 import games.strategy.triplea.delegate.remote.IMoveDelegate;
 import games.strategy.triplea.util.TransportUtils;
 import java.util.ArrayList;
@@ -170,9 +172,11 @@ public class TurnPlanMover {
       final Route route =
           new Route(leg.route().stream().map(gameData.getMap()::getTerritoryOrThrow).toList());
       final Set<Unit> units = new HashSet<>(toUnits(leg.units()));
-      final Collection<Unit> cargo =
-          units.stream().flatMap(unit -> unit.getTransporting(route.getStart()).stream()).toList();
-      units.addAll(cargo);
+      final MustMoveWithDetails cargo =
+          MoveValidator.getMustMoveWith(
+              route.getStart(), Map.of(), CollectionUtils.getAny(units).getOwner());
+      units.addAll(
+          units.stream().flatMap(unit -> cargo.getMustMoveWithForUnit(unit).stream()).toList());
       final boolean isLoading = route.isSeaLoad() && units.stream().anyMatch(Matches.unitIsLand());
       return new MoveDescription(
           units, route, isLoading ? mapTransportsToLoad(units, plan, route.getEnd()) : Map.of());
