@@ -39,6 +39,11 @@ class TripEstimatorTest {
     }
 
     @Override
+    public boolean hasMoved(final UUID unit) {
+      return left.get(unit) < perTurn.get(unit);
+    }
+
+    @Override
     public boolean canEnterWithAnyMovementLeft() {
       return true;
     }
@@ -167,10 +172,16 @@ class TripEstimatorTest {
 
   @Test
   void bonusMovementDoesNotLetLandUnitsBoardAfterAStep() {
-    final TurnPlan plan = TurnPlan.EMPTY.withMove(Set.of(infantry), List.of("A", "B", "Sea"));
     final Points points = new Points(Map.of(infantry, 2), Map.of(infantry, 1), Set.of(infantry));
+    final TurnPlan inOneMove = TurnPlan.EMPTY.withMove(Set.of(infantry), List.of("A", "B", "Sea"));
+    final TurnPlan toTheCoast = TurnPlan.EMPTY.withMove(Set.of(infantry), List.of("A", "B"));
+    final TurnPlan inTwoMoves =
+        toTheCoast.withMoveAfter(
+            Set.of(toTheCoast.moves().getFirst().id()), Set.of(infantry), List.of("B", "Sea"));
 
-    assertThat(TripEstimator.estimate(plan, points).getFirst().stops())
+    assertThat(TripEstimator.estimate(inOneMove, points).getFirst().stops())
         .containsExactly(new Stop(1, 1), new Stop(2, 2));
+    assertThat(TripEstimator.estimate(inTwoMoves, points).getLast().stops())
+        .containsExactly(new Stop(1, 2));
   }
 }

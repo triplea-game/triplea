@@ -141,6 +141,40 @@ class TurnPlanMoverTest extends AbstractDelegateTestCase {
     }
   }
 
+  @Test
+  void landsInfantryThatSailedInTheSameTurn() {
+    final Set<UUID> infantryman = add(1, infantry, egypt);
+    final Set<UUID> ship = pick(1, transport, redSea);
+    final TurnPlan load = TurnPlan.EMPTY.withMove(infantryman, route(egypt, redSea));
+    final TurnPlan sail =
+        load.withMoveAfter(
+            Set.of(load.moves().getFirst().id()),
+            union(infantryman, ship),
+            route(redSea, mozambiqueSeaZone));
+    final TurnPlan plan =
+        sail.withMoveAfter(
+            Set.of(sail.moves().getLast().id()), infantryman, route(mozambiqueSeaZone, kenya));
+
+    assertThat(mover.makeAllMoves(plan)).isEmpty();
+
+    assertThat(unitsIn(kenya)).containsAll(infantryman);
+  }
+
+  @Test
+  void infantryWithBonusMovementWaitsAtTheCoastUntilNextTurn() {
+    final Unit infantryman = infantry.create(1, british).getFirst();
+    gameData.performChange(ChangeFactory.addUnits(eastAfrica, List.of(infantryman)));
+    gameData.performChange(
+        ChangeFactory.unitPropertyChange(infantryman, 1, Unit.PropertyName.BONUS_MOVEMENT));
+    final TurnPlan plan =
+        TurnPlan.EMPTY.withMove(Set.of(infantryman.getId()), route(eastAfrica, egypt, redSea));
+
+    assertThat(mover.makeAllMoves(plan)).isEmpty();
+
+    assertThat(unitsIn(egypt)).contains(infantryman.getId());
+    assertThat(mover.getTripsLeft(plan).getFirst().legThisTurn()).isEmpty();
+  }
+
   private Set<UUID> add(final int count, final UnitType type, final Territory to) {
     final List<Unit> units = type.create(count, british);
     gameData.performChange(ChangeFactory.addUnits(to, units));
