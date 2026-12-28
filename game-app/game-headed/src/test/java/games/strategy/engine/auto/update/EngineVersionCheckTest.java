@@ -16,6 +16,7 @@ import java.nio.file.Path;
 import java.util.Optional;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
+import javax.swing.SwingUtilities;
 import javax.xml.parsers.DocumentBuilderFactory;
 import javax.xml.xpath.XPathFactory;
 import org.junit.jupiter.api.AfterEach;
@@ -24,9 +25,11 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.MockMakers;
 import org.mockito.MockedStatic;
+import org.mockito.invocation.InvocationOnMock;
 import org.triplea.awt.OpenFileUtility;
 import org.triplea.http.client.latest.version.LatestVersionClient;
 import org.triplea.http.client.latest.version.LatestVersionResponse;
+import org.triplea.java.ThreadRunner;
 import org.triplea.swing.SwingComponents;
 
 final class EngineVersionCheckTest extends AbstractClientSettingTestCase {
@@ -129,6 +132,27 @@ final class EngineVersionCheckTest extends AbstractClientSettingTestCase {
     EngineVersionCheck.check(parent, true);
 
     browser.verifyNoInteractions();
+  }
+
+  @ParameterizedTest
+  @CsvSource({"0, 1", "1, 0"})
+  void looksForANeededUpdateOnlyIfThePlayerWantsTo(final int chosenButton, final int checks) {
+    // Static mocks work only on the thread that made them, so the dialog and the check stay on it.
+    try (var swing = mockAll(SwingUtilities.class);
+        var threads = mockAll(ThreadRunner.class)) {
+      swing.when(() -> SwingUtilities.invokeLater(any())).then(EngineVersionCheckTest::runNow);
+      threads.when(() -> ThreadRunner.runInNewThread(any())).then(EngineVersionCheckTest::runNow);
+      playerChooses(chosenButton);
+
+      EngineVersionCheck.offerNeededUpdate(parent, "This game needs a newer version.");
+    }
+
+    server.verify(() -> LatestVersionClient.fetchLatestBuild(any(), any()), times(checks));
+  }
+
+  private static Object runNow(final InvocationOnMock call) {
+    call.<Runnable>getArgument(0).run();
+    return null;
   }
 
   @Test

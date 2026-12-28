@@ -4,6 +4,8 @@ import com.google.common.annotations.VisibleForTesting;
 import com.google.common.base.Strings;
 import games.strategy.net.ILoginValidator;
 import games.strategy.net.IServerMessenger;
+import games.strategy.net.NetworkVersion;
+import games.strategy.triplea.UrlConstants;
 import java.net.InetSocketAddress;
 import java.util.HashMap;
 import java.util.Map;
@@ -54,6 +56,14 @@ public final class ClientLoginValidator implements ILoginValidator {
     String NO_ERROR = null;
     String INVALID_PASSWORD = "Invalid password";
     String UNABLE_TO_OBTAIN_MAC = "Unable to obtain mac address";
+    String CLIENT_IS_OUTDATED =
+"""
+This game is hosted with a newer version of TripleA.
+Update TripleA to join it.
+"""
+            + UrlConstants.DOWNLOAD_WEBSITE;
+    String HOST_IS_OUTDATED =
+        "The host has an older version of TripleA. Ask them to update it, then join again.";
     String YOU_HAVE_BEEN_BANNED = "The host has banned you from this game";
   }
 
@@ -67,6 +77,7 @@ public final class ClientLoginValidator implements ILoginValidator {
   @Override
   public Map<String, String> getChallengeProperties(final String username) {
     final Map<String, String> challenge = new HashMap<>();
+    NetworkVersion.addTo(challenge);
 
     if (!Strings.isNullOrEmpty(password)) {
       challenge.put(PASSWORD_REQUIRED_PROPERTY, Boolean.TRUE.toString());
@@ -94,6 +105,13 @@ public final class ClientLoginValidator implements ILoginValidator {
 
     if (hashedMac == null) {
       return ErrorMessages.UNABLE_TO_OBTAIN_MAC;
+    }
+
+    final int clientVersion = NetworkVersion.readFrom(propertiesReadFromClient);
+    if (clientVersion != NetworkVersion.CURRENT) {
+      return clientVersion < NetworkVersion.CURRENT
+          ? ErrorMessages.CLIENT_IS_OUTDATED
+          : ErrorMessages.HOST_IS_OUTDATED;
     }
 
     if (Boolean.TRUE.toString().equals(propertiesSentToClient.get(PASSWORD_REQUIRED_PROPERTY))) {

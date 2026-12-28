@@ -1,11 +1,13 @@
 package games.strategy.engine.lobby.client.ui;
 
 import com.google.common.annotations.VisibleForTesting;
+import games.strategy.engine.auto.update.EngineVersionCheck;
 import games.strategy.engine.framework.GameProcess;
 import games.strategy.engine.framework.I18n;
 import games.strategy.engine.framework.startup.ui.ServerOptions;
 import games.strategy.engine.lobby.client.login.LoginResult;
 import games.strategy.engine.lobby.client.ui.action.ShowPlayersAction;
+import games.strategy.net.NetworkVersion;
 import games.strategy.triplea.settings.ClientSetting;
 import java.awt.BorderLayout;
 import java.awt.Component;
@@ -276,6 +278,10 @@ class LobbyGamePanel extends JPanel {
     }
     // we sort the table, so get the correct index
     final var description = gameTableModel.get(gameTable.convertRowIndexToModel(selectedIndex));
+    if (description.getNetworkVersion() > NetworkVersion.CURRENT) {
+      EngineVersionCheck.offerNeededUpdate(parent, I18n.text("setup.ClientModel.hostIsNewer"));
+      return;
+    }
     if (description.getStatus() == GameDescription.GameStatus.LAUNCHING) {
       // GameProcess.joinGame silently no-ops on a launching game; tell the user why so they
       // don't re-click into a dead action believing the click missed.

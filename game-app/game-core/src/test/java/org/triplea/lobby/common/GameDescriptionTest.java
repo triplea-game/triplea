@@ -64,5 +64,22 @@ final class GameDescriptionTest {
       final LobbyGame result = description.toLobbyGame();
       assertThat(result).isEqualTo(LOBBY_GAME);
     }
+
+    @Test
+    void gameFromAHostThatSendsNoNetworkVersionHasTheFirstOne() {
+      final LobbyGame lobbyGame =
+          LobbyGame.builder()
+              .hostAddress("127.0.0.1")
+              .hostPort(12)
+              .hostName("name")
+              .playerCount(3)
+              .gameRound(1)
+              .epochMilliTimeStarted(0L)
+              .passworded(false)
+              .status("Waiting For Players")
+              .build();
+
+      assertThat(GameDescription.fromLobbyGame(lobbyGame).getNetworkVersion()).isEqualTo(1);
+    }
   }
 }

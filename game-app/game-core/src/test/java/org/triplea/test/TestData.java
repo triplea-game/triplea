@@ -18,5 +18,6 @@ public class TestData {
           .passworded(false)
           .status("Waiting For Players")
           .comments("comments")
+          .networkVersion(1)
           .build();
 }

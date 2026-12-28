@@ -204,7 +204,6 @@ public class HeadedClientModelUi implements ClientModelUi {
         () -> {
           gameLoadingWindow.setVisible(true);
           gameLoadingWindow.setLocationRelativeTo(ui);
-          gameLoadingWindow.showWait();
         });
   }
 

@@ -2,12 +2,14 @@ package org.triplea.lobby.common;
 
 import games.strategy.engine.framework.GameRunner;
 import games.strategy.net.INode;
+import games.strategy.net.NetworkVersion;
 import games.strategy.net.Node;
 import java.io.Serializable;
 import java.net.InetAddress;
 import java.net.UnknownHostException;
 import java.time.Instant;
 import java.util.Arrays;
+import java.util.Objects;
 import lombok.AccessLevel;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -49,6 +51,7 @@ public class GameDescription implements Serializable {
   @With private final GameStatus status;
   @With private final String comment;
   @With private final boolean passworded;
+  @Builder.Default private final int networkVersion = NetworkVersion.CURRENT;
 
   public boolean isBot() {
     return hostedBy.getName().startsWith(GameRunner.BOT_GAME_HOST_NAME_PREFIX)
@@ -80,6 +83,8 @@ public class GameDescription implements Serializable {
           .passworded(lobbyGame.getPassworded())
           .playerCount(lobbyGame.getPlayerCount())
           .round(lobbyGame.getGameRound())
+          .networkVersion(
+              Objects.requireNonNullElse(lobbyGame.getNetworkVersion(), NetworkVersion.UNSPECIFIED))
           .build();
     } catch (final UnknownHostException e) {
       throw new IllegalArgumentException("Error parsing hostname: " + lobbyGame.getHostAddress());
@@ -99,6 +104,7 @@ public class GameDescription implements Serializable {
         .passworded(passworded)
         .playerCount(playerCount)
         .gameRound(round)
+        .networkVersion(networkVersion)
         .build();
   }
 }

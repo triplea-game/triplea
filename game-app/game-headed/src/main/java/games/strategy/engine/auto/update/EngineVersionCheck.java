@@ -8,6 +8,7 @@ import java.awt.Component;
 import java.net.URI;
 import java.util.Optional;
 import javax.swing.JOptionPane;
+import javax.swing.SwingUtilities;
 import lombok.experimental.UtilityClass;
 import org.triplea.awt.OpenFileUtility;
 import org.triplea.config.product.ProductVersionReader;
@@ -46,6 +47,27 @@ public class EngineVersionCheck {
     ThreadRunner.runInNewThread(() -> check(parent, true));
   }
 
+  /** Tells the player why they need a newer version, with a button that looks for it. */
+  public static void offerNeededUpdate(final Component parent, final String reason) {
+    SwingUtilities.invokeLater(
+        () -> {
+          final String update = I18n.text("setup.EngineVersionCheck.update");
+          final int selectedOption =
+              JOptionPane.showOptionDialog(
+                  parent,
+                  reason,
+                  I18n.text("setup.EngineVersionCheck.title"),
+                  JOptionPane.DEFAULT_OPTION,
+                  JOptionPane.WARNING_MESSAGE,
+                  null,
+                  new Object[] {update, I18n.text("setup.EngineVersionCheck.notNow")},
+                  update);
+          if (selectedOption == 0) {
+            checkNow(parent);
+          }
+        });
+  }
+
   @VisibleForTesting
   static void check(final Component parent, final boolean askedByPlayer) {
     final URI server = ClientSetting.lobbyUri.getValueOrThrow();
@@ -78,7 +100,8 @@ public class EngineVersionCheck {
     final String updatesUrl = LatestVersionClient.getUpdateDescriptorUrl(server);
     final Optional<String> newVersion =
         hasUpdater() ? EngineUpdater.findNewVersion(updatesUrl) : Optional.empty();
-    // An update closes TripleA, so it is offered on the start screen, not during a game.
+    // An update closes TripleA, so it is offered on the start screen and in the lobby, not during a
+    // game.
     if (newVersion.isEmpty() || !parent.isShowing()) {
       final int selectedOption =
           JOptionPane.showOptionDialog(
