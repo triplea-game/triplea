@@ -11,17 +11,22 @@ import games.strategy.engine.data.ProductionRule;
 import games.strategy.engine.data.RepairRule;
 import games.strategy.engine.data.Resource;
 import games.strategy.engine.data.Unit;
+import games.strategy.engine.data.properties.IEditableProperty;
 import games.strategy.engine.delegate.IDelegateBridge;
+import games.strategy.engine.framework.GameDataManager;
 import games.strategy.engine.framework.I18n;
 import games.strategy.engine.framework.message.PlayerListing;
 import games.strategy.triplea.Constants;
+import games.strategy.triplea.Properties;
 import games.strategy.triplea.settings.ClientSetting;
 import games.strategy.triplea.xml.TestMapGameData;
+import java.io.ByteArrayInputStream;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
 import org.sonatype.goodies.prefs.memory.MemoryPreferences;
+import org.triplea.io.IoUtils;
 import org.triplea.java.collections.IntegerMap;
 
 final class CombatMovePurchaseTest {
@@ -92,8 +97,9 @@ final class CombatMovePurchaseTest {
   }
 
   @Test
-  void stepsAreAddedOnlyWhenTheHostHasTheSettingOn() {
+  void stepsAreAddedOnlyWhenTheHostTurnsTheGameOptionOn() {
     ClientSetting.setPreferences(new MemoryPreferences());
+    ClientSetting.buyUnitsDuringCombatMove.setValue(true);
     final List<String> before = stepNames();
     final PlayerListing listing =
         new PlayerListing(
@@ -106,13 +112,66 @@ final class CombatMovePurchaseTest {
     listing.doPreGameStartDataModifications(data);
     assertThat(stepNames()).isEqualTo(before);
 
-    ClientSetting.buyUnitsDuringCombatMove.setValue(true);
+    setGameOption(true);
     listing.doPreGameStartDataModifications(data);
     assertThat(stepNames()).contains("germanCombatPurchase");
 
-    ClientSetting.buyUnitsDuringCombatMove.setValue(false);
+    setGameOption(false);
     listing.doPreGameStartDataModifications(data);
     assertThat(stepNames()).isEqualTo(before);
+  }
+
+  private void setGameOption(final boolean on) {
+    @SuppressWarnings("unchecked")
+    final var option =
+        (IEditableProperty<Boolean>)
+            data.getProperties()
+                .getEditablePropertiesByName()
+                .get(Constants.ALLOW_MERGED_PURCHASE_AND_COMBAT_MOVE);
+    option.setValue(on);
+  }
+
+  @Test
+  void gameOptionIsOfferedOffOnAGameThatBuysBeforeCombatMove() {
+    assertThat(
+            data.getProperties()
+                .getEditablePropertiesByName()
+                .get(Constants.ALLOW_MERGED_PURCHASE_AND_COMBAT_MOVE)
+                .getValue())
+        .isEqualTo(false);
+    assertThat(Properties.getAllowMergedPurchaseAndCombatMove(data.getProperties())).isFalse();
+  }
+
+  @Test
+  void gameOptionIsNotOfferedWithoutAPurchaseRightBeforeCombatMove() {
+    final GameData game = new GameData();
+
+    CombatMovePurchase.addGameOption(game);
+
+    assertThat(game.getProperties().getEditableProperties()).isEmpty();
+  }
+
+  @Test
+  void gameOptionIsKeptInTextSaves() throws Exception {
+    setGameOption(true);
+
+    final byte[] bytes = IoUtils.writeToMemory(os -> GameDataManager.saveGameText(os, data));
+    final GameData loaded = GameDataManager.loadGame(new ByteArrayInputStream(bytes)).orElseThrow();
+
+    assertThat(Properties.getAllowMergedPurchaseAndCombatMove(loaded.getProperties())).isTrue();
+  }
+
+  @Test
+  void gameOptionIsKeptInSaves() throws Exception {
+    setGameOption(true);
+
+    final byte[] bytes = IoUtils.writeToMemory(os -> GameDataManager.saveGame(os, data));
+    final GameData loaded = GameDataManager.loadGame(new ByteArrayInputStream(bytes)).orElseThrow();
+
+    assertThat(Properties.getAllowMergedPurchaseAndCombatMove(loaded.getProperties())).isTrue();
+    assertThat(loaded.getProperties().getEditableProperties())
+        .filteredOn(p -> p.getName().equals(Constants.ALLOW_MERGED_PURCHASE_AND_COMBAT_MOVE))
+        .hasSize(1);
   }
 
   @Test

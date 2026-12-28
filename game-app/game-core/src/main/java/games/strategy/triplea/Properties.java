@@ -24,6 +24,10 @@ public final class Properties implements Constants {
     return properties.get(TWO_HIT_BATTLESHIP_PROPERTY, false);
   }
 
+  public static boolean getAllowMergedPurchaseAndCombatMove(final GameProperties properties) {
+    return properties.get(ALLOW_MERGED_PURCHASE_AND_COMBAT_MOVE, false);
+  }
+
   public static boolean getWW2V2(final GameProperties properties) {
     return properties.get(WW2V2, false);
   }

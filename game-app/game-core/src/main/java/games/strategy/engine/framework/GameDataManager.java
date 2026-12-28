@@ -6,6 +6,7 @@ import static com.google.common.base.Preconditions.checkNotNull;
 import com.google.common.annotations.VisibleForTesting;
 import games.strategy.engine.data.GameData;
 import games.strategy.engine.delegate.IDelegate;
+import games.strategy.triplea.delegate.CombatMovePurchase;
 import games.strategy.triplea.settings.ClientSetting;
 import java.io.BufferedInputStream;
 import java.io.BufferedOutputStream;
@@ -112,6 +113,8 @@ public final class GameDataManager {
       data.postDeSerialize();
       loadDelegates(input, data);
       data.fixUpNullPlayersInDelegates();
+      // Saves made before the option existed get it too, so their host can turn it on.
+      CombatMovePurchase.addGameOption(data);
       return Optional.of(data);
     } catch (final EOFException e) {
       // The data is cut off, so its version is not what's wrong.

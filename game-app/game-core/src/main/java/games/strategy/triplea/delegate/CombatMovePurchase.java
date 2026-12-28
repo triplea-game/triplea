@@ -8,7 +8,9 @@ import games.strategy.engine.data.GameStep;
 import games.strategy.engine.data.ProductionRule;
 import games.strategy.engine.data.Resource;
 import games.strategy.engine.data.Unit;
+import games.strategy.engine.data.properties.BooleanProperty;
 import games.strategy.engine.delegate.IDelegate;
+import games.strategy.triplea.Constants;
 import games.strategy.triplea.Properties;
 import java.util.Comparator;
 import java.util.HashSet;
@@ -21,15 +23,41 @@ import lombok.experimental.UtilityClass;
 import org.triplea.java.collections.IntegerMap;
 
 /**
- * Buying units during combat move: when the host has the setting on, every player gets a second
- * purchase step right after their combat move. A player with the "Merge purchase-units and
- * combat-move" setting on skips the normal purchase and buys in the second step; for everyone else
- * the second step passes by.
+ * Buying units during combat move: when the game option is on, every player gets a second purchase
+ * step right after their combat move. A player with the "Merge purchase-units and combat-move"
+ * setting on skips the normal purchase and buys in the second step; for everyone else the second
+ * step passes by.
  */
 @UtilityClass
 public class CombatMovePurchase {
   private static final String STEP_NAME_SUFFIX = "CombatPurchase";
   private static final String STEP_DISPLAY_NAME = "Buy During Combat Move";
+
+  /**
+   * Adds the game option that lets the host turn this on, unless the game has it already or has no
+   * purchase right before a combat move. Off by default, so games play as before.
+   */
+  public static void addGameOption(final GameData data) {
+    try (GameData.Unlocker ignored = data.acquireWriteLock()) {
+      final var properties = data.getProperties();
+      if (properties.get(Constants.ALLOW_MERGED_PURCHASE_AND_COMBAT_MOVE) != null
+          || !hasPurchaseBeforeCombatMove(data.getSequence())) {
+        return;
+      }
+      properties.addEditableProperty(
+          new BooleanProperty(Constants.ALLOW_MERGED_PURCHASE_AND_COMBAT_MOVE, null, false));
+    }
+  }
+
+  private static boolean hasPurchaseBeforeCombatMove(final GameSequence sequence) {
+    for (int index = 0; index < sequence.size(); index++) {
+      if (isNormalPurchaseStep(sequence.getStep(index))
+          && findCombatMoveAfter(sequence, index) != -1) {
+        return true;
+      }
+    }
+    return false;
+  }
 
   /** Safe on saves, including saves made without these steps. */
   public static void addCombatMovePurchaseSteps(final GameData data) {

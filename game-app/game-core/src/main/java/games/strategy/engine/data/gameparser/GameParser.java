@@ -35,6 +35,7 @@ import games.strategy.engine.data.properties.StringProperty;
 import games.strategy.engine.delegate.IDelegate;
 import games.strategy.triplea.Constants;
 import games.strategy.triplea.attachments.TechAbilityAttachment;
+import games.strategy.triplea.delegate.CombatMovePurchase;
 import games.strategy.triplea.delegate.GenericTechAdvance;
 import games.strategy.triplea.delegate.TechAdvance;
 import java.io.InputStream;
@@ -234,6 +235,7 @@ public final class GameParser {
     // set default tech attachments (comes after we parse all technologies, parse all attachments,
     // and parse all game options/properties)
     TechAbilityAttachment.setDefaultTechnologyAttachments(data);
+    CombatMovePurchase.addGameOption(data);
 
     return data;
   }
