@@ -1007,6 +1007,90 @@ class ProPurchaseAi {
     // combined)
     placeUnits(prioritizedTerritories, placeDelegate, Matches.unitIsNotConstruction());
     placeUnits(prioritizedTerritories, placeDelegate, Matches.unitIsConstruction());
+
+    // The territories above all come from existing factories, so they can't take a new factory
+    placeRemainingConstructions(placeDelegate);
+  }
+
+  /**
+   * Places constructions, such as factories, that are left over from earlier turns or were given by
+   * triggers. Any owned land is a candidate and the delegate decides what fits there.
+   */
+  private void placeRemainingConstructions(final IAbstractPlaceDelegate placeDelegate) {
+    if (player.getMatches(Matches.unitIsConstruction()).isEmpty()) {
+      return;
+    }
+    final List<Territory> candidates =
+        CollectionUtils.getMatches(
+            data.getMap().getTerritories(),
+            Matches.isTerritoryOwnedBy(player)
+                .and(ProMatches.territoryCanMoveLandUnits(player, false))
+                .and(ProMatches.territoryIsNotConqueredUnlessPlacementCapturedAllowed(player))
+                .and(
+                    t ->
+                        !placeDelegate
+                            .getPlaceableUnits(player.getMatches(Matches.unitIsConstruction()), t)
+                            .isError()));
+    if (candidates.isEmpty()) {
+      return;
+    }
+
+    // Find which candidates are likely to be lost
+    territoryManager.populateEnemyAttackOptions(List.of(), candidates);
+    final ProOtherMoveOptions enemyAttackOptions = territoryManager.getEnemyAttackOptions();
+    final List<Territory> cantHold = new ArrayList<>();
+    for (final Territory t : candidates) {
+      if (enemyAttackOptions.getMax(t) == null) {
+        continue;
+      }
+      final Set<Unit> attackers = new HashSet<>(enemyAttackOptions.getMax(t).getMaxUnits());
+      attackers.addAll(enemyAttackOptions.getMax(t).getMaxAmphibUnits());
+      final ProBattleResult result =
+          calc.estimateDefendBattleResults(
+              proData,
+              t,
+              attackers,
+              t.getMatches(Matches.isUnitAllied(player)),
+              enemyAttackOptions.getMax(t).getMaxBombardUnits());
+      if (result.isHasLandUnitRemaining() || result.getTuvSwing() > 0) {
+        cantHold.add(t);
+      }
+    }
+
+    // Safe territories first, then by the same value used to choose where to buy a factory
+    final Map<Territory, Double> values =
+        ProTerritoryValueUtils.findTerritoryValues(
+            proData, player, cantHold, List.of(), new HashSet<>(candidates));
+    final Comparator<Territory> byValue =
+        Comparator.comparingDouble(
+            t -> {
+              final int production =
+                  TerritoryAttachment.get(t).map(TerritoryAttachment::getProduction).orElse(0);
+              return values.get(t) * production + 0.1 * production;
+            });
+    final List<Territory> sorted = new ArrayList<>(candidates);
+    sorted.sort(
+        Comparator.<Territory, Boolean>comparing(cantHold::contains)
+            .thenComparing(byValue.reversed()));
+
+    // Units that survive the turn are better kept than handed to the enemy
+    if (Properties.getUnplacedUnitsLive(data.getProperties())) {
+      sorted.removeAll(cantHold);
+    }
+
+    for (final Territory t : sorted) {
+      final PlaceableUnits placeableUnits =
+          placeDelegate.getPlaceableUnits(player.getMatches(Matches.unitIsConstruction()), t);
+      if (placeableUnits.isError()) {
+        continue;
+      }
+      final List<Unit> units = new ArrayList<>(placeableUnits.getUnits());
+      final int maxUnits = placeableUnits.getMaxUnits();
+      final List<Unit> unitsToPlace =
+          maxUnits == -1 ? units : units.subList(0, Math.min(maxUnits, units.size()));
+      ProLogger.debug(t + ", placedConstructions=" + unitsToPlace);
+      doPlace(t, unitsToPlace, placeDelegate);
+    }
   }
 
   private void placePurchasedUnits(
