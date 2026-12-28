@@ -127,7 +127,6 @@ public class GameDataBattleAdapter {
             seaBattle,
             rules.lhtrHeavyBombers(),
             options.amphibious(),
-            true,
             alliedAirIndependent,
             attackerReplacements),
         toForce(
@@ -139,8 +138,7 @@ public class GameDataBattleAdapter {
             seaBattle,
             rules.lhtrHeavyBombers(),
             false,
-            false,
-            true,
+            alliedAirIndependent,
             defenderReplacements),
         seaBattle
             ? new Force(Map.of())
@@ -207,7 +205,6 @@ public class GameDataBattleAdapter {
       final boolean seaBattle,
       final boolean lhtrHeavyBombers,
       final boolean amphibious,
-      final boolean attacking,
       final boolean alliedAirIndependent,
       final Map<CombatProfile, CombatProfile> replacements) {
     final boolean hasCarrier = seaBattle && anyCarrier(units);
@@ -227,7 +224,7 @@ public class GameDataBattleAdapter {
               lhtrHeavyBombers,
               amphibious || unit.getWasAmphibious());
       final boolean allied =
-          attacking
+          side == Side.OFFENSE
               && !unit.isOwnedBy(player)
               && !baked.flags().contains(CombatFlag.IS_DEPENDENT)
               && !baked.flags().contains(CombatFlag.IS_TRANSPORT);
@@ -398,6 +395,22 @@ public class GameDataBattleAdapter {
       final boolean amphibious) {
     final UnitAttachment ua = type.getUnitAttachment();
     final int remaining = ua.getHitPoints() - hits;
+    // Damage carries across a transform, so the successor keeps the cumulative hit count and only
+    // its type and stats change.
+    final Tuple<Boolean, UnitType> change = ua.getWhenHitPointsDamagedChangesInto().get(hits + 1);
+    final CombatProfile successor =
+        remaining <= 1
+            ? null
+            : profileFor(
+                change == null ? type : change.getSecond(),
+                owner,
+                side,
+                effects,
+                hits + 1,
+                support,
+                dependent,
+                lhtrHeavyBombers,
+                amphibious);
     final boolean firstTurnLimited =
         side == Side.DEFENSE
             && RulesAttachment.isFirstTurnLimitedRoll(owner, type.getData().getSequence());
@@ -422,17 +435,7 @@ public class GameDataBattleAdapter {
         Set.copyOf(support.gives().getOrDefault(type.getName(), Set.of())),
         support.receivedBy(type, firstTurnLimited),
         flagsOf(ua, side, aa, dependent, lhtrHeavyBombers, nonCombatant(type, owner, side)),
-        successor(
-            type,
-            owner,
-            side,
-            effects,
-            hits,
-            remaining,
-            support,
-            dependent,
-            lhtrHeavyBombers,
-            amphibious));
+        successor);
   }
 
   /**
@@ -473,31 +476,6 @@ public class GameDataBattleAdapter {
     return aaSides > 0 && aaSides < gameSides && gameSides % aaSides == 0
         ? strength * (gameSides / aaSides)
         : strength;
-  }
-
-  private static CombatProfile successor(
-      final UnitType type,
-      final GamePlayer owner,
-      final Side side,
-      final Collection<TerritoryEffect> effects,
-      final int hits,
-      final int remaining,
-      final SupportModel support,
-      final boolean dependent,
-      final boolean lhtrHeavyBombers,
-      final boolean amphibious) {
-    if (remaining <= 1) {
-      return null;
-    }
-    final int nextHits = hits + 1;
-    final Map<Integer, Tuple<Boolean, UnitType>> changesInto =
-        type.getUnitAttachment().getWhenHitPointsDamagedChangesInto();
-    // Damage carries across a transform, so the successor keeps the cumulative hit count and only
-    // its type and stats change.
-    final UnitType nextType =
-        changesInto.containsKey(nextHits) ? changesInto.get(nextHits).getSecond() : type;
-    return profileFor(
-        nextType, owner, side, effects, nextHits, support, dependent, lhtrHeavyBombers, amphibious);
   }
 
   private static Domain domainOf(final UnitAttachment ua) {

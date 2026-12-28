@@ -9,6 +9,7 @@ import games.strategy.triplea.odds.calculator.context.model.CombatFlag;
 import games.strategy.triplea.odds.calculator.context.model.CombatProfile;
 import games.strategy.triplea.odds.calculator.context.model.Constraints;
 import games.strategy.triplea.odds.calculator.context.model.Dependents;
+import games.strategy.triplea.odds.calculator.context.model.DiceMode;
 import games.strategy.triplea.odds.calculator.context.model.Domain;
 import games.strategy.triplea.odds.calculator.context.model.FireContext;
 import games.strategy.triplea.odds.calculator.context.model.FiringMode;
@@ -36,12 +37,12 @@ import games.strategy.triplea.odds.calculator.context.seam.RollGroupResolver;
 import games.strategy.triplea.odds.calculator.context.seam.SupportResolver;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.EnumSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Stream;
 
 /**
  * The reference per-round battle pipeline (design §5): composes the reference resolver, roller,
@@ -164,31 +165,20 @@ public class ReferenceBattleSimulator implements BattleSimulator {
       final int round,
       final ProfileStats stats,
       final RandomSource rng) {
-    final List<FireStep> aa = new ArrayList<>();
-    final List<FireStep> firstStrike = new ArrayList<>();
-    collectPhases(
-        plan(scenario, Side.OFFENSE, attackers, defenders, round),
-        true,
-        EnumSet.of(Phase.AA, Phase.FIRST_STRIKE),
-        aa,
-        firstStrike);
-    collectPhases(
-        plan(scenario, Side.DEFENSE, defenders, attackers, round),
-        false,
-        EnumSet.of(Phase.AA, Phase.FIRST_STRIKE),
-        aa,
-        firstStrike);
+    final BattleRound offense = plan(scenario, Side.OFFENSE, attackers, defenders, round);
+    final BattleRound defense = plan(scenario, Side.DEFENSE, defenders, attackers, round);
+    final List<RollGroup> firstStrike = groupsOf(Phase.FIRST_STRIKE, offense, defense);
+    // Hits of the DEFERRED groups that fire before main combat: their victims fire back first.
+    final Map<RollGroup, Integer> deferredHits = new LinkedHashMap<>();
 
-    for (final FireStep step : aa) {
-      fire(step, scenario, attackers, defenders, round, stats, rng);
+    for (final RollGroup group : groupsOf(Phase.AA, offense, defense)) {
+      fire(group, scenario, attackers, defenders, round, stats, rng);
     }
     replaceKilled(scenario, attackers, defenders);
-    // Bombard rolls in round 1 after AA. Its casualties are removed at once, unless the rules let
-    // them return fire, in which case they land only after main combat is planned, as the pinned
-    // sub phase's do.
-    final Volley bombard = round == 1 ? rollBombard(scenario, defenders, rng) : null;
-    if (bombard != null && !scenario.rules().navalBombardCasualtiesReturnFire()) {
-      applyBombard(bombard, scenario, attackers, defenders, stats);
+    if (round == 1) {
+      for (final RollGroup group : bombardment(scenario, defenders)) {
+        fireOrDefer(group, deferredHits, scenario, attackers, defenders, round, stats, rng);
+      }
       replaceKilled(scenario, attackers, defenders);
     }
     // Engine RemoveNonCombatants runs after AA, before first strike: idle infrastructure leaves the
@@ -205,15 +195,8 @@ public class ReferenceBattleSimulator implements BattleSimulator {
     submerge(
         Side.DEFENSE, scenario.defenderRetreat(), defenders, attackers, scenario.rules(), round);
     submergeEvadersFacingOnlyAir(attackers, defenders);
-    // A DEFERRED first strike (a WW2V2 destroyer-pinned sub) rolls now, beside the sneak attack,
-    // but its victims are not cleared before main combat: they fire back first.
-    final Map<FireStep, Integer> pinnedHits = new LinkedHashMap<>();
-    for (final FireStep step : firstStrike) {
-      if (step.group().firingMode() == FiringMode.DEFERRED) {
-        pinnedHits.put(step, roll(step, scenario, attackers, defenders, round, rng));
-      } else {
-        fire(step, scenario, attackers, defenders, round, stats, rng);
-      }
+    for (final RollGroup group : firstStrike) {
+      fireOrDefer(group, deferredHits, scenario, attackers, defenders, round, stats, rng);
     }
     // Engine RemoveFirstStrikeSuicide, and RemoveGeneralSuicide after main combat.
     removeSuicideUnits(attackers, true, scenario.dependents());
@@ -223,34 +206,26 @@ public class ReferenceBattleSimulator implements BattleSimulator {
     // exchange-start snapshot both sides' main groups roll from, now free of first-strike
     // casualties.
     replaceKilled(scenario, attackers, defenders);
-    final List<FireStep> main = new ArrayList<>();
-    collectPhases(
-        plan(scenario, Side.OFFENSE, notYetFired(attackers, true, firstStrike), defenders, round),
-        true,
-        EnumSet.of(Phase.GENERAL),
-        main);
-    collectPhases(
-        plan(scenario, Side.DEFENSE, notYetFired(defenders, false, firstStrike), attackers, round),
-        false,
-        EnumSet.of(Phase.GENERAL),
-        main);
-    if (bombard != null && scenario.rules().navalBombardCasualtiesReturnFire()) {
-      applyBombard(bombard, scenario, attackers, defenders, stats);
-    }
-    pinnedHits.forEach(
-        (step, hits) ->
-            applyHits(
-                hits,
-                step.offense(),
-                step.group().target(),
-                step.group().firingMode(),
+    final List<RollGroup> main =
+        groupsOf(
+            Phase.GENERAL,
+            plan(
                 scenario,
-                attackers,
+                Side.OFFENSE,
+                notYetFired(attackers, Side.OFFENSE, firstStrike),
                 defenders,
-                round,
-                stats));
-    for (final FireStep step : main) {
-      fire(step, scenario, attackers, defenders, round, stats, rng);
+                round),
+            plan(
+                scenario,
+                Side.DEFENSE,
+                notYetFired(defenders, Side.DEFENSE, firstStrike),
+                attackers,
+                round));
+    deferredHits.forEach(
+        (group, hits) ->
+            applyHits(hits, group, false, scenario, attackers, defenders, round, stats));
+    for (final RollGroup group : main) {
+      fire(group, scenario, attackers, defenders, round, stats, rng);
     }
     removeSuicideUnits(attackers, false, scenario.dependents());
     removeSuicideUnits(defenders, false, scenario.dependents());
@@ -260,13 +235,16 @@ public class ReferenceBattleSimulator implements BattleSimulator {
     // same drop, and before the end checks and retreat.
     sweepUnescortedTransports(scenario, attackers, defenders);
     replaceKilled(scenario, attackers, defenders);
-    if (isLastRound(scenario, round) || stalemate(attackers, defenders)) {
+    // The engine checks for a winner before it asks either side to retreat, and a retreat ends it.
+    if (isLastRound(scenario, round)
+        || activeCount(attackers) == 0
+        || activeCount(defenders) == 0
+        || stalemate(attackers, defenders)) {
       return true;
     }
     final BattleView view = new BattleView(new Force(attackers), new Force(defenders), round);
-    final boolean attackerWithdrew = retreat(scenario.attackerRetreat(), attackers, view);
-    final boolean defenderWithdrew = retreat(scenario.defenderRetreat(), defenders, view);
-    return attackerWithdrew || defenderWithdrew;
+    return retreat(scenario.attackerRetreat(), attackers, view)
+        || retreat(scenario.defenderRetreat(), defenders, view);
   }
 
   /**
@@ -317,71 +295,55 @@ public class ReferenceBattleSimulator implements BattleSimulator {
    * changed into a destroyer, which would otherwise send them into main combat as well.
    */
   private static Map<Key, Integer> notYetFired(
-      final Map<Key, Integer> working, final boolean offense, final List<FireStep> firstStrike) {
+      final Map<Key, Integer> working, final Side side, final List<RollGroup> firstStrike) {
     final Map<Key, Integer> units = new LinkedHashMap<>(working);
-    if (firstStrike.stream().anyMatch(step -> step.offense() == offense)) {
+    if (firstStrike.stream().anyMatch(group -> group.side() == side)) {
       units.keySet().removeIf(key -> key.profile().flags().contains(CombatFlag.FIRST_STRIKE));
     }
     return units;
   }
 
-  /** Bins the planned groups whose phase is in {@code wanted} into the matching output lists. */
-  private static void collectPhases(
-      final BattleRound plan,
-      final boolean offense,
-      final EnumSet<Phase> wanted,
-      final List<FireStep> aaOrMain,
-      final List<FireStep> firstStrike) {
-    for (final RollGroup group : plan.firing().sequencedKeySet()) {
-      if (group.firing().isEmpty()) {
-        continue;
-      }
-      final Phase phase = group.phase();
-      if (!wanted.contains(phase)) {
-        continue;
-      }
-      final FireStep step = new FireStep(group, offense, phase);
-      if (phase == Phase.FIRST_STRIKE) {
-        firstStrike.add(step);
-      } else {
-        aaOrMain.add(step);
-      }
-    }
+  /** The groups that fire in the given phase, the attacker's first. */
+  private static List<RollGroup> groupsOf(
+      final Phase phase, final BattleRound offense, final BattleRound defense) {
+    return Stream.of(offense, defense)
+        .flatMap(plan -> plan.firing().sequencedKeySet().stream())
+        .filter(group -> group.phase() == phase)
+        .toList();
   }
 
-  /** Single-list overload for the main phase, where no first-strike groups are collected. */
-  private static void collectPhases(
-      final BattleRound plan,
-      final boolean offense,
-      final EnumSet<Phase> wanted,
-      final List<FireStep> main) {
-    collectPhases(plan, offense, wanted, main, new ArrayList<>());
-  }
-
-  /** Rolls one group's hits and applies the casualties to the opposing working map. */
-  private void fire(
-      final FireStep step,
+  /** Fires a group, but only notes the hits of a {@link FiringMode#DEFERRED} one. */
+  private void fireOrDefer(
+      final RollGroup group,
+      final Map<RollGroup, Integer> deferredHits,
       final BattleScenario scenario,
       final Map<Key, Integer> attackers,
       final Map<Key, Integer> defenders,
       final int round,
       final ProfileStats stats,
       final RandomSource rng) {
-    final int hits = roll(step, scenario, attackers, defenders, round, rng);
-    if (step.phase() == Phase.AA) {
-      applyAaHits(hits, step, scenario, attackers, defenders, round, stats, rng);
-      return;
+    if (group.firingMode() == FiringMode.DEFERRED) {
+      deferredHits.put(group, roll(group, scenario, attackers, defenders, round, rng));
+    } else {
+      fire(group, scenario, attackers, defenders, round, stats, rng);
     }
-    applyHits(
-        hits,
-        step.offense(),
-        step.group().target(),
-        step.group().firingMode(),
-        scenario,
-        attackers,
-        defenders,
-        round,
-        stats);
+  }
+
+  /** Rolls one group's hits and applies the casualties to the opposing working map. */
+  private void fire(
+      final RollGroup group,
+      final BattleScenario scenario,
+      final Map<Key, Integer> attackers,
+      final Map<Key, Integer> defenders,
+      final int round,
+      final ProfileStats stats,
+      final RandomSource rng) {
+    final int hits = roll(group, scenario, attackers, defenders, round, rng);
+    if (group.phase() == Phase.AA) {
+      applyAaHits(hits, group, scenario, attackers, defenders, round, stats, rng);
+    } else {
+      applyHits(hits, group, false, scenario, attackers, defenders, round, stats);
+    }
   }
 
   /**
@@ -394,7 +356,7 @@ public class ReferenceBattleSimulator implements BattleSimulator {
    */
   private void applyAaHits(
       final int hits,
-      final FireStep step,
+      final RollGroup group,
       final BattleScenario scenario,
       final Map<Key, Integer> attackers,
       final Map<Key, Integer> defenders,
@@ -405,24 +367,13 @@ public class ReferenceBattleSimulator implements BattleSimulator {
       return;
     }
     final boolean damageable =
-        step.group().firing().keySet().stream().allMatch(gun -> gun.antiAir().damageable());
+        group.firing().keySet().stream().allMatch(gun -> gun.antiAir().damageable());
     if (scenario.rules().chooseAaCasualties()) {
-      applyHits(
-          hits,
-          step.offense(),
-          step.group().target(),
-          step.group().firingMode(),
-          new Constraints(false, scenario.rules().transportCasualtiesRestricted(), !damageable),
-          scenario,
-          attackers,
-          defenders,
-          round,
-          stats);
+      applyHits(hits, group, !damageable, scenario, attackers, defenders, round, stats);
       return;
     }
-    final Map<Key, Integer> targetForce = step.offense() ? defenders : attackers;
-    final Set<CombatProfile> eligible =
-        ReferenceCasualtyAllocator.targetClosure(step.group().target());
+    final Map<Key, Integer> targetForce = group.side() == Side.OFFENSE ? defenders : attackers;
+    final Set<CombatProfile> eligible = ReferenceCasualtyAllocator.targetClosure(group.target());
     final List<Plane> targets = new ArrayList<>();
     targetForce.forEach(
         (key, count) -> {
@@ -436,7 +387,7 @@ public class ReferenceBattleSimulator implements BattleSimulator {
         });
     final List<Plane> hit =
         isLowLuck(scenario, Phase.AA)
-            ? lowLuckAaTargets(targets, hits, step, scenario.diceSides(), rng)
+            ? lowLuckAaTargets(targets, hits, group, scenario.diceSides(), rng)
             : randomTargets(targets, hits, rng);
     final Map<Plane, Integer> hitsByPlane = new LinkedHashMap<>();
     hit.forEach(plane -> hitsByPlane.merge(plane, 1, Integer::sum));
@@ -460,10 +411,10 @@ public class ReferenceBattleSimulator implements BattleSimulator {
   private static List<Plane> lowLuckAaTargets(
       final List<Plane> planes,
       final int hits,
-      final FireStep step,
+      final RollGroup guns,
       final int diceSides,
       final RandomSource rng) {
-    final int groupSize = guaranteedHitGroupSize(step, planes.size(), hits, diceSides);
+    final int groupSize = guaranteedHitGroupSize(guns, planes.size(), hits, diceSides);
     if (groupSize == 0) {
       return randomTargets(planes, hits, rng);
     }
@@ -500,9 +451,9 @@ public class ReferenceBattleSimulator implements BattleSimulator {
    * LowLuckTargetGroups#calculateGuaranteeLowLuckHitGroupSize}).
    */
   private static int guaranteedHitGroupSize(
-      final FireStep step, final int targets, final int hits, final int diceSides) {
+      final RollGroup guns, final int targets, final int hits, final int diceSides) {
     final Set<Integer> strengths = new LinkedHashSet<>();
-    for (final CombatProfile gun : step.group().firing().keySet()) {
+    for (final CombatProfile gun : guns.firing().keySet()) {
       strengths.add(gun.antiAir().strength());
     }
     if (strengths.size() != 1) {
@@ -545,31 +496,26 @@ public class ReferenceBattleSimulator implements BattleSimulator {
 
   /** Rolls one group's hits against the live opposing force without applying them. */
   private int roll(
-      final FireStep step,
+      final RollGroup group,
       final BattleScenario scenario,
       final Map<Key, Integer> attackers,
       final Map<Key, Integer> defenders,
       final int round,
       final RandomSource rng) {
-    final Map<Key, Integer> targetForce = step.offense() ? defenders : attackers;
+    final Map<Key, Integer> targetForce = group.side() == Side.OFFENSE ? defenders : attackers;
     // The group's evaluated vector is the phase-start snapshot: first-strike groups carry the
     // round-start counts (so paired first strikes roll simultaneously), main groups carry the
     // re-planned post-first-strike counts. Both sides thus roll off a frozen exchange snapshot
     // while
     // casualties land per hit on the live target map.
-    Map<CombatProfile, Integer> firing = step.group().firing();
-    if (firing.isEmpty()) {
-      return 0;
-    }
+    Map<CombatProfile, Integer> firing = group.firing();
     // AA caps its total dice at the live air-target count each round (engine
     // AaPowerStrengthAndRolls): rebuild the firing vector so each gun carries its capped share as
     // its roll count, letting the ordinary roller roll the capped total. An infinite gun that
-    // stably
-    // baked one static die otherwise under-fires; a many-guns-vs-few-air stack over-fires.
-    if (step.phase() == Phase.AA) {
+    // stably baked one static die otherwise under-fires; a many-guns-vs-few-air stack over-fires.
+    if (group.phase() == Phase.AA) {
       final int airTargets =
-          liveAirTargetCount(
-              targetForce, ReferenceCasualtyAllocator.targetClosure(step.group().target()));
+          liveAirTargetCount(targetForce, ReferenceCasualtyAllocator.targetClosure(group.target()));
       firing = AaFireCap.cappedFiring(firing, airTargets);
       if (firing.isEmpty()) {
         return 0;
@@ -578,9 +524,9 @@ public class ReferenceBattleSimulator implements BattleSimulator {
     final FireContext ctx =
         new FireContext(
             round,
-            step.phase(),
-            step.offense(),
-            isLowLuck(scenario, step.phase()),
+            group.phase(),
+            group.side() == Side.OFFENSE,
+            isLowLuck(scenario, group.phase()),
             scenario.diceSides());
     return roller.roll(firing, ctx, rng);
   }
@@ -593,79 +539,34 @@ public class ReferenceBattleSimulator implements BattleSimulator {
    * Round-1 shore bombardment (engine {@code NavalBombardment}): the bombarding ships roll once at
    * their bombard strength before general combat, as one firing group. The ships are not in the
    * battle, so nothing targets them. Bombard may hit any non-infrastructure defender ({@code
-   * FiringGroupSplitterBombard}). Returns null when nothing bombards or nothing can be hit.
-   * Unmodeled, as no stock map needs it: support received by a bombarding ship.
+   * FiringGroupSplitterBombard}). Empty when nothing bombards or nothing can be hit. Unmodeled, as
+   * no stock map needs it: support received by a bombarding ship.
    */
-  private Volley rollBombard(
-      final BattleScenario scenario, final Map<Key, Integer> defenders, final RandomSource rng) {
+  private static List<RollGroup> bombardment(
+      final BattleScenario scenario, final Map<Key, Integer> defenders) {
     final Map<CombatProfile, Integer> firing = activeProfileCounts(scenario.bombarding().counts());
-    if (firing.isEmpty()) {
-      return null;
+    final Set<CombatProfile> targets = activeNonCargo(defenders);
+    targets.removeIf(ReferenceBattleSimulator::isInfrastructure);
+    if (firing.isEmpty() || targets.isEmpty()) {
+      return List.of();
     }
-    final Set<CombatProfile> targets = new LinkedHashSet<>();
-    for (final CombatProfile profile : activeProfileCounts(defenders).keySet()) {
-      if (!isInfrastructure(profile) && !isDependent(profile)) {
-        targets.add(profile);
-      }
-    }
-    if (targets.isEmpty()) {
-      return null;
-    }
-    final FireContext ctx =
-        new FireContext(1, Phase.BOMBARD, true, scenario.lowLuck(), scenario.diceSides());
-    return new Volley(roller.roll(firing, ctx, rng), new TargetFilter(targets));
+    return List.of(
+        new RollGroup(
+            Side.OFFENSE,
+            firing,
+            new TargetFilter(targets),
+            scenario.rules().navalBombardCasualtiesReturnFire()
+                ? FiringMode.DEFERRED
+                : FiringMode.IMMEDIATE,
+            DiceMode.NORMAL,
+            Phase.BOMBARD));
   }
 
-  private void applyBombard(
-      final Volley bombard,
-      final BattleScenario scenario,
-      final Map<Key, Integer> attackers,
-      final Map<Key, Integer> defenders,
-      final ProfileStats stats) {
-    applyHits(
-        bombard.hits(),
-        true,
-        bombard.targets(),
-        FiringMode.IMMEDIATE,
-        scenario,
-        attackers,
-        defenders,
-        1,
-        stats);
-  }
-
-  /** Applies {@code hits} from the given side to the opposing working map. */
+  /** Applies the group's {@code hits} to the opposing working map. */
   private void applyHits(
       final int hits,
-      final boolean offense,
-      final TargetFilter target,
-      final FiringMode firingMode,
-      final BattleScenario scenario,
-      final Map<Key, Integer> attackers,
-      final Map<Key, Integer> defenders,
-      final int round,
-      final ProfileStats stats) {
-    // keep-one-land gating (amphibious/retreat-aware) is a deferred fidelity item; a bare false
-    // never withholds the last land unit, which is correct wherever no non-land alternative exists.
-    applyHits(
-        hits,
-        offense,
-        target,
-        firingMode,
-        new Constraints(false, scenario.rules().transportCasualtiesRestricted()),
-        scenario,
-        attackers,
-        defenders,
-        round,
-        stats);
-  }
-
-  private void applyHits(
-      final int hits,
-      final boolean offense,
-      final TargetFilter target,
-      final FiringMode firingMode,
-      final Constraints constraints,
+      final RollGroup group,
+      final boolean hitsKillOutright,
       final BattleScenario scenario,
       final Map<Key, Integer> attackers,
       final Map<Key, Integer> defenders,
@@ -674,6 +575,7 @@ public class ReferenceBattleSimulator implements BattleSimulator {
     if (hits == 0) {
       return;
     }
+    final boolean offense = group.side() == Side.OFFENSE;
     final Map<Key, Integer> targetForce = offense ? defenders : attackers;
     final Side targetSide = offense ? Side.DEFENSE : Side.OFFENSE;
     final CasualtyOrder order = offense ? scenario.defenderOrder() : scenario.attackerOrder();
@@ -691,15 +593,19 @@ public class ReferenceBattleSimulator implements BattleSimulator {
                 scenario.support(),
                 round,
                 scenario.diceSides()));
+    // keep-one-land gating (amphibious/retreat-aware) is a deferred fidelity item; a bare false
+    // never withholds the last land unit, which is correct wherever no non-land alternative exists.
+    final Constraints constraints =
+        new Constraints(false, scenario.rules().transportCasualtiesRestricted(), hitsKillOutright);
     final Force after =
         allocator.allocate(
             new Force(targetForce),
             hits,
-            target,
+            group.target(),
             scenario.dependents(),
             constraints,
             order,
-            firingMode,
+            group.firingMode(),
             targetSide,
             fireStats);
     targetForce.clear();
@@ -715,12 +621,10 @@ public class ReferenceBattleSimulator implements BattleSimulator {
       final RulesProfile rules,
       final int round) {
     final Map<CombatProfile, Integer> cohort = activeProfileCounts(working);
-    if (!relations.canSubmerge(side, cohort, new Force(enemy), rules)) {
-      return;
+    if (relations.canSubmerge(side, cohort, new Force(enemy), rules)) {
+      final BattleView view = new BattleView(new Force(working), new Force(enemy), round);
+      migrate(working, policy.withdraw(cohort, RetreatCheckpoint.SUBMERGE, view));
     }
-    final Map<CombatProfile, Integer> diving =
-        policy.withdraw(cohort, RetreatCheckpoint.SUBMERGE, viewFor(working, enemy, round));
-    migrate(working, diving);
   }
 
   /**
@@ -738,10 +642,8 @@ public class ReferenceBattleSimulator implements BattleSimulator {
   }
 
   private static boolean onlyAir(final Map<Key, Integer> working) {
-    final Map<CombatProfile, Integer> active = activeProfileCounts(working);
-    active.keySet().removeIf(ReferenceBattleSimulator::isDependent);
-    return !active.isEmpty()
-        && active.keySet().stream().allMatch(profile -> profile.domain() == Domain.AIR);
+    final Set<CombatProfile> units = activeNonCargo(working);
+    return !units.isEmpty() && units.stream().allMatch(unit -> unit.domain() == Domain.AIR);
   }
 
   private static Map<CombatProfile, Integer> airImmuneEvaders(final Map<Key, Integer> working) {
@@ -761,9 +663,6 @@ public class ReferenceBattleSimulator implements BattleSimulator {
    * has any firepower. Support is not counted here; no stock map lifts a zero-strength unit.
    */
   private boolean stalemate(final Map<Key, Integer> attackers, final Map<Key, Integer> defenders) {
-    if (activeCount(attackers) == 0 || activeCount(defenders) == 0) {
-      return false;
-    }
     final Set<CombatProfile> attackerFirers = firers(attackers, defenders);
     final Set<CombatProfile> defenderFirers = firers(defenders, attackers);
     if (attackerFirers.isEmpty() && defenderFirers.isEmpty()) {
@@ -777,8 +676,8 @@ public class ReferenceBattleSimulator implements BattleSimulator {
   private Set<CombatProfile> firers(
       final Map<Key, Integer> friendly, final Map<Key, Integer> enemy) {
     final Set<CombatProfile> firers = new LinkedHashSet<>();
-    for (final CombatProfile profile : activeProfileCounts(friendly).keySet()) {
-      if (isDependent(profile) || profile.flags().contains(CombatFlag.CANNOT_FIRE)) {
+    for (final CombatProfile profile : activeNonCargo(friendly)) {
+      if (profile.flags().contains(CombatFlag.CANNOT_FIRE)) {
         continue;
       }
       final boolean hasTarget =
@@ -836,45 +735,27 @@ public class ReferenceBattleSimulator implements BattleSimulator {
                   key.state() == Lifecycle.WITHDRAWN
                       && key.profile().flags().contains(CombatFlag.NON_COMBATANT));
     } else if (activeCount(attackers) == 0) {
-      dropNonCombatants(attackers);
       attackers
           .keySet()
-          .removeIf(key -> key.state() == Lifecycle.ACTIVE && isInfrastructure(key.profile()));
+          .removeIf(
+              key ->
+                  key.profile().flags().contains(CombatFlag.NON_COMBATANT)
+                      || (key.state() == Lifecycle.ACTIVE && isInfrastructure(key.profile())));
     }
   }
 
   private static boolean hasActiveNonAir(final Map<Key, Integer> working) {
-    return working.entrySet().stream()
-        .anyMatch(
-            entry ->
-                entry.getKey().state() == Lifecycle.ACTIVE
-                    && entry.getValue() > 0
-                    && entry.getKey().profile().domain() != Domain.AIR);
+    return activeProfileCounts(working).keySet().stream()
+        .anyMatch(profile -> profile.domain() != Domain.AIR);
   }
 
-  private static void dropNonCombatants(final Map<Key, Integer> working) {
-    working.keySet().removeIf(key -> key.profile().flags().contains(CombatFlag.NON_COMBATANT));
-  }
-
-  /**
-   * Withdraws a side at round end per its policy; returns whether anything withdrew. Nobody
-   * retreats from a battle that is already decided: the engine checks for a winner before it asks.
-   */
+  /** Withdraws a side at round end per its policy; returns whether anything withdrew. */
   private static boolean retreat(
       final RetreatPolicy policy, final Map<Key, Integer> side, final BattleView view) {
-    final Map<CombatProfile, Integer> cohort = activeProfileCounts(side);
-    if (cohort.isEmpty()
-        || activeCount(view.attackers().counts()) == 0
-        || activeCount(view.defenders().counts()) == 0) {
-      return false;
-    }
     final Map<CombatProfile, Integer> withdrawn =
-        policy.withdraw(cohort, RetreatCheckpoint.END_OF_ROUND, view);
-    if (withdrawn.isEmpty()) {
-      return false;
-    }
+        policy.withdraw(activeProfileCounts(side), RetreatCheckpoint.END_OF_ROUND, view);
     migrate(side, withdrawn);
-    return true;
+    return !withdrawn.isEmpty();
   }
 
   /** Migrates the given profile counts from ACTIVE to WITHDRAWN on the working map. */
@@ -898,11 +779,6 @@ public class ReferenceBattleSimulator implements BattleSimulator {
         });
   }
 
-  private static BattleView viewFor(
-      final Map<Key, Integer> side, final Map<Key, Integer> enemy, final int round) {
-    return new BattleView(new Force(side), new Force(enemy), round);
-  }
-
   /**
    * Round-end removal of a side left with only unescorted transports while the enemy can still
    * fire, cascading each swept transport's cargo. Mirrors {@code RemoveUnprotectedUnits}: gated on
@@ -910,31 +786,22 @@ public class ReferenceBattleSimulator implements BattleSimulator {
    *
    * <p>Two v1 fidelity gaps, both unobserved in the harness: only the transport-only case is
    * modeled, not the broad unprotected-units removal ({@code
-   * RemoveUnprotectedUnits#checkUnprotectedUnits}); and the OFFENSE exemption keys on air alone
-   * whereas the engine also exempts an attacker with a retreat territory, which the harness never
-   * has since it has no movement routes.
+   * RemoveUnprotectedUnits#checkUnprotectedUnits}); and the engine exempts an attacker with a
+   * retreat territory, which the harness never has since it has no movement routes.
    */
-  private void sweepUnescortedTransports(
+  private static void sweepUnescortedTransports(
       final BattleScenario scenario,
       final Map<Key, Integer> attackers,
       final Map<Key, Integer> defenders) {
     if (!scenario.rules().transportCasualtiesRestricted()) {
       return;
     }
-    sweepSide(Side.DEFENSE, defenders, attackers, scenario.dependents());
-    sweepSide(Side.OFFENSE, attackers, defenders, scenario.dependents());
+    sweepSide(defenders, attackers, scenario.dependents());
+    sweepSide(attackers, defenders, scenario.dependents());
   }
 
-  private void sweepSide(
-      final Side side,
-      final Map<Key, Integer> working,
-      final Map<Key, Integer> enemy,
-      final Dependents deps) {
-    // The attacker can retreat rather than die, so an OFFENSE side still holding air is exempt
-    // (RemoveUnprotectedUnits#attackerHasRetreat); retreat-territory availability is not modeled.
-    if (side == Side.OFFENSE && hasActiveAir(working)) {
-      return;
-    }
+  private static void sweepSide(
+      final Map<Key, Integer> working, final Map<Key, Integer> enemy, final Dependents deps) {
     if (!onlyUnescortedTransportsLeft(working) || !enemyHasActiveFirepower(enemy)) {
       return;
     }
@@ -948,7 +815,7 @@ public class ReferenceBattleSimulator implements BattleSimulator {
     if (nonTransportCombatantDiedThisRound(working)) {
       return;
     }
-    for (final CombatProfile transport : activeTransports(working)) {
+    for (final CombatProfile transport : activeNonCargo(working)) {
       killAll(working, transport, deps);
     }
   }
@@ -956,9 +823,8 @@ public class ReferenceBattleSimulator implements BattleSimulator {
   /** Cargo is out of a sea battle, so it stays. */
   private static void removeSuicideUnits(
       final Map<Key, Integer> working, final boolean firstStrike, final Dependents deps) {
-    for (final CombatProfile profile : activeProfileCounts(working).keySet()) {
+    for (final CombatProfile profile : activeNonCargo(working)) {
       if (profile.flags().contains(CombatFlag.SUICIDE)
-          && !isDependent(profile)
           && profile.flags().contains(CombatFlag.FIRST_STRIKE) == firstStrike) {
         killAll(working, profile, deps);
       }
@@ -979,22 +845,8 @@ public class ReferenceBattleSimulator implements BattleSimulator {
    * Package-private so {@code TransportSweepTest} can pin the trigger in isolation.
    */
   static boolean onlyUnescortedTransportsLeft(final Map<Key, Integer> working) {
-    boolean anyTransport = false;
-    for (final Map.Entry<Key, Integer> entry : working.entrySet()) {
-      if (entry.getKey().state() != Lifecycle.ACTIVE || entry.getValue() <= 0) {
-        continue;
-      }
-      final CombatProfile profile = entry.getKey().profile();
-      if (isDependent(profile)) {
-        continue;
-      }
-      if (isTransport(profile)) {
-        anyTransport = true;
-      } else {
-        return false;
-      }
-    }
-    return anyTransport;
+    final Set<CombatProfile> units = activeNonCargo(working);
+    return !units.isEmpty() && units.stream().allMatch(ReferenceBattleSimulator::isTransport);
   }
 
   // Approximates the engine's getEnemyUnitsThatCanFire: an active non-transport combatant. A
@@ -1003,13 +855,7 @@ public class ReferenceBattleSimulator implements BattleSimulator {
   // attack-0 or immobile sea unit would be excluded there but is counted here; REVISED fields no
   // such unit, so the divergence is unobserved (a v1 gap).
   private static boolean enemyHasActiveFirepower(final Map<Key, Integer> enemy) {
-    return enemy.entrySet().stream()
-        .anyMatch(
-            entry ->
-                entry.getKey().state() == Lifecycle.ACTIVE
-                    && entry.getValue() > 0
-                    && !isTransport(entry.getKey().profile())
-                    && !isDependent(entry.getKey().profile()));
+    return activeNonCargo(enemy).stream().anyMatch(unit -> !isTransport(unit));
   }
 
   private static boolean nonTransportCombatantDiedThisRound(final Map<Key, Integer> working) {
@@ -1020,27 +866,6 @@ public class ReferenceBattleSimulator implements BattleSimulator {
                     && entry.getValue() > 0
                     && !isTransport(entry.getKey().profile())
                     && !isDependent(entry.getKey().profile()));
-  }
-
-  private static boolean hasActiveAir(final Map<Key, Integer> working) {
-    return working.entrySet().stream()
-        .anyMatch(
-            entry ->
-                entry.getKey().state() == Lifecycle.ACTIVE
-                    && entry.getValue() > 0
-                    && entry.getKey().profile().domain() == Domain.AIR);
-  }
-
-  private static List<CombatProfile> activeTransports(final Map<Key, Integer> working) {
-    final List<CombatProfile> transports = new ArrayList<>();
-    for (final Map.Entry<Key, Integer> entry : working.entrySet()) {
-      if (entry.getKey().state() == Lifecycle.ACTIVE
-          && entry.getValue() > 0
-          && isTransport(entry.getKey().profile())) {
-        transports.add(entry.getKey().profile());
-      }
-    }
-    return transports;
   }
 
   private static boolean isTransport(final CombatProfile profile) {
@@ -1062,23 +887,18 @@ public class ReferenceBattleSimulator implements BattleSimulator {
    */
   private static Outcome outcome(
       final Map<Key, Integer> attackers, final Map<Key, Integer> defenders) {
-    final int attackerLeft = combatantCount(attackers);
-    final int defenderLeft = combatantCount(defenders);
-    if (defenderLeft == 0 && attackerLeft > 0) {
+    if (combatantCount(attackers) == 0) {
+      return defenders.isEmpty() ? Outcome.DRAW : Outcome.DEFENDER_WINS;
+    }
+    if (combatantCount(defenders) == 0) {
       return Outcome.ATTACKER_WINS;
     }
-    if (attackerLeft == 0) {
-      return defenderLeft > 0 || totalCount(defenders) > 0 ? Outcome.DEFENDER_WINS : Outcome.DRAW;
+    final boolean attackerFights = activeCount(attackers) > 0;
+    final boolean defenderFights = activeCount(defenders) > 0;
+    if (attackerFights == defenderFights) {
+      return Outcome.DRAW;
     }
-    final int attackerFighting = activeCount(attackers);
-    final int defenderFighting = activeCount(defenders);
-    if (attackerFighting == 0 && defenderFighting > 0) {
-      return Outcome.DEFENDER_WINS;
-    }
-    if (defenderFighting == 0 && attackerFighting > 0) {
-      return Outcome.ATTACKER_WINS;
-    }
-    return Outcome.DRAW;
+    return attackerFights ? Outcome.ATTACKER_WINS : Outcome.DEFENDER_WINS;
   }
 
   /** Surviving (ACTIVE or WITHDRAWN) units that are neither infrastructure nor cargo. */
@@ -1111,17 +931,8 @@ public class ReferenceBattleSimulator implements BattleSimulator {
    * falls through to the ordinary outcome instead.
    */
   private static boolean allInfrastructure(final Map<Key, Integer> side) {
-    boolean any = false;
-    for (final Map.Entry<Key, Integer> entry : side.entrySet()) {
-      if (entry.getKey().state() != Lifecycle.ACTIVE || entry.getValue() <= 0) {
-        continue;
-      }
-      any = true;
-      if (!entry.getKey().profile().flags().contains(CombatFlag.IS_INFRASTRUCTURE)) {
-        return false;
-      }
-    }
-    return any;
+    final Set<CombatProfile> units = activeProfileCounts(side).keySet();
+    return !units.isEmpty() && units.stream().allMatch(ReferenceBattleSimulator::isInfrastructure);
   }
 
   /**
@@ -1234,6 +1045,13 @@ public class ReferenceBattleSimulator implements BattleSimulator {
     return counts;
   }
 
+  /** The profiles of a side's ACTIVE units, less the cargo of its transports. */
+  private static Set<CombatProfile> activeNonCargo(final Map<Key, Integer> working) {
+    final Set<CombatProfile> profiles = activeProfileCounts(working).keySet();
+    profiles.removeIf(ReferenceBattleSimulator::isDependent);
+    return profiles;
+  }
+
   /** ACTIVE units that keep a side in the fight; infrastructure and cargo never do. */
   private static int activeCount(final Map<Key, Integer> working) {
     return working.entrySet().stream()
@@ -1244,20 +1062,10 @@ public class ReferenceBattleSimulator implements BattleSimulator {
         .sum();
   }
 
-  private static int totalCount(final Map<Key, Integer> working) {
-    return working.values().stream().mapToInt(Integer::intValue).sum();
-  }
-
   private static void dropDead(final Map<Key, Integer> working) {
     working.keySet().removeIf(key -> key.state() == Lifecycle.DEAD);
   }
 
-  /** One planned group tagged with the side firing it and the phase it belongs to. */
-  private record FireStep(RollGroup group, boolean offense, Phase phase) {}
-
   /** One of the units of a profile, so that two hits on one plane differ from hits on two. */
   private record Plane(CombatProfile profile, int index) {}
-
-  /** Hits rolled by one volley and the units they may land on. */
-  private record Volley(int hits, TargetFilter targets) {}
 }
