@@ -17,6 +17,7 @@ import games.strategy.triplea.ai.AiRandom;
 import games.strategy.triplea.ai.pro.ProData;
 import games.strategy.triplea.ai.pro.data.ProPlaceTerritory;
 import games.strategy.triplea.ai.pro.data.ProPurchaseOption;
+import games.strategy.triplea.ai.pro.data.ProPurchaseOptionMap;
 import games.strategy.triplea.ai.pro.data.ProPurchaseTerritory;
 import games.strategy.triplea.ai.pro.logging.ProLogger;
 import games.strategy.triplea.attachments.RulesAttachment;
@@ -374,5 +375,21 @@ public final class ProPurchaseUtils {
       }
     }
     return unitsToConsume;
+  }
+
+  /** The strongest warships {@code owner} can buy with {@code pus}, all of one type. */
+  public static List<Unit> findBestFleet(
+      final GamePlayer owner, final int pus, final GameData data) {
+    // shortcut: ignores the owner's factory slots, count them if this overrates a small navy
+    return new ProPurchaseOptionMap(owner, data, true)
+        .getSeaDefenseOptions().stream()
+            .filter(option -> !option.isTransport() && option.getCost() > 0)
+            .max(Comparator.comparingDouble(ProPurchaseOption::getDefenseEfficiency))
+            .map(
+                option ->
+                    option
+                        .getUnitType()
+                        .createTemp(pus / option.getCost() * option.getQuantity(), owner))
+            .orElse(List.of());
   }
 }
