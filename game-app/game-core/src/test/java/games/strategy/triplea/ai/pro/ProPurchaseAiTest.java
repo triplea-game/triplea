@@ -11,6 +11,7 @@ import static games.strategy.triplea.delegate.GameDataTestUtil.factory;
 import static games.strategy.triplea.delegate.GameDataTestUtil.fighter;
 import static games.strategy.triplea.delegate.GameDataTestUtil.germans;
 import static games.strategy.triplea.delegate.GameDataTestUtil.infantry;
+import static games.strategy.triplea.delegate.GameDataTestUtil.japanese;
 import static games.strategy.triplea.delegate.GameDataTestUtil.removeFrom;
 import static games.strategy.triplea.delegate.GameDataTestUtil.russians;
 import static games.strategy.triplea.delegate.GameDataTestUtil.territory;
@@ -654,24 +655,185 @@ public class ProPurchaseAiTest {
   }
 
   private static void purchaseForBritain(final GameData ww2v3, final boolean beta) {
-    final GamePlayer british = british(ww2v3);
-    final Resource pus = ww2v3.getResourceList().getResourceOrThrow(Constants.PUS);
-    ww2v3.performChange(ChangeFactory.changeResourcesChange(british, pus, 57));
-    final IDelegateBridge bridge = newDelegateBridge(british);
-    advanceToStep(bridge, "britishPurchase");
+    purchaseFor(british(ww2v3), "britishPurchase", 100, beta);
+  }
+
+  private static void purchaseFor(
+      final GamePlayer player, final String step, final int pusToSpend, final boolean beta) {
+    final GameData ww2v3 = player.getData();
+    setPus(player, pusToSpend);
+    final IDelegateBridge bridge = newDelegateBridge(player);
+    advanceToStep(bridge, step);
     final PurchaseDelegate purchase = (PurchaseDelegate) ww2v3.getDelegate("purchase");
     purchase.setDelegateBridgeAndPlayer(bridge);
     final PlayerBridge playerBridge = Mockito.mock(PlayerBridge.class);
     when(playerBridge.getGameData()).thenReturn(ww2v3);
     ClientSetting.setPreferences(new MemoryPreferences());
     final ProAi ai = new ProAi("Test Name", "Test Player Label", beta);
-    ai.initialize(playerBridge, british);
+    ai.initialize(playerBridge, player);
 
     try {
-      ai.purchase(false, 100, purchase, ww2v3, british);
+      ai.purchase(false, pusToSpend, purchase, ww2v3, player);
     } finally {
       ai.stopGame();
     }
+  }
+
+  /// The American battleships at Hawaii are two turns from Japan, so new ships there are safe.
+  @Test
+  void betaBuysWarshipsBeforeLandUnitsWhileAStrongerFleetCanReachItsIsland() {
+    final GameData ww2v3 = japanWithAFactoryInManchuria();
+    addTo(
+        territory("53 Sea Zone", ww2v3),
+        battleship(ww2v3).create(6, GameDataTestUtil.americans(ww2v3)));
+
+    purchaseFor(japanese(ww2v3), "japanesePurchase", 40, true);
+
+    assertThat(japanese(ww2v3).getUnits())
+        .filteredOn(Matches.unitIsSea().and(Matches.unitIsNotSeaTransport()))
+        .hasSizeGreaterThanOrEqualTo(2);
+  }
+
+  @Test
+  void betaBuysLandUnitsWhenNoFleetCanReachItsIsland() {
+    final GameData ww2v3 = japanWithAFactoryInManchuria();
+
+    purchaseFor(japanese(ww2v3), "japanesePurchase", 40, true);
+
+    assertThat(japanese(ww2v3).getUnits())
+        .isNotEmpty()
+        .noneMatch(Matches.unitIsSea().and(Matches.unitIsNotSeaTransport()));
+  }
+
+  @Test
+  void stockHardDoesNotPutTheFleetFirst() {
+    final GameData ww2v3 = japanWithAFactoryInManchuria();
+    addTo(
+        territory("53 Sea Zone", ww2v3),
+        battleship(ww2v3).create(6, GameDataTestUtil.americans(ww2v3)));
+
+    purchaseFor(japanese(ww2v3), "japanesePurchase", 40, false);
+
+    assertThat(japanese(ww2v3).getUnits())
+        .filteredOn(Matches.unitIsSea().and(Matches.unitIsNotSeaTransport()))
+        .hasSizeLessThan(2);
+  }
+
+  /// Fifteen infantry already wait in Japan and there is no transport near. All 24 PUs would buy
+  /// lift for six.
+  @Test
+  void betaBuysNoTroopsForAnIslandWhereTheyAreStranded() {
+    final GameData ww2v3 = japanWithAFactoryInManchuria();
+    final Territory manchuria = territory("Manchuria", ww2v3);
+    removeFrom(manchuria, manchuria.getMatches(Matches.unitCanProduceUnits()));
+    addTo(territory("Japan", ww2v3), infantry(ww2v3).create(15, japanese(ww2v3)));
+    japanese(ww2v3)
+        .setProductionFrontier(
+            new ProductionFrontier(
+                "infantry, transports and fighters",
+                ww2v3,
+                List.of(
+                    ww2v3.getProductionRuleList().getProductionRule("buyTransport"),
+                    ww2v3.getProductionRuleList().getProductionRule("buyInfantry"),
+                    ww2v3.getProductionRuleList().getProductionRule("buyFighter"))));
+
+    purchaseFor(japanese(ww2v3), "japanesePurchase", 24, true);
+
+    assertThat(japanese(ww2v3).getUnits()).isNotEmpty().noneMatch(Matches.unitIsLand());
+  }
+
+  /// The factory in Manchuria could use all 14 PUs, but six more infantry already wait in Japan
+  /// with no transport near.
+  @Test
+  void betaBuysTransportsForWaitingTroopsBeforeMoreLandUnits() {
+    final GameData ww2v3 = japanWithAFactoryInManchuria();
+    // Nobody is left to attack Manchuria, so it needs no garrison
+    for (final Territory t : ww2v3.getMap().getTerritories()) {
+      removeFrom(t, t.getMatches(Matches.enemyUnit(japanese(ww2v3))));
+    }
+    addTo(territory("Japan", ww2v3), infantry(ww2v3).create(6, japanese(ww2v3)));
+
+    purchaseFor(japanese(ww2v3), "japanesePurchase", 14, true);
+
+    assertThat(japanese(ww2v3).getUnits()).anyMatch(Matches.unitIsSeaTransport());
+  }
+
+  /// Manchuria needs a garrison against the Chinese, but six more infantry already wait in Japan
+  /// with no transport near.
+  @Test
+  void betaBuysTransportsForWaitingTroopsBeforeGarrisons() {
+    final GameData ww2v3 = japanWithAFactoryInManchuria();
+    for (final Territory t : ww2v3.getMap().getTerritories()) {
+      removeFrom(t, t.getMatches(Matches.enemyUnit(japanese(ww2v3))));
+    }
+    addTo(
+        ww2v3
+            .getMap()
+            .getNeighbors(territory("Manchuria", ww2v3), Matches.isTerritoryOwnedBy(chinese(ww2v3)))
+            .stream()
+            .findFirst()
+            .orElseThrow(),
+        infantry(ww2v3).create(8, chinese(ww2v3)));
+    addTo(territory("Japan", ww2v3), infantry(ww2v3).create(6, japanese(ww2v3)));
+
+    purchaseFor(japanese(ww2v3), "japanesePurchase", 14, true);
+
+    assertThat(japanese(ww2v3).getUnits()).anyMatch(Matches.unitIsSeaTransport());
+  }
+
+  /// Japan's infantry has no transport near, but eight American tanks can land next turn.
+  @Test
+  void betaDefendsItsCapitalAgainstALandingBeforeItBuysTransports() {
+    final GameData ww2v3 = japanWithAFactoryInManchuria();
+    final GamePlayer americans = GameDataTestUtil.americans(ww2v3);
+    final Territory japan = territory("Japan", ww2v3);
+    removeFrom(japan, japan.getMatches(Matches.unitCanProduceUnits().negate()));
+    addTo(japan, infantry(ww2v3).create(4, japanese(ww2v3)));
+    final Territory coast =
+        ww2v3.getMap().getNeighbors(japan, Matches.territoryIsWater()).iterator().next();
+    for (int i = 0; i < 8; i++) {
+      final Unit transport = GameDataTestUtil.transport(ww2v3).create(americans);
+      final Unit tank = armour(ww2v3).create(americans);
+      tank.setTransportedBy(transport);
+      addTo(coast, List.of(transport, tank));
+    }
+
+    purchaseFor(japanese(ww2v3), "japanesePurchase", 24, true);
+
+    assertThat(japanese(ww2v3).getMatches(Matches.unitIsLand())).hasSizeGreaterThanOrEqualTo(5);
+  }
+
+  /// Manchuria needs a garrison against the Chinese, but the American battleships are the race that
+  /// Japan can't lose.
+  @Test
+  void betaBuysItsFleetBeforeGarrisons() {
+    final GameData ww2v3 = japanWithAFactoryInManchuria();
+    final Territory manchuria = territory("Manchuria", ww2v3);
+    addTo(
+        ww2v3.getMap().getNeighbors(manchuria, Matches.isTerritoryOwnedBy(chinese(ww2v3))).stream()
+            .findFirst()
+            .orElseThrow(),
+        infantry(ww2v3).create(8, chinese(ww2v3)));
+    addTo(
+        territory("53 Sea Zone", ww2v3),
+        battleship(ww2v3).create(6, GameDataTestUtil.americans(ww2v3)));
+
+    purchaseFor(japanese(ww2v3), "japanesePurchase", 24, true);
+
+    assertThat(japanese(ww2v3).getUnits())
+        .filteredOn(Matches.unitIsLand())
+        .hasSizeLessThanOrEqualTo(1);
+  }
+
+  /// No other ships or planes are on the map. Chinese infantry stands next to Manchuria.
+  private static GameData japanWithAFactoryInManchuria() {
+    final GameData ww2v3 = TestMapGameData.WW2V3_1941.getGameData();
+    for (final Territory t : ww2v3.getMap().getTerritories()) {
+      removeFrom(t, t.getMatches(t.isWater() ? unit -> true : Matches.unitIsAir()));
+    }
+    final Territory manchuria = territory("Manchuria", ww2v3);
+    addTo(manchuria, factory(ww2v3).create(1, japanese(ww2v3)));
+    return ww2v3;
   }
 
   /// No ships are left at sea, so a single German bomber is all that threatens a new British fleet.
