@@ -340,6 +340,21 @@ class JoinWithPassTest {
     assertThat(otherGuest.isOpen()).isTrue();
   }
 
+  @Test
+  @DisplayName("A guest whose message was refused can send again after rejoining")
+  void refusedMessageDoesNotCount() {
+    final FakeSession host = joinAsHost("10.0.0.1", "game", "host");
+    final FakeSession guest = joinAsGuest("10.0.0.2", "game", "guest");
+    guest.says(router, gameMessage(host.nodeId(), "x".repeat(5 * 1024 * 1024)));
+    awaitClosed(guest, "You sent more than the others can receive");
+
+    final FakeSession back = joinAsGuest("10.0.0.2", "game", "guest");
+    back.says(router, gameMessage(host.nodeId(), "hello"));
+
+    assertThat(back.isOpen()).isTrue();
+    assertThat(host.payloads(GameRelayEnvelope.TYPE_GAME)).containsExactly("hello");
+  }
+
   /** The connection to the guest has a limit of its own, which is larger. */
   @Test
   @DisplayName("A host can have more waiting for a guest, eg: a saved game")
