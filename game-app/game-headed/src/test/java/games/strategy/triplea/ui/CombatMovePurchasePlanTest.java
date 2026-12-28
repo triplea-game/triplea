@@ -5,13 +5,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import games.strategy.engine.data.GameData;
 import games.strategy.engine.data.GamePlayer;
 import games.strategy.engine.data.ProductionRule;
-import games.strategy.engine.data.RepairRule;
-import games.strategy.engine.data.Unit;
 import games.strategy.triplea.delegate.CombatMovePurchase;
-import games.strategy.triplea.delegate.Matches;
 import games.strategy.triplea.delegate.PurchaseDelegate;
 import games.strategy.triplea.xml.TestMapGameData;
-import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.triplea.java.collections.IntegerMap;
@@ -133,48 +129,6 @@ final class CombatMovePurchasePlanTest {
   }
 
   @Test
-  void repairPlannedDuringCombatMoveIsTakenOnceAtThePurchaseStep() {
-    final Map<Unit, IntegerMap<RepairRule>> repair = Map.of(germanFactory(), oneRepair());
-    goToStep("germanCombatMove");
-    plan.setRepairForCombatMove(data, germans, repair);
-    plan.setForCombatMove(data, germans, twoOfFirstRule);
-    assertThat(plan.getRepairForCombatMove(data, germans)).isEqualTo(repair);
-
-    goToStep("germanCombatPurchase");
-
-    assertThat(plan.takeRepairForPurchaseStep(data, germans)).contains(repair);
-    assertThat(plan.takeRepairForPurchaseStep(data, germans)).isEmpty();
-    assertThat(plan.takeForPurchaseStep(data, germans)).contains(twoOfFirstRule);
-  }
-
-  @Test
-  void choosingNoRepairDuringCombatMoveIsRemembered() {
-    goToStep("germanCombatMove");
-    plan.setRepairForCombatMove(data, germans, Map.of());
-    goToStep("germanCombatPurchase");
-
-    assertThat(plan.takeRepairForPurchaseStep(data, germans)).contains(Map.of());
-  }
-
-  @Test
-  void repairPlanIsKeptInASaveGame() {
-    final Map<Unit, IntegerMap<RepairRule>> repair = Map.of(germanFactory(), oneRepair());
-    goToStep("germanCombatMove");
-    plan.setRepairForCombatMove(data, germans, repair);
-    plan.setForCombatMove(data, germans, twoOfFirstRule);
-
-    assertThat(purchaseDelegate().getPendingRepairs()).isEqualTo(repair);
-    final CombatMovePurchasePlan afterLoad = new CombatMovePurchasePlan();
-    assertThat(afterLoad.getRepairForCombatMove(data, germans)).isEqualTo(repair);
-    assertThat(afterLoad.getForCombatMove(data, germans)).isEqualTo(twoOfFirstRule);
-    goToStep("germanCombatPurchase");
-    assertThat(afterLoad.hasPlanForPurchaseStep(data, germans)).isTrue();
-    assertThat(afterLoad.takeRepairForPurchaseStep(data, germans)).contains(repair);
-    assertThat(purchaseDelegate().getPendingRepairs()).isNull();
-    assertThat(afterLoad.takeRepairForPurchaseStep(data, germans)).isEmpty();
-  }
-
-  @Test
   void repairTabIsShownFirstOnlyTheFirstTimeInATurn() {
     goToStep("germanCombatMove");
     assertThat(plan.startOnRepairTab(data, germans)).isTrue();
@@ -198,26 +152,6 @@ final class CombatMovePurchasePlanTest {
     goToStep("germanCombatMove");
 
     assertThat(plan.startOnRepairTab(data, germans)).isTrue();
-  }
-
-  @Test
-  void noRepairIsTakenWhenNoneWasPlanned() {
-    goToStep("germanCombatPurchase");
-
-    assertThat(plan.takeRepairForPurchaseStep(data, germans)).isEmpty();
-  }
-
-  private Unit germanFactory() {
-    return data.getMap().getTerritoryOrThrow("Germany").getUnitCollection().stream()
-        .filter(Matches.unitCanProduceUnits())
-        .findFirst()
-        .orElseThrow();
-  }
-
-  private IntegerMap<RepairRule> oneRepair() {
-    final IntegerMap<RepairRule> rules = new IntegerMap<>();
-    rules.put(germans.getRepairFrontier().getRules().get(0), 1);
-    return rules;
   }
 
   @Test
@@ -257,15 +191,6 @@ final class CombatMovePurchasePlanTest {
 
     // a client that just loaded the game, maybe with the setting turned off
     assertThat(new CombatMovePurchasePlan().hasPlanForPurchaseStep(data, germans)).isTrue();
-    assertThat(plan.hasPlanForPurchaseStep(data, germans)).isTrue();
-  }
-
-  @Test
-  void repairPlanAloneIsAPlanForThePurchaseStep() {
-    goToStep("germanCombatMove");
-    plan.setRepairForCombatMove(data, germans, Map.of(germanFactory(), oneRepair()));
-    goToStep("germanCombatPurchase");
-
     assertThat(plan.hasPlanForPurchaseStep(data, germans)).isTrue();
   }
 

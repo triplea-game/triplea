@@ -64,9 +64,7 @@ public class CombatMovePurchase {
       return false;
     }
     return delegate.isPurchaseLeftForCombatMove(step.getPlayerId())
-        || (current == index - 1
-            && (delegate.getPendingProductionRules() != null
-                || delegate.getPendingRepairs() != null));
+        || (current == index - 1 && delegate.getPendingProductionRules() != null);
   }
 
   private static void addCombatMovePurchaseSteps(final GameData data, final GameSequence sequence) {
@@ -242,11 +240,7 @@ public class CombatMovePurchase {
   public static boolean isPurchaseLeftForCombatMove(final GameData data, final GamePlayer player) {
     return currentPurchaseDelegate(data)
         .or(() -> findPurchaseDelegateForCurrentCombatMove(data, player))
-        .filter(
-            d ->
-                d.isPurchaseLeftForCombatMove(player)
-                    || d.getPendingProductionRules() != null
-                    || d.getPendingRepairs() != null)
+        .filter(d -> d.isPurchaseLeftForCombatMove(player) || d.getPendingProductionRules() != null)
         .isPresent();
   }
 

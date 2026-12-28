@@ -8,6 +8,7 @@ import games.strategy.engine.data.GamePlayer;
 import games.strategy.engine.data.MoveDescription;
 import games.strategy.engine.data.ProductionRule;
 import games.strategy.engine.data.RepairRule;
+import games.strategy.engine.data.Resource;
 import games.strategy.engine.data.Route;
 import games.strategy.engine.data.Territory;
 import games.strategy.engine.data.Unit;
@@ -17,19 +18,19 @@ import games.strategy.triplea.Constants;
 import games.strategy.triplea.Properties;
 import games.strategy.triplea.delegate.AbstractMoveDelegate.MoveType;
 import games.strategy.triplea.delegate.CombatMovePurchase;
+import games.strategy.triplea.delegate.CombatMoveRepair;
 import games.strategy.triplea.delegate.EditDelegate;
 import games.strategy.triplea.delegate.GameStepPropertiesHelper;
 import games.strategy.triplea.delegate.Matches;
-import games.strategy.triplea.delegate.PurchaseDelegate;
 import games.strategy.triplea.delegate.TransportTracker;
 import games.strategy.triplea.delegate.UnitComparator;
 import games.strategy.triplea.delegate.battle.ScrambleLogic;
 import games.strategy.triplea.delegate.data.MustMoveWithDetails;
 import games.strategy.triplea.delegate.move.validation.MoveValidator;
+import games.strategy.triplea.delegate.remote.IMoveDelegate;
 import games.strategy.triplea.formatter.MyFormatter;
 import games.strategy.triplea.settings.ClientSetting;
 import games.strategy.triplea.ui.AbstractMovePanel;
-import games.strategy.triplea.ui.CombatMovePurchasePlan;
 import games.strategy.triplea.ui.DefaultMapSelectionListener;
 import games.strategy.triplea.ui.MouseDetails;
 import games.strategy.triplea.ui.SimpleUnitPanel;
@@ -63,6 +64,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import javax.annotation.Nonnull;
@@ -88,6 +90,7 @@ import org.triplea.swing.SwingComponents;
 import org.triplea.swing.jpanel.JPanelBuilder;
 import org.triplea.swing.key.binding.KeyCode;
 import org.triplea.swing.key.binding.SwingKeyBinding;
+import org.triplea.util.Tuple;
 
 /** The action panel displayed during the combat and non-combat move actions. */
 public class MovePanel extends AbstractMovePanel {
@@ -132,6 +135,13 @@ public class MovePanel extends AbstractMovePanel {
           .build();
   private final JLabel plannedPurchaseLabel = new JLabel();
   private final SimpleUnitPanel plannedPurchaseUnits;
+  private final JButton undoRepairButton =
+      new JButtonBuilder()
+          .title("Undo Last Repair")
+          .toolTip("Undo the last repair made in this combat move and get its PUs back.")
+          .actionListener(this::undoLastRepair)
+          .build();
+  private List<CombatMoveRepair> repairsMade = List.of();
   private final JLabel alreadyBoughtLabel = new JLabel("Already bought, to place:");
   private final SimpleUnitPanel alreadyBoughtUnits;
   private final UnitScroller unitScroller;
@@ -1587,6 +1597,7 @@ public class MovePanel extends AbstractMovePanel {
     final List<Component> components = new ArrayList<>();
     components.add(SwingComponents.leftBox(buyUnitsButton));
     components.add(SwingComponents.leftBox(plannedPurchaseLabel));
+    components.add(SwingComponents.leftBox(undoRepairButton));
     components.add(SwingComponents.leftBox(plannedPurchaseUnits));
     if (hasBoughtUnits) {
       components.add(SwingComponents.leftBox(alreadyBoughtLabel));
@@ -1604,47 +1615,84 @@ public class MovePanel extends AbstractMovePanel {
   }
 
   private void buyUnits() {
-    if (!getListening() || !isBuyUnitsAvailable()) {
+    // not while waiting for the host, which would drop the repairs picked
+    if (!getListening() || !isBuyUnitsAvailable() || !isActive()) {
       return;
     }
-    frame
-        .getCombatMovePurchasePlan()
-        .editDuringCombatMove(frame, getData(), getCurrentPlayer(), frame.getUiContext());
-    refreshPlannedPurchase();
-    refresh.run();
+    final Map<Unit, IntegerMap<RepairRule>> repairs =
+        frame
+            .getCombatMovePurchasePlan()
+            .editDuringCombatMove(frame, getData(), getCurrentPlayer(), frame.getUiContext());
+    if (repairs.values().stream().allMatch(rules -> rules.totalValues() == 0)) {
+      refreshPlannedPurchase();
+      refresh.run();
+      return;
+    }
+    askHostAboutRepairs(moveDelegate -> moveDelegate.repairDuringCombatMove(repairs));
+  }
+
+  private void undoLastRepair() {
+    if (getListening() && isBuyUnitsAvailable()) {
+      askHostAboutRepairs(IMoveDelegate::undoLastRepairDuringCombatMove);
+    }
+  }
+
+  private void loadRepairsMade() {
+    if (getListening() && isBuyUnitsAvailable()) {
+      askHostAboutRepairs(moveDelegate -> null);
+    }
+  }
+
+  /** Runs {@code hostCall}, which returns an error or null, then shows the repairs made. */
+  private void askHostAboutRepairs(final Function<IMoveDelegate, String> hostCall) {
+    if (!(getMoveDelegate() instanceof IMoveDelegate moveDelegate)) {
+      return;
+    }
+    callHost(
+        () ->
+            Tuple.of(
+                Optional.ofNullable(hostCall.apply(moveDelegate)),
+                moveDelegate.getRepairsMadeDuringCombatMove()),
+        errorAndRepairs -> {
+          errorAndRepairs
+              .getFirst()
+              .ifPresent(
+                  error ->
+                      JOptionPane.showMessageDialog(
+                          getTopLevelAncestor(), error, "Repair", JOptionPane.WARNING_MESSAGE));
+          repairsMade = List.copyOf(errorAndRepairs.getSecond());
+          refreshPlannedPurchase();
+          refresh.run();
+        });
   }
 
   /** Also shows units already bought and waiting to be placed; returns whether there are any. */
   private boolean refreshPlannedPurchase() {
     final GamePlayer player = getCurrentPlayer();
-    final CombatMovePurchasePlan purchasePlan = frame.getCombatMovePurchasePlan();
-    final IntegerMap<ProductionRule> plan = purchasePlan.getForCombatMove(getData(), player);
-    final Map<Unit, IntegerMap<RepairRule>> repairs =
-        purchasePlan.getRepairForCombatMove(getData(), player);
+    final IntegerMap<ProductionRule> plan =
+        frame.getCombatMovePurchasePlan().getForCombatMove(getData(), player);
     final int unitCount =
         plan.keySet().stream()
             .mapToInt(rule -> plan.getInt(rule) * rule.getResults().totalValues())
             .sum();
     final int unitCost =
-        plan.keySet().stream().mapToInt(rule -> plan.getInt(rule) * puCost(rule)).sum();
+        plan.keySet().stream()
+            .mapToInt(rule -> plan.getInt(rule) * puAmount(rule.getCosts()))
+            .sum();
+    final int repairCost =
+        repairsMade.stream().mapToInt(repair -> puAmount(repair.getCost())).sum();
     final int pus;
-    final int repairCost;
     final List<String> repairLines;
     final Collection<Unit> alreadyBought;
     try (GameData.Unlocker ignored = getData().acquireReadLock()) {
       pus = player.getResources().getQuantity(Constants.PUS);
-      repairCost =
-          PurchaseDelegate.getRepairCosts(repairs, player, getData()).entrySet().stream()
-              .filter(entry -> entry.getKey().getName().equals(Constants.PUS))
-              .mapToInt(Map.Entry::getValue)
-              .sum();
-      repairLines = describeRepairs(repairs);
+      repairLines = describeRepairs(repairsMade);
       alreadyBought = List.copyOf(player.getUnits());
     }
     alreadyBoughtUnits.setUnits(alreadyBought);
     final StringBuilder text = new StringBuilder("<html>");
-    if (repairCost > 0) {
-      text.append("Repairing for ").append(repairCost).append(" PUs:");
+    if (!repairLines.isEmpty()) {
+      text.append("Repaired for ").append(repairCost).append(" PUs:");
       repairLines.forEach(line -> text.append("<br>&nbsp;&nbsp;").append(line));
       text.append("<br>");
     }
@@ -1659,7 +1707,7 @@ public class MovePanel extends AbstractMovePanel {
           .append(" PUs");
     }
     text.append("<br>")
-        .append(pus - repairCost - unitCost)
+        .append(pus - unitCost)
         .append(" of ")
         .append(pus)
         .append(" PUs left after purchase")
@@ -1667,34 +1715,30 @@ public class MovePanel extends AbstractMovePanel {
         .append("</html>");
     plannedPurchaseLabel.setText(text.toString());
     plannedPurchaseUnits.setUnitsFromProductionRuleMap(plan, player);
+    undoRepairButton.setVisible(!repairsMade.isEmpty());
     return !alreadyBought.isEmpty();
   }
 
-  /** Describes each planned repair, such as "factory in Germany: 2 damage". */
-  private List<String> describeRepairs(final Map<Unit, IntegerMap<RepairRule>> repairs) {
+  /** Describes each repair made, such as "factory in Germany: 2 damage". */
+  private List<String> describeRepairs(final Collection<CombatMoveRepair> repairs) {
+    final IntegerMap<Unit> repaired = new IntegerMap<>();
+    repairs.forEach(repair -> repaired.add(repair.getRepaired()));
     final List<String> lines = new ArrayList<>();
-    repairs.forEach(
-        (unit, rules) -> {
-          final int amount =
-              rules.keySet().stream()
-                  .mapToInt(rule -> rules.getInt(rule) * rule.getResults().totalValues())
-                  .sum();
-          if (amount > 0) {
-            final String where =
-                getData().getMap().getTerritories().stream()
-                    .filter(territory -> territory.getUnitCollection().contains(unit))
-                    .findFirst()
-                    .map(territory -> " in " + territory.getName())
-                    .orElse("");
-            lines.add(unit.getType().getName() + where + ": " + amount + " damage");
-          }
-        });
+    for (final Unit unit : repaired.keySet()) {
+      final String where =
+          getData().getMap().getTerritories().stream()
+              .filter(territory -> territory.getUnitCollection().contains(unit))
+              .findFirst()
+              .map(territory -> " in " + territory.getName())
+              .orElse("");
+      lines.add(unit.getType().getName() + where + ": " + repaired.getInt(unit) + " damage");
+    }
     lines.sort(Comparator.naturalOrder());
     return lines;
   }
 
-  private static int puCost(final ProductionRule rule) {
-    return rule.getCosts().entrySet().stream()
+  private static int puAmount(final IntegerMap<Resource> resources) {
+    return resources.entrySet().stream()
         .filter(entry -> entry.getKey().getName().equals(Constants.PUS))
         .mapToInt(Map.Entry::getValue)
         .sum();
@@ -1713,6 +1757,9 @@ public class MovePanel extends AbstractMovePanel {
     getMap().addMapSelectionListener(mapSelectionListener);
     getMap().addUnitSelectionListener(unitSelectionListener);
     getMap().addMouseOverUnitListener(mouseOverUnitListener);
+    repairsMade = List.of();
+    // later, as the player bridge is set after this
+    SwingUtilities.invokeLater(this::loadRepairsMade);
   }
 
   private void registerKeyBindings(final JFrame frame) {

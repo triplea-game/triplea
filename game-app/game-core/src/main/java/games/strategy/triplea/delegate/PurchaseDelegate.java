@@ -54,7 +54,6 @@ public class PurchaseDelegate extends BaseTripleADelegate
 
   private boolean needToInitialize = true;
   @Getter private @Nullable IntegerMap<ProductionRule> pendingProductionRules;
-  @Getter private @Nullable Map<Unit, IntegerMap<RepairRule>> pendingRepairs;
 
   /** Players who left this turn's purchase for the step after their combat move. */
   private Set<GamePlayer> purchaseLeftForCombatMove = new HashSet<>();
@@ -119,7 +118,6 @@ public class PurchaseDelegate extends BaseTripleADelegate
       purchaseLeftForCombatMove.remove(player);
     }
     pendingProductionRules = null;
-    pendingRepairs = null;
     needToInitialize = true;
   }
 
@@ -129,7 +127,6 @@ public class PurchaseDelegate extends BaseTripleADelegate
     state.superState = super.saveState();
     state.needToInitialize = needToInitialize;
     state.pendingProductionRules = pendingProductionRules;
-    state.pendingRepairs = pendingRepairs;
     state.purchaseLeftForCombatMove = new HashSet<>(purchaseLeftForCombatMove);
     return state;
   }
@@ -140,7 +137,6 @@ public class PurchaseDelegate extends BaseTripleADelegate
     super.loadState(s.superState);
     needToInitialize = s.needToInitialize;
     pendingProductionRules = s.pendingProductionRules;
-    pendingRepairs = s.pendingRepairs;
     purchaseLeftForCombatMove =
         s.purchaseLeftForCombatMove == null
             ? new HashSet<>()
@@ -164,8 +160,7 @@ public class PurchaseDelegate extends BaseTripleADelegate
   private boolean isPurchaseAlreadyMadeThisTurn() {
     return CombatMovePurchase.isCombatMovePurchaseStep(getData().getSequence().getStep())
         && !purchaseLeftForCombatMove.contains(player)
-        && pendingProductionRules == null
-        && pendingRepairs == null;
+        && pendingProductionRules == null;
   }
 
   protected boolean canWePurchaseOrRepair() {
@@ -316,26 +311,9 @@ public class PurchaseDelegate extends BaseTripleADelegate
     }
     // remove first, since add logs PUs remaining
     final CompositeChange changes = new CompositeChange();
-    final Set<Unit> repairUnits = new HashSet<>(repairMap.keySet());
-    final IntegerMap<Unit> damageMap = new IntegerMap<>();
-    for (final Unit unit : repairUnits) {
-      final int repairCount = repairMap.getInt(unit);
-      // Display appropriate damaged/repaired factory and factory damage totals
-      if (repairCount > 0) {
-        final int newDamageTotal = Math.max(0, unit.getUnitDamage() - repairCount);
-        if (newDamageTotal != unit.getUnitDamage()) {
-          damageMap.put(unit, newDamageTotal);
-        }
-      }
-    }
+    final IntegerMap<Unit> damageMap = getDamageAfterRepairs(repairMap);
     if (!damageMap.isEmpty()) {
-      changes.add(
-          ChangeFactory.bombingUnitDamage(
-              damageMap,
-              bridge.getData().getMap().getTerritories().stream()
-                  .filter(
-                      territory -> !Collections.disjoint(territory.getUnits(), damageMap.keySet()))
-                  .collect(Collectors.toList())));
+      changes.add(damageChange(getData(), damageMap));
     }
     // add changes for spent resources
     final String remaining = removeFromPlayer(costs, changes);
@@ -359,8 +337,30 @@ public class PurchaseDelegate extends BaseTripleADelegate
     return null;
   }
 
-  private static IntegerMap<Unit> getUnitRepairs(
-      final Map<Unit, IntegerMap<RepairRule>> repairRules) {
+  /** Returns the damage each unit has left after {@code repairMap}, for units it changes. */
+  static IntegerMap<Unit> getDamageAfterRepairs(final IntegerMap<Unit> repairMap) {
+    final IntegerMap<Unit> damageMap = new IntegerMap<>();
+    for (final Unit unit : repairMap.keySet()) {
+      final int repairCount = repairMap.getInt(unit);
+      if (repairCount > 0) {
+        final int newDamageTotal = Math.max(0, unit.getUnitDamage() - repairCount);
+        if (newDamageTotal != unit.getUnitDamage()) {
+          damageMap.put(unit, newDamageTotal);
+        }
+      }
+    }
+    return damageMap;
+  }
+
+  static Change damageChange(final GameState data, final IntegerMap<Unit> damageMap) {
+    return ChangeFactory.bombingUnitDamage(
+        damageMap,
+        data.getMap().getTerritories().stream()
+            .filter(territory -> !Collections.disjoint(territory.getUnits(), damageMap.keySet()))
+            .collect(Collectors.toList()));
+  }
+
+  static IntegerMap<Unit> getUnitRepairs(final Map<Unit, IntegerMap<RepairRule>> repairRules) {
     final IntegerMap<Unit> repairMap = new IntegerMap<>();
     for (final Unit u : repairRules.keySet()) {
       final IntegerMap<RepairRule> rules = repairRules.get(u);
@@ -441,10 +441,6 @@ public class PurchaseDelegate extends BaseTripleADelegate
   public void setPendingProductionRules(
       @Nullable IntegerMap<ProductionRule> pendingProductionRules) {
     this.pendingProductionRules = pendingProductionRules;
-  }
-
-  public void setPendingRepairs(@Nullable final Map<Unit, IntegerMap<RepairRule>> pendingRepairs) {
-    this.pendingRepairs = pendingRepairs;
   }
 
   @Override

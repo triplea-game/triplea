@@ -127,7 +127,7 @@ public abstract class AbstractMovePanel extends ActionPanel {
   }
 
   @SuppressWarnings("unchecked")
-  private IAbstractMoveDelegate<UndoableMove> getMoveDelegate() {
+  protected final IAbstractMoveDelegate<UndoableMove> getMoveDelegate() {
     return (IAbstractMoveDelegate<UndoableMove>) playerBridge.getRemoteDelegate();
   }
 

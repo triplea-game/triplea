@@ -172,6 +172,9 @@
 4,games.strategy.triplea.delegate.remote.IMoveDelegate,getHasPostedTurnSummary
 17,games.strategy.triplea.delegate.remote.IMoveDelegate,setHasPostedTurnSummary,boolean
 20,games.strategy.triplea.delegate.remote.IMoveDelegate,recordTurnSummary,java.util.List
+21,games.strategy.triplea.delegate.remote.IMoveDelegate,repairDuringCombatMove,java.util.Map
+22,games.strategy.triplea.delegate.remote.IMoveDelegate,undoLastRepairDuringCombatMove
+23,games.strategy.triplea.delegate.remote.IMoveDelegate,getRepairsMadeDuringCombatMove
 7,games.strategy.triplea.delegate.remote.IPoliticsDelegate,getValidActions
 0,games.strategy.triplea.delegate.remote.IPoliticsDelegate,attemptAction,games.strategy.triplea.attachments.PoliticalActionAttachment
 5,games.strategy.triplea.delegate.remote.IPoliticsDelegate,getName

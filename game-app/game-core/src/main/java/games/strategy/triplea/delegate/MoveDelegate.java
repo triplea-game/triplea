@@ -35,6 +35,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.Set;
 import java.util.function.Predicate;
 import org.triplea.java.PredicateBuilder;
@@ -399,47 +400,54 @@ public class MoveDelegate extends AbstractMoveDelegate {
       final GamePlayer player, final GameState data, final Territory t) {
     final CompositeChange change = new CompositeChange();
     for (final Unit u : t.getUnits()) {
-      if (Matches.unitCanBeGivenBonusMovementByFacilitiesInItsTerritory(t, player).test(u)) {
-        if (!Matches.isUnitAllied(player).test(u)) {
-          continue;
-        }
-        int bonusMovement = Integer.MIN_VALUE;
-        final Predicate<Unit> givesBonusUnit =
-            Matches.alliedUnit(player).and(Matches.unitCanGiveBonusMovementToThisUnit(u));
-        final Collection<Unit> givesBonusUnits =
-            CollectionUtils.getMatches(t.getUnits(), givesBonusUnit);
-        if (Matches.unitIsSea().test(u)) {
-          final Predicate<Unit> givesBonusUnitLand = givesBonusUnit.and(Matches.unitIsLand());
-          final Set<Territory> neighbors =
-              new HashSet<>(data.getMap().getNeighbors(t, Matches.territoryIsLand()));
-          for (final Territory current : neighbors) {
-            givesBonusUnits.addAll(
-                CollectionUtils.getMatches(current.getUnits(), givesBonusUnitLand));
-          }
-        } else if (Matches.unitIsLand().test(u)) {
-          final Predicate<Unit> givesBonusUnitSea = givesBonusUnit.and(Matches.unitIsSea());
-          final Set<Territory> neighbors =
-              new HashSet<>(data.getMap().getNeighbors(t, Matches.territoryIsWater()));
-          for (final Territory current : neighbors) {
-            givesBonusUnits.addAll(
-                CollectionUtils.getMatches(current.getUnits(), givesBonusUnitSea));
-          }
-        }
-        for (final Unit bonusGiver : givesBonusUnits) {
-          final int tempBonus =
-              bonusGiver.getUnitAttachment().getGivesMovement().getInt(u.getType());
-          if (tempBonus > bonusMovement) {
-            bonusMovement = tempBonus;
-          }
-        }
-        if (bonusMovement != Integer.MIN_VALUE && bonusMovement != 0) {
-          bonusMovement = Math.max(bonusMovement, (u.getUnitAttachment().getMovement(player) * -1));
-          change.add(
-              ChangeFactory.unitPropertyChange(u, bonusMovement, Unit.PropertyName.BONUS_MOVEMENT));
-        }
-      }
+      bonusMovementAt(player, data, t, u)
+          .ifPresent(
+              bonus ->
+                  change.add(
+                      ChangeFactory.unitPropertyChange(
+                          u, bonus, Unit.PropertyName.BONUS_MOVEMENT)));
     }
     return change;
+  }
+
+  /** Returns the bonus that bases at {@code t} give {@code u}, if any. */
+  static OptionalInt bonusMovementAt(
+      final GamePlayer player, final GameState data, final Territory t, final Unit u) {
+    if (!Matches.unitCanBeGivenBonusMovementByFacilitiesInItsTerritory(t, player).test(u)
+        || !Matches.isUnitAllied(player).test(u)) {
+      return OptionalInt.empty();
+    }
+    int bonusMovement = Integer.MIN_VALUE;
+    final Predicate<Unit> givesBonusUnit =
+        Matches.alliedUnit(player).and(Matches.unitCanGiveBonusMovementToThisUnit(u));
+    final Collection<Unit> givesBonusUnits =
+        CollectionUtils.getMatches(t.getUnits(), givesBonusUnit);
+    if (Matches.unitIsSea().test(u)) {
+      final Predicate<Unit> givesBonusUnitLand = givesBonusUnit.and(Matches.unitIsLand());
+      final Set<Territory> neighbors =
+          new HashSet<>(data.getMap().getNeighbors(t, Matches.territoryIsLand()));
+      for (final Territory current : neighbors) {
+        givesBonusUnits.addAll(CollectionUtils.getMatches(current.getUnits(), givesBonusUnitLand));
+      }
+    } else if (Matches.unitIsLand().test(u)) {
+      final Predicate<Unit> givesBonusUnitSea = givesBonusUnit.and(Matches.unitIsSea());
+      final Set<Territory> neighbors =
+          new HashSet<>(data.getMap().getNeighbors(t, Matches.territoryIsWater()));
+      for (final Territory current : neighbors) {
+        givesBonusUnits.addAll(CollectionUtils.getMatches(current.getUnits(), givesBonusUnitSea));
+      }
+    }
+    for (final Unit bonusGiver : givesBonusUnits) {
+      final int tempBonus = bonusGiver.getUnitAttachment().getGivesMovement().getInt(u.getType());
+      if (tempBonus > bonusMovement) {
+        bonusMovement = tempBonus;
+      }
+    }
+    if (bonusMovement == Integer.MIN_VALUE || bonusMovement == 0) {
+      return OptionalInt.empty();
+    }
+    return OptionalInt.of(
+        Math.max(bonusMovement, (u.getUnitAttachment().getMovement(player) * -1)));
   }
 
   static void repairMultipleHitPointUnits(final IDelegateBridge bridge, final GamePlayer player) {

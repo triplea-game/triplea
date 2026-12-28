@@ -3,6 +3,7 @@ package games.strategy.triplea.delegate;
 import games.strategy.engine.data.GameData;
 import games.strategy.engine.data.GamePlayer;
 import games.strategy.engine.data.MoveDescription;
+import games.strategy.engine.data.RepairRule;
 import games.strategy.engine.data.Route;
 import games.strategy.engine.data.Territory;
 import games.strategy.engine.data.Unit;
@@ -15,10 +16,12 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.ListIterator;
+import java.util.Map;
 import java.util.Optional;
 import java.util.stream.IntStream;
 import javax.annotation.Nullable;
 import org.triplea.java.collections.CollectionUtils;
+import org.triplea.java.collections.IntegerMap;
 
 /** An abstraction of MoveDelegate in order to allow other delegates to extend this. */
 public abstract class AbstractMoveDelegate extends BaseTripleADelegate implements IMoveDelegate {
@@ -26,6 +29,7 @@ public abstract class AbstractMoveDelegate extends BaseTripleADelegate implement
   protected List<UndoableMove> movesToUndo = new ArrayList<>();
   // if we are in the process of doing a move. this instance will allow us to resume the move
   protected MovePerformer tempMovePerformer;
+  private List<CombatMoveRepair> repairsMade = new ArrayList<>();
 
   /** The type of move. */
   public enum MoveType {
@@ -47,6 +51,7 @@ public abstract class AbstractMoveDelegate extends BaseTripleADelegate implement
   public void end() {
     super.end();
     movesToUndo.clear();
+    repairsMade.clear();
   }
 
   @Override
@@ -56,6 +61,7 @@ public abstract class AbstractMoveDelegate extends BaseTripleADelegate implement
     // add other variables to state here:
     state.movesToUndo = movesToUndo;
     state.tempMovePerformer = tempMovePerformer;
+    state.repairsMade = new ArrayList<>(repairsMade);
     return state;
   }
 
@@ -69,6 +75,9 @@ public abstract class AbstractMoveDelegate extends BaseTripleADelegate implement
       movesToUndo = s.movesToUndo;
     }
     tempMovePerformer = s.tempMovePerformer;
+    if (s.repairsMade != null) {
+      repairsMade = new ArrayList<>(s.repairsMade);
+    }
   }
 
   @Override
@@ -103,6 +112,36 @@ public abstract class AbstractMoveDelegate extends BaseTripleADelegate implement
     return numProblems == 1
         ? I18n.text("rules.AbstractMoveDelegate.errorsNotShown.one", numProblems)
         : I18n.text("rules.AbstractMoveDelegate.errorsNotShown.many", numProblems);
+  }
+
+  @Override
+  public @Nullable String repairDuringCombatMove(final Map<Unit, IntegerMap<RepairRule>> repairs) {
+    final CombatMoveRepair.Result result =
+        CombatMoveRepair.repair(bridge, player, repairs, movesToUndo);
+    if (result.repair() != null) {
+      repairsMade.add(result.repair());
+    }
+    return result.error();
+  }
+
+  @Override
+  public @Nullable String undoLastRepairDuringCombatMove() {
+    if (repairsMade.isEmpty()) {
+      return I18n.text("rules.CombatMoveRepair.nothingToUndo");
+    }
+    final CombatMoveRepair last = repairsMade.get(repairsMade.size() - 1);
+    final Optional<String> notUndoable = last.whyNotUndoable();
+    if (notUndoable.isPresent()) {
+      return notUndoable.get();
+    }
+    last.undo(bridge, player);
+    repairsMade.remove(repairsMade.size() - 1);
+    return null;
+  }
+
+  @Override
+  public List<CombatMoveRepair> getRepairsMadeDuringCombatMove() {
+    return new ArrayList<>(repairsMade);
   }
 
   private void updateUndoableMoveIndexes() {

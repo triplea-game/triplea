@@ -376,9 +376,13 @@ public class TripleAPlayer extends AbstractBasePlayer {
     // Check if any factories need to be repaired
     final GameData data = getGameData();
     final boolean isOnlyRepairIfDisabled = GameStepPropertiesHelper.isOnlyRepairIfDisabled(data);
-    final boolean repairPlannedDuringCombatMove =
-        !bid && !keepCurrentPurchase && buyRepairPlanFromCombatMove(gamePlayer);
-    if (!repairPlannedDuringCombatMove
+    // repairs offered in the purchase window during combat move were made there and then
+    final boolean repairsOfferedDuringCombatMove =
+        !bid
+            && !keepCurrentPurchase
+            && CombatMovePurchase.isInCombatMovePurchaseStep(data)
+            && ui.getCombatMovePurchasePlan().wasOpenedThisTurn(data, gamePlayer);
+    if (!repairsOfferedDuringCombatMove
         && gamePlayer.getRepairFrontier() != null
         && gamePlayer.getRepairFrontier().getRules() != null
         && !gamePlayer.getRepairFrontier().getRules().isEmpty()
@@ -465,28 +469,6 @@ public class TripleAPlayer extends AbstractBasePlayer {
       log.info("Host could not record the purchase left for combat move", e);
     }
     CombatMovePurchase.leaveCurrentPurchaseForCombatMove(getGameData(), getGamePlayer());
-  }
-
-  /** Returns false if the repair screen should be shown instead: no plan, or it failed. */
-  private boolean buyRepairPlanFromCombatMove(final GamePlayer gamePlayer) {
-    if (!CombatMovePurchase.isInCombatMovePurchaseStep(getGameData())) {
-      return false;
-    }
-    final Optional<Map<Unit, IntegerMap<RepairRule>>> plan =
-        ui.getCombatMovePurchasePlan().takeRepairForPurchaseStep(getGameData(), gamePlayer);
-    if (plan.isEmpty()) {
-      return false;
-    }
-    if (plan.get().isEmpty()) {
-      return true;
-    }
-    final IPurchaseDelegate purchaseDel = (IPurchaseDelegate) getPlayerBridge().getRemoteDelegate();
-    final String error = purchaseDel.purchaseRepair(plan.get());
-    if (error != null) {
-      ui.notifyErrorOffEdt(error);
-      return false;
-    }
-    return true;
   }
 
   /** Returns false if the purchase screen should be shown instead: nothing was planned. */

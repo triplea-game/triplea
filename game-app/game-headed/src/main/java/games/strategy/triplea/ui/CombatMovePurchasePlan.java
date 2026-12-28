@@ -9,7 +9,6 @@ import games.strategy.engine.data.Unit;
 import games.strategy.engine.delegate.IDelegate;
 import games.strategy.triplea.delegate.CombatMovePurchase;
 import games.strategy.triplea.delegate.PurchaseDelegate;
-import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -19,7 +18,8 @@ import javax.swing.JOptionPane;
 import org.triplea.java.collections.IntegerMap;
 
 /**
- * Units and repairs a player plans to buy during combat move, bought when combat move is done.
+ * Units a player plans to buy during combat move, bought when combat move is done. Repairs are made
+ * at once instead (see {@link games.strategy.triplea.delegate.CombatMoveRepair}).
  *
  * <p>The plan is also stored as pending production on the purchase delegate that follows combat
  * move, so that it is kept in a save game. That copy is only trusted when this client has no plan
@@ -29,7 +29,6 @@ public class CombatMovePurchasePlan {
   @Nullable private GamePlayer player;
   private int round;
   @Nullable private IntegerMap<ProductionRule> purchase;
-  @Nullable private Map<Unit, IntegerMap<RepairRule>> repair;
   @Nullable private GamePlayer windowPlayer;
   private int windowRound;
   private boolean closedOnRepairTab;
@@ -49,33 +48,34 @@ public class CombatMovePurchasePlan {
 
   /**
    * Opens the purchase window, with a Repair tab if anything can be repaired, filled in with the
-   * plan, and stores what the player picks. Call on the event dispatch thread.
+   * plan, and stores the units the player picks. Returns the repairs picked, which are made at once
+   * rather than planned. Call on the event dispatch thread.
    */
-  public IntegerMap<ProductionRule> editDuringCombatMove(
+  public Map<Unit, IntegerMap<RepairRule>> editDuringCombatMove(
       final JFrame parent,
       final GameData data,
       final GamePlayer gamePlayer,
       final UiContext uiContext) {
+    return editDuringCombatMove(parent, data, gamePlayer, uiContext, Map.of());
+  }
+
+  private Map<Unit, IntegerMap<RepairRule>> editDuringCombatMove(
+      final JFrame parent,
+      final GameData data,
+      final GamePlayer gamePlayer,
+      final UiContext uiContext,
+      final Map<Unit, IntegerMap<RepairRule>> initialRepairs) {
     final boolean canRepair = CombatMovePurchase.hasUnitsToRepair(data, gamePlayer);
     final IntegerMap<Resource> resources = gamePlayer.getResources().getResourcesCopy();
-    final Map<Unit, IntegerMap<RepairRule>> plannedRepairs =
-        canRepair ? getRepairForCombatMove(data, gamePlayer) : Map.of();
-    // the player may no longer afford the planned repairs, for example after an edit
-    final Map<Unit, IntegerMap<RepairRule>> repairs =
-        resources.greaterThanOrEqualTo(
-                PurchaseDelegate.getRepairCosts(plannedRepairs, gamePlayer, data))
-            ? plannedRepairs
-            : Map.of();
     final IntegerMap<Resource> leftForUnits = new IntegerMap<>(resources);
-    leftForUnits.subtract(PurchaseDelegate.getRepairCosts(repairs, gamePlayer, data));
+    leftForUnits.subtract(PurchaseDelegate.getRepairCosts(initialRepairs, gamePlayer, data));
     final IntegerMap<ProductionRule> planned = getForCombatMove(data, gamePlayer);
     final IntegerMap<ProductionRule> affordable =
         CombatMovePurchase.fitToResources(planned, leftForUnits);
     if (!affordable.equals(planned)) {
       JOptionPane.showMessageDialog(
           parent,
-          "The units you planned to buy cost more than you have left after repairs, "
-              + "so some were taken off.",
+          "The units you planned to buy cost more than you have left, so some were taken off.",
           "Not enough to buy all planned units",
           JOptionPane.INFORMATION_MESSAGE);
     }
@@ -88,7 +88,7 @@ public class CombatMovePurchasePlan {
             canRepair
                 ? CombatMovePurchase.getRepairPlayersForCurrentCombatMove(data, gamePlayer)
                 : Set.of(),
-            repairs,
+            initialRepairs,
             canRepair && startOnRepairTab(data, gamePlayer),
             uiContext);
     final IntegerMap<Resource> leftAfterRepairs = new IntegerMap<>(resources);
@@ -96,7 +96,6 @@ public class CombatMovePurchasePlan {
     final IntegerMap<ProductionRule> edited =
         CombatMovePurchase.fitToResources(picked.purchase(), leftAfterRepairs);
     setForCombatMove(data, gamePlayer, edited);
-    setRepairForCombatMove(data, gamePlayer, picked.repairs());
     rememberTab(picked.closedOnRepairTab());
     final boolean keep =
         PurchasePanel.tooManyToPlaceWarning(data, gamePlayer, edited)
@@ -107,9 +106,9 @@ public class CombatMovePurchasePlan {
                         == JOptionPane.YES_OPTION)
             .orElse(true);
     if (!keep) {
-      return editDuringCombatMove(parent, data, gamePlayer, uiContext);
+      return editDuringCombatMove(parent, data, gamePlayer, uiContext, picked.repairs());
     }
-    return edited;
+    return picked.repairs();
   }
 
   /**
@@ -117,8 +116,12 @@ public class CombatMovePurchasePlan {
    * and afterwards only if the player left the window on it.
    */
   synchronized boolean startOnRepairTab(final GameData data, final GamePlayer gamePlayer) {
-    return !(gamePlayer.equals(windowPlayer) && windowRound == data.getSequence().getRound())
-        || closedOnRepairTab;
+    return !wasOpenedThisTurn(data, gamePlayer) || closedOnRepairTab;
+  }
+
+  /** Whether the purchase window was opened in this combat move, so repairs were offered. */
+  public synchronized boolean wasOpenedThisTurn(final GameData data, final GamePlayer gamePlayer) {
+    return gamePlayer.equals(windowPlayer) && windowRound == data.getSequence().getRound();
   }
 
   synchronized void rememberTab(final boolean onRepairTab) {
@@ -135,9 +138,6 @@ public class CombatMovePurchasePlan {
     if (picked.isEmpty() || (isOwnPlan(data, gamePlayer) && purchase != null)) {
       return;
     }
-    if (!isOwnPlan(data, gamePlayer)) {
-      repair = null;
-    }
     player = gamePlayer;
     round = data.getSequence().getRound();
     purchase = new IntegerMap<>(picked.get());
@@ -145,73 +145,22 @@ public class CombatMovePurchasePlan {
 
   /** Copies the plan to the next purchase step so saves keep it. Call when combat move starts. */
   public synchronized void keepInSaveGame(final GameData data, final GamePlayer gamePlayer) {
-    if (!isOwnPlan(data, gamePlayer)) {
+    if (!isOwnPlan(data, gamePlayer) || purchase == null) {
       return;
     }
     CombatMovePurchase.findPurchaseDelegateForCurrentCombatMove(data, gamePlayer)
-        .ifPresent(
-            delegate -> {
-              if (purchase != null) {
-                delegate.setPendingProductionRules(new IntegerMap<>(purchase));
-              }
-              if (repair != null) {
-                delegate.setPendingRepairs(copy(repair));
-              }
-            });
-  }
-
-  public synchronized Map<Unit, IntegerMap<RepairRule>> getRepairForCombatMove(
-      final GameData data, final GamePlayer gamePlayer) {
-    if (repair != null) {
-      return isOwnPlan(data, gamePlayer) ? copy(repair) : new HashMap<>();
-    }
-    return CombatMovePurchase.findPurchaseDelegateForCurrentCombatMove(data, gamePlayer)
-        .map(PurchaseDelegate::getPendingRepairs)
-        .map(CombatMovePurchasePlan::copy)
-        .orElseGet(HashMap::new);
-  }
-
-  public synchronized void setRepairForCombatMove(
-      final GameData data,
-      final GamePlayer gamePlayer,
-      final Map<Unit, IntegerMap<RepairRule>> newRepair) {
-    if (!isOwnPlan(data, gamePlayer)) {
-      purchase = null;
-    }
-    player = gamePlayer;
-    round = data.getSequence().getRound();
-    repair = copy(newRepair);
-    CombatMovePurchase.findPurchaseDelegateForCurrentCombatMove(data, gamePlayer)
-        .ifPresent(delegate -> delegate.setPendingRepairs(copy(newRepair)));
+        .ifPresent(delegate -> delegate.setPendingProductionRules(new IntegerMap<>(purchase)));
   }
 
   public synchronized void setForCombatMove(
       final GameData data,
       final GamePlayer gamePlayer,
       final IntegerMap<ProductionRule> newPurchase) {
-    if (!isOwnPlan(data, gamePlayer)) {
-      repair = null;
-    }
     player = gamePlayer;
     round = data.getSequence().getRound();
     purchase = new IntegerMap<>(newPurchase);
     CombatMovePurchase.findPurchaseDelegateForCurrentCombatMove(data, gamePlayer)
         .ifPresent(delegate -> delegate.setPendingProductionRules(new IntegerMap<>(newPurchase)));
-  }
-
-  /** Returns and forgets the planned repairs; an empty map means the player chose none. */
-  public synchronized Optional<Map<Unit, IntegerMap<RepairRule>>> takeRepairForPurchaseStep(
-      final GameData data, final GamePlayer gamePlayer) {
-    if (!CombatMovePurchase.isInCombatMovePurchaseStep(data)) {
-      return Optional.empty();
-    }
-    final Optional<Map<Unit, IntegerMap<RepairRule>>> planned =
-        repair == null
-            ? pendingRepairsOfCurrentStep(data)
-            : Optional.of(repair).filter(r -> isOwnPlan(data, gamePlayer));
-    repair = null;
-    clearPendingRepairsOfCurrentStep(data);
-    return planned.map(CombatMovePurchasePlan::copy);
   }
 
   public synchronized Optional<IntegerMap<ProductionRule>> takeForPurchaseStep(
@@ -232,30 +181,19 @@ public class CombatMovePurchasePlan {
     if (!CombatMovePurchase.isInCombatMovePurchaseStep(data)) {
       return false;
     }
-    if (isOwnPlan(data, gamePlayer)
-        && (repair != null && !repair.isEmpty()
-            || purchase != null && purchase.totalValues() > 0)) {
+    if (isOwnPlan(data, gamePlayer) && purchase != null && purchase.totalValues() > 0) {
       return true;
     }
-    return pendingOfCurrentStep(data).filter(p -> p.totalValues() > 0).isPresent()
-        || pendingRepairsOfCurrentStep(data).filter(r -> !r.isEmpty()).isPresent();
+    return pendingOfCurrentStep(data).filter(p -> p.totalValues() > 0).isPresent();
   }
 
   public synchronized void clear() {
     player = null;
     purchase = null;
-    repair = null;
   }
 
   private boolean isOwnPlan(final GameData data, final GamePlayer gamePlayer) {
     return gamePlayer.equals(player) && round == data.getSequence().getRound();
-  }
-
-  private static Map<Unit, IntegerMap<RepairRule>> copy(
-      final Map<Unit, IntegerMap<RepairRule>> repairs) {
-    final Map<Unit, IntegerMap<RepairRule>> copy = new HashMap<>();
-    repairs.forEach((unit, rules) -> copy.put(unit, new IntegerMap<>(rules)));
-    return copy;
   }
 
   @Nullable
@@ -293,23 +231,6 @@ public class CombatMovePurchasePlan {
                     data,
                     CombatMovePurchase.fitToResources(
                         pending, gamePlayer.getResources().getResourcesCopy())));
-  }
-
-  private static Optional<Map<Unit, IntegerMap<RepairRule>>> pendingRepairsOfCurrentStep(
-      final GameData data) {
-    try (GameData.Unlocker ignored = data.acquireReadLock()) {
-      return data.getSequence().getStep().getDelegate() instanceof PurchaseDelegate delegate
-          ? Optional.ofNullable(delegate.getPendingRepairs())
-          : Optional.empty();
-    }
-  }
-
-  private static void clearPendingRepairsOfCurrentStep(final GameData data) {
-    try (GameData.Unlocker ignored = data.acquireReadLock()) {
-      if (data.getSequence().getStep().getDelegate() instanceof PurchaseDelegate delegate) {
-        delegate.setPendingRepairs(null);
-      }
-    }
   }
 
   static Optional<IntegerMap<ProductionRule>> pendingOfCurrentStep(final GameData data) {

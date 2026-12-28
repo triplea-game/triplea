@@ -2,16 +2,21 @@ package games.strategy.triplea.delegate.remote;
 
 import games.strategy.engine.data.GamePlayer;
 import games.strategy.engine.data.MoveDescription;
+import games.strategy.engine.data.RepairRule;
 import games.strategy.engine.data.Territory;
+import games.strategy.engine.data.Unit;
 import games.strategy.engine.delegate.IDelegateBridge;
 import games.strategy.engine.message.IRemote;
 import games.strategy.engine.message.RemoteActionCode;
+import games.strategy.triplea.delegate.CombatMoveRepair;
 import games.strategy.triplea.delegate.UndoableMove;
 import java.io.Serializable;
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import javax.annotation.Nullable;
+import org.triplea.java.collections.IntegerMap;
 
 /** Remote interface for MoveDelegate. */
 public interface IMoveDelegate
@@ -24,6 +29,24 @@ public interface IMoveDelegate
    */
   @RemoteActionCode(13)
   Optional<String> performMove(MoveDescription move);
+
+  /**
+   * Pays for and makes repairs during combat move in the merged turn, so repaired bases give their
+   * movement bonus at once.
+   *
+   * @return an error message if the repairs can't be made, null otherwise
+   */
+  @RemoteActionCode(21)
+  @Nullable
+  String repairDuringCombatMove(Map<Unit, IntegerMap<RepairRule>> repairs);
+
+  /** Undoes the last repair made during this combat move; returns why not, or null. */
+  @RemoteActionCode(22)
+  @Nullable
+  String undoLastRepairDuringCombatMove();
+
+  @RemoteActionCode(23)
+  List<CombatMoveRepair> getRepairsMadeDuringCombatMove();
 
   /**
    * Get what air units must move before the end of the players turn.

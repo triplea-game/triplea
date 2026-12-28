@@ -446,24 +446,6 @@ final class CombatMovePurchaseTest {
   }
 
   @Test
-  void plannedRepairsAreSavedAndClearedWhenThePurchaseStepEnds() {
-    final PurchaseDelegate delegate = (PurchaseDelegate) data.getDelegate("purchase");
-    final IntegerMap<RepairRule> repair = new IntegerMap<>();
-    repair.put(germans.getRepairFrontier().getRules().get(0), 2);
-    delegate.setPendingRepairs(Map.of(germanFactory(), repair));
-
-    final PurchaseDelegate loaded = new PurchaseDelegate();
-    loaded.loadState(delegate.saveState());
-    assertThat(loaded.getPendingRepairs()).isEqualTo(Map.of(germanFactory(), repair));
-
-    final IDelegateBridge bridge = newDelegateBridge(germans);
-    advanceToStep(bridge, "germanPurchase");
-    delegate.setDelegateBridgeAndPlayer(bridge);
-    delegate.end();
-    assertThat(delegate.getPendingRepairs()).isNull();
-  }
-
-  @Test
   void skippedPurchaseIsRememberedThroughCombatMoveAndSaves() {
     CombatMovePurchase.addCombatMovePurchaseSteps(data);
     final IDelegateBridge bridge = newDelegateBridge(germans);
