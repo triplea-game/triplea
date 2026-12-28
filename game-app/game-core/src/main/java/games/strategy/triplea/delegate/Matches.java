@@ -974,21 +974,19 @@ public final class Matches {
   }
 
   public static Predicate<Territory> territoryIsPassableAndNotRestricted(final GamePlayer player) {
-    return t -> {
-      if (territoryIsImpassable().test(t)) {
-        return false;
-      }
-      if (!Properties.getMovementByTerritoryRestricted(player.getData().getProperties())) {
-        return true;
-      }
-      final RulesAttachment ra = player.getRulesAttachment();
-      if (ra == null || ra.getMovementRestrictionTerritories() == null) {
-        return true;
-      }
-      final Collection<Territory> listedTerritories =
-          ra.getListedTerritories(ra.getMovementRestrictionTerritories(), true, true);
-      return (ra.isMovementRestrictionTypeAllowed() == listedTerritories.contains(t));
-    };
+    final Predicate<Territory> isPassable = territoryIsImpassable().negate();
+    if (!Properties.getMovementByTerritoryRestricted(player.getData().getProperties())) {
+      return isPassable;
+    }
+    final RulesAttachment ra = player.getRulesAttachment();
+    if (ra == null || ra.getMovementRestrictionTerritories() == null) {
+      return isPassable;
+    }
+    // Parsed here, not per territory: a route search tests thousands
+    final Collection<Territory> listedTerritories =
+        ra.getListedTerritories(ra.getMovementRestrictionTerritories(), true, true);
+    final boolean isListAllowed = ra.isMovementRestrictionTypeAllowed();
+    return isPassable.and(t -> isListAllowed == listedTerritories.contains(t));
   }
 
   public static Predicate<Territory> territoryIsNotImpassableToLandUnits(final GamePlayer player) {
@@ -1017,12 +1015,14 @@ public final class Matches {
     final boolean neutralsPassable = !Properties.getNeutralsImpassable(properties);
     final boolean areNeutralsPassableByAir =
         neutralsPassable && Properties.getNeutralFlyoverAllowed(properties);
+    final Predicate<Territory> isPassable =
+        territoryIsPassableAndNotRestricted(playerWhoOwnsAllTheUnitsMoving);
     return t -> {
       if ((!neutralsPassable || (hasAirUnitsNotBeingTransported && !areNeutralsPassableByAir))
           && territoryIsNeutralButNotWater().test(t)) {
         return false;
       }
-      if (!territoryIsPassableAndNotRestricted(playerWhoOwnsAllTheUnitsMoving).test(t)) {
+      if (!isPassable.test(t)) {
         return false;
       }
       if (hasLandUnitsNotBeingTransportedOrBeingLoaded && t.isWater()) {
