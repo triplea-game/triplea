@@ -3,6 +3,7 @@ package games.strategy.engine.framework.message;
 import com.google.common.base.Preconditions;
 import com.google.common.collect.Sets;
 import games.strategy.engine.data.GameData;
+import games.strategy.engine.framework.ServerGame;
 import games.strategy.engine.framework.startup.ui.PlayerTypes;
 import games.strategy.triplea.NetworkData;
 import games.strategy.triplea.delegate.InitializationDelegate;
@@ -116,6 +117,9 @@ public class PlayerListing implements Serializable {
 
   public void doPreGameStartDataModifications(final GameData gameData) {
     gameData.preGameDisablePlayers(p -> !playersEnabledListing.get(p.getName()));
-    InitializationDelegate.skipUnusedBids(gameData);
+    // In a game under way, a bid may wait to be placed though the option has been set to 0 since.
+    if (!gameData.getProperties().get(ServerGame.GAME_HAS_BEEN_SAVED_PROPERTY, false)) {
+      InitializationDelegate.skipUnusedBids(gameData);
+    }
   }
 }
