@@ -12,4 +12,9 @@ public interface IDelegateHistoryWriter {
   void addChildToEvent(String child);
 
   void addChildToEvent(String child, Object renderingData);
+
+  /** Whether events go nowhere, as in a simulated battle, so that callers can skip their text. */
+  default boolean discardsEvents() {
+    return false;
+  }
 }

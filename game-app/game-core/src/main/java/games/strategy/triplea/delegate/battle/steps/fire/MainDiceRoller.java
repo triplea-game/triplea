@@ -40,13 +40,20 @@ public class MainDiceRoller
         step.getFiringGroup().getFiringUnits(),
         step.getBattleState().getPlayer(step.getSide()),
         bridge,
-        DiceRoll.getAnnotation(
+        getAnnotation(step),
+        buildCombatValue(step),
+        diceGenerator(bridge, step));
+  }
+
+  private static String getAnnotation(final RollDiceStep step) {
+    // Nobody reads the text of a simulated battle's dice
+    return step.getBattleState().getStatus().isHeadless()
+        ? ""
+        : DiceRoll.getAnnotation(
             step.getFiringGroup().getFiringUnits(),
             step.getBattleState().getPlayer(step.getSide()),
             step.getBattleState().getBattleSite(),
-            step.getBattleState().getStatus().getRound()),
-        buildCombatValue(step),
-        diceGenerator(bridge, step));
+            step.getBattleState().getStatus().getRound());
   }
 
   private RandomDiceGenerator diceGenerator(final IDelegateBridge bridge, final RollDiceStep step) {

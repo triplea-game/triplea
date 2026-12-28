@@ -10,9 +10,7 @@ import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Optional;
 import java.util.Set;
-import java.util.stream.Collectors;
 import lombok.AccessLevel;
 import lombok.Getter;
 import org.triplea.java.collections.CollectionUtils;
@@ -54,14 +52,11 @@ class TargetGroup {
       if (targets.isEmpty()) {
         continue;
       }
-      final Optional<TargetGroup> targetGroup = findTargetsInTargetGroups(targets, targetGroups);
-      if (targetGroup.isPresent()) {
-        targetGroup.get().getFiringUnitTypes().add(unitType);
-      } else {
-        targetGroups.add(new TargetGroup(unitType, targets));
-      }
+      addToTargetGroups(unitType, targets, targetGroups);
     }
-    return sortTargetGroups(targetGroups);
+    targetGroups.sort(
+        Comparator.comparingInt(targetGroup -> targetGroup.getTargetUnitTypes().size()));
+    return targetGroups;
   }
 
   private static Set<UnitType> findTargets(
@@ -79,16 +74,15 @@ class TargetGroup {
     return targets;
   }
 
-  private static Optional<TargetGroup> findTargetsInTargetGroups(
-      final Set<UnitType> targets, final List<TargetGroup> targetGroups) {
-    return targetGroups.stream()
-        .filter(targetGroup -> targetGroup.getTargetUnitTypes().equals(targets))
-        .findAny();
-  }
-
-  private static List<TargetGroup> sortTargetGroups(final List<TargetGroup> targetGroups) {
-    return targetGroups.stream()
-        .sorted(Comparator.comparingInt(targetGroup -> targetGroup.getTargetUnitTypes().size()))
-        .collect(Collectors.toList());
+  // Uses a loop instead of a stream because a simulated battle does this for every unit type
+  private static void addToTargetGroups(
+      final UnitType unitType, final Set<UnitType> targets, final List<TargetGroup> targetGroups) {
+    for (final TargetGroup targetGroup : targetGroups) {
+      if (targetGroup.getTargetUnitTypes().equals(targets)) {
+        targetGroup.getFiringUnitTypes().add(unitType);
+        return;
+      }
+    }
+    targetGroups.add(new TargetGroup(unitType, targets));
   }
 }

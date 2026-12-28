@@ -224,32 +224,30 @@ public final class Matches {
       Territory battleSite,
       int battleRound,
       Collection<Unit> enemyUnits) {
+    // Built once, not per unit: a simulated battle asks this of all its units many times
     final Collection<UnitType> enemyUnitTypes = UnitUtils.getUnitTypesFromUnitList(enemyUnits);
-    return u -> {
-      final boolean landBattle = !battleSite.isWater();
-      if (!landBattle && Matches.unitIsLand().test(u)) {
-        return false;
-      }
-      // still allow infrastructure type units that can provide support have combat abilities
-      // remove infrastructure units that can't take part in combat (air/naval bases, etc...)
-      if (!Matches.unitCanBeInBattle(attack, landBattle, battleRound, false, enemyUnitTypes)
-          .test(u)) {
-        return false;
-      }
-      // remove capturableOnEntering units (veqryn)
-      if (Matches.unitCanBeCapturedOnEnteringThisTerritory(attacker, battleSite).test(u)) {
-        return false;
-      }
-      // remove any allied air units that are stuck on damaged carriers (veqryn)
-      if (Matches.unitIsBeingTransported()
-          .and(Matches.unitIsAir())
-          .and(Matches.unitCanLandOnCarrier())
-          .test(u)) {
-        return false;
-      }
-      // remove any units that were in air combat (veqryn)
-      return !Matches.unitWasInAirBattle().test(u);
-    };
+    final boolean landBattle = !battleSite.isWater();
+    final Predicate<Unit> isLand = Matches.unitIsLand();
+    // still allow infrastructure type units that can provide support have combat abilities
+    // remove infrastructure units that can't take part in combat (air/naval bases, etc...)
+    final Predicate<Unit> canBeInBattle =
+        Matches.unitCanBeInBattle(attack, landBattle, battleRound, false, enemyUnitTypes);
+    // remove capturableOnEntering units (veqryn)
+    final Predicate<Unit> canBeCaptured =
+        Matches.unitCanBeCapturedOnEnteringThisTerritory(attacker, battleSite);
+    // remove any allied air units that are stuck on damaged carriers (veqryn)
+    final Predicate<Unit> isStuckOnCarrier =
+        Matches.unitIsBeingTransported()
+            .and(Matches.unitIsAir())
+            .and(Matches.unitCanLandOnCarrier());
+    // remove any units that were in air combat (veqryn)
+    final Predicate<Unit> wasInAirBattle = Matches.unitWasInAirBattle();
+    return u ->
+        (landBattle || !isLand.test(u))
+            && canBeInBattle.test(u)
+            && !canBeCaptured.test(u)
+            && !isStuckOnCarrier.test(u)
+            && !wasInAirBattle.test(u);
   }
 
   public static Predicate<Unit> unitHasAttackValueOfAtLeast(final int attackValue) {
@@ -976,21 +974,19 @@ public final class Matches {
   }
 
   public static Predicate<Territory> territoryIsPassableAndNotRestricted(final GamePlayer player) {
-    return t -> {
-      if (territoryIsImpassable().test(t)) {
-        return false;
-      }
-      if (!Properties.getMovementByTerritoryRestricted(player.getData().getProperties())) {
-        return true;
-      }
-      final RulesAttachment ra = player.getRulesAttachment();
-      if (ra == null || ra.getMovementRestrictionTerritories() == null) {
-        return true;
-      }
-      final Collection<Territory> listedTerritories =
-          ra.getListedTerritories(ra.getMovementRestrictionTerritories(), true, true);
-      return (ra.isMovementRestrictionTypeAllowed() == listedTerritories.contains(t));
-    };
+    final Predicate<Territory> isPassable = territoryIsImpassable().negate();
+    if (!Properties.getMovementByTerritoryRestricted(player.getData().getProperties())) {
+      return isPassable;
+    }
+    final RulesAttachment ra = player.getRulesAttachment();
+    if (ra == null || ra.getMovementRestrictionTerritories() == null) {
+      return isPassable;
+    }
+    // Parsed here, not per territory: a route search tests thousands
+    final Collection<Territory> listedTerritories =
+        ra.getListedTerritories(ra.getMovementRestrictionTerritories(), true, true);
+    final boolean isListAllowed = ra.isMovementRestrictionTypeAllowed();
+    return isPassable.and(t -> isListAllowed == listedTerritories.contains(t));
   }
 
   public static Predicate<Territory> territoryIsNotImpassableToLandUnits(final GamePlayer player) {
@@ -1019,12 +1015,14 @@ public final class Matches {
     final boolean neutralsPassable = !Properties.getNeutralsImpassable(properties);
     final boolean areNeutralsPassableByAir =
         neutralsPassable && Properties.getNeutralFlyoverAllowed(properties);
+    final Predicate<Territory> isPassable =
+        territoryIsPassableAndNotRestricted(playerWhoOwnsAllTheUnitsMoving);
     return t -> {
       if ((!neutralsPassable || (hasAirUnitsNotBeingTransported && !areNeutralsPassableByAir))
           && territoryIsNeutralButNotWater().test(t)) {
         return false;
       }
-      if (!territoryIsPassableAndNotRestricted(playerWhoOwnsAllTheUnitsMoving).test(t)) {
+      if (!isPassable.test(t)) {
         return false;
       }
       if (hasLandUnitsNotBeingTransportedOrBeingLoaded && t.isWater()) {
@@ -2149,37 +2147,32 @@ public final class Matches {
       final boolean doNotIncludeBombardingSeaUnits,
       final Collection<UnitType> firingUnits) {
 
-    // remove infrastructure units unless it can support or fight
-    // or it is AA that can fire this round
-    // or it can be shot at by AA
-    final PredicateBuilder<UnitType> canBeInBattleBuilder =
-        PredicateBuilder.of(unitTypeIsInfrastructure().negate())
-            .or(unitTypeIsSupporterOrHasCombatAbility(attack, player))
-            .or(unitTypeIsAaForCombatOnly().and(unitTypeIsAaThatCanFireOnRound(battleRound)))
-            .or(
-                unitType ->
-                    unitTypeCanBeHitByAaFire(
-                            firingUnits, unitType.getData().getUnitTypeList(), battleRound)
-                        .test(unitType));
-
-    if (attack) {
-      if (!includeAttackersThatCanNotMove) {
-        canBeInBattleBuilder
-            .and(unitTypeCanNotMoveDuringCombatMove().negate())
-            .and(unitTypeCanMove(player));
+    // Plain conditions, not composed predicates: this runs for every unit, many times per
+    // simulated battle
+    return unitType -> {
+      // remove infrastructure units unless it can support or fight
+      // or it is AA that can fire this round
+      // or it can be shot at by AA
+      if (unitTypeIsInfrastructure().test(unitType)
+          && !unitTypeIsSupporterOrHasCombatAbility(attack, player).test(unitType)
+          && !(unitTypeIsAaForCombatOnly().test(unitType)
+              && unitTypeIsAaThatCanFireOnRound(battleRound).test(unitType))
+          && !unitTypeCanBeHitByAaFire(
+                  firingUnits, unitType.getData().getUnitTypeList(), battleRound)
+              .test(unitType)) {
+        return false;
       }
-      if (isLandBattle) {
-        if (doNotIncludeBombardingSeaUnits) {
-          canBeInBattleBuilder.and(unitTypeIsSea().negate());
-        }
-      } else { // is sea battle
-        canBeInBattleBuilder.and(unitTypeIsLand().negate());
+      if (attack
+          && !includeAttackersThatCanNotMove
+          && (unitTypeCanNotMoveDuringCombatMove().test(unitType)
+              || !unitTypeCanMove(player).test(unitType))) {
+        return false;
       }
-    } else { // defense
-      canBeInBattleBuilder.and((isLandBattle ? unitTypeIsSea() : unitTypeIsLand()).negate());
-    }
-
-    return canBeInBattleBuilder.build();
+      if (!isLandBattle) {
+        return !unitTypeIsLand().test(unitType);
+      }
+      return (attack && !doNotIncludeBombardingSeaUnits) || !unitTypeIsSea().test(unitType);
+    };
   }
 
   public static Predicate<Unit> unitIsAirborne() {
