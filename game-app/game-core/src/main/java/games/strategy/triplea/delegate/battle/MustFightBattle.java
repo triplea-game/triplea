@@ -435,12 +435,12 @@ public class MustFightBattle extends DependentBattle
       final Collection<Unit> units, final IDelegateBridge bridge, final boolean withdrawn) {
     Collection<Unit> lost = new ArrayList<>(getDependentUnits(units));
     lost.addAll(CollectionUtils.intersection(units, attackingUnits));
+    attackingUnits.removeAll(lost);
     // if all the amphibious attacking land units are lost, then we are no longer a naval invasion
     if (getUnits(ALIVE, OFFENSE).stream().noneMatch(Matches.unitWasAmphibious())) {
       isAmphibious = false;
       bombardingUnits.clear();
     }
-    attackingUnits.removeAll(lost);
     // now that they are definitely removed from our attacking list, make sure that they were not
     // already removed from
     // the territory by the previous battle's remove method
