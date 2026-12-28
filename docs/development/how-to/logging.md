@@ -20,19 +20,13 @@ Get-Content $env:USERPROFILE\triplea\triplea.log -Wait -Tail 50      # PowerShel
 
 ## Logging from your code
 
-Classes use Lombok's `@Slf4j`:
+Use `Report`, not a logger:
 
 ```java
-@Slf4j
-public class MyClass {
-  void doSomething(final Territory territory) {
-    log.debug("Moving into {}", territory.getName());
-  }
-}
+Report.log("Moving into {}", territory.getName());
 ```
 
-Use `debug` and `info` for developer output. `warn` and `error` open a dialog for the player,
-so keep them for messages a player should see; see
+This only writes to the log. To tell the player about a problem, see
 [Error Handling And Logging](../error-handling-and-logging.md).
 
 ## What the AI is thinking
