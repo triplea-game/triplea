@@ -35,6 +35,7 @@ import games.strategy.triplea.ai.pro.util.ProRepairUtils;
 import games.strategy.triplea.ai.pro.util.ProSeaBlockerUtils;
 import games.strategy.triplea.ai.pro.util.ProSortMoveOptionsUtils;
 import games.strategy.triplea.ai.pro.util.ProTerritoryValueUtils;
+import games.strategy.triplea.ai.pro.util.ProTransportPlanner;
 import games.strategy.triplea.ai.pro.util.ProTransportUtils;
 import games.strategy.triplea.ai.pro.util.ProUtils;
 import games.strategy.triplea.attachments.TerritoryAttachment;
@@ -56,11 +57,13 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
+import javax.annotation.Nullable;
 import org.apache.commons.lang3.mutable.MutableObject;
 import org.triplea.java.collections.CollectionUtils;
 
@@ -71,6 +74,7 @@ class ProNonCombatMoveAi {
   private static final int NO_ROUTE = Integer.MAX_VALUE;
   // Up to here the fight is about even, so an outmatched fleet makes a last stand.
   private static final double LAST_STAND_ENEMY_WIN_PERCENTAGE = 60;
+  private static final int MAX_TRIP_TURNS = 4;
 
   private final ProOddsCalculator calc;
   private final ProData proData;
@@ -78,6 +82,8 @@ class ProNonCombatMoveAi {
   private GamePlayer player;
   private Map<Unit, Territory> unitTerritoryMap;
   private ProTerritoryManager territoryManager;
+  private Map<Territory, Double> coastValues = Map.of();
+  private Map<Territory, List<Unit>> unitsToPlace = Map.of();
   private final ProCaptureChainUtils.Cache chains = new ProCaptureChainUtils.Cache();
 
   ProNonCombatMoveAi(final AbstractProAi ai) {
@@ -157,6 +163,12 @@ class ProNonCombatMoveAi {
     final Map<Territory, Double> seaTerritoryValueMap =
         ProTerritoryValueUtils.findSeaTerritoryValues(
             proData, player, territoriesThatCantBeHeld, territoryManager.getDefendTerritories());
+    if (proData.isBeta()) {
+      coastValues =
+          ProTerritoryValueUtils.findTerritoryValues(
+              proData, player, territoriesThatCantBeHeld, List.of(), findAlliedCoasts());
+      unitsToPlace = findUnitsToPlace(purchaseTerritories);
+    }
     final Map<Territory, Double> evaderSeaValueMap =
         proData.isBeta() ? findEvaderSeaValues(territoriesThatCantBeHeld) : Map.of();
     Map<Territory, ProTerritory> moveMap = territoryManager.getDefendOptions().getTerritoryMap();
@@ -1612,6 +1624,187 @@ class ProNonCombatMoveAi {
             .and(Matches.unitIsSeaTransportButNotCombatSeaTransport().negate()));
   }
 
+  /**
+   * Sends each empty transport on its way to the units it can help most within {@link
+   * #MAX_TRIP_TURNS}, and loads them if it gets there this turn. The rest of the trip is planned
+   * again next turn.
+   */
+  private void sendEmptyTransportsOnPlannedTrips(
+      final Map<Unit, Set<Territory>> transportMoveMap,
+      final Map<Unit, Set<Territory>> unitMoveMap,
+      final Set<Territory> territoriesToDefend,
+      final boolean isCombatMove) {
+    final Map<Territory, ProTerritory> moveMap =
+        territoryManager.getDefendOptions().getTerritoryMap();
+    final Predicate<Territory> canSail =
+        ProMatches.territoryCanMoveSeaUnitsThrough(player, isCombatMove)
+            .and(z -> !moveMap.containsKey(z) || moveMap.get(z).isCanHold());
+    final List<ProTransportPlanner.Ship> ships =
+        transportMoveMap.keySet().stream()
+            .filter(u -> !u.isTransporting(unitTerritoryMap.get(u)))
+            .filter(ProMatches.transportCanLoad())
+            .filter(u -> u.getMovementLeft().intValue() > 0)
+            .map(
+                u ->
+                    new ProTransportPlanner.Ship(
+                        u, unitTerritoryMap.get(u), u.getMovementLeft().intValue()))
+            .toList();
+    if (ships.isEmpty()) {
+      return;
+    }
+    final Map<List<Territory>, OptionalInt> distances = new HashMap<>();
+    for (final ProTransportPlanner.Trip trip :
+        ProTransportPlanner.plan(
+            ships,
+            findWaitingUnits(moveMap),
+            findLandings(moveMap),
+            (from, to) ->
+                distances.computeIfAbsent(
+                    List.of(from, to), zones -> seaDistance(from, to, canSail)),
+            MAX_TRIP_TURNS)) {
+      final Unit transport = trip.ship().transport();
+      final List<Territory> path = findPath(trip, canSail);
+      final int stepsToCargo = path.indexOf(trip.loadZone());
+      final int moves = trip.ship().movesPerTurn();
+      final boolean loadsNow =
+          stepsToCargo <= moves
+              && unitMoveMap.keySet().containsAll(trip.cargo())
+              && trip.cargo().stream()
+                  .allMatch(
+                      ProMatches.unitIsOwnedTransportableUnitAndCanBeLoaded(
+                          player, transport, isCombatMove));
+      final Territory stop = path.get(Math.min(moves, loadsNow ? path.size() - 1 : stepsToCargo));
+      final ProTerritory stopData = moveMap.get(stop);
+      if (stopData == null || !stopData.isCanHold()) {
+        continue;
+      }
+      if (loadsNow) {
+        final ProTerritory landing = moveMap.get(trip.landing().land());
+        final ProTerritory destination =
+            stop.equals(trip.unloadZone()) && landing != null ? landing : stopData;
+        destination.addTempUnits(trip.cargo());
+        destination.putTempAmphibAttackMap(transport, trip.cargo());
+        destination.getTransportTerritoryMap().put(transport, stop);
+        trip.cargo().forEach(unitMoveMap::remove);
+      } else {
+        stopData.addTempUnit(transport);
+      }
+      transportMoveMap.remove(transport);
+      territoriesToDefend.add(stop);
+      ProLogger.trace(
+          String.format(
+              "%s goes to %s for %s in %s, to land them in %s in %s turns",
+              transport,
+              stop,
+              trip.cargo(),
+              trip.pile().land(),
+              trip.landing().land(),
+              trip.turns()));
+    }
+  }
+
+  /** The zones of a trip in order, from the transport's own zone to the unload zone. */
+  private List<Territory> findPath(
+      final ProTransportPlanner.Trip trip, final Predicate<Territory> canSail) {
+    final List<Territory> path = new ArrayList<>(List.of(trip.ship().zone()));
+    for (final Territory next : List.of(trip.loadZone(), trip.unloadZone())) {
+      final Territory last = path.get(path.size() - 1);
+      if (!last.equals(next)) {
+        path.addAll(findSeaRoute(last, next, canSail).orElseThrow().getSteps());
+      }
+    }
+    return path;
+  }
+
+  private OptionalInt seaDistance(
+      final Territory from, final Territory to, final Predicate<Territory> canSail) {
+    return from.equals(to)
+        ? OptionalInt.of(0)
+        : findSeaRoute(from, to, canSail).stream().mapToInt(Route::numberOfSteps).findFirst();
+  }
+
+  private Optional<Route> findSeaRoute(
+      final Territory from, final Territory to, final Predicate<Territory> canSail) {
+    return data.getMap().getRouteForUnits(from, to, canSail, List.of(), player);
+  }
+
+  /**
+   * Own units on a coast that no move needs, with the units bought for it this turn. Transports
+   * can't load in a zone with enemy units, so those zones are left out.
+   */
+  private List<ProTransportPlanner.Pile> findWaitingUnits(
+      final Map<Territory, ProTerritory> moveMap) {
+    final Set<Unit> assigned = new HashSet<>();
+    for (final ProTerritory t : moveMap.values()) {
+      assigned.addAll(t.getUnits());
+      assigned.addAll(t.getTempUnits());
+    }
+    final Predicate<Unit> isCargo =
+        ProMatches.unitIsOwnedTransportableUnit(player)
+            .and(Matches.unitIsAaForAnything().negate())
+            .and(not(assigned::contains));
+    final List<ProTransportPlanner.Pile> piles = new ArrayList<>();
+    coastValues.forEach(
+        (land, value) -> {
+          final Set<Territory> loadZones =
+              data.getMap()
+                  .getNeighbors(
+                      land,
+                      Matches.territoryIsWater()
+                          .and(Matches.territoryHasEnemyUnits(player).negate()));
+          final List<Unit> readyNow = land.getMatches(isCargo.and(Matches.unitHasNotMoved()));
+          if (!readyNow.isEmpty()) {
+            piles.add(new ProTransportPlanner.Pile(land, loadZones, readyNow, value, 0));
+          }
+          final List<Unit> readyNextTurn =
+              land.getMatches(isCargo.and(Matches.unitHasNotMoved().negate()));
+          readyNextTurn.addAll(
+              CollectionUtils.getMatches(unitsToPlace.getOrDefault(land, List.of()), isCargo));
+          if (!readyNextTurn.isEmpty()) {
+            piles.add(new ProTransportPlanner.Pile(land, loadZones, readyNextTurn, value, 1));
+          }
+        });
+    return piles;
+  }
+
+  private List<ProTransportPlanner.Landing> findLandings(
+      final Map<Territory, ProTerritory> moveMap) {
+    return coastValues.entrySet().stream()
+        .filter(e -> e.getValue() > 0)
+        .filter(e -> !moveMap.containsKey(e.getKey()) || moveMap.get(e.getKey()).isCanHold())
+        .map(
+            e ->
+                new ProTransportPlanner.Landing(
+                    e.getKey(), findNeighborZones(e.getKey()), e.getValue()))
+        .toList();
+  }
+
+  private Set<Territory> findNeighborZones(final Territory land) {
+    return data.getMap().getNeighbors(land, Matches.territoryIsWater());
+  }
+
+  private Set<Territory> findAlliedCoasts() {
+    return data.getMap().getTerritories().stream()
+        .filter(ProMatches.territoryCanMoveLandUnitsAndIsAllied(player))
+        .filter(t -> !findNeighborZones(t).isEmpty())
+        .collect(Collectors.toSet());
+  }
+
+  private static Map<Territory, List<Unit>> findUnitsToPlace(
+      final @Nullable Map<Territory, ProPurchaseTerritory> purchaseTerritories) {
+    final Map<Territory, List<Unit>> units = new HashMap<>();
+    if (purchaseTerritories != null) {
+      for (final ProPurchaseTerritory factory : purchaseTerritories.values()) {
+        for (final ProPlaceTerritory place : factory.getCanPlaceTerritories()) {
+          units
+              .computeIfAbsent(place.getTerritory(), t -> new ArrayList<>())
+              .addAll(place.getPlaceUnits());
+        }
+      }
+    }
+    return units;
+  }
+
   private void moveUnitsToBestTerritories(
       final boolean isCombatMove, final Map<Territory, Double> evaderSeaValueMap) {
     final Map<Territory, ProTerritory> moveMap =
@@ -1803,6 +1996,11 @@ class ProNonCombatMoveAi {
           territoriesToDefend.add(maxValueTerritory.getTerritory());
           it.remove();
         }
+      }
+
+      if (proData.isBeta()) {
+        sendEmptyTransportsOnPlannedTrips(
+            currentTransportMoveMap, currentUnitMoveMap, territoriesToDefend, isCombatMove);
       }
 
       ProLogger.debug("Move empty transports to best loading territory");

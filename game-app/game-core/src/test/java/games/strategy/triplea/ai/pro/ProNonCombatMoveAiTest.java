@@ -278,6 +278,21 @@ class ProNonCombatMoveAiTest {
         .hasSize(1);
   }
 
+  /// The nearest zone next to the infantry holds an enemy unit, so nothing can load there.
+  @Test
+  void transportLoadsInAZoneWithoutEnemyUnits() {
+    final GamePlayer british = british(gameData);
+    addTo(territory("Germany", gameData), factory(gameData).create(1, germans(gameData)));
+    addTo(territory("9 Sea Zone", gameData), transport(gameData).create(1, germans(gameData)));
+    addTo(territory("12 Sea Zone", gameData), transport(gameData).create(1, british));
+    final List<Unit> cargo = infantry(gameData).create(2, british);
+    addTo(territory("Eastern Canada", gameData), cargo);
+
+    moveNonCombat(british);
+
+    assertThat(unitsMovedTo(territory("1 Sea Zone", gameData))).containsAll(cargo);
+  }
+
   private List<Unit> unitsMovedTo(final Territory zone) {
     final ArgumentCaptor<MoveDescription> moves = ArgumentCaptor.forClass(MoveDescription.class);
     verify(moveDelegate, atLeast(0)).performMove(moves.capture());
