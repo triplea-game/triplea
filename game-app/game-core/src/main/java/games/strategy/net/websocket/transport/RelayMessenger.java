@@ -216,8 +216,16 @@ abstract class RelayMessenger implements IMessenger {
   private void onGame(final GameRelayEnvelope envelope) {
     // The message header also names a sender, but it is written by the peer and can be forged.
     final INode sender = envelope.from() == null ? null : nodeIdToNode.get(envelope.from());
+    if (sender == null) {
+      return;
+    }
+    // The relay passes on what a client addresses to another one, but clients only talk to the host
+    if (!isServer() && !sender.equals(serverNode)) {
+      log.info("Dropped a message of {}, who is not the host", sender.getName());
+      return;
+    }
     final MessageHeader header = deserialize(envelope.payload());
-    if (sender == null || header == null) {
+    if (header == null) {
       return;
     }
     for (final IMessageListener listener : messageListeners) {
