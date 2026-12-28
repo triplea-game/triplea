@@ -26,6 +26,7 @@ import games.strategy.triplea.delegate.battle.IBattle;
 import games.strategy.triplea.delegate.battle.IBattle.BattleType;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -199,12 +200,12 @@ public final class ProSimulateTurnUtils {
           }
           toUnits.addAll(toTransport.getTransporting());
         } else {
-          toTransport = transferUnit(transport, unitTerritoryMap, usedUnits, toData, player);
+          toTransport = transferUnit(transport, proData, usedUnits, toData, player);
           if (toTransport == null) {
             continue;
           }
           for (final Unit u : amphibAttackMap.get(transport)) {
-            final Unit toUnit = transferUnit(u, unitTerritoryMap, usedUnits, toData, player);
+            final Unit toUnit = transferUnit(u, proData, usedUnits, toData, player);
             if (toUnit != null) {
               toUnits.add(toUnit);
             }
@@ -237,7 +238,7 @@ public final class ProSimulateTurnUtils {
       }
       for (final Unit u : moveMap.get(fromTerritory).getUnits()) {
         if (!amphibUnits.contains(u)) {
-          final Unit toUnit = transferUnit(u, unitTerritoryMap, usedUnits, toData, player);
+          final Unit toUnit = transferUnit(u, proData, usedUnits, toData, player);
           if (toUnit != null) {
             patd.addUnit(toUnit);
             ProLogger.trace("---Transferring unit " + u + " to " + toUnit);
@@ -245,14 +246,14 @@ public final class ProSimulateTurnUtils {
         }
       }
       for (final Unit u : moveMap.get(fromTerritory).getBombers()) {
-        final Unit toUnit = transferUnit(u, unitTerritoryMap, usedUnits, toData, player);
+        final Unit toUnit = transferUnit(u, proData, usedUnits, toData, player);
         if (toUnit != null) {
           patd.getBombers().add(toUnit);
           ProLogger.trace("---Transferring bomber " + u + " to " + toUnit);
         }
       }
       for (final Unit u : bombardMap.keySet()) {
-        final Unit toUnit = transferUnit(u, unitTerritoryMap, usedUnits, toData, player);
+        final Unit toUnit = transferUnit(u, proData, usedUnits, toData, player);
         if (toUnit != null) {
           patd.getBombardTerritoryMap()
               .put(toUnit, toData.getMap().getTerritoryOrNull(bombardMap.get(u).getName()));
@@ -311,18 +312,22 @@ public final class ProSimulateTurnUtils {
 
   private static @Nullable Unit transferUnit(
       final Unit u,
-      final Map<Unit, Territory> unitTerritoryMap,
+      final ProData proData,
       final List<Unit> usedUnits,
       final GameState toData,
       final GamePlayer player) {
 
-    final Territory unitTerritory = unitTerritoryMap.get(u);
+    final Territory unitTerritory = proData.getUnitTerritory(u);
     final List<Unit> toUnits =
         toData
             .getMap()
             .getTerritoryOrNull(unitTerritory.getName())
             .getMatches(
                 ProMatches.unitIsOwnedAndMatchesTypeAndNotTransporting(player, u.getType()));
+    // Prefer the same unit, so that its later moves in the simulation are those of the real unit
+    if (proData.isBeta() && toUnits.contains(u) && !usedUnits.contains(u)) {
+      Collections.swap(toUnits, 0, toUnits.indexOf(u));
+    }
     for (final Unit toUnit : toUnits) {
       if (!usedUnits.contains(toUnit)) {
         usedUnits.add(toUnit);
