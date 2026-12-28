@@ -13,6 +13,7 @@ import games.strategy.net.Messengers;
 import games.strategy.triplea.settings.AbstractClientSettingTestCase;
 import games.strategy.triplea.xml.TestMapGameData;
 import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Map;
 import java.util.Set;
@@ -59,6 +60,16 @@ class ClientGameSaveTest extends AbstractClientSettingTestCase {
         .hasMessage("Exception on remote");
 
     assertThat(file).doesNotExist();
+  }
+
+  @Test
+  void saveFailsAndKeepsTheExistingFileWhenTheHostSendsNothing() throws Exception {
+    final Path existingSave = Files.writeString(folder.resolve("existing.tsvg"), "earlier save");
+
+    assertThatThrownBy(() -> saveGame(() -> new byte[0], existingSave))
+        .isInstanceOf(IOException.class);
+
+    assertThat(existingSave).hasContent("earlier save");
   }
 
   @Test
