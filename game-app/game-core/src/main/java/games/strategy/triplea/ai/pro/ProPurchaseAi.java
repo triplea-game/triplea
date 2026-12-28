@@ -869,12 +869,25 @@ class ProPurchaseAi {
         .isPresent();
   }
 
+  /** Units that can't be shipped, or take up no room, are not cargo. */
+  private static boolean anyFitsOn(
+      final ProPurchaseOption transport, final List<ProPurchaseOption> cargoOptions) {
+    final int capacity = transport.getUnitType().getUnitAttachment().getTransportCapacity();
+    return cargoOptions.stream()
+        .anyMatch(cargo -> cargo.getTransportCost() > 0 && cargo.getTransportCost() <= capacity);
+  }
+
   private boolean shouldSaveUpForAFleet(
       final ProPurchaseOptionMap purchaseOptions,
       final Map<Territory, ProPurchaseTerritory> purchaseTerritories) {
     if (resourceTracker.isEmpty()
         || purchaseOptions.getSeaDefenseOptions().isEmpty()
         || purchaseOptions.getSeaTransportOptions().isEmpty()) {
+      return false;
+    }
+    if (purchaseOptions.getSeaTransportOptions().stream()
+        .noneMatch(transport -> anyFitsOn(transport, purchaseOptions.getLandOptions()))) {
+      // A fleet could carry none of the land units on sale.
       return false;
     }
     if (canReachEnemyByLand(purchaseTerritories.keySet())) {
@@ -2505,6 +2518,8 @@ class ProPurchaseAi {
         final List<ProPurchaseOption> amphibPurchaseOptionsForTerritory =
             ProPurchaseValidationUtils.findPurchaseOptionsForTerritory(
                 proData, player, purchaseOptions.getLandOptions(), landTerritory, isBid);
+        // Units that can't be shipped, or take up no room, are not cargo
+        amphibPurchaseOptionsForTerritory.removeIf(ppo -> ppo.getTransportCost() <= 0);
 
         // Find transports that need loaded and units to ignore that are already paired up
         final List<Unit> transportsThatNeedUnits = new ArrayList<>();
@@ -2581,7 +2596,7 @@ class ProPurchaseAi {
                   t);
               final Map<ProPurchaseOption, Double> amphibEfficiencies = new HashMap<>();
               for (final ProPurchaseOption ppo : amphibPurchaseOptionsForTerritory) {
-                if (ppo.getTransportCost() > 0 && ppo.getTransportCost() <= transportCapacity) {
+                if (ppo.getTransportCost() <= transportCapacity) {
                   amphibEfficiencies.put(
                       ppo,
                       ppo.getAmphibEfficiency(data, ownedLocalAmphibUnits, amphibUnitsToPlace));
@@ -2626,9 +2641,25 @@ class ProPurchaseAi {
                 purchaseTerritories,
                 0,
                 t);
+            ProPurchaseValidationUtils.removeInvalidPurchaseOptions(
+                proData,
+                player,
+                startOfTurnData,
+                amphibPurchaseOptionsForTerritory,
+                resourceTracker,
+                remainingUnitProduction,
+                amphibUnitsToPlace,
+                purchaseTerritories,
+                0,
+                t);
             final Map<ProPurchaseOption, Double> transportEfficiencies = new HashMap<>();
             for (final ProPurchaseOption ppo : seaTransportPurchaseOptionsForTerritory) {
-              transportEfficiencies.put(ppo, ppo.getTransportEfficiencyRatio());
+              final int capacity = ppo.getUnitType().getUnitAttachment().getTransportCapacity();
+              if (anyFitsOn(ppo, amphibPurchaseOptionsForTerritory)
+                  || potentialUnitsToLoad.stream()
+                      .anyMatch(u -> u.getUnitAttachment().getTransportCost() <= capacity)) {
+                transportEfficiencies.put(ppo, ppo.getTransportEfficiencyRatio());
+              }
             }
             final Optional<ProPurchaseOption> optionalSelectedOption =
                 ProPurchaseUtils.randomizePurchaseOption(transportEfficiencies, "Sea Transport");
@@ -2700,13 +2731,11 @@ class ProPurchaseAi {
       final int minTransportCost =
           amphibPurchaseOptions.stream()
               .mapToInt(ProPurchaseOption::getTransportCost)
-              .filter(c -> c > 0)
               .min()
               .orElse(0);
       final Map<ProPurchaseOption, Double> amphibEfficiencies = new HashMap<>();
       for (final ProPurchaseOption ppo : amphibPurchaseOptions) {
-        if (ppo.getTransportCost() <= 0
-            || pickFodder != (ppo.getTransportCost() == minTransportCost)) {
+        if (pickFodder != (ppo.getTransportCost() == minTransportCost)) {
           continue;
         }
         amphibEfficiencies.put(
@@ -2719,10 +2748,8 @@ class ProPurchaseAi {
       }
       if (amphibEfficiencies.isEmpty()) {
         for (final ProPurchaseOption ppo : amphibPurchaseOptions) {
-          if (ppo.getTransportCost() > 0) {
-            amphibEfficiencies.put(
-                ppo, ppo.getAmphibEfficiency(data, ownedLocalAmphibUnits, amphibUnitsToPlace));
-          }
+          amphibEfficiencies.put(
+              ppo, ppo.getAmphibEfficiency(data, ownedLocalAmphibUnits, amphibUnitsToPlace));
         }
       }
       pickFodder = !pickFodder;
@@ -3137,7 +3164,10 @@ class ProPurchaseAi {
               && ppo.getCost() > minPurchaseOption.getCost()
               && (ppo.isAir()
                   || placeTerritory.getStrategicValue() >= 0.25
-                  || ppo.getTransportCost() <= minPurchaseOption.getTransportCost())) {
+                  // A unit that can't be shipped has a negative cost
+                  || (ppo.getTransportCost() <= minPurchaseOption.getTransportCost()
+                      && (ppo.getTransportCost() >= 0
+                          || minPurchaseOption.getTransportCost() < 0)))) {
             double efficiency;
             if (proData.isBeta()) {
               efficiency = firepowerGainPerPu(ppo, minPurchaseOption);
