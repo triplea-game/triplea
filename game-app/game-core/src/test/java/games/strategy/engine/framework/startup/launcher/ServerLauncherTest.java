@@ -117,7 +117,8 @@ class ServerLauncherTest extends AbstractClientSettingTestCase {
             messengers,
             gameSelectorModel,
             mock(PlayerListing.class),
-            Map.of("Germans", dropped, "Russians", other),
+            // The connection of "dropped" broke just before the launch.
+            Map.of("Russians", other),
             serverModel,
             mock(LaunchAction.class),
             null);

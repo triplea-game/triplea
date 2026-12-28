@@ -293,12 +293,15 @@ public class ServerLauncher implements ILauncher {
   }
 
   private void releaseSeats(final INode droppedNode) {
-    remotePlayers.forEach(
-        (countryName, node) -> {
-          if (node.equals(droppedNode)) {
-            serverModel.releasePlayer(countryName);
-          }
-        });
+    // Not 'remotePlayers', which lacks a player whose connection broke just before the launch.
+    serverModel
+        .getPlayersToNodeListing()
+        .forEach(
+            (countryName, playerName) -> {
+              if (droppedNode.getName().equals(playerName)) {
+                serverModel.releasePlayer(countryName);
+              }
+            });
   }
 
   private void stopGame() {
