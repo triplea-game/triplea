@@ -1,13 +1,17 @@
 package games.strategy.triplea.ai.pro;
 
 import static games.strategy.triplea.delegate.GameDataTestUtil.addTo;
+import static games.strategy.triplea.delegate.GameDataTestUtil.americans;
 import static games.strategy.triplea.delegate.GameDataTestUtil.armour;
 import static games.strategy.triplea.delegate.GameDataTestUtil.bomber;
 import static games.strategy.triplea.delegate.GameDataTestUtil.british;
+import static games.strategy.triplea.delegate.GameDataTestUtil.carrier;
 import static games.strategy.triplea.delegate.GameDataTestUtil.destroyer;
+import static games.strategy.triplea.delegate.GameDataTestUtil.factory;
 import static games.strategy.triplea.delegate.GameDataTestUtil.fighter;
 import static games.strategy.triplea.delegate.GameDataTestUtil.germans;
 import static games.strategy.triplea.delegate.GameDataTestUtil.infantry;
+import static games.strategy.triplea.delegate.GameDataTestUtil.japanese;
 import static games.strategy.triplea.delegate.GameDataTestUtil.makeGameLowLuck;
 import static games.strategy.triplea.delegate.GameDataTestUtil.removeFrom;
 import static games.strategy.triplea.delegate.GameDataTestUtil.russians;
@@ -35,6 +39,7 @@ import games.strategy.triplea.ai.pro.data.ProTerritory;
 import games.strategy.triplea.ai.pro.simulate.ProSimulateTurnUtils;
 import games.strategy.triplea.attachments.PlayerAttachment;
 import games.strategy.triplea.delegate.Matches;
+import games.strategy.triplea.delegate.PurchaseDelegate;
 import games.strategy.triplea.delegate.remote.IMoveDelegate;
 import games.strategy.triplea.settings.ClientSetting;
 import games.strategy.triplea.xml.TestMapGameData;
@@ -43,8 +48,11 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.function.BiConsumer;
 import org.junit.jupiter.api.Test;
 import org.sonatype.goodies.prefs.memory.MemoryPreferences;
+import org.triplea.java.collections.CollectionUtils;
 
 class ProCombatMoveAiTest {
   private final GameData gameData = TestMapGameData.LHTR.getGameData();
@@ -437,21 +445,25 @@ class ProCombatMoveAiTest {
 
   private static void moveInCombat(
       final ProAi ai, final GameData data, final GamePlayer player, final String step) {
-    ClientSetting.setPreferences(new MemoryPreferences());
-    final IDelegateBridge bridge = newDelegateBridge(player);
-    advanceToStep(bridge, step);
-    final IMoveDelegate moveDelegate = data.getMoveDelegate();
-    moveDelegate.setDelegateBridgeAndPlayer(bridge);
-    final PlayerBridge playerBridge = mock(PlayerBridge.class);
-    when(playerBridge.getGameData()).thenReturn(data);
-    ai.initialize(playerBridge, player);
-
+    initialize(ai, data, player, step);
     try {
-      ai.move(false, moveDelegate, data, player);
+      ai.move(false, data.getMoveDelegate(), data, player);
     } finally {
       // The battle calculator is shared by every ProAi; leave no game data behind for other tests.
       ai.stopGame();
     }
+  }
+
+  private static IDelegateBridge initialize(
+      final ProAi ai, final GameData data, final GamePlayer player, final String step) {
+    ClientSetting.setPreferences(new MemoryPreferences());
+    final IDelegateBridge bridge = newDelegateBridge(player);
+    advanceToStep(bridge, step);
+    data.getMoveDelegate().setDelegateBridgeAndPlayer(bridge);
+    final PlayerBridge playerBridge = mock(PlayerBridge.class);
+    when(playerBridge.getGameData()).thenReturn(data);
+    ai.initialize(playerBridge, player);
+    return bridge;
   }
 
   private Optional<Territory> findAttackNearCapital(
@@ -729,5 +741,228 @@ class ProCombatMoveAiTest {
 
   private static Territory seaZoneNextTo(final Territory land, final GameData data) {
     return data.getMap().getNeighbors(land, Matches.territoryIsWater()).iterator().next();
+  }
+
+  /// The battleship makes the landing win for sure without the fighters.
+  @Test
+  void hardBetaSendsIdleFightersFromACarrierAlongWithTheLandingBesideIt() {
+    final GameData ww2v3 = japaneseFleetBesideHawaii(3);
+
+    moveInCombat(
+        new ProAi("Japanese", "Hard Beta (AI)", true),
+        ww2v3,
+        japanese(ww2v3),
+        "japaneseCombatMove");
+
+    assertThat(
+            territory("Hawaiian Islands", ww2v3).getMatches(Matches.unitIsOwnedBy(japanese(ww2v3))))
+        .extracting(unit -> unit.getType().getName())
+        .contains("infantry", "fighter");
+  }
+
+  /// A hit on the only infantry would leave the next one to a fighter.
+  @Test
+  void idleFightersStayOutOfABattleThatCouldCostThem() {
+    assertThat(fightersJoiningALandingOf(3)).isNotEmpty();
+    assertThat(fightersJoiningALandingOf(1)).isEmpty();
+  }
+
+  @Test
+  void idleFightersStayOutOfABattleWithAnAaGun() {
+    final GameData ww2v3 = japaneseFleetBesideHawaii(3);
+    addTo(
+        territory("Hawaiian Islands", ww2v3), unitType("aaGun", ww2v3).create(1, americans(ww2v3)));
+
+    assertThat(fightersJoiningTheLanding(ww2v3)).isEmpty();
+  }
+
+  private static List<Unit> fightersJoiningALandingOf(final int infantry) {
+    return fightersJoiningTheLanding(japaneseFleetBesideHawaii(infantry));
+  }
+
+  private static List<Unit> fightersJoiningTheLanding(final GameData ww2v3) {
+    final List<Unit> fighters = territory("53 Sea Zone", ww2v3).getMatches(Matches.unitIsAir());
+    return planesJoiningTheLanding(
+        ww2v3,
+        (ai, landing) ->
+            ai.joinSafeBattles(
+                List.of(landing), battle -> new ArrayList<>(fighters), ww2v3, japanese(ww2v3)));
+  }
+
+  @Test
+  void idleFighterJoinsABattleOnTheWayToItsLanding() {
+    assertThat(fightersFlyingByHawaii("57 Sea Zone", "57 Sea Zone")).isNotEmpty();
+  }
+
+  @Test
+  void idleFighterStaysOutOfABattleTooFarFromItsLanding() {
+    assertThat(fightersFlyingByHawaii("57 Sea Zone", "Manchuria")).isEmpty();
+    assertThat(fightersFlyingByHawaii("Germany", "Germany")).isEmpty();
+  }
+
+  /// Only the noncombat move that the purchase phase simulates tells where the fighters are wanted.
+  @Test
+  void hardBetaSendsIdleFightersToABattleOnTheirWay() {
+    final GameData ww2v3 = japaneseFleetBesideHawaii(3);
+    final GamePlayer japanese = japanese(ww2v3);
+    addTo(territory("Japan", ww2v3), factory(ww2v3).create(1, japanese));
+    removeFrom(
+        territory("53 Sea Zone", ww2v3),
+        territory("53 Sea Zone", ww2v3).getMatches(Matches.unitIsAir()));
+    addTo(territory("57 Sea Zone", ww2v3), carrier(ww2v3).create(1, japanese));
+    addTo(territory("57 Sea Zone", ww2v3), fighter(ww2v3).create(2, japanese));
+    for (final Territory t : ww2v3.getMap().getTerritoriesOwnedBy(japanese)) {
+      if (!t.isWater() && !t.getName().equals("Japan")) {
+        t.setOwner(ww2v3.getPlayerList().getNullPlayer());
+      }
+    }
+    final ProAi ai = new ProAi("Japanese", "Hard Beta (AI)", true);
+    final IDelegateBridge bridge = initialize(ai, ww2v3, japanese, "japanesePurchase");
+    final PurchaseDelegate purchaseDelegate = (PurchaseDelegate) ww2v3.getDelegate("purchase");
+    purchaseDelegate.setDelegateBridgeAndPlayer(bridge);
+    try {
+      ai.purchase(false, 20, purchaseDelegate, ww2v3, japanese);
+      advanceToStep(bridge, "japaneseCombatMove");
+      ai.move(false, ww2v3.getMoveDelegate(), ww2v3, japanese);
+    } finally {
+      ai.stopGame();
+    }
+
+    assertThat(territory("Hawaiian Islands", ww2v3).getMatches(Matches.unitIsAir())).isNotEmpty();
+  }
+
+  private static List<Unit> fightersFlyingByHawaii(final String from, final String to) {
+    final GameData ww2v3 = japaneseFleetBesideHawaii(3);
+    final List<Unit> fighters = fighter(ww2v3).create(2, japanese(ww2v3));
+    addTo(territory(from, ww2v3), fighters);
+    final Map<Unit, Territory> landings = new HashMap<>();
+    fighters.forEach(fighter -> landings.put(fighter, territory(to, ww2v3)));
+    return planesJoiningTheLanding(
+        ww2v3,
+        (ai, landing) ->
+            ai.sendIdlePlanesOnTheWay(
+                Map.of(landing.getTerritory(), landing), landings, ww2v3, japanese(ww2v3)));
+  }
+
+  private static List<Unit> planesJoiningTheLanding(
+      final GameData ww2v3, final BiConsumer<ProCombatMoveAi, ProTerritory> sendPlanes) {
+    ClientSetting.setPreferences(new MemoryPreferences());
+    final ProData proData = new ProData(true);
+    proData.initializeSimulation(null, ww2v3, japanese(ww2v3));
+    final ProTerritory landing = new ProTerritory(territory("Hawaiian Islands", ww2v3), proData);
+    landing.addUnits(territory("53 Sea Zone", ww2v3).getMatches(Matches.unitIsLand()));
+    final ProAi ai = new ProAi("Japanese", "Hard Beta (AI)", true);
+    final AbstractProAi planner = mock(AbstractProAi.class);
+    when(planner.getProData()).thenReturn(proData);
+    when(planner.getCalc()).thenReturn(ai.getCalc());
+    try {
+      ai.prepareData(ww2v3);
+      sendPlanes.accept(new ProCombatMoveAi(planner), landing);
+    } finally {
+      ai.stopGame();
+    }
+    return CollectionUtils.getMatches(landing.getUnits(), Matches.unitIsAir());
+  }
+
+  @Test
+  void hardBetaDoesNotAttackWithPlanesThatAreLostWhereTheyLand() {
+    assertThat(fightersSentAgainstADestroyer(0)).isEmpty();
+  }
+
+  @Test
+  void hardBetaAttacksWithPlanesThatItsTroopsProtectWhereTheyLand() {
+    assertThat(fightersSentAgainstADestroyer(10)).isNotEmpty();
+  }
+
+  /// Norway is the only place where the fighters can land after an attack on 2 Sea Zone, and eight
+  /// British infantry can land there.
+  private static List<Unit> fightersSentAgainstADestroyer(final int infantryInNorway) {
+    final GameData ww2v3 = TestMapGameData.WW2V3_1941.getGameData();
+    makeGameLowLuck(ww2v3);
+    final GamePlayer germans = germans(ww2v3);
+    final GamePlayer british = british(ww2v3);
+    final Set<String> britishLand =
+        Set.of("United Kingdom", "Iceland", "Greenland", "Eastern Canada");
+    for (final Territory t : ww2v3.getMap().getTerritories()) {
+      removeFrom(t, t.getUnits());
+      if (!t.isWater() && !t.getOwner().isNull()) {
+        t.setOwner(britishLand.contains(t.getName()) ? british : germans);
+      }
+    }
+    final Territory norway = territory("Norway", ww2v3);
+    addTo(norway, fighter(ww2v3).create(2, germans));
+    addTo(norway, infantry(ww2v3).create(infantryInNorway, germans));
+    addTo(territory("Germany", ww2v3), factory(ww2v3).create(1, germans));
+    addTo(territory("Germany", ww2v3), infantry(ww2v3).create(8, germans));
+    addTo(territory("United Kingdom", ww2v3), infantry(ww2v3).create(8, british));
+    addTo(territory("8 Sea Zone", ww2v3), transport(ww2v3).create(4, british));
+    final Territory target = territory("2 Sea Zone", ww2v3);
+    addTo(target, destroyer(ww2v3).create(1, british));
+
+    moveInCombat(new ProAi("Germans", "Hard Beta (AI)", true), ww2v3, germans, "germanCombatMove");
+
+    return target.getMatches(Matches.unitIsOwnedBy(germans));
+  }
+
+  @Test
+  void hardBetaDoesNotRaidWithABomberThatIsLostWhereItLands() {
+    assertThat(bombersRaidingCanada(0)).isEmpty();
+  }
+
+  @Test
+  void hardBetaRaidsWithABomberThatItsTroopsProtectWhereItLands() {
+    assertThat(bombersRaidingCanada(10)).hasSize(1);
+  }
+
+  /// Greenland is the only place where the bomber can land after a raid, and eight British infantry
+  /// can land there.
+  private static List<Unit> bombersRaidingCanada(final int infantryInGreenland) {
+    final GameData ww2v3 = TestMapGameData.WW2V3_1941.getGameData();
+    makeGameLowLuck(ww2v3);
+    final GamePlayer germans = germans(ww2v3);
+    final GamePlayer british = british(ww2v3);
+    final Territory germany = territory("Germany", ww2v3);
+    final Territory greenland = territory("Greenland", ww2v3);
+    for (final Territory t : ww2v3.getMap().getTerritories()) {
+      removeFrom(t, t.getUnits());
+      if (!t.isWater() && !t.getOwner().isNull()) {
+        t.setOwner(t.equals(germany) || t.equals(greenland) ? germans : british);
+      }
+    }
+    addTo(germany, factory(ww2v3).create(1, germans));
+    addTo(germany, infantry(ww2v3).create(10, germans));
+    addTo(greenland, bomber(ww2v3).create(1, germans));
+    addTo(greenland, infantry(ww2v3).create(infantryInGreenland, germans));
+    addTo(territory("United Kingdom", ww2v3), infantry(ww2v3).create(8, british));
+    addTo(territory("8 Sea Zone", ww2v3), transport(ww2v3).create(4, british));
+    addTo(territory("8 Sea Zone", ww2v3), unitType("battleship", ww2v3).create(3, british));
+    final Territory target = territory("Eastern Canada", ww2v3);
+    addTo(target, factory(ww2v3).create(1, british));
+
+    moveInCombat(new ProAi("Germans", "Hard Beta (AI)", true), ww2v3, germans, "germanCombatMove");
+
+    return target.getMatches(Matches.unitIsOwnedBy(germans));
+  }
+
+  /** One American infantry on Hawaii; a carrier with two fighters and a landing force beside it. */
+  private static GameData japaneseFleetBesideHawaii(final int infantry) {
+    final GameData ww2v3 = TestMapGameData.WW2V3_1941.getGameData();
+    final GamePlayer japanese = japanese(ww2v3);
+    for (final Territory t : ww2v3.getMap().getTerritories()) {
+      removeFrom(t, t.getUnits());
+      if (!t.isWater() && !t.getOwner().isNull()) {
+        t.setOwner(japanese);
+      }
+    }
+    final Territory hawaii = territory("Hawaiian Islands", ww2v3);
+    hawaii.setOwner(americans(ww2v3));
+    addTo(hawaii, infantry(ww2v3).create(1, americans(ww2v3)));
+    final Territory zone = territory("53 Sea Zone", ww2v3);
+    addTo(zone, carrier(ww2v3).create(1, japanese));
+    addTo(zone, fighter(ww2v3).create(2, japanese));
+    addTo(zone, unitType("battleship", ww2v3).create(1, japanese));
+    addTo(zone, transport(ww2v3).create(2, japanese));
+    addTo(zone, infantry(ww2v3).create(infantry, japanese));
+    return ww2v3;
   }
 }

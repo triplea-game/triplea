@@ -266,6 +266,11 @@ public abstract class AbstractProAi extends AbstractAi {
             storedFactoryMoveMap =
                 ProSimulateTurnUtils.transferMoveMap(proData, factoryMoveMap, data, player);
           }
+          if (proData.isBeta() && storedCombatMoveMap != null) {
+            proData.initializeSimulation(this, data, player);
+            combatMoveAi.sendIdlePlanesOnTheWay(
+                storedCombatMoveMap, findPlanes(dataCopy, data, player), data, player);
+          }
         } else if (GameStep.isCombatMoveStepName(stepName)
             && !GameStep.isAirborneCombatMoveStepName(stepName)) {
           proData.initializeSimulation(this, dataCopy, playerCopy);
@@ -322,6 +327,22 @@ public abstract class AbstractProAi extends AbstractAi {
       }
     }
     ProLogger.info(player.getName() + " time for purchase=" + (System.currentTimeMillis() - start));
+  }
+
+  /** The planes of {@code player} in {@code data}, each with where it is in {@code simulated}. */
+  private static Map<Unit, Territory> findPlanes(
+      final GameData simulated, final GameData data, final GamePlayer player) {
+    final Map<Unit, Territory> planes = new LinkedHashMap<>();
+    for (final Territory t : simulated.getMap().getTerritories()) {
+      for (final Unit u : t.getMatches(Matches.unitIsAir().and(Matches.unitIsOwnedBy(player)))) {
+        final Unit plane = data.getUnits().get(u.getId());
+        // A simulated battle can turn a damaged plane into a new unit
+        if (plane != null) {
+          planes.put(plane, data.getMap().getTerritoryOrNull(t.getName()));
+        }
+      }
+    }
+    return planes;
   }
 
   @Nullable

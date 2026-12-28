@@ -55,6 +55,8 @@ class ProNonCombatMoveAiTest {
   private final IMoveDelegate moveDelegate = mock(IMoveDelegate.class);
   private final Territory japaneseFleetZone = territory("60 Sea Zone", gameData);
   private final Territory germanFleetZone = territory("45 Sea Zone", gameData);
+  private final Territory loneShipZone = territory("8 Sea Zone", gameData);
+  private final Territory unitedKingdom = territory("United Kingdom", gameData);
   private ProAi ai;
 
   @BeforeEach
@@ -291,6 +293,54 @@ class ProNonCombatMoveAiTest {
     moveNonCombat(british);
 
     assertThat(unitsMovedTo(territory("1 Sea Zone", gameData))).containsAll(cargo);
+  }
+
+  /// The fighters have one move left, so they can only land in Western Europe.
+  @Test
+  void infantryProtectsPlanesThatHaveOneLandingPlaceLeft() {
+    final GamePlayer germans = germans(gameData);
+    territory("Algeria", gameData).setOwner(british(gameData));
+    final List<Unit> fighters = fighter(gameData).create(2, germans);
+    fighters.forEach(u -> u.setAlreadyMoved(BigDecimal.valueOf(3)));
+    addTo(territory("13 Sea Zone", gameData), fighters);
+    addTo(territory("Germany", gameData), infantry(gameData).create(10, germans));
+    addTo(unitedKingdom, infantry(gameData).create(8, british(gameData)));
+    addTo(loneShipZone, transport(gameData).create(4, british(gameData)));
+
+    moveNonCombat(germans);
+
+    assertThat(unitsMovedTo(territory("Western Europe", gameData)))
+        .containsAll(fighters)
+        .hasSizeGreaterThan(fighters.size() + 1);
+  }
+
+  @Test
+  void planesDoNotDefendAFactoryThatFallsEvenWithThem() {
+    assertThat(planesSentToDefendAFactoryAgainst(19)).isEmpty();
+  }
+
+  @Test
+  void planesDefendAFactoryThatTheyHelpToHold() {
+    assertThat(planesSentToDefendAFactoryAgainst(17)).isNotEmpty();
+  }
+
+  /// Eight infantry that can't move guard the factory, and two fighters can reach it.
+  private List<Unit> planesSentToDefendAFactoryAgainst(final int russianInfantry) {
+    final GamePlayer germans = germans(gameData);
+    final Territory caucasus = territory("Caucasus", gameData);
+    caucasus.setOwner(germans);
+    final List<Unit> garrison = infantry(gameData).create(8, germans);
+    garrison.forEach(u -> u.setAlreadyMoved(BigDecimal.ONE));
+    addTo(caucasus, garrison);
+    addTo(caucasus, factory(gameData).create(1, germans));
+    addTo(territory("Germany", gameData), fighter(gameData).create(2, germans));
+    addTo(
+        territory("Russia", gameData),
+        infantry(gameData).create(russianInfantry, russians(gameData)));
+
+    moveNonCombat(germans);
+
+    return unitsMovedTo(caucasus);
   }
 
   private List<Unit> unitsMovedTo(final Territory zone) {

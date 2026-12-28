@@ -292,6 +292,11 @@ class ProNonCombatMoveAi {
             && !canPotentiallyBeTransported(onlyTerritory)) {
           moveMap.get(onlyTerritory).addCantMoveUnit(u);
           it.remove();
+        } else if (proData.isBeta() && Matches.unitIsAir().test(u) && !onlyTerritory.isWater()) {
+          // A plane with one landing place left is a loss there unless land units hold it
+          moveMap.get(onlyTerritory).addCantMoveUnit(u);
+          moveMap.get(onlyTerritory).addUnit(u);
+          it.remove();
         }
       }
     }
@@ -972,6 +977,8 @@ class ProNonCombatMoveAi {
       final boolean isNotFactoryAndHasNoEnemyNeighbors =
           !t.isWater()
               && !hasFactory
+              // Planes that can only land here can be lost to a landing
+              && !(proData.isBeta() && patd.getUnits().stream().anyMatch(Matches.unitIsAir()))
               && !ProMatches.territoryHasNeighborOwnedByAndHasLandUnit(
                       data.getMap(), ProUtils.getPotentialEnemyPlayers(player))
                   .test(t);
@@ -1404,6 +1411,9 @@ class ProNonCombatMoveAi {
       ProLogger.debug("Current number of territories: " + numToDefend);
       for (final ProTerritory patd : territoriesToTryToDefend) {
         final Territory t = patd.getTerritory();
+        if (proData.isBeta()) {
+          releasePlanesThatDontHold(patd);
+        }
 
         // Find defense result and hold value based on used defenders TUV
         final ProBattleResult result = calc.calculateBattleResults(proData, patd);
@@ -1555,6 +1565,32 @@ class ProNonCombatMoveAi {
 
     commitTempMoves();
     ProLogger.debug("Final number of territories: " + (numToDefend - 1));
+  }
+
+  /**
+   * Takes back the planes sent to defend land that falls even with them, unless they cost the enemy
+   * more than it gains from them or it is a capital. They find a safer place later.
+   */
+  private void releasePlanesThatDontHold(final ProTerritory patd) {
+    final Territory t = patd.getTerritory();
+    final List<Unit> planes = CollectionUtils.getMatches(patd.getTempUnits(), Matches.unitIsAir());
+    if (planes.isEmpty()
+        || t.isWater()
+        || t.equals(proData.getMyCapital())
+        || ProUtils.getLiveAlliedCapitals(data, player).contains(t)) {
+      return;
+    }
+    final ProBattleResult with = calc.calculateBattleResults(proData, patd);
+    if (with.getWinPercentage() < proData.getMinWinPercentage()) {
+      return;
+    }
+    final Collection<Unit> others = patd.getAllDefenders();
+    others.removeAll(planes);
+    if (with.getTuvSwing() > calc.calculateBattleResults(proData, patd, others).getTuvSwing()) {
+      ProLogger.debug(t + " falls even with planes, so these don't defend it: " + planes);
+      patd.getTempUnits().removeAll(planes);
+      patd.setBattleResult(null);
+    }
   }
 
   /** Makes the moves planned in the temp units final and takes their units out of the options. */

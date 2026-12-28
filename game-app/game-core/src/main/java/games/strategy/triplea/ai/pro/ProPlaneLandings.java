@@ -1,0 +1,147 @@
+package games.strategy.triplea.ai.pro;
+
+import games.strategy.engine.data.GameData;
+import games.strategy.engine.data.GamePlayer;
+import games.strategy.engine.data.Territory;
+import games.strategy.engine.data.Unit;
+import games.strategy.triplea.ai.pro.data.ProTerritory;
+import games.strategy.triplea.ai.pro.data.ProTerritoryManager;
+import games.strategy.triplea.ai.pro.util.ProMatches;
+import games.strategy.triplea.ai.pro.util.ProOddsCalculator;
+import games.strategy.triplea.delegate.Matches;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import org.triplea.java.collections.CollectionUtils;
+
+/** Prices what planes risk where they land after an attack, before the enemy's next turn. */
+class ProPlaneLandings {
+  private final ProOddsCalculator calc;
+  private final ProData proData;
+  private final GameData data;
+  private final GamePlayer player;
+  private final List<Territory> places;
+  private final Map<Territory, ProTerritory> enemyAttacks = new HashMap<>();
+
+  /** Assumes that the enemy units in {@code attacked} are gone by the enemy's turn. */
+  ProPlaneLandings(
+      final ProOddsCalculator calc, final ProData proData, final List<Territory> attacked) {
+    this.calc = calc;
+    this.proData = proData;
+    data = proData.getData();
+    player = proData.getPlayer();
+    places =
+        CollectionUtils.getMatches(
+            data.getMap().getTerritories(),
+            ProMatches.territoryCanLandAirUnits(player, false, attacked, List.of()));
+    final ProTerritoryManager manager = new ProTerritoryManager(calc, proData);
+    manager.populateEnemyAttackOptions(attacked, places);
+    for (final Territory place : places) {
+      final ProTerritory enemyAttack = manager.getEnemyAttackOptions().getMax(place);
+      if (enemyAttack != null) {
+        enemyAttacks.put(place, enemyAttack);
+      }
+    }
+  }
+
+  /**
+   * The TUV that the enemy gains on its turn from the planes among {@code units}, which fought in
+   * {@code battle}, if each lands where that is least. {@code movedAway} no longer defend where
+   * they are now. Planes from a carrier that is still in reach cost nothing here.
+   */
+  double findLoss(
+      final Collection<Unit> units, final Territory battle, final Collection<Unit> movedAway) {
+    final List<Unit> planes = CollectionUtils.getMatches(units, Matches.unitIsAir());
+    final boolean isCarrierInBattle = units.stream().anyMatch(Matches.unitIsCarrier());
+    final Map<List<Object>, List<Unit>> groups = new HashMap<>();
+    for (final Unit plane : planes) {
+      final Territory from = proData.getUnitTerritory(plane);
+      if (!from.isWater()
+          || (!isCarrierInBattle && !canReturnToCarrier(plane, battle, from, movedAway))) {
+        groups
+            .computeIfAbsent(
+                List.of(from, plane.getType(), plane.getMovementLeft()), k -> new ArrayList<>())
+            .add(plane);
+      }
+    }
+    final Set<Unit> gone = new HashSet<>(movedAway);
+    gone.addAll(planes);
+    final Map<Territory, List<Unit>> landed = new HashMap<>();
+    double totalLoss = 0;
+    for (final List<Unit> group : groups.values()) {
+      double leastLoss = Double.POSITIVE_INFINITY;
+      Territory safest = null;
+      for (final Territory place : findPlaces(group.get(0), battle)) {
+        final List<Unit> there = landed.getOrDefault(place, List.of());
+        final double loss =
+            findEnemyGain(place, there, group, gone) - findEnemyGain(place, there, List.of(), gone);
+        if (loss < leastLoss) {
+          leastLoss = loss;
+          safest = place;
+        }
+        if (loss <= 0) {
+          break;
+        }
+      }
+      if (safest != null) {
+        landed.computeIfAbsent(safest, k -> new ArrayList<>()).addAll(group);
+        totalLoss += Math.max(0, leastLoss);
+      }
+    }
+    return totalLoss;
+  }
+
+  private boolean canReturnToCarrier(
+      final Unit plane,
+      final Territory battle,
+      final Territory home,
+      final Collection<Unit> movedAway) {
+    return home.anyUnitsMatch(Matches.unitIsCarrier().and(unit -> !movedAway.contains(unit)))
+        && (home.equals(battle) || findTerritoriesInReach(plane, battle).contains(home));
+  }
+
+  private List<Territory> findPlaces(final Unit plane, final Territory battle) {
+    return CollectionUtils.getMatches(places, findTerritoriesInReach(plane, battle)::contains);
+  }
+
+  private Set<Territory> findTerritoriesInReach(final Unit plane, final Territory battle) {
+    final int left =
+        plane.getMovementLeft().intValue()
+            - data.getMap()
+                .getDistanceIgnoreEndForCondition(
+                    proData.getUnitTerritory(plane),
+                    battle,
+                    ProMatches.territoryCanMoveAirUnitsAndNoAa(data, player, true));
+    return data.getMap()
+        .getNeighbors(
+            battle,
+            Math.max(0, left),
+            ProMatches.territoryCanMoveAirUnitsAndNoAa(data, player, false));
+  }
+
+  private double findEnemyGain(
+      final Territory place,
+      final List<Unit> landed,
+      final List<Unit> landing,
+      final Collection<Unit> gone) {
+    final ProTerritory enemyAttack = enemyAttacks.get(place);
+    if (enemyAttack == null) {
+      return 0;
+    }
+    final Set<Unit> attackers = new HashSet<>(enemyAttack.getMaxUnits());
+    attackers.addAll(enemyAttack.getMaxAmphibUnits());
+    final List<Unit> defenders = place.getMatches(Matches.isUnitAllied(player));
+    defenders.removeAll(gone);
+    defenders.addAll(landed);
+    defenders.addAll(landing);
+    return Math.max(
+        0,
+        calc.calculateBattleResults(
+                proData, place, attackers, defenders, enemyAttack.getMaxBombardUnits())
+            .getTuvSwing());
+  }
+}
