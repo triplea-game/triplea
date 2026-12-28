@@ -127,7 +127,7 @@ IAttachment (interface, in engine/data/)
 - **Relationships**: `relationshipChange`
 - **Victory**: `victory`
 - **Chaining**: `activateTrigger` (fires other triggers)
-- Key statics: `collectAndFireTriggers()`, `collectForAllTriggersMatching()`
+- Key statics: `collectAndPrepareTriggers()`, `collectForAllTriggersMatching()`
 
 **`TechAttachment`** — Attaches to `GamePlayer`. Hardcoded tech flags: `heavyBomber`, `longRangeAir`, `jetPower`, `rocket`, `industrialTechnology`, `superSub`, `destroyerBombard`, `improvedArtillerySupport`, `paratroopers`, `warBonds`, `mechanizedInfantry`, `aaRadar`, `shipyards`. Also `genericTech` (String→Boolean map), `techCost`.
 
