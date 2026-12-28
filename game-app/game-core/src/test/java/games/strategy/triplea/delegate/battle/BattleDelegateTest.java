@@ -9,6 +9,7 @@ import static games.strategy.triplea.delegate.GameDataTestUtil.infantry;
 import static games.strategy.triplea.delegate.GameDataTestUtil.move;
 import static games.strategy.triplea.delegate.GameDataTestUtil.moveDelegate;
 import static games.strategy.triplea.delegate.GameDataTestUtil.removeFrom;
+import static games.strategy.triplea.delegate.GameDataTestUtil.russians;
 import static games.strategy.triplea.delegate.GameDataTestUtil.territory;
 import static games.strategy.triplea.delegate.GameDataTestUtil.transport;
 import static games.strategy.triplea.delegate.MockDelegateBridge.advanceToStep;
@@ -26,6 +27,8 @@ import games.strategy.engine.data.Unit;
 import games.strategy.engine.delegate.IDelegateBridge;
 import games.strategy.engine.framework.GameDataManager;
 import games.strategy.engine.player.Player;
+import games.strategy.triplea.ai.pro.ProAi;
+import games.strategy.triplea.delegate.Matches;
 import games.strategy.triplea.delegate.battle.IBattle.BattleType;
 import games.strategy.triplea.settings.AbstractClientSettingTestCase;
 import games.strategy.triplea.xml.TestMapGameData;
@@ -131,6 +134,25 @@ class BattleDelegateTest extends AbstractClientSettingTestCase {
     assertThat(offered.get(0)).containsExactlyInAnyOrder(archangel, karelia);
     assertThat(offered.get(1)).containsExactly(karelia);
     assertThat(bombardingUnits(archangel, gameData)).hasSize(1);
+    assertThat(bombardingUnits(karelia, gameData)).hasSize(1);
+  }
+
+  @Test
+  void hardBetaAiSpreadsItsShipsOverTheLandings() {
+    addTo(seaZone4, battleship(gameData).create(3, germans));
+    landInfantry(seaZone4, archangel);
+    landInfantry(seaZone4, karelia);
+    moveDelegate(gameData).end();
+    removeFrom(archangel, List.copyOf(archangel.getMatches(Matches.enemyUnit(germans))));
+    removeFrom(karelia, List.copyOf(karelia.getMatches(Matches.enemyUnit(germans))));
+    addTo(archangel, infantry(gameData).create(3, russians(gameData)));
+    addTo(karelia, infantry(gameData).create(2, russians(gameData)));
+    final Player ai = new ProAi("ai", "ai", true);
+    when(bridge.getRemotePlayer()).thenReturn(ai);
+
+    startBattles(bridge);
+
+    assertThat(bombardingUnits(archangel, gameData)).hasSize(2);
     assertThat(bombardingUnits(karelia, gameData)).hasSize(1);
   }
 }
