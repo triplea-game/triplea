@@ -155,4 +155,22 @@ class TripEstimatorTest {
             List.of(new Stop(1, 1)),
             List.of(new Stop(1, 2)));
   }
+
+  @Test
+  void troopsThatLandGoOnInTheNextTurn() {
+    final TurnPlan plan = TurnPlan.EMPTY.withMove(Set.of(tank), List.of("Sea", "A", "B", "C", "D"));
+    final Points points = new Points(Map.of(tank, 2), Map.of(tank, 2), Set.of(tank));
+
+    assertThat(TripEstimator.estimate(plan, points).getFirst().stops())
+        .containsExactly(new Stop(1, 1), new Stop(3, 2), new Stop(4, 3));
+  }
+
+  @Test
+  void bonusMovementDoesNotLetLandUnitsBoardAfterAStep() {
+    final TurnPlan plan = TurnPlan.EMPTY.withMove(Set.of(infantry), List.of("A", "B", "Sea"));
+    final Points points = new Points(Map.of(infantry, 2), Map.of(infantry, 1), Set.of(infantry));
+
+    assertThat(TripEstimator.estimate(plan, points).getFirst().stops())
+        .containsExactly(new Stop(1, 1), new Stop(2, 2));
+  }
 }

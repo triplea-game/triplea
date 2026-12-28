@@ -3,7 +3,6 @@ package games.strategy.triplea.planner;
 import games.strategy.triplea.planner.PlannedTrip.Stop;
 import java.math.BigDecimal;
 import java.util.ArrayList;
-import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -50,10 +49,8 @@ class TripEstimator {
           unit, unitReady.turn() == firstTurn ? unitReady.movement() : points.perTurn(unit));
     }
     final Map<UUID, List<BigDecimal>> costs =
-        unitsUsingMovement(move, points).stream()
-            .collect(
-                Collectors.toMap(
-                    Function.identity(), unit -> points.stepCosts(unit, move.route())));
+        move.units().stream()
+            .collect(Collectors.toMap(Function.identity(), unit -> stepCosts(unit, move, points)));
 
     final int steps = move.route().size() - 1;
     final List<Stop> stops = new ArrayList<>();
@@ -63,9 +60,13 @@ class TripEstimator {
       final int stepAtStartOfTurn = step;
       while (step < steps
           && canStep(costs, movement, step, points)
-          && !isLoadingTooLate(move, step, movement, points)) {
+          && !(isLoading(move, step, points)
+              && (step > stepAtStartOfTurn || hasMoved(move, movement, points)))) {
         for (final Map.Entry<UUID, List<BigDecimal>> cost : costs.entrySet()) {
           movement.merge(cost.getKey(), cost.getValue().get(step), BigDecimal::subtract);
+        }
+        if (isLanding(move, step, points)) {
+          movement.replaceAll((unit, left) -> points.isLandUnit(unit) ? BigDecimal.ZERO : left);
         }
         step++;
       }
@@ -78,9 +79,6 @@ class TripEstimator {
       }
       turn++;
       movement.replaceAll((unit, left) -> points.perTurn(unit));
-    }
-    if (isUnloading(move, points)) {
-      movement.replaceAll((unit, left) -> points.isLandUnit(unit) ? BigDecimal.ZERO : left);
     }
     return new Arrival(stops, turn, movement);
   }
@@ -99,28 +97,37 @@ class TripEstimator {
             });
   }
 
+  /** Land units at sea are cargo: they sail and land without using movement. */
+  private static List<BigDecimal> stepCosts(
+      final UUID unit, final PlannedMove move, final MovementPoints points) {
+    final List<BigDecimal> costs = new ArrayList<>(points.stepCosts(unit, move.route()));
+    if (points.isLandUnit(unit)) {
+      for (int step = 0; step < costs.size(); step++) {
+        if (points.isWater(move.route().get(step))) {
+          costs.set(step, BigDecimal.ZERO);
+        }
+      }
+    }
+    return costs;
+  }
+
   /** Land units can only board a transport as their first step of a turn. */
-  private static boolean isLoadingTooLate(
-      final PlannedMove move,
-      final int step,
-      final Map<UUID, BigDecimal> movement,
-      final MovementPoints points) {
+  private static boolean isLoading(
+      final PlannedMove move, final int step, final MovementPoints points) {
     return !points.isWater(move.route().get(step))
         && points.isWater(move.route().get(step + 1))
-        && move.units().stream()
-            .filter(points::isLandUnit)
-            .anyMatch(unit -> movement.get(unit).compareTo(points.perTurn(unit)) < 0);
+        && move.units().stream().anyMatch(points::isLandUnit);
   }
 
-  /** Land units that start at sea are cargo: they sail and unload without using movement. */
-  private static Collection<UUID> unitsUsingMovement(
-      final PlannedMove move, final MovementPoints points) {
-    return points.isWater(move.start())
-        ? move.units().stream().filter(unit -> !points.isLandUnit(unit)).toList()
-        : move.units();
+  private static boolean hasMoved(
+      final PlannedMove move, final Map<UUID, BigDecimal> movement, final MovementPoints points) {
+    return move.units().stream()
+        .filter(points::isLandUnit)
+        .anyMatch(unit -> movement.get(unit).compareTo(points.perTurn(unit)) < 0);
   }
 
-  private static boolean isUnloading(final PlannedMove move, final MovementPoints points) {
-    return points.isWater(move.start()) && !points.isWater(move.end());
+  private static boolean isLanding(
+      final PlannedMove move, final int step, final MovementPoints points) {
+    return points.isWater(move.route().get(step)) && !points.isWater(move.route().get(step + 1));
   }
 }
