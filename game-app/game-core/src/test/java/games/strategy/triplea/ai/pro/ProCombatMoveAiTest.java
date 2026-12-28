@@ -299,6 +299,29 @@ class ProCombatMoveAiTest {
     assertThat(libya.getMatches(Matches.unitIsOwnedBy(british))).isEmpty();
   }
 
+  @Test
+  void cheapestAttackGivesWayWhenAMoreValuableOneIsDropped() {
+    final ProTerritory berlin = attack("Germany", 226, 50);
+    final ProTerritory ukraine = attack("Ukraine S.S.R.", 30, 90);
+    final ProTerritory norway = attack("Norway", 15, 90);
+
+    assertThat(
+            ProCombatMoveAi.findCheapestAttackBelowADroppedOne(
+                List.of(berlin, ukraine, norway), List.of(ukraine, norway)))
+        .contains(norway);
+  }
+
+  @Test
+  void noAttackGivesWayForACheaperDroppedOne() {
+    final ProTerritory berlin = attack("Germany", 226, 90);
+    final ProTerritory norway = attack("Norway", 15, 50);
+
+    assertThat(
+            ProCombatMoveAi.findCheapestAttackBelowADroppedOne(
+                List.of(berlin, norway), List.of(berlin)))
+        .isEmpty();
+  }
+
   /// Like Germany's usual first turn, but with East Poland too strong to attack. The infantry in
   /// Karelia, Belorussia and Eastern Ukraine are all needed to win both battles, and Moscow,
   /// Archangel and the Caucasus can replace them.

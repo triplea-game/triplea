@@ -130,6 +130,9 @@ public class ProCombatMoveAi {
           releaseGuardsThatCostAnAttack(
               attackOptions, beforeWorthCheck, alreadyMovedUnits, moveOptionsBeforeGuards);
     }
+    if (proData.isBeta()) {
+      giveUpCheapAttacksForBetterOnes(attackOptions, beforeWorthCheck, alreadyMovedUnits);
+    }
     reAddRemovedAmphibAttacks(
         attackOptions, beforeWorthCheck, removedBySelection, alreadyMovedUnits);
 
@@ -1121,6 +1124,52 @@ public class ProCombatMoveAi {
     unitMoveMap.keySet().removeAll(guards);
     determineUnitsToAttackWith(attackOptions, guards);
     return guards;
+  }
+
+  /**
+   * Plans again without the least valuable attacks while a more valuable one is dropped, and keeps
+   * the plan whose attacks are worth most together. eg: Russia gives up Norway when it needs those
+   * units to take an almost empty Berlin.
+   */
+  private void giveUpCheapAttacksForBetterOnes(
+      final List<ProTerritory> attackOptions,
+      final List<ProTerritory> beforeWorthCheck,
+      final List<Unit> guards) {
+    final List<ProTerritory> candidates = new ArrayList<>(beforeWorthCheck);
+    List<ProTerritory> best = List.copyOf(attackOptions);
+    Optional<ProTerritory> cheapest = findCheapestAttackBelowADroppedOne(candidates, best);
+    if (cheapest.isEmpty()) {
+      return;
+    }
+    while (cheapest.isPresent()) {
+      candidates.remove(cheapest.get());
+      final List<ProTerritory> trial = new ArrayList<>(candidates);
+      determineUnitsToAttackWith(trial, guards);
+      if (totalValue(trial) > totalValue(best)) {
+        ProLogger.debug("Better attacks without " + cheapest.get().getTerritory().getName());
+        best = trial;
+      }
+      cheapest = findCheapestAttackBelowADroppedOne(candidates, best);
+    }
+    attackOptions.clear();
+    attackOptions.addAll(best);
+    determineUnitsToAttackWith(attackOptions, guards);
+  }
+
+  /**
+   * The least valuable of {@code candidates}, if one worth more is missing from {@code planned}.
+   */
+  static Optional<ProTerritory> findCheapestAttackBelowADroppedOne(
+      final List<ProTerritory> candidates, final List<ProTerritory> planned) {
+    final double bestDroppedValue =
+        candidates.stream()
+            .filter(attack -> !planned.contains(attack))
+            .mapToDouble(ProTerritory::getValue)
+            .max()
+            .orElse(Double.NEGATIVE_INFINITY);
+    return candidates.stream()
+        .min(Comparator.comparingDouble(ProTerritory::getValue))
+        .filter(attack -> attack.getValue() < bestDroppedValue);
   }
 
   private static double totalValue(final List<ProTerritory> attacks) {
