@@ -28,7 +28,6 @@ import games.strategy.triplea.delegate.battle.ScrambleLogic;
 import games.strategy.triplea.delegate.data.MustMoveWithDetails;
 import games.strategy.triplea.delegate.move.validation.MoveValidator;
 import games.strategy.triplea.delegate.remote.IMoveDelegate;
-import games.strategy.triplea.formatter.MyFormatter;
 import games.strategy.triplea.settings.ClientSetting;
 import games.strategy.triplea.ui.AbstractMovePanel;
 import games.strategy.triplea.ui.DefaultMapSelectionListener;
@@ -129,20 +128,21 @@ public class MovePanel extends AbstractMovePanel {
   private final TripleAFrame frame;
   private final JButton buyUnitsButton =
       new JButtonBuilder()
-          .title("Buy Units... (Ctrl+U)")
-          .toolTip("Plan the units to buy this turn. They are bought when combat move is done.")
+          .title(I18n.text("actions.MovePanel.buyUnits"))
+          .toolTip(I18n.text("actions.MovePanel.buyUnitsTooltip"))
           .actionListener(this::buyUnits)
           .build();
   private final JLabel plannedPurchaseLabel = new JLabel();
   private final SimpleUnitPanel plannedPurchaseUnits;
   private final JButton undoRepairButton =
       new JButtonBuilder()
-          .title("Undo Last Repair")
-          .toolTip("Undo the last repair made in this combat move and get its PUs back.")
+          .title(I18n.text("actions.MovePanel.undoLastRepair"))
+          .toolTip(I18n.text("actions.MovePanel.undoLastRepairTooltip"))
           .actionListener(this::undoLastRepair)
           .build();
   private List<CombatMoveRepair> repairsMade = List.of();
-  private final JLabel alreadyBoughtLabel = new JLabel("Already bought, to place:");
+  private final JLabel alreadyBoughtLabel =
+      new JLabel(I18n.text("actions.MovePanel.alreadyBought"));
   private final SimpleUnitPanel alreadyBoughtUnits;
   private final UnitScroller unitScroller;
 
@@ -1659,7 +1659,10 @@ public class MovePanel extends AbstractMovePanel {
               .ifPresent(
                   error ->
                       JOptionPane.showMessageDialog(
-                          getTopLevelAncestor(), error, "Repair", JOptionPane.WARNING_MESSAGE));
+                          getTopLevelAncestor(),
+                          error,
+                          I18n.text("actions.MovePanel.repairErrorTitle"),
+                          JOptionPane.WARNING_MESSAGE));
           repairsMade = List.copyOf(errorAndRepairs.getSecond());
           refreshPlannedPurchase();
           refresh.run();
@@ -1692,26 +1695,23 @@ public class MovePanel extends AbstractMovePanel {
     alreadyBoughtUnits.setUnits(alreadyBought);
     final StringBuilder text = new StringBuilder("<html>");
     if (!repairLines.isEmpty()) {
-      text.append("Repaired for ").append(repairCost).append(" PUs:");
+      text.append(I18n.text("actions.MovePanel.repaired", repairCost));
       repairLines.forEach(line -> text.append("<br>&nbsp;&nbsp;").append(line));
       text.append("<br>");
     }
     if (unitCount == 0) {
-      text.append("No units planned to buy");
+      text.append(I18n.text("actions.MovePanel.noUnitsPlanned"));
     } else {
-      text.append("Buying ")
-          .append(unitCount)
-          .append(MyFormatter.pluralize(" unit", unitCount))
-          .append(" for ")
-          .append(unitCost)
-          .append(" PUs");
+      text.append(
+          unitCount == 1
+              ? I18n.text("actions.MovePanel.buying.one", unitCount, unitCost)
+              : I18n.text("actions.MovePanel.buying.many", unitCount, unitCost));
     }
     text.append("<br>")
-        .append(pus - unitCost)
-        .append(" of ")
-        .append(pus)
-        .append(" PUs left after purchase")
-        .append(unitCount == 0 ? "" : ":")
+        .append(
+            unitCount == 0
+                ? I18n.text("actions.MovePanel.pusLeft", pus - unitCost, pus)
+                : I18n.text("actions.MovePanel.pusLeftForUnits", pus - unitCost, pus))
         .append("</html>");
     plannedPurchaseLabel.setText(text.toString());
     plannedPurchaseUnits.setUnitsFromProductionRuleMap(plan, player);
@@ -1725,13 +1725,20 @@ public class MovePanel extends AbstractMovePanel {
     repairs.forEach(repair -> repaired.add(repair.getRepaired()));
     final List<String> lines = new ArrayList<>();
     for (final Unit unit : repaired.keySet()) {
-      final String where =
+      final String name = unit.getType().getName();
+      lines.add(
           getData().getMap().getTerritories().stream()
               .filter(territory -> territory.getUnitCollection().contains(unit))
               .findFirst()
-              .map(territory -> " in " + territory.getName())
-              .orElse("");
-      lines.add(unit.getType().getName() + where + ": " + repaired.getInt(unit) + " damage");
+              .map(
+                  territory ->
+                      I18n.text(
+                          "actions.MovePanel.repairedUnitIn",
+                          name,
+                          territory.getName(),
+                          repaired.getInt(unit)))
+              .orElseGet(
+                  () -> I18n.text("actions.MovePanel.repairedUnit", name, repaired.getInt(unit))));
     }
     lines.sort(Comparator.naturalOrder());
     return lines;

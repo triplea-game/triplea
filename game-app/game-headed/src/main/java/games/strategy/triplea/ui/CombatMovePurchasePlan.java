@@ -7,6 +7,7 @@ import games.strategy.engine.data.RepairRule;
 import games.strategy.engine.data.Resource;
 import games.strategy.engine.data.Unit;
 import games.strategy.engine.delegate.IDelegate;
+import games.strategy.engine.framework.I18n;
 import games.strategy.triplea.delegate.CombatMovePurchase;
 import games.strategy.triplea.delegate.PurchaseDelegate;
 import java.util.Map;
@@ -75,8 +76,8 @@ public class CombatMovePurchasePlan {
     if (!affordable.equals(planned)) {
       JOptionPane.showMessageDialog(
           parent,
-          "The units you planned to buy cost more than you have left, so some were taken off.",
-          "Not enough to buy all planned units",
+          I18n.text("actions.CombatMovePurchasePlan.unitsTakenOff"),
+          I18n.text("actions.CombatMovePurchasePlan.unitsTakenOffTitle"),
           JOptionPane.INFORMATION_MESSAGE);
     }
     final TabbedProductionPanel.PurchaseAndRepairs picked =
@@ -102,7 +103,10 @@ public class CombatMovePurchasePlan {
             .map(
                 question ->
                     JOptionPane.showConfirmDialog(
-                            parent, question, "Buy Units", JOptionPane.YES_NO_OPTION)
+                            parent,
+                            question,
+                            I18n.text("actions.CombatMovePurchasePlan.confirmTitle"),
+                            JOptionPane.YES_NO_OPTION)
                         == JOptionPane.YES_OPTION)
             .orElse(true);
     if (!keep) {
