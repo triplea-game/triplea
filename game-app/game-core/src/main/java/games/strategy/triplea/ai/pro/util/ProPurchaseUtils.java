@@ -243,6 +243,15 @@ public final class ProPurchaseUtils {
    */
   public static int getUnitProduction(
       final GameState data, final Territory territory, final GamePlayer player) {
+    return getUnitProduction(data, territory, player, true);
+  }
+
+  /** As above; without {@code accountForDamage}, as if bombing damage were repaired. */
+  static int getUnitProduction(
+      final GameState data,
+      final Territory territory,
+      final GamePlayer player,
+      final boolean accountForDamage) {
     final Predicate<Unit> factoryMatch =
         Matches.unitIsOwnedAndIsFactoryOrCanProduceUnits(player)
             .and(Matches.unitIsBeingTransported().negate())
@@ -276,7 +285,7 @@ public final class ProPurchaseUtils {
       return Math.max(0, ra.getMaxPlacePerTerritory());
     }
     return UnitUtils.getProductionPotentialOfTerritory(
-        territory.getUnits(), territory, player, true, true);
+        territory.getUnits(), territory, player, accountForDamage, true);
   }
 
   /**
