@@ -1728,7 +1728,10 @@ class ProNonCombatMoveAi {
     return data.getMap().getRouteForUnits(from, to, canSail, List.of(), player);
   }
 
-  /** Own units on a coast that no move needs, with the units bought for it this turn. */
+  /**
+   * Own units on a coast that no move needs, with the units bought for it this turn. Transports
+   * can't load in a zone with enemy units, so those zones are left out.
+   */
   private List<ProTransportPlanner.Pile> findWaitingUnits(
       final Map<Territory, ProTerritory> moveMap) {
     final Set<Unit> assigned = new HashSet<>();
@@ -1743,15 +1746,22 @@ class ProNonCombatMoveAi {
     final List<ProTransportPlanner.Pile> piles = new ArrayList<>();
     coastValues.forEach(
         (land, value) -> {
-          final Set<Territory> zones = findNeighborZones(land);
-          final List<Unit> waiting = land.getMatches(isCargo);
-          if (!waiting.isEmpty()) {
-            piles.add(new ProTransportPlanner.Pile(land, zones, waiting, value, 0));
+          final Set<Territory> loadZones =
+              data.getMap()
+                  .getNeighbors(
+                      land,
+                      Matches.territoryIsWater()
+                          .and(Matches.territoryHasEnemyUnits(player).negate()));
+          final List<Unit> readyNow = land.getMatches(isCargo.and(Matches.unitHasNotMoved()));
+          if (!readyNow.isEmpty()) {
+            piles.add(new ProTransportPlanner.Pile(land, loadZones, readyNow, value, 0));
           }
-          final List<Unit> bought =
-              CollectionUtils.getMatches(unitsToPlace.getOrDefault(land, List.of()), isCargo);
-          if (!bought.isEmpty()) {
-            piles.add(new ProTransportPlanner.Pile(land, zones, bought, value, 1));
+          final List<Unit> readyNextTurn =
+              land.getMatches(isCargo.and(Matches.unitHasNotMoved().negate()));
+          readyNextTurn.addAll(
+              CollectionUtils.getMatches(unitsToPlace.getOrDefault(land, List.of()), isCargo));
+          if (!readyNextTurn.isEmpty()) {
+            piles.add(new ProTransportPlanner.Pile(land, loadZones, readyNextTurn, value, 1));
           }
         });
     return piles;
