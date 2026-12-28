@@ -89,16 +89,19 @@ public class PowerStrengthAndRolls implements TotalPowerAndTotalRolls {
     final RollCalculator rollCalculator = calculator.getRoll();
     final PowerCalculator powerCalculator = calculator.getPower();
     for (final Unit unit : units) {
+      // Working these out uses up support, so do it once per unit
+      final StrengthValue strength = strengthCalculator.getStrength(unit);
+      final RollValue rolls = rollCalculator.getRoll(unit);
+      final int unitDiceSides = calculator.getDiceSides(unit);
+      final boolean chooseBestRoll = calculator.chooseBestRoll(unit);
       final UnitPowerStrengthAndRolls data =
           UnitPowerStrengthAndRolls.builder()
               .unit(unit)
-              .strengthAndRolls(
-                  UnitPowerStrengthAndRolls.StrengthAndRolls.of(
-                      strengthCalculator.getStrength(unit), rollCalculator.getRoll(unit)))
-              .power(powerCalculator.getValue(unit))
+              .strengthAndRolls(UnitPowerStrengthAndRolls.StrengthAndRolls.of(strength, rolls))
+              .power(powerCalculator.getValue(chooseBestRoll, unitDiceSides, strength, rolls))
               .powerCalculator(powerCalculator)
-              .diceSides(calculator.getDiceSides(unit))
-              .chooseBestRoll(calculator.chooseBestRoll(unit))
+              .diceSides(unitDiceSides)
+              .chooseBestRoll(chooseBestRoll)
               .build();
       totalStrengthAndTotalRollsByUnit.put(unit, data);
       sortedStrengthAndRolls.add(data);

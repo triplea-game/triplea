@@ -92,13 +92,16 @@ class AvailableSupports {
 
   /** Constructs a filtered version of this */
   AvailableSupports filter(final Predicate<UnitSupportAttachment> ruleFilter) {
+    if (this.supportRules.isEmpty()) {
+      return EMPTY_RESULT;
+    }
 
     final Map<UnitSupportAttachment.BonusType, List<UnitSupportAttachment>> supportRules =
         new HashMap<>();
     for (final Map.Entry<UnitSupportAttachment.BonusType, List<UnitSupportAttachment>> entry :
         this.supportRules.entrySet()) {
       final List<UnitSupportAttachment> filteredSupportRules =
-          entry.getValue().stream().filter(ruleFilter).collect(Collectors.toList());
+          CollectionUtils.getMatches(entry.getValue(), ruleFilter);
       if (!filteredSupportRules.isEmpty()) {
         supportRules.put(entry.getKey(), filteredSupportRules);
       }
