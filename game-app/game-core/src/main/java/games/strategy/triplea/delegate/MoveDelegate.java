@@ -501,12 +501,9 @@ public class MoveDelegate extends AbstractMoveDelegate {
     final CompositeChange clearAlliedAir = new CompositeChange();
     for (final Entry<Unit, Territory> repaired : fullyRepaired.entrySet()) {
       final Unit unit = repaired.getKey();
-      final CompositeChange change =
+      clearAlliedAir.add(
           TransportTracker.clearTransportedByForAlliedAirOnCarrier(
-              Set.of(unit), repaired.getValue(), unit.getOwner(), data);
-      if (!change.isEmpty()) {
-        clearAlliedAir.add(change);
-      }
+              Set.of(unit), repaired.getValue(), unit.getOwner(), data));
     }
     if (!clearAlliedAir.isEmpty()) {
       bridge.addChange(clearAlliedAir);
