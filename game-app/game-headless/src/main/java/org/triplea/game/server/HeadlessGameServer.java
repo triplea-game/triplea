@@ -13,6 +13,7 @@ import games.strategy.engine.framework.HeadlessAutoSaveFileUtils;
 import games.strategy.engine.framework.ServerGame;
 import games.strategy.engine.framework.map.file.system.loader.InstalledMapsListing;
 import games.strategy.engine.framework.startup.ui.panels.main.game.selector.GameSelectorModel;
+import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -88,7 +89,7 @@ public class HeadlessGameServer {
     try {
       serverGame.saveGame(autoSaveFile);
       log.info("Saved in-progress game on shutdown to {}", autoSaveFile);
-    } catch (final RuntimeException e) {
+    } catch (final IOException | RuntimeException e) {
       log.error("Failed to save in-progress game on shutdown to {}", autoSaveFile, e);
     }
   }

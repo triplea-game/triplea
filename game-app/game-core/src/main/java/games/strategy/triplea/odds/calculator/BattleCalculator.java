@@ -21,9 +21,14 @@ import games.strategy.triplea.util.TuvCostsCalculator;
 import java.io.Serializable;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import javax.annotation.Nonnull;
 import lombok.Setter;
 
@@ -75,12 +80,9 @@ class BattleCalculator {
               ? gameData.getPlayerList().getNullPlayer()
               : gameData.getPlayerList().getPlayerId(defender.getName());
       final Territory location2 = gameData.getMap().getTerritoryOrNull(location.getName());
-      final Collection<Unit> attackingUnits =
-          translateCollectionIntoOtherGameData(attacking, gameData);
-      final Collection<Unit> defendingUnits =
-          translateCollectionIntoOtherGameData(defending, gameData);
-      final Collection<Unit> bombardingUnits =
-          translateCollectionIntoOtherGameData(bombarding, gameData);
+      final Collection<Unit> attackingUnits = emptyTransportsFirst(translateUnits(attacking));
+      final Collection<Unit> defendingUnits = emptyTransportsFirst(translateUnits(defending));
+      final Collection<Unit> bombardingUnits = translateUnits(bombarding);
       final Collection<TerritoryEffect> territoryEffects2 =
           translateCollectionIntoOtherGameData(territoryEffects, gameData);
       gameData.performChange(ChangeFactory.removeUnits(location2, location2.getUnits()));
@@ -132,6 +134,31 @@ class BattleCalculator {
     } finally {
       isRunning.set(false);
     }
+  }
+
+  /** An order of losses, given or cached, goes by unit type and takes the first of that type. */
+  private static List<Unit> emptyTransportsFirst(final Collection<Unit> units) {
+    final Map<Unit, Long> cargoCounts =
+        units.stream()
+            .map(Unit::getTransportedBy)
+            .filter(Objects::nonNull)
+            .collect(Collectors.groupingBy(Function.identity(), Collectors.counting()));
+    final List<Unit> sorted = new ArrayList<>(units);
+    sorted.sort(Comparator.comparingLong(unit -> cargoCounts.getOrDefault(unit, 0L)));
+    return sorted;
+  }
+
+  private Collection<Unit> translateUnits(final Collection<Unit> units) {
+    // A set is left to serialization, which decides its order and so the order of losses
+    if (units instanceof List) {
+      final List<Unit> ownUnits = new ArrayList<>(units.size());
+      units.forEach(unit -> ownUnits.add(gameData.getUnits().get(unit.getId())));
+      // Units that only the caller made up, eg to buy, must be added to this calculator's data
+      if (!ownUnits.contains(null)) {
+        return ownUnits;
+      }
+    }
+    return translateCollectionIntoOtherGameData(units, gameData);
   }
 
   private <T> Collection<T> translateCollectionIntoOtherGameData(

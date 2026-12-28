@@ -35,6 +35,8 @@ import games.strategy.triplea.delegate.data.BattleRecords;
 import games.strategy.triplea.delegate.power.calculator.CombatValueBuilder;
 import games.strategy.triplea.delegate.power.calculator.PowerStrengthAndRolls;
 import games.strategy.triplea.formatter.MyFormatter;
+import java.io.IOException;
+import java.io.ObjectInputStream;
 import java.io.Serializable;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -57,7 +59,6 @@ import lombok.extern.slf4j.Slf4j;
 import org.triplea.java.RemoveOnNextMajorRelease;
 import org.triplea.java.collections.CollectionUtils;
 import org.triplea.java.collections.IntegerMap;
-import org.triplea.sound.ISound;
 import org.triplea.sound.SoundPath;
 import org.triplea.util.Tuple;
 
@@ -99,6 +100,21 @@ public class BattleTracker implements Serializable {
   private final Collection<
           Tuple<Tuple<GamePlayer, GamePlayer>, Tuple<RelationshipType, RelationshipType>>>
       relationshipChangesThisTurn = new ArrayList<>();
+
+  private Map<Territory, Collection<Unit>> defendingUnitsAtStartOfBattle = new HashMap<>();
+
+  public Collection<Unit> getDefendingUnitsAtStartOfBattle(final Territory t) {
+    return defendingUnitsAtStartOfBattle.getOrDefault(t, List.of());
+  }
+
+  // Guards against saves created before this field existed. Deserialization skips field
+  // initializers, so any field missing from the save's stream loads as null.
+  private void readObject(final ObjectInputStream in) throws IOException, ClassNotFoundException {
+    in.defaultReadObject();
+    if (defendingUnitsAtStartOfBattle == null) {
+      defendingUnitsAtStartOfBattle = new HashMap<>();
+    }
+  }
 
   void addToConquered(final Territory territory) {
     conquered.add(territory);
@@ -282,18 +298,12 @@ public class BattleTracker implements Serializable {
       final GamePlayer attacker,
       final GameData data,
       final Map<Unit, Set<Unit>> targets) {
-    IBattle battle = getPendingBattle(route.getEnd(), BattleType.BOMBING_RAID);
-    if (battle == null) {
-      battle = new StrategicBombingRaidBattle(route.getEnd(), data, attacker, this);
-      pendingBattles.add(battle);
-      getBattleRecords()
-          .addBattle(attacker, battle.getBattleId(), route.getEnd(), battle.getBattleType());
-    }
-    final Change change = battle.addAttackChange(route, units, targets);
-    // when state is moved to the game data, this will change
-    if (!change.isEmpty()) {
-      throw new IllegalStateException("Non empty change");
-    }
+    final IBattle battle =
+        getOrAddPendingBattle(
+            route.getEnd(),
+            BattleType.BOMBING_RAID,
+            () -> new StrategicBombingRaidBattle(route.getEnd(), data, attacker, this));
+    battle.addAttackChange(route, units, targets);
     // don't let land battles in the same territory occur before bombing battles
     final IBattle dependent = getPendingBattle(route.getEnd(), BattleType.NORMAL);
     if (dependent != null) {
@@ -393,18 +403,12 @@ public class BattleTracker implements Serializable {
     if (units.isEmpty()) {
       return;
     }
-    IBattle battle = getPendingBattle(route.getEnd(), battleType);
-    if (battle == null) {
-      battle = new AirBattle(route.getEnd(), battleType, data, attacker, this);
-      pendingBattles.add(battle);
-      getBattleRecords()
-          .addBattle(attacker, battle.getBattleId(), route.getEnd(), battle.getBattleType());
-    }
-    final Change change = battle.addAttackChange(route, units, null);
-    // when state is moved to the game data, this will change
-    if (!change.isEmpty()) {
-      throw new IllegalStateException("Non empty change");
-    }
+    final IBattle battle =
+        getOrAddPendingBattle(
+            route.getEnd(),
+            battleType,
+            () -> new AirBattle(route.getEnd(), battleType, data, attacker, this));
+    battle.addAttackChange(route, units, null);
     // don't let land battles in the same territory occur before bombing battles
     if (battleType.isBombingRun()) {
       final IBattle dependentAirBattle = getPendingBattle(route.getEnd(), BattleType.AIR_BATTLE);
@@ -467,40 +471,16 @@ public class BattleTracker implements Serializable {
     }
     // we handle the end of the route later
     conqueredTerritories.remove(route.getEnd());
-    final Collection<Territory> blitzedTerritories =
-        CollectionUtils.getMatches(conqueredTerritories, Matches.territoryIsBlitzable(gamePlayer));
-    this.blitzed.addAll(
-        CollectionUtils.getMatches(blitzedTerritories, Matches.isTerritoryEnemy(gamePlayer)));
-    this.conquered.addAll(
-        CollectionUtils.getMatches(conqueredTerritories, Matches.isTerritoryEnemy(gamePlayer)));
+    markConquered(conqueredTerritories, gamePlayer);
     for (final Territory current : conqueredTerritories) {
-      // if a bombing raid is pending here (e.g. blitzing through a bombed factory),
-      // takeOver must wait for the bombing battle to resolve, so use a NonFightingBattle
-      // with a dependency rather than taking the territory over immediately.
+      // a bombing raid (e.g. blitzing through a bombed factory) has to be resolved first
       final IBattle bombing = getPendingBombingBattle(current);
-      IBattle nonFight = getPendingBattle(current, BattleType.NORMAL);
-      if (nonFight == null) {
-        nonFight =
-            bombing != null
-                ? new NonFightingBattle(current, gamePlayer, this, data)
-                : new FinishedBattle(
-                    current,
-                    gamePlayer,
-                    this,
-                    BattleType.NORMAL,
-                    data,
-                    BattleRecord.BattleResultDescription.CONQUERED,
-                    WhoWon.ATTACKER);
-        pendingBattles.add(nonFight);
-        getBattleRecords()
-            .addBattle(gamePlayer, nonFight.getBattleId(), current, nonFight.getBattleType());
-      }
-      final Change change = nonFight.addAttackChange(route, units, null);
-      addChange(bridge, changeTracker, change);
       if (bombing != null) {
-        addDependency(nonFight, bombing);
+        addDependency(
+            addNonFightingBattle(current, route, units, gamePlayer, bridge, changeTracker),
+            bombing);
       } else {
-        takeOver(current, gamePlayer, bridge, changeTracker, units);
+        addFinishedBattle(current, route, units, gamePlayer, bridge, changeTracker);
       }
     }
     // check the last territory
@@ -509,53 +489,82 @@ public class BattleTracker implements Serializable {
       if (precede == null) {
         precede = getPendingBombingBattle(route.getEnd());
       }
-      // if we have a preceding battle, then we must use a non-fighting-battle
-      // if we have scrambling on, and this is an amphibious attack,
-      // we may wish to scramble to kill the transports, so must use non-fighting-battle also
-      if (precede != null
-          || (scramblingEnabled && route.isSeaUnload() && route.hasExactlyOneStep())) {
-        IBattle nonFight = getPendingBattle(route.getEnd(), BattleType.NORMAL);
-        if (nonFight == null) {
-          nonFight = new NonFightingBattle(route.getEnd(), gamePlayer, this, data);
-          pendingBattles.add(nonFight);
-          getBattleRecords()
-              .addBattle(
-                  gamePlayer, nonFight.getBattleId(), route.getEnd(), nonFight.getBattleType());
-        }
-        final Change change = nonFight.addAttackChange(route, units, null);
-        addChange(bridge, changeTracker, change);
-        if (precede != null) {
-          addDependency(nonFight, precede);
-        }
+      if (precede != null) {
+        addDependency(
+            addNonFightingBattle(route.getEnd(), route, units, gamePlayer, bridge, changeTracker),
+            precede);
+      } else if (scramblingEnabled && route.isSeaUnload() && route.hasExactlyOneStep()) {
+        // the defender may scramble to kill the transports
+        addNonFightingBattle(route.getEnd(), route, units, gamePlayer, bridge, changeTracker);
       } else {
-        if (Matches.isTerritoryEnemy(gamePlayer).test(route.getEnd())) {
-          if (Matches.territoryIsBlitzable(gamePlayer).test(route.getEnd())) {
-            this.blitzed.add(route.getEnd());
-          }
-          this.conquered.add(route.getEnd());
-        }
-        IBattle nonFight = getPendingBattle(route.getEnd(), BattleType.NORMAL);
-        if (nonFight == null) {
-          nonFight =
-              new FinishedBattle(
-                  route.getEnd(),
-                  gamePlayer,
-                  this,
-                  BattleType.NORMAL,
-                  data,
-                  BattleRecord.BattleResultDescription.CONQUERED,
-                  WhoWon.ATTACKER);
-          pendingBattles.add(nonFight);
-          getBattleRecords()
-              .addBattle(
-                  gamePlayer, nonFight.getBattleId(), route.getEnd(), nonFight.getBattleType());
-        }
-        final Change change = nonFight.addAttackChange(route, units, null);
-        addChange(bridge, changeTracker, change);
-        takeOver(route.getEnd(), gamePlayer, bridge, changeTracker, units);
+        markConquered(List.of(route.getEnd()), gamePlayer);
+        addFinishedBattle(route.getEnd(), route, units, gamePlayer, bridge, changeTracker);
       }
     }
     // TODO: else what?
+  }
+
+  private void markConquered(final Collection<Territory> territories, final GamePlayer gamePlayer) {
+    final List<Territory> enemyTerritories =
+        CollectionUtils.getMatches(territories, Matches.isTerritoryEnemy(gamePlayer));
+    // blitzed first: a territory that is conquered but not blitzed does not count as blitzable
+    blitzed.addAll(
+        CollectionUtils.getMatches(enemyTerritories, Matches.territoryIsBlitzable(gamePlayer)));
+    conquered.addAll(enemyTerritories);
+  }
+
+  /** Lets the units take over the territory later, after the battles that have to come first. */
+  private IBattle addNonFightingBattle(
+      final Territory site,
+      final Route route,
+      final Collection<Unit> units,
+      final GamePlayer gamePlayer,
+      final IDelegateBridge bridge,
+      final @Nullable UndoableMove changeTracker) {
+    final IBattle battle =
+        getOrAddPendingBattle(
+            site,
+            BattleType.NORMAL,
+            () -> new NonFightingBattle(site, gamePlayer, this, bridge.getData()));
+    addChange(bridge, changeTracker, battle.addAttackChange(route, units, null));
+    return battle;
+  }
+
+  /** Lets the units take over the territory now. */
+  private void addFinishedBattle(
+      final Territory site,
+      final Route route,
+      final Collection<Unit> units,
+      final GamePlayer gamePlayer,
+      final IDelegateBridge bridge,
+      final @Nullable UndoableMove changeTracker) {
+    final IBattle battle =
+        getOrAddPendingBattle(
+            site,
+            BattleType.NORMAL,
+            () ->
+                new FinishedBattle(
+                    site,
+                    gamePlayer,
+                    this,
+                    BattleType.NORMAL,
+                    bridge.getData(),
+                    BattleRecord.BattleResultDescription.CONQUERED,
+                    WhoWon.ATTACKER));
+    addChange(bridge, changeTracker, battle.addAttackChange(route, units, null));
+    takeOver(site, gamePlayer, bridge, changeTracker, units);
+  }
+
+  private IBattle getOrAddPendingBattle(
+      final Territory site, final BattleType type, final Supplier<IBattle> newBattle) {
+    final IBattle pending = getPendingBattle(site, type);
+    if (pending != null) {
+      return pending;
+    }
+    final IBattle battle = newBattle.get();
+    pendingBattles.add(battle);
+    getBattleRecords().addBattle(battle.getAttacker(), battle.getBattleId(), site, type);
+    return battle;
   }
 
   /**
@@ -568,12 +577,27 @@ public class BattleTracker implements Serializable {
       final IDelegateBridge bridge,
       final @Nullable UndoableMove changeTracker,
       final @Nullable Collection<Unit> arrivingUnits) {
+    takeOverBeforeSound(territory, gamePlayer, bridge, changeTracker, arrivingUnits).run();
+  }
+
+  /**
+   * Does what {@link #takeOver} does, but leaves it to the caller to play the sound of the capture.
+   * The game can be saved while a sound is sent, so the caller has to finish its own work first.
+   *
+   * @return plays the sound, or does nothing if the territory has not changed hands
+   */
+  Runnable takeOverBeforeSound(
+      final Territory territory,
+      final GamePlayer gamePlayer,
+      final IDelegateBridge bridge,
+      final @Nullable UndoableMove changeTracker,
+      final @Nullable Collection<Unit> arrivingUnits) {
     // This could be NULL if unowned water
     final Optional<TerritoryAttachment> optionalTerritoryAttachment =
         TerritoryAttachment.get(territory);
     if (optionalTerritoryAttachment.isEmpty()) {
       // TODO: allow capture/destroy of infrastructure on unowned water
-      return;
+      return () -> {};
     }
     final TerritoryAttachment territoryAttachment = optionalTerritoryAttachment.get();
     final GameData data = bridge.getData();
@@ -587,7 +611,7 @@ public class BattleTracker implements Serializable {
     if (territory.isWater()
         && arrivedUnits != null
         && getAllAttachingSeaUnits(arrivedUnits, data) == 0) {
-      return;
+      return () -> {};
     }
     // If it was a Convoy Route - check ownership of the associated neighboring territory and set
     // message
@@ -643,15 +667,14 @@ public class BattleTracker implements Serializable {
               .map(captureOwnershipChange -> captureOwnershipChange.receivingPlayer)
               .orElse(newOwner);
     }
+    final Runnable playCaptureSound;
     if (isTerritoryOwnerAnEnemy) {
-      addChangeChangeOwnership(
-          territory,
-          newOwner,
-          territoryAttachment,
-          gamePlayer,
-          bridge,
-          changeTracker,
-          arrivedUnits);
+      addChangeChangeOwnership(territory, newOwner, bridge, changeTracker);
+      final String sound = getCaptureSound(territory, territoryAttachment, arrivedUnits);
+      playCaptureSound =
+          () -> bridge.getSoundChannelBroadcaster().playSoundForAll(sound, gamePlayer);
+    } else {
+      playCaptureSound = () -> {};
     }
     // Remove any bombing raids against captured territory
     if (territory.anyUnitsMatch(
@@ -680,6 +703,7 @@ public class BattleTracker implements Serializable {
       arrivedUnits.removeAll(CollectionUtils.getMatches(arrivedUnits, Matches.unitIsLand()));
     }
     markWasInCombat(arrivedUnits, bridge, changeTracker);
+    return playCaptureSound;
   }
 
   private static GamePlayer getNewOwnerForTakeOver(
@@ -909,14 +933,11 @@ public class BattleTracker implements Serializable {
     }
   }
 
-  private void addChangeChangeOwnership(
+  private static void addChangeChangeOwnership(
       Territory territory,
       GamePlayer newOwner,
-      TerritoryAttachment territoryAttachment,
-      GamePlayer gamePlayer,
       IDelegateBridge bridge,
-      @Nullable UndoableMove changeTracker,
-      Collection<Unit> arrivedUnits) {
+      @Nullable UndoableMove changeTracker) {
     final Change takeOver = ChangeFactory.changeOwner(territory, newOwner);
     bridge.getHistoryWriter().addChildToEvent(takeOver.toString());
     addChange(bridge, changeTracker, takeOver);
@@ -924,19 +945,21 @@ public class BattleTracker implements Serializable {
     if (changeTracker != null) {
       changeTracker.addToConquered(territory);
     }
-    // play a sound
-    ISound broadcaster = bridge.getSoundChannelBroadcaster();
+  }
+
+  private String getCaptureSound(
+      Territory territory, TerritoryAttachment territoryAttachment, Collection<Unit> arrivedUnits) {
     if (territory.isWater()) {
       // should probably see if there is something actually happening for water
-      broadcaster.playSoundForAll(SoundPath.CLIP_TERRITORY_CAPTURE_SEA, gamePlayer);
+      return SoundPath.CLIP_TERRITORY_CAPTURE_SEA;
     } else if (territoryAttachment.getCapital().isPresent()) {
-      broadcaster.playSoundForAll(SoundPath.CLIP_TERRITORY_CAPTURE_CAPITAL, gamePlayer);
+      return SoundPath.CLIP_TERRITORY_CAPTURE_CAPITAL;
     } else if (blitzed.contains(territory)
         && arrivedUnits != null
         && arrivedUnits.stream().anyMatch(Matches.unitCanBlitz())) {
-      broadcaster.playSoundForAll(SoundPath.CLIP_TERRITORY_CAPTURE_BLITZ, gamePlayer);
+      return SoundPath.CLIP_TERRITORY_CAPTURE_BLITZ;
     } else {
-      broadcaster.playSoundForAll(SoundPath.CLIP_TERRITORY_CAPTURE_LAND, gamePlayer);
+      return SoundPath.CLIP_TERRITORY_CAPTURE_LAND;
     }
   }
 
@@ -1090,10 +1113,7 @@ public class BattleTracker implements Serializable {
     // it is possible to add a battle with a route that is just the start territory, ie the units
     // did not move into the country they were there to start with
     // this happens when you have submerged subs emerging
-    Territory site = route.getEnd();
-    if (site == null) {
-      site = route.getStart();
-    }
+    final Territory site = route.getEnd() != null ? route.getEnd() : route.getStart();
     // this will be taken care of by the non fighting battle
     if (!Matches.territoryHasEnemyUnits(gamePlayer).test(site)) {
       return ChangeFactory.EMPTY_CHANGE;
@@ -1106,13 +1126,10 @@ public class BattleTracker implements Serializable {
         && enemyUnits.stream().allMatch(Matches.unitIsInfrastructure())) {
       return ChangeFactory.EMPTY_CHANGE;
     }
-    IBattle battle = getPendingBattle(site, BattleType.NORMAL);
     // If there are no pending - add one for units already in the combat zone
-    if (battle == null) {
-      battle = new MustFightBattle(site, gamePlayer, data, this);
-      pendingBattles.add(battle);
-      getBattleRecords().addBattle(gamePlayer, battle.getBattleId(), site, battle.getBattleType());
-    }
+    final IBattle battle =
+        getOrAddPendingBattle(
+            site, BattleType.NORMAL, () -> new MustFightBattle(site, gamePlayer, data, this));
     // Add the units that moved into the battle
     final Change change = battle.addAttackChange(route, units, null);
     // make amphibious assaults dependent on possible naval invasions
@@ -1130,6 +1147,8 @@ public class BattleTracker implements Serializable {
     if (airBattle != null) {
       addDependency(battle, airBattle);
     }
+    // take a snapshot of the defenders at the start of the battle
+    defendingUnitsAtStartOfBattle.putIfAbsent(site, new ArrayList<>(battle.getDefendingUnits()));
     return change;
   }
 
@@ -1274,6 +1293,7 @@ public class BattleTracker implements Serializable {
     defendingAirThatCanNotLand.clear();
     noBombardAllowed.clear();
     relationshipChangesThisTurn.clear();
+    defendingUnitsAtStartOfBattle.clear();
   }
 
   void addToDefendingAirThatCanNotLand(

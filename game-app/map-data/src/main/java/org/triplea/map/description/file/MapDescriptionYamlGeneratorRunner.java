@@ -4,7 +4,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Collection;
 import java.util.function.Consumer;
-import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import lombok.Builder;
 import org.triplea.io.FileUtils;
@@ -16,7 +15,7 @@ import org.triplea.io.FileUtils;
 @Builder
 public class MapDescriptionYamlGeneratorRunner {
 
-  /** Callback to be invoked if we start generating YAML files. */
+  /** Runs the generation while showing its progress, invoked only if there are many files. */
   private final Consumer<Runnable> progressIndicator;
 
   /** Path to where downloaded maps can be found. */
@@ -26,11 +25,13 @@ public class MapDescriptionYamlGeneratorRunner {
     final Collection<Path> toGenerate =
         FileUtils.listFiles(downloadedMapsFolder).stream()
             .filter(Files::isDirectory)
-            .filter(Predicate.not(MapDescriptionYaml::mapHasYamlDescriptor))
+            .filter(folder -> MapDescriptionYamlReader.findMapYmlFile(folder).isEmpty())
             .collect(Collectors.toList());
+    final Runnable generateTask = () -> toGenerate.forEach(MapDescriptionYaml::generateForMap);
     if (toGenerate.size() > 4) {
-      // only show a progress indicator if we have a few to generate
-      progressIndicator.accept(() -> toGenerate.forEach(MapDescriptionYaml::generateForMap));
+      progressIndicator.accept(generateTask);
+    } else {
+      generateTask.run();
     }
   }
 }

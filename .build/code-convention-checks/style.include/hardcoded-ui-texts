@@ -1,0 +1,3 @@
+new J(Label|Button|CheckBox|RadioButton|Menu|(CheckBox|RadioButton)?MenuItem|Dialog|Frame|TextArea|(Button|Label|Menu|MenuItem|MenuItemCheckBox|CheckBox)Builder)\((([^"(),;]|\([^"()]*\))*\+ )?"[^"]*[A-Za-z]{3}
+(setText|setTitle|setToolTipText|toolTip|toolTipText|title|text|createTitledBorder|addTab|addLabel|SwingAction\.of)\((([^"(),;]|\([^"()]*\))*\+ )?"[^"]*[A-Za-z]{3}
+(JOptionPane\.show[A-Za-z]+|SwingComponents\.(show(Error|Dialog|Warning)[A-Za-z]*|promptUser|newMessageDialog))\(([^";-]|"[^"]*")*"[^"]*[A-Za-z]{3}

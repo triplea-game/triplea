@@ -48,10 +48,12 @@ import java.nio.file.Path;
 import java.util.Collection;
 import java.util.Iterator;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import javax.annotation.Nullable;
+import javax.swing.tree.TreeNode;
 import lombok.Getter;
 import lombok.Setter;
 import lombok.extern.slf4j.Slf4j;
@@ -252,7 +254,8 @@ public class ServerGame extends AbstractGame {
             blockingObserver.joinGame(bytes, playerManager.getPlayerMapping());
           } catch (final Exception e) {
             if (e.getCause() instanceof ConnectionLostException) {
-              log.error("Connection lost to observer while joining: " + newNode.getName(), e);
+              // An error would show a dialog to this player
+              log.info("Connection lost to observer while joining: {}", newNode.getName(), e);
             } else {
               log.error("Failed to join game", e);
             }
@@ -289,7 +292,7 @@ public class ServerGame extends AbstractGame {
         delegateExecutionManager.newInboundImplementation(
             delegate, new Class<?>[] {delegate.getRemoteType()});
     final RemoteName descriptor = getRemoteName(delegate);
-    messengers.registerRemote(wrappedDelegate, descriptor);
+    messengers.registerSingleThreadedRemote(wrappedDelegate, descriptor);
   }
 
   public static RemoteName getRemoteName(final IDelegate delegate) {
@@ -424,11 +427,20 @@ public class ServerGame extends AbstractGame {
   }
 
   private void autoSaveBefore(final IDelegate delegate) {
-    saveGame(launchAction.getAutoSaveFileUtils().getBeforeStepAutoSaveFile(delegate.getName()));
+    autoSave(launchAction.getAutoSaveFileUtils().getBeforeStepAutoSaveFile(delegate.getName()));
+  }
+
+  /** Saves the game. The game goes on if that fails. */
+  private void autoSave(final Path file) {
+    try {
+      saveGame(file);
+    } catch (final IOException e) {
+      log.error("Failed to save game to file: " + file.toAbsolutePath(), e);
+    }
   }
 
   @Override
-  public void saveGame(final Path file) {
+  public void saveGame(final Path file) throws IOException {
     checkNotNull(file);
 
     final Path parentDir = file.getParent();
@@ -486,7 +498,7 @@ public class ServerGame extends AbstractGame {
     }
     if (gameData.getSequence().next()) {
       gameData.getHistory().getHistoryWriter().startNextRound(gameData.getSequence().getRound());
-      saveGame(
+      autoSave(
           gameData.getSequence().getRound() % 2 == 0
               ? launchAction.getAutoSaveFileUtils().getEvenRoundAutoSaveFile()
               : launchAction.getAutoSaveFileUtils().getOddRoundAutoSaveFile());
@@ -525,14 +537,14 @@ public class ServerGame extends AbstractGame {
 
   private void autoSaveAfter(final String stepName) {
     final var saveUtils = launchAction.getAutoSaveFileUtils();
-    saveGame(saveUtils.getAfterStepAutoSaveFile(saveUtils.getAutoSaveStepName(stepName)));
+    autoSave(saveUtils.getAfterStepAutoSaveFile(saveUtils.getAutoSaveStepName(stepName)));
   }
 
   private void autoSaveAfter(final IDelegate delegate) {
     final String typeName = delegate.getClass().getTypeName();
     final String stepName =
         typeName.substring(typeName.lastIndexOf('.') + 1).replaceFirst("Delegate$", "");
-    saveGame(launchAction.getAutoSaveFileUtils().getAfterStepAutoSaveFile(stepName));
+    autoSave(launchAction.getAutoSaveFileUtils().getAfterStepAutoSaveFile(stepName));
   }
 
   private void endStep() {
@@ -597,7 +609,7 @@ public class ServerGame extends AbstractGame {
     if (needToInitialize) {
       addPlayerTypesToGameData(gamePlayers.values(), playerManager, bridge);
     }
-    notifyGameStepChanged(stepIsRestoredFromSavedGame);
+    notifyGameStepChanged(stepIsRestoredFromSavedGame && isCurrentStepInHistory());
     delegateExecutionManager.enterDelegateExecution();
     try {
       final IDelegate delegate = getCurrentStep().getDelegate();
@@ -629,6 +641,18 @@ public class ServerGame extends AbstractGame {
               messengers.getRemote(ClientGame.getRemoteStepAdvancerName(destination));
       advancer.startPlayerStep(getCurrentStep().getName(), gamePlayer);
     }
+  }
+
+  /** Some autosaves are made between two steps, when the history doesn't have the next one yet. */
+  private boolean isCurrentStepInHistory() {
+    TreeNode node = gameData.getHistory().getLastNode();
+    while (node != null && !(node instanceof Step)) {
+      node = node.getParent();
+    }
+    final GameStep currentStep = getCurrentStep();
+    return node instanceof Step lastStep
+        && lastStep.getStepName().equals(currentStep.getName())
+        && lastStep.getPlayerId().equals(Optional.ofNullable(currentStep.getPlayerId()));
   }
 
   private void notifyGameStepChanged(final boolean loadedFromSavedGame) {

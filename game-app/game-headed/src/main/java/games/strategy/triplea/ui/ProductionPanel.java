@@ -12,6 +12,7 @@ import games.strategy.engine.data.ResourceCollection;
 import games.strategy.engine.data.Territory;
 import games.strategy.engine.data.Unit;
 import games.strategy.engine.data.UnitType;
+import games.strategy.engine.framework.I18n;
 import games.strategy.triplea.Constants;
 import games.strategy.triplea.attachments.UnitAttachment;
 import games.strategy.triplea.delegate.Matches;
@@ -72,7 +73,8 @@ class ProductionPanel extends JPanel {
 
   private IntegerMap<Resource> reserved = new IntegerMap<>();
 
-  final Action doneAction = SwingAction.of("Done", () -> dialog.setVisible(false));
+  final Action doneAction =
+      SwingAction.of(I18n.text("actions.ActionPanel.done"), () -> dialog.setVisible(false));
 
   ProductionPanel(final UiContext uiContext) {
     this.uiContext = uiContext;
@@ -108,7 +110,13 @@ class ProductionPanel extends JPanel {
       final GameData data,
       final boolean bid,
       final IntegerMap<ProductionRule> initialPurchase) {
-    dialog = new JDialog(parent, bid ? "Produce (bid)" : "Produce", true);
+    dialog =
+        new JDialog(
+            parent,
+            bid
+                ? I18n.text("actions.ProductionPanel.titleBid")
+                : I18n.text("actions.ProductionPanel.title"),
+            true);
     dialog.setContentPane(this);
 
     SwingKeyBinding.addKeyBinding(
@@ -120,8 +128,7 @@ class ProductionPanel extends JPanel {
     this.bid = bid;
     this.data = data;
     done = new JButton(doneAction);
-    done.setToolTipText(
-        "Click this button or press 'ctrl+enter' to confirm purchase and close this window");
+    done.setToolTipText(I18n.text("actions.ProductionPanel.doneTooltip"));
     SwingUtilities.invokeLater(() -> done.requestFocusInWindow());
     this.initRules(gamePlayer, initialPurchase);
     this.initLayout();
@@ -143,10 +150,15 @@ class ProductionPanel extends JPanel {
       final GamePlayer player, final IntegerMap<ProductionRule> initialPurchase) {
     try (GameData.Unlocker ignored = this.data.acquireReadLock()) {
       gamePlayer = player;
+      final ResourceCollection resources = getResources();
+      final ResourceCollection spent = new ResourceCollection(data);
       for (final ProductionRule productionRule : player.getProductionFrontier()) {
         final Rule rule = new Rule(productionRule, player);
-        final int initialQuantity = initialPurchase.getInt(productionRule);
-        rule.setQuantity(initialQuantity);
+        // The player may have fewer resources now than when the initial purchase was selected, eg:
+        // after loading a save game and paying for repairs, or after an edit.
+        final int affordableQuantity = resources.difference(spent).fitsHowOften(rule.getCost());
+        rule.setQuantity(Math.min(initialPurchase.getInt(productionRule), affordableQuantity));
+        spent.add(rule.getCost(), rule.getQuantity());
         rules.add(rule);
       }
     }
@@ -155,7 +167,7 @@ class ProductionPanel extends JPanel {
   protected void initLayout() {
     this.removeAll();
     this.setLayout(new GridBagLayout());
-    final JLabel legendLabel = new JLabel("Attack | Defense | Movement");
+    final JLabel legendLabel = new JLabel(I18n.text("actions.ProductionPanel.legend"));
     this.add(
         legendLabel,
         new GridBagConstraints(
@@ -259,7 +271,7 @@ class ProductionPanel extends JPanel {
 
   private void setLeft(final ResourceCollection resourceCollection, final int totalUnits) {
     remainingResources.removeAll();
-    left.setText(String.format("%d total units purchased. Remaining resources: ", totalUnits));
+    left.setText(I18n.text("actions.ProductionPanel.total", totalUnits) + " ");
     if (resourceCollection != null) {
       remainingResources.add(
           uiContext.getResourceImageFactory().getResourcesPanel(resourceCollection, gamePlayer));
@@ -322,8 +334,8 @@ class ProductionPanel extends JPanel {
   private static String getBuildLimitLabel(
       final UnitType type, final int owned, final int maxBuilt, final boolean multipleTypes) {
     return multipleTypes
-        ? type.getName() + ": " + owned + "/" + maxBuilt + " owned"
-        : "Owned: " + owned + "/" + maxBuilt;
+        ? I18n.text("actions.ProductionPanel.ownedOfType", type.getName(), owned, maxBuilt)
+        : I18n.text("actions.ProductionPanel.owned", owned, maxBuilt);
   }
 
   /**
@@ -462,8 +474,8 @@ class ProductionPanel extends JPanel {
         } else if (resourceOrUnit instanceof Resource) {
           final Resource resource = (Resource) resourceOrUnit;
           icon = uiContext.getResourceImageFactory().getLargeIcon(resource.getName());
-          info.setText("resource");
-          tooltip.append(resource.getName()).append(": resource");
+          info.setText(I18n.text("actions.ProductionPanel.resource"));
+          tooltip.append(I18n.text("actions.ProductionPanel.resourceTooltip", resource.getName()));
           name.setText(resource.getName());
           name.setForeground(Color.GREEN);
         }
@@ -493,7 +505,10 @@ class ProductionPanel extends JPanel {
       }
       if (numberOfUnitsGiven > 1) {
         final JLabel numberOfUnitsLabel =
-            new JLabel("<html>for " + numberOfUnitsGiven + "<br>" + " units</html>");
+            new JLabel(
+                "<html>"
+                    + I18n.text("actions.ProductionPanel.unitsPerPurchase", numberOfUnitsGiven)
+                    + "</html>");
         numberOfUnitsLabel.setFont(numberOfUnitsLabel.getFont().deriveFont(UIScale.scale(12f)));
         costPanel.add(
             numberOfUnitsLabel,

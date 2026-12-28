@@ -1,5 +1,6 @@
 package games.strategy.engine.lobby.client.ui.action;
 
+import games.strategy.engine.framework.I18n;
 import javax.annotation.Nonnull;
 import javax.swing.Action;
 import javax.swing.JFrame;
@@ -18,9 +19,10 @@ public class DisconnectPlayerModeratorAction {
 
   public Action toSwingAction() {
     return SwingAction.of(
-        "Disconnect " + userName,
+        I18n.text("lobby.DisconnectPlayerModeratorAction.name", userName),
         e -> {
-          if (new ActionConfirmation(parent).confirm(("Disconnect " + userName))) {
+          if (new ActionConfirmation(parent)
+              .confirm(I18n.text("lobby.DisconnectPlayerModeratorAction.confirm", userName))) {
             playerToLobbyConnection.disconnectPlayer(playerChatId);
           }
         });

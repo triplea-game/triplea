@@ -116,7 +116,10 @@ public final class GameParser {
                 .flatMap(MapDescriptionYaml::fromFile)
                 .ifPresent(
                     mapDescriptionYaml -> {
-                      data.setGameName(mapDescriptionYaml.findGameNameFromXmlFileName(xmlFile));
+                      // without an entry in 'map.yml', the game keeps the name from its XML
+                      mapDescriptionYaml
+                          .findGameNameFromXmlFileName(xmlFile)
+                          .ifPresent(data::setGameName);
                       data.setMapName(mapDescriptionYaml.getMapName());
                     }));
 
@@ -135,12 +138,15 @@ public final class GameParser {
             return new GameParser(xmlFile, xmlGameElementMapper, collectAttachmentOrderAndValues)
                 .parse(inputStream);
           } catch (final Exception e) {
-            log.warn(
-                "Failed to load map. Be sure to use the latest TripleA. Failed parsing:"
-                    + xmlFile
-                    + ", "
-                    + e.getMessage(),
-                e);
+            // The thread is interrupted if the user cancelled, who then needs no error message.
+            if (!Thread.currentThread().isInterrupted()) {
+              log.warn(
+                  "Failed to load map. Be sure to use the latest TripleA. Failed parsing:"
+                      + xmlFile
+                      + ", "
+                      + e.getMessage(),
+                  e);
+            }
             return null;
           }
         });

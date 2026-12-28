@@ -22,6 +22,7 @@ import games.strategy.triplea.formatter.MyFormatter;
 import java.io.Serializable;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -37,7 +38,9 @@ import org.triplea.sound.SoundPath;
 /** Logic to fire rockets. */
 public class RocketsFireHelper implements Serializable {
   private static final long serialVersionUID = -3694482580987118444L;
+  // the territories whose rockets have a target but did not fire yet
   private final Set<Territory> attackingFromTerritories = new HashSet<>();
+  // the target of every rocket, including those that fired
   private final Map<Territory, Territory> attackedTerritories = new LinkedHashMap<>();
   private final Map<Territory, Unit> attackedUnits = new LinkedHashMap<>();
   private boolean needToFindRocketTargets;
@@ -65,8 +68,10 @@ public class RocketsFireHelper implements Serializable {
 
   /**
    * Fire rockets if we are v1 In this rule set, each player only gets one rocket attack per turn.
+   *
+   * @param onFired see {@link #fireRocket}
    */
-  public static void fireWW2V1IfNeeded(final IDelegateBridge bridge) {
+  public static void fireWW2V1IfNeeded(final IDelegateBridge bridge, final Runnable onFired) {
     final GameData data = bridge.getData();
     final GamePlayer player = bridge.getGamePlayer();
     // If we don't have rockets or aren't V1 then do nothing.
@@ -89,7 +94,7 @@ public class RocketsFireHelper implements Serializable {
     final Territory attacked = getTarget(targets, bridge, null);
 
     if (attacked != null) {
-      new RocketsFireHelper().fireRocket(bridge, data, null, attacked);
+      new RocketsFireHelper().fireRocket(bridge, data, null, attacked, onFired);
     }
   }
 
@@ -101,23 +106,22 @@ public class RocketsFireHelper implements Serializable {
       final IDelegateBridge bridge, final boolean fireRocketsImmediately) {
     final GameData data = bridge.getData();
     final GamePlayer player = bridge.getGamePlayer();
-    final Map<Territory, Integer> previouslyAttackedTerritories = new LinkedHashMap<>();
     final int maxAttacks = data.getTechTracker().getRocketNumberPerTerritory(player);
     for (final Territory attackFrom : getTerritoriesWithRockets(data, player)) {
+      if (attackedTerritories.containsKey(attackFrom)) {
+        continue;
+      }
       final Set<Territory> targets = getTargetsWithinRange(attackFrom, data, player);
-      for (final Territory t : previouslyAttackedTerritories.keySet()) {
-        // negative Rocket Number per Territory == unlimited
-        if (maxAttacks >= 0 && maxAttacks <= previouslyAttackedTerritories.get(t)) {
-          targets.remove(t);
-        }
+      // negative Rocket Number per Territory == unlimited
+      if (maxAttacks >= 0) {
+        targets.removeIf(t -> maxAttacks <= Collections.frequency(attackedTerritories.values(), t));
       }
       if (targets.isEmpty()) {
         continue;
       }
       // Ask the user where each rocket launcher should target.
-      Territory targetTerritory;
       while (true) {
-        targetTerritory = getTarget(targets, bridge, attackFrom);
+        final Territory targetTerritory = getTarget(targets, bridge, attackFrom);
         if (targetTerritory == null) {
           break;
         }
@@ -159,22 +163,14 @@ public class RocketsFireHelper implements Serializable {
         }
         attackedTerritories.put(attackFrom, targetTerritory);
         attackedUnits.put(attackFrom, unitTarget);
+        attackingFromTerritories.add(attackFrom);
         // Sequentially Targeted Rockets are target, fire, target, fire ...
         // Sensible (non-sequential) Rockets are target, target, target, fire, fire, fire.
         if (fireRocketsImmediately) {
-          fireRocket(bridge, data, attackFrom, targetTerritory);
-          break;
+          fireAimedRockets(bridge);
         }
-        // Can't add this value above because it would cause the rocket to fire twice in a
-        // Sequentially Targeted rocket
-        // scenario
-        attackingFromTerritories.add(attackFrom);
         break;
       } // while (true)
-      if (targetTerritory != null) {
-        final int numAttacks = previouslyAttackedTerritories.getOrDefault(targetTerritory, 0);
-        previouslyAttackedTerritories.put(targetTerritory, numAttacks + 1);
-      }
     }
   }
 
@@ -183,13 +179,21 @@ public class RocketsFireHelper implements Serializable {
    * target them too.
    */
   public void fireRockets(final IDelegateBridge bridge) {
+    fireAimedRockets(bridge);
     if (needToFindRocketTargets) {
       findRocketTargetsAndFireIfNeeded(bridge, true);
-    } else {
-      for (final Territory attackingFrom : attackingFromTerritories) {
-        // Roll dice for the rocket attack damage and apply it
-        fireRocket(bridge, bridge.getData(), attackingFrom, attackedTerritories.get(attackingFrom));
-      }
+    }
+  }
+
+  private void fireAimedRockets(final IDelegateBridge bridge) {
+    for (final Territory attackingFrom : List.copyOf(attackingFromTerritories)) {
+      // Roll dice for the rocket attack damage and apply it
+      fireRocket(
+          bridge,
+          bridge.getData(),
+          attackingFrom,
+          attackedTerritories.get(attackingFrom),
+          () -> attackingFromTerritories.remove(attackingFrom));
     }
   }
 
@@ -251,11 +255,18 @@ public class RocketsFireHelper implements Serializable {
     return bridge.getRemotePlayer().whereShouldRocketsAttack(targets, from);
   }
 
+  /**
+   * Rolls for a rocket, applies the damage and tells the players.
+   *
+   * @param onFired Has to note that the rocket has fired. The game can be saved while the players
+   *     are told, and goes on with the rockets when it is loaded.
+   */
   private void fireRocket(
       final IDelegateBridge bridge,
       final GameData data,
       final Territory attackFrom,
-      final Territory attackedTerritory) {
+      final Territory attackedTerritory,
+      final Runnable onFired) {
     final GamePlayer player = bridge.getGamePlayer();
     final GamePlayer attacked = attackedTerritory.getOwner();
     final Resource pus = data.getResourceList().getResourceOrThrow(Constants.PUS);
@@ -464,36 +475,19 @@ public class RocketsFireHelper implements Serializable {
     }
     // Record the PUs lost
     data.getMoveDelegate().pusLost(attackedTerritory, cost);
+    final String message;
     if (damageFromBombingDoneToUnits && unit != null) {
-      getRemote(bridge)
-          .reportMessage(
-              "Rocket attack in "
-                  + attackedTerritory.getName()
-                  + " does "
-                  + cost
-                  + " damage to "
-                  + unit,
-              "Rocket attack in "
-                  + attackedTerritory.getName()
-                  + " does "
-                  + cost
-                  + " damage to "
-                  + unit);
-      bridge
-          .getHistoryWriter()
-          .startEvent(
-              "Rocket attack in "
-                  + attackedTerritory.getName()
-                  + " does "
-                  + cost
-                  + " damage to "
-                  + unit);
+      message =
+          "Rocket attack in "
+              + attackedTerritory.getName()
+              + " does "
+              + cost
+              + " damage to "
+              + unit;
+      bridge.getHistoryWriter().startEvent(message);
     } else {
       cost *= Properties.getPuMultiplier(data.getProperties());
-      getRemote(bridge)
-          .reportMessage(
-              "Rocket attack in " + attackedTerritory.getName() + " costs: " + cost,
-              "Rocket attack in " + attackedTerritory.getName() + " costs: " + cost);
+      message = "Rocket attack in " + attackedTerritory.getName() + " costs: " + cost;
       // Trying to remove more PUs than the victim has is A Bad Thing[tm]
       final int availForRemoval = attacked.getResources().getQuantity(pus);
       if (cost > availForRemoval) {
@@ -535,6 +529,8 @@ public class RocketsFireHelper implements Serializable {
         bridge.addChange(removeDead);
       }
     }
+    onFired.run();
+    getRemote(bridge).reportMessage(message, message);
     // play a sound
     if (cost > 0) {
       bridge.getSoundChannelBroadcaster().playSoundForAll(SoundPath.CLIP_BOMBING_ROCKET, player);

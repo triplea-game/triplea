@@ -3,6 +3,7 @@ package games.strategy.triplea.ui;
 import com.google.common.annotations.VisibleForTesting;
 import games.strategy.engine.data.GameData;
 import games.strategy.engine.data.Unit;
+import games.strategy.engine.framework.I18n;
 import games.strategy.triplea.Properties;
 import games.strategy.triplea.ResourceLoader;
 import games.strategy.triplea.delegate.data.CasualtyList;
@@ -166,13 +167,14 @@ public final class UnitChooser extends JPanel {
   void setMax(final int max) {
     total = max;
     textFieldListener.changedValue(null);
+    entries.forEach(entry -> entry.hideHitColumnsBeyond(max));
     autoSelectButton.setVisible(false);
   }
 
   void setMaxAndShowMaxButton(final int max) {
     total = max;
     textFieldListener.changedValue(null);
-    autoSelectButton.setText("Max");
+    autoSelectButton.setText(I18n.text("actions.UnitChooser.max"));
   }
 
   public void setAllButtonVisible(boolean visible) {
@@ -192,7 +194,7 @@ public final class UnitChooser extends JPanel {
     for (final ChooserEntry entry : entries) {
       entry.setLeftToSelect(total - selected);
     }
-    leftToSelect.setText("Left to select: " + (total - selected));
+    leftToSelect.setText(I18n.text("actions.UnitChooser.leftToSelect", total - selected));
   }
 
   private void checkMatches() {
@@ -284,7 +286,7 @@ public final class UnitChooser extends JPanel {
     title.setVisible(false);
     final Insets emptyInsets = new Insets(0, 0, 0, 0);
     final Dimension buttonSize = new Dimension(80, 20);
-    autoSelectButton = new JButton("All");
+    autoSelectButton = new JButton(I18n.text("actions.UnitChooser.all"));
     autoSelectButton.setPreferredSize(buttonSize);
     add(
         title,
@@ -446,6 +448,7 @@ public final class UnitChooser extends JPanel {
     private final List<Integer> defaultHits;
     private final List<ScrollableTextField> hitTexts;
     private final List<JLabel> hitLabel = new ArrayList<>();
+    private final List<UnitChooserEntryIcon> hitIcons = new ArrayList<>();
     private int leftToSelect;
     private final boolean hasMultipleHits;
 
@@ -487,20 +490,22 @@ public final class UnitChooser extends JPanel {
                 .gridHeight(1)
                 .anchor(GridBagConstraintsAnchor.WEST)
                 .fill(GridBagConstraintsFill.HORIZONTAL);
+        final UnitChooserEntryIcon icon = new UnitChooserEntryIcon(damaged);
+        hitIcons.add(icon);
         panel.add(
-            new UnitChooserEntryIcon(damaged),
-            builder.insets(new Insets(0, (i == 0 ? 0 : 8), 0, 0)).gridX(gridx++).build());
+            icon, builder.insets(new Insets(0, (i == 0 ? 0 : 8), 0, 0)).gridX(gridx++).build());
         if (i == 0) {
           // -1 indicates a transport whose movement ended due to unloading already.
           if (category.getMovement().compareTo(new BigDecimal(-1)) != 0) {
             panel.add(
-                new JLabel("mvt " + category.getMovement()),
+                new JLabel(I18n.text("actions.UnitChooser.movement", category.getMovement())),
                 builder.insets(new Insets(0, 4, 0, 4)).gridX(gridx).build());
           }
           gridx++; // Increment outside the if to avoid misalignment.
           if (category.getTransportCost() != -1) {
             panel.add(
-                new JLabel("cst " + category.getTransportCost()),
+                new JLabel(
+                    I18n.text("actions.UnitChooser.transportCost", category.getTransportCost())),
                 builder.insets(new Insets(0, 4, 0, 4)).gridX(gridx).build());
           }
           gridx++; // Increment outside the if to avoid misalignment.
@@ -510,6 +515,19 @@ public final class UnitChooser extends JPanel {
         scroll.addChangeListener(field -> updateLeftToSelect());
       }
       updateLeftToSelect();
+    }
+
+    /**
+     * Hides the columns no unit can reach: the n-th column takes the n-th hit on the same unit.
+     * They stay in the lists because the last column is the one that counts killed units.
+     */
+    private void hideHitColumnsBeyond(final int hits) {
+      for (int i = 1; i < hitTexts.size(); i++) {
+        final boolean reachable = i < hits;
+        hitIcons.get(i).setVisible(reachable);
+        hitLabel.get(i).setVisible(reachable);
+        hitTexts.get(i).setVisible(reachable);
+      }
     }
 
     int getMax() {
@@ -709,7 +727,7 @@ public final class UnitChooser extends JPanel {
 
     private BufferedImage loadImage(final String fileName) {
       return resourceLoader
-          .loadBufferedImage("misc", fileName)
+          .loadBufferedImage("misc/" + fileName)
           .orElseThrow(() -> new IllegalStateException("Missing image: " + fileName));
     }
 

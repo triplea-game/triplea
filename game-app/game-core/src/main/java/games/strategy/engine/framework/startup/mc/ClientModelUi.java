@@ -1,5 +1,6 @@
 package games.strategy.engine.framework.startup.mc;
 
+import games.strategy.engine.framework.IGame;
 import games.strategy.engine.framework.startup.login.ClientLoginUi;
 import java.util.Optional;
 import org.triplea.game.chat.ChatModel;
@@ -18,7 +19,15 @@ public interface ClientModelUi extends ClientLoginUi {
   /** Returns the user to game type selection and tells them why they could not join. */
   void showCannotJoinGame(String reason);
 
-  void showConnectionLost();
+  /**
+   * @param reason In words for the player, or empty if none is known.
+   */
+  void showConnectionLost(String reason);
+
+  /**
+   * Asks whether to save a game that the host has ended. Returns without waiting for the answer.
+   */
+  void offerToSave(IGame endedGame);
 
   void showHostBotWelcome(ChatModel chat);
 

@@ -48,7 +48,6 @@ final class ManagedMapStore implements DownloadListener {
 
   ManagedMapStore() {
     storeState = StoreState.UNINITIALIZED;
-    DownloadCoordinator.instance.addDownloadListener(this);
   }
 
   /// Stops this store receiving {@link DownloadCoordinator} broadcasts; the coordinator is a
@@ -158,6 +157,15 @@ final class ManagedMapStore implements DownloadListener {
           MessageFormat.format("No MapDownloadItem: {0} in map store {1}", download, this));
     }
     EventQueue.invokeLater(() -> updateStatus(List.of(managedMap), ManagedMapStatus.INSTALLED));
+  }
+
+  @Override
+  public void downloadFailed(MapDownloadItem download) {
+    getMapByName(download.getMapName())
+        .ifPresent(
+            map ->
+                EventQueue.invokeLater(
+                    () -> updateStatus(List.of(map), map.getStatusBeforeDownload())));
   }
 
   @Override

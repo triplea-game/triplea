@@ -6,14 +6,18 @@ import static games.strategy.engine.framework.CliProperties.TRIPLEA_HOST;
 import static games.strategy.engine.framework.CliProperties.TRIPLEA_NAME;
 import static games.strategy.engine.framework.CliProperties.TRIPLEA_PORT;
 
+import com.google.common.annotations.VisibleForTesting;
 import games.strategy.engine.data.GameData;
 import games.strategy.engine.framework.ClientGame;
 import games.strategy.engine.framework.GameDataManager;
 import games.strategy.engine.framework.GameObjectStreamFactory;
 import games.strategy.engine.framework.GameState;
+import games.strategy.engine.framework.I18n;
+import games.strategy.engine.framework.UpdateNeededHandler;
 import games.strategy.engine.framework.message.PlayerListing;
 import games.strategy.engine.framework.startup.launcher.IServerReady;
 import games.strategy.engine.framework.startup.launcher.LaunchAction;
+import games.strategy.engine.framework.startup.launcher.MapNotFoundException;
 import games.strategy.engine.framework.startup.login.ClientLogin;
 import games.strategy.engine.framework.startup.ui.PlayerTypes;
 import games.strategy.engine.framework.startup.ui.panels.main.game.selector.GameSelectorModel;
@@ -25,8 +29,11 @@ import games.strategy.net.IClientMessenger;
 import games.strategy.net.IMessengerErrorListener;
 import games.strategy.net.INode;
 import games.strategy.net.Messengers;
+import games.strategy.net.NetworkVersion;
+import games.strategy.net.websocket.transport.WebsocketClientMessenger;
 import games.strategy.triplea.settings.ClientSetting;
 import java.io.ByteArrayInputStream;
+import java.io.IOException;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -96,6 +103,10 @@ public class ClientModel implements IMessengerErrorListener {
         public void gameReset() {
           objectStreamFactory.setData(null);
           showMainFrame.run();
+          // A bot saves the game itself, and its players go on from that
+          if (game != null && !hostIsHeadlessBot && game.isWorthSaving()) {
+            ui.offerToSave(game);
+          }
         }
 
         @Override
@@ -144,6 +155,16 @@ public class ClientModel implements IMessengerErrorListener {
     return ui.promptForClientProps(playername);
   }
 
+  /** Tells the player who has to update, us or the host. */
+  @VisibleForTesting
+  void showOtherNetworkVersion(final int hostVersion) {
+    if (hostVersion > NetworkVersion.CURRENT) {
+      UpdateNeededHandler.handle(I18n.text("setup.ClientModel.hostIsNewer"));
+    } else {
+      ui.showLoginFailed(I18n.text("setup.ClientModel.hostIsOutdated"));
+    }
+  }
+
   /**
    * Factory method to create and connect a client messenger to server, returns false if not
    * connected (user messaging will be handled by this method). Method returns true if successfully
@@ -163,21 +184,31 @@ public class ClientModel implements IMessengerErrorListener {
       ui.showInvalidPort(port);
       return false;
     }
+    final ClientLogin login = new ClientLogin(ui);
     try {
-      messenger =
-          ClientMessengerFactory.newClientMessenger(
-              props, objectStreamFactory, new ClientLogin(ui));
+      messenger = ClientMessengerFactory.newClientMessenger(props, objectStreamFactory, login);
     } catch (final CouldNotLogInException e) {
-      ui.showLoginFailed(e.getMessage());
+      if (login.getHostNetworkVersion() == NetworkVersion.CURRENT) {
+        ui.showLoginFailed(e.getMessage());
+      } else {
+        showOtherNetworkVersion(login.getHostNetworkVersion());
+      }
       return false;
     } catch (final Exception ioe) {
       log.info("Error connecting to host", ioe);
       ui.showConnectionError(ioe.getMessage());
       return false;
     }
-    messenger.addErrorListener(this);
-
+    if (login.getHostNetworkVersion() != NetworkVersion.CURRENT) {
+      // A host from before these versions were checked lets everyone in.
+      messenger.shutDown();
+      showOtherNetworkVersion(login.getHostNetworkVersion());
+      return false;
+    }
     this.messengers = new Messengers(messenger);
+    // After the messengers, which release callers that wait for the host: the UI thread can be one,
+    // and this listener waits for that thread.
+    messenger.addErrorListener(this);
     messengers.registerChannelSubscriber(channelListener, IClientChannel.CHANNEL_NAME);
 
     chatModel = launchAction.createChatModel(ServerModel.CHAT_NAME, messengers);
@@ -237,6 +268,7 @@ public class ClientModel implements IMessengerErrorListener {
     // this normally takes a couple seconds, but can take up to 60 seconds for a huge game
     final GameData data = GameDataManager.loadGame(new ByteArrayInputStream(gameData)).orElse(null);
     if (data == null) {
+      ui.hideGameLoading();
       return;
     }
     objectStreamFactory.setData(data);
@@ -255,22 +287,48 @@ public class ClientModel implements IMessengerErrorListener {
             if (game != null) {
               try {
                 data.getGameLoader().startGame(game, playerSet, launchAction, chatModel.getChat());
+              } catch (final MapNotFoundException e) {
+                // The thrower prompts the user to download the map.
+                leaveGameThatFailedToStart();
+                return;
               } catch (final Exception e) {
                 log.error("Failed to start Game", e);
-                game.shutDown();
-                messenger.shutDown();
-                ui.hideGameLoading();
-                // an ugly hack, we need a better way to get the main frame
-                clientLeftGame.run();
+                leaveGameThatFailedToStart();
+                return;
               }
             }
             if (!gameRunning) {
-              ((IServerReady) messengers.getRemote(CLIENT_READY_CHANNEL)).clientReady();
+              notifyServerReady((IServerReady) messengers.getRemote(CLIENT_READY_CHANNEL));
             }
           } finally {
             ui.hideGameLoading();
           }
         });
+  }
+
+  private void leaveGameThatFailedToStart() {
+    // The loading window is always on top and would cover the dialog that explains the failure.
+    ui.hideGameLoading();
+    game.shutDown();
+    messenger.shutDown();
+    // an ugly hack, we need a better way to get the main frame
+    clientLeftGame.run();
+  }
+
+  /**
+   * Tells the host that this client has loaded the game. A connection lost meanwhile is not an
+   * error here because {@link #messengerInvalid} already tells the user about it.
+   */
+  @VisibleForTesting
+  static void notifyServerReady(final IServerReady serverReady) {
+    try {
+      serverReady.clientReady();
+    } catch (final RuntimeException e) {
+      if (!(e.getCause() instanceof IOException)) {
+        throw e;
+      }
+      log.info("Connection to host lost while starting the game", e);
+    }
   }
 
   public void takePlayer(final String playerName) {
@@ -338,7 +396,8 @@ public class ClientModel implements IMessengerErrorListener {
       Optional.ofNullable(chatModel.getChat())
           .ifPresent(chat -> chat.sendMessage("*** Was Disconnected ***"));
     }
-    ui.showConnectionLost();
+    // Only a relay says why, in words for players.
+    ui.showConnectionLost(messenger instanceof WebsocketClientMessenger ? reason.getMessage() : "");
   }
 
   private boolean getIsServerHeadlessTest() {

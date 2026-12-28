@@ -9,6 +9,7 @@ import games.strategy.engine.data.RelationshipTracker;
 import games.strategy.engine.data.RelationshipTracker.Relationship;
 import games.strategy.engine.data.RelationshipType;
 import games.strategy.engine.data.RelationshipTypeList;
+import games.strategy.engine.data.RepairFrontier;
 import games.strategy.engine.data.Route;
 import games.strategy.engine.data.Territory;
 import games.strategy.engine.data.Unit;
@@ -42,6 +43,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import javax.annotation.Nullable;
 import lombok.experimental.UtilityClass;
 import org.triplea.java.PredicateBuilder;
@@ -222,32 +224,30 @@ public final class Matches {
       Territory battleSite,
       int battleRound,
       Collection<Unit> enemyUnits) {
+    // Built once, not per unit: a simulated battle asks this of all its units many times
     final Collection<UnitType> enemyUnitTypes = UnitUtils.getUnitTypesFromUnitList(enemyUnits);
-    return u -> {
-      final boolean landBattle = !battleSite.isWater();
-      if (!landBattle && Matches.unitIsLand().test(u)) {
-        return false;
-      }
-      // still allow infrastructure type units that can provide support have combat abilities
-      // remove infrastructure units that can't take part in combat (air/naval bases, etc...)
-      if (!Matches.unitCanBeInBattle(attack, landBattle, battleRound, false, enemyUnitTypes)
-          .test(u)) {
-        return false;
-      }
-      // remove capturableOnEntering units (veqryn)
-      if (Matches.unitCanBeCapturedOnEnteringThisTerritory(attacker, battleSite).test(u)) {
-        return false;
-      }
-      // remove any allied air units that are stuck on damaged carriers (veqryn)
-      if (Matches.unitIsBeingTransported()
-          .and(Matches.unitIsAir())
-          .and(Matches.unitCanLandOnCarrier())
-          .test(u)) {
-        return false;
-      }
-      // remove any units that were in air combat (veqryn)
-      return !Matches.unitWasInAirBattle().test(u);
-    };
+    final boolean landBattle = !battleSite.isWater();
+    final Predicate<Unit> isLand = Matches.unitIsLand();
+    // still allow infrastructure type units that can provide support have combat abilities
+    // remove infrastructure units that can't take part in combat (air/naval bases, etc...)
+    final Predicate<Unit> canBeInBattle =
+        Matches.unitCanBeInBattle(attack, landBattle, battleRound, false, enemyUnitTypes);
+    // remove capturableOnEntering units (veqryn)
+    final Predicate<Unit> canBeCaptured =
+        Matches.unitCanBeCapturedOnEnteringThisTerritory(attacker, battleSite);
+    // remove any allied air units that are stuck on damaged carriers (veqryn)
+    final Predicate<Unit> isStuckOnCarrier =
+        Matches.unitIsBeingTransported()
+            .and(Matches.unitIsAir())
+            .and(Matches.unitCanLandOnCarrier());
+    // remove any units that were in air combat (veqryn)
+    final Predicate<Unit> wasInAirBattle = Matches.unitWasInAirBattle();
+    return u ->
+        (landBattle || !isLand.test(u))
+            && canBeInBattle.test(u)
+            && !canBeCaptured.test(u)
+            && !isStuckOnCarrier.test(u)
+            && !wasInAirBattle.test(u);
   }
 
   public static Predicate<Unit> unitHasAttackValueOfAtLeast(final int attackValue) {
@@ -325,28 +325,11 @@ public final class Matches {
   }
 
   public static Predicate<Unit> unitDestroyedWhenCapturedByOrFrom(final GamePlayer playerBy) {
-    return unitDestroyedWhenCapturedBy(playerBy).or(unitDestroyedWhenCapturedFrom());
-  }
-
-  private static Predicate<Unit> unitDestroyedWhenCapturedBy(final GamePlayer playerBy) {
     return u -> {
-      for (Tuple<String, GamePlayer> tuple : u.getUnitAttachment().getDestroyedWhenCapturedBy()) {
-        if (tuple.getFirst().equals("BY") && tuple.getSecond().equals(playerBy)) {
-          return true;
-        }
-      }
-      return false;
-    };
-  }
-
-  private static Predicate<Unit> unitDestroyedWhenCapturedFrom() {
-    return u -> {
-      for (Tuple<String, GamePlayer> tuple : u.getUnitAttachment().getDestroyedWhenCapturedBy()) {
-        if (tuple.getFirst().equals("FROM") && tuple.getSecond().equals(u.getOwner())) {
-          return true;
-        }
-      }
-      return false;
+      final List<Tuple<String, GamePlayer>> byOrFrom =
+          u.getUnitAttachment().getDestroyedWhenCapturedBy();
+      return byOrFrom.contains(Tuple.of("BY", playerBy))
+          || byOrFrom.contains(Tuple.of("FROM", u.getOwner()));
     };
   }
 
@@ -391,6 +374,12 @@ public final class Matches {
 
   public static Predicate<Unit> unitHasNotTakenAnyBombingUnitDamage() {
     return unitHasTakenSomeBombingUnitDamage().negate();
+  }
+
+  public static Predicate<Unit> unitHasRepairRuleIn(final RepairFrontier repairFrontier) {
+    return unit ->
+        repairFrontier.getRules().stream()
+            .anyMatch(repairRule -> repairRule.getAnyResultKey().equals(unit.getType()));
   }
 
   public static Predicate<Unit> unitIsDisabled() {
@@ -696,7 +685,7 @@ public final class Matches {
     };
   }
 
-  private static Predicate<Unit> unitIsAaThatCanFireOnRound(final int battleRoundNumber) {
+  public static Predicate<Unit> unitIsAaThatCanFireOnRound(final int battleRoundNumber) {
     return u -> unitTypeIsAaThatCanFireOnRound(battleRoundNumber).test(u.getType());
   }
 
@@ -887,16 +876,13 @@ public final class Matches {
   public static Predicate<Territory>
       territoryHasOwnedAtBeginningOfTurnIsFactoryOrCanProduceUnitsNeighbor(
           final GamePlayer player) {
-    return t ->
-        !player
-            .getData()
-            .getMap()
-            .getNeighbors(t, territoryHasOwnedAtBeginningOfTurnIsFactoryOrCanProduceUnits(player))
-            .isEmpty();
+    return territoryHasNeighborMatching(
+        player.getData().getMap(),
+        territoryHasOwnedAtBeginningOfTurnIsFactoryOrCanProduceUnits(player));
   }
 
   public static Predicate<Territory> territoryHasWaterNeighbor(final GameMap gameMap) {
-    return t -> !gameMap.getNeighbors(t, territoryIsWater()).isEmpty();
+    return territoryHasNeighborMatching(gameMap, territoryIsWater());
   }
 
   public static Predicate<Territory> territoryIsOwnedAndHasOwnedUnitMatching(
@@ -983,38 +969,28 @@ public final class Matches {
         return false;
       }
       return territoryIsPassableAndNotRestricted(player).test(t)
-          && !(territoryIsLand().test(t)
-              && !player
-                  .getData()
-                  .getRelationshipTracker()
-                  .canMoveAirUnitsOverOwnedLand(player, t.getOwner()));
+          && territoryAllowsCanMoveAirUnitsOverOwnedLand(player).test(t);
     };
   }
 
   public static Predicate<Territory> territoryIsPassableAndNotRestricted(final GamePlayer player) {
-    return t -> {
-      if (territoryIsImpassable().test(t)) {
-        return false;
-      }
-      if (!Properties.getMovementByTerritoryRestricted(player.getData().getProperties())) {
-        return true;
-      }
-      final RulesAttachment ra = player.getRulesAttachment();
-      if (ra == null || ra.getMovementRestrictionTerritories() == null) {
-        return true;
-      }
-      final Collection<Territory> listedTerritories =
-          ra.getListedTerritories(ra.getMovementRestrictionTerritories(), true, true);
-      return (ra.isMovementRestrictionTypeAllowed() == listedTerritories.contains(t));
-    };
-  }
-
-  private static Predicate<Territory> territoryIsImpassableToLandUnits(final GamePlayer player) {
-    return t -> t.isWater() || territoryIsPassableAndNotRestricted(player).negate().test(t);
+    final Predicate<Territory> isPassable = territoryIsImpassable().negate();
+    if (!Properties.getMovementByTerritoryRestricted(player.getData().getProperties())) {
+      return isPassable;
+    }
+    final RulesAttachment ra = player.getRulesAttachment();
+    if (ra == null || ra.getMovementRestrictionTerritories() == null) {
+      return isPassable;
+    }
+    // Parsed here, not per territory: a route search tests thousands
+    final Collection<Territory> listedTerritories =
+        ra.getListedTerritories(ra.getMovementRestrictionTerritories(), true, true);
+    final boolean isListAllowed = ra.isMovementRestrictionTypeAllowed();
+    return isPassable.and(t -> isListAllowed == listedTerritories.contains(t));
   }
 
   public static Predicate<Territory> territoryIsNotImpassableToLandUnits(final GamePlayer player) {
-    return t -> territoryIsImpassableToLandUnits(player).negate().test(t);
+    return t -> !t.isWater() && territoryIsPassableAndNotRestricted(player).test(t);
   }
 
   /**
@@ -1039,23 +1015,15 @@ public final class Matches {
     final boolean neutralsPassable = !Properties.getNeutralsImpassable(properties);
     final boolean areNeutralsPassableByAir =
         neutralsPassable && Properties.getNeutralFlyoverAllowed(properties);
+    final Predicate<Territory> isPassable =
+        territoryIsPassableAndNotRestricted(playerWhoOwnsAllTheUnitsMoving);
     return t -> {
-      if (territoryIsImpassable().test(t)) {
-        return false;
-      }
       if ((!neutralsPassable || (hasAirUnitsNotBeingTransported && !areNeutralsPassableByAir))
           && territoryIsNeutralButNotWater().test(t)) {
         return false;
       }
-      if (Properties.getMovementByTerritoryRestricted(properties)) {
-        final RulesAttachment ra = playerWhoOwnsAllTheUnitsMoving.getRulesAttachment();
-        if (ra != null && ra.getMovementRestrictionTerritories() != null) {
-          final Collection<Territory> listedTerritories =
-              ra.getListedTerritories(ra.getMovementRestrictionTerritories(), true, true);
-          if (ra.isMovementRestrictionTypeAllowed() != listedTerritories.contains(t)) {
-            return false;
-          }
-        }
+      if (!isPassable.test(t)) {
+        return false;
       }
       if (hasLandUnitsNotBeingTransportedOrBeingLoaded && t.isWater()) {
         return false;
@@ -1473,6 +1441,48 @@ public final class Matches {
     return t -> tracker.wasBattleFought(t) || tracker.wasBlitzed(t);
   }
 
+  /**
+   * Bypassable units consist of: submarines when {@code Constant.IGNORE_SUB_IN_MOVEMENT} is true,
+   * transports when {@code Constant.IGNORE_TRANSPORT_IN_MOVEMENT} is true, land units on
+   * transports, air units, and units with the unit attachment {@code canBeMovedThroughByEnemies}.
+   * Returns true if the embattled sea zone contains at least one defending unit that is not
+   * bypassable.
+   */
+  public static Predicate<Territory> territoryWasFoughtOverByNonBypassableUnits(
+      final BattleTracker tracker, final GameProperties properties) {
+    return t -> {
+      if (!territoryWasFoughtOver(tracker).test(t)) {
+        return false;
+      }
+      final Collection<Unit> defenders = tracker.getDefendingUnitsAtStartOfBattle(t);
+      // If defenders is empty, this may indicate that a save game was loaded before
+      // defendingUnitsAtStartOfBattle existed. In that case, assume the territory was not fought
+      // over by non-bypassable units (i.e. safe for retreating).
+      if (defenders.isEmpty()) {
+        return false;
+      }
+      return defenders.stream()
+          .anyMatch(
+              unit -> {
+                final boolean bypassableTransport =
+                    Properties.getIgnoreTransportInMovement(properties)
+                        && Matches.unitIsSeaTransportButNotCombatSeaTransport().test(unit);
+                final boolean bypassableAir = Matches.unitIsAir().test(unit);
+                final boolean canBeMovedThroughByEnemies =
+                    Matches.unitCanBeMovedThroughByEnemies().test(unit);
+                // territoryWasFoughtOverByNonBypassableUnits is only used for sea zones (callers
+                // also require territoryIsWater), so any land unit here is cargo on a transport and
+                // must not block retreat by itself.
+                final boolean landUnitsOnTransport = Matches.unitIsLand().test(unit);
+
+                return !bypassableTransport
+                    && !bypassableAir
+                    && !canBeMovedThroughByEnemies
+                    && !landUnitsOnTransport;
+              });
+    };
+  }
+
   public static Predicate<Unit> unitIsSubmerged() {
     return Unit::getSubmerged;
   }
@@ -1497,33 +1507,21 @@ public final class Matches {
   static Predicate<Unit> unitCanRepairThisUnit(
       final Unit damagedUnit, final Territory territoryOfRepairUnit) {
     return unitCanRepair -> {
-      final Set<GamePlayer> players =
-          GameStepPropertiesHelper.getCombinedTurns(damagedUnit.getData(), damagedUnit.getOwner());
-      if (players.size() > 1) {
-
-        // If combined turns then can repair as long as at least 1 capital is owned except at
-        // territories that a
-        // combined capital isn't owned
-        boolean atLeastOnePlayerOwnsCapital = false;
-        for (final GamePlayer player : players) {
-          final boolean ownCapital =
-              TerritoryAttachment.doWeHaveEnoughCapitalsToProduce(
-                  player, damagedUnit.getData().getMap());
-          atLeastOnePlayerOwnsCapital = atLeastOnePlayerOwnsCapital || ownCapital;
-          if (!ownCapital && territoryOfRepairUnit.isOwnedBy(player)) {
-            return false;
-          }
-        }
-        if (!atLeastOnePlayerOwnsCapital) {
+      // Facilities only work while the unit owner or, with combined turns, at least one of the
+      // players controls their capital, and not in territories of a player who lost theirs
+      boolean atLeastOnePlayerOwnsCapital = false;
+      for (final GamePlayer player :
+          GameStepPropertiesHelper.getCombinedTurns(
+              damagedUnit.getData(), damagedUnit.getOwner())) {
+        if (TerritoryAttachment.doWeHaveEnoughCapitalsToProduce(
+            player, damagedUnit.getData().getMap())) {
+          atLeastOnePlayerOwnsCapital = true;
+        } else if (territoryOfRepairUnit.isOwnedBy(player)) {
           return false;
         }
-      } else {
-
-        // Damaged units can only be repaired by facilities if the unit owner controls their capital
-        if (!TerritoryAttachment.doWeHaveEnoughCapitalsToProduce(
-            damagedUnit.getOwner(), damagedUnit.getData().getMap())) {
-          return false;
-        }
+      }
+      if (!atLeastOnePlayerOwnsCapital) {
+        return false;
       }
       final UnitAttachment ua = unitCanRepair.getUnitAttachment();
       return ua.getRepairsUnits().keySet().contains(damagedUnit.getType());
@@ -1546,42 +1544,41 @@ public final class Matches {
       if (!damaged.test(damagedUnit)) {
         return false;
       }
-      final Predicate<Unit> repairUnit =
-          alliedUnit(player)
-              .and(unitCanRepairOthers())
-              .and(unitCanRepairThisUnit(damagedUnit, territory));
-      if (territory.anyUnitsMatch(repairUnit)) {
-        return true;
-      }
-      if (unitIsSea().test(damagedUnit)) {
-        final Collection<Territory> neighbors =
-            player.getData().getMap().getNeighbors(territory, territoryIsLand());
-        for (final Territory current : neighbors) {
-          final Predicate<Unit> repairUnitLand =
-              alliedUnit(player)
-                  .and(unitCanRepairOthers())
-                  .and(unitCanRepairThisUnit(damagedUnit, current))
-                  .and(unitIsLand());
-          if (current.anyUnitsMatch(repairUnitLand)) {
-            return true;
-          }
-        }
-      } else if (unitIsLand().test(damagedUnit)) {
-        final Collection<Territory> neighbors =
-            player.getData().getMap().getNeighbors(territory, territoryIsWater());
-        for (final Territory current : neighbors) {
-          final Predicate<Unit> repairUnitSea =
-              alliedUnit(player)
-                  .and(unitCanRepairOthers())
-                  .and(unitCanRepairThisUnit(damagedUnit, current))
-                  .and(unitIsSea());
-          if (current.anyUnitsMatch(repairUnitSea)) {
-            return true;
-          }
-        }
-      }
-      return false;
+      return getUnitsThatCanRepair(damagedUnit, territory, player).findAny().isPresent();
     };
+  }
+
+  /**
+   * Returns the units allied to {@code player} that can repair {@code damagedUnit} in {@code
+   * territory}: all in the territory itself, land units next to a sea unit, and sea units next to a
+   * land unit.
+   */
+  static Stream<Unit> getUnitsThatCanRepair(
+      final Unit damagedUnit, final Territory territory, final GamePlayer player) {
+    final Predicate<Unit> repairUnit = alliedUnit(player).and(unitCanRepairOthers());
+    final Stream<Unit> inTerritory =
+        territory
+            .getMatches(repairUnit.and(unitCanRepairThisUnit(damagedUnit, territory)))
+            .stream();
+    final boolean isSea = unitIsSea().test(damagedUnit);
+    if (!isSea && !unitIsLand().test(damagedUnit)) {
+      return inTerritory;
+    }
+    final Predicate<Unit> neighboringRepairUnit =
+        repairUnit.and(isSea ? unitIsLand() : unitIsSea());
+    final Stream<Unit> inNeighbors =
+        player
+            .getData()
+            .getMap()
+            .getNeighbors(territory, isSea ? territoryIsLand() : territoryIsWater())
+            .stream()
+            .flatMap(
+                neighbor ->
+                    neighbor
+                        .getMatches(
+                            neighboringRepairUnit.and(unitCanRepairThisUnit(damagedUnit, neighbor)))
+                        .stream());
+    return Stream.concat(inTerritory, inNeighbors);
   }
 
   private static Predicate<Unit> unitCanGiveBonusMovement() {
@@ -1648,27 +1645,15 @@ public final class Matches {
   static Predicate<Unit> unitWhichConsumesUnitsHasRequiredUnits(
       final Collection<Unit> unitsInTerritoryAtStartOfTurn) {
     return unitWhichRequiresUnits -> {
-      if (!unitConsumesUnitsOnCreation().test(unitWhichRequiresUnits)) {
-        return true;
-      }
-      final UnitAttachment ua = unitWhichRequiresUnits.getUnitAttachment();
-      final IntegerMap<UnitType> requiredUnitsMap = ua.getConsumesUnits();
-      final Collection<UnitType> requiredUnits = requiredUnitsMap.keySet();
-      boolean canBuild = true;
-      for (final UnitType ut : requiredUnits) {
-        final int requiredNumber = requiredUnitsMap.getInt(ut);
-        final int numberInTerritory =
-            CollectionUtils.countMatches(
-                unitsInTerritoryAtStartOfTurn,
-                eligibleUnitToConsume(unitWhichRequiresUnits.getOwner(), ut));
-        if (numberInTerritory < requiredNumber) {
-          canBuild = false;
-        }
-        if (!canBuild) {
-          break;
-        }
-      }
-      return canBuild;
+      final IntegerMap<UnitType> requiredUnits =
+          unitWhichRequiresUnits.getUnitAttachment().getConsumesUnits();
+      return requiredUnits.keySet().stream()
+          .allMatch(
+              ut ->
+                  CollectionUtils.countMatches(
+                          unitsInTerritoryAtStartOfTurn,
+                          eligibleUnitToConsume(unitWhichRequiresUnits.getOwner(), ut))
+                      >= requiredUnits.getInt(ut));
     };
   }
 
@@ -1699,21 +1684,18 @@ public final class Matches {
       final Collection<Unit> unitsInTerritoryAtStartOfTurnWithSameOwnerAndNotDisabled =
           CollectionUtils.getMatches(unitsInTerritoryAtStartOfTurn, unitIsOwnedByAndNotDisabled);
       final UnitAttachment ua = unitWhichRequiresUnits.getUnitAttachment();
-      for (final String[] combo : ua.getRequiresUnits()) {
-        boolean haveAll = true;
-        for (final UnitType ut : ua.getListedUnits(combo)) {
-          if (unitsInTerritoryAtStartOfTurnWithSameOwnerAndNotDisabled.stream()
-              .noneMatch(unitIsOfType(ut))) {
-            haveAll = false;
-            break;
-          }
-        }
-        if (haveAll) {
-          return true;
-        }
-      }
-      return false;
+      return containsAllUnitsOfAnyCombo(
+          unitsInTerritoryAtStartOfTurnWithSameOwnerAndNotDisabled, ua.getRequiresUnits(), ua);
     };
+  }
+
+  private static boolean containsAllUnitsOfAnyCombo(
+      final Collection<Unit> units, final List<String[]> combos, final UnitAttachment ua) {
+    return combos.stream()
+        .anyMatch(
+            combo ->
+                ua.getListedUnits(combo).stream()
+                    .allMatch(ut -> units.stream().anyMatch(unitIsOfType(ut))));
   }
 
   /** Check if unit meets requiredUnitsToMove criteria and can move into territory. */
@@ -1728,20 +1710,7 @@ public final class Matches {
           isUnitAllied(unit.getOwner()).and(unitIsNotDisabled());
       final List<Unit> units =
           CollectionUtils.getMatches(t.getUnits(), unitIsOwnedByAndNotDisabled);
-      for (final String[] array : ua.getRequiresUnitsToMove()) {
-        boolean haveAll = true;
-        for (final UnitType ut : ua.getListedUnits(array)) {
-          if (units.stream().noneMatch(unitIsOfType(ut))) {
-            haveAll = false;
-            break;
-          }
-        }
-        if (haveAll) {
-          return true;
-        }
-      }
-
-      return false;
+      return containsAllUnitsOfAnyCombo(units, ua.getRequiresUnitsToMove(), ua);
     };
   }
 
@@ -2082,8 +2051,8 @@ public final class Matches {
         return false;
       }
       final RelationshipTracker rt = data.getRelationshipTracker();
-      return !(!rt.canMoveAirUnitsOverOwnedLand(player, owner)
-          || !rt.canLandAirUnitsOnOwnedLand(player, owner));
+      return rt.canMoveAirUnitsOverOwnedLand(player, owner)
+          && rt.canLandAirUnitsOnOwnedLand(player, owner);
     };
   }
 
@@ -2178,37 +2147,32 @@ public final class Matches {
       final boolean doNotIncludeBombardingSeaUnits,
       final Collection<UnitType> firingUnits) {
 
-    // remove infrastructure units unless it can support or fight
-    // or it is AA that can fire this round
-    // or it can be shot at by AA
-    final PredicateBuilder<UnitType> canBeInBattleBuilder =
-        PredicateBuilder.of(unitTypeIsInfrastructure().negate())
-            .or(unitTypeIsSupporterOrHasCombatAbility(attack, player))
-            .or(unitTypeIsAaForCombatOnly().and(unitTypeIsAaThatCanFireOnRound(battleRound)))
-            .or(
-                unitType ->
-                    unitTypeCanBeHitByAaFire(
-                            firingUnits, unitType.getData().getUnitTypeList(), battleRound)
-                        .test(unitType));
-
-    if (attack) {
-      if (!includeAttackersThatCanNotMove) {
-        canBeInBattleBuilder
-            .and(unitTypeCanNotMoveDuringCombatMove().negate())
-            .and(unitTypeCanMove(player));
+    // Plain conditions, not composed predicates: this runs for every unit, many times per
+    // simulated battle
+    return unitType -> {
+      // remove infrastructure units unless it can support or fight
+      // or it is AA that can fire this round
+      // or it can be shot at by AA
+      if (unitTypeIsInfrastructure().test(unitType)
+          && !unitTypeIsSupporterOrHasCombatAbility(attack, player).test(unitType)
+          && !(unitTypeIsAaForCombatOnly().test(unitType)
+              && unitTypeIsAaThatCanFireOnRound(battleRound).test(unitType))
+          && !unitTypeCanBeHitByAaFire(
+                  firingUnits, unitType.getData().getUnitTypeList(), battleRound)
+              .test(unitType)) {
+        return false;
       }
-      if (isLandBattle) {
-        if (doNotIncludeBombardingSeaUnits) {
-          canBeInBattleBuilder.and(unitTypeIsSea().negate());
-        }
-      } else { // is sea battle
-        canBeInBattleBuilder.and(unitTypeIsLand().negate());
+      if (attack
+          && !includeAttackersThatCanNotMove
+          && (unitTypeCanNotMoveDuringCombatMove().test(unitType)
+              || !unitTypeCanMove(player).test(unitType))) {
+        return false;
       }
-    } else { // defense
-      canBeInBattleBuilder.and((isLandBattle ? unitTypeIsSea() : unitTypeIsLand()).negate());
-    }
-
-    return canBeInBattleBuilder.build();
+      if (!isLandBattle) {
+        return !unitTypeIsLand().test(unitType);
+      }
+      return (attack && !doNotIncludeBombardingSeaUnits) || !unitTypeIsSea().test(unitType);
+    };
   }
 
   public static Predicate<Unit> unitIsAirborne() {

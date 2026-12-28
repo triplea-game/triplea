@@ -20,6 +20,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
+import javax.annotation.Nullable;
 import lombok.AllArgsConstructor;
 import org.triplea.java.collections.CollectionUtils;
 
@@ -102,47 +103,46 @@ class RetreaterGeneral implements Retreater {
 
   private Change computeDependentUnitChanges(
       final Territory retreatTo, final Collection<Unit> retreatUnits) {
-    final Collection<IBattle> dependentBattles = battleState.getDependentBattles();
-    if (dependentBattles.isEmpty()) {
-      // If there are no dependent battles, check landings in allied territories
-      return retreatNonCombatTransportedItems(retreatUnits, retreatTo);
-    } else {
-      // Else retreat the units from combat when their transport retreats
-      return retreatCombatTransportedItems(retreatUnits, retreatTo, dependentBattles);
-    }
-  }
-
-  private Change retreatNonCombatTransportedItems(
-      final Collection<Unit> units, final Territory retreatTo) {
     final CompositeChange change = new CompositeChange();
-    final Collection<Unit> transports =
-        CollectionUtils.getMatches(units, Matches.unitIsSeaTransport());
-    for (final Unit transport : transports) {
-      final Collection<Unit> retreated = battleState.getTransportDependents(List.of(transport));
-      if (!retreated.isEmpty()) {
-        final Territory retreatedFrom =
-            TransportTracker.getTerritoryTransportHasUnloadedTo(transport);
-        if (retreatedFrom != null) {
-          TransportTracker.reloadTransports(transports, change);
-          change.add(ChangeFactory.moveUnits(retreatedFrom, retreatTo, retreated));
-        }
+    for (final Unit transport :
+        CollectionUtils.getMatches(retreatUnits, Matches.unitIsSeaTransport())) {
+      final Territory landing = findLanding(transport);
+      if (landing == null) {
+        continue;
       }
+      // Cargo that never left the transport retreats with it, and lost cargo doesn't come back.
+      final Collection<Unit> landed =
+          new HashSet<>(
+              CollectionUtils.getMatches(
+                  battleState.getTransportDependents(List.of(transport)),
+                  Matches.unitIsInTerritory(landing)));
+      final Collection<IBattle> battlesAtLanding =
+          CollectionUtils.getMatches(
+              battleState.getDependentBattles(), battle -> battle.getTerritory().equals(landing));
+      battlesAtLanding.forEach(
+          battle -> landed.addAll(battle.getDependentUnits(List.of(transport))));
+      if (landed.isEmpty()) {
+        continue;
+      }
+      final Route route = new Route(battleState.getBattleSite(), landing);
+      battlesAtLanding.forEach(battle -> change.add(battle.removeAttack(route, landed)));
+      TransportTracker.reloadTransports(List.of(transport), change);
+      change.add(ChangeFactory.moveUnits(landing, retreatTo, landed));
     }
     return change;
   }
 
-  private Change retreatCombatTransportedItems(
-      final Collection<Unit> units,
-      final Territory retreatTo,
-      final Collection<IBattle> dependentBattles) {
-    final CompositeChange change = new CompositeChange();
-    for (final IBattle dependent : dependentBattles) {
-      final Route route = new Route(battleState.getBattleSite(), dependent.getTerritory());
-      final Collection<Unit> retreatedUnits = dependent.getDependentUnits(units);
-      change.add(dependent.removeAttack(route, retreatedUnits));
-      TransportTracker.reloadTransports(units, change);
-      change.add(ChangeFactory.moveUnits(dependent.getTerritory(), retreatTo, retreatedUnits));
+  private @Nullable Territory findLanding(final Unit transport) {
+    final Territory unloadedTo = TransportTracker.getTerritoryTransportHasUnloadedTo(transport);
+    if (unloadedTo != null) {
+      return unloadedTo;
     }
-    return change;
+    // Without a noncombat move, the unit state is reset before the battles, and the transport no
+    // longer knows what it unloaded. Attacking cargo is still linked to it.
+    return battleState.getDependentBattles().stream()
+        .filter(battle -> !battle.getDependentUnits(List.of(transport)).isEmpty())
+        .map(IBattle::getTerritory)
+        .findAny()
+        .orElse(null);
   }
 }

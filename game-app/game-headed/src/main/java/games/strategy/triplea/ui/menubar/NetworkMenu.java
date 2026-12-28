@@ -1,5 +1,6 @@
 package games.strategy.triplea.ui.menubar;
 
+import games.strategy.engine.framework.I18n;
 import games.strategy.engine.framework.IGame;
 import games.strategy.engine.framework.network.ui.BanPlayerAction;
 import games.strategy.engine.framework.network.ui.BootPlayerAction;
@@ -39,7 +40,9 @@ final class NetworkMenu {
       final Optional<InGameLobbyWatcherWrapper> watcher, final TripleAFrame frame) {
     final IGame game = frame.getGame();
     final boolean isServer = game.getMessengers().isServer();
-    return new JMenuBuilder("Network", TripleAMenuBar.Mnemonic.NETWORK.getMnemonicCode())
+    return new JMenuBuilder(
+            I18n.text("game.NetworkMenu.network"),
+            TripleAMenuBar.Mnemonic.NETWORK.getMnemonicCode())
         .addMenuItemIf(
             isServer,
             () ->
@@ -67,7 +70,9 @@ final class NetworkMenu {
         .addMenuItemIf(
             !game.getData().getProperties().getEditableProperties().isEmpty(),
             () ->
-                new JMenuItemBuilder("Show Who is Who", Mnemonic.SHOW_WHO_IS_WHO.getMnemonicCode())
+                new JMenuItemBuilder(
+                        I18n.text("game.NetworkMenu.showWhoIsWho"),
+                        Mnemonic.SHOW_WHO_IS_WHO.getMnemonicCode())
                     .actionListener(() -> PlayersPanel.showPlayers(game, frame))
                     .build())
         .build();

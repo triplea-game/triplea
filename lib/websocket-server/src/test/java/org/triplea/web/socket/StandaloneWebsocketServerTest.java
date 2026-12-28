@@ -1,27 +1,46 @@
 package org.triplea.web.socket;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.awaitility.Awaitility.await;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import com.google.gson.Gson;
+import java.net.InetSocketAddress;
 import java.net.Socket;
+import java.net.StandardSocketOptions;
 import java.net.URI;
+import java.nio.channels.SocketChannel;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import org.java_websocket.WebSocketImpl;
 import org.java_websocket.enums.Opcode;
 import org.java_websocket.framing.CloseFrame;
 import org.java_websocket.framing.Framedata;
+import org.java_websocket.framing.PingFrame;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.slf4j.LoggerFactory;
 import org.triplea.http.client.web.socket.GenericWebSocketClient;
 
 class StandaloneWebsocketServerTest {
   private final WebSocketMessagingBus messagingBus = new WebSocketMessagingBus();
-  private final StandaloneWebsocketServer server = new StandaloneWebsocketServer(messagingBus, 0);
+  private final StandaloneWebsocketServer server =
+      new StandaloneWebsocketServer(
+          new GenericWebSocket(messagingBus),
+          new InetSocketAddress(0),
+          ConnectionLimitsTest.LIMITS.toBuilder()
+              .maxStrangerMessageBytes(StandaloneWebsocketServer.MAX_MESSAGE_BYTES)
+              .build());
 
   @BeforeEach
   void startServer() throws Exception {
@@ -31,6 +50,19 @@ class StandaloneWebsocketServerTest {
   @AfterEach
   void stopServer() {
     server.shutdown();
+  }
+
+  @Test
+  @DisplayName("Small messages are sent without waiting for the client to confirm the last one")
+  void noDelay() throws Exception {
+    try (RawWebsocketClient client = new RawWebsocketClient(server.getPort())) {
+      client.sendFrame(Opcode.PING, true, new byte[0]);
+      assertThat(client.readFrame().getOpcode()).isEqualTo(Opcode.PONG);
+
+      final WebSocketImpl connection = (WebSocketImpl) server.getConnections().iterator().next();
+      final SocketChannel channel = (SocketChannel) connection.getSelectionKey().channel();
+      assertThat(channel.getOption(StandardSocketOptions.TCP_NODELAY)).isTrue();
+    }
   }
 
   /** A game client that has the websocket setting off does this, and would wait forever. */
@@ -46,6 +78,19 @@ class StandaloneWebsocketServerTest {
     }
   }
 
+  /** Eg: the network of a player goes down. Nothing says so, but pings stay without an answer. */
+  @Test
+  @DisplayName("A client that has gone silent counts as disconnected")
+  void silentClientIsRemoved() throws Exception {
+    final CountDownLatch disconnected = new CountDownLatch(1);
+    messagingBus.addSessionDisconnectListener((bus, session) -> disconnected.countDown());
+    server.setConnectionLostTimeout(1);
+
+    try (RawWebsocketClient ignored = new RawWebsocketClient(server.getPort())) {
+      assertThat(disconnected.await(10, TimeUnit.SECONDS)).isTrue();
+    }
+  }
+
   @Test
   @DisplayName("Announcing a huge frame closes that connection and no other")
   void hugeFrameClosesOnlyItsOwnConnection() throws Exception {
@@ -56,6 +101,46 @@ class StandaloneWebsocketServerTest {
       assertThat(attacker.readCloseCode()).isEqualTo(CloseFrame.TOOBIG);
       bystander.sendFrame(Opcode.PING, true, new byte[0]);
       assertThat(bystander.readFrame().getOpcode()).isEqualTo(Opcode.PONG);
+    }
+  }
+
+  /**
+   * A player who hosts sees each warning and error as a dialog, so a stranger must not cause any.
+   */
+  @Test
+  @DisplayName("Bad data from a client is logged below 'warn'")
+  void badDataIsNoWarning() throws Exception {
+    final Logger logger = (Logger) LoggerFactory.getLogger("org.triplea.web.socket");
+    final Logger messagingBusLogger = (Logger) LoggerFactory.getLogger(WebSocketMessagingBus.class);
+    final Logger websocketLogger = (Logger) LoggerFactory.getLogger(GenericWebSocket.class);
+    final Level messagingBusLevel = messagingBusLogger.getLevel();
+    final Level websocketLevel = websocketLogger.getLevel();
+    final ListAppender<ILoggingEvent> logged = new ListAppender<>();
+    logged.start();
+    logger.addAppender(logged);
+    messagingBusLogger.setLevel(Level.INFO);
+    websocketLogger.setLevel(Level.INFO);
+    try (RawWebsocketClient hugeFrame = new RawWebsocketClient(server.getPort());
+        RawWebsocketClient notStarted = new RawWebsocketClient(server.getPort());
+        RawWebsocketClient notUtf8 = new RawWebsocketClient(server.getPort());
+        RawWebsocketClient badReason = new RawWebsocketClient(server.getPort());
+        RawWebsocketClient notJson = new RawWebsocketClient(server.getPort())) {
+      hugeFrame.sendFrameHeader(Opcode.TEXT, true, 1L << 40);
+      notStarted.sendFrame(Opcode.CONTINUOUS, false, new byte[1]);
+      notUtf8.sendFrame(Opcode.TEXT, true, new byte[] {(byte) 0xFF});
+      badReason.sendFrame(Opcode.CLOSING, true, new byte[] {0x03, (byte) 0xE8, (byte) 0xFF});
+      notJson.sendFrame(Opcode.TEXT, true, new byte[] {'x'});
+
+      assertThat(hugeFrame.readCloseCode()).isEqualTo(CloseFrame.TOOBIG);
+      assertThat(notStarted.readCloseCode()).isEqualTo(CloseFrame.PROTOCOL_ERROR);
+      assertThat(notUtf8.readCloseCode()).isEqualTo(CloseFrame.NO_UTF8);
+      assertThat(badReason.readCloseCode()).isEqualTo(CloseFrame.PROTOCOL_ERROR);
+      assertThat(notJson.readFrame().getOpcode()).isEqualTo(Opcode.TEXT);
+      assertThat(logged.list).hasSize(5).allMatch(event -> event.getLevel() == Level.INFO);
+    } finally {
+      logger.detachAppender(logged);
+      messagingBusLogger.setLevel(messagingBusLevel);
+      websocketLogger.setLevel(websocketLevel);
     }
   }
 
@@ -79,8 +164,8 @@ class StandaloneWebsocketServerTest {
   void largestClientMessageIsAccepted() throws Exception {
     try (RawWebsocketClient client = new RawWebsocketClient(server.getPort())) {
       final int okHttpMaxQueueSize = 16 * 1024 * 1024;
-      final String start = "{'messageTypeId':'unused','payload':'";
-      final String end = "'}";
+      final String start = "{\"messageTypeId\":\"unused\",\"payload\":\"";
+      final String end = "\"}";
       final String message =
           start + "x".repeat(okHttpMaxQueueSize - start.length() - end.length()) + end;
       client.sendFrame(Opcode.TEXT, true, message.getBytes(StandardCharsets.UTF_8));
@@ -112,6 +197,20 @@ class StandaloneWebsocketServerTest {
         frame = client.readFrame();
       }
       assertThat(bytesBeforeReply).isLessThan(1_500_000);
+    }
+  }
+
+  @Test
+  @DisplayName("A ping that arrives as the connection closes is no error")
+  void pingOnClosedConnection() throws Exception {
+    try (RawWebsocketClient client = new RawWebsocketClient(server.getPort())) {
+      client.sendFrame(Opcode.PING, true, new byte[0]);
+      assertThat(client.readFrame().getOpcode()).isEqualTo(Opcode.PONG);
+      final WebSocketImpl connection = (WebSocketImpl) server.getConnections().iterator().next();
+      connection.closeConnection(CloseFrame.NORMAL, "Closed by the test");
+
+      assertThatCode(() -> server.onWebsocketPing(connection, new PingFrame()))
+          .doesNotThrowAnyException();
     }
   }
 

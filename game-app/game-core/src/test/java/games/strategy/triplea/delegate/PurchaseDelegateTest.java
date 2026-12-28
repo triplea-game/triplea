@@ -10,6 +10,7 @@ import games.strategy.engine.data.ProductionRule;
 import games.strategy.engine.data.RepairRule;
 import games.strategy.engine.data.Unit;
 import games.strategy.engine.delegate.IDelegateBridge;
+import games.strategy.engine.framework.I18n;
 import games.strategy.triplea.Constants;
 import games.strategy.triplea.xml.TestMapGameData;
 import java.util.Map;
@@ -39,7 +40,8 @@ final class PurchaseDelegateTest {
     // the negative infantry would pay for the armour beyond what the player can afford
     purchase.put(data.getProductionRuleList().getProductionRule("buyArmour"), startingPus / 5 + 6);
 
-    assertThat(delegate.purchase(purchase)).isEqualTo(PurchaseDelegate.NEGATIVE_QUANTITY);
+    assertThat(delegate.purchase(purchase))
+        .isEqualTo(I18n.text("rules.PurchaseDelegate.negativeQuantity"));
 
     assertThat(germans.getResources().getQuantity(Constants.PUS)).isEqualTo(startingPus);
     assertThat(germans.getUnitCollection().size()).isEqualTo(unitsBefore);
@@ -58,7 +60,7 @@ final class PurchaseDelegateTest {
     repair.put(germans.getRepairFrontier().getRules().get(0), -6);
 
     assertThat(delegate.purchaseRepair(Map.of(factory, repair)))
-        .isEqualTo(PurchaseDelegate.NEGATIVE_QUANTITY);
+        .isEqualTo(I18n.text("rules.PurchaseDelegate.negativeQuantity"));
 
     assertThat(germans.getResources().getQuantity(Constants.PUS)).isEqualTo(startingPus);
     assertThat(factory.getUnitDamage()).isEqualTo(6);

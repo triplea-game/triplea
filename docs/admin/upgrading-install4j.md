@@ -23,3 +23,9 @@ After that is done:
 - Locate the *.install4j file checked into the code
 - Open the 'install4j' file as a project, make changes from the Install4j UI and then 'save'
 - This will update the checked in *.install4j file, commit these changes & submit a PR
+
+Never change these IDs, as installed games look for their updates with them:
+
+- The media files: 87 for Windows, 557 for macOS and 36 for Linux. The support server lists the
+  installers of a release under these IDs.
+- The application 'Updater': 900. `EngineUpdater` starts it by this ID.

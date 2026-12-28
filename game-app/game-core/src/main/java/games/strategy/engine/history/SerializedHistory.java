@@ -26,12 +26,20 @@ class SerializedHistory implements Serializable {
     int changeIndex = 0;
     while (enumeration.hasMoreElements()) {
       final HistoryNode node = (HistoryNode) enumeration.nextElement();
-      // write the changes to the start of the node
+
+      // Write the changes recorded before this node, so that reading restores its change index.
+      // Other node types don't store one, so nothing is written ahead of them.
+      int changesBeforeNode = changeIndex;
       if (node instanceof IndexedHistoryNode indexedHistoryNode) {
-        while (changeIndex < indexedHistoryNode.getChangeStartIndex()) {
-          writers.add(new ChangeSerializationWriter(changes.get(changeIndex)));
-          changeIndex++;
-        }
+        changesBeforeNode = indexedHistoryNode.getChangeStartIndex();
+      } else if (node instanceof EventChild eventChild) {
+        changesBeforeNode = eventChild.getChangeIndex();
+      }
+
+      // write those changes first
+      while (changeIndex < changesBeforeNode) {
+        writers.add(new ChangeSerializationWriter(changes.get(changeIndex)));
+        changeIndex++;
       }
       // write the node itself
       writers.add(node.getWriter());

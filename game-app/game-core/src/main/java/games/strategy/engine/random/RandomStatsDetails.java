@@ -38,16 +38,16 @@ public class RandomStatsDetails implements Serializable {
     final double median;
     final double stdDeviation;
     final double variance;
-    if (stats.totalValues() != 0) {
-      int sumTotal = 0;
-      int localTotal = 0;
-      // TODO: does this need to be updated to take data.getDiceSides() ?
-      for (int i = 1; i <= diceSides; i++) {
-        sumTotal += i * stats.getInt(i);
-        localTotal += stats.getInt(i);
-      }
+    int sumTotal = 0;
+    int localTotal = 0;
+    // Higher rolls, eg: for the chance of a trigger, are not rolls of the map's dice.
+    for (int i = 1; i <= diceSides; i++) {
+      sumTotal += i * stats.getInt(i);
+      localTotal += stats.getInt(i);
+    }
+    if (localTotal != 0) {
       total = localTotal;
-      average = sumTotal / ((double) stats.totalValues());
+      average = sumTotal / (double) localTotal;
       // calculate median
       if (localTotal % 2 != 0) {
         median = calcMedian((localTotal / 2) + 1, diceSides, stats);
@@ -63,7 +63,7 @@ public class RandomStatsDetails implements Serializable {
       for (int i = 1; i <= diceSides; i++) {
         sumOfSquaredMeanDeviations += Math.pow(stats.getInt(i) - ratio, 2);
       }
-      variance = sumOfSquaredMeanDeviations / (localTotal - 1);
+      variance = localTotal == 1 ? 0 : sumOfSquaredMeanDeviations / (localTotal - 1);
       // calculate standard deviation
       stdDeviation = Math.sqrt(variance);
     } else {
@@ -137,7 +137,7 @@ public class RandomStatsDetails implements Serializable {
 
   /** Returns a String containing Information about all Statistics. */
   public String getAllStatsString() {
-    if (totalStats.getTotal() <= 0) {
+    if (totalMap.isEmpty()) {
       return "";
     }
     final StringBuilder sb = new StringBuilder();

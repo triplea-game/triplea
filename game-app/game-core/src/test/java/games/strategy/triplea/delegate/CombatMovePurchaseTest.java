@@ -12,6 +12,7 @@ import games.strategy.engine.data.RepairRule;
 import games.strategy.engine.data.Resource;
 import games.strategy.engine.data.Unit;
 import games.strategy.engine.delegate.IDelegateBridge;
+import games.strategy.engine.framework.I18n;
 import games.strategy.engine.framework.message.PlayerListing;
 import games.strategy.triplea.Constants;
 import games.strategy.triplea.settings.ClientSetting;
@@ -405,9 +406,9 @@ final class CombatMovePurchaseTest {
     delegate.start();
     assertThat(delegate.delegateCurrentlyRequiresUserInput()).isFalse();
     assertThat(delegate.purchaseRepair(Map.of(factory, repair)))
-        .isEqualTo(PurchaseDelegate.ALREADY_PURCHASED);
+        .isEqualTo(I18n.text("rules.PurchaseDelegate.alreadyPurchased"));
     assertThat(delegate.purchase(purchaseOf("buyInfantry", 1, "buyArmour", 0)))
-        .isEqualTo(PurchaseDelegate.ALREADY_PURCHASED);
+        .isEqualTo(I18n.text("rules.PurchaseDelegate.alreadyPurchased"));
     assertThat(germans.getResources().getQuantity(Constants.PUS)).isEqualTo(left);
     assertThat(factory.getUnitDamage()).isEqualTo(6);
     // the units bought in the normal step are kept

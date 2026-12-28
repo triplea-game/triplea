@@ -1,5 +1,6 @@
 package games.strategy.engine.lobby.client.ui.action.player.info;
 
+import games.strategy.engine.framework.I18n;
 import java.util.function.Function;
 import javax.annotation.Nonnull;
 import javax.swing.Action;
@@ -28,7 +29,7 @@ public class ShowPlayerInformationAction {
 
   public Action toSwingAction() {
     return SwingAction.of(
-        "Show Player Info",
+        I18n.text("lobby.ShowPlayerInformationAction.name"),
         () ->
             AsyncRunner.runAsync(this::fetchPlayerInfoAndShowDisplay)
                 .exceptionally(this::logFetchError));

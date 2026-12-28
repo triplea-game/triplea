@@ -1,7 +1,6 @@
 package games.strategy.net;
 
 import java.io.Serializable;
-import java.net.UnknownHostException;
 import java.util.Set;
 import javax.annotation.Nullable;
 import org.triplea.domain.data.UserName;
@@ -9,15 +8,7 @@ import org.triplea.domain.data.UserName;
 /** Implementation of {@link IServerMessenger} for a local game server. */
 public class LocalNoOpMessenger implements IServerMessenger {
 
-  private final INode node;
-
-  public LocalNoOpMessenger() {
-    try {
-      node = new Node("dummy", Node.getLocalHost(), 0);
-    } catch (final UnknownHostException e) {
-      throw new IllegalStateException(e);
-    }
-  }
+  private final INode node = new Node("dummy", Node.getLocalHost(), 0);
 
   @Override
   public void send(final Serializable msg, final INode to) {}

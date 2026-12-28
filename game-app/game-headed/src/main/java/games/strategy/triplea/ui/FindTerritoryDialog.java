@@ -1,6 +1,7 @@
 package games.strategy.triplea.ui;
 
 import games.strategy.engine.data.Territory;
+import games.strategy.engine.framework.I18n;
 import games.strategy.triplea.ui.panels.map.MapPanel;
 import java.awt.Point;
 import java.util.Collection;
@@ -24,7 +25,7 @@ final class FindTerritoryDialog extends JDialog {
   private Result result = Result.CANCEL;
 
   FindTerritoryDialog(final TripleAFrame owner) {
-    super(owner, "Find Territory", true);
+    super(owner, I18n.text("actions.FindTerritoryDialog.title"), true);
 
     mapPanel = owner.getMapPanel();
     originalMapPanelOffset = new Point(mapPanel.getXOffset(), mapPanel.getYOffset());

@@ -1,5 +1,6 @@
 package games.strategy.triplea.ui;
 
+import games.strategy.engine.framework.I18n;
 import games.strategy.triplea.delegate.AbstractUndoableMove;
 
 class UndoablePlacementsPanel extends AbstractUndoableMovesPanel {
@@ -11,7 +12,7 @@ class UndoablePlacementsPanel extends AbstractUndoableMovesPanel {
 
   @Override
   protected String getLabelText() {
-    return "Placements:";
+    return I18n.text("actions.UndoablePlacementsPanel.placements");
   }
 
   @Override

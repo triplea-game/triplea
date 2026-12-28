@@ -239,6 +239,9 @@ public class ClipPlayer {
                                 } finally {
                                   activePlayers.remove(advancedPlayer);
                                 }
+                              } catch (final JavaLayerException e) {
+                                // eg: the audio device was removed; hasAudio() does not notice
+                                log.info("Unable to play: {}", clip, e);
                               } catch (final Exception e) {
                                 log.error("Failed to play: {}", clip, e);
                               }

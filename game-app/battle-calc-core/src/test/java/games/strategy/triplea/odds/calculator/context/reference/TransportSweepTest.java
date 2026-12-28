@@ -1,5 +1,6 @@
 package games.strategy.triplea.odds.calculator.context.reference;
 
+import static games.strategy.triplea.odds.calculator.context.CombatProfileFixtures.air;
 import static games.strategy.triplea.odds.calculator.context.CombatProfileFixtures.sea;
 import static games.strategy.triplea.odds.calculator.context.CombatProfileFixtures.withFlags;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -62,6 +63,15 @@ class TransportSweepTest {
         Map.of(
             new Key(TRANSPORT, Lifecycle.ACTIVE), 1,
             new Key(DESTROYER, Lifecycle.ACTIVE), 1);
+    assertThat(ReferenceBattleSimulator.onlyUnescortedTransportsLeft(working)).isFalse();
+  }
+
+  @Test
+  void onlyUnescortedTransportsLeftIsFalseWhenAPlaneSurvives() {
+    final Map<Key, Integer> working =
+        Map.of(
+            new Key(TRANSPORT, Lifecycle.ACTIVE), 1,
+            new Key(air("fighter", 3, 4, 1), Lifecycle.ACTIVE), 1);
     assertThat(ReferenceBattleSimulator.onlyUnescortedTransportsLeft(working)).isFalse();
   }
 

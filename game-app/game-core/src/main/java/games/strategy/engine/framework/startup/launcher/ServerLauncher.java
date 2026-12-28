@@ -2,6 +2,7 @@ package games.strategy.engine.framework.startup.launcher;
 
 import games.strategy.engine.data.GameData;
 import games.strategy.engine.data.GamePlayer;
+import games.strategy.engine.framework.I18n;
 import games.strategy.engine.framework.ServerGame;
 import games.strategy.engine.framework.message.PlayerListing;
 import games.strategy.engine.framework.startup.mc.ClientModel;
@@ -12,6 +13,7 @@ import games.strategy.engine.framework.startup.ui.InGameLobbyWatcherWrapper;
 import games.strategy.engine.framework.startup.ui.PlayerTypes;
 import games.strategy.engine.framework.startup.ui.panels.main.game.selector.GameSelectorModel;
 import games.strategy.engine.message.ConnectionLostException;
+import games.strategy.engine.message.MessageContext;
 import games.strategy.engine.message.MessengerException;
 import games.strategy.engine.player.Player;
 import games.strategy.engine.random.CryptoRandomSource;
@@ -25,6 +27,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import javax.annotation.Nullable;
@@ -39,7 +42,7 @@ public class ServerLauncher implements ILauncher {
   private final GameData gameData;
   private final GameSelectorModel gameSelectorModel;
   private final LaunchAction launchAction;
-  private final int clientCount;
+  private final Set<INode> clients;
   private final Messengers messengers;
   private final PlayerListing playerListing;
   private final Map<String, INode> remotePlayers;
@@ -58,7 +61,7 @@ public class ServerLauncher implements ILauncher {
   @Nullable private final InGameLobbyWatcherWrapper inGameLobbyWatcher;
 
   public ServerLauncher(
-      final int clientCount,
+      final Set<INode> clients,
       final Messengers messengers,
       final GameSelectorModel gameSelectorModel,
       final PlayerListing playerListing,
@@ -68,7 +71,7 @@ public class ServerLauncher implements ILauncher {
       @Nullable final InGameLobbyWatcherWrapper inGameLobbyWatcher) {
     this.gameSelectorModel = gameSelectorModel;
     this.launchAction = launchAction;
-    this.clientCount = clientCount;
+    this.clients = clients;
     this.messengers = messengers;
     this.playerListing = playerListing;
     this.remotePlayers = remotePlayers;
@@ -106,7 +109,7 @@ public class ServerLauncher implements ILauncher {
     try {
       // the order of this stuff does matter
       serverModel.setServerLauncher(this);
-      serverReady = new ServerReady(clientCount);
+      serverReady = new ServerReady(clients);
       if (inGameLobbyWatcher != null) {
         inGameLobbyWatcher.setGameStatus(GameDescription.GameStatus.LAUNCHING, null);
       }
@@ -251,6 +254,7 @@ public class ServerLauncher implements ILauncher {
     if (isLaunching) {
       // this is expected, we told the observer he couldn't join, so now we lose the connection
       if (observersThatTriedToJoinDuringStartup.remove(droppedNode)) {
+        serverReady.stopWaitingFor(droppedNode);
         return;
       }
       // a player has dropped out, abort
@@ -290,39 +294,44 @@ public class ServerLauncher implements ILauncher {
     // a hack, if headless save to the auto save to avoid polluting our save games folder with a
     // million saves
     final Path f = launchAction.getAutoSaveFile();
+    String message =
+        I18n.text("setup.ServerLauncher.connectionLost", node.getName(), f.getFileName());
     try {
       serverGame.saveGame(f);
       ClientSetting.defaultGameUri.setValueAndFlush(f.toUri().toString());
     } catch (final Exception e) {
       log.error("Failed to save game: " + f.toAbsolutePath(), e);
+      message = I18n.text("setup.ServerLauncher.connectionLost.notSaved", node.getName());
     }
 
     stopGame();
 
-    final String message =
-        "Connection lost to:"
-            + node.getName()
-            + " game is over.  Game saved to:"
-            + f.getFileName().toString();
     launchAction.onEnd(message);
   }
 
   static class ServerReady implements IServerReady {
     private final CountDownLatch latch;
-    private final int clients;
+    private final Set<INode> awaitedClients = ConcurrentHashMap.newKeySet();
 
-    ServerReady(final int waitCount) {
-      clients = waitCount;
-      latch = new CountDownLatch(clients);
+    /** Waits for these clients only. Another one can connect while the game is being sent. */
+    ServerReady(final Set<INode> clients) {
+      awaitedClients.addAll(clients);
+      latch = new CountDownLatch(clients.size());
     }
 
     @Override
     public void clientReady() {
-      latch.countDown();
+      stopWaitingFor(MessageContext.getSender());
+    }
+
+    void stopWaitingFor(final INode client) {
+      if (awaitedClients.remove(client)) {
+        latch.countDown();
+      }
     }
 
     void countDownAll() {
-      for (int i = 0; i < clients; i++) {
+      while (latch.getCount() > 0) {
         latch.countDown();
       }
     }

@@ -8,6 +8,7 @@ import games.strategy.engine.data.ResourceCollection;
 import games.strategy.engine.data.Territory;
 import games.strategy.engine.data.Unit;
 import games.strategy.engine.data.UnitType;
+import games.strategy.engine.framework.I18n;
 import games.strategy.triplea.Constants;
 import games.strategy.triplea.Properties;
 import games.strategy.triplea.attachments.TechAbilityAttachment;
@@ -63,7 +64,8 @@ class ProductionRepairPanel extends JPanel {
   private Supplier<IntegerMap<Resource>> spentOnUnits = IntegerMap::new;
   private @Nullable Runnable onChange;
 
-  final Action doneAction = SwingAction.of("Done", e -> dialog.setVisible(false));
+  final Action doneAction =
+      SwingAction.of(I18n.text("actions.ActionPanel.done"), e -> dialog.setVisible(false));
   private final ScrollableTextFieldListener listener =
       stf -> {
         calculateLimits();
@@ -134,11 +136,12 @@ class ProductionRepairPanel extends JPanel {
       return Optional.empty();
     }
     panel.initRulesLayout(
-        "Repair damaged "
-            + panel.rules.stream()
+        I18n.text(
+            "actions.ProductionRepairPanel.repairDamaged",
+            panel.rules.stream()
                 .map(rule -> rule.getUnit().getType().getName())
                 .distinct()
-                .collect(Collectors.joining(", ")));
+                .collect(Collectors.joining(", "))));
     panel.calculateLimits();
     panel.onChange = onChange;
     return Optional.of(panel);
@@ -187,7 +190,7 @@ class ProductionRepairPanel extends JPanel {
   }
 
   private void initDialog(final JFrame root) {
-    dialog = new JDialog(root, "Repair", true);
+    dialog = new JDialog(root, I18n.text("actions.ProductionRepairPanel.title"), true);
     dialog.getContentPane().add(this);
     SwingKeyBinding.addKeyBinding(dialog, KeyCode.ESCAPE, () -> dialog.setVisible(false));
   }
@@ -234,7 +237,7 @@ class ProductionRepairPanel extends JPanel {
   }
 
   private void initLayout() {
-    initRulesLayout("Repair Units");
+    initRulesLayout(I18n.text("actions.ProductionRepairPanel.legend"));
     add(
         left,
         new GridBagConstraints(
@@ -308,11 +311,16 @@ class ProductionRepairPanel extends JPanel {
     final ResourceCollection total = getResources();
     final String units =
         spentOnUnits.get().totalValues() > 0
-            ? "<br>("
-                + new ResourceCollection(data, spentOnUnits.get())
-                + " already spent on units)"
+            ? "<br>"
+                + I18n.text(
+                    "actions.ProductionRepairPanel.spentOnUnits",
+                    new ResourceCollection(data, spentOnUnits.get()))
             : "";
-    this.left.setText("<html>You have " + left + " left.<br>Out of " + total + units + "</html>");
+    this.left.setText(
+        "<html>"
+            + I18n.text("actions.ProductionRepairPanel.resourcesLeft", left, total)
+            + units
+            + "</html>");
   }
 
   protected void calculateLimits() {
@@ -392,7 +400,8 @@ class ProductionRepairPanel extends JPanel {
       final JLabel label = new JLabel(text, icon, SwingConstants.LEFT);
       final JLabel info = new JLabel(territoryUnitIsIn.getName());
       maxRepairAmount = repairUnit.getHowMuchCanThisUnitBeRepaired(territoryUnitIsIn);
-      final JLabel remaining = new JLabel("Damage left to repair: " + maxRepairAmount);
+      final JLabel remaining =
+          new JLabel(I18n.text("actions.ProductionRepairPanel.damageLeft", maxRepairAmount));
       final int space = 8;
       this.add(
           new JLabel(type.getName()),

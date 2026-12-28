@@ -32,6 +32,7 @@ import javax.swing.UIManager;
 import javax.swing.event.AncestorEvent;
 import javax.swing.event.AncestorListener;
 import lombok.AllArgsConstructor;
+import org.triplea.java.Interruptibles;
 import org.triplea.java.concurrency.CountDownLatchHandler;
 
 /** Blocking JOptionPane calls that do their work in the swing event thread (to be thread safe). */
@@ -125,7 +126,7 @@ public final class EventThreadJOptionPane {
     }
 
     final CountDownLatch latch = new CountDownLatch(1);
-    final AtomicReference<Optional<T>> result = new AtomicReference<>();
+    final AtomicReference<Optional<T>> result = new AtomicReference<>(Optional.empty());
     SwingUtilities.invokeLater(
         () -> {
           result.set(supplier.get());
@@ -138,7 +139,8 @@ public final class EventThreadJOptionPane {
 
   @VisibleForTesting
   static int invokeAndWait(final CountDownLatchHandler latchHandler, final IntSupplier supplier) {
-    return invokeAndWait(latchHandler, () -> Optional.of(supplier.getAsInt())).get();
+    return invokeAndWait(latchHandler, () -> Optional.of(supplier.getAsInt()))
+        .orElse(JOptionPane.CLOSED_OPTION);
   }
 
   private static JScrollPane newScrollPane(final @Nullable String message) {
@@ -196,6 +198,8 @@ public final class EventThreadJOptionPane {
    * Shows an option dialog using the specified {@code CountDownLatchHandler}.
    *
    * @param latchHandler The handler with which to associate the latch used to await the dialog.
+   * @return The chosen option, or {@link JOptionPane#CLOSED_OPTION} if the user closes the dialog
+   *     or the handler shuts down before the user answers.
    * @see JOptionPane#showOptionDialog(Component, Object, String, int, int, Icon, Object[], Object)
    */
   public static int showOptionDialog(
@@ -233,7 +237,8 @@ public final class EventThreadJOptionPane {
   }
 
   /**
-   * Shows a blocking, non-modal confirmation dialog.
+   * Shows a confirmation dialog using a {@code CountDownLatchHandler} that will release its
+   * associated latches upon interruption.
    *
    * @return True if user confirms, false if user closes the confirmation dialog or selects no.
    */
@@ -242,6 +247,26 @@ public final class EventThreadJOptionPane {
       final @Nullable Object message,
       final @Nullable String title,
       final ConfirmDialogType confirmDialogType) {
+    return showConfirmDialog(
+        parentComponent, message, title, confirmDialogType, new CountDownLatchHandler());
+  }
+
+  /**
+   * Shows a confirmation dialog using the specified {@code CountDownLatchHandler}. The call always
+   * blocks, but the dialog is modal only when called from the event dispatch thread.
+   *
+   * @param latchHandler The handler with which to associate the latch used to await the dialog. The
+   *     dialog closes when the handler shuts down.
+   * @return True if user confirms, false if user closes the confirmation dialog, selects no, or the
+   *     handler shuts down before the user answers.
+   */
+  public static boolean showConfirmDialog(
+      final @Nullable Component parentComponent,
+      final @Nullable Object message,
+      final @Nullable String title,
+      final ConfirmDialogType confirmDialogType,
+      final CountDownLatchHandler latchHandler) {
+    checkNotNull(latchHandler);
 
     // We want to construct a 'JDialog' the "hard" way through a JOptionPane so
     // that we can set modal to be false.
@@ -276,6 +301,7 @@ public final class EventThreadJOptionPane {
 
       // For non-Swing event threads, we must request our code be invoked and block manually
     } else {
+      final AtomicReference<JDialog> openedDialog = new AtomicReference<>();
       SwingUtilities.invokeLater(
           () -> {
             final JOptionPane optionPane =
@@ -297,16 +323,19 @@ public final class EventThreadJOptionPane {
                   dialog.dispose();
                 });
 
+            openedDialog.set(dialog);
             // non modal dialog set to visible is not blocking and must be done on EDT
             dialog.setVisible(true);
           });
 
-      try {
-        // start blocking, wait for the dialog property event to fire to clear this latch
-        latch.await();
-      } catch (final InterruptedException e) {
-        Thread.currentThread().interrupt();
-        latch.countDown();
+      latchHandler.addShutdownLatch(latch);
+      // start blocking, wait for the dialog property event to fire to clear this latch
+      Interruptibles.await(latch);
+      latchHandler.removeShutdownLatch(latch);
+
+      // Without an answer the dialog is still open, unless its parent window closed it.
+      if (confirmation.get() == null) {
+        SwingUtilities.invokeLater(() -> openedDialog.get().dispose());
       }
     }
 

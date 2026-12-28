@@ -10,6 +10,7 @@ import games.strategy.engine.data.RepairRule;
 import games.strategy.engine.data.Resource;
 import games.strategy.engine.data.Territory;
 import games.strategy.engine.data.Unit;
+import games.strategy.engine.framework.I18n;
 import games.strategy.triplea.attachments.PlayerAttachment;
 import games.strategy.triplea.attachments.PoliticalActionAttachment;
 import games.strategy.triplea.attachments.TerritoryAttachment;
@@ -18,6 +19,7 @@ import games.strategy.triplea.delegate.CombatMovePurchase;
 import games.strategy.triplea.delegate.DiceRoll;
 import games.strategy.triplea.delegate.GameStepPropertiesHelper;
 import games.strategy.triplea.delegate.Matches;
+import games.strategy.triplea.delegate.battle.BattleDelegate;
 import games.strategy.triplea.delegate.data.BattleListing;
 import games.strategy.triplea.delegate.data.CasualtyDetails;
 import games.strategy.triplea.delegate.data.CasualtyList;
@@ -36,6 +38,7 @@ import games.strategy.triplea.delegate.remote.IUserActionDelegate;
 import games.strategy.triplea.formatter.MyFormatter;
 import games.strategy.triplea.player.AbstractBasePlayer;
 import games.strategy.triplea.settings.ClientSetting;
+import games.strategy.triplea.ui.BombardmentPlan;
 import games.strategy.triplea.ui.CombatMovePurchasePlan;
 import games.strategy.triplea.ui.PlaceData;
 import games.strategy.triplea.ui.TripleAFrame;
@@ -79,23 +82,26 @@ public class TripleAPlayer extends AbstractBasePlayer {
   private boolean soundPlayedAlreadyPurchase = false;
   private boolean soundPlayedAlreadyTechnology = false;
   private boolean soundPlayedAlreadyBattle = false;
-  private boolean soundPlayedAlreadyEndTurn = false;
   private boolean soundPlayedAlreadyPlacement = false;
+  private final BombardmentPlan bombardmentPlan =
+      new BombardmentPlan(
+          (seaZone, ships, targets, chosen) ->
+              ui.getBattlePanel().getBombardment(seaZone, ships, targets, chosen));
   private final ActionListener editModeAction =
       e -> {
         final boolean editMode = ((ButtonModel) e.getSource()).isSelected();
-        try {
-          // Set edit mode
-          // All GameDataChangeListeners will be notified upon success
-          final IEditDelegate editDelegate =
-              (IEditDelegate) getPlayerBridge().getRemotePersistentDelegate("edit");
-          AsyncRunner.runAsync(() -> editDelegate.setEditMode(editMode))
-              .exceptionally(throwable -> log.error("Failed to toggle edit mode", throwable));
-        } catch (final Exception exception) {
-          log.error("Failed to set edit mode to " + editMode, exception);
-          // toggle back to previous state since setEditMode failed
-          ui.getEditModeButtonModel().setSelected(!ui.getEditModeButtonModel().isSelected());
-        }
+        // All GameDataChangeListeners will be notified upon success
+        AsyncRunner.runAsync(
+                () ->
+                    ((IEditDelegate) getPlayerBridge().getRemotePersistentDelegate("edit"))
+                        .setEditMode(editMode))
+            .exceptionally(
+                throwable -> {
+                  log.error("Failed to set edit mode to " + editMode, throwable);
+                  // toggle back to previous state since setEditMode failed
+                  SwingUtilities.invokeLater(
+                      () -> ui.getEditModeButtonModel().setSelected(!editMode));
+                });
       };
 
   public TripleAPlayer(final String name, final String playerLabel, final boolean isClient) {
@@ -103,22 +109,27 @@ public class TripleAPlayer extends AbstractBasePlayer {
     this.isClient = isClient;
   }
 
-  private void politics(final boolean firstRun) {
-    if (getPlayerBridge().isGameOver()) {
-      return;
-    }
-    final IPoliticsDelegate politicsDelegate;
+  /** Returns the delegate of the current step, which must implement {@code type}. */
+  private <T> T getRemoteDelegate(final Class<T> type) {
     try {
-      politicsDelegate = (IPoliticsDelegate) getPlayerBridge().getRemoteDelegate();
+      return type.cast(getPlayerBridge().getRemoteDelegate());
     } catch (final ClassCastException e) {
       final String errorContext =
           "PlayerBridge step name: "
               + getPlayerBridge().getStepName()
               + ", Remote class name: "
               + getPlayerBridge().getRemoteDelegate().getClass();
+      // for some reason the client is not seeing or getting these errors, so log them here too
       log.error(errorContext, e);
       throw new IllegalStateException(errorContext, e);
     }
+  }
+
+  private void politics(final boolean firstRun) {
+    if (getPlayerBridge().isGameOver()) {
+      return;
+    }
+    final IPoliticsDelegate politicsDelegate = getRemoteDelegate(IPoliticsDelegate.class);
 
     final PoliticalActionAttachment actionChoice =
         ui.getPoliticalActionChoice(this.getGamePlayer(), firstRun, politicsDelegate);
@@ -132,18 +143,7 @@ public class TripleAPlayer extends AbstractBasePlayer {
     if (getPlayerBridge().isGameOver()) {
       return;
     }
-    final IUserActionDelegate userActionDelegate;
-    try {
-      userActionDelegate = (IUserActionDelegate) getPlayerBridge().getRemoteDelegate();
-    } catch (final ClassCastException e) {
-      final String errorContext =
-          "PlayerBridge step name: "
-              + getPlayerBridge().getStepName()
-              + ", Remote class name: "
-              + getPlayerBridge().getRemoteDelegate().getClass();
-      log.error(errorContext, e);
-      throw new IllegalStateException(errorContext, e);
-    }
+    final IUserActionDelegate userActionDelegate = getRemoteDelegate(IUserActionDelegate.class);
     final UserActionAttachment actionChoice =
         ui.getUserActionChoice(this.getGamePlayer(), firstRun, userActionDelegate);
     if (actionChoice != null) {
@@ -169,10 +169,6 @@ public class TripleAPlayer extends AbstractBasePlayer {
   }
 
   private void playSound(final String soundPath) {
-    if (ui == null) {
-      log.error("UI not set when trying to play sound '" + soundPath + "'");
-      return;
-    }
     ui.getUiContext().getClipPlayer().play(soundPath, getGamePlayer());
   }
 
@@ -250,7 +246,6 @@ public class TripleAPlayer extends AbstractBasePlayer {
       soundPlayedAlreadyPurchase = false;
       soundPlayedAlreadyTechnology = false;
       soundPlayedAlreadyBattle = false;
-      soundPlayedAlreadyEndTurn = false;
       soundPlayedAlreadyPlacement = false;
     } else {
       badStep = !GameStep.isTechActivationStepName(name);
@@ -290,19 +285,7 @@ public class TripleAPlayer extends AbstractBasePlayer {
     if (getPlayerBridge().isGameOver()) {
       return;
     }
-    final ITechDelegate techDelegate;
-    try {
-      techDelegate = (ITechDelegate) getPlayerBridge().getRemoteDelegate();
-    } catch (final ClassCastException e) {
-      final String errorContext =
-          "PlayerBridge step name: "
-              + getPlayerBridge().getStepName()
-              + ", Remote class name: "
-              + getPlayerBridge().getRemoteDelegate().getClass();
-      // for some reason the client is not seeing or getting these errors, so print to err too
-      log.error(errorContext, e);
-      throw new IllegalStateException(errorContext, e);
-    }
+    final ITechDelegate techDelegate = getRemoteDelegate(ITechDelegate.class);
 
     final GamePlayer gamePlayer = this.getGamePlayer();
     if (!soundPlayedAlreadyTechnology) {
@@ -330,19 +313,7 @@ public class TripleAPlayer extends AbstractBasePlayer {
     if (getPlayerBridge().isGameOver()) {
       return;
     }
-    final IMoveDelegate moveDel;
-    try {
-      moveDel = (IMoveDelegate) getPlayerBridge().getRemoteDelegate();
-    } catch (final ClassCastException e) {
-      final String errorContext =
-          "PlayerBridge step name: "
-              + getPlayerBridge().getStepName()
-              + ", Remote class name: "
-              + getPlayerBridge().getRemoteDelegate().getClass();
-      // for some reason the client is not seeing or getting these errors, so print to err too
-      log.error(errorContext, e);
-      throw new IllegalStateException(errorContext, e);
-    }
+    final IMoveDelegate moveDel = getRemoteDelegate(IMoveDelegate.class);
 
     final GamePlayer gamePlayer = this.getGamePlayer();
     if (!nonCombat) {
@@ -363,8 +334,7 @@ public class TripleAPlayer extends AbstractBasePlayer {
     final MoveDescription moveDescription =
         ui.getMoveOffEdt(gamePlayer, getPlayerBridge(), nonCombat, stepName);
     if (moveDescription == null) {
-      if (GameStepPropertiesHelper.isRemoveAirThatCanNotLand(getGameData())
-          && !canAirLand(true, gamePlayer)) {
+      if (GameStepPropertiesHelper.isRemoveAirThatCanNotLand(getGameData()) && !canAirLand(true)) {
         // continue with the move loop
         move(nonCombat, stepName);
       }
@@ -377,46 +347,18 @@ public class TripleAPlayer extends AbstractBasePlayer {
     move(nonCombat, stepName);
   }
 
-  private boolean canAirLand(final boolean movePhase, final GamePlayer player) {
-    final Collection<Territory> airCantLand;
-    try {
-      if (movePhase) {
-        airCantLand =
-            ((IMoveDelegate) getPlayerBridge().getRemoteDelegate())
-                .getTerritoriesWhereAirCantLand(player);
-      } else {
-        airCantLand =
-            ((IAbstractPlaceDelegate) getPlayerBridge().getRemoteDelegate())
-                .getTerritoriesWhereAirCantLand();
-      }
-    } catch (final ClassCastException e) {
-      final String errorContext =
-          "PlayerBridge step name: "
-              + getPlayerBridge().getStepName()
-              + ", Remote class name: "
-              + getPlayerBridge().getRemoteDelegate().getClass();
-      log.error(errorContext, e);
-      throw new IllegalStateException(errorContext, e);
-    }
+  private boolean canAirLand(final boolean movePhase) {
+    final Collection<Territory> airCantLand =
+        movePhase
+            ? getRemoteDelegate(IMoveDelegate.class).getTerritoriesWhereAirCantLand(getGamePlayer())
+            : getRemoteDelegate(IAbstractPlaceDelegate.class).getTerritoriesWhereAirCantLand();
     return airCantLand.isEmpty()
         || ui.getOkToLetAirDieOffEdt(this.getGamePlayer(), airCantLand, movePhase);
   }
 
   private boolean canUnitsFight() {
-    final Collection<Territory> unitsCantFight;
-    try {
-      unitsCantFight =
-          ((IMoveDelegate) getPlayerBridge().getRemoteDelegate())
-              .getTerritoriesWhereUnitsCantFight();
-    } catch (final ClassCastException e) {
-      final String errorContext =
-          "PlayerBridge step name: "
-              + getPlayerBridge().getStepName()
-              + ", Remote class name: "
-              + getPlayerBridge().getRemoteDelegate().getClass();
-      log.error(errorContext, e);
-      throw new IllegalStateException(errorContext, e);
-    }
+    final Collection<Territory> unitsCantFight =
+        getRemoteDelegate(IMoveDelegate.class).getTerritoriesWhereUnitsCantFight();
     return !(unitsCantFight.isEmpty() || ui.getOkToLetUnitsDieOffEdt(unitsCantFight));
   }
 
@@ -441,8 +383,12 @@ public class TripleAPlayer extends AbstractBasePlayer {
         && gamePlayer.getRepairFrontier().getRules() != null
         && !gamePlayer.getRepairFrontier().getRules().isEmpty()
         && Properties.getDamageFromBombingDoneToUnitsInsteadOfTerritories(data.getProperties())) {
+      final Collection<GamePlayer> repairPlayers =
+          GameStepPropertiesHelper.getRepairPlayers(data, gamePlayer);
       Predicate<Unit> myDamaged =
-          Matches.unitIsOwnedBy(gamePlayer).and(Matches.unitHasTakenSomeBombingUnitDamage());
+          Matches.unitIsOwnedByAnyOf(repairPlayers)
+              .and(Matches.unitHasTakenSomeBombingUnitDamage())
+              .and(Matches.unitHasRepairRuleIn(gamePlayer.getRepairFrontier()));
       if (isOnlyRepairIfDisabled) {
         myDamaged = myDamaged.and(Matches.unitIsDisabled());
       }
@@ -452,24 +398,9 @@ public class TripleAPlayer extends AbstractBasePlayer {
       }
       if (!damagedUnits.isEmpty()) {
         final Map<Unit, IntegerMap<RepairRule>> repair =
-            ui.getRepair(
-                gamePlayer, bid, GameStepPropertiesHelper.getRepairPlayers(data, gamePlayer));
+            ui.getRepair(gamePlayer, bid, repairPlayers);
         if (repair != null) {
-          final IPurchaseDelegate purchaseDel;
-          try {
-            purchaseDel = (IPurchaseDelegate) getPlayerBridge().getRemoteDelegate();
-          } catch (final ClassCastException e) {
-            final String errorContext =
-                "PlayerBridge step name: "
-                    + getPlayerBridge().getStepName()
-                    + ", Remote class name: "
-                    + getPlayerBridge().getRemoteDelegate().getClass();
-            // for some reason the client is not seeing or getting these errors, so print to err
-            // too
-            log.error(errorContext, e);
-            throw new IllegalStateException(errorContext, e);
-          }
-          final String error = purchaseDel.purchaseRepair(repair);
+          final String error = getRemoteDelegate(IPurchaseDelegate.class).purchaseRepair(repair);
           if (error != null) {
             ui.notifyErrorOffEdt(error);
             // don't give up, keep going
@@ -491,19 +422,7 @@ public class TripleAPlayer extends AbstractBasePlayer {
     if (prod == null) {
       return;
     }
-    final IPurchaseDelegate purchaseDel;
-    try {
-      purchaseDel = (IPurchaseDelegate) getPlayerBridge().getRemoteDelegate();
-    } catch (final ClassCastException e) {
-      final String errorContext =
-          "PlayerBridge step name: "
-              + getPlayerBridge().getStepName()
-              + ", Remote class name: "
-              + getPlayerBridge().getRemoteDelegate().getClass();
-      log.error(errorContext, e);
-      throw new IllegalStateException(errorContext, e);
-    }
-    final String purchaseError = purchaseDel.purchase(prod);
+    final String purchaseError = getRemoteDelegate(IPurchaseDelegate.class).purchase(prod);
     if (purchaseError != null) {
       ui.notifyErrorOffEdt(purchaseError);
       // don't give up, keep going
@@ -630,7 +549,15 @@ public class TripleAPlayer extends AbstractBasePlayer {
       final Territory unitTerritory,
       final Collection<Territory> territories,
       final boolean noneAvailable) {
-    return ui.getBattlePanel().getBombardment(unit, unitTerritory, territories);
+    return bombardmentPlan
+        .getTarget(unit, unitTerritory, getShipsThatCanBombard(unitTerritory), territories)
+        .orElse(null);
+  }
+
+  private Collection<Unit> getShipsThatCanBombard(final Territory seaZone) {
+    try (GameData.Unlocker ignored = getGameData().acquireReadLock()) {
+      return BattleDelegate.getShipsThatCanBombard(seaZone, getGamePlayer());
+    }
   }
 
   @Override
@@ -650,6 +577,7 @@ public class TripleAPlayer extends AbstractBasePlayer {
 
   @Override
   public boolean selectShoreBombard(final Territory unitTerritory) {
+    bombardmentPlan.clear();
     return ui.getBattlePanel().getShoreBombard(unitTerritory);
   }
 
@@ -704,10 +632,10 @@ public class TripleAPlayer extends AbstractBasePlayer {
       return true;
     }
     String question =
-        "Your units will be fired on in: "
-            + MyFormatter.defaultNamedToTextList(aaFiringTerritories)
-            + ".  Do you still want to move?";
-    JCheckBox dontWarnAgain = new JCheckBox("Don't show this warning again");
+        I18n.text(
+            "game.TripleAPlayer.aaWarning",
+            MyFormatter.defaultNamedToTextList(aaFiringTerritories));
+    JCheckBox dontWarnAgain = new JCheckBox(I18n.text("game.TripleAPlayer.dontShowAgain"));
     JPanel panel =
         new JPanelBuilder()
             .borderLayout()
@@ -723,8 +651,7 @@ public class TripleAPlayer extends AbstractBasePlayer {
 
   @Override
   public boolean confirmMoveKamikaze() {
-    final String question =
-        "Not all air units in destination territory can land, do you still want to move?";
+    final String question = I18n.text("game.TripleAPlayer.airCannotAllLand");
     return ui.getOkOffEdt(question, question);
   }
 
@@ -737,7 +664,7 @@ public class TripleAPlayer extends AbstractBasePlayer {
         || getPlayerBridge().isGameOver()
         || ui.acceptActionOffEdt(
             playerSendingProposal,
-            "To " + getGamePlayer().getName() + ": " + acceptanceQuestion,
+            I18n.text("game.TripleAPlayer.toPlayer", getGamePlayer().getName(), acceptanceQuestion),
             politics);
   }
 
@@ -745,18 +672,7 @@ public class TripleAPlayer extends AbstractBasePlayer {
     if (getPlayerBridge().isGameOver()) {
       return;
     }
-    final IBattleDelegate battleDel;
-    try {
-      battleDel = (IBattleDelegate) getPlayerBridge().getRemoteDelegate();
-    } catch (final ClassCastException e) {
-      final String errorContext =
-          "PlayerBridge step name: "
-              + getPlayerBridge().getStepName()
-              + ", Remote class name: "
-              + getPlayerBridge().getRemoteDelegate().getClass();
-      log.error(errorContext, e);
-      throw new IllegalStateException(errorContext, e);
-    }
+    final IBattleDelegate battleDel = getRemoteDelegate(IBattleDelegate.class);
 
     final GamePlayer gamePlayer = this.getGamePlayer();
     while (true) {
@@ -792,18 +708,7 @@ public class TripleAPlayer extends AbstractBasePlayer {
       return;
     }
     final GamePlayer gamePlayer = this.getGamePlayer();
-    final IAbstractPlaceDelegate placeDel;
-    try {
-      placeDel = (IAbstractPlaceDelegate) getPlayerBridge().getRemoteDelegate();
-    } catch (final ClassCastException e) {
-      final String errorContext =
-          "PlayerBridge step name: "
-              + getPlayerBridge().getStepName()
-              + ", Remote class name: "
-              + getPlayerBridge().getRemoteDelegate().getClass();
-      log.error(errorContext, e);
-      throw new IllegalStateException(errorContext, e);
-    }
+    final IAbstractPlaceDelegate placeDel = getRemoteDelegate(IAbstractPlaceDelegate.class);
     while (true) {
       if (!soundPlayedAlreadyPlacement) {
         playSound(SoundPath.CLIP_PHASE_PLACEMENT);
@@ -813,7 +718,7 @@ public class TripleAPlayer extends AbstractBasePlayer {
       if (placeData == null) {
         // this only happens in lhtr rules
         if (!GameStepPropertiesHelper.isRemoveAirThatCanNotLand(getGameData())
-            || canAirLand(false, gamePlayer)
+            || canAirLand(false)
             || getPlayerBridge().isGameOver()) {
           return;
         }
@@ -832,27 +737,13 @@ public class TripleAPlayer extends AbstractBasePlayer {
     if (getPlayerBridge().isGameOver()) {
       return;
     }
-    // play a sound for this phase
-    final IAbstractForumPosterDelegate endTurnDelegate;
-    try {
-      endTurnDelegate = (IAbstractForumPosterDelegate) getPlayerBridge().getRemoteDelegate();
-    } catch (final ClassCastException e) {
-      final String errorContext =
-          "PlayerBridge step name: "
-              + getPlayerBridge().getStepName()
-              + ", Remote class name: "
-              + getPlayerBridge().getRemoteDelegate().getClass();
-      log.error(errorContext, e);
-      throw new IllegalStateException(errorContext, e);
-    }
-    if (!soundPlayedAlreadyEndTurn
-        && TerritoryAttachment.doWeHaveEnoughCapitalsToProduce(
-            this.getGamePlayer(), getGameData().getMap())) {
-      // do not play if we are reloading a save game from pbem (gets annoying)
-      if (!endTurnDelegate.getHasPostedTurnSummary()) {
-        playSound(SoundPath.CLIP_PHASE_END_TURN);
-      }
-      soundPlayedAlreadyEndTurn = true;
+    final IAbstractForumPosterDelegate endTurnDelegate =
+        getRemoteDelegate(IAbstractForumPosterDelegate.class);
+    // do not play if we are reloading a save game from pbem (gets annoying)
+    if (TerritoryAttachment.doWeHaveEnoughCapitalsToProduce(
+            this.getGamePlayer(), getGameData().getMap())
+        && !endTurnDelegate.getHasPostedTurnSummary()) {
+      playSound(SoundPath.CLIP_PHASE_END_TURN);
     }
     ui.waitForEndTurnOffEdt(this.getGamePlayer(), getPlayerBridge());
   }

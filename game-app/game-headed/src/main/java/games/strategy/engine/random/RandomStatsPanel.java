@@ -1,6 +1,7 @@
 package games.strategy.engine.random;
 
 import games.strategy.engine.data.GamePlayer;
+import games.strategy.engine.framework.I18n;
 import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
 import java.awt.Insets;
@@ -27,7 +28,10 @@ public final class RandomStatsPanel {
     panel.setLayout(new GridBagLayout());
     panel.setBorder(BorderFactory.createEmptyBorder());
     panel.add(
-        getStatsDisplay(stats.getTotalMap(), stats.getTotalStats(), "Total"),
+        getStatsDisplay(
+            stats.getTotalMap(),
+            stats.getTotalStats(),
+            I18n.text("setup.RandomStatsDetails.total")),
         new GridBagConstraints(
             0,
             0,
@@ -42,7 +46,8 @@ public final class RandomStatsPanel {
             0));
     if (data.containsKey(null)) {
       panel.add(
-          getStatsDisplay(data.get(null), playerStats.get(null), "Null / Other"),
+          getStatsDisplay(
+              data.get(null), playerStats.get(null), I18n.text("setup.RandomStatsDetails.other")),
           new GridBagConstraints(
               1,
               0,
@@ -66,7 +71,7 @@ public final class RandomStatsPanel {
           getStatsDisplay(
               entry.getValue(),
               playerStats.get(entry.getKey()),
-              entry.getKey().getName() + " Combat"),
+              I18n.text("setup.RandomStatsDetails.playerCombat", entry.getKey().getName())),
           new GridBagConstraints(
               (x / rows),
               1 + (x % rows),
@@ -92,16 +97,31 @@ public final class RandomStatsPanel {
     panel.add(new JLabel("<html><b>" + title + "</b></html>"));
     for (final int key : new TreeSet<>(diceRolls.keySet())) {
       final int value = diceRolls.getInt(key);
-      final JLabel label = new JLabel(key + " was rolled " + value + " times");
+      final JLabel label =
+          new JLabel(
+              value == 1
+                  ? I18n.text("setup.RandomStatsDetails.rolled.one", key, value)
+                  : I18n.text("setup.RandomStatsDetails.rolled.many", key, value));
       panel.add(label);
     }
     panel.add(new JLabel("  "));
     final DecimalFormat format = new DecimalFormat("#0.000");
-    panel.add(new JLabel("Average roll : " + format.format(diceStats.getAverage())));
-    panel.add(new JLabel("Median : " + format.format(diceStats.getMedian())));
-    panel.add(new JLabel("Variance : " + format.format(diceStats.getVariance())));
-    panel.add(new JLabel("Standard Deviation : " + format.format(diceStats.getStdDeviation())));
-    panel.add(new JLabel("Total rolls : " + diceStats.getTotal()));
+    panel.add(
+        new JLabel(
+            I18n.text("setup.RandomStatsDetails.average", format.format(diceStats.getAverage()))));
+    panel.add(
+        new JLabel(
+            I18n.text("setup.RandomStatsDetails.median", format.format(diceStats.getMedian()))));
+    panel.add(
+        new JLabel(
+            I18n.text(
+                "setup.RandomStatsDetails.variance", format.format(diceStats.getVariance()))));
+    panel.add(
+        new JLabel(
+            I18n.text(
+                "setup.RandomStatsDetails.standardDeviation",
+                format.format(diceStats.getStdDeviation()))));
+    panel.add(new JLabel(I18n.text("setup.RandomStatsDetails.totalRolls", diceStats.getTotal())));
     return panel;
   }
 }

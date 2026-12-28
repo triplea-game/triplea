@@ -23,7 +23,8 @@ Incrementing version number will cause a new lobby to be deployed.
 
 ## Finalize Release Notes
 
-Update the release-notes.md page on website.
+The website lists merged PRs by itself, see [Labels](../project/pull-requests.md#labels). Add the
+`Highlight` label to the ones players should see first.
 
 ## Update servers.yml
 

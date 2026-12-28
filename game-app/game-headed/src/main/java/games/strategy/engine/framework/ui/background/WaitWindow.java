@@ -1,5 +1,6 @@
 package games.strategy.engine.framework.ui.background;
 
+import games.strategy.engine.framework.I18n;
 import java.awt.BorderLayout;
 import java.awt.Color;
 import javax.swing.JWindow;
@@ -17,7 +18,7 @@ public final class WaitWindow extends JWindow {
     setAlwaysOnTop(true);
     setLocationRelativeTo(null);
 
-    final WaitPanel mainPanel = new WaitPanel("Loading game, please wait...");
+    final WaitPanel mainPanel = new WaitPanel(I18n.text("setup.WaitWindow.loading"));
     mainPanel.setBorder(new LineBorder(Color.BLACK));
     setLayout(new BorderLayout());
     add(mainPanel, BorderLayout.CENTER);

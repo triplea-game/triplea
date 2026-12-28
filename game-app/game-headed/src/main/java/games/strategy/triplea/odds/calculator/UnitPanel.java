@@ -4,6 +4,7 @@ import static games.strategy.triplea.image.UnitImageFactory.ImageKey;
 
 import games.strategy.engine.data.Unit;
 import games.strategy.engine.data.UnitType;
+import games.strategy.engine.framework.I18n;
 import games.strategy.triplea.delegate.Matches;
 import games.strategy.triplea.ui.UiContext;
 import games.strategy.triplea.util.UnitCategory;
@@ -12,6 +13,7 @@ import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
 import java.awt.Insets;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
@@ -21,22 +23,28 @@ import org.triplea.java.collections.IntegerMap;
 public class UnitPanel extends JPanel {
   private static final long serialVersionUID = 1509643150038705671L;
   private final UnitCategory category;
+  private TransportLoads loads;
   private final ScrollableTextField textField;
   private final List<Runnable> listeners = new ArrayList<>();
 
   UnitPanel(
-      final UiContext uiContext, final UnitCategory category, final IntegerMap<UnitType> costs) {
+      final UiContext uiContext,
+      final UnitCategory category,
+      final Collection<Unit> cargo,
+      final IntegerMap<UnitType> costs) {
     this.category = category;
+    loads = TransportLoads.of(category.getUnits(), cargo);
     textField = new ScrollableTextField(0, 512);
     textField.setShowMaxAndMin(false);
     textField.addChangeListener(field -> notifyListeners());
 
     final String toolTipText =
         "<html>"
-            + category.getType().getName()
-            + ":  "
-            + costs.getInt(category.getType())
-            + " cost, <br /> &nbsp;&nbsp;&nbsp;&nbsp; "
+            + I18n.text(
+                "calc.UnitPanel.cost",
+                category.getType().getName(),
+                costs.getInt(category.getType()))
+            + ", <br /> &nbsp;&nbsp;&nbsp;&nbsp; "
             + uiContext.getTooltipProperties().getTooltip(category.getType(), category.getOwner())
             + "</html>";
     setCount(category.getUnits().size());
@@ -98,6 +106,17 @@ public class UnitPanel extends JPanel {
       }
     }
     return units;
+  }
+
+  List<Unit> getUnitsWithCargo() {
+    final List<Unit> units = getUnits();
+    units.addAll(loads.loadOnto(units));
+    return units;
+  }
+
+  void clear() {
+    loads = TransportLoads.of(List.of(), List.of());
+    setCount(0);
   }
 
   void setCount(final int value) {

@@ -23,7 +23,7 @@ public interface IGameModifiedChannel extends IChannelSubscriber {
    * Invoked when a game step has changed.
    *
    * @param loadedFromSavedGame - true if the game step has changed because we were loaded from a
-   *     saved game.
+   *     saved game whose history already has the step.
    */
   @RemoteActionCode(5)
   void stepChanged(

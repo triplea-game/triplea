@@ -5,34 +5,38 @@ import games.strategy.engine.data.GamePlayer;
 import games.strategy.engine.data.GameState;
 import games.strategy.engine.data.properties.GameProperties;
 import games.strategy.engine.framework.GameDataFileUtils;
-import games.strategy.engine.history.IDelegateHistoryWriter;
+import games.strategy.engine.framework.I18n;
 import games.strategy.engine.posted.game.pbf.IForumPoster;
 import games.strategy.engine.posted.game.pbf.NodeBbForumPoster;
 import games.strategy.engine.posted.game.pbf.NodeBbForumPoster.SaveGameParameter;
 import java.io.IOException;
-import java.io.ObjectInputStream;
-import java.io.ObjectOutputStream;
-import java.io.Serializable;
 import java.nio.file.Path;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Consumer;
+import javax.annotation.Nullable;
 import lombok.extern.slf4j.Slf4j;
+import org.jetbrains.annotations.NonNls;
 
 /**
  * This class is responsible for posting turn summary and email at the end of each round in a PBEM
  * game. A new instance is created at end of turn, based on the Email and a forum poster stored in
- * the game data. This class does only implement {@link Serializable} because otherwise the delegate
- * would reject it, even though this class is for local use only.
+ * the game data.
  */
 @Slf4j
-public class PbemMessagePoster implements Serializable {
-  private static final long serialVersionUID = -1L;
+public class PbemMessagePoster {
+  /** Titles of posts. They are also part of the post itself, which is in English. */
+  @NonNls public static final String TURN_SUMMARY = "Turn Summary";
+
+  @NonNls public static final String MOVE_SUMMARY = "Move Summary";
+
   private final GameProperties gameProperties;
   private Path saveGameFile = null;
   private String turnSummary = null;
   private String turnSummaryRef = null;
   private String emailSendStatus;
+  private String emailSendStatusText;
   private final GamePlayer currentPlayer;
   private final int roundNumber;
   private final String gameNameAndInfo;
@@ -48,6 +52,16 @@ public class PbemMessagePoster implements Serializable {
     gameNameAndInfo = "TripleA " + title + " for game: " + gameData.getGameName();
   }
 
+  /** Returns the title of a post in the language of the UI. */
+  public static String getDisplayTitle(final String title) {
+    return switch (title) {
+      case TURN_SUMMARY -> I18n.text("setup.PbemMessagePoster.turnSummary");
+      case MOVE_SUMMARY -> I18n.text("setup.PbemMessagePoster.moveSummary");
+      case "Manual Gamesave Post" -> I18n.text("setup.PbemMessagePoster.manualSaveGamePost");
+      default -> title;
+    };
+  }
+
   public boolean hasMessengers() {
     return gameProperties.get(IForumPoster.NAME) != null
         || gameProperties.get(IEmailSender.SUBJECT) != null;
@@ -59,18 +73,18 @@ public class PbemMessagePoster implements Serializable {
             || gameData.getProperties().get(IEmailSender.SUBJECT) != null);
   }
 
-  public void setSaveGame(final Path saveGameFile) {
+  /** Sets the save game to send along with the summary, or null to send none. */
+  public void setSaveGame(final @Nullable Path saveGameFile) {
     this.saveGameFile = saveGameFile;
   }
 
   /**
-   * Post summary to form and/or email, and writes the action performed to the history writer.
+   * Post summary to form and/or email.
    *
-   * @param historyWriter the history writer (which has no effect since save game has already be
-   *     generated)
-   * @return true if all posts were successful
+   * @param historyEvents gets the text of an event for each action performed, for the history.
+   * @return true if the summary was posted and no post failed
    */
-  public boolean post(final IDelegateHistoryWriter historyWriter, final String title) {
+  public boolean post(final Consumer<String> historyEvents, final String title) {
     final Optional<NodeBbForumPoster> forumPoster = newForumPoster();
     final StringBuilder saveGameSb = new StringBuilder().append("triplea_");
 
@@ -90,10 +104,12 @@ public class PbemMessagePoster implements Serializable {
                 .postTurnSummary(
                     (gameNameAndInfo + "\n\n" + turnSummary),
                     "TripleA " + title + ": " + currentPlayer.getName() + " round " + roundNumber,
-                    SaveGameParameter.builder()
-                        .path(saveGameFile)
-                        .displayName(saveGameName)
-                        .build());
+                    saveGameFile == null
+                        ? null
+                        : SaveGameParameter.builder()
+                            .path(saveGameFile)
+                            .displayName(saveGameName)
+                            .build());
         final AtomicBoolean success = new AtomicBoolean(false);
         turnSummaryRef =
             forumSuccess
@@ -108,8 +124,8 @@ public class PbemMessagePoster implements Serializable {
           return false;
         }
 
-        if (turnSummaryRef != null && historyWriter != null) {
-          historyWriter.startEvent("Turn Summary: " + turnSummaryRef);
+        if (turnSummaryRef != null) {
+          historyEvents.accept("Turn Summary: " + turnSummaryRef);
         }
       } catch (final Exception e) {
         log.error("Failed to post game to forum", e);
@@ -128,31 +144,39 @@ public class PbemMessagePoster implements Serializable {
                         saveGameName);
                     emailSendStatus =
                         "Success, sent to " + gameProperties.get(IEmailSender.RECIPIENTS);
+                    emailSendStatusText =
+                        I18n.text(
+                            "setup.PbemMessagePoster.result.email.sent",
+                            gameProperties.get(IEmailSender.RECIPIENTS));
                     return true;
                   } catch (final IOException e) {
                     emailSendStatus = "Failed! Error " + e.getMessage();
+                    emailSendStatusText =
+                        I18n.text("setup.PbemMessagePoster.result.email.failed", e.getMessage());
                     log.error("Failed to send game via email", e);
                     return false;
                   }
                 })
             .orElse(false);
-    if (historyWriter != null) {
-      final StringBuilder sb = new StringBuilder("Post Turn Summary");
-      if (forumSuccess != null) {
-        sb.append(" to ")
-            .append(gameProperties.get(IForumPoster.NAME))
-            .append(" success = ")
-            .append(forumSuccess.isDone() && !forumSuccess.isCancelled());
-      }
-      if (emailSender.isPresent()) {
-        sb.append(forumPoster.isPresent() ? " and to " : " to ");
-        sb.append(gameProperties.get(IEmailSender.RECIPIENTS))
-            .append(" success = ")
-            .append(emailSuccess);
-      }
-      historyWriter.startEvent(sb.toString());
+    // The future stays null if posting threw an exception.
+    final boolean forumPosted = forumSuccess != null && !forumSuccess.isCompletedExceptionally();
+    final StringBuilder sb = new StringBuilder("Post Turn Summary");
+    if (forumPoster.isPresent()) {
+      sb.append(" to ")
+          .append(gameProperties.get(IForumPoster.NAME))
+          .append(" success = ")
+          .append(forumPosted);
     }
-    return (forumSuccess == null || !forumSuccess.isCancelled()) && emailSuccess;
+    if (emailSender.isPresent()) {
+      sb.append(forumPoster.isPresent() ? " and to " : " to ");
+      sb.append(gameProperties.get(IEmailSender.RECIPIENTS))
+          .append(" success = ")
+          .append(emailSuccess);
+    }
+    historyEvents.accept(sb.toString());
+    final boolean forumFailed = forumPoster.isPresent() && !forumPosted;
+    final boolean emailFailed = emailSender.isPresent() && !emailSuccess;
+    return (forumPosted || emailSuccess) && !forumFailed && !emailFailed;
   }
 
   private Optional<NodeBbForumPoster> newForumPoster() {
@@ -188,6 +212,11 @@ public class PbemMessagePoster implements Serializable {
         IForumPoster.POST_AFTER_COMBAT, gameProperties.get(IEmailSender.POST_AFTER_COMBAT, false));
   }
 
+  /** The choice made in the forum setup; true when the game has none. */
+  public boolean includeSaveGameByDefault() {
+    return gameProperties.get(IForumPoster.INCLUDE_SAVEGAME, true);
+  }
+
   public GameProperties getGameProperties() {
     return gameProperties;
   }
@@ -204,13 +233,8 @@ public class PbemMessagePoster implements Serializable {
     return emailSendStatus;
   }
 
-  @SuppressWarnings("static-method")
-  private void readObject(@SuppressWarnings("unused") final ObjectInputStream stream) {
-    throw new UnsupportedOperationException("This class shouldn't get de-serialized!");
-  }
-
-  @SuppressWarnings("static-method")
-  private void writeObject(@SuppressWarnings("unused") final ObjectOutputStream stream) {
-    throw new UnsupportedOperationException("This class shouldn't get serialized!");
+  /** Returns the email status in the language of the UI. */
+  public String getEmailSendStatusText() {
+    return emailSendStatusText;
   }
 }

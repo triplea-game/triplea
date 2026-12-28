@@ -8,6 +8,7 @@ import games.strategy.engine.data.RepairRule;
 import games.strategy.engine.data.Resource;
 import games.strategy.engine.data.Unit;
 import games.strategy.engine.data.UnitType;
+import games.strategy.engine.framework.I18n;
 import games.strategy.triplea.attachments.UnitAttachment;
 import games.strategy.triplea.delegate.PurchaseDelegate;
 import games.strategy.ui.Util;
@@ -45,7 +46,7 @@ class TabbedProductionPanel extends ProductionPanel {
   private boolean startOnRepairTab;
   private @Nullable ProductionRepairPanel repairPanel;
   private @Nullable JTabbedPane tabs;
-  private final JLabel statsLegend = new JLabel("Attack | Defense | Movement");
+  private final JLabel statsLegend = new JLabel(I18n.text("actions.ProductionPanel.legend"));
 
   protected TabbedProductionPanel(final UiContext uiContext) {
     super(uiContext);
@@ -131,7 +132,7 @@ class TabbedProductionPanel extends ProductionPanel {
     if (repairPanel != null) {
       final JScrollPane repairScroll = new JScrollPane(repairPanel);
       repairScroll.setBorder(BorderFactory.createEmptyBorder());
-      tabs.addTab("Repair", repairScroll);
+      tabs.addTab(I18n.text("actions.TabbedProductionPanel.repair"), repairScroll);
     }
     final ProductionTabsProperties properties =
         new ProductionTabsProperties(gamePlayer, rules, uiContext.getResourceLoader());
@@ -283,13 +284,15 @@ class TabbedProductionPanel extends ProductionPanel {
         resourceRules.add(rule);
       }
     }
-    ruleLists.add(Tuple.of("All", allRules));
-    ruleLists.add(Tuple.of("Land", landRules));
-    ruleLists.add(Tuple.of("Air", airRules));
-    ruleLists.add(Tuple.of("Sea", seaRules));
-    ruleLists.add(Tuple.of("Construction", constructRules));
-    ruleLists.add(Tuple.of("Upgrades/Consumes", upgradeConsumesRules));
-    ruleLists.add(Tuple.of("Resources", resourceRules));
+    ruleLists.add(Tuple.of(I18n.text("actions.TabbedProductionPanel.all"), allRules));
+    ruleLists.add(Tuple.of(I18n.text("actions.TabbedProductionPanel.land"), landRules));
+    ruleLists.add(Tuple.of(I18n.text("actions.TabbedProductionPanel.air"), airRules));
+    ruleLists.add(Tuple.of(I18n.text("actions.TabbedProductionPanel.sea"), seaRules));
+    ruleLists.add(
+        Tuple.of(I18n.text("actions.TabbedProductionPanel.construction"), constructRules));
+    ruleLists.add(
+        Tuple.of(I18n.text("actions.TabbedProductionPanel.upgrades"), upgradeConsumesRules));
+    ruleLists.add(Tuple.of(I18n.text("actions.TabbedProductionPanel.resources"), resourceRules));
     return ruleLists;
   }
 

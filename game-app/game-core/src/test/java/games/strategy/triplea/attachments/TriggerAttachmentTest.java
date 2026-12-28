@@ -1,5 +1,6 @@
 package games.strategy.triplea.attachments;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -582,6 +583,25 @@ class TriggerAttachmentTest {
 
       TriggerAttachment.triggerResourceChange(satisfiedTriggers, bridge, defaultFireTriggerParams);
       verify(bridge, times(1)).addChange(not(argThat(Change::isEmpty)));
+    }
+
+    @Test
+    void resourceChangeReportsWhatThePlayerReceives() throws Exception {
+      final GameData gameData = bridge.getData();
+      gameData.getResourceList().addResource(new Resource(Constants.PUS, gameData));
+      gameData.getProperties().set(Constants.PU_MULTIPLIER, 2);
+      final TriggerAttachment triggerAttachment =
+          new TriggerAttachment(
+              "triggerAttachmentIronOre", new GamePlayer("Germans", gameData), gameData);
+      setPropertyOrThrow(triggerAttachment, "resource", Constants.PUS);
+      setPropertyOrThrow(triggerAttachment, "resourceCount", "5");
+
+      final String report =
+          TriggerAttachment.triggerResourceChange(
+              Set.of(triggerAttachment), bridge, defaultFireTriggerParams);
+
+      assertThat(report)
+          .contains("Germans met a national objective for an additional 10 PUs; end with 10 PUs");
     }
 
     @Test

@@ -1,11 +1,17 @@
 package games.strategy.triplea.odds.calculator;
 
+import static games.strategy.triplea.delegate.GameDataTestUtil.armour;
+import static games.strategy.triplea.delegate.GameDataTestUtil.bomber;
+import static games.strategy.triplea.delegate.GameDataTestUtil.fighter;
+import static games.strategy.triplea.delegate.GameDataTestUtil.germans;
+import static games.strategy.triplea.delegate.GameDataTestUtil.infantry;
 import static games.strategy.triplea.delegate.battle.steps.MockGameData.givenGameData;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import games.strategy.engine.data.GameData;
 import games.strategy.engine.data.GamePlayer;
 import games.strategy.engine.data.Unit;
 import games.strategy.engine.data.UnitType;
@@ -13,7 +19,9 @@ import games.strategy.triplea.attachments.UnitAttachment;
 import games.strategy.triplea.delegate.battle.MustFightBattle;
 import games.strategy.triplea.delegate.data.CasualtyDetails;
 import games.strategy.triplea.delegate.data.CasualtyList;
+import games.strategy.triplea.xml.TestMapGameData;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -213,6 +221,64 @@ class DummyPlayerTest {
               false);
       assertCommonCasualtyDetails(details);
       assertThat(details.getKilled()).isEqualTo(List.of(unitPool.get(0), unitPool.get(1)));
+    }
+  }
+
+  @Nested
+  class KeepOneLandUnit {
+    private final GameData gameData = TestMapGameData.WW2V3_1941.getGameData();
+    private final Unit infantry = createUnit(infantry(gameData));
+    private final Unit armour = createUnit(armour(gameData));
+    private final Unit fighter = createUnit(fighter(gameData));
+    private final Unit bomber = createUnit(bomber(gameData));
+
+    private Unit createUnit(final UnitType type) {
+      return type.create(1, germans(gameData)).getFirst();
+    }
+
+    @Test
+    void sparesTheOnlyLandUnitWhenAPlaneDiesAfterIt() {
+      final List<Unit> killed =
+          selectCasualties(List.of(infantry, fighter, bomber), List.of(infantry, fighter));
+
+      assertThat(killed).containsExactlyInAnyOrder(fighter, bomber);
+    }
+
+    @Test
+    void sparesTheStrongestOfSeveralLandUnits() {
+      final List<Unit> killed =
+          selectCasualties(
+              List.of(infantry, armour, fighter, bomber), List.of(infantry, armour, fighter));
+
+      assertThat(killed).containsExactlyInAnyOrder(infantry, fighter, bomber);
+    }
+
+    @Test
+    void changesNothingWhenOnlyLandUnitsAreLeft() {
+      assertThat(selectCasualties(List.of(infantry, armour), List.of(infantry)))
+          .containsExactly(infantry);
+      assertThat(selectCasualties(List.of(infantry, armour), List.of(infantry, armour)))
+          .containsExactly(infantry, armour);
+    }
+
+    private List<Unit> selectCasualties(final List<Unit> units, final List<Unit> defaultKilled) {
+      return new DummyPlayer(null, true, "", null, true, -1, -1, false)
+          .selectCasualties(
+              units,
+              Map.of(),
+              defaultKilled.size(),
+              "",
+              null,
+              germans(gameData),
+              units,
+              List.of(),
+              false,
+              List.of(),
+              new CasualtyList(defaultKilled, List.of()),
+              null,
+              null,
+              false)
+          .getKilled();
     }
   }
 

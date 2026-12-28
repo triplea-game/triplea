@@ -1,9 +1,16 @@
 package games.strategy.triplea.delegate;
 
+import static games.strategy.triplea.Constants.ALL_ROCKETS_ATTACK;
 import static games.strategy.triplea.Constants.PUS;
+import static games.strategy.triplea.Constants.TARGET_ROCKETS_SEQUENTIALLY_AND_AFTER_SBR;
+import static games.strategy.triplea.Constants.WW2V2;
+import static games.strategy.triplea.delegate.GameDataTestUtil.aaGun;
+import static games.strategy.triplea.delegate.GameDataTestUtil.addTo;
+import static games.strategy.triplea.delegate.GameDataTestUtil.battleDelegate;
 import static games.strategy.triplea.delegate.GameDataTestUtil.british;
 import static games.strategy.triplea.delegate.GameDataTestUtil.factory;
 import static games.strategy.triplea.delegate.GameDataTestUtil.germans;
+import static games.strategy.triplea.delegate.GameDataTestUtil.moveDelegate;
 import static games.strategy.triplea.delegate.GameDataTestUtil.territory;
 import static games.strategy.triplea.delegate.MockDelegateBridge.advanceToStep;
 import static games.strategy.triplea.delegate.MockDelegateBridge.newDelegateBridge;
@@ -14,6 +21,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -24,13 +32,19 @@ import games.strategy.engine.data.Territory;
 import games.strategy.engine.data.Unit;
 import games.strategy.engine.data.changefactory.ChangeFactory;
 import games.strategy.engine.delegate.IDelegateBridge;
+import games.strategy.engine.framework.GameDataManager;
 import games.strategy.engine.player.Player;
 import games.strategy.triplea.attachments.TerritoryAttachment;
+import games.strategy.triplea.delegate.battle.BattleDelegate;
 import games.strategy.triplea.settings.AbstractClientSettingTestCase;
 import games.strategy.triplea.xml.TestMapGameData;
 import java.util.Collection;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.triplea.io.IoUtils;
 
 /** Germans with an AA gun in range of the United Kingdom fire rockets at it. */
 class RocketsFireHelperTest {
@@ -141,6 +155,104 @@ class RocketsFireHelperTest {
               territory("Germany", gameData),
               territory("Russia", gameData),
               territory("Eastern United States", gameData));
+    }
+  }
+
+  /** A game that is saved while the player reads about the damage goes on after that rocket. */
+  @Nested
+  class SavedAtTheDamageMessage extends AbstractClientSettingTestCase {
+    private final AtomicReference<byte[]> save = new AtomicReference<>();
+
+    private IDelegateBridge newBridge(final GameData gameData, final int diceValue) {
+      final IDelegateBridge bridge = newDelegateBridge(germans(gameData));
+      final Player remotePlayer = bridge.getRemotePlayer();
+      whenGetRandom(bridge).thenAnswer(withDiceValues(diceValue));
+      doAnswer(
+              invocation -> {
+                if (save.get() == null) {
+                  save.set(IoUtils.writeToMemory(os -> GameDataManager.saveGame(os, gameData)));
+                }
+                return null;
+              })
+          .when(remotePlayer)
+          .reportMessage(anyString(), anyString());
+      return bridge;
+    }
+
+    private GameData loadSave() throws Exception {
+      return IoUtils.readFromMemory(save.get(), GameDataManager::loadGame).orElseThrow();
+    }
+
+    /** Rockets in Germany fire at the United Kingdom, and those in Poland at Karelia. */
+    private void fightBattles(final GameData gameData) {
+      final IDelegateBridge bridge = newBridge(gameData, 1);
+      final Player remotePlayer = bridge.getRemotePlayer();
+      when(remotePlayer.whereShouldRocketsAttack(any(), eq(territory("Germany", gameData))))
+          .thenReturn(territory("United Kingdom", gameData));
+      when(remotePlayer.whereShouldRocketsAttack(any(), eq(territory("Poland", gameData))))
+          .thenReturn(territory("Karelia S.S.R.", gameData));
+      final BattleDelegate battleDelegate = battleDelegate(gameData);
+      battleDelegate.setDelegateBridgeAndPlayer(bridge);
+      battleDelegate.start();
+    }
+
+    private int factoryDamage(final String territory, final GameData gameData) {
+      return territory(territory, gameData)
+          .getMatches(u -> u.getType().equals(factory(gameData)))
+          .get(0)
+          .getUnitDamage();
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void rocketsOfEveryTerritoryFireOnce(final boolean sequentially) throws Exception {
+      final GameData gameData = TestMapGameData.WW2V3_1941.getGameData();
+      gameData.getProperties().set(TARGET_ROCKETS_SEQUENTIALLY_AND_AFTER_SBR, sequentially);
+      final IDelegateBridge bridge = newDelegateBridge(germans(gameData));
+      advanceToStep(bridge, "germanBattle");
+      giveRocketsTo(germans(gameData), bridge);
+      // two guns in each territory: after they fire, only one of them is marked as moved
+      addTo(territory("Germany", gameData), aaGun(gameData).create(1, germans(gameData)));
+      addTo(territory("Poland", gameData), aaGun(gameData).create(2, germans(gameData)));
+
+      fightBattles(gameData);
+      final GameData loaded = loadSave();
+      fightBattles(loaded);
+
+      assertThat(factoryDamage("United Kingdom", gameData)).isEqualTo(1);
+      assertThat(factoryDamage("Karelia S.S.R.", gameData)).isEqualTo(1);
+      assertThat(factoryDamage("United Kingdom", loaded)).isEqualTo(1);
+      assertThat(factoryDamage("Karelia S.S.R.", loaded)).isEqualTo(1);
+    }
+
+    private void endMoves(final GameData gameData, final int diceValue) {
+      final IDelegateBridge bridge = newBridge(gameData, diceValue);
+      final Player remotePlayer = bridge.getRemotePlayer();
+      when(remotePlayer.whereShouldRocketsAttack(any(), any()))
+          .thenReturn(territory("United Kingdom", gameData));
+      final MoveDelegate moveDelegate = moveDelegate(gameData);
+      moveDelegate.setDelegateBridgeAndPlayer(bridge);
+      moveDelegate.start();
+      moveDelegate.end();
+    }
+
+    /** In the first edition, one rocket fires at the end of the non combat move. */
+    @Test
+    void rocketOfTheFirstEditionDoesNotRollAgain() throws Exception {
+      final GameData gameData = TestMapGameData.REVISED.getGameData();
+      gameData.getProperties().set(WW2V2, false);
+      gameData.getProperties().set(ALL_ROCKETS_ATTACK, false);
+      final IDelegateBridge bridge = newDelegateBridge(germans(gameData));
+      advanceToStep(bridge, "germanNonCombatMove");
+      giveRocketsTo(germans(gameData), bridge);
+      final int pusBefore = british(gameData).getResources().getQuantity(PUS);
+
+      endMoves(gameData, 1);
+      final GameData loaded = loadSave();
+      endMoves(loaded, 6);
+
+      assertThat(british(gameData).getResources().getQuantity(PUS)).isEqualTo(pusBefore - 1);
+      assertThat(british(loaded).getResources().getQuantity(PUS)).isEqualTo(pusBefore - 1);
     }
   }
 

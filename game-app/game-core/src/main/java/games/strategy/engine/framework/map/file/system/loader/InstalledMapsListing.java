@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -52,6 +53,7 @@ public class InstalledMapsListing {
     // loop over all maps, find and parse a 'map.yml' file, if not found attempt to generate it
     return FileUtils.listFiles(folder).stream()
         .filter(Files::isDirectory)
+        .filter(Predicate.not(ZippedMapsExtractor::isUnzipFolder))
         .map(MapDescriptionYaml::fromMap)
         .filter(Optional::isPresent)
         .map(Optional::get)

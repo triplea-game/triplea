@@ -1,5 +1,6 @@
 package games.strategy.engine.lobby.client.ui;
 
+import games.strategy.engine.framework.I18n;
 import java.awt.Window;
 import javax.swing.BorderFactory;
 import javax.swing.JDialog;
@@ -27,7 +28,10 @@ class ReconnectOverlay {
     final var buttonPanel =
         new JPanelBuilder()
             .flowLayout()
-            .add(new JButtonBuilder("Disconnect & Exit").actionListener(onDisconnect).build())
+            .add(
+                new JButtonBuilder(I18n.text("lobby.ReconnectOverlay.disconnectAndExit"))
+                    .actionListener(onDisconnect)
+                    .build())
             .build();
 
     final var content =
@@ -36,7 +40,7 @@ class ReconnectOverlay {
     dialog =
         new JDialogBuilder()
             .parent(owner)
-            .title("Reconnecting to Lobby")
+            .title(I18n.text("lobby.ReconnectOverlay.title"))
             .alwaysOnTop()
             .add(content)
             .build();
@@ -50,7 +54,7 @@ class ReconnectOverlay {
   void show(final int attempt) {
     SwingUtilities.invokeLater(
         () -> {
-          messageLabel.setText("Lost connection to lobby. Reconnecting… (attempt " + attempt + ")");
+          messageLabel.setText(I18n.text("lobby.ReconnectOverlay.message", attempt));
           dialog.pack();
           if (!dialog.isVisible()) {
             dialog.setVisible(true);

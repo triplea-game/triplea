@@ -1,8 +1,10 @@
 package games.strategy.triplea.ui;
 
+import games.strategy.engine.data.GameData;
 import games.strategy.engine.data.GamePlayer;
 import games.strategy.engine.data.Territory;
 import games.strategy.engine.data.Unit;
+import games.strategy.engine.framework.I18n;
 import games.strategy.triplea.Properties;
 import games.strategy.triplea.delegate.DiceRoll;
 import games.strategy.triplea.delegate.Die;
@@ -32,6 +34,7 @@ import javax.swing.SwingUtilities;
 import javax.swing.WindowConstants;
 import lombok.extern.slf4j.Slf4j;
 import org.triplea.java.Interruptibles;
+import org.triplea.java.collections.CollectionUtils;
 import org.triplea.swing.EventThreadJOptionPane;
 import org.triplea.swing.EventThreadJOptionPane.ConfirmDialogType;
 import org.triplea.swing.JButtonBuilder;
@@ -135,7 +138,7 @@ public final class BattlePanel extends ActionPanel {
     SwingUtilities.invokeLater(
         () -> {
           removeAll();
-          actionLabel.setText(gamePlayer.getName() + " battle");
+          actionLabel.setText(I18n.text("actions.BattlePanel.title", gamePlayer.getName()));
           setLayout(new BorderLayout());
           final JPanel panel = new JPanelBuilder().gridLayout(0, 1).add(actionLabel).build();
           battleListing.forEachBattle(
@@ -159,11 +162,14 @@ public final class BattlePanel extends ActionPanel {
             .addCenter(
                 new JButton(
                     SwingAction.of(
-                        battleType.toDisplayText() + " in " + territory.getName() + "...",
+                        I18n.text(
+                            "actions.BattlePanel.fight",
+                            battleType.toDisplayText(),
+                            territory.getName()),
                         () -> fightBattleAction(territory, battleType))))
             .addEast(
                 new JButtonBuilder()
-                    .title("Center")
+                    .title(I18n.text("actions.BattlePanel.center"))
                     .actionListener(
                         () ->
                             getMap()
@@ -186,40 +192,30 @@ public final class BattlePanel extends ActionPanel {
     release();
   }
 
-  public void notifyRetreat(final String messageLong, final String step) {
+  /** Runs {@code update} on the EDT, unless no battle is displayed by then. */
+  private void updateBattleDisplay(final Runnable update) {
     SwingUtilities.invokeLater(
         () -> {
           if (battleDisplay != null) {
-            battleDisplay.battleInfo(messageLong, step);
+            update.run();
           }
         });
+  }
+
+  public void notifyRetreat(final String messageLong, final String step) {
+    updateBattleDisplay(() -> battleDisplay.battleInfo(messageLong, step));
   }
 
   public void notifyRetreat(final Collection<Unit> retreating) {
-    SwingUtilities.invokeLater(
-        () -> {
-          if (battleDisplay != null) {
-            battleDisplay.notifyRetreat(retreating);
-          }
-        });
+    updateBattleDisplay(() -> battleDisplay.notifyRetreat(retreating));
   }
 
   public void showDice(final DiceRoll dice, final String step) {
-    SwingUtilities.invokeLater(
-        () -> {
-          if (battleDisplay != null) {
-            battleDisplay.battleInfo(dice, step);
-          }
-        });
+    updateBattleDisplay(() -> battleDisplay.battleInfo(dice, step));
   }
 
   public void battleEndMessage(final String message) {
-    SwingUtilities.invokeLater(
-        () -> {
-          if (battleDisplay != null) {
-            battleDisplay.endBattle(message, battleWindow);
-          }
-        });
+    updateBattleDisplay(() -> battleDisplay.endBattle(message, battleWindow));
   }
 
   private void cleanUpBattleWindow() {
@@ -294,9 +290,7 @@ public final class BattlePanel extends ActionPanel {
     final Collection<Unit> defendingWaitingToDieCopy = List.copyOf(defendingWaitingToDie);
     SwingUtilities.invokeLater(
         () -> {
-          if (battleDisplay != null) {
-            cleanUpBattleWindow();
-          }
+          cleanUpBattleWindow();
           battleDisplay =
               new BattleDisplay(
                   getData(),
@@ -340,65 +334,90 @@ public final class BattlePanel extends ActionPanel {
     return fightBattleMessage;
   }
 
-  /** Ask user which territory to bombard with a given unit. */
-  public @Nullable Territory getBombardment(
-      final Unit unit, final Territory unitTerritory, final Collection<Territory> territories) {
-    final Supplier<SelectTerritoryComponent> action =
-        () -> {
-          final var panel = new SelectTerritoryComponent(unitTerritory, territories, map);
-          final String unitName = unit.getType().getName() + " in " + unitTerritory;
-          panel.setLabelText("Which territory should " + unitName + " bombard?");
-          return panel;
-        };
+  /**
+   * Asks which territories the ships of a sea zone bombard.
+   *
+   * @param chosenTargets see {@link BombardmentPlan.Chooser}
+   * @return the target of each bombarding ship; ships that do not bombard are absent
+   */
+  public Map<Unit, Territory> getBombardment(
+      final Territory seaZone,
+      final Collection<Unit> ships,
+      final Collection<Territory> targets,
+      final Map<Unit, Territory> chosenTargets) {
+    final Map<Territory, Integer> shipLimits = getBombardmentLimits(ships, targets, chosenTargets);
+    final Supplier<BombardmentComponent> action =
+        () -> new BombardmentComponent(seaZone, ships, targets, shipLimits, chosenTargets, map);
     return Interruptibles.awaitResult(() -> SwingAction.invokeAndWaitResult(action))
         .result
-        .map(
-            panel -> {
-              int choice =
-                  EventThreadJOptionPane.showOptionDialog(
-                      this,
-                      panel,
-                      "Bombardment Territory Selection",
-                      JOptionPane.OK_CANCEL_OPTION,
-                      JOptionPane.PLAIN_MESSAGE,
-                      null,
-                      new String[] {"OK", "None"},
-                      null,
-                      getMap().getUiContext().getCountDownLatchHandler());
-              if (choice != JOptionPane.OK_OPTION) {
-                // User selected the "None" option.
-                return null;
-              }
-              return panel.getSelection();
-            })
-        .orElse(null);
+        .filter(
+            panel ->
+                EventThreadJOptionPane.showOptionDialog(
+                        this,
+                        panel,
+                        I18n.text("actions.BattlePanel.bombardTerritoryTitle"),
+                        JOptionPane.OK_CANCEL_OPTION,
+                        JOptionPane.PLAIN_MESSAGE,
+                        null,
+                        new String[] {"OK", I18n.text("actions.BattlePanel.bombardNone")},
+                        null,
+                        getMap().getUiContext().getCountDownLatchHandler())
+                    == JOptionPane.OK_OPTION)
+        .map(BombardmentComponent::getShipTargets)
+        .orElse(Map.of());
+  }
+
+  private Map<Territory, Integer> getBombardmentLimits(
+      final Collection<Unit> ships,
+      final Collection<Territory> targets,
+      final Map<Unit, Territory> chosenTargets) {
+    try (GameData.Unlocker ignored = getData().acquireReadLock()) {
+      if (!Properties.getShoreBombardPerGroundUnitRestricted(getData().getProperties())) {
+        return Map.of();
+      }
+      return BombardmentAllocation.getOneShipPerLandedUnitLimits(
+          CollectionUtils.getAny(ships).getOwner(), ships, targets, chosenTargets);
+    }
   }
 
   public boolean getAttackSubs(final Territory terr) {
     getMap().centerOn(terr);
     return EventThreadJOptionPane.showConfirmDialog(
-        null, "Attack submarines in " + terr.toString() + "?", "Attack", ConfirmDialogType.YES_NO);
+        null,
+        I18n.text("actions.BattlePanel.attackSubs", terr),
+        I18n.text("actions.BattlePanel.attack"),
+        ConfirmDialogType.YES_NO,
+        getMap().getUiContext().getCountDownLatchHandler());
   }
 
   public boolean getAttackTransports(final Territory terr) {
     getMap().centerOn(terr);
     return EventThreadJOptionPane.showConfirmDialog(
-        null, "Attack transports in " + terr.toString() + "?", "Attack", ConfirmDialogType.YES_NO);
+        null,
+        I18n.text("actions.BattlePanel.attackTransports", terr),
+        I18n.text("actions.BattlePanel.attack"),
+        ConfirmDialogType.YES_NO,
+        getMap().getUiContext().getCountDownLatchHandler());
   }
 
   public boolean getAttackUnits(final Territory terr) {
     getMap().centerOn(terr);
     return EventThreadJOptionPane.showConfirmDialog(
-        null, "Attack units in " + terr.toString() + "?", "Attack", ConfirmDialogType.YES_NO);
+        null,
+        I18n.text("actions.BattlePanel.attackUnits", terr),
+        I18n.text("actions.BattlePanel.attack"),
+        ConfirmDialogType.YES_NO,
+        getMap().getUiContext().getCountDownLatchHandler());
   }
 
   public boolean getShoreBombard(final Territory terr) {
     getMap().centerOn(terr);
     return EventThreadJOptionPane.showConfirmDialog(
         null,
-        "Conduct naval bombard in " + terr.toString() + "?",
-        "Bombard",
-        ConfirmDialogType.YES_NO);
+        I18n.text("actions.BattlePanel.bombardQuestion", terr),
+        I18n.text("actions.BattlePanel.bombard"),
+        ConfirmDialogType.YES_NO,
+        getMap().getUiContext().getCountDownLatchHandler());
   }
 
   public void casualtyNotification(
@@ -408,36 +427,23 @@ public final class BattlePanel extends ActionPanel {
       final Collection<Unit> killed,
       final Collection<Unit> damaged,
       final Map<Unit, Collection<Unit>> dependents) {
-    SwingUtilities.invokeLater(
-        () -> {
-          if (battleDisplay != null) {
-            battleDisplay.casualtyNotification(step, dice, player, killed, damaged, dependents);
-          }
-        });
+    updateBattleDisplay(
+        () -> battleDisplay.casualtyNotification(step, dice, player, killed, damaged, dependents));
   }
 
   public void deadUnitNotification(
       final GamePlayer player,
       final Collection<Unit> killed,
       final Map<Unit, Collection<Unit>> dependents) {
-    SwingUtilities.invokeLater(
-        () -> {
-          if (battleDisplay != null) {
-            battleDisplay.deadUnitNotification(player, killed, dependents);
-          }
-        });
+    updateBattleDisplay(() -> battleDisplay.deadUnitNotification(player, killed, dependents));
   }
 
   public void changedUnitsNotification(
       final GamePlayer player,
       final Collection<Unit> removedUnits,
       final Collection<Unit> addedUnits) {
-    SwingUtilities.invokeLater(
-        () -> {
-          if (battleDisplay != null) {
-            battleDisplay.changedUnitsNotification(player, removedUnits, addedUnits);
-          }
-        });
+    updateBattleDisplay(
+        () -> battleDisplay.changedUnitsNotification(player, removedUnits, addedUnits));
   }
 
   public void confirmCasualties(final UUID battleId, final String message) {
@@ -534,7 +540,7 @@ public final class BattlePanel extends ActionPanel {
           EventThreadJOptionPane.showOptionDialog(
               getRootPane(),
               panel,
-              hit.getName() + " select casualties",
+              I18n.text("actions.CasualtySelection.title", hit.getName()),
               JOptionPane.OK_OPTION,
               JOptionPane.PLAIN_MESSAGE,
               null,
@@ -563,21 +569,11 @@ public final class BattlePanel extends ActionPanel {
   }
 
   public void gotoStep(final String step) {
-    SwingUtilities.invokeLater(
-        () -> {
-          if (battleDisplay != null) {
-            battleDisplay.setStep(step);
-          }
-        });
+    updateBattleDisplay(() -> battleDisplay.setStep(step));
   }
 
   public void bombingResults(final List<Die> dice, final int cost) {
-    SwingUtilities.invokeLater(
-        () -> {
-          if (battleDisplay != null) {
-            battleDisplay.bombingResults(dice, cost);
-          }
-        });
+    updateBattleDisplay(() -> battleDisplay.bombingResults(dice, cost));
   }
 
   @Override

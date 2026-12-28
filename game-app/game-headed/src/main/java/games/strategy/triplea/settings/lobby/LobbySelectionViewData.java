@@ -1,5 +1,6 @@
 package games.strategy.triplea.settings.lobby;
 
+import games.strategy.engine.framework.I18n;
 import games.strategy.triplea.UrlConstants;
 import games.strategy.triplea.settings.ClientSetting;
 import java.net.URI;
@@ -27,13 +28,20 @@ class LobbySelectionViewData implements ViewData {
   @AllArgsConstructor
   @Getter
   enum LobbyChoice {
-    PROD("Latest Stable", () -> UrlConstants.PROD_LOBBY, true),
-    LOCAL("Local", () -> "http://localhost:5000", true),
-    OTHER("Other", () -> ClientSetting.lobbyUri.getValueOrThrow().toString(), false);
+    PROD("settings.LobbySelectionViewData.prod", () -> UrlConstants.PROD_LOBBY, true),
+    LOCAL("settings.LobbySelectionViewData.local", () -> "http://localhost:5000", true),
+    OTHER(
+        "settings.LobbySelectionViewData.other",
+        () -> ClientSetting.lobbyUri.getValueOrThrow().toString(),
+        false);
 
-    private final String displayString;
+    private final String displayStringKey;
     private final Supplier<String> uri;
     private final boolean readOnly;
+
+    public String getDisplayString() {
+      return I18n.text(displayStringKey);
+    }
 
     public String getUri() {
       return uri.get();

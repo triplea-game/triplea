@@ -9,9 +9,6 @@ additional use in `game-core` (`GameParser`) and map utilities.
 - **`XmlMapper`** — main public API. Wraps an `InputStream`, call
   `mapXmlToObject(MyClass.class)` to parse the full document. Implements
   `Closeable`.
-- **`XmlScanner`** — lightweight partial-read API. Use
-  `scanForAttributeValue(AttributeScannerParameters)` to extract a single
-  attribute value without parsing the whole file.
 
 ## Annotation System
 
@@ -66,7 +63,6 @@ Missing `@Tag` fields → `null`. Missing `@TagList` fields → empty list.
 
 | Exception                | Type      | When                                    |
 |--------------------------|-----------|-----------------------------------------|
-| `XmlReadException`       | Runtime   | IO / system-level errors                |
 | `XmlParsingException`    | Checked   | Structural XML errors (includes line/col) |
 | `XmlDataException`       | Checked   | Type mismatch (e.g., `"abc"` for int)   |
 | `JavaDataModelException` | Runtime   | Invalid POJO annotations or constructor |
@@ -76,6 +72,5 @@ Missing `@Tag` fields → `null`. Missing `@TagList` fields → empty list.
 ```
 org.triplea.generic.xml.reader            XmlMapper, XmlParser, support classes
 org.triplea.generic.xml.reader.annotations  @Tag, @Attribute, @TagList, @BodyText, @LegacyXml
-org.triplea.generic.xml.reader.exceptions   All 4 exception types
-org.triplea.generic.xml.scanner             XmlScanner, AttributeScanner
+org.triplea.generic.xml.reader.exceptions   All 3 exception types
 ```

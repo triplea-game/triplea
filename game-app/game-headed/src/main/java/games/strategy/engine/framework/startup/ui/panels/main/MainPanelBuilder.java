@@ -47,8 +47,13 @@ public class MainPanelBuilder {
       HeadedServerSetupModel headedServerSetupModel) {
     return uiPanel -> {
       final var setupPanel = headedServerSetupModel.getPanel();
-      setupPanel.getLauncher().ifPresent(launcher -> launch(uiPanel, launcher));
-      setupPanel.postStartGame();
+      setupPanel
+          .getLauncher()
+          .ifPresent(
+              launcher -> {
+                launch(uiPanel, launcher);
+                setupPanel.postStartGame();
+              });
     };
   }
 

@@ -13,7 +13,6 @@ import games.strategy.triplea.delegate.data.PlaceableUnits;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -161,20 +160,31 @@ public abstract class PlaceDelegateTestCommon extends AbstractDelegateTestCase {
     Collection<Unit> fiveTanks = create(british, armour, 5);
     assertError(delegate.canUnitsBePlaced(uk, fiveTanks, british));
 
-    // we can't place 3, if 2 are already scheduled to be placed
-    delegate.setProduced(Map.of(uk, create(british, armour, 2)));
-    Collection<Unit> threeTanks = create(british, armour, 3);
-    assertError(delegate.canUnitsBePlaced(uk, threeTanks, british));
+    // we can't place 3, if 2 were already placed this turn
+    assertValid(delegate.placeUnits(create(british, armour, 2), uk, NOT_BID));
+    assertError(delegate.canUnitsBePlaced(uk, create(british, armour, 3), british));
     // but we can place 2
     Collection<Unit> twoTanks = create(british, armour, 2);
     assertValid(delegate.canUnitsBePlaced(uk, twoTanks, british));
 
-    // we also can't place 3, if there's one in the territory and another scheduled to be placed.
-    delegate.setProduced(Map.of(uk, create(british, armour, 1)));
-    uk.getUnitCollection().addAll(create(british, armour, 1));
-    assertError(delegate.canUnitsBePlaced(uk, threeTanks, british));
-    // but we can place 2
-    assertValid(delegate.canUnitsBePlaced(uk, twoTanks, british));
+    // we can't place 2, if there is also a tank that wasn't placed this turn
+    uk.getUnitCollection().addAll(armour.create(1, british));
+    assertError(delegate.canUnitsBePlaced(uk, twoTanks, british));
+    // but we can place 1
+    assertValid(delegate.canUnitsBePlaced(uk, create(british, armour, 1), british));
+  }
+
+  @Test
+  void testStackingLimitCanBeReachedByPlacingUnitsOneAtATime() {
+    // tanks have a placementLimit of 4
+    for (int i = 0; i < 4; i++) {
+      assertValid(delegate.placeUnits(create(british, armour, 1), uk, NOT_BID));
+    }
+
+    final List<Unit> fifthTank = create(british, armour, 1);
+    assertError(delegate.placeUnits(fifthTank, uk, NOT_BID));
+    // and it isn't offered in the dialog either
+    assertThat(delegate.getPlaceableUnits(fifthTank, uk).getUnits()).isEmpty();
   }
 
   @Test

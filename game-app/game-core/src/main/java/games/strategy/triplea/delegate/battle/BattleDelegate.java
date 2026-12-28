@@ -17,8 +17,11 @@ import games.strategy.engine.data.Territory;
 import games.strategy.engine.data.Unit;
 import games.strategy.engine.data.UnitType;
 import games.strategy.engine.data.changefactory.ChangeFactory;
+import games.strategy.engine.data.properties.GameProperties;
 import games.strategy.engine.delegate.AutoSave;
 import games.strategy.engine.delegate.IDelegateBridge;
+import games.strategy.engine.framework.I18n;
+import games.strategy.engine.history.change.HistoryChange;
 import games.strategy.engine.history.change.HistoryChangeFactory;
 import games.strategy.engine.message.IRemote;
 import games.strategy.engine.player.Player;
@@ -37,7 +40,7 @@ import games.strategy.triplea.delegate.UnitComparator;
 import games.strategy.triplea.delegate.battle.IBattle.BattleType;
 import games.strategy.triplea.delegate.battle.IBattle.WhoWon;
 import games.strategy.triplea.delegate.data.BattleListing;
-import games.strategy.triplea.delegate.data.BattleRecord;
+import games.strategy.triplea.delegate.data.BattleRecord.BattleResultDescription;
 import games.strategy.triplea.delegate.move.validation.AirMovementValidator;
 import games.strategy.triplea.delegate.remote.IBattleDelegate;
 import games.strategy.triplea.formatter.MyFormatter;
@@ -54,6 +57,7 @@ import java.util.Map.Entry;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Predicate;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import lombok.Getter;
 import org.triplea.java.collections.CollectionUtils;
@@ -63,7 +67,6 @@ import org.triplea.util.Tuple;
 /** Delegate to track and fight all battles. */
 @AutoSave(beforeStepStart = true, afterStepEnd = true)
 public class BattleDelegate extends BaseTripleADelegate implements IBattleDelegate {
-  private static final String MUST_COMPLETE_BATTLE_PREFIX = "Must complete ";
 
   @Getter private BattleTracker battleTracker = new BattleTracker();
   private boolean needToInitialize = true;
@@ -100,8 +103,29 @@ public class BattleDelegate extends BaseTripleADelegate implements IBattleDelega
       needToCreateRockets = false;
     }
     if (needToKamikazeSuicideAttacks) {
-      doKamikazeSuicideAttacks();
+      final List<KamikazeResult> results = askAndRollKamikazeSuicideAttacks();
+      // A game saved during a question, a roll or a message starts over with the attacks when it is
+      // loaded, unless they are marked as done. So apply them all at once, after the last question
+      // and roll and before the first message.
+      for (final KamikazeResult result : results) {
+        bridge.getHistoryWriter().startEvent(result.title + result.dice, result.unitUnderFire);
+        result.damage().ifPresent(damage -> damage.perform(bridge));
+        bridge.addChange(result.resourceCost);
+        // kamikaze suicide attacks, even if unsuccessful, deny the ability to bombard from this sea
+        // zone
+        battleTracker.addNoBombardAllowedFromHere(result.location);
+      }
       needToKamikazeSuicideAttacks = false;
+      // TODO: display this as actual dice for both players
+      for (final KamikazeResult result : results) {
+        bridge
+            .getDisplayChannelBroadcaster()
+            .reportMessageToPlayers(
+                List.of(player, result.firingEnemy),
+                null,
+                result.title + result.dice,
+                result.title);
+      }
     }
     if (needToClearEmptyAirBattleAttacks) {
       clearEmptyAirBattleAttacks(battleTracker, bridge);
@@ -113,12 +137,12 @@ public class BattleDelegate extends BaseTripleADelegate implements IBattleDelega
     }
     battleTracker.fightAirRaidsAndStrategicBombing(bridge);
     if (needToFireRockets) {
-      // If we are loading a save-game created during battle and after the 'needToCreateRockets'
-      // phase, rocketHelper can be null here.
+      // older saves don't have the rocketHelper
       if (rocketHelper == null) {
         rocketHelper = RocketsFireHelper.setUpRockets(bridge);
       }
       rocketHelper.fireRockets(bridge);
+      rocketHelper = null;
       needToFireRockets = false;
     }
     battleTracker.fightDefenselessBattles(bridge);
@@ -170,6 +194,7 @@ public class BattleDelegate extends BaseTripleADelegate implements IBattleDelega
     state.needToRecordBattleStatistics = needToRecordBattleStatistics;
     state.needToCheckDefendingPlanesCanLand = needToCheckDefendingPlanesCanLand;
     state.needToCleanup = needToCleanup;
+    state.rocketHelper = rocketHelper;
     state.currentBattle = currentBattle;
     return state;
   }
@@ -189,6 +214,7 @@ public class BattleDelegate extends BaseTripleADelegate implements IBattleDelega
     needToRecordBattleStatistics = s.needToRecordBattleStatistics;
     needToCheckDefendingPlanesCanLand = s.needToCheckDefendingPlanesCanLand;
     needToCleanup = s.needToCleanup;
+    rocketHelper = s.rocketHelper;
     currentBattle = s.currentBattle;
   }
 
@@ -239,34 +265,37 @@ public class BattleDelegate extends BaseTripleADelegate implements IBattleDelega
       final Territory territory, final boolean bombing, final BattleType type) {
     final IBattle battle = battleTracker.getPendingBattle(territory, type);
     if (currentBattle != null && currentBattle != battle) {
-      return "Must finish "
-          + getFightingWord(currentBattle)
-          + " in "
-          + currentBattle.getTerritory()
-          + " first";
+      return I18n.text(
+          "rules.BattleDelegate.mustFinishBattle",
+          currentBattle.getBattleType().toDisplayText(),
+          currentBattle.getTerritory());
     }
     // does the battle exist
     if (battle == null) {
-      return "No pending battle in" + territory.getName();
+      return I18n.text("rules.BattleDelegate.noPendingBattle", territory.getName());
     }
     // are there battles that must occur first
     final Collection<IBattle> allMustPrecede = battleTracker.getDependentOn(battle);
     if (!allMustPrecede.isEmpty()) {
       final IBattle firstPrecede = CollectionUtils.getAny(allMustPrecede);
       final String name = firstPrecede.getTerritory().getName();
-      return MUST_COMPLETE_BATTLE_PREFIX + getFightingWord(firstPrecede) + " in " + name + " first";
+      return I18n.text(
+          "rules.BattleDelegate.mustCompleteBattle",
+          firstPrecede.getBattleType().toDisplayText(),
+          name);
     }
     currentBattle = battle;
     battle.fight(bridge);
     return null;
   }
 
-  public static boolean isBattleDependencyErrorMessage(String message) {
-    return message.startsWith(MUST_COMPLETE_BATTLE_PREFIX);
-  }
-
-  private static String getFightingWord(final IBattle battle) {
-    return battle.getBattleType().toDisplayText();
+  /**
+   * Whether the message from {@link #fightBattle} says that another battle has to be fought first.
+   * Only AIs use this. They run on the host, so the message is in the language of this machine.
+   */
+  public static boolean isBattleDependencyErrorMessage(final String message) {
+    final String text = I18n.text("rules.BattleDelegate.mustCompleteBattle");
+    return message.startsWith(text.substring(0, text.indexOf('%')));
   }
 
   @Override
@@ -279,19 +308,19 @@ public class BattleDelegate extends BaseTripleADelegate implements IBattleDelega
   public void addBombardmentSources() {
     final GamePlayer attacker = bridge.getGamePlayer();
     final Player remotePlayer = bridge.getRemotePlayer();
-    final Predicate<Unit> ownedAndCanBombard =
-        Matches.unitCanBombard(attacker).and(Matches.unitIsOwnedBy(attacker));
     final Map<Territory, Collection<IBattle>> adjBombardment = getPossibleBombardingTerritories();
+    // A game saved during one of the questions below holds the ships chosen so far, and asks all
+    // the questions again when it is loaded.
+    adjBombardment.values().stream()
+        .flatMap(Collection::stream)
+        .forEach(battle -> ((MustFightBattle) battle).bombardingUnits.clear());
     for (final Territory t : adjBombardment.keySet()) {
       if (!battleTracker.hasPendingNonBombingBattle(t)) {
         Collection<IBattle> battles = adjBombardment.get(t);
         if (!battles.isEmpty()) {
-          final Collection<Unit> bombardUnits =
-              t.getUnitCollection().getMatches(ownedAndCanBombard);
-          final List<Unit> listedBombardUnits = new ArrayList<>(bombardUnits);
-          sortUnitsToBombard(listedBombardUnits);
+          final List<Unit> listedBombardUnits = getShipsThatCanBombard(t, attacker);
           // if bombarding, ask if they want to bombard
-          if (!bombardUnits.isEmpty() && !remotePlayer.selectShoreBombard(t)) {
+          if (!listedBombardUnits.isEmpty() && !remotePlayer.selectShoreBombard(t)) {
             continue;
           }
           for (final Unit u : listedBombardUnits) {
@@ -309,6 +338,18 @@ public class BattleDelegate extends BaseTripleADelegate implements IBattleDelega
         }
       }
     }
+  }
+
+  /** The attacker's ships that can bombard from a sea zone, in the order the player is asked. */
+  public static List<Unit> getShipsThatCanBombard(
+      final Territory seaZone, final GamePlayer attacker) {
+    final List<Unit> ships =
+        new ArrayList<>(
+            seaZone
+                .getUnitCollection()
+                .getMatches(Matches.unitCanBombard(attacker).and(Matches.unitIsOwnedBy(attacker))));
+    sortUnitsToBombard(ships);
+    return ships;
   }
 
   /** Sort the specified units in preferred movement or unload order. */
@@ -426,9 +467,7 @@ public class BattleDelegate extends BaseTripleADelegate implements IBattleDelega
     final GamePlayer player = bridge.getGamePlayer();
     final GameData data = bridge.getData();
     final boolean ignoreTransports = Properties.getIgnoreTransportInMovement(data.getProperties());
-    final Predicate<Unit> seaTransports =
-        Matches.unitIsSeaTransportButNotCombatSeaTransport().and(Matches.unitIsSea());
-    final Predicate<Unit> seaTransportsOrSubs = seaTransports.or(Matches.unitCanEvade());
+    final Predicate<Unit> seaTransports = Matches.unitIsSeaTransportButNotCombatSeaTransport();
     // we want to match all sea zones with our units and enemy units
     final Predicate<Territory> anyTerritoryWithOwnAndEnemy =
         Matches.territoryHasUnitsOwnedBy(player).and(Matches.territoryHasEnemyUnits(player));
@@ -514,116 +553,69 @@ public class BattleDelegate extends BaseTripleADelegate implements IBattleDelega
         }
       }
       // Reach stalemate if all attacking and defending units are transports
-      if ((ignoreTransports
-              && !attackingUnits.isEmpty()
-              && attackingUnits.stream().allMatch(seaTransports)
-              && !enemyUnits.isEmpty()
-              && enemyUnits.stream().allMatch(seaTransports))
-          || (!attackingUnits.isEmpty()
-              && attackingUnits.stream().allMatch(Matches.unitHasAttackValueOfAtLeast(1).negate())
-              && !enemyUnits.isEmpty()
-              && enemyUnits.stream().allMatch(Matches.unitHasDefendValueOfAtLeast(1).negate()))) {
-        final BattleResults results = new BattleResults(battle, WhoWon.DRAW, data);
-        battleTracker
-            .getBattleRecords()
-            .addResultToBattle(
-                player,
-                battle.getBattleId(),
-                null,
-                0,
-                0,
-                BattleRecord.BattleResultDescription.STALEMATE,
-                results);
-        battle.cancelBattle(bridge);
-        battleTracker.removeBattle(battle, data);
-        continue;
-      }
-      // possibility to ignore battle altogether
-      if (!attackingUnits.isEmpty()) {
-        final Player remotePlayer = bridge.getRemotePlayer();
-        final boolean isWater = territory.isWater();
-        if ((isWater && Properties.getSeaBattlesMayBeIgnored(data.getProperties()))
-            || (!isWater && Properties.getLandBattlesMayBeIgnored(data.getProperties()))) {
-          if (!remotePlayer.selectAttackUnits(territory)) {
-            final BattleResults results = new BattleResults(battle, WhoWon.NOT_FINISHED, data);
-            battleTracker
-                .getBattleRecords()
-                .addResultToBattle(
-                    player,
-                    battle.getBattleId(),
-                    null,
-                    0,
-                    0,
-                    BattleRecord.BattleResultDescription.NO_BATTLE,
-                    results);
-            battle.cancelBattle(bridge);
-            battleTracker.removeBattle(battle, data);
-          }
-          continue;
-        }
-        // TODO check if incoming units can attack before asking
-        // if only enemy transports... attack them?
-        if (ignoreTransports
-            && !enemyUnits.isEmpty()
-            && enemyUnits.stream().allMatch(seaTransports)) {
-          if (!remotePlayer.selectAttackTransports(territory)) {
-            final BattleResults results = new BattleResults(battle, WhoWon.NOT_FINISHED, data);
-            battleTracker
-                .getBattleRecords()
-                .addResultToBattle(
-                    player,
-                    battle.getBattleId(),
-                    null,
-                    0,
-                    0,
-                    BattleRecord.BattleResultDescription.NO_BATTLE,
-                    results);
-            battle.cancelBattle(bridge);
-            battleTracker.removeBattle(battle, data);
-          }
-          continue;
-        }
-        // if only enemy subs... attack them?
-        if (!enemyUnits.isEmpty()
-            && enemyUnits.stream().allMatch(Matches.unitCanBeMovedThroughByEnemies())) {
-          if (!remotePlayer.selectAttackSubs(territory)) {
-            final BattleResults results = new BattleResults(battle, WhoWon.NOT_FINISHED, data);
-            battleTracker
-                .getBattleRecords()
-                .addResultToBattle(
-                    player,
-                    battle.getBattleId(),
-                    null,
-                    0,
-                    0,
-                    BattleRecord.BattleResultDescription.NO_BATTLE,
-                    results);
-            battle.cancelBattle(bridge);
-            battleTracker.removeBattle(battle, data);
-          }
-          continue;
-        }
-        // if only enemy transports and subs... attack them?
-        if (ignoreTransports
-            && !enemyUnits.isEmpty()
-            && enemyUnits.stream().allMatch(seaTransportsOrSubs)
-            && !remotePlayer.selectAttackUnits(territory)) {
-          final BattleResults results = new BattleResults(battle, WhoWon.NOT_FINISHED, data);
-          battleTracker
-              .getBattleRecords()
-              .addResultToBattle(
-                  player,
-                  battle.getBattleId(),
-                  null,
-                  0,
-                  0,
-                  BattleRecord.BattleResultDescription.NO_BATTLE,
-                  results);
-          battle.cancelBattle(bridge);
-          battleTracker.removeBattle(battle, data);
-        }
+      if (!enemyUnits.isEmpty()
+          && ((ignoreTransports
+                  && attackingUnits.stream().allMatch(seaTransports)
+                  && enemyUnits.stream().allMatch(seaTransports))
+              || (attackingUnits.stream().allMatch(Matches.unitHasAttackValueOfAtLeast(1).negate())
+                  && enemyUnits.stream()
+                      .allMatch(Matches.unitHasDefendValueOfAtLeast(1).negate())))) {
+        endWithoutFight(
+            battle, WhoWon.DRAW, BattleResultDescription.STALEMATE, battleTracker, bridge);
+      } else if (!wantsToAttack(territory, enemyUnits, bridge)) {
+        endWithoutFight(
+            battle, WhoWon.NOT_FINISHED, BattleResultDescription.NO_BATTLE, battleTracker, bridge);
       }
     }
+  }
+
+  /** False only if the rules let the current player leave the enemy alone, and he wants to. */
+  private static boolean wantsToAttack(
+      final Territory territory, final Collection<Unit> enemyUnits, final IDelegateBridge bridge) {
+    final GameProperties properties = bridge.getData().getProperties();
+    final Player remotePlayer = bridge.getRemotePlayer();
+    if (territory.isWater()
+        ? Properties.getSeaBattlesMayBeIgnored(properties)
+        : Properties.getLandBattlesMayBeIgnored(properties)) {
+      return remotePlayer.selectAttackUnits(territory);
+    }
+    if (enemyUnits.isEmpty()) {
+      return true;
+    }
+    // TODO check if incoming units can attack before asking
+    final boolean ignoreTransports = Properties.getIgnoreTransportInMovement(properties);
+    final Predicate<Unit> seaTransports = Matches.unitIsSeaTransportButNotCombatSeaTransport();
+    if (ignoreTransports && enemyUnits.stream().allMatch(seaTransports)) {
+      return remotePlayer.selectAttackTransports(territory);
+    }
+    if (enemyUnits.stream().allMatch(Matches.unitCanBeMovedThroughByEnemies())) {
+      return remotePlayer.selectAttackSubs(territory);
+    }
+    if (ignoreTransports
+        && enemyUnits.stream().allMatch(seaTransports.or(Matches.unitCanEvade()))) {
+      return remotePlayer.selectAttackUnits(territory);
+    }
+    return true;
+  }
+
+  private static void endWithoutFight(
+      final IBattle battle,
+      final WhoWon whoWon,
+      final BattleResultDescription description,
+      final BattleTracker battleTracker,
+      final IDelegateBridge bridge) {
+    battleTracker
+        .getBattleRecords()
+        .addResultToBattle(
+            bridge.getGamePlayer(),
+            battle.getBattleId(),
+            null,
+            0,
+            0,
+            description,
+            new BattleResults(battle, whoWon, bridge.getData()));
+    battle.cancelBattle(bridge);
+    battleTracker.removeBattle(battle, bridge.getData());
   }
 
   /**
@@ -1209,11 +1201,13 @@ public class BattleDelegate extends BaseTripleADelegate implements IBattleDelega
    * units with any number of resource tokens. The units are then attacked individually by each
    * resource token (meaning that casualties do not get selected because the attacks are targeted).
    * The enemies of current player should decide all their attacks before the attacks are rolled.
+   *
+   * @return What the attacks did. The caller applies it to the game.
    */
-  private void doKamikazeSuicideAttacks() {
+  private List<KamikazeResult> askAndRollKamikazeSuicideAttacks() {
     final GameState data = getData();
     if (!Properties.getUseKamikazeSuicideAttacks(data.getProperties())) {
-      return;
+      return List.of();
     }
     // the current player is not the one who is doing these attacks, it is the all the enemies of
     // this player who will
@@ -1221,7 +1215,7 @@ public class BattleDelegate extends BaseTripleADelegate implements IBattleDelega
     final Collection<GamePlayer> enemies =
         CollectionUtils.getMatches(data.getPlayerList().getPlayers(), Matches.isAtWar(player));
     if (enemies.isEmpty()) {
-      return;
+      return List.of();
     }
     final Predicate<Unit> canBeAttackedDefault =
         Matches.unitIsOwnedBy(player)
@@ -1290,8 +1284,9 @@ public class BattleDelegate extends BaseTripleADelegate implements IBattleDelega
       }
     }
     if (kamikazeZonesByEnemy.isEmpty()) {
-      return;
+      return List.of();
     }
+    final List<Supplier<KamikazeResult>> allAttacks = new ArrayList<>();
     for (final Entry<GamePlayer, Collection<Territory>> entry : kamikazeZonesByEnemy.entrySet()) {
       final GamePlayer currentEnemy = entry.getKey();
       final PlayerAttachment pa = PlayerAttachment.get(currentEnemy);
@@ -1363,20 +1358,49 @@ public class BattleDelegate extends BaseTripleADelegate implements IBattleDelega
           if (numberOfAttacks != null
               && !numberOfAttacks.isEmpty()
               && numberOfAttacks.totalValues() > 0) {
-            fireKamikazeSuicideAttacks(
-                unitUnderFire, numberOfAttacks, resourcesAndAttackValues, currentEnemy, location);
+            allAttacks.add(
+                () ->
+                    rollKamikazeSuicideAttacks(
+                        unitUnderFire,
+                        numberOfAttacks,
+                        resourcesAndAttackValues,
+                        currentEnemy,
+                        location));
           }
         }
       }
     }
+    return allAttacks.stream().map(Supplier::get).toList();
+  }
+
+  private record KamikazeResult(
+      Unit unitUnderFire,
+      GamePlayer firingEnemy,
+      Territory location,
+      Change resourceCost,
+      int hits,
+      String title,
+      String dice) {
+
+    /** Removes the unit if the hits kill it, else damages it. Empty if nothing hit. */
+    Optional<HistoryChange> damage() {
+      if (hits == 0) {
+        return Optional.empty();
+      }
+      final int hitPoints = unitUnderFire.getUnitAttachment().getHitPoints();
+      return Optional.of(
+          hitPoints <= unitUnderFire.getHits() + hits
+              ? HistoryChangeFactory.removeUnitsFromTerritory(location, List.of(unitUnderFire))
+              : HistoryChangeFactory.damageUnits(
+                  location, IntegerMap.of(Map.of(unitUnderFire, hits))));
+    }
   }
 
   /**
-   * This rolls the dice and validates them to see if units died or not. It will use LowLuck or
-   * normal dice. If any units die, we remove them from the game, and if units take damage but live,
-   * we also do that here.
+   * This rolls the dice and validates them to see how often the unit is hit. It will use LowLuck or
+   * normal dice.
    */
-  private void fireKamikazeSuicideAttacks(
+  private KamikazeResult rollKamikazeSuicideAttacks(
       final Unit unitUnderFire,
       final IntegerMap<Resource> numberOfAttacks,
       final IntegerMap<Resource> resourcesAndAttackValues,
@@ -1445,31 +1469,7 @@ public class BattleDelegate extends BaseTripleADelegate implements IBattleDelega
     final String title =
         "Kamikaze Suicide Attack attacks " + MyFormatter.unitsToText(Set.of(unitUnderFire));
     final String dice = " scoring " + hits + " hits.  Rolls: " + MyFormatter.asDice(rolls);
-    bridge.getHistoryWriter().startEvent(title + dice, unitUnderFire);
-    if (hits > 0) {
-      final UnitAttachment ua = unitUnderFire.getUnitAttachment();
-      final int currentHits = unitUnderFire.getHits();
-      if (ua.getHitPoints() <= currentHits + hits) {
-        HistoryChangeFactory.removeUnitsFromTerritory(location, List.of(unitUnderFire))
-            .perform(bridge);
-      } else {
-        HistoryChangeFactory.damageUnits(location, IntegerMap.of(Map.of(unitUnderFire, hits)))
-            .perform(bridge);
-      }
-    }
-    if (!change.isEmpty()) {
-      bridge.addChange(change);
-    }
-    // kamikaze suicide attacks, even if unsuccessful, deny the ability to bombard from this sea
-    // zone
-    battleTracker.addNoBombardAllowedFromHere(location);
-    // TODO: display this as actual dice for both players
-    final Collection<GamePlayer> playersInvolved = new ArrayList<>();
-    playersInvolved.add(player);
-    playersInvolved.add(firingEnemy);
-    bridge
-        .getDisplayChannelBroadcaster()
-        .reportMessageToPlayers(playersInvolved, null, title + dice, title);
+    return new KamikazeResult(unitUnderFire, firingEnemy, location, change, hits, title, dice);
   }
 
   public static void markDamaged(

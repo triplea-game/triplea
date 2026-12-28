@@ -1,5 +1,6 @@
 package games.strategy.engine.framework.network.ui;
 
+import games.strategy.engine.framework.I18n;
 import games.strategy.engine.framework.startup.login.ClientLoginValidator;
 import games.strategy.engine.framework.startup.ui.InGameLobbyWatcherWrapper;
 import java.awt.BorderLayout;
@@ -23,7 +24,7 @@ public class SetPasswordAction extends AbstractAction {
       final Component parent,
       @Nullable final InGameLobbyWatcherWrapper watcher,
       final ClientLoginValidator validator) {
-    super("Set Game Password");
+    super(I18n.text("setup.SetPasswordAction.title"));
     this.validator = validator;
     this.parent = parent;
     this.lobbyWatcher = watcher;
@@ -31,7 +32,7 @@ public class SetPasswordAction extends AbstractAction {
 
   @Override
   public void actionPerformed(final ActionEvent e) {
-    final JLabel label = new JLabel("Enter Password, (Leave blank for no password).");
+    final JLabel label = new JLabel(I18n.text("setup.SetPasswordAction.enterPassword"));
     final JPasswordField passwordField = new JPasswordField();
     final JPanel panel = new JPanel();
     panel.setLayout(new BorderLayout());
@@ -41,7 +42,7 @@ public class SetPasswordAction extends AbstractAction {
         JOptionPane.showOptionDialog(
             JOptionPane.getFrameForComponent(parent),
             panel,
-            "Enter Password",
+            I18n.text("setup.SetPasswordAction.enterPassword.title"),
             JOptionPane.OK_CANCEL_OPTION,
             JOptionPane.PLAIN_MESSAGE,
             null,

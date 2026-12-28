@@ -2,6 +2,7 @@ package games.strategy.triplea.ai.pro.util;
 
 import static games.strategy.triplea.delegate.GameDataTestUtil.addTo;
 import static games.strategy.triplea.delegate.GameDataTestUtil.armour;
+import static games.strategy.triplea.delegate.GameDataTestUtil.battleship;
 import static games.strategy.triplea.delegate.GameDataTestUtil.bomber;
 import static games.strategy.triplea.delegate.GameDataTestUtil.british;
 import static games.strategy.triplea.delegate.GameDataTestUtil.germans;
@@ -12,7 +13,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import games.strategy.engine.data.GameData;
 import games.strategy.engine.data.GamePlayer;
-import games.strategy.engine.data.GameState;
 import games.strategy.engine.data.MoveDescription;
 import games.strategy.engine.data.Route;
 import games.strategy.engine.data.Territory;
@@ -22,6 +22,7 @@ import games.strategy.triplea.ai.pro.ProData;
 import games.strategy.triplea.ai.pro.data.ProTerritory;
 import games.strategy.triplea.attachments.TerritoryAttachment;
 import games.strategy.triplea.attachments.TerritoryEffectAttachment;
+import games.strategy.triplea.delegate.Matches;
 import games.strategy.triplea.delegate.TerritoryEffectHelper;
 import games.strategy.triplea.xml.TestMapGameData;
 import java.util.ArrayList;
@@ -34,7 +35,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 class ProMoveUtilsTest {
-  private final GameState data = TestMapGameData.WW2V3_1941.getGameData();
+  private final GameData data = TestMapGameData.WW2V3_1941.getGameData();
   private final Route route = new Route(territory("Germany", data), territory("Poland", data));
   private final Unit bomber = bomber(data).create(germans(data));
   private final Unit inf = infantry(data).create(germans(data));
@@ -138,6 +139,49 @@ class ProMoveUtilsTest {
         .flatExtracting(m -> m.getRoute().getAllTerritories())
         .contains(unloadZone)
         .doesNotContain(barred);
+  }
+
+  @Test
+  void raidingBomberFliesToItsTarget() {
+    final Territory uk = territory("United Kingdom", data);
+    final Unit raider =
+        territory("Germany", data).getMatches(Matches.unitIsStrategicBomber()).get(0);
+    final ProData proData = germanProData();
+    final Map<Territory, ProTerritory> attackMap = new HashMap<>();
+    proData.getProTerritory(attackMap, uk).getBombers().add(raider);
+
+    final List<MoveDescription> moves =
+        ProMoveUtils.calculateBombingRoutes(proData, germans(data), attackMap);
+
+    assertThat(moves).hasSize(1);
+    assertThat(moves.get(0).getUnits()).containsExactly(raider);
+    assertThat(moves.get(0).getRoute().getEnd()).isEqualTo(uk);
+  }
+
+  @Test
+  void bombardingShipSailsToItsFiringZone() {
+    final Territory firingZone = territory("9 Sea Zone", data);
+    final Unit battleship = battleship(data).create(germans(data));
+    addTo(territory("8 Sea Zone", data), List.of(battleship));
+    final ProData proData = germanProData();
+    final Map<Territory, ProTerritory> attackMap = new HashMap<>();
+    proData
+        .getProTerritory(attackMap, territory("United Kingdom", data))
+        .getBombardTerritoryMap()
+        .put(battleship, firingZone);
+
+    final List<MoveDescription> moves =
+        ProMoveUtils.calculateBombardMoveRoutes(proData, germans(data), attackMap);
+
+    assertThat(moves).hasSize(1);
+    assertThat(moves.get(0).getUnits()).containsExactly(battleship);
+    assertThat(moves.get(0).getRoute().getEnd()).isEqualTo(firingZone);
+  }
+
+  private ProData germanProData() {
+    final ProData proData = new ProData();
+    proData.initializeSimulation(null, data, germans(data));
+    return proData;
   }
 
   private static void barTransportsFrom(final Territory seaZone, final GameData data)

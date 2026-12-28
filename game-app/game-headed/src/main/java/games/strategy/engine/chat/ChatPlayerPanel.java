@@ -1,7 +1,8 @@
 package games.strategy.engine.chat;
 
+import com.google.common.annotations.VisibleForTesting;
+import games.strategy.engine.framework.I18n;
 import games.strategy.engine.framework.startup.mc.messages.ModeratorMessage;
-import games.strategy.engine.framework.startup.mc.messages.ModeratorPromoted;
 import games.strategy.triplea.EngineImageLoader;
 import java.awt.BorderLayout;
 import java.awt.Dimension;
@@ -52,7 +53,7 @@ public class ChatPlayerPanel extends JPanel implements ChatPlayerListener {
   // if our renderer is overridden we do not set this directly on the JList,
   // instead we feed it the node name and status as a string
   private ListCellRenderer<Object> setCellRenderer = new DefaultListCellRenderer();
-  private final List<IPlayerActionFactory> actionFactories = new ArrayList<>();
+  @VisibleForTesting final List<IPlayerActionFactory> actionFactories = new ArrayList<>();
 
   private final BiConsumer<UserName, String> statusUpdateListener = (username, status) -> repaint();
 
@@ -61,15 +62,12 @@ public class ChatPlayerPanel extends JPanel implements ChatPlayerListener {
     layoutComponents();
     setupListeners();
     setChat(chat);
-    chat.addMessengersListener(
-        (msg, from) -> {
-          if (msg instanceof ModeratorPromoted msgModetorPromoted) {
-            String newModerator = msgModetorPromoted.getPlayerName();
-            for (int i = 0; i < listModel.getSize(); i++) {
-              if (listModel.get(i).getUserName().toString().equals(newModerator)) {
-                listModel.get(i).setModerator(true);
-                break;
-              }
+    chat.addModeratorListener(
+        newModerator -> {
+          for (int i = 0; i < listModel.getSize(); i++) {
+            if (listModel.get(i).getUserName().toString().equals(newModerator)) {
+              listModel.get(i).setModerator(true);
+              break;
             }
           }
         });
@@ -179,25 +177,28 @@ public class ChatPlayerPanel extends JPanel implements ChatPlayerListener {
           final boolean isIgnored = chat.isIgnored(UserName.of(clickedOn.getUserName()));
           final Action ignore =
               SwingAction.of(
-                  isIgnored ? "Stop Ignoring" : "Ignore",
+                  isIgnored
+                      ? I18n.text("lobby.ChatPlayerPanel.stopIgnoring")
+                      : I18n.text("lobby.ChatPlayerPanel.ignore"),
                   e -> {
                     chat.setIgnored(UserName.of(clickedOn.getUserName()), !isIgnored);
                     repaint();
                   });
           final Action slap =
               SwingAction.of(
-                  "Slap " + clickedOn.getUserName(),
+                  I18n.text("lobby.ChatPlayerPanel.slap", clickedOn.getUserName()),
                   e -> chat.sendSlap(UserName.of(clickedOn.getUserName())));
 
           // TODO: add check for if we are moderator
           final Action disconnect =
               SwingAction.of(
-                  "Disconnect " + clickedOn.getUserName(),
+                  I18n.text("lobby.ChatPlayerPanel.disconnect", clickedOn.getUserName()),
                   e -> {
                     if (EventThreadJOptionPane.showConfirmDialog(
                         panelReference,
-                        "Disconnect " + clickedOn.getUserName() + "?",
-                        "Confirm Disconnect",
+                        I18n.text(
+                            "lobby.ChatPlayerPanel.disconnect.confirm", clickedOn.getUserName()),
+                        I18n.text("lobby.ChatPlayerPanel.disconnect.title"),
                         EventThreadJOptionPane.ConfirmDialogType.YES_NO)) {
                       chat.getMessengers()
                           .sendToServer(ModeratorMessage.newDisconnect(clickedOn.getUserName()));
@@ -207,17 +208,24 @@ public class ChatPlayerPanel extends JPanel implements ChatPlayerListener {
 
           final Action ban =
               SwingAction.of(
-                  "Ban " + clickedOn.getUserName(),
+                  I18n.text("lobby.ChatPlayerPanel.ban", clickedOn.getUserName()),
                   e -> {
                     if (EventThreadJOptionPane.showConfirmDialog(
                         panelReference,
-                        "Ban " + clickedOn.getUserName() + "?",
-                        "Confirm Ban",
+                        I18n.text("lobby.ChatPlayerPanel.ban.confirm", clickedOn.getUserName()),
+                        I18n.text("lobby.ChatPlayerPanel.ban.title"),
                         EventThreadJOptionPane.ConfirmDialogType.YES_NO)) {
                       chat.getMessengers()
                           .sendToServer(ModeratorMessage.newBan(clickedOn.getUserName()));
                     }
                   });
+
+          final Action mute =
+              SwingAction.of(
+                  I18n.text("lobby.ChatPlayerPanel.mute", clickedOn.getUserName()),
+                  e ->
+                      chat.getMessengers()
+                          .sendToServer(ModeratorMessage.newToggleMute(clickedOn.getUserName())));
 
           List<Action> availableActions = new ArrayList<>(List.of(slap, ignore));
 
@@ -230,8 +238,9 @@ public class ChatPlayerPanel extends JPanel implements ChatPlayerListener {
             }
           }
 
-          if (currentPlayerIsModerator && !clickedOn.isModerator()) {
-            availableActions.addAll(List.of(disconnect, ban));
+          // these two go to the host of a game, and the lobby adds its own moderator actions
+          if (chat.isGameChat() && currentPlayerIsModerator && !clickedOn.isModerator()) {
+            availableActions.addAll(List.of(mute, disconnect, ban));
           }
           return availableActions;
         });

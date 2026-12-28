@@ -39,7 +39,7 @@ import org.triplea.game.server.relay.RelayControl.MemberJoinedPayload;
 import org.triplea.game.server.relay.RelayControl.MemberLeftPayload;
 import org.triplea.game.server.relay.RelayControl.WelcomePayload;
 import org.triplea.http.client.web.socket.GenericWebSocketClient;
-import org.triplea.http.client.web.socket.WebSocket;
+import org.triplea.java.StringUtils;
 
 /**
  * Behaviour shared by the host's and the clients' relay messengers. Both dial out to a {@code
@@ -100,21 +100,14 @@ abstract class RelayMessenger implements IMessenger {
             .websocketUri(relayUri)
             .errorHandler(this::onConnectionLost)
             .headers(Map.of())
+            // The relay forgets a node when it disconnects, so a new connection cannot resume the
+            // game.
+            .terminateWhenLost(true)
             .build();
     client.addListener(GameRelayEnvelope.TYPE, this::onEnvelope);
-    client.addConnectionTerminatedListener(this::onConnectionLost);
-    // The client reconnects by itself after a drop, but the relay forgets a node when it
-    // disconnects, so a new connection cannot resume the game.
-    client.addReconnectionListener(
-        new WebSocket.ReconnectionHandler() {
-          @Override
-          public void onReconnecting(final int currentAttempt) {
-            onConnectionLost("Connection to the game relay was lost");
-          }
-
-          @Override
-          public void onReconnected() {}
-        });
+    client.addConnectionTerminatedListener(
+        reason ->
+            onConnectionLost(reason.isBlank() ? "Connection to the game relay was lost" : reason));
     client.connect();
     sendToRelay(null, GameRelayEnvelope.TYPE_JOIN, GSON.toJson(new JoinPayload(playerName)));
     awaitHandshake();
@@ -139,8 +132,12 @@ abstract class RelayMessenger implements IMessenger {
   /**
    * Handles any end of the connection that this node did not ask for. Fails fast, as the socket
    * messengers do: error listeners release callers that would otherwise wait forever for a reply.
+   *
+   * @param text The reason, for the player. The relay may have written it, so only a short line of
+   *     it is used.
    */
-  private void onConnectionLost(final String reason) {
+  private void onConnectionLost(final String text) {
+    final String reason = StringUtils.truncate(text, 200).replaceAll("\\p{Cntrl}+", " ");
     if (handshakeLatch.getCount() > 0) {
       handshakeError.compareAndSet(null, reason);
       handshakeLatch.countDown();
@@ -149,6 +146,8 @@ abstract class RelayMessenger implements IMessenger {
     if (!shutDown.compareAndSet(false, true)) {
       return;
     }
+    // First, because a listener can wait for the player to close a dialog.
+    client.shutdown();
     // A host has no error listeners; without this, its player would not learn of the failure.
     if (errorListeners.isEmpty()) {
       log.warn("Lost the connection to the game relay: {}", reason);
@@ -160,7 +159,6 @@ abstract class RelayMessenger implements IMessenger {
     nodeIdToNode.keySet().stream()
         .filter(nodeId -> !nodeId.equals(localNodeId))
         .forEach(this::removeNode);
-    // Last, because it interrupts the websocket's reconnect thread, which may be this one.
     releaseResources();
   }
 
@@ -218,8 +216,16 @@ abstract class RelayMessenger implements IMessenger {
   private void onGame(final GameRelayEnvelope envelope) {
     // The message header also names a sender, but it is written by the peer and can be forged.
     final INode sender = envelope.from() == null ? null : nodeIdToNode.get(envelope.from());
+    if (sender == null) {
+      return;
+    }
+    // The relay passes on what a client addresses to another one, but clients only talk to the host
+    if (!isServer() && !sender.equals(serverNode)) {
+      log.info("Dropped a message of {}, who is not the host", sender.getName());
+      return;
+    }
     final MessageHeader header = deserialize(envelope.payload());
-    if (sender == null || header == null) {
+    if (header == null) {
       return;
     }
     for (final IMessageListener listener : messageListeners) {

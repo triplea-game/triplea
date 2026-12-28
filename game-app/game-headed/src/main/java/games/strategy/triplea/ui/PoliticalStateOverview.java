@@ -3,6 +3,7 @@ package games.strategy.triplea.ui;
 import games.strategy.engine.data.GameData;
 import games.strategy.engine.data.GamePlayer;
 import games.strategy.engine.data.RelationshipType;
+import games.strategy.engine.framework.I18n;
 import games.strategy.engine.framework.lookandfeel.LookAndFeel;
 import java.awt.Color;
 import java.awt.Component;
@@ -180,11 +181,11 @@ public class PoliticalStateOverview extends JPanel {
               (RelationshipType)
                   JOptionPane.showInputDialog(
                       PoliticalStateOverview.this,
-                      "Change Current Relationship between "
-                          + player1.getName()
-                          + " and "
-                          + player2.getName(),
-                      "Change Current Relationship",
+                      I18n.text(
+                          "actions.PoliticalStateOverview.changeRelationship",
+                          player1.getName(),
+                          player2.getName()),
+                      I18n.text("actions.PoliticalStateOverview.changeRelationshipTitle"),
                       JOptionPane.PLAIN_MESSAGE,
                       null,
                       possibilities,

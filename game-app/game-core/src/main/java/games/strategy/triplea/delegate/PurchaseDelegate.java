@@ -12,7 +12,7 @@ import games.strategy.engine.data.Territory;
 import games.strategy.engine.data.Unit;
 import games.strategy.engine.data.UnitType;
 import games.strategy.engine.data.changefactory.ChangeFactory;
-import games.strategy.engine.posted.game.pbem.PbemMessagePoster;
+import games.strategy.engine.framework.I18n;
 import games.strategy.triplea.Properties;
 import games.strategy.triplea.attachments.AbstractTriggerAttachment;
 import games.strategy.triplea.attachments.FireTriggerParams;
@@ -30,6 +30,7 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
 import java.util.Set;
@@ -48,13 +49,6 @@ import org.triplea.java.collections.IntegerMap;
  */
 public class PurchaseDelegate extends BaseTripleADelegate
     implements IPurchaseDelegate, IAbstractForumPosterDelegate {
-  public static final String NOT_ENOUGH_RESOURCES = "Not enough resources";
-
-  /** A negative count would lower the cost, letting the player buy more than they can pay for. */
-  static final String NEGATIVE_QUANTITY = "May not buy or repair a negative number of units";
-
-  static final String ALREADY_PURCHASED = "This turn's purchase was made before combat move";
-
   private static final Comparator<RepairRule> repairRuleComparator =
       Comparator.comparing(o -> (UnitType) o.getAnyResultKey(), new UnitTypeComparator());
 
@@ -193,6 +187,7 @@ public class PurchaseDelegate extends BaseTripleADelegate
     return false;
   }
 
+  // a negative count would lower the cost, letting the player buy more than they can pay for
   private static boolean hasNegativeQuantity(final IntegerMap<?> quantities) {
     return !quantities.isPositive();
   }
@@ -207,15 +202,15 @@ public class PurchaseDelegate extends BaseTripleADelegate
   @Override
   public @Nullable String purchase(final IntegerMap<ProductionRule> productionRules) {
     if (hasNegativeQuantity(productionRules)) {
-      return NEGATIVE_QUANTITY;
+      return I18n.text("rules.PurchaseDelegate.negativeQuantity");
     }
     if (isPurchaseAlreadyMadeThisTurn()) {
-      return ALREADY_PURCHASED;
+      return I18n.text("rules.PurchaseDelegate.alreadyPurchased");
     }
     final IntegerMap<Resource> costs = getCosts(productionRules);
     final IntegerMap<NamedAttachable> results = getResults(productionRules);
     if (!canAfford(costs, player)) {
-      return NOT_ENOUGH_RESOURCES;
+      return I18n.text("rules.PurchaseDelegate.notEnoughResources");
     }
     // check to see if player has too many of any building with a building limit
     for (final NamedAttachable next : results.keySet()) {
@@ -224,7 +219,7 @@ public class PurchaseDelegate extends BaseTripleADelegate
         final int quantity = results.getInt(type);
         final int maxBuilt = type.getUnitAttachment().getMaxBuiltPerPlayer();
         if (maxBuilt == 0) {
-          return "May not build any of this unit right now: " + type.getName();
+          return I18n.text("rules.PurchaseDelegate.unitNotAllowed", type.getName());
         } else if (maxBuilt > 0) {
           // count how many units are yet to be placed or are in the field
           int currentlyBuilt = player.getUnitCollection().countMatches(Matches.unitIsOfType(type));
@@ -238,9 +233,8 @@ public class PurchaseDelegate extends BaseTripleADelegate
           // Use Math.max(0, ...) to avoid negative if existing count exceeds limit.
           final int allowedBuild = Math.max(0, maxBuilt - currentlyBuilt);
           if (quantity > allowedBuild) {
-            return String.format(
-                "May only build %s of %s this turn, may only build %s total",
-                allowedBuild, type.getName(), maxBuilt);
+            return I18n.text(
+                "rules.PurchaseDelegate.buildLimit", allowedBuild, type.getName(), maxBuilt);
           }
         }
       }
@@ -302,14 +296,14 @@ public class PurchaseDelegate extends BaseTripleADelegate
   @Override
   public @Nullable String purchaseRepair(final Map<Unit, IntegerMap<RepairRule>> repairRules) {
     if (repairRules.values().stream().anyMatch(PurchaseDelegate::hasNegativeQuantity)) {
-      return NEGATIVE_QUANTITY;
+      return I18n.text("rules.PurchaseDelegate.negativeQuantity");
     }
     if (isPurchaseAlreadyMadeThisTurn()) {
-      return ALREADY_PURCHASED;
+      return I18n.text("rules.PurchaseDelegate.alreadyPurchased");
     }
     final IntegerMap<Resource> costs = getRepairCosts(repairRules, player, getData());
     if (!canAfford(costs, player)) {
-      return NOT_ENOUGH_RESOURCES;
+      return I18n.text("rules.PurchaseDelegate.notEnoughResources");
     }
     if (!Properties.getDamageFromBombingDoneToUnitsInsteadOfTerritories(
         getData().getProperties())) {
@@ -485,7 +479,7 @@ public class PurchaseDelegate extends BaseTripleADelegate
   }
 
   @Override
-  public boolean postTurnSummary(final PbemMessagePoster poster, final String title) {
-    return poster.post(bridge.getHistoryWriter(), title);
+  public void recordTurnSummary(final List<String> events) {
+    events.forEach(bridge.getHistoryWriter()::startEvent);
   }
 }

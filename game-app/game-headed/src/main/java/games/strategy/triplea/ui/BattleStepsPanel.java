@@ -1,9 +1,9 @@
 package games.strategy.triplea.ui;
 
 import java.awt.BorderLayout;
-import java.util.ArrayList;
+import java.awt.Component;
 import java.util.List;
-import java.util.concurrent.CountDownLatch;
+import javax.swing.DefaultListCellRenderer;
 import javax.swing.DefaultListModel;
 import javax.swing.DefaultListSelectionModel;
 import javax.swing.JList;
@@ -17,7 +17,7 @@ import org.triplea.thread.EventThreadChecks;
 /**
  * A panel for showing the battle steps in a display. Contains code for walking from the current
  * step, to a given step there is a delay while we walk so that the user can see the steps
- * progression. Users of this class should deactivate it after they are done.
+ * progression.
  */
 @Slf4j
 class BattleStepsPanel extends JPanel {
@@ -30,9 +30,7 @@ class BattleStepsPanel extends JPanel {
   // the step we want to reach
   private String targetStep = null;
   // all changes to state should be done while locked on this object.
-  // when we reach the target step, or when we want to walk the step cakk notifyAll on this object
   private final Object mutex = new Object();
-  private final List<CountDownLatch> waiters = new ArrayList<>();
   private boolean hasWalkThread = false;
 
   BattleStepsPanel() {
@@ -40,15 +38,7 @@ class BattleStepsPanel extends JPanel {
     add(list, BorderLayout.CENTER);
     list.setBackground(this.getBackground());
     list.setSelectionModel(listSelectionModel);
-  }
-
-  void wakeAll() {
-    synchronized (mutex) {
-      for (final CountDownLatch l : waiters) {
-        l.countDown();
-      }
-      waiters.clear();
-    }
+    list.setCellRenderer(new StepRenderer());
   }
 
   /** Set the steps given, setting the selected step to the first step. */
@@ -65,13 +55,6 @@ class BattleStepsPanel extends JPanel {
     validate();
   }
 
-  private void clearTargetStep() {
-    synchronized (mutex) {
-      targetStep = null;
-    }
-    wakeAll();
-  }
-
   private boolean doneWalkingSteps() {
     synchronized (mutex) {
       // not looking for anything
@@ -81,7 +64,7 @@ class BattleStepsPanel extends JPanel {
       // we cant find it, something is wrong
       if (!targetStep.equals(LAST_STEP) && listModel.lastIndexOf(targetStep) == -1) {
         log.error("Step not found: " + targetStep + " in: " + listModel);
-        clearTargetStep();
+        targetStep = null;
         return true;
       }
       // at end, we are done
@@ -100,7 +83,6 @@ class BattleStepsPanel extends JPanel {
   private void walkStep() {
     EventThreadChecks.ensureOnEventDispatchThread();
     if (doneWalkingSteps()) {
-      wakeAll();
       return;
     }
     int index = list.getSelectedIndex() + 1;
@@ -133,7 +115,7 @@ class BattleStepsPanel extends JPanel {
   }
 
   /**
-   * This method blocks until the last step is reached, unless this method is called from the swing
+   * Walks to the last step. This method returns immediately, and must be called from the swing
    * event thread.
    */
   void walkToLastStep() {
@@ -161,6 +143,22 @@ class BattleStepsPanel extends JPanel {
   private void goToTarget() {
     EventThreadChecks.ensureOnEventDispatchThread();
     waitThenWalk();
+  }
+
+  /** Shows the steps in the language of the user; the list itself has the names from the server. */
+  private static final class StepRenderer extends DefaultListCellRenderer {
+    private static final long serialVersionUID = 6240815129174633097L;
+
+    @Override
+    public Component getListCellRendererComponent(
+        final JList<?> list,
+        final Object value,
+        final int index,
+        final boolean isSelected,
+        final boolean cellHasFocus) {
+      return super.getListCellRendererComponent(
+          list, BattleStepNames.getDisplayName((String) value), index, isSelected, cellHasFocus);
+    }
   }
 
   /**

@@ -1,5 +1,6 @@
 package games.strategy.engine.lobby.client.ui.action;
 
+import games.strategy.engine.framework.I18n;
 import games.strategy.engine.framework.startup.ui.InGameLobbyWatcherWrapper;
 import java.awt.event.ActionEvent;
 import javax.swing.AbstractAction;
@@ -13,7 +14,7 @@ public class RemoveGameFromLobbyAction extends AbstractAction {
   private final InGameLobbyWatcherWrapper lobbyWatcher;
 
   public RemoveGameFromLobbyAction(final InGameLobbyWatcherWrapper watcher) {
-    super("Remove Game From Lobby");
+    super(I18n.text("lobby.RemoveGameFromLobbyAction.name"));
     lobbyWatcher = watcher;
   }
 

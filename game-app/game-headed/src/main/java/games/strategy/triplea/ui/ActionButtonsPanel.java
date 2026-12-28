@@ -7,6 +7,7 @@ import games.strategy.engine.data.ProductionRule;
 import games.strategy.engine.data.RepairRule;
 import games.strategy.engine.data.Territory;
 import games.strategy.engine.data.Unit;
+import games.strategy.engine.framework.I18n;
 import games.strategy.engine.player.PlayerBridge;
 import games.strategy.engine.posted.game.EndTurnPanel;
 import games.strategy.engine.posted.game.MoveForumPosterPanel;
@@ -42,8 +43,6 @@ import org.triplea.util.Tuple;
 
 /** Root panel for all action buttons in a triplea game. */
 public class ActionButtonsPanel extends JPanel {
-  public static final String DONE_BUTTON_TOOLTIP =
-      "Press ctrl+enter or click this button to end the current turn phase";
   private static final long serialVersionUID = 2175685892863042399L;
   private final CardLayout layout = new CardLayout();
 
@@ -132,8 +131,16 @@ public class ActionButtonsPanel extends JPanel {
     if (movePanel != null) {
       movePanel.setNonCombat(nonCombat);
       final boolean airBorne = stepName.endsWith("AirborneCombatMove");
-      final String displayText = (airBorne ? " Airborne" : (nonCombat ? " Non" : ""));
-      movePanel.setDisplayText(displayText + " Combat Move");
+      final String displayText;
+      if (airBorne) {
+        displayText =
+            I18n.text("actions.ActionButtonsPanel.airborneCombatMove", gamePlayer.getName());
+      } else if (nonCombat) {
+        displayText = I18n.text("actions.ActionButtonsPanel.nonCombatMove", gamePlayer.getName());
+      } else {
+        displayText = I18n.text("actions.ActionButtonsPanel.combatMove", gamePlayer.getName());
+      }
+      movePanel.setDisplayText(displayText);
       movePanel.setMoveType(airBorne ? MoveType.SPECIAL : MoveType.DEFAULT);
     }
     changeTo(gamePlayer, movePanel);

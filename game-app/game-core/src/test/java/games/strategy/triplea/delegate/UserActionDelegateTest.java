@@ -19,13 +19,16 @@ import games.strategy.engine.data.GameData;
 import games.strategy.engine.data.GamePlayer;
 import games.strategy.engine.data.MutableProperty;
 import games.strategy.engine.delegate.IDelegateBridge;
+import games.strategy.engine.framework.GameDataManager;
 import games.strategy.engine.player.Player;
 import games.strategy.triplea.attachments.TriggerAttachment;
 import games.strategy.triplea.attachments.UserActionAttachment;
 import games.strategy.triplea.settings.AbstractClientSettingTestCase;
 import games.strategy.triplea.xml.TestMapGameData;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.triplea.io.IoUtils;
 
 /** A German action that costs 3 PUs and activates a trigger worth 10 PUs. */
 class UserActionDelegateTest extends AbstractClientSettingTestCase {
@@ -85,6 +88,39 @@ class UserActionDelegateTest extends AbstractClientSettingTestCase {
   }
 
   @Test
+  void actionOfAnotherPlayerIsNotAttempted() throws Exception {
+    final String name = USERACTION_ATTACHMENT_PREFIX + "Test";
+    final UserActionAttachment britishAction =
+        new UserActionAttachment(name, british(gameData), gameData);
+    british(gameData).addAttachment(name, britishAction);
+    set(britishAction, "costResources", "3:PUs");
+
+    delegate.attemptAction(britishAction);
+
+    assertThat(germanPus()).isEqualTo(pusBefore);
+    assertThat(britishAction.hasAttemptsLeft()).isTrue();
+  }
+
+  @Test
+  void usedUpActionIsNotAttemptedAgain() {
+    delegate.attemptAction(action);
+    delegate.attemptAction(action);
+
+    assertThat(germanPus()).isEqualTo(pusBefore - 3 + 10);
+  }
+
+  @Test
+  void outdatedCopyOfAnActionCostsWhatTheActionCostsNow() throws Exception {
+    final UserActionAttachment outdatedCopy =
+        new UserActionAttachment(action.getName(), germans, gameData);
+    set(outdatedCopy, "costResources", "1:PUs");
+
+    delegate.attemptAction(outdatedCopy);
+
+    assertThat(germanPus()).isEqualTo(pusBefore - 3 + 10);
+  }
+
+  @Test
   void failedRollCostsPusButDoesNotActivateTheTrigger() throws Exception {
     set(action, "chance", "2:6");
     // zero based, so this is a roll of 3
@@ -110,6 +146,35 @@ class UserActionDelegateTest extends AbstractClientSettingTestCase {
     when(britishPlayer.acceptAction(eq(germans), any(), anyBoolean())).thenReturn(true);
     delegate.attemptAction(action);
     assertThat(germanPus()).isEqualTo(pusBefore - 3 - 3 + 10);
+  }
+
+  @Test
+  void actionIsPaidOnceWhenGameSavedDuringTheAcceptanceQuestionIsLoaded() throws Exception {
+    set(action, "actionAccept", british(gameData).getName());
+    final AtomicReference<byte[]> save = new AtomicReference<>();
+    when(bridge.getRemotePlayer().acceptAction(any(), any(), anyBoolean()))
+        .thenAnswer(
+            invocation -> {
+              save.set(IoUtils.writeToMemory(os -> GameDataManager.saveGame(os, gameData)));
+              return true;
+            });
+    delegate.attemptAction(action);
+
+    final GameData loaded =
+        IoUtils.readFromMemory(save.get(), GameDataManager::loadGame).orElseThrow();
+    final IDelegateBridge loadedBridge = newDelegateBridge(germans(loaded));
+    when(loadedBridge.getRemotePlayer().acceptAction(any(), any(), anyBoolean())).thenReturn(true);
+    final UserActionDelegate loadedDelegate = new UserActionDelegate();
+    loadedDelegate.initialize("userAction", "User Actions");
+    loadedDelegate.setDelegateBridgeAndPlayer(loadedBridge);
+    loadedDelegate.start();
+    final UserActionAttachment loadedAction =
+        (UserActionAttachment) germans(loaded).getAttachment(action.getName());
+    assertThat(loadedDelegate.getValidActions()).containsExactly(loadedAction);
+    loadedDelegate.attemptAction(loadedAction);
+
+    assertThat(germans(loaded).getResources().getQuantity(PUS)).isEqualTo(pusBefore - 3 + 10);
+    assertThat(loadedAction.hasAttemptsLeft()).isFalse();
   }
 
   @Test

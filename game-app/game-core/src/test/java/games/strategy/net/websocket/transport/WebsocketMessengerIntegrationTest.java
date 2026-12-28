@@ -10,6 +10,7 @@ import games.strategy.net.IConnectionChangeListener;
 import games.strategy.net.IMessageListener;
 import games.strategy.net.INode;
 import java.io.IOException;
+import java.io.ObjectInputStream;
 import java.io.Serializable;
 import java.net.URI;
 import java.time.Duration;
@@ -125,14 +126,30 @@ class WebsocketMessengerIntegrationTest {
   }
 
   @Test
-  @DisplayName("Client to client delivers to only the addressed client")
+  @DisplayName("A client drops what another client sends, directly or to all")
   void clientToClient() {
-    client1.send("hello", client2.getLocalNode());
+    client1.send("to client2", client2.getLocalNode());
+    client1.send("to all", null);
+    // The relay has passed on what client1 sent before, so the client receives this last
+    serverListener.await(1);
+    server.send("from the host", client2.getLocalNode());
 
     client2Listener.await(1);
-    assertThat(client2Listener.messages()).containsExactly("hello");
-    assertThat(client2Listener.senders()).containsExactly(client1.getLocalNode());
-    assertThat(serverListener.messages()).isEmpty();
+    assertThat(client2Listener.messages()).containsExactly("from the host");
+    assertThat(serverListener.messages()).containsExactly("to all");
+  }
+
+  @Test
+  @DisplayName("A client doesn't read what another client sends")
+  void messageOfAnotherClientIsNotRead() {
+    client1.send(new CountsReads(), client2.getLocalNode());
+    client1.send("to all", null);
+    // The relay has passed on what client1 sent before, so the client receives this last
+    serverListener.await(1);
+    server.send("from the host", client2.getLocalNode());
+
+    client2Listener.await(1);
+    assertThat(CountsReads.reads).hasValue(0);
   }
 
   @Test
@@ -310,6 +327,22 @@ class WebsocketMessengerIntegrationTest {
     assertThat(client.isConnected()).isFalse();
   }
 
+  @Test
+  @DisplayName("A player whom the host removes is told so")
+  void removedPlayerIsToldWhy() throws Exception {
+    final WebsocketServerMessenger host = hostGame("removed-player");
+    final WebsocketClientMessenger client = joinGame("removed-player", "client");
+    final List<String> reasons = new CopyOnWriteArrayList<>();
+    client.addErrorListener(cause -> reasons.add(cause.getMessage()));
+    await().atMost(TIMEOUT).until(() -> host.getNodes().size() == 2);
+
+    host.removeConnection(client.getLocalNode());
+
+    await().atMost(TIMEOUT).until(() -> !reasons.isEmpty());
+    assertThat(reasons).containsExactly("Removed by host");
+    host.shutDown();
+  }
+
   /** The host's game saves and ends when a player drops; without this it would wait forever. */
   @Test
   @DisplayName("A host that loses the relay is told once that each other player is gone")
@@ -393,7 +426,8 @@ class WebsocketMessengerIntegrationTest {
                       () ->
                           new WebsocketClientMessenger(
                               uri, "ban", "victim", new DefaultObjectStreamFactory()))
-                  .isInstanceOf(IOException.class));
+                  .isInstanceOf(IOException.class)
+                  .hasMessageEndingWith("You have been banned"));
     } finally {
       host.shutDown();
       banRelay.stop();
@@ -467,6 +501,16 @@ class WebsocketMessengerIntegrationTest {
 
   /** A non-String Serializable to prove arbitrary payloads round-trip by value across the relay. */
   private record Payload(String name, int value) implements Serializable {}
+
+  private static final class CountsReads implements Serializable {
+    private static final long serialVersionUID = 1L;
+    static final AtomicInteger reads = new AtomicInteger();
+
+    private void readObject(final ObjectInputStream in) throws IOException, ClassNotFoundException {
+      in.defaultReadObject();
+      reads.incrementAndGet();
+    }
+  }
 
   private static final class CollectingListener implements IMessageListener {
     private final List<Serializable> messages = new CopyOnWriteArrayList<>();

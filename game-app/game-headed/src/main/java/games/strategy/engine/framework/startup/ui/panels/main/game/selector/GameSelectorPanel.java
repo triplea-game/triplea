@@ -7,6 +7,7 @@ import com.google.common.base.Preconditions;
 import games.strategy.engine.data.GameData;
 import games.strategy.engine.data.properties.IEditableProperty;
 import games.strategy.engine.data.properties.PropertiesUi;
+import games.strategy.engine.framework.I18n;
 import games.strategy.engine.framework.map.download.DownloadMapsWindow;
 import games.strategy.engine.framework.map.file.system.loader.InstalledMapsListing;
 import games.strategy.engine.framework.network.ui.ChangeGameOptionsClientAction;
@@ -30,6 +31,7 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.Observable;
 import java.util.Observer;
+import javax.annotation.Nullable;
 import javax.swing.ImageIcon;
 import javax.swing.JButton;
 import javax.swing.JDialog;
@@ -39,6 +41,7 @@ import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.SwingUtilities;
 import org.triplea.config.product.ProductVersionReader;
+import org.triplea.java.Interruptibles;
 import org.triplea.java.ThreadRunner;
 import org.triplea.swing.DialogBuilder;
 import org.triplea.swing.JButtonBuilder;
@@ -62,22 +65,20 @@ public final class GameSelectorPanel extends JPanel implements Observer {
 
   private final JButton loadNewGame =
       new JButtonBuilder()
-          .title("Select Game")
-          .toolTip("Start a new game (autosaves on bot servers will appear here)")
+          .title(I18n.text("setup.GameSelectorPanel.selectGame"))
+          .toolTip(I18n.text("setup.GameSelectorPanel.selectGame.Tltp"))
           .build();
 
   private final JButton loadSavedGame =
       new JButtonBuilder()
-          .title("Saved Game")
-          .toolTip("Open a game saved on your computer.")
+          .title(I18n.text("setup.GameSelectorPanel.savedGame"))
+          .toolTip(I18n.text("setup.GameSelectorPanel.savedGame.Tltp"))
           .build();
 
   private final JButton mapOptions =
       new JButtonBuilder()
-          .title("Game Options")
-          .toolTip(
-              "<html>Set options for the currently selected game, <br>such as enabling/disabling "
-                  + "Low Luck, or Technology</html>")
+          .title(I18n.text("setup.GameSelectorPanel.gameOptions"))
+          .toolTip(I18n.text("setup.GameSelectorPanel.gameOptions.Tltp"))
           .build();
 
   public GameSelectorPanel(final GameSelectorModel model) {
@@ -103,27 +104,37 @@ public final class GameSelectorPanel extends JPanel implements Observer {
             .build());
     row++;
 
-    add(new JLabel("Java Version:"), buildGridCell(0, row, new Insets(10, 10, 3, 5)));
+    add(
+        new JLabel(I18n.text("setup.GameSelectorPanel.javaVersion")),
+        buildGridCell(0, row, new Insets(10, 10, 3, 5)));
     add(
         new JLabel(SystemProperties.getJavaVersion()),
         buildGridCell(1, row, new Insets(10, 0, 3, 0)));
     row++;
 
-    add(new JLabel("Engine Version:"), buildGridCell(0, row, new Insets(0, 10, 3, 5)));
+    add(
+        new JLabel(I18n.text("setup.GameSelectorPanel.engineVersion")),
+        buildGridCell(0, row, new Insets(0, 10, 3, 5)));
     add(
         new JLabel(ProductVersionReader.getCurrentVersion().toString()),
         buildGridCell(1, row, new Insets(0, 0, 3, 0)));
     row++;
 
-    add(new JLabel("Game Name:"), buildGridCell(0, row, new Insets(0, 10, 3, 5)));
+    add(
+        new JLabel(I18n.text("setup.GameSelectorPanel.gameName")),
+        buildGridCell(0, row, new Insets(0, 10, 3, 5)));
     add(nameText, buildGridCell(1, row, new Insets(0, 0, 3, 0)));
     row++;
 
-    add(new JLabel("Game Round:"), buildGridCell(0, row, new Insets(0, 10, 3, 5)));
+    add(
+        new JLabel(I18n.text("setup.GameSelectorPanel.gameRound")),
+        buildGridCell(0, row, new Insets(0, 10, 3, 5)));
     add(roundText, buildGridCell(1, row, new Insets(0, 0, 3, 0)));
     row++;
 
-    add(new JLabel("Loaded Savegame:"), buildGridCell(0, row, new Insets(20, 10, 3, 5)));
+    add(
+        new JLabel(I18n.text("setup.GameSelectorPanel.loadedSaveGame")),
+        buildGridCell(0, row, new Insets(20, 10, 3, 5)));
     row++;
 
     add(saveGameText, buildGridRow(0, row, new Insets(0, 10, 3, 5)));
@@ -137,8 +148,8 @@ public final class GameSelectorPanel extends JPanel implements Observer {
 
     final JButton downloadMapButton =
         new JButtonBuilder()
-            .title("Download Maps")
-            .toolTip("Click this button to install additional maps")
+            .title(I18n.text("startup.SetupPanelModel.btn.DownloadMaps.Lbl"))
+            .toolTip(I18n.text("setup.GameSelectorPanel.downloadMaps.Tltp"))
             .actionListener(DownloadMapsWindow::showDownloadMapsWindow)
             .build();
     add(downloadMapButton, buildGridRow(0, row, new Insets(0, 10, 10, 10)));
@@ -267,13 +278,15 @@ public final class GameSelectorPanel extends JPanel implements Observer {
     scroll.setBorder(null);
     scroll.getViewport().setBorder(null);
     final JOptionPane pane = new JOptionPane(scroll, JOptionPane.PLAIN_MESSAGE);
-    final String ok = "OK";
-    final String cancel = "Cancel";
-    final String makeDefault = "Make Default";
-    final String reset = "Reset";
+    final String ok = I18n.text("common.ok");
+    final String cancel = I18n.text("common.cancel");
+    final String makeDefault = I18n.text("setup.GameSelectorPanel.makeDefault");
+    final String reset = I18n.text("setup.GameSelectorPanel.reset");
     pane.setOptions(new Object[] {ok, makeDefault, reset, cancel});
     final JDialog window =
-        pane.createDialog(JOptionPane.getFrameForComponent(this), "Game Options");
+        pane.createDialog(
+            JOptionPane.getFrameForComponent(this),
+            I18n.text("setup.GameSelectorPanel.gameOptions"));
     window.setVisible(true);
     final Object buttonPressed = pane.getValue();
     if (buttonPressed == null || buttonPressed.equals(cancel)) {
@@ -335,8 +348,9 @@ public final class GameSelectorPanel extends JPanel implements Observer {
             file ->
                 DialogBuilder.builder()
                     .parent(this)
-                    .title("Save Game File Not Found")
-                    .errorMessage("File does not exist: " + file.toAbsolutePath())
+                    .title(I18n.text("setup.GameSelectorPanel.fileNotFound.title"))
+                    .errorMessage(
+                        I18n.text("setup.GameSelectorPanel.fileNotFound", file.toAbsolutePath()))
                     .showDialog())
         .build()
         .selectGameFile(JOptionPane.getFrameForComponent(this))
@@ -345,21 +359,18 @@ public final class GameSelectorPanel extends JPanel implements Observer {
 
   public void loadSaveFile(final Path file) {
     TaskRunner.builder()
-        .waitDialogTitle("Loading Save Game")
+        .waitDialogTitle(I18n.text("setup.GameSelectorPanel.loadingSaveGame"))
         .exceptionHandler(
             e ->
                 SwingComponents.showDialogWithLinks(
                     DialogWithLinksParams.builder()
-                        .title("Failed To Load Save Game")
+                        .title(I18n.text("setup.GameSelectorPanel.loadFailed.title"))
                         .dialogType(DialogWithLinksTypes.ERROR)
                         .dialogText(
-                            String.format(
-                                "<html>Error: %s<br/><br/>"
-                                    + "If this is not expected, please "
-                                    + "file a <a href=%s>bug report</a><br/>"
-                                    + "and attach the error message above and the "
-                                    + "save game you are trying to load.",
-                                e.getMessage(), UrlConstants.GITHUB_ISSUES))
+                            I18n.text(
+                                "setup.GameSelectorPanel.loadFailed",
+                                e.getMessage(),
+                                UrlConstants.GITHUB_ISSUES))
                         .build()))
         .build()
         .run(
@@ -374,7 +385,8 @@ public final class GameSelectorPanel extends JPanel implements Observer {
     try {
       final InstalledMapsListing installedMapsListing =
           BackgroundTaskRunner.runInBackgroundAndReturn(
-              "Loading all available games...", InstalledMapsListing::parseMapFiles);
+              I18n.text("setup.GameSelectorPanel.loadingGames"),
+              InstalledMapsListing::parseMapFiles);
 
       GameChooser.chooseGame(
           JOptionPane.getFrameForComponent(this),
@@ -387,15 +399,27 @@ public final class GameSelectorPanel extends JPanel implements Observer {
   }
 
   public void gameSelected(final Path gameFile) {
-    BackgroundTaskRunner.runInBackground(
-        "Loading map...",
-        () -> {
-          if (model.loadMap(gameFile)) {
-            setOriginalPropertiesMap(model.getGameData());
-            // only for new games, not saved games, we set the default options, and set them only
-            // once (the first time it is loaded)
-            gamePropertiesCache.loadCachedGamePropertiesInto(model.getGameData());
-          }
-        });
+    Interruptibles.awaitResult(
+            () ->
+                BackgroundTaskRunner.runInBackgroundAndReturn(
+                    I18n.text("setup.GameSelectorPanel.loadingMap"),
+                    () -> GameSelectorModel.parseMap(gameFile)))
+        .result
+        // This also runs in the background, since a host sends the new map's name to the lobby.
+        .ifPresent(
+            gameData ->
+                BackgroundTaskRunner.runInBackground(
+                    I18n.text("setup.GameSelectorPanel.loadingMap"),
+                    () -> selectMap(gameFile, gameData.orElse(null))));
+  }
+
+  private void selectMap(final Path gameFile, @Nullable final GameData gameData) {
+    model.selectMap(gameFile, gameData);
+    if (gameData != null) {
+      setOriginalPropertiesMap(gameData);
+      // only for new games, not saved games, we set the default options, and set them only
+      // once (the first time it is loaded)
+      gamePropertiesCache.loadCachedGamePropertiesInto(gameData);
+    }
   }
 }

@@ -10,6 +10,7 @@ import games.strategy.engine.data.MutableProperty;
 import games.strategy.engine.data.Territory;
 import games.strategy.engine.data.TerritoryEffect;
 import games.strategy.engine.data.Unit;
+import games.strategy.engine.framework.I18n;
 import games.strategy.engine.framework.ui.background.WaitDialog;
 import games.strategy.triplea.Properties;
 import games.strategy.triplea.delegate.Matches;
@@ -39,6 +40,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Predicate;
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
 import javax.swing.BorderFactory;
@@ -85,13 +87,16 @@ class BattleCalculatorPanel extends JPanel {
   private final IntTextField numRuns = new IntTextField();
   private final IntTextField retreatAfterXRounds = new IntTextField();
   private final IntTextField retreatAfterXUnitsLeft = new IntTextField();
-  private final JButton calculateButton = new JButton("Pls Wait, Copying Data...");
+  private final JButton calculateButton =
+      new JButton(I18n.text("calc.BattleCalculatorPanel.copyingData"));
   private final JCheckBox keepOneAttackingLandUnitCheckBox =
-      new JCheckBox("One attacking land must live");
-  private final JCheckBox amphibiousCheckBox = new JCheckBox("Add amphibious attack modifiers");
-  private final JCheckBox landBattleCheckBox = new JCheckBox("Land battle");
+      new JCheckBox(I18n.text("calc.BattleCalculatorPanel.keepOneAttackingLandUnit"));
+  private final JCheckBox amphibiousCheckBox =
+      new JCheckBox(I18n.text("calc.BattleCalculatorPanel.amphibious"));
+  private final JCheckBox landBattleCheckBox =
+      new JCheckBox(I18n.text("calc.BattleCalculatorPanel.landBattle"));
   private final JCheckBox retreatWhenOnlyAirLeftCheckBox =
-      new JCheckBox("Retreat when only air left");
+      new JCheckBox(I18n.text("calc.BattleCalculatorPanel.retreatWhenOnlyAirLeft"));
   private final UiContext uiContext;
   private final GameData data;
   private final IBattleCalculator calculator;
@@ -136,6 +141,17 @@ class BattleCalculatorPanel extends JPanel {
         effectNames.add(NO_EFFECTS);
         effectNames.addAll(allTerritoryEffects.keySet());
         territoryEffectsJList = new JList<>(SwingComponents.newListModel(effectNames));
+        final DefaultListCellRenderer effectRenderer = new DefaultListCellRenderer();
+        territoryEffectsJList.setCellRenderer(
+            (list, value, index, isSelected, cellHasFocus) ->
+                effectRenderer.getListCellRendererComponent(
+                    list,
+                    NO_EFFECTS.equals(value)
+                        ? I18n.text("calc.BattleCalculatorPanel.noEffects")
+                        : value,
+                    index,
+                    isSelected,
+                    cellHasFocus));
         territoryEffectsJList.setSelectionMode(ListSelectionModel.MULTIPLE_INTERVAL_SELECTION);
         territoryEffectsJList.setLayoutOrientation(JList.VERTICAL);
         // equal to the amount of space left (number of remaining items on the right)
@@ -172,41 +188,27 @@ class BattleCalculatorPanel extends JPanel {
     retreatAfterXRounds.setMin(-1);
     retreatAfterXRounds.setMax(1000);
     retreatAfterXRounds.setValue(-1);
-    retreatAfterXRounds.setToolTipText("-1 means never.");
+    retreatAfterXRounds.setToolTipText(
+        I18n.text("calc.BattleCalculatorPanel.retreatAfterRounds.tooltip"));
     retreatAfterXUnitsLeft.setColumns(4);
     retreatAfterXUnitsLeft.setMin(-1);
     retreatAfterXUnitsLeft.setMax(1000);
     retreatAfterXUnitsLeft.setValue(-1);
     retreatAfterXUnitsLeft.setToolTipText(
-        "-1 means never. If positive and 'retreat when only air left' is also "
-            + "selected, then we will retreat when X of non-air units is left.");
+        I18n.text("calc.BattleCalculatorPanel.retreatAfterUnitsLeft.tooltip"));
     setResultsToBlank();
-    defenderLeft.setToolTipText(
-        "Units Left does not include AA guns and other infrastructure, and does not include "
-            + "Bombarding sea units for land battles.");
-    attackerLeft.setToolTipText(
-        "Units Left does not include AA guns and other infrastructure, and does not include "
-            + "Bombarding sea units for land battles.");
+    defenderLeft.setToolTipText(I18n.text("calc.BattleCalculatorPanel.unitsLeft.tooltip"));
+    attackerLeft.setToolTipText(I18n.text("calc.BattleCalculatorPanel.unitsLeft.tooltip"));
     defenderLeftWhenDefenderWon.setToolTipText(
-        "Units Left does not include AA guns and other infrastructure, and "
-            + "does not include Bombarding sea units for land battles.");
+        I18n.text("calc.BattleCalculatorPanel.unitsLeft.tooltip"));
     attackerLeftWhenAttackerWon.setToolTipText(
-        "Units Left does not include AA guns and other infrastructure, and "
-            + "does not include Bombarding sea units for land battles.");
-    averageChangeInTuv.setToolTipText(
-        "TUV Swing does not include captured AA guns and other infrastructure, and "
-            + "does not include Bombarding sea units for land battles.");
+        I18n.text("calc.BattleCalculatorPanel.unitsLeft.tooltip"));
+    averageChangeInTuv.setToolTipText(I18n.text("calc.BattleCalculatorPanel.tuvSwing.tooltip"));
     retreatWhenOnlyAirLeftCheckBox.setToolTipText(
-        "We retreat if only air is left, and if 'retreat when x units "
-            + "left' is positive we will retreat when x of non-air is left too.");
-    amphibiousCheckBox.setToolTipText(
-        "Applies amphibious attack modifiers to all attacking land units");
-    attackerUnitsTotalNumber.setToolTipText(
-        "Totals do not include AA guns and other infrastructure, and does not "
-            + "include Bombarding sea units for land battles.");
-    defenderUnitsTotalNumber.setToolTipText(
-        "Totals do not include AA guns and other infrastructure, and does not "
-            + "include Bombarding sea units for land battles.");
+        I18n.text("calc.BattleCalculatorPanel.retreatWhenOnlyAirLeft.tooltip"));
+    amphibiousCheckBox.setToolTipText(I18n.text("calc.BattleCalculatorPanel.amphibious.tooltip"));
+    attackerUnitsTotalNumber.setToolTipText(I18n.text("calc.BattleCalculatorPanel.totals.tooltip"));
+    defenderUnitsTotalNumber.setToolTipText(I18n.text("calc.BattleCalculatorPanel.totals.tooltip"));
 
     setLayout(new BoxLayout(this, BoxLayout.Y_AXIS));
     final JPanel main = new JPanel();
@@ -220,9 +222,13 @@ class BattleCalculatorPanel extends JPanel {
     int row0 = 0;
     GridBagConstraintsBuilder builder0 =
         new GridBagConstraintsBuilder().gridY(row0++).anchor(GridBagConstraintsAnchor.EAST);
-    attackAndDefend.add(new JLabel("Attacker: "), builder0.gridX(0).insets(0, gap, gap, 0).build());
+    attackAndDefend.add(
+        new JLabel(I18n.text("calc.BattleCalculatorPanel.attacker") + " "),
+        builder0.gridX(0).insets(0, gap, gap, 0).build());
     attackAndDefend.add(attackerCombo, builder0.gridX(1).insets(0, 0, gap / 2, gap).build());
-    attackAndDefend.add(new JLabel("Defender: "), builder0.gridX(2).insets(0, gap, gap, 0).build());
+    attackAndDefend.add(
+        new JLabel(I18n.text("calc.BattleCalculatorPanel.defender") + " "),
+        builder0.gridX(2).insets(0, gap, gap, 0).build());
     attackAndDefend.add(defenderCombo, builder0.gridX(3).insets(0, 0, gap / 2, gap).build());
     attackAndDefend.add(
         attackerUnitsTotalNumber, builder0.gridY(row0++).gridX(0).insets(0, gap, 0, 0).build());
@@ -268,24 +274,38 @@ class BattleCalculatorPanel extends JPanel {
     int row1 = 0;
     GridBagConstraintsBuilder builder1 =
         new GridBagConstraintsBuilder().anchor(GridBagConstraintsAnchor.EAST);
-    resultsText.add(new JLabel("Attacker Wins:"), builder1.gridY(row1++).build());
-    resultsText.add(new JLabel("Draw:"), builder1.gridY(row1++).build());
-    resultsText.add(new JLabel("Defender Wins:"), builder1.gridY(row1++).build());
     resultsText.add(
-        new JLabel("Ave. Defender Units Left:"), builder1.gridY(row1++).insets(6, 0, 0, 0).build());
+        new JLabel(I18n.text("calc.BattleCalculatorPanel.attackerWins")),
+        builder1.gridY(row1++).build());
     resultsText.add(
-        new JLabel("Units Left If Def Won:"), builder1.gridY(row1++).insets(0, 0, 0, 0).build());
+        new JLabel(I18n.text("calc.BattleCalculatorPanel.draw")), builder1.gridY(row1++).build());
     resultsText.add(
-        new JLabel("Ave. Attacker Units Left:"), builder1.gridY(row1++).insets(6, 0, 0, 0).build());
+        new JLabel(I18n.text("calc.BattleCalculatorPanel.defenderWins")),
+        builder1.gridY(row1++).build());
     resultsText.add(
-        new JLabel("Units Left If Att Won:"), builder1.gridY(row1++).insets(0, 0, 0, 0).build());
+        new JLabel(I18n.text("calc.BattleCalculatorPanel.averageDefenderUnitsLeft")),
+        builder1.gridY(row1++).insets(6, 0, 0, 0).build());
     resultsText.add(
-        new JLabel("Average TUV Swing:"), builder1.gridY(row1++).insets(6, 0, 0, 0).build());
+        new JLabel(I18n.text("calc.BattleCalculatorPanel.unitsLeftIfDefenderWon")),
+        builder1.gridY(row1++).insets(0, 0, 0, 0).build());
     resultsText.add(
-        new JLabel("Average Rounds:"), builder1.gridY(row1++).insets(0, 0, 0, 0).build());
+        new JLabel(I18n.text("calc.BattleCalculatorPanel.averageAttackerUnitsLeft")),
+        builder1.gridY(row1++).insets(6, 0, 0, 0).build());
     resultsText.add(
-        new JLabel("Simulation Count:"), builder1.gridY(row1++).insets(15, 0, 0, 0).build());
-    resultsText.add(new JLabel("Time:"), builder1.gridY(row1++).insets(0, 0, 0, 0).build());
+        new JLabel(I18n.text("calc.BattleCalculatorPanel.unitsLeftIfAttackerWon")),
+        builder1.gridY(row1++).insets(0, 0, 0, 0).build());
+    resultsText.add(
+        new JLabel(I18n.text("calc.BattleCalculatorPanel.averageTuvSwing")),
+        builder1.gridY(row1++).insets(6, 0, 0, 0).build());
+    resultsText.add(
+        new JLabel(I18n.text("calc.BattleCalculatorPanel.averageRounds")),
+        builder1.gridY(row1++).insets(0, 0, 0, 0).build());
+    resultsText.add(
+        new JLabel(I18n.text("calc.BattleCalculatorPanel.simulationCount")),
+        builder1.gridY(row1++).insets(15, 0, 0, 0).build());
+    resultsText.add(
+        new JLabel(I18n.text("calc.BattleCalculatorPanel.time")),
+        builder1.gridY(row1++).insets(0, 0, 0, 0).build());
     GridBagConstraintsBuilder builder2 =
         new GridBagConstraintsBuilder()
             .gridWidth(2)
@@ -293,12 +313,17 @@ class BattleCalculatorPanel extends JPanel {
             .fill(GridBagConstraintsFill.BOTH);
     resultsText.add(
         calculateButton, builder2.gridY(row1++).gridWidth(2).insets(20, 60, 0, 100).build());
-    final JButton clearButton = new JButton("Clear");
+    final JButton clearButton = new JButton(I18n.text("calc.BattleCalculatorPanel.clear"));
     resultsText.add(clearButton, builder2.gridY(row1++).gridWidth(1).insets(6, 60, 0, 0).build());
-    resultsText.add(new JLabel("Run Count:"), builder1.gridY(row1++).insets(20, 0, 0, 0).build());
     resultsText.add(
-        new JLabel("Retreat After Round:"), builder1.gridY(row1++).insets(10, 0, 0, 0).build());
-    resultsText.add(new JLabel("Retreat When X Units Left:"), builder1.gridY(row1).build());
+        new JLabel(I18n.text("calc.BattleCalculatorPanel.runCount")),
+        builder1.gridY(row1++).insets(20, 0, 0, 0).build());
+    resultsText.add(
+        new JLabel(I18n.text("calc.BattleCalculatorPanel.retreatAfterRound")),
+        builder1.gridY(row1++).insets(10, 0, 0, 0).build());
+    resultsText.add(
+        new JLabel(I18n.text("calc.BattleCalculatorPanel.retreatWhenUnitsLeft")),
+        builder1.gridY(row1).build());
     GridBagConstraintsBuilder builder3 =
         new GridBagConstraintsBuilder()
             .gridX(1)
@@ -319,7 +344,7 @@ class BattleCalculatorPanel extends JPanel {
     resultsText.add(time, builder3.gridY(row2++).insets(0, 10, 0, 0).build());
 
     row2++;
-    final JButton swapSidesButton = new JButton("Swap Sides");
+    final JButton swapSidesButton = new JButton(I18n.text("calc.BattleCalculatorPanel.swapSides"));
     resultsText.add(
         swapSidesButton,
         builder3.gridY(row2++).fill(GridBagConstraintsFill.BOTH).insets(6, 10, 0, 100).build());
@@ -330,7 +355,8 @@ class BattleCalculatorPanel extends JPanel {
     resultsText.add(retreatAfterXUnitsLeft, builder3.gridY(row2++).build());
 
     row1 = row2;
-    final JButton orderOfLossesButton = new JButton("Order Of Losses");
+    final JButton orderOfLossesButton =
+        new JButton(I18n.text("calc.BattleCalculatorPanel.orderOfLosses"));
     resultsText.add(
         orderOfLossesButton, builder1.gridX(0).gridY(row1++).insets(10, 15, 0, 0).build());
     if (territoryEffectsJList != null) {
@@ -370,14 +396,14 @@ class BattleCalculatorPanel extends JPanel {
 
     final JPanel buttons = new JPanel();
     buttons.setLayout(new FlowLayout(FlowLayout.CENTER));
-    final JButton closeButton = new JButton("Close");
+    final JButton closeButton = new JButton(I18n.text("common.close"));
     buttons.add(closeButton);
     add(buttons);
     defenderCombo.addActionListener(
         e -> {
           setDefendingUnits(
               defendingUnitsPanel.getUnits().stream().anyMatch(Matches.unitIsOwnedBy(getDefender()))
-                  ? defendingUnitsPanel.getUnits()
+                  ? defendingUnitsPanel.getUnitsWithCargo()
                   : List.of());
           setWidgetActivation();
         });
@@ -421,21 +447,22 @@ class BattleCalculatorPanel extends JPanel {
           final GamePlayer newAttacker = getDefender();
           final List<Unit> newAttackerUnits =
               CollectionUtils.getMatches(
-                  defendingUnitsPanel.getUnits(),
+                  defendingUnitsPanel.getUnitsWithCargo(),
                   Matches.unitIsOwnedBy(getDefender())
                       .and(
                           Matches.unitCanBeInBattle(
-                              true,
-                              isLandBattle(),
-                              1,
-                              hasMaxRounds(isLandBattle(), data),
-                              true,
-                              List.of())));
+                                  true,
+                                  isLandBattle(),
+                                  1,
+                                  hasMaxRounds(isLandBattle(), data),
+                                  true,
+                                  List.of())
+                              .or(isCargo())));
           final GamePlayer newDefender = getAttacker();
           final List<Unit> newDefenderUnits =
               CollectionUtils.getMatches(
-                  attackingUnitsPanel.getUnits(),
-                  Matches.unitCanBeInBattle(true, isLandBattle(), 1, true));
+                  attackingUnitsPanel.getUnitsWithCargo(),
+                  Matches.unitCanBeInBattle(true, isLandBattle(), 1, true).or(isCargo()));
           setAttackerWithUnits(newAttacker, newAttackerUnits);
           setDefenderWithUnits(newDefender, newDefenderUnits);
           setWidgetActivation();
@@ -455,7 +482,7 @@ class BattleCalculatorPanel extends JPanel {
               == JOptionPane.showConfirmDialog(
                   BattleCalculatorPanel.this,
                   oolPanel,
-                  "Create Order Of Losses for each side",
+                  I18n.text("calc.BattleCalculatorPanel.orderOfLosses.title"),
                   JOptionPane.OK_CANCEL_OPTION,
                   JOptionPane.PLAIN_MESSAGE)) {
             if (OrderOfLoss.isValidOrderOfLoss(oolPanel.getAttackerOrder(), data)) {
@@ -492,7 +519,8 @@ class BattleCalculatorPanel extends JPanel {
                 SwingUtilities.invokeLater(
                     () -> {
                       log.debug("Battle Calculator ready in {}ms", millis);
-                      calculateButton.setText("Calculate Odds");
+                      calculateButton.setText(
+                          I18n.text("calc.BattleCalculatorPanel.calculateOdds"));
                       calculateButton.setEnabled(true);
                       calculateButton.requestFocusInWindow();
                     });
@@ -560,7 +588,8 @@ class BattleCalculatorPanel extends JPanel {
     EventThreadChecks.ensureOnEventDispatchThread();
     final AtomicReference<AggregateResults> resultsRef = new AtomicReference<>();
     final WaitDialog dialog =
-        new WaitDialog(this, "Calculating Odds... (this may take a while)", calculator::cancel);
+        new WaitDialog(
+            this, I18n.text("calc.BattleCalculatorPanel.calculatingOdds"), calculator::cancel);
     final AtomicReference<Collection<Unit>> defenders = new AtomicReference<>();
     final AtomicReference<Collection<Unit>> attackers = new AtomicReference<>();
     final GamePlayer attacker = getAttacker();
@@ -569,8 +598,8 @@ class BattleCalculatorPanel extends JPanel {
         () -> {
           try {
             final Territory newBattleSiteTerritory = findPotentialBattleSite();
-            final List<Unit> defending = defendingUnitsPanel.getUnits();
-            final List<Unit> attacking = attackingUnitsPanel.getUnits();
+            final List<Unit> defending = defendingUnitsPanel.getUnitsWithCargo();
+            final List<Unit> attacking = attackingUnitsPanel.getUnitsWithCargo();
             List<Unit> bombarding = new ArrayList<>();
             if (isLandBattle()) {
               bombarding =
@@ -634,10 +663,10 @@ class BattleCalculatorPanel extends JPanel {
     final boolean isLand = isLandBattle();
     final List<Unit> mainCombatAttackers =
         CollectionUtils.getMatches(
-            attackers.get(), Matches.unitCanBeInBattle(true, isLand, 1, true));
+            attackers.get(), Matches.unitCanBeInBattle(true, isLand, 1, true).or(isCargo()));
     final List<Unit> mainCombatDefenders =
         CollectionUtils.getMatches(
-            defenders.get(), Matches.unitCanBeInBattle(false, isLand, 1, true));
+            defenders.get(), Matches.unitCanBeInBattle(false, isLand, 1, true).or(isCargo()));
     final int attackersTotal = mainCombatAttackers.size();
     final int defendersTotal = mainCombatDefenders.size();
     defenderLeft.setText(
@@ -647,12 +676,12 @@ class BattleCalculatorPanel extends JPanel {
     final double avgDefIfDefWon = results.getAverageDefendingUnitsLeftWhenDefenderWon();
     defenderLeftWhenDefenderWon.setText(
         Double.isNaN(avgDefIfDefWon)
-            ? "N/A"
+            ? I18n.text("calc.BattleCalculatorPanel.notApplicable")
             : getRelationNumberText(avgDefIfDefWon, defendersTotal));
     final double avgAttIfAttWon = results.getAverageAttackingUnitsLeftWhenAttackerWon();
     attackerLeftWhenAttackerWon.setText(
         Double.isNaN(avgAttIfAttWon)
-            ? "N/A"
+            ? I18n.text("calc.BattleCalculatorPanel.notApplicable")
             : getRelationNumberText(avgAttIfAttWon, attackersTotal));
     roundsAverage.setText(formatValue(results.getAverageBattleRoundsFought()));
     try (GameData.Unlocker ignored = data.acquireReadLock()) {
@@ -706,13 +735,25 @@ class BattleCalculatorPanel extends JPanel {
     return new DecimalFormat("#0.##").format(value);
   }
 
+  void setUpFor(final PendingBattleSetup battle) {
+    final List<Unit> attacking = new ArrayList<>(battle.attackingUnits());
+    attacking.addAll(battle.bombardingUnits());
+    attacking.addAll(cargoAboard(battle.territory(), Matches.unitIsOwnedBy(battle.attacker())));
+    setAttackerWithUnits(battle.attacker(), attacking);
+    final List<Unit> defending = new ArrayList<>(battle.defendingUnits());
+    defending.addAll(cargoAboard(battle.territory(), Matches.enemyUnit(battle.attacker())));
+    setDefenderWithUnits(battle.defender(), defending);
+    amphibiousCheckBox.setSelected(battle.amphibious());
+    setWidgetActivation();
+  }
+
   public void setAttackerWithUnits(final GamePlayer attacker, final List<Unit> initialUnits) {
     setAttacker(attacker);
     setAttackingUnits(initialUnits);
   }
 
   void addAttackingUnits(final List<Unit> unitsToAdd) {
-    final List<Unit> units = attackingUnitsPanel.getUnits();
+    final List<Unit> units = attackingUnitsPanel.getUnitsWithCargo();
     units.addAll(unitsToAdd);
     setAttackingUnits(units);
     setWidgetActivation();
@@ -726,6 +767,7 @@ class BattleCalculatorPanel extends JPanel {
             units,
             Matches.unitCanBeInBattle(
                 true, isLandBattle(), 1, hasMaxRounds(isLandBattle(), data), false, List.of())),
+        cargoAmong(units),
         isLandBattle(),
         battleSiteTerritory);
   }
@@ -736,7 +778,7 @@ class BattleCalculatorPanel extends JPanel {
   }
 
   void addDefendingUnits(final List<Unit> unitsToAdd) {
-    final List<Unit> units = defendingUnitsPanel.getUnits();
+    final List<Unit> units = defendingUnitsPanel.getUnitsWithCargo();
     units.addAll(unitsToAdd);
     setDefendingUnits(units);
     setWidgetActivation();
@@ -748,8 +790,22 @@ class BattleCalculatorPanel extends JPanel {
         getDefender(),
         CollectionUtils.getMatches(
             units, Matches.unitCanBeInBattle(false, isLandBattle(), 1, false)),
+        cargoAmong(units),
         isLandBattle(),
         battleSiteTerritory);
+  }
+
+  private List<Unit> cargoAmong(final List<Unit> units) {
+    return isLandBattle() ? List.of() : CollectionUtils.getMatches(units, isCargo());
+  }
+
+  @VisibleForTesting
+  static List<Unit> cargoAboard(final Territory territory, final Predicate<Unit> side) {
+    return territory.getMatches(side.and(isCargo()));
+  }
+
+  private static Predicate<Unit> isCargo() {
+    return Matches.unitIsLand().and(Matches.unitIsBeingTransported());
   }
 
   public boolean hasAttackingUnits() {
@@ -790,22 +846,26 @@ class BattleCalculatorPanel extends JPanel {
       final List<Unit> defenders =
           CollectionUtils.getMatches(
               defendingUnitsPanel.getUnits(), Matches.unitCanBeInBattle(false, isLand, 1, true));
-      attackerUnitsTotalNumber.setText(getTotalNumberText("Units: ", attackers.size()));
-      defenderUnitsTotalNumber.setText(getTotalNumberText("Units: ", defenders.size()));
+      final List<Unit> attackingCargo =
+          CollectionUtils.getMatches(attackingUnitsPanel.getUnitsWithCargo(), isCargo());
+      final List<Unit> defendingCargo =
+          CollectionUtils.getMatches(defendingUnitsPanel.getUnitsWithCargo(), isCargo());
+      attackerUnitsTotalNumber.setText(getUnitCountText(attackers, attackingCargo));
+      defenderUnitsTotalNumber.setText(getUnitCountText(defenders, defendingCargo));
       attackerUnitsTotalTuv.setText(
-          getTotalNumberText(
-              "TUV: ",
-              TuvUtils.getTuv(
-                  attackers, getAttacker(), tuvCalculator.getCostsForTuv(getAttacker()), data)));
+          I18n.text(
+              "calc.BattleCalculatorPanel.totalTuv",
+              getTuv(attackers, getAttacker()) + getTuv(attackingCargo, getAttacker())));
       defenderUnitsTotalTuv.setText(
-          getTotalNumberText(
-              "TUV: ",
-              TuvUtils.getTuv(
-                  defenders, getDefender(), tuvCalculator.getCostsForTuv(getDefender()), data)));
+          I18n.text(
+              "calc.BattleCalculatorPanel.totalTuv",
+              getTuv(defenders, getDefender()) + getTuv(defendingCargo, getDefender())));
       final int attackHitPoints = CasualtyUtil.getTotalHitpointsLeft(attackers);
       final int defenseHitPoints = CasualtyUtil.getTotalHitpointsLeft(defenders);
-      attackerUnitsTotalHitPoints.setText(getTotalNumberText("HP: ", attackHitPoints));
-      defenderUnitsTotalHitPoints.setText(getTotalNumberText("HP: ", defenseHitPoints));
+      attackerUnitsTotalHitPoints.setText(
+          I18n.text("calc.BattleCalculatorPanel.totalHitPoints", attackHitPoints));
+      defenderUnitsTotalHitPoints.setText(
+          I18n.text("calc.BattleCalculatorPanel.totalHitPoints", defenseHitPoints));
       final Collection<TerritoryEffect> territoryEffects = getTerritoryEffects();
       if (isAmphibiousBattle()) {
         attackers.stream()
@@ -852,13 +912,21 @@ class BattleCalculatorPanel extends JPanel {
                       .territoryEffects(territoryEffects)
                       .build())
               .calculateTotalPower();
-      attackerUnitsTotalPower.setText(getTotalNumberText("Power: ", attackPower));
-      defenderUnitsTotalPower.setText(getTotalNumberText("Power: ", defensePower));
+      attackerUnitsTotalPower.setText(
+          I18n.text("calc.BattleCalculatorPanel.totalPower", attackPower));
+      defenderUnitsTotalPower.setText(
+          I18n.text("calc.BattleCalculatorPanel.totalPower", defensePower));
     }
   }
 
-  private static @Nonnull String getTotalNumberText(final String label, final int totalNumber) {
-    return label + totalNumber;
+  private int getTuv(final List<Unit> units, final GamePlayer player) {
+    return TuvUtils.getTuv(units, player, tuvCalculator.getCostsForTuv(player), data);
+  }
+
+  private static String getUnitCountText(final List<Unit> units, final List<Unit> cargo) {
+    return cargo.isEmpty()
+        ? I18n.text("calc.BattleCalculatorPanel.totalUnits", units.size())
+        : I18n.text("calc.BattleCalculatorPanel.totalUnitsWithCargo", units.size(), cargo.size());
   }
 
   class PlayerRenderer extends DefaultListCellRenderer {
@@ -886,9 +954,7 @@ class BattleCalculatorPanel extends JPanel {
 
   static boolean hasMaxRounds(final boolean isLand, final GameData data) {
     try (GameData.Unlocker ignored = data.acquireReadLock()) {
-      return isLand
-          ? Properties.getLandBattleRounds(data.getProperties()) > 0
-          : Properties.getSeaBattleRounds(data.getProperties()) > 0;
+      return PendingBattleSetup.hasMaxRounds(isLand, data);
     }
   }
 }

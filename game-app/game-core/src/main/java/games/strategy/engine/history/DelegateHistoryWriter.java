@@ -50,6 +50,11 @@ public class DelegateHistoryWriter implements IDelegateHistoryWriter {
   }
 
   @Override
+  public boolean discardsEvents() {
+    return channel == null;
+  }
+
+  @Override
   public void startEvent(final String eventName, final Object renderingData) {
     if (channel != null) {
       channel.startHistoryEvent(addPrefixOnEditMode(eventName), renderingData);

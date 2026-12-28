@@ -5,6 +5,7 @@ import static com.google.common.base.Preconditions.checkState;
 import com.formdev.flatlaf.FlatLaf;
 import com.google.common.annotations.VisibleForTesting;
 import games.strategy.engine.data.RelationshipType;
+import games.strategy.engine.framework.I18n;
 import games.strategy.engine.framework.system.SystemProperties;
 import games.strategy.triplea.Constants;
 import games.strategy.triplea.attachments.RelationshipTypeAttachment;
@@ -57,10 +58,8 @@ public final class LookAndFeel {
           onLookAndFeelChanged.run();
           JOptionPane.showMessageDialog(
               null,
-"""
-Look and feel changes can cause instability.
-Please restart all running TripleA instances.""",
-              "Close TripleA and Restart",
+              I18n.text("settings.LookAndFeel.restart.message"),
+              I18n.text("settings.LookAndFeel.restart.title"),
               JOptionPane.WARNING_MESSAGE);
         });
     // Unlike a theme change, a scale change applies live: re-install, then repaint open windows.

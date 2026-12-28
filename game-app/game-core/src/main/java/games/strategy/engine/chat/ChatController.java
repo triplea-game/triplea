@@ -60,6 +60,8 @@ public class ChatController implements IChatController {
     chatChannel = getChatChannelName(name);
     messengers.registerRemote(this, getChatControllerRemoteName(name));
     messengers.addConnectionChangeListener(connectionChangeListener);
+    messengers.dropBroadcasts(
+        new RemoteName(chatChannel, IChatChannel.class), serverMessenger::isMuted);
     startPinger();
   }
 
@@ -83,6 +85,11 @@ public class ChatController implements IChatController {
         180,
         60,
         TimeUnit.SECONDS);
+  }
+
+  /** Tells everybody in the chat something, in the name of the host. */
+  public void announce(final String message) {
+    getChatBroadcaster().chatOccurred(message);
   }
 
   // clean up
@@ -137,6 +144,9 @@ public class ChatController implements IChatController {
   @Override
   public void setStatus(final String status) {
     final INode node = MessageContext.getSender();
+    if (serverMessenger.isMuted(node)) {
+      return;
+    }
     if (Strings.isNullOrEmpty(status)) {
       chatterStatus.remove(node.getPlayerUserName());
     } else {

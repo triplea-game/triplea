@@ -1,6 +1,7 @@
 package games.strategy.engine.framework.network.ui;
 
 import com.google.common.base.Preconditions;
+import games.strategy.engine.framework.I18n;
 import games.strategy.engine.framework.startup.mc.IServerStartupRemote;
 import java.awt.Component;
 import java.util.List;
@@ -32,7 +33,10 @@ public class SetMapClientAction {
     Preconditions.checkState(SwingUtilities.isEventDispatchThread(), "Should be run on EDT!");
     if (availableGames.isEmpty()) {
       JOptionPane.showMessageDialog(
-          parent, "No available games", "No available games", JOptionPane.ERROR_MESSAGE);
+          parent,
+          I18n.text("setup.SetMapClientAction.noGames"),
+          I18n.text("setup.SetMapClientAction.noGames"),
+          JOptionPane.ERROR_MESSAGE);
       return;
     }
     final DefaultListModel<String> model = new DefaultListModel<>();
@@ -42,7 +46,10 @@ public class SetMapClientAction {
     gameList.setVisibleRowCount(15);
     final int selectedOption =
         JOptionPane.showConfirmDialog(
-            parent, new JScrollPane(gameList), "Change Game To: ", JOptionPane.OK_CANCEL_OPTION);
+            parent,
+            new JScrollPane(gameList),
+            I18n.text("setup.SetMapClientAction.title"),
+            JOptionPane.OK_CANCEL_OPTION);
     if (selectedOption != JOptionPane.OK_OPTION) {
       return;
     }

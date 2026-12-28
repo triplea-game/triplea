@@ -16,6 +16,7 @@ class CompositeChangeTest {
     final UnitCollection unitCollection = mock(UnitCollection.class);
     when(territory.getUnitCollection()).thenReturn(unitCollection);
     when(unitCollection.getHolder()).thenReturn(territory);
+    when(territory.getType()).thenReturn(UnitHolderType.TERRITORY);
 
     final CompositeChange change =
         new CompositeChange(
@@ -43,6 +44,7 @@ class CompositeChangeTest {
     final UnitCollection unitCollection = mock(UnitCollection.class);
     when(territory.getUnitCollection()).thenReturn(unitCollection);
     when(unitCollection.getHolder()).thenReturn(territory);
+    when(territory.getType()).thenReturn(UnitHolderType.TERRITORY);
 
     final CompositeChange change =
         new CompositeChange(
@@ -63,6 +65,7 @@ class CompositeChangeTest {
     final UnitCollection unitCollection = mock(UnitCollection.class);
     when(territory.getUnitCollection()).thenReturn(unitCollection);
     when(unitCollection.getHolder()).thenReturn(territory);
+    when(territory.getType()).thenReturn(UnitHolderType.TERRITORY);
 
     final Change nestedChange = ChangeFactory.removeUnits(territory, List.of());
 

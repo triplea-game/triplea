@@ -102,6 +102,16 @@ class ProMatchesTest {
     assertThat(ProMatches.unitCanBeMovedAndIsOwned(british).test(battleship)).isFalse();
   }
 
+  @Test
+  void unitBarredFromCombatMoveCanOnlyBeMovedInNonCombatMove() throws Exception {
+    final GamePlayer british = british(data);
+    final Unit infantry = infantry(data).create(1, british).get(0);
+    infantry.getUnitAttachment().getPropertyOrThrow("canNotMoveDuringCombatMove").setValue(true);
+
+    assertThat(ProMatches.unitCanBeMovedAndIsOwnedLand(british, true).test(infantry)).isFalse();
+    assertThat(ProMatches.unitCanBeMovedAndIsOwnedLand(british, false).test(infantry)).isTrue();
+  }
+
   private final GameData transportData = TestMapGameData.WW2V3_1941.getGameData();
   private final Unit transport = transport(transportData).create(germans(transportData));
 

@@ -290,6 +290,21 @@ class HistoryTest {
     assertThat(history.getLastNode()).isInstanceOf(Round.class);
   }
 
+  /**
+   * Opening the history view redraws the map on a thread of its own, which holds the read lock and
+   * asks for the current player.
+   */
+  @Test
+  void currentPlayerCanBeReadWhileSeekingWaitsForTheMapToBeDrawn() throws Exception {
+    final Thread eventThread = new Thread(() -> history.enableSeeking(null));
+    try (GameData.Unlocker ignored = gameData.acquireReadLock()) {
+      startAndAwaitFinishedOrBlocked(eventThread);
+
+      assertThat(history.getCurrentPlayer()).contains(bush);
+    }
+    eventThread.join();
+  }
+
   private static void startAndAwaitFinishedOrBlocked(final Thread thread) {
     thread.start();
     while (thread.getState() != Thread.State.WAITING

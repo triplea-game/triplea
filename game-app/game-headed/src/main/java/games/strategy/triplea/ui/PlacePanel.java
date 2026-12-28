@@ -1,7 +1,5 @@
 package games.strategy.triplea.ui;
 
-import static java.text.MessageFormat.format;
-
 import games.strategy.engine.data.Change;
 import games.strategy.engine.data.GameData;
 import games.strategy.engine.data.GameDataEvent;
@@ -11,6 +9,7 @@ import games.strategy.engine.data.Territory;
 import games.strategy.engine.data.Unit;
 import games.strategy.engine.data.events.GameDataChangeListener;
 import games.strategy.engine.data.properties.GameProperties;
+import games.strategy.engine.framework.I18n;
 import games.strategy.engine.player.PlayerBridge;
 import games.strategy.triplea.Properties;
 import games.strategy.triplea.attachments.PlayerAttachment;
@@ -41,7 +40,6 @@ import org.triplea.java.collections.CollectionUtils;
 import org.triplea.swing.SwingComponents;
 
 class PlacePanel extends AbstractMovePanel implements GameDataChangeListener {
-  public static final String LBL_UNITS_LEFT_TO_PLACE = "Units left to place:";
   private static final long serialVersionUID = -4411301492537704785L;
   private final JLabel leftToPlaceLabel = createIndentedLabel();
   private final SimpleUnitPanel unitsToPlacePanel;
@@ -110,7 +108,7 @@ class PlacePanel extends AbstractMovePanel implements GameDataChangeListener {
             JOptionPane.showMessageDialog(
                 getTopLevelAncestor(),
                 placeableUnits.getErrorMessage(),
-                "Cannot produce units",
+                I18n.text("actions.PlacePanel.cannotProduce"),
                 JOptionPane.INFORMATION_MESSAGE);
           }
           final Collection<Unit> units = placeableUnits.getUnits();
@@ -128,7 +126,7 @@ class PlacePanel extends AbstractMovePanel implements GameDataChangeListener {
               JOptionPane.showOptionDialog(
                   getTopLevelAncestor(),
                   scroll,
-                  format("Place units in {0}", territory.getName()),
+                  I18n.text("actions.PlacePanel.placeUnits", territory.getName()),
                   JOptionPane.OK_CANCEL_OPTION,
                   JOptionPane.PLAIN_MESSAGE,
                   null,
@@ -181,7 +179,7 @@ class PlacePanel extends AbstractMovePanel implements GameDataChangeListener {
     undoableMovesPanel = new UndoablePlacementsPanel(this);
     unitsToPlacePanel = new SimpleUnitPanel(map.getUiContext());
     getData().addGameDataEventListener(GameDataEvent.GAME_STEP_CHANGED, this::updateStep);
-    leftToPlaceLabel.setText(LBL_UNITS_LEFT_TO_PLACE);
+    leftToPlaceLabel.setText(I18n.text("actions.PlacePanel.unitsLeft"));
   }
 
   private void updateStep() {
@@ -262,7 +260,7 @@ class PlacePanel extends AbstractMovePanel implements GameDataChangeListener {
 
   @Override
   public void display(final GamePlayer gamePlayer) {
-    super.display(gamePlayer, " place");
+    super.display(gamePlayer, I18n.text("actions.PlacePanel.title", gamePlayer.getName()));
   }
 
   private void refreshActionLabelText(final boolean bid) {
@@ -270,8 +268,8 @@ class PlacePanel extends AbstractMovePanel implements GameDataChangeListener {
         () ->
             actionLabel.setText(
                 bid
-                    ? format("{0} place for bid", getCurrentPlayer().getName())
-                    : format("{0} place", getCurrentPlayer().getName())));
+                    ? I18n.text("actions.PlacePanel.bidTitle", getCurrentPlayer().getName())
+                    : I18n.text("actions.PlacePanel.title", getCurrentPlayer().getName())));
   }
 
   PlaceData waitForPlace(final boolean bid, final PlayerBridge playerBridge) {
@@ -296,7 +294,7 @@ class PlacePanel extends AbstractMovePanel implements GameDataChangeListener {
 
   @Override
   protected final void undoMoveSpecific() {
-    leftToPlaceLabel.setText(LBL_UNITS_LEFT_TO_PLACE);
+    leftToPlaceLabel.setText(I18n.text("actions.PlacePanel.unitsLeft"));
     updateUnits();
   }
 
@@ -316,8 +314,8 @@ class PlacePanel extends AbstractMovePanel implements GameDataChangeListener {
       final int option =
           JOptionPane.showConfirmDialog(
               getTopLevelAncestor(),
-              "You have not placed all your units yet.  Are you sure you want to end your turn?",
-              "Confirm End Turn",
+              I18n.text("actions.PlacePanel.confirmEndTurn"),
+              I18n.text("actions.PlacePanel.confirmEndTurnTitle"),
               JOptionPane.YES_NO_OPTION,
               JOptionPane.PLAIN_MESSAGE);
       if (option != JOptionPane.YES_OPTION) {

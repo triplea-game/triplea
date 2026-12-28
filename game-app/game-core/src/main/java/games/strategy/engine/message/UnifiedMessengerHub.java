@@ -15,6 +15,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Predicate;
 import org.triplea.java.collections.CollectionUtils;
 
 /** The hub node in a spoke-hub messaging architecture. */
@@ -26,6 +27,8 @@ public class UnifiedMessengerHub implements IMessageListener, IConnectionChangeL
   private final Map<String, Collection<INode>> endPoints = new HashMap<>();
   // maps end points to the messages held for nodes that have yet to add an implementor
   private final Map<String, Map<INode, List<Runnable>>> heldMessages = new HashMap<>();
+  // maps end points to the senders whose messages are dropped
+  private final Map<String, Predicate<INode>> droppedSenders = new ConcurrentHashMap<>();
   // changes to the end points or held messages, or reads to them, should be made only while holding
   // this lock
   private final Object endPointMutex = new Object();
@@ -47,6 +50,11 @@ public class UnifiedMessengerHub implements IMessageListener, IConnectionChangeL
     synchronized (endPointMutex) {
       heldMessages.computeIfAbsent(endPointName, k -> new HashMap<>()).put(node, new ArrayList<>());
     }
+  }
+
+  /** Drops every broadcast to the end point that comes from a matching node. */
+  public void dropMessages(final String endPointName, final Predicate<INode> sender) {
+    droppedSenders.put(endPointName, sender);
   }
 
   /** Discards the messages held for the node, if it has not added an implementor by now. */
@@ -108,6 +116,10 @@ public class UnifiedMessengerHub implements IMessageListener, IConnectionChangeL
       }
     } else if (msg instanceof HubInvoke) {
       final HubInvoke invoke = (HubInvoke) msg;
+      final Predicate<INode> dropped = droppedSenders.get(invoke.call.getRemoteName());
+      if (dropped != null && dropped.test(from)) {
+        return;
+      }
       final Collection<INode> endPointCols = new ArrayList<>();
       synchronized (endPointMutex) {
         if (endPoints.containsKey(invoke.call.getRemoteName())) {

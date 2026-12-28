@@ -40,7 +40,8 @@ public class History extends DefaultTreeModel {
   private int nextChangeIndex;
   // The node we are looking at. Only valid if seekingEnabled is true.
   private HistoryNode viewedNode;
-  private boolean seekingEnabled = false;
+  // Volatile, and set after viewedNode: the thread that draws the map reads both at any time.
+  private volatile boolean seekingEnabled = false;
 
   public History(final GameData data) {
     super(new RootHistoryNode("Game History"));
@@ -68,10 +69,10 @@ public class History extends DefaultTreeModel {
     Preconditions.checkState(!seekingEnabled);
     this.panel = panel;
     nextChangeIndex = changes.size();
+    viewedNode = getLastNode();
     seekingEnabled = true;
-    HistoryNode lastNode = getLastNode();
-    gotoNode(lastNode);
-    return lastNode;
+    gotoNode(viewedNode);
+    return viewedNode;
   }
 
   public void goToEnd() {
@@ -146,6 +147,28 @@ public class History extends DefaultTreeModel {
     viewedNode = node;
   }
 
+  /// Runs {@code action} with the game state as it was when {@code node} was added, then restores
+  /// the current state. For nodes other than an {@link EventChild}, runs it on the current state.
+  ///
+  /// The game data really changes while {@code action} runs, so it must read what it needs before
+  /// returning, and must not change the game data itself. Requires seeking to be enabled.
+  public synchronized void runAtTimeOf(final HistoryNode node, final Runnable action) {
+    assertCorrectThread();
+    if (!(node instanceof EventChild child)) {
+      action.run();
+      return;
+    }
+    try (GameData.Unlocker ignored = gameData.acquireWriteLock()) {
+      final Change delta = getDeltaTo(child.getChangeIndex());
+      gameData.performChange(delta);
+      try {
+        action.run();
+      } finally {
+        gameData.performChange(delta.invert());
+      }
+    }
+  }
+
   /// Changes the game state to reflect the historical state at {@code removeAfterNode}, and then
   /// removes all changes that occurred after this node.
   ///
@@ -154,9 +177,6 @@ public class History extends DefaultTreeModel {
   /// may belong to the history this one was copied from.
   public synchronized void removeAllHistoryAfterNode(final HistoryNode removeAfterNode) {
     assertCorrectThread();
-    if (!seekingEnabled) {
-      seekingEnabled = true;
-    }
     final HistoryNode lastNode =
         removeAfterNode.isRoot() && !removeAfterNode.isLeaf()
             ? (HistoryNode) removeAfterNode.getFirstChild()
@@ -177,6 +197,7 @@ public class History extends DefaultTreeModel {
       removeNodesFromTheirParents(nodesToRemove);
       // removeAfterNode can belong to the history this one was copied from
       viewedNode = getLastChildInternal((HistoryNode) getRoot());
+      seekingEnabled = true;
     }
   }
 

@@ -4,6 +4,9 @@ import games.strategy.engine.data.Change;
 import games.strategy.engine.data.GameData;
 import games.strategy.engine.data.GameDataEvent;
 import games.strategy.engine.data.GamePlayer;
+import games.strategy.engine.data.GameSequence;
+import games.strategy.engine.data.GameStep;
+import games.strategy.engine.framework.save.game.GameDataWriter;
 import games.strategy.engine.history.EventChild;
 import games.strategy.engine.message.RemoteName;
 import games.strategy.engine.player.Player;
@@ -12,12 +15,13 @@ import games.strategy.engine.random.IRemoteRandom;
 import games.strategy.engine.random.RemoteRandom;
 import games.strategy.net.INode;
 import games.strategy.net.Messengers;
+import games.strategy.triplea.delegate.EndRoundDelegate;
+import games.strategy.triplea.delegate.PurchaseDelegate;
 import games.strategy.triplea.delegate.battle.casualty.CasualtySelector;
 import java.io.IOException;
-import java.io.OutputStream;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import javax.annotation.Nullable;
 import lombok.extern.slf4j.Slf4j;
@@ -73,44 +77,24 @@ public class ClientGame extends AbstractGame {
               final int round,
               final String displayName,
               final boolean loadedFromSavedGame) {
+            if (!loadedFromSavedGame) {
+              dropPendingPurchase();
+            }
             // we want to skip the first iteration, since that simply advances us to step 0
             if (firstRun) {
               firstRun = false;
             } else {
               try (GameData.Unlocker ignored = gameData.acquireWriteLock()) {
-                gameData.getSequence().next();
-                final int ourOriginalCurrentRound = gameData.getSequence().getRound();
-                int currentRound = ourOriginalCurrentRound;
-                if (gameData.getSequence().testWeAreOnLastStep()) {
-                  gameData.getHistory().getHistoryWriter().startNextRound(++currentRound);
-                }
-                while (!gameData.getSequence().getStep().getName().equals(stepName)
-                    || !gameData.getSequence().getStep().getPlayerId().equals(player)
-                    || !gameData
-                        .getSequence()
-                        .getStep()
-                        .getDelegate()
-                        .getName()
-                        .equals(delegateName)) {
-                  gameData.getSequence().next();
-                  if (gameData.getSequence().testWeAreOnLastStep()) {
-                    gameData.getHistory().getHistoryWriter().startNextRound(++currentRound);
+                final GameSequence sequence = gameData.getSequence();
+                do {
+                  if (sequence.next()) {
+                    if (sequence.getRound() > round) {
+                      throw new IllegalStateException(
+                          "No step " + stepName + " in round " + round + ", where the host is");
+                    }
+                    gameData.getHistory().getHistoryWriter().startNextRound(sequence.getRound());
                   }
-                }
-                // TODO: this is causing problems if the very last step is a client step. we end up
-                // creating a new round
-                // before the host's rounds has started.
-                // right now, fixing it with a hack. but in reality we probably need to have a
-                // better way of determining
-                // when a new round has started (like with a roundChanged listener).
-                if ((currentRound - 1 > round && ourOriginalCurrentRound >= round)
-                    || (currentRound > round && ourOriginalCurrentRound < round)) {
-                  throw new IllegalStateException(
-                      "Cannot create more rounds that host currently has. Host Round:"
-                          + round
-                          + " and new Client Round:"
-                          + currentRound);
-                }
+                } while (!isStep(sequence.getStep(), stepName, delegateName, player));
               }
             }
             if (!loadedFromSavedGame) {
@@ -121,6 +105,27 @@ public class ClientGame extends AbstractGame {
             }
             CasualtySelector.clearOolCache();
             gameData.fireGameDataEvent(GameDataEvent.GAME_STEP_CHANGED);
+          }
+
+          private boolean isStep(
+              final GameStep step,
+              final String stepName,
+              final String delegateName,
+              final GamePlayer player) {
+            return step.getName().equals(stepName)
+                && Objects.equals(step.getPlayerId(), player)
+                && step.getDelegate().getName().equals(delegateName);
+          }
+
+          /**
+           * Only the host ends delegates, so without this a purchase restored from a save game
+           * would be offered to the next player that purchases on this client.
+           */
+          private void dropPendingPurchase() {
+            if (gameData.getSequence().getStep().getDelegate()
+                instanceof PurchaseDelegate purchaseDelegate) {
+              purchaseDelegate.setPendingProductionRules(null);
+            }
           }
 
           @Override
@@ -212,6 +217,19 @@ public class ClientGame extends AbstractGame {
     gameData.getGameLoader().shutDown();
   }
 
+  /**
+   * Whether the game has begun, has a player on this computer, and nobody has won it. The host
+   * doesn't tell clients about a victory, but a game that is won stays in the step that checks for
+   * it, where no player acts.
+   */
+  public boolean isWorthSaving() {
+    try (GameData.Unlocker ignored = gameData.acquireReadLock()) {
+      return !firstRun
+          && !gamePlayers.isEmpty()
+          && !(gameData.getSequence().getStep().getDelegate() instanceof EndRoundDelegate);
+    }
+  }
+
   @Override
   public void addChange(final Change change) {
     throw new UnsupportedOperationException();
@@ -223,19 +241,55 @@ public class ClientGame extends AbstractGame {
   }
 
   @Override
-  public void saveGame(final Path f) {
-    final IServerRemote server = (IServerRemote) messengers.getRemote(ServerGame.SERVER_REMOTE);
-    final byte[] bytes = server.getSavedGame();
-    try (OutputStream fout = Files.newOutputStream(f)) {
-      fout.write(bytes);
-    } catch (final IOException e) {
-      throw new IllegalStateException(e);
+  public void saveGame(final Path f) throws IOException {
+    final byte[] bytes = getSavedGame();
+    // hosts on older versions send nothing when they can't save
+    if (bytes.length == 0) {
+      throw new IOException("The host could not save the game. Please try again in a moment.");
     }
+    GameDataWriter.writeToFile(f, out -> out.write(bytes));
   }
 
   @Override
-  public void saveGameForOtherPlayers(final Path f) {
+  public void saveGameForOtherPlayers(final Path f) throws IOException {
     // the host sends the game in the binary format
     saveGame(f);
+  }
+
+  private byte[] getSavedGame() {
+    if (isGameOver) {
+      // The host may play another game by now, and would send that one
+      return copyGameToPlayWithoutHost().toBytes();
+    }
+    final IServerRemote server = (IServerRemote) messengers.getRemote(ServerGame.SERVER_REMOTE);
+    try {
+      return server.getSavedGame();
+    } catch (final RuntimeException e) {
+      if (messengers.isConnected()) {
+        throw e;
+      }
+      log.info("The host is gone, saving the game as it is on this computer", e);
+      return copyGameToPlayWithoutHost().toBytes();
+    }
+  }
+
+  /**
+   * Returns a copy that starts the current step over when it is loaded. Only the host's delegates
+   * know what was done in it, eg: which battles are left. Those here never run, and still hold what
+   * was done before the game was sent to this computer, so the copy gets new ones.
+   */
+  private GameData copyGameToPlayWithoutHost() {
+    final GameData copy;
+    try (GameData.Unlocker ignored = gameData.acquireWriteLock()) {
+      copy =
+          GameDataUtils.cloneGameData(gameData, GameDataManager.Options.forSaveGame())
+              .orElseThrow(() -> new IllegalStateException("Could not copy the game"));
+    }
+    copy.resetDelegates();
+    // The host marks the game as started and counts each step's runs, but doesn't tell clients.
+    // Without these, loading would start a new game, and the next round would repeat its setup.
+    copy.getProperties().set(ServerGame.GAME_HAS_BEEN_SAVED_PROPERTY, true);
+    copy.resetStepRunCounts();
+    return copy;
   }
 }

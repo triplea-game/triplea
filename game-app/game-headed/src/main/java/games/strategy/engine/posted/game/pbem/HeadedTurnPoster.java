@@ -1,7 +1,9 @@
 package games.strategy.engine.posted.game.pbem;
 
+import com.google.common.annotations.VisibleForTesting;
 import games.strategy.engine.data.properties.GameProperties;
 import games.strategy.engine.framework.GameDataFileUtils;
+import games.strategy.engine.framework.I18n;
 import games.strategy.engine.framework.IGame;
 import games.strategy.engine.posted.game.pbf.IForumPoster;
 import games.strategy.triplea.delegate.remote.IAbstractForumPosterDelegate;
@@ -9,6 +11,9 @@ import games.strategy.triplea.ui.history.HistoryLog;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import javax.annotation.Nullable;
 import javax.swing.JComponent;
 import javax.swing.JFrame;
 import javax.swing.JOptionPane;
@@ -29,7 +34,7 @@ public final class HeadedTurnPoster {
   public static void showForumPostError(final Throwable error) {
     DialogBuilder.builder()
         .parent(null)
-        .title("Error Posting to Forum")
+        .title(I18n.text("setup.PbemMessagePoster.forumError.title"))
         .errorMessage(error.getMessage())
         .showDialog();
   }
@@ -49,26 +54,26 @@ public final class HeadedTurnPoster {
       final IGame game,
       final JComponent postButton) {
     final GameProperties gameProperties = poster.getGameProperties();
-    String message = "";
+    final String displayTitle = PbemMessagePoster.getDisplayTitle(title);
     final String displayName = gameProperties.get(IForumPoster.NAME, "");
     final StringBuilder sb = new StringBuilder();
     if (!displayName.isEmpty()) {
-      sb.append(message).append("Post ").append(title).append(" ");
-      if (includeSaveGame) {
-        sb.append("and save game ");
-      }
-      sb.append("to ").append(displayName).append("?\n");
+      sb.append(
+              includeSaveGame
+                  ? I18n.text(
+                      "setup.PbemMessagePoster.confirm.postWithSaveGame", displayTitle, displayName)
+                  : I18n.text("setup.PbemMessagePoster.confirm.post", displayTitle, displayName))
+          .append("\n");
     }
     final String opponent = gameProperties.get(IEmailSender.RECIPIENTS, "");
     if (!opponent.isEmpty()) {
-      sb.append("Send email to ").append(opponent).append("?\n");
+      sb.append(I18n.text("setup.PbemMessagePoster.confirm.email", opponent)).append("\n");
     }
-    message = sb.toString();
     final int choice =
         JOptionPane.showConfirmDialog(
             frame,
-            message,
-            "Post " + title + "?",
+            sb.toString(),
+            I18n.text("setup.PbemMessagePoster.confirm.title", displayTitle),
             JOptionPane.OK_CANCEL_OPTION,
             JOptionPane.PLAIN_MESSAGE,
             null);
@@ -76,80 +81,124 @@ public final class HeadedTurnPoster {
       if (postButton != null) {
         postButton.setEnabled(false);
       }
-      final ProgressWindow progressWindow = new ProgressWindow(frame, "Posting " + title + "...");
+      final ProgressWindow progressWindow =
+          new ProgressWindow(frame, I18n.text("setup.PbemMessagePoster.posting", displayTitle));
       progressWindow.setVisible(true);
-      // start a new thread for posting the summary.
       ThreadRunner.runInNewThread(
           () -> {
-            boolean postOk = true;
-            Path saveGameFile = null;
-            if (postingDelegate != null) {
-              postingDelegate.setHasPostedTurnSummary(true);
-            }
-            try {
-              saveGameFile = Files.createTempFile("triplea", GameDataFileUtils.getExtension());
-              game.saveGameForOtherPlayers(saveGameFile);
-              poster.setSaveGame(saveGameFile);
-            } catch (final Exception e) {
-              postOk = false;
-              log.error("Failed to create save game", e);
-            }
-            poster.setTurnSummary(historyLog.toString());
-            try {
-              // forward the poster to the delegate which invokes post() on the poster
-              if (postingDelegate != null) {
-                if (!postingDelegate.postTurnSummary(poster, title)) {
-                  postOk = false;
-                }
-              } else {
-                if (!poster.post(null, title)) {
-                  postOk = false;
-                }
-              }
-            } catch (final Exception e) {
-              postOk = false;
-              log.error("Failed to post save game to forum", e);
-            }
-            if (postingDelegate != null) {
-              postingDelegate.setHasPostedTurnSummary(postOk);
-            }
-            final StringBuilder sb1 = new StringBuilder();
-            if (gameProperties.get(IForumPoster.NAME) != null
-                && poster.getTurnSummaryRef() != null) {
-              sb1.append("\nSummary Text: ").append(poster.getTurnSummaryRef());
-            }
-            if (gameProperties.get(IEmailSender.SUBJECT) != null) {
-              sb1.append("\nEmails: ").append(poster.getEmailSendStatus());
-            }
-            historyLog.append(sb1.toString());
+            final Result result =
+                postAndRecord(
+                    poster, title, historyLog.toString(), includeSaveGame, postingDelegate, game);
+            // the history log is in English, like the posts
+            historyLog.append(describeResult(result, poster));
             historyLog.append("\n");
             if (historyLog.isVisible()) {
               historyLog.setVisible(true);
             }
-            if (saveGameFile != null) {
-              try {
-                Files.delete(saveGameFile);
-              } catch (final IOException e) {
-                log.warn("Could not delete file " + saveGameFile.toAbsolutePath(), e);
-              }
-            }
             progressWindow.setVisible(false);
             progressWindow.removeAll();
             progressWindow.dispose();
-            final boolean finalPostOk = postOk;
-            final String finalMessage = sb1.toString();
+            final String finalMessage = describeResultForPlayer(result, poster);
             SwingUtilities.invokeLater(
                 () -> {
                   if (postButton != null) {
-                    postButton.setEnabled(!finalPostOk);
+                    postButton.setEnabled(!result.isOk());
                   }
                   JOptionPane.showMessageDialog(
                       frame,
                       finalMessage,
-                      title + " Posted",
-                      finalPostOk ? JOptionPane.INFORMATION_MESSAGE : JOptionPane.ERROR_MESSAGE);
+                      I18n.text("setup.PbemMessagePoster.result.title", displayTitle),
+                      result.isOk() ? JOptionPane.INFORMATION_MESSAGE : JOptionPane.ERROR_MESSAGE);
                 });
           });
     }
+  }
+
+  record Result(boolean isTried, boolean isOk) {}
+
+  @VisibleForTesting
+  static String describeResult(final Result result, final PbemMessagePoster poster) {
+    if (!result.isTried()) {
+      return "\nNothing was posted: the save game could not be written.";
+    }
+    final GameProperties gameProperties = poster.getGameProperties();
+    final StringBuilder sb = new StringBuilder();
+    if (gameProperties.get(IForumPoster.NAME) != null && poster.getTurnSummaryRef() != null) {
+      sb.append("\nSummary Text: ").append(poster.getTurnSummaryRef());
+    }
+    if (gameProperties.get(IEmailSender.SUBJECT) != null) {
+      sb.append("\nEmails: ").append(poster.getEmailSendStatus());
+    }
+    return sb.toString();
+  }
+
+  /** Says the same as {@link #describeResult}, in the language of the player. */
+  @VisibleForTesting
+  static String describeResultForPlayer(final Result result, final PbemMessagePoster poster) {
+    if (!result.isTried()) {
+      return "\n" + I18n.text("setup.PbemMessagePoster.result.notSaved");
+    }
+    final GameProperties gameProperties = poster.getGameProperties();
+    final StringBuilder sb = new StringBuilder();
+    if (gameProperties.get(IForumPoster.NAME) != null && poster.getTurnSummaryRef() != null) {
+      sb.append("\n").append(I18n.text("setup.PbemMessagePoster.result.forum"));
+    }
+    if (gameProperties.get(IEmailSender.SUBJECT) != null) {
+      sb.append("\n")
+          .append(
+              I18n.text("setup.PbemMessagePoster.result.email", poster.getEmailSendStatusText()));
+    }
+    return sb.toString();
+  }
+
+  /**
+   * Posts from this computer, which has the save game and the account to post with, and has the
+   * delegate record the outcome. Nothing is posted without the save game that the player asked for.
+   */
+  @VisibleForTesting
+  static Result postAndRecord(
+      final PbemMessagePoster poster,
+      final String title,
+      final String turnSummary,
+      final boolean includeSaveGame,
+      @Nullable final IAbstractForumPosterDelegate postingDelegate,
+      final IGame game) {
+    boolean isTried = false;
+    boolean isOk = false;
+    Path saveGameFile = null;
+    final List<String> historyEvents = new ArrayList<>();
+    if (postingDelegate != null) {
+      postingDelegate.setHasPostedTurnSummary(true);
+    }
+    try {
+      if (includeSaveGame) {
+        saveGameFile = Files.createTempFile("triplea", GameDataFileUtils.getExtension());
+        game.saveGameForOtherPlayers(saveGameFile);
+      }
+      poster.setSaveGame(saveGameFile);
+      poster.setTurnSummary(turnSummary);
+      isTried = true;
+      isOk = poster.post(historyEvents::add, title);
+    } catch (final Exception e) {
+      log.error(isTried ? "Failed to post save game to forum" : "Failed to create save game", e);
+    }
+    if (postingDelegate != null) {
+      try {
+        postingDelegate.recordTurnSummary(historyEvents);
+        postingDelegate.setHasPostedTurnSummary(isOk);
+      } catch (final RuntimeException e) {
+        // eg: the game has ended meanwhile. The post itself can still have succeeded, and
+        // the player must not be told to repeat it.
+        log.warn("Failed to add the turn summary to the history of the game", e);
+      }
+    }
+    if (saveGameFile != null) {
+      try {
+        Files.delete(saveGameFile);
+      } catch (final IOException e) {
+        log.warn("Could not delete file " + saveGameFile.toAbsolutePath(), e);
+      }
+    }
+    return new Result(isTried, isOk);
   }
 }

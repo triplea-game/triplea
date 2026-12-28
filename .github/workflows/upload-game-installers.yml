@@ -1,19 +1,42 @@
 name: Package and Upload Game Installers
 on:
-  push:
-    branches:
-      - main
-    paths:
-      - '.github/workflows/upload-game-installers.yml'
-      - 'build.gradle.kts'
-      - 'game-app/**'
-      - 'http-clients/**'
-      - 'lib/**'
-      - 'servers/*/client/**'
+  schedule:
+    # Off the full hour, when GitHub delays or drops scheduled runs.
+    - cron: '17 9 * * *'
+  # Does the same right away, eg: for an urgent fix or a revert.
+  workflow_dispatch:
 permissions:
   contents: write
 jobs:
+  check:
+    # A manual run can be started from any branch, only main is released.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    outputs:
+      changed: ${{ steps.diff.outputs.changed }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # The diff needs the tag of the latest release
+          fetch-depth: '0'
+      - name: Check for game changes since the latest release
+        id: diff
+        run: |
+          latest=$(gh release view --json tagName --jq .tagName)
+          if git diff --quiet "$latest" HEAD -- \
+              build.gradle.kts game-app gradle http-clients lib \
+              .github/workflows/upload-game-installers.yml; then
+            changed=false
+          else
+            changed=true
+          fi
+          echo "Changed since $latest: $changed"
+          echo "changed=$changed" >> "$GITHUB_OUTPUT"
+        env:
+          GH_TOKEN: ${{ github.token }}
   build:
+    needs: check
+    if: needs.check.outputs.changed == 'true'
     runs-on: Ubuntu-latest
     steps:
       - name: Checkout code
@@ -40,9 +63,12 @@ jobs:
         uses: ncipollo/release-action@339a81892b84b4eeb0f6e744e4574d79d0d9b8dd # v1.21.0
         with:
           artifacts: build/artifacts/*
+          # Publishes only once every file is uploaded. A failed upload leaves a draft, which the
+          # check above does not count as a release, so the next run tries again.
+          artifactErrorsFailBuild: true
+          immutableCreate: true
           tag: ${{ env.build_version }}
           name: ${{ env.release_name }}
           prerelease: false
           commit: ${{ github.sha }}
           token: ${{ secrets.GITHUB_TOKEN }}
-

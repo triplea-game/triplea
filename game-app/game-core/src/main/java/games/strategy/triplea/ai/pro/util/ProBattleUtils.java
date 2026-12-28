@@ -350,7 +350,7 @@ public final class ProBattleUtils {
       }
       final int routeLength = optionalRoute.get().numberOfSteps();
       if (routeLength <= enemyDistance) {
-        final double strength = estimateStrength(t, myUnits, enemySeaUnits, false);
+        final double strength = estimateStrength(t, enemySeaUnits, myUnits, false);
         if (strength > strongestEnemyDefenseFleetStrength) {
           strongestEnemyDefenseFleet = enemySeaUnits;
           strongestEnemyDefenseFleetStrength = strength;

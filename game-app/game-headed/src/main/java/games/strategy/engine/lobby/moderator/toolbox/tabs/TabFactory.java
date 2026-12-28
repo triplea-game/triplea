@@ -1,5 +1,6 @@
 package games.strategy.engine.lobby.moderator.toolbox.tabs;
 
+import games.strategy.engine.framework.I18n;
 import games.strategy.engine.lobby.moderator.toolbox.tabs.access.log.AccessLogTab;
 import games.strategy.engine.lobby.moderator.toolbox.tabs.bad.words.BadWordsTab;
 import games.strategy.engine.lobby.moderator.toolbox.tabs.banned.names.BannedUsernamesTab;
@@ -28,13 +29,13 @@ public final class TabFactory {
 
   public JTabbedPane buildTabs() {
     return JTabbedPaneBuilder.builder()
-        .addTab("Access Log", buildAccessLogTab())
-        .addTab("Bad Words", buildBadWordsTab())
-        .addTab("Banned Names", buildBannedUsernamesTab())
-        .addTab("Banned Users", buildBannedUsersTab())
-        .addTab("Event Log", buildEventLogTab())
-        .addTab("Moderators", buildModeratorsTab())
-        .addTab("Maps", buildMapsTab())
+        .addTab(I18n.text("lobby.TabFactory.accessLog"), buildAccessLogTab())
+        .addTab(I18n.text("lobby.TabFactory.badWords"), buildBadWordsTab())
+        .addTab(I18n.text("lobby.TabFactory.bannedNames"), buildBannedUsernamesTab())
+        .addTab(I18n.text("lobby.TabFactory.bannedUsers"), buildBannedUsersTab())
+        .addTab(I18n.text("lobby.TabFactory.eventLog"), buildEventLogTab())
+        .addTab(I18n.text("lobby.TabFactory.moderators"), buildModeratorsTab())
+        .addTab(I18n.text("lobby.TabFactory.maps"), buildMapsTab())
         .build();
   }
 

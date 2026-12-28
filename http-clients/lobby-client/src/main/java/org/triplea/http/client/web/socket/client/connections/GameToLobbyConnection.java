@@ -3,6 +3,8 @@ package org.triplea.http.client.web.socket.client.connections;
 import java.net.InetAddress;
 import java.net.URI;
 import java.util.Map;
+import java.util.concurrent.Executor;
+import java.util.concurrent.Executors;
 import java.util.function.Consumer;
 import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
@@ -36,6 +38,10 @@ public class GameToLobbyConnection {
   private final LobbyWatcherClient lobbyWatcherClient;
   private final WebSocket webSocket;
   @Getter private final InetAddress publicVisibleIp;
+
+  /** A single thread, so that an older game update never overwrites a newer one. */
+  private final Executor gameUpdateExecutor =
+      Executors.newSingleThreadExecutor(Thread.ofVirtual().name("lobby-game-updates").factory());
 
   public GameToLobbyConnection(
       final URI lobbyUri,
@@ -73,8 +79,10 @@ public class GameToLobbyConnection {
     return lobbyWatcherClient.sendKeepAlive(gameId);
   }
 
+  /** Returns at once: the game goes on, also if the lobby refuses the update or is down. */
   public void updateGame(final String gameId, final LobbyGame lobbyGame) {
-    lobbyWatcherClient.updateGame(gameId, lobbyGame);
+    AsyncRunner.runAsync(() -> lobbyWatcherClient.updateGame(gameId, lobbyGame), gameUpdateExecutor)
+        .exceptionally(e -> log.info("Failed to update the game in the lobby", e));
   }
 
   public void disconnect(final String gameId) {

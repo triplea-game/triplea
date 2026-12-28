@@ -3,6 +3,7 @@ package games.strategy.engine.lobby.client.ui;
 import games.strategy.engine.chat.ChatMessagePanel;
 import games.strategy.engine.chat.ChatMessagePanel.ChatSoundProfile;
 import games.strategy.engine.chat.ChatPlayerPanel;
+import games.strategy.engine.framework.I18n;
 import games.strategy.triplea.EngineImageLoader;
 import games.strategy.triplea.ui.QuitHandler;
 import games.strategy.triplea.ui.menubar.LobbyMenu;
@@ -11,10 +12,12 @@ import java.awt.Dimension;
 import java.util.Optional;
 import javax.swing.JFrame;
 import javax.swing.JSplitPane;
+import javax.swing.SwingUtilities;
 import lombok.Getter;
 import org.triplea.game.client.HeadedGameRunner;
 import org.triplea.http.client.web.socket.WebSocket;
 import org.triplea.sound.ClipPlayer;
+import org.triplea.swing.DialogBuilder;
 import org.triplea.swing.SwingComponents;
 import org.triplea.swing.WindowAdapterFactory;
 
@@ -25,7 +28,7 @@ public class LobbyFrame extends JFrame implements QuitHandler {
   @Getter private final LobbyModel lobbyModel;
 
   public LobbyFrame(final LobbyModel lobbyModel) {
-    super("TripleA Lobby");
+    super(I18n.text("lobby.LobbyFrame.title"));
     this.lobbyModel = lobbyModel;
     setDefaultCloseOperation(JFrame.DISPOSE_ON_CLOSE);
     SwingComponents.addWindowClosedListener(this, HeadedGameRunner::exitGameIfNoWindowsVisible);
@@ -51,6 +54,18 @@ public class LobbyFrame extends JFrame implements QuitHandler {
             reconnectOverlay.dismiss();
           }
         });
+    connection.addConnectionTerminatedListener(
+        reason ->
+            SwingUtilities.invokeLater(
+                () -> {
+                  reconnectOverlay.dismiss();
+                  DialogBuilder.builder()
+                      .parent(this)
+                      .title(I18n.text("lobby.LobbyFrame.connectionClosed.title"))
+                      .errorMessage(I18n.text("lobby.LobbyFrame.connectionClosed", reason))
+                      .showDialog();
+                  shutdown();
+                }));
 
     final ChatMessagePanel chatMessagePanel =
         new ChatMessagePanel(lobbyModel.getChat(), ChatSoundProfile.LOBBY, new ClipPlayer());

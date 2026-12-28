@@ -66,7 +66,7 @@ public class PropertiesUi extends JPanel {
   private void addItem(
       final String labelText, final JComponent item, final String tooltip, final int rowsNeeded) {
     // Create the label and its constraints
-    final JLabel label = new JLabel(labelText);
+    final JLabel label = new JLabel(GamePropertyNames.getDisplayName(labelText));
     final GridBagConstraints labelConstraints = new GridBagConstraints();
     labelConstraints.gridx = labelColumn;
     labelConstraints.gridy = nextRow;

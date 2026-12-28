@@ -311,7 +311,7 @@ public class ProPurchaseOption {
       seaFactor = 4;
     }
     return calculateEfficiency(
-        0.75, 1, supportAttackFactor, supportDefenseFactor, movement, seaFactor, data);
+        0.75, 1, supportAttackFactor, supportDefenseFactor, movement * seaFactor, data);
   }
 
   /** Calculates amphibious assault efficiency coefficient. */
@@ -511,24 +511,6 @@ public class ProPurchaseOption {
       final double supportDefenseFactor,
       final double distanceFactor,
       final GameData data) {
-    return calculateEfficiency(
-        attackFactor,
-        defenseFactor,
-        supportAttackFactor,
-        supportDefenseFactor,
-        distanceFactor,
-        1,
-        data);
-  }
-
-  private double calculateEfficiency(
-      final double attackFactor,
-      final double defenseFactor,
-      final double supportAttackFactor,
-      final double supportDefenseFactor,
-      final double distanceFactor,
-      final double seaFactor,
-      final GameData data) {
     final double hitPointPerUnitFactor = (3 + (double) hitPoints / quantity);
     final double reuseFactor = isSingleUse ? SINGLE_USE_FACTOR : 1;
     final double attackValue =
@@ -539,7 +521,6 @@ public class ProPurchaseOption {
             ((2 * hitPoints) + attackValue + defenseValue)
                 * hitPointPerUnitFactor
                 * distanceFactor
-                * seaFactor
                 * reuseFactor
                 / efficiencyCost,
             30)

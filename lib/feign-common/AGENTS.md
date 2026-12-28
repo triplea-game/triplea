@@ -53,12 +53,9 @@ A missing `.` causes a `Preconditions.checkState` failure.
 Simple success/failure DTO (`boolean success`, `@Nullable String message`).
 Has a static `SUCCESS` singleton for the common case.
 
-### HttpConstants / HttpClientConstants
+### HttpClientConstants
 
-- `HttpConstants` — header-line constants (`ACCEPT_JSON`, `CONTENT_TYPE_JSON`)
-  used in Feign `@Headers` annotations.
-- `HttpClientConstants` — length limits for GitHub issue titles (125) and
-  bodies (65 536).
+Length limits for GitHub issue titles (125) and bodies (65 536).
 
 ## Conventions
 

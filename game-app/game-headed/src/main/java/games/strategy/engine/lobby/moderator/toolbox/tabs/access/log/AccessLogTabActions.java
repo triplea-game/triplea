@@ -1,5 +1,6 @@
 package games.strategy.engine.lobby.moderator.toolbox.tabs.access.log;
 
+import games.strategy.engine.framework.I18n;
 import games.strategy.engine.lobby.client.ui.action.ActionDuration;
 import games.strategy.engine.lobby.client.ui.action.ActionDurationDialog;
 import games.strategy.engine.lobby.client.ui.action.ActionDurationDialog.ActionName;
@@ -89,28 +90,34 @@ class AccessLogTabActions {
       final String username = String.valueOf(tableModel.getValueAt(rowNumber, 1));
 
       SwingComponents.promptUser(
-          "Ban Username?",
-          "Ban username: " + username + "?",
+          I18n.text("lobby.AccessLogTabActions.banUsername.title"),
+          I18n.text("lobby.AccessLogTabActions.banUsername.message", username),
           () -> accessLogTabModel.banUserName(username));
     };
   }
 
   BiConsumer<Integer, DefaultTableModel> banUser() {
-    return (rowNumber, tableModel) ->
-        ActionDurationDialog.builder()
-            .parent(parentFrame)
-            .actionName(ActionName.BAN)
-            .build()
-            .prompt()
-            .map(
-                duration ->
-                    BanData.builder()
-                        .actionDuration(duration)
-                        .username(String.valueOf(tableModel.getValueAt(rowNumber, 1)))
-                        .ip(String.valueOf(tableModel.getValueAt(rowNumber, 2)))
-                        .hashedMac(String.valueOf(tableModel.getValueAt(rowNumber, 3)))
-                        .build())
-            .ifPresent(this::confirmAndExecuteBan);
+    return (rowNumber, tableModel) -> {
+      // Read before the dialog opens: a search can replace the rows while it is open.
+      final String username = String.valueOf(tableModel.getValueAt(rowNumber, 1));
+      final String ip = String.valueOf(tableModel.getValueAt(rowNumber, 2));
+      final String hashedMac = String.valueOf(tableModel.getValueAt(rowNumber, 3));
+
+      ActionDurationDialog.builder()
+          .parent(parentFrame)
+          .actionName(ActionName.BAN)
+          .build()
+          .prompt()
+          .map(
+              duration ->
+                  BanData.builder()
+                      .actionDuration(duration)
+                      .username(username)
+                      .ip(ip)
+                      .hashedMac(hashedMac)
+                      .build())
+          .ifPresent(this::confirmAndExecuteBan);
+    };
   }
 
   @Builder
@@ -123,8 +130,11 @@ class AccessLogTabActions {
 
   private void confirmAndExecuteBan(final BanData banData) {
     SwingComponents.promptUser(
-        "Confirm Ban",
-        "Are you sure you want to ban: " + banData.username + " for " + banData.actionDuration,
+        I18n.text("lobby.AccessLogTabActions.confirmBan.title"),
+        I18n.text(
+            "lobby.AccessLogTabActions.confirmBan.message",
+            banData.username,
+            banData.actionDuration),
         () -> {
           accessLogTabModel.banUser(
               UserBanParams.builder()
@@ -135,7 +145,9 @@ class AccessLogTabActions {
                   .build());
 
           MessagePopup.showMessage(
-              parentFrame, banData.username + " banned for " + banData.actionDuration);
+              parentFrame,
+              I18n.text(
+                  "lobby.AccessLogTabActions.banned", banData.username, banData.actionDuration));
         });
   }
 }

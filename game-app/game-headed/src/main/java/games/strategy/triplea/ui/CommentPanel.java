@@ -2,6 +2,7 @@ package games.strategy.triplea.ui;
 
 import games.strategy.engine.data.GameData;
 import games.strategy.engine.data.GamePlayer;
+import games.strategy.engine.framework.I18n;
 import games.strategy.engine.history.Event;
 import games.strategy.engine.history.HistoryNode;
 import games.strategy.engine.history.Round;
@@ -58,7 +59,7 @@ class CommentPanel extends JPanel {
   private final SimpleAttributeSet normal = new SimpleAttributeSet();
   private final Action saveAction =
       SwingAction.of(
-          "Add Comment",
+          I18n.text("game.CommentPanel.addComment"),
           e -> {
             if (nextMessage.getText().trim().isEmpty()) {
               return;
@@ -232,7 +233,7 @@ class CommentPanel extends JPanel {
             final IEditDelegate delegate = frame.getEditDelegate();
             final String error;
             if (delegate == null) {
-              error = "You can only add comments during your turn";
+              error = I18n.text("game.CommentPanel.onlyDuringYourTurn");
             } else {
               error = delegate.addComment(message);
             }

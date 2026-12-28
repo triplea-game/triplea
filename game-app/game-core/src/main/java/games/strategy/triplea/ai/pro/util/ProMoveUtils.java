@@ -369,12 +369,8 @@ public final class ProMoveUtils {
           continue;
         }
 
-        // Add unit to move list
-        final var unitList = new ArrayList<Unit>();
-        unitList.add(u);
-
         // Determine route and add to move list
-        if (unitList.stream().allMatch(ProMatches.unitCanBeMovedAndIsOwnedSea(player, true))) {
+        if (ProMatches.unitCanBeMovedAndIsOwnedSea(player, true).test(u)) {
           // Naval unit
           map.getRouteForUnit(
                   startTerritory,
@@ -382,7 +378,7 @@ public final class ProMoveUtils {
                   ProMatches.territoryCanMoveSeaUnitsThrough(player, true),
                   u,
                   player)
-              .ifPresent(route -> moves.add(new MoveDescription(unitList, route)));
+              .ifPresent(route -> moves.add(new MoveDescription(List.of(u), route)));
         }
       }
     }
@@ -418,20 +414,15 @@ public final class ProMoveUtils {
           continue;
         }
 
-        // Add unit to move list
-        final var unitList = new ArrayList<Unit>();
-        unitList.add(u);
-
         // Determine route and add to move list
-        if (unitList.stream().allMatch(Matches.unitIsAir())) {
-          final Optional<Route> optionalRoute =
-              map.getRouteForUnit(
+        if (Matches.unitIsAir().test(u)) {
+          map.getRouteForUnit(
                   startTerritory,
                   t,
                   ProMatches.territoryCanMoveAirUnitsAndNoAa(data, player, true),
                   u,
-                  player);
-          optionalRoute.ifPresent(route -> moves.add(new MoveDescription(unitList, route)));
+                  player)
+              .ifPresent(route -> moves.add(new MoveDescription(List.of(u), route)));
         }
       }
     }

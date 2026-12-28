@@ -2,7 +2,8 @@ package games.strategy.engine.chat;
 
 import com.google.common.collect.EvictingQueue;
 import com.google.common.collect.Sets;
-import games.strategy.net.IMessageListener;
+import games.strategy.engine.framework.I18n;
+import games.strategy.engine.framework.startup.mc.messages.ModeratorPromoted;
 import games.strategy.net.Messengers;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -13,6 +14,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.BiConsumer;
+import java.util.function.Consumer;
 import java.util.stream.Collectors;
 import javax.annotation.Nonnull;
 import lombok.AccessLevel;
@@ -27,7 +29,6 @@ import org.triplea.http.client.lobby.web.socket.messages.envelopes.chat.ChatPart
  */
 @SuppressWarnings("UnstableApiUsage")
 public class Chat implements ChatClient {
-
   private final ChatTransmitter chatTransmitter;
 
   private final List<ChatMessageListener> chatMessageListeners = new CopyOnWriteArrayList<>();
@@ -60,11 +61,17 @@ public class Chat implements ChatClient {
     updateConnections();
   }
 
-  public void addMessengersListener(IMessageListener messageListener) {
-    if (chatTransmitter instanceof MessengersChatTransmitter) {
-      ((MessengersChatTransmitter) chatTransmitter)
-          .getMessengers()
-          .addMessageListener(messageListener);
+  /** The listener gets the name of each player whom the host makes a moderator. */
+  public void addModeratorListener(final Consumer<String> listener) {
+    if (chatTransmitter instanceof MessengersChatTransmitter messengersChatTransmitter) {
+      final Messengers messengers = messengersChatTransmitter.getMessengers();
+      messengers.addMessageListener(
+          (msg, from) -> {
+            if (msg instanceof ModeratorPromoted promoted
+                && from.equals(messengers.getServerNode())) {
+              listener.accept(promoted.getPlayerName());
+            }
+          });
     }
   }
 
@@ -79,8 +86,14 @@ public class Chat implements ChatClient {
 
   @Override
   public void connected(final List<ChatParticipant> chatters) {
+    final String previousStatus = getStatus(localUserName);
+    this.chatters.clear();
     this.chatters.addAll(chatters);
     updateConnections();
+    // The lobby forgets a player's status when their last connection drops.
+    if (!previousStatus.isEmpty() && getStatus(localUserName).isEmpty()) {
+      updateStatus(previousStatus);
+    }
   }
 
   @Override
@@ -102,7 +115,9 @@ public class Chat implements ChatClient {
     chatters.add(chatParticipant);
     updateConnections();
     chatMessageListeners.forEach(
-        listener -> listener.playerJoined(chatParticipant.getUserName() + " has joined"));
+        listener ->
+            listener.playerJoined(
+                I18n.text("lobby.Chat.hasJoined", chatParticipant.getUserName())));
   }
 
   @Override
@@ -113,7 +128,8 @@ public class Chat implements ChatClient {
               chatters.remove(node);
               updateConnections();
               chatMessageListeners.forEach(
-                  listener -> listener.playerLeft(node.getUserName() + " has left"));
+                  listener ->
+                      listener.playerLeft(I18n.text("lobby.Chat.hasLeft", node.getUserName())));
             });
   }
 
@@ -192,8 +208,13 @@ public class Chat implements ChatClient {
         .collect(Collectors.toSet());
   }
 
+  /** Whether this is the chat of a network game, which has messengers, and not the lobby's. */
+  public boolean isGameChat() {
+    return chatTransmitter instanceof MessengersChatTransmitter;
+  }
+
   public Messengers getMessengers() {
-    if (!(chatTransmitter instanceof MessengersChatTransmitter)) {
+    if (!isGameChat()) {
       throw new UnsupportedOperationException(
           "getMessengers is to support legacy 'messengers' communication only");
     }

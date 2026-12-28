@@ -1,5 +1,6 @@
 package games.strategy.engine.lobby.moderator.toolbox.tabs.bad.words;
 
+import games.strategy.engine.framework.I18n;
 import java.util.List;
 import java.util.stream.Collectors;
 import javax.annotation.Nonnull;
@@ -13,7 +14,7 @@ class BadWordsTabModel {
   @Nonnull private final ToolboxBadWordsClient toolboxBadWordsClient;
 
   static List<String> fetchTableHeaders() {
-    return List.of("Bad Word", "");
+    return List.of(I18n.text("lobby.BadWordsTabModel.badWord"), "");
   }
 
   /**
@@ -22,7 +23,7 @@ class BadWordsTabModel {
    */
   List<List<String>> fetchTableData() {
     return toolboxBadWordsClient.getBadWords().stream()
-        .map(word -> List.of(word, BadWordsTabActions.REMOVE_BUTTON_TEXT))
+        .map(word -> List.of(word, BadWordsTabActions.removeButtonText()))
         .collect(Collectors.toList());
   }
 

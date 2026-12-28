@@ -1,0 +1,13 @@
+name: Test PR labeler
+on:
+  pull_request:
+    paths:
+      - '.github/pr-labeler/**'
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: python3 -m unittest discover .github/pr-labeler

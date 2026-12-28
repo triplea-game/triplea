@@ -28,25 +28,17 @@ public class RandomStats implements IRandomStats {
 
   public synchronized void addRandom(
       final int[] random, final GamePlayer player, final DiceType diceType) {
-    IntegerMap<Integer> map = randomStats.get(player);
-    if (map == null) {
-      map = new IntegerMap<>();
-    }
+    // for now, only record if it is combat, otherwise if not combat, throw it in the null pile
+    final IntegerMap<Integer> map =
+        randomStats.computeIfAbsent(
+            diceType == DiceType.COMBAT ? player : null, key -> new IntegerMap<>());
     for (final int element : random) {
       map.add(element + 1, 1);
     }
-    // for now, only record if it is combat, otherwise if not combat, throw it in the null pile
-    randomStats.put((diceType == DiceType.COMBAT ? player : null), map);
   }
 
-  public synchronized void addRandom(
-      final int random, final GamePlayer player, final DiceType diceType) {
-    IntegerMap<Integer> map = randomStats.get(player);
-    if (map == null) {
-      map = new IntegerMap<>();
-    }
-    map.add(random + 1, 1);
-    randomStats.put((diceType == DiceType.COMBAT ? player : null), map);
+  public void addRandom(final int random, final GamePlayer player, final DiceType diceType) {
+    addRandom(new int[] {random}, player, diceType);
   }
 
   @Override

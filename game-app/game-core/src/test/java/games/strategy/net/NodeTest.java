@@ -1,11 +1,18 @@
 package games.strategy.net;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.CALLS_REAL_METHODS;
+import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.withSettings;
 
+import java.net.InetAddress;
 import java.net.InetSocketAddress;
+import java.net.UnknownHostException;
 import org.jetbrains.annotations.NonNls;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.mockito.MockMakers;
+import org.mockito.MockedStatic;
 import org.triplea.java.IpAddressParser;
 
 class NodeTest {
@@ -41,5 +48,18 @@ class NodeTest {
 
     assertThat(address.getAddress()).isEqualTo(IpAddressParser.fromString(IP));
     assertThat(address.getPort()).isEqualTo(PORT);
+  }
+
+  @Test
+  @DisplayName("Verify we use the loopback address when the host name does not resolve")
+  void getLocalHostWithUnresolvableHostName() {
+    try (MockedStatic<InetAddress> inetAddress =
+        mockStatic(
+            InetAddress.class,
+            withSettings().mockMaker(MockMakers.INLINE).defaultAnswer(CALLS_REAL_METHODS))) {
+      inetAddress.when(InetAddress::getLocalHost).thenThrow(new UnknownHostException(NAME));
+
+      assertThat(Node.getLocalHost()).isEqualTo(InetAddress.getLoopbackAddress());
+    }
   }
 }

@@ -2,23 +2,30 @@ package games.strategy.engine.framework.startup.mc;
 
 import games.strategy.engine.chat.ChatPanel;
 import games.strategy.engine.framework.GameRunner;
+import games.strategy.engine.framework.I18n;
+import games.strategy.engine.framework.IGame;
 import games.strategy.engine.framework.startup.ui.ClientOptions;
+import games.strategy.engine.framework.startup.ui.panels.main.game.selector.GameFileSelector;
 import games.strategy.engine.framework.ui.background.WaitWindow;
 import games.strategy.triplea.UrlConstants;
 import java.awt.Component;
 import java.awt.Frame;
+import java.io.IOException;
 import java.util.Optional;
 import javax.swing.JOptionPane;
 import javax.swing.JPasswordField;
 import javax.swing.SwingUtilities;
+import lombok.extern.slf4j.Slf4j;
 import org.triplea.game.chat.ChatModel;
 import org.triplea.java.Interruptibles;
 import org.triplea.swing.DialogBuilder;
 import org.triplea.swing.EventThreadJOptionPane;
+import org.triplea.swing.EventThreadJOptionPane.ConfirmDialogType;
 import org.triplea.swing.SwingAction;
 import org.triplea.swing.SwingComponents;
 
 /** Swing implementation of {@link ClientModelUi}. */
+@Slf4j
 public class HeadedClientModelUi implements ClientModelUi {
   private final Component parent;
   private final Frame ui;
@@ -88,7 +95,7 @@ public class HeadedClientModelUi implements ClientModelUi {
                             }
                           };
                       optionPane
-                          .createDialog(ui, "Enter a password to join the game")
+                          .createDialog(ui, I18n.text("setup.ClientLogin.enterPassword"))
                           .setVisible(true);
                       return new String(passwordField.getPassword());
                     }))
@@ -100,19 +107,18 @@ public class HeadedClientModelUi implements ClientModelUi {
   public void showAlreadyLoggedIn(final String assignedName) {
     DialogBuilder.builder()
         .parent(null)
-        .title("Already Logged In")
-        .infoMessage(
-            "<html>Already logged in with another name, "
-                + "cannot use a different name.<br/>"
-                + "Logging in as: "
-                + assignedName)
+        .title(I18n.text("setup.ClientQuarantineConversation.alreadyLoggedIn.title"))
+        .infoMessage(I18n.text("setup.ClientQuarantineConversation.alreadyLoggedIn", assignedName))
         .showDialog();
   }
 
   @Override
   public void showInvalidPort(final int port) {
     EventThreadJOptionPane.showMessageDialog(
-        ui, "Invalid Port: " + port, "Error", JOptionPane.ERROR_MESSAGE);
+        ui,
+        I18n.text("setup.Common.invalidPort", port),
+        I18n.text("common.error"),
+        JOptionPane.ERROR_MESSAGE);
   }
 
   @Override
@@ -124,23 +130,8 @@ public class HeadedClientModelUi implements ClientModelUi {
   public void showConnectionError(final String errorMessage) {
     SwingComponents.showError(
         parent,
-        "Error Connecting to Host",
-        "Error: "
-            + errorMessage
-            +
-"""
-
-
-Check:
-"""
-            + "- The host is running\n"
-            + "- You have the right port and IP address\n"
-            + "- The host should use and can check their public IP address by "
-            + "visiting 'whatismyip.com'\n"
-            + "- The host can check that they are able to connect to their own game\n"
-            + "using their public IP\n"
-            + "Additional help can be found on the user-guide: "
-            + UrlConstants.USER_GUIDE);
+        I18n.text("setup.ClientModel.cannotConnect.title"),
+        I18n.text("setup.ClientModel.cannotConnect", errorMessage, UrlConstants.USER_GUIDE));
   }
 
   @Override
@@ -148,30 +139,63 @@ Check:
     SwingUtilities.invokeLater(
         () -> {
           showSelectType.run();
-          EventThreadJOptionPane.showMessageDialog(ui, "Could not join game: " + reason);
+          EventThreadJOptionPane.showMessageDialog(
+              ui, I18n.text("setup.ClientModel.cannotJoin", reason));
         });
   }
 
   @Override
-  public void showConnectionLost() {
+  public void showConnectionLost(final String reason) {
     EventThreadJOptionPane.showMessageDialog(
         ui,
-        "Connection to game host lost.\nPlease save and restart.",
-        "Connection Lost!",
+        (reason.isEmpty()
+                ? I18n.text("setup.ClientModel.connectionLost")
+                : I18n.text("setup.ClientModel.connectionLost.reason", reason))
+            + "\n\n"
+            + I18n.text(
+                "setup.ClientModel.connectionLost.saveCopy",
+                I18n.text("setup.ClientModel.playOnFromCopy")),
+        I18n.text("setup.ClientModel.connectionLost.title"),
         JOptionPane.ERROR_MESSAGE);
+  }
+
+  @Override
+  public void offerToSave(final IGame endedGame) {
+    SwingUtilities.invokeLater(
+        () -> {
+          final boolean isSaveWanted =
+              EventThreadJOptionPane.showConfirmDialog(
+                  // Not 'ui': the start of the next game hides that, and its dialogs with it
+                  null,
+                  I18n.text(
+                      "setup.ClientModel.hostEndedGame",
+                      I18n.text("setup.ClientModel.playOnFromCopy")),
+                  I18n.text("setup.ClientModel.hostEndedGame.title"),
+                  ConfirmDialogType.YES_NO);
+          if (isSaveWanted && !trySave(endedGame)) {
+            offerToSave(endedGame);
+          }
+        });
+  }
+
+  private static boolean trySave(final IGame game) {
+    try {
+      return GameFileSelector.saveGame(null, game);
+    } catch (final IOException | RuntimeException e) {
+      log.info("Could not save the game", e);
+      EventThreadJOptionPane.showMessageDialog(
+          null,
+          I18n.text("setup.ClientModel.cannotSave", e.getMessage()),
+          I18n.text("common.error"),
+          JOptionPane.ERROR_MESSAGE);
+      return false;
+    }
   }
 
   @Override
   public void showHostBotWelcome(final ChatModel chat) {
     if (chat instanceof ChatPanel chatPanel) {
-      chatPanel
-          .getChatMessagePanel()
-          .addServerMessage(
-              "Welcome to an automated dedicated host service (a host bot). "
-                  + "\nIf anyone disconnects, the autosave will be reloaded (a save might "
-                  + "be loaded right now). "
-                  + "\nYou can get the current save, or you can load a save (only saves that "
-                  + "it has the map for).");
+      chatPanel.getChatMessagePanel().addServerMessage(I18n.text("setup.ClientModel.botWelcome"));
     }
   }
 
@@ -181,7 +205,6 @@ Check:
         () -> {
           gameLoadingWindow.setVisible(true);
           gameLoadingWindow.setLocationRelativeTo(ui);
-          gameLoadingWindow.showWait();
         });
   }
 

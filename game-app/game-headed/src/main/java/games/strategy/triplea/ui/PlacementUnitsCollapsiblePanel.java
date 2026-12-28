@@ -6,6 +6,7 @@ import games.strategy.engine.data.GamePlayer;
 import games.strategy.engine.data.GameState;
 import games.strategy.engine.data.GameStep;
 import games.strategy.engine.data.Unit;
+import games.strategy.engine.framework.I18n;
 import games.strategy.triplea.settings.ClientSetting;
 import java.util.Collection;
 import java.util.List;
@@ -26,7 +27,9 @@ class PlacementUnitsCollapsiblePanel {
             uiContext, SimpleUnitPanel.Style.SMALL_ICONS_WRAPPED_WITH_LABEL_WHEN_EMPTY);
     panel =
         new CollapsiblePanel(
-            unitsToPlacePanel, "Placements", ClientSetting.placementsCollapsed::setValueAndFlush);
+            unitsToPlacePanel,
+            I18n.text("actions.PlacementUnitsCollapsiblePanel.title"),
+            ClientSetting.placementsCollapsed::setValueAndFlush);
     panel.setCollapsed(ClientSetting.placementsCollapsed.getValueOrThrow());
     panel.setVisible(false);
     gameData.addGameDataEventListener(GameDataEvent.GAME_STEP_CHANGED, this::updateStep);

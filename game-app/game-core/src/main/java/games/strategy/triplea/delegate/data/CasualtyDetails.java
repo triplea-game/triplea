@@ -63,6 +63,9 @@ public class CasualtyDetails extends CasualtyList {
       final Collection<Unit> targets,
       final Predicate<Unit> matcher,
       final Comparator<Unit> shouldBeKilledFirst) {
+    if (getKilled().stream().noneMatch(matcher)) {
+      return;
+    }
 
     final Map<UnitOwner, List<Unit>> targetsGroupedByOwnerAndType =
         targets.stream().collect(Collectors.groupingBy(UnitOwner::new, Collectors.toList()));
@@ -113,6 +116,9 @@ public class CasualtyDetails extends CasualtyList {
       final Collection<Unit> targets,
       final Predicate<Unit> matcher,
       final Comparator<Unit> shouldTakeHitsFirst) {
+    if (getDamaged().stream().noneMatch(matcher)) {
+      return;
+    }
     final Map<UnitOwner, List<Unit>> targetsGroupedByOwnerAndType =
         targets.stream().collect(Collectors.groupingBy(UnitOwner::new, Collectors.toList()));
 

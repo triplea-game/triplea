@@ -1,6 +1,7 @@
 package org.triplea.http.client.lobby.moderator;
 
 import java.util.Collection;
+import java.util.List;
 import javax.annotation.Nullable;
 import lombok.Builder;
 import lombok.EqualsAndHashCode;
@@ -21,6 +22,13 @@ public class PlayerSummary {
   @Nullable private String systemId;
   @Nullable private Collection<Alias> aliases;
   @Nullable private Collection<BanInformation> bans;
+
+  /** The player's infractions that still count, oldest first. */
+  @Nullable private List<Infraction> infractions;
+
+  /** What recording another infraction would bring this player, one entry per level. */
+  @Nullable private List<Penalty> penalties;
+
   private Collection<String> currentGames;
   @Nullable private Long registrationDateEpochMillis;
 
@@ -45,5 +53,30 @@ public class PlayerSummary {
     private String systemId;
     private long epochMilliStartDate;
     private long epochMillEndDate;
+  }
+
+  @Builder
+  @Getter
+  @ToString
+  @EqualsAndHashCode
+  public static class Infraction {
+    private String level;
+    private String reason;
+    private long epochMilliDate;
+  }
+
+  @Builder
+  @Getter
+  @ToString
+  @EqualsAndHashCode
+  public static class Penalty {
+    /** EG: "Nuisance". */
+    private String level;
+
+    /** What belongs in the level, EG: "spam, attention-seeking". */
+    private String examples;
+
+    /** EG: "2 day ban". */
+    private String penalty;
   }
 }

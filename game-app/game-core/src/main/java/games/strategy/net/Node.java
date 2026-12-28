@@ -16,20 +16,12 @@ import org.triplea.java.IpAddressParser;
 @AllArgsConstructor
 @EqualsAndHashCode(exclude = "name")
 public class Node implements INode {
-  public static final INode NULL_NODE;
+  public static final INode NULL_NODE = new Node("NULL", getLocalHost(), -1);
   private static final long serialVersionUID = -2908980662926959943L;
 
   private final String name;
   private final InetAddress address;
   private final int port;
-
-  static {
-    try {
-      NULL_NODE = new Node("NULL", getLocalHost(), -1);
-    } catch (final UnknownHostException e) {
-      throw new IllegalStateException(e);
-    }
-  }
 
   public Node(final String name, final InetSocketAddress address) {
     // Note: we use `InetSocketAddress.getHostString()` and not `InetSocketAddress.getAddress()`.
@@ -37,14 +29,21 @@ public class Node implements INode {
     this(name, IpAddressParser.fromString(address.getHostString()), address.getPort());
   }
 
-  /** Returns the localhost InetAddress. */
-  static InetAddress getLocalHost() throws UnknownHostException {
-    // On Mac, InetAddress.getLocalHost() can be extremely slow (30 seconds)
-    // due to a bug in macOS Sierra and higher. Use a work around to avoid
-    // this. See: https://thoeni.io/post/macos-sierra-java/
-    return SystemProperties.isMac()
-        ? InetAddress.getByName("localhost")
-        : InetAddress.getLocalHost();
+  /**
+   * Returns the localhost InetAddress, or the loopback address if this machine's host name does not
+   * resolve.
+   */
+  static InetAddress getLocalHost() {
+    try {
+      // On Mac, InetAddress.getLocalHost() can be extremely slow (30 seconds)
+      // due to a bug in macOS Sierra and higher. Use a work around to avoid
+      // this. See: https://thoeni.io/post/macos-sierra-java/
+      return SystemProperties.isMac()
+          ? InetAddress.getByName("localhost")
+          : InetAddress.getLocalHost();
+    } catch (final UnknownHostException e) {
+      return InetAddress.getLoopbackAddress();
+    }
   }
 
   @Override

@@ -66,7 +66,8 @@ public class CryptoRandomSource implements IRandomSource {
    * @param val2 The second source of values.
    * @param max The maximum mixed value, exclusive.
    * @return The mixed values.
-   * @throws IllegalArgumentException If {@code val1} and {@code val2} have different lengths.
+   * @throws IllegalArgumentException If {@code val1} and {@code val2} have different lengths, or
+   *     contain a value outside the range [0, max).
    */
   static int[] mix(final int[] val1, final int[] val2, final int max) {
     if (val1.length != val2.length) {
@@ -75,9 +76,17 @@ public class CryptoRandomSource implements IRandomSource {
 
     final int[] mixedValues = new int[val1.length];
     for (int i = 0; i < val1.length; i++) {
-      mixedValues[i] = (val1[i] + val2[i]) % max;
+      mixedValues[i] = (checkInRange(val1[i], max) + checkInRange(val2[i], max)) % max;
     }
     return mixedValues;
+  }
+
+  private static int checkInRange(final int value, final int max) {
+    if (value < 0 || value >= max) {
+      throw new IllegalArgumentException(
+          "Random number " + value + " is not in the range [0, " + max + ")");
+    }
+    return value;
   }
 
   /**

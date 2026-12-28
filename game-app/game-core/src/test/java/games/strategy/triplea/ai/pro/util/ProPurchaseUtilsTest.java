@@ -7,6 +7,8 @@ import static games.strategy.triplea.delegate.GameDataTestUtil.chinese;
 import static games.strategy.triplea.delegate.GameDataTestUtil.germans;
 import static games.strategy.triplea.delegate.GameDataTestUtil.infantry;
 import static games.strategy.triplea.delegate.GameDataTestUtil.japanese;
+import static games.strategy.triplea.delegate.GameDataTestUtil.russians;
+import static games.strategy.triplea.delegate.GameDataTestUtil.territory;
 import static games.strategy.triplea.delegate.GameDataTestUtil.unitType;
 import static games.strategy.triplea.delegate.MockDelegateBridge.newDelegateBridge;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -30,7 +32,9 @@ import games.strategy.triplea.ai.pro.ProData;
 import games.strategy.triplea.ai.pro.data.ProPlaceTerritory;
 import games.strategy.triplea.ai.pro.data.ProPurchaseTerritory;
 import games.strategy.triplea.attachments.RulesAttachment;
+import games.strategy.triplea.attachments.TerritoryAttachment;
 import games.strategy.triplea.delegate.Matches;
+import games.strategy.triplea.delegate.OriginalOwnerTracker;
 import games.strategy.triplea.delegate.PurchaseDelegate;
 import games.strategy.triplea.xml.TestMapGameData;
 import java.util.Collection;
@@ -229,6 +233,21 @@ public class ProPurchaseUtilsTest {
         ProPurchaseUtils.findPurchaseTerritories(proAi.getProData(), playerChinese);
 
     assertThat(purchaseTerritories.get(china).getUnitProduction()).isZero();
+  }
+
+  @Test
+  void onlyTheOriginalOwnerOfAnOriginalFactoryPlacesWithoutLimit() throws Exception {
+    final GameData ww2v3 = TestMapGameData.WW2V3_1941.getGameData();
+    final Territory germany = territory("Germany", ww2v3);
+    final Unit factory = germany.getMatches(Matches.unitCanProduceUnits()).getFirst();
+    TerritoryAttachment.getOrThrow(germany).getPropertyOrThrow("originalFactory").setValue(true);
+
+    ww2v3.performChange(OriginalOwnerTracker.addOriginalOwnerChange(factory, germans(ww2v3)));
+    assertThat(ProPurchaseUtils.getUnitProduction(ww2v3, germany, germans(ww2v3)))
+        .isEqualTo(Integer.MAX_VALUE);
+
+    ww2v3.performChange(OriginalOwnerTracker.addOriginalOwnerChange(factory, russians(ww2v3)));
+    assertThat(ProPurchaseUtils.getUnitProduction(ww2v3, germany, germans(ww2v3))).isEqualTo(10);
   }
 
   /// Test strategy:

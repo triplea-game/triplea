@@ -7,6 +7,7 @@ import games.strategy.engine.data.GameData;
 import games.strategy.engine.data.GamePlayer;
 import games.strategy.engine.data.events.GameDataChangeListener;
 import games.strategy.engine.delegate.IDelegateBridge;
+import games.strategy.engine.framework.I18n;
 import games.strategy.triplea.ResourceLoader;
 import games.strategy.triplea.attachments.AbstractConditionsAttachment;
 import games.strategy.triplea.attachments.AbstractPlayerRulesAttachment;
@@ -16,6 +17,7 @@ import games.strategy.triplea.attachments.RulesAttachment;
 import games.strategy.triplea.attachments.TriggerAttachment;
 import java.awt.Color;
 import java.awt.Component;
+import java.awt.FontMetrics;
 import java.time.Instant;
 import java.util.Enumeration;
 import java.util.HashMap;
@@ -85,9 +87,10 @@ class ObjectivePanel extends JPanel implements GameDataChangeListener {
     final JTable table = new JTable(objectiveModel);
     table.getTableHeader().setReorderingAllowed(false);
     final TableColumn column0 = table.getColumnModel().getColumn(0);
-    column0.setPreferredWidth(34);
-    column0.setWidth(34);
-    column0.setMaxWidth(34);
+    final int statusWidth = getStatusColumnWidth(table);
+    column0.setPreferredWidth(statusWidth);
+    column0.setWidth(statusWidth);
+    column0.setMaxWidth(statusWidth);
     column0.setCellRenderer(new ColorTableCellRenderer());
     final TableColumn column1 = table.getColumnModel().getColumn(1);
     column1.setCellEditor(new EditorPaneCellEditor());
@@ -96,7 +99,7 @@ class ObjectivePanel extends JPanel implements GameDataChangeListener {
     final JButton refresh =
         new JButton(
             SwingAction.of(
-                "Refresh Objectives",
+                I18n.text("actions.ObjectivePanel.refresh"),
                 e -> {
                   objectiveModel.loadData();
                   SwingUtilities.invokeLater(table::repaint);
@@ -106,6 +109,16 @@ class ObjectivePanel extends JPanel implements GameDataChangeListener {
     add(refresh);
     add(Box.createVerticalStrut(6));
     add(scroll);
+  }
+
+  /** Returns a width that also fits translations that are longer than the English texts. */
+  private static int getStatusColumnWidth(final JTable table) {
+    final FontMetrics fontMetrics = table.getFontMetrics(table.getFont());
+    final int textWidth =
+        Math.max(
+            fontMetrics.stringWidth(I18n.text("actions.ObjectivePanel.done")),
+            fontMetrics.stringWidth(I18n.text("actions.ObjectivePanel.usedSatisfied")));
+    return Math.max(34, textWidth + 6);
   }
 
   class ObjectiveTableModel extends AbstractTableModel {
@@ -326,7 +339,9 @@ class ObjectivePanel extends JPanel implements GameDataChangeListener {
 
     @Override
     public String getColumnName(final int col) {
-      return (col == 0) ? "Done" : "Objective Name";
+      return (col == 0)
+          ? I18n.text("actions.ObjectivePanel.done")
+          : I18n.text("actions.ObjectivePanel.name");
     }
 
     @Override
@@ -400,7 +415,22 @@ class ObjectivePanel extends JPanel implements GameDataChangeListener {
       } else {
         renderer.setBorder(BorderFactory.createEmptyBorder());
       }
+      if (value != null) {
+        renderer.setText(getStatusText(value.toString()));
+      }
       return renderer;
+    }
+
+    /** Translates a status of {@link ObjectiveTableModel#getConditionComment}, like "T" or "2F". */
+    private static String getStatusText(final String status) {
+      return switch (status) {
+        case "Used" -> I18n.text("actions.ObjectivePanel.usedSatisfied");
+        case "used" -> I18n.text("actions.ObjectivePanel.usedUnsatisfied");
+        default ->
+            status
+                .replace("T", I18n.text("actions.ObjectivePanel.satisfied"))
+                .replace("F", I18n.text("actions.ObjectivePanel.unsatisfied"));
+      };
     }
   }
 

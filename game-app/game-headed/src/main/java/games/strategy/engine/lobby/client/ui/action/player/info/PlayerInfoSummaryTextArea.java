@@ -1,6 +1,7 @@
 package games.strategy.engine.lobby.client.ui.action.player.info;
 
 import com.google.common.annotations.VisibleForTesting;
+import games.strategy.engine.framework.I18n;
 import java.sql.Date;
 import java.text.DateFormat;
 import java.time.Instant;
@@ -25,12 +26,16 @@ class PlayerInfoSummaryTextArea {
   @VisibleForTesting
   static String buildPlayerInfoText(final PlayerSummary playerSummary) {
     return (playerSummary.getRegistrationDateEpochMillis() == null
-            ? "Not registered"
-            : "Registered on: " + formatEpochMillis(playerSummary.getRegistrationDateEpochMillis()))
+            ? I18n.text("lobby.PlayerInfoSummaryTextArea.notRegistered")
+            : I18n.text(
+                "lobby.PlayerInfoSummaryTextArea.registeredOn",
+                formatEpochMillis(playerSummary.getRegistrationDateEpochMillis())))
         + (playerSummary.getIp() == null ? "" : "\nIP: " + playerSummary.getIp())
         + (playerSummary.getSystemId() == null
             ? ""
-            : "\nSystem ID: " + playerSummary.getSystemId());
+            : "\n"
+                + I18n.text(
+                    "lobby.PlayerInfoSummaryTextArea.systemId", playerSummary.getSystemId()));
   }
 
   private static String formatEpochMillis(final long epochMillis) {
