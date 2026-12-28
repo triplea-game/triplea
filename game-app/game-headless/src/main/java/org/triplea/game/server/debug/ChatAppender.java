@@ -43,6 +43,7 @@ public final class ChatAppender extends AppenderBase<ILoggingEvent> {
   protected void append(final ILoggingEvent record) {
     // format log message and send it to the chat window
     Stream.of(record.getFormattedMessage().trim().split("\\n"))
+        .filter(line -> !line.isBlank())
         .map(message -> "[" + record.getLevel() + "] " + message)
         .forEach(chat::sendMessage);
   }
