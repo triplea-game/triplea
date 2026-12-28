@@ -678,31 +678,29 @@ public class MustFightBattle extends DependentBattle
       endBattle(WhoWon.ATTACKER, bridge);
       return;
     }
-    // Step names are only for the battle window, and a simulated battle has none
+    // A simulated battle has no battle window
     if (!headless) {
       determineStepStrings();
-    }
-    final IDisplay display = bridge.getDisplayChannelBroadcaster();
-    display.showBattle(
-        battleId,
-        battleSite,
-        getBattleTitle(),
-        removeNonCombatants(attackingUnits, defendingUnits, true, false),
-        removeNonCombatants(defendingUnits, attackingUnits, false, false),
-        killed,
-        attackingWaitingToDie,
-        defendingWaitingToDie,
-        TransportTracker.transportingInTerritory(
-            Stream.concat(attackingUnits.stream(), defendingUnits.stream())
-                .collect(Collectors.toList()),
-            battleSite),
-        attacker,
-        defender,
-        false,
-        getBattleType(),
-        List.of());
-    display.listBattleSteps(battleId, stepStrings);
-    if (!headless) {
+      final IDisplay display = bridge.getDisplayChannelBroadcaster();
+      display.showBattle(
+          battleId,
+          battleSite,
+          getBattleTitle(),
+          removeNonCombatants(attackingUnits, defendingUnits, true, false),
+          removeNonCombatants(defendingUnits, attackingUnits, false, false),
+          killed,
+          attackingWaitingToDie,
+          defendingWaitingToDie,
+          TransportTracker.transportingInTerritory(
+              Stream.concat(attackingUnits.stream(), defendingUnits.stream())
+                  .collect(Collectors.toList()),
+              battleSite),
+          attacker,
+          defender,
+          false,
+          getBattleType(),
+          List.of());
+      display.listBattleSteps(battleId, stepStrings);
       // take the casualties with the least movement first
       CasualtySortingUtil.sortPreBattle(attackingUnits);
       CasualtySortingUtil.sortPreBattle(defendingUnits);

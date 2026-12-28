@@ -93,9 +93,11 @@ public class RollDiceFactory {
             ? LowLuckDice.calculate(unitPowerAndRollsMap, player, diceGenerator, annotation)
             : RolledDice.calculate(unitPowerAndRollsMap, player, diceGenerator, annotation);
 
-    bridge
-        .getHistoryWriter()
-        .addChildToEvent(annotation + " : " + MyFormatter.asDice(diceRoll), diceRoll);
+    if (!bridge.getHistoryWriter().discardsEvents()) {
+      bridge
+          .getHistoryWriter()
+          .addChildToEvent(annotation + " : " + MyFormatter.asDice(diceRoll), diceRoll);
+    }
     return diceRoll;
   }
 
