@@ -126,6 +126,32 @@ public final class ProTransportUtils {
     return selectUnitsToTransportFromList(transport, units);
   }
 
+  /**
+   * Returns the cheapest unit {@code transport} can land to take an undefended territory, or none.
+   * Cargo already aboard lands whole, since what stays aboard can't land later in the turn.
+   */
+  public static List<Unit> getCheapestUnitToCapture(
+      final ProData proData,
+      final GamePlayer player,
+      final Unit transport,
+      final Set<Territory> territoriesToLoadFrom,
+      final Collection<Unit> unitsToIgnore) {
+    if (transport.isTransporting()) {
+      return transport.getTransporting();
+    }
+    final Predicate<Unit> canCapture =
+        ProMatches.unitIsOwnedTransportableUnitAndCanBeLoaded(player, transport, true)
+            .and(Matches.unitIsNotInfrastructure())
+            .and(not(unitsToIgnore::contains));
+    final int capacity = transport.getUnitAttachment().getTransportCapacity();
+    return territoriesToLoadFrom.stream()
+        .flatMap(loadFrom -> loadFrom.getMatches(canCapture).stream())
+        .filter(u -> u.getUnitAttachment().getTransportCost() <= capacity)
+        .min(Comparator.comparingInt(u -> proData.getUnitValue(u.getType())))
+        .map(List::of)
+        .orElse(List.of());
+  }
+
   /** Selects the best units to load on the transport from the given list. */
   public static List<Unit> selectUnitsToTransportFromList(
       final Unit transport, final List<Unit> units) {

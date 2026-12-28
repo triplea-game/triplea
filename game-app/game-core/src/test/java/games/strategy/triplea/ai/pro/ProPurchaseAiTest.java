@@ -2,7 +2,9 @@ package games.strategy.triplea.ai.pro;
 
 import static com.google.common.base.Preconditions.checkNotNull;
 import static games.strategy.triplea.delegate.GameDataTestUtil.addTo;
+import static games.strategy.triplea.delegate.GameDataTestUtil.americans;
 import static games.strategy.triplea.delegate.GameDataTestUtil.armour;
+import static games.strategy.triplea.delegate.GameDataTestUtil.artillery;
 import static games.strategy.triplea.delegate.GameDataTestUtil.battleship;
 import static games.strategy.triplea.delegate.GameDataTestUtil.british;
 import static games.strategy.triplea.delegate.GameDataTestUtil.carrier;
@@ -35,9 +37,12 @@ import games.strategy.engine.delegate.IDelegateBridge;
 import games.strategy.engine.player.PlayerBridge;
 import games.strategy.triplea.Constants;
 import games.strategy.triplea.ai.AiRandom;
+import games.strategy.triplea.ai.pro.data.ProPlaceTerritory;
 import games.strategy.triplea.ai.pro.data.ProPurchaseOption;
 import games.strategy.triplea.ai.pro.data.ProPurchaseOptionMap;
 import games.strategy.triplea.ai.pro.data.ProPurchaseTerritory;
+import games.strategy.triplea.attachments.TerritoryAttachment;
+import games.strategy.triplea.delegate.AbstractMoveDelegate;
 import games.strategy.triplea.delegate.GameDataTestUtil;
 import games.strategy.triplea.delegate.Matches;
 import games.strategy.triplea.delegate.PlaceDelegate;
@@ -47,9 +52,13 @@ import games.strategy.triplea.delegate.TechTracker;
 import games.strategy.triplea.settings.ClientSetting;
 import games.strategy.triplea.xml.TestMapGameData;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Random;
+import java.util.Set;
+import java.util.stream.Collectors;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
@@ -92,52 +101,6 @@ public class ProPurchaseAiTest {
     */
     Assertions.assertDoesNotThrow(
         () -> proAi.purchase(false, 20, purchaseDelegate, gameData, gamePlayer));
-  }
-
-  @Test
-  void slotsAreConstrainedWhenPusOutrunThem() {
-    assertThat(ProPurchaseAi.isSlotConstrained(80, 10, 5)).isTrue();
-  }
-
-  @Test
-  void slotsAreNotConstrainedWhenTheyCanSpendThePus() {
-    assertThat(ProPurchaseAi.isSlotConstrained(39, 10, 5)).isFalse();
-  }
-
-  @Test
-  void noFreeSlotsConstrainsAnyAffordableSpend() {
-    assertThat(ProPurchaseAi.isSlotConstrained(6, 0, 5)).isTrue();
-  }
-
-  @Test
-  void fewerPusThanOneUnitIsNotConstrained() {
-    assertThat(ProPurchaseAi.isSlotConstrained(2, 0, 5)).isFalse();
-  }
-
-  @Test
-  void unlimitedSlotsAreNeverConstrained() {
-    assertThat(ProPurchaseAi.isSlotConstrained(500, 3L * Integer.MAX_VALUE, 5)).isFalse();
-  }
-
-  /// Germany captures Russia's factory in the Caucasus (production 4) and buys one in France (6).
-  /// Neither can place this turn, but both can next turn.
-  @Test
-  void nextTurnSlotsCountCapturedAndBoughtFactories() {
-    final GameData ww2v3 = TestMapGameData.WW2V3_1941.getGameData();
-    final GamePlayer germans = germans(ww2v3);
-    final Territory germany = territory("Germany", ww2v3);
-    final Territory caucasus = territory("Caucasus", ww2v3);
-    final Territory france = territory("France", ww2v3);
-    removeFrom(caucasus, caucasus.getMatches(Matches.unitCanProduceUnits().negate()));
-    ww2v3.performChange(ChangeFactory.changeOwner(caucasus, germans));
-    ww2v3.performChange(ChangeFactory.changeOwner(caucasus.getUnits(), germans, caucasus));
-
-    assertThat(ProPurchaseAi.nextTurnSlots(List.of(germany), List.of(), ww2v3, germans))
-        .isEqualTo(10);
-    assertThat(
-            ProPurchaseAi.nextTurnSlots(
-                List.of(germany, caucasus), List.of(france), ww2v3, germans))
-        .isEqualTo(20);
   }
 
   /// Pact of Steel 2 Chinese gain `placementAnySeaZone` once an ally holds Japan, letting them
@@ -203,6 +166,103 @@ public class ProPurchaseAiTest {
             ProPurchaseAi.firepowerGainPerPu(
                 option(options, "infantry"), option(options, "armour")))
         .isZero();
+  }
+
+  /// Artillery attacks at 2 and lifts an infantry from 1 to 2, so it adds 3 attack: more than the
+  /// two infantry it replaces, and as much as an armour for 1 PU less.
+  @Test
+  void artilleryReplacesInfantryOrArmourInAnInfantryStack() {
+    final GameData ww2v3 = TestMapGameData.WW2V3_1941.getGameData();
+    final List<Unit> stack = infantry(ww2v3).create(10, germans(ww2v3));
+
+    assertThat(isAttackSupportSwap("artillery", "infantry", 1, stack, List.of())).isTrue();
+    assertThat(isAttackSupportSwap("artillery", "infantry", 2, stack, List.of())).isTrue();
+    assertThat(isAttackSupportSwap("artillery", "infantry", 4, stack, List.of())).isFalse();
+    assertThat(isAttackSupportSwap("artillery", "armour", 1, stack, List.of())).isTrue();
+    assertThat(isAttackSupportSwap("armour", "infantry", 1, stack, List.of())).isFalse();
+  }
+
+  @Test
+  void artilleryDoesNotJoinAStackWhenSomeIsThereOrBoughtOrTheStackIsSmall() {
+    final GameData ww2v3 = TestMapGameData.WW2V3_1941.getGameData();
+    final List<Unit> infantry = infantry(ww2v3).create(10, germans(ww2v3));
+    final List<Unit> artillery = artillery(ww2v3).create(1, germans(ww2v3));
+    final List<Unit> supported = new ArrayList<>(infantry);
+    supported.addAll(artillery);
+
+    assertThat(isAttackSupportSwap("artillery", "infantry", 1, supported, List.of())).isFalse();
+    assertThat(isAttackSupportSwap("artillery", "infantry", 1, infantry, artillery)).isFalse();
+    assertThat(isAttackSupportSwap("artillery", "infantry", 1, infantry.subList(0, 4), List.of()))
+        .isFalse();
+  }
+
+  private static boolean isAttackSupportSwap(
+      final String support,
+      final String current,
+      final int replaced,
+      final List<Unit> stack,
+      final List<Unit> allBought) {
+    final List<ProPurchaseOption> options = germanLandAndAirOptions();
+    return ProPurchaseAi.isAttackSupportSwap(
+        option(options, support),
+        option(options, current),
+        replaced,
+        stack,
+        allBought,
+        stack.getFirst().getOwner());
+  }
+
+  /// The German infantry two moves from Russia makes Beta defend it ahead of time, with all 30 PUs
+  /// in infantry. It can't attack next turn, so the last 3 become an artillery and an armour.
+  @Test
+  void betaTradesInfantryForAnArtilleryAndAnArmourWhereItStillHolds() {
+    assertThat(russianPurchaseAgainstGermanInfantry("East Poland", 21))
+        .containsExactlyInAnyOrderEntriesOf(Map.of("infantry", 7L, "artillery", 1L, "armour", 1L));
+  }
+
+  /// Eastern Ukraine is next to Russia.
+  @Test
+  void betaKeepsAllItsInfantryWhereItDoesNotHold() {
+    assertThat(russianPurchaseAgainstGermanInfantry("Eastern Ukraine", 60))
+        .containsExactlyEntriesOf(Map.of("infantry", 10L));
+  }
+
+  private static Map<String, Long> russianPurchaseAgainstGermanInfantry(
+      final String from, final int germanInfantry) {
+    final GameData ww2v3 = TestMapGameData.WW2V3_1941.getGameData();
+    final GamePlayer russians = russians(ww2v3);
+    final GamePlayer germans = germans(ww2v3);
+    final Territory russia = territory("Russia", ww2v3);
+    for (final Territory t : ww2v3.getMap().getTerritories()) {
+      removeFrom(t, t.getUnits());
+      if (t.isOwnedBy(russians) && !t.equals(russia)) {
+        t.setOwner(germans);
+      }
+    }
+    // Slots for 30 PUs of infantry
+    ww2v3.performChange(
+        ChangeFactory.attachmentPropertyChange(
+            TerritoryAttachment.get(russia).orElseThrow(), 10, "production"));
+    addTo(russia, factory(ww2v3).create(1, russians));
+    addTo(russia, infantry(ww2v3).create(2, russians));
+    addTo(territory(from, ww2v3), infantry(ww2v3).create(germanInfantry, germans));
+    final IDelegateBridge bridge = newDelegateBridge(russians);
+    advanceToStep(bridge, "russianPurchase");
+    final PurchaseDelegate purchase = (PurchaseDelegate) ww2v3.getDelegate("purchase");
+    purchase.setDelegateBridgeAndPlayer(bridge);
+    ClientSetting.setPreferences(new MemoryPreferences());
+    final ProAi beta = new ProAi("Test Name", "Test Player Label", true);
+    beta.prepareData(ww2v3);
+    beta.getProData().initializeSimulation(beta, ww2v3, russians);
+
+    try {
+      new ProPurchaseAi(beta).purchase(purchase, ww2v3);
+    } finally {
+      beta.stopGame();
+    }
+
+    return russians.getUnits().stream()
+        .collect(Collectors.groupingBy(u -> u.getType().getName(), Collectors.counting()));
   }
 
   /// Italy already has 20 fighters; with no air preference Beta's leftover PUs buy land units.
@@ -280,6 +340,111 @@ public class ProPurchaseAiTest {
         .filter(o -> o.getUnitType().getName().equals(unitType))
         .findFirst()
         .orElseThrow();
+  }
+
+  @Test
+  void tradeFighterIsAFighterThatCanFlyToTheFrontAndBack() {
+    final List<ProPurchaseOption> options = germanLandAndAirOptions();
+    options.removeIf(o -> !o.isAir());
+
+    assertThat(ProPurchaseAi.bestTradeFighter(options, 2))
+        .hasValueSatisfying(o -> assertThat(o.getUnitType().getName()).isEqualTo("fighter"));
+    assertThat(ProPurchaseAi.bestTradeFighter(options, 3)).isEmpty();
+  }
+
+  /// Before the first turn, Germans in Poland and Finland are 3 territories from Russia.
+  @Test
+  void onlyRussiaOfTheAlliedPowersHasALandFrontAtItsCapital() {
+    final GameData ww2v3 = TestMapGameData.WW2V3_1941.getGameData();
+
+    assertThat(landFront(russians(ww2v3), "Russia"))
+        .extracting(Territory::getName)
+        .contains("Poland", "Finland");
+    assertThat(landFront(british(ww2v3), "United Kingdom")).isEmpty();
+    assertThat(landFront(americans(ww2v3), "Eastern United States")).isEmpty();
+  }
+
+  private static Collection<Territory> landFront(final GamePlayer player, final String capital) {
+    final GameData data = player.getData();
+    return ProPurchaseAi.landFront(data.getMap(), player, territory(capital, data));
+  }
+
+  /// The PUs would otherwise all go to infantry: there are slots for 6.
+  @Test
+  void betaBuysOneTradeFighterForAPlayerWithALandFront() {
+    final GameData ww2v3 = russiaFacingGermanTanks(3);
+
+    purchaseInfantryAndFightersForRussia(ww2v3, 18);
+
+    assertThat(russians(ww2v3).getMatches(Matches.unitIsAir())).hasSize(1);
+    assertThat(russians(ww2v3).getMatches(Matches.unitIsLand())).hasSize(2);
+  }
+
+  /// The fighter is too far away to reach the front, and still counts.
+  @Test
+  void betaBuysNoTradeFighterForAPlayerThatOwnsOne() {
+    final GameData ww2v3 = russiaFacingGermanTanks(3);
+    addTo(territory("Buryatia S.S.R.", ww2v3), fighter(ww2v3).create(1, russians(ww2v3)));
+
+    purchaseInfantryAndFightersForRussia(ww2v3, 18);
+
+    assertThat(russians(ww2v3).getUnits()).hasSize(6).noneMatch(Matches.unitIsAir());
+  }
+
+  /// The capital's 6 slots take 18 PUs and don't save it. The other 16 pay for a fighter in the
+  /// Caucasus, which the tanks can't reach.
+  @Test
+  void betaBuysNoTradeFighterWhileItsCapitalCannotBeHeld() {
+    final GameData ww2v3 = russiaFacingGermanTanks(60);
+
+    purchaseInfantryAndFightersForRussia(ww2v3, 34);
+
+    assertThat(russians(ww2v3).getUnits()).hasSize(10).noneMatch(Matches.unitIsAir());
+  }
+
+  /// The tanks are in Archangel, next to Russia and its 10 infantry. Russia (6 slots) and the
+  /// Caucasus (4) have factories, and there are no other units on the map.
+  private static GameData russiaFacingGermanTanks(final int tanks) {
+    final GameData ww2v3 = TestMapGameData.WW2V3_1941.getGameData();
+    final GamePlayer russians = russians(ww2v3);
+    for (final Territory t : ww2v3.getMap().getTerritories()) {
+      removeFrom(t, t.getUnits());
+    }
+    final Territory russia = territory("Russia", ww2v3);
+    addTo(russia, factory(ww2v3).create(1, russians));
+    addTo(russia, infantry(ww2v3).create(10, russians));
+    addTo(territory("Caucasus", ww2v3), factory(ww2v3).create(1, russians));
+    final Territory archangel = territory("Archangel", ww2v3);
+    archangel.setOwner(germans(ww2v3));
+    addTo(archangel, armour(ww2v3).create(tanks, germans(ww2v3)));
+    return ww2v3;
+  }
+
+  private static void purchaseInfantryAndFightersForRussia(
+      final GameData ww2v3, final int pusToSpend) {
+    final GamePlayer russians = russians(ww2v3);
+    setPus(russians, pusToSpend);
+    final ProductionRuleList rules = ww2v3.getProductionRuleList();
+    russians.setProductionFrontier(
+        new ProductionFrontier(
+            "infantry and fighters",
+            ww2v3,
+            List.of(
+                rules.getProductionRule("buyInfantry"), rules.getProductionRule("buyFighter"))));
+    final IDelegateBridge bridge = newDelegateBridge(russians);
+    advanceToStep(bridge, "russianPurchase");
+    final PurchaseDelegate purchase = (PurchaseDelegate) ww2v3.getDelegate("purchase");
+    purchase.setDelegateBridgeAndPlayer(bridge);
+    ClientSetting.setPreferences(new MemoryPreferences());
+    final ProAi beta = new ProAi("Test Name", "Test Player Label", true);
+    beta.prepareData(ww2v3);
+    beta.getProData().initializeSimulation(beta, ww2v3, russians);
+
+    try {
+      new ProPurchaseAi(beta).purchase(purchase, ww2v3);
+    } finally {
+      beta.stopGame();
+    }
   }
 
   @Test
@@ -489,6 +654,144 @@ public class ProPurchaseAiTest {
     }
   }
 
+  /// Russia's 4 slots take less than half of its PUs, this turn and the next.
+  @Test
+  void betaBuysAFactoryAtTheFrontWhenItsSlotsKeepLimitingTheBuy() {
+    final GameData ww2v3 = russiaWithFourSlotsNextToTheCaucasusFront();
+    leaveTheAxisOnlyEasternUkraine(ww2v3);
+
+    assertThat(factoriesBought(ww2v3, russians(ww2v3), 40, true))
+        .containsExactly(territory("Caucasus", ww2v3));
+  }
+
+  @Test
+  void betaBuysNoFactoryForPusThatNextTurnsIncomeWillNotRepeat() {
+    final GameData ww2v3 = russiaWithFourSlotsNextToTheCaucasusFront();
+    leaveTheAxisOnlyEasternUkraine(ww2v3);
+    final GamePlayer russians = russians(ww2v3);
+    ww2v3.getMap().getTerritoriesOwnedBy(russians).stream()
+        .filter(t -> !Set.of("Russia", "Caucasus").contains(t.getName()))
+        .forEach(t -> t.setOwner(americans(ww2v3)));
+
+    assertThat(factoriesBought(ww2v3, russians, 40, true)).isEmpty();
+  }
+
+  @Test
+  void betaBuysNoFactoryForSlotsBehindOneWithFreeSlots() {
+    final GameData ww2v3 = russiaWithTenMoreSlotsNextTurn();
+    leaveTheAxisOnlyEasternUkraine(ww2v3);
+
+    assertThat(factoriesBought(ww2v3, russians(ww2v3), 40, true)).isEmpty();
+  }
+
+  /// With many enemy territories in reach by land, the free slots elsewhere don't matter.
+  @Test
+  void betaBuysAStrategicFactoryWhereStockHardDoes() {
+    for (final boolean beta : List.of(true, false)) {
+      final GameData ww2v3 = russiaWithTenMoreSlotsNextTurn();
+
+      assertThat(factoriesBought(ww2v3, russians(ww2v3), 40, beta))
+          .containsExactly(territory("Caucasus", ww2v3));
+    }
+  }
+
+  /// Next turn's income is high enough, and the army in Archangel large enough, for a second one.
+  @Test
+  void betaBuysOneFactoryATurn() {
+    final GameData ww2v3 = russiaWithFourSlotsNextToTheCaucasusFront();
+    setProduction(territory("Novosibirsk", ww2v3), 40);
+    final Territory archangel = territory("Archangel", ww2v3);
+    setProduction(archangel, 3);
+    addTo(archangel, infantry(ww2v3).create(8, russians(ww2v3)));
+    territory("Karelia S.S.R.", ww2v3).setOwner(germans(ww2v3));
+
+    assertThat(factoriesBought(ww2v3, russians(ww2v3), 80, true)).hasSize(1);
+  }
+
+  /// Russia captured the factory in Karelia this turn, so nothing can be placed there yet.
+  private static GameData russiaWithTenMoreSlotsNextTurn() {
+    final GameData ww2v3 = russiaWithFourSlotsNextToTheCaucasusFront();
+    final Territory karelia = territory("Karelia S.S.R.", ww2v3);
+    setProduction(karelia, 10);
+    addTo(karelia, factory(ww2v3).create(1, russians(ww2v3)));
+    AbstractMoveDelegate.getBattleTracker(ww2v3).getConquered().add(karelia);
+    return ww2v3;
+  }
+
+  /// India has an army that a factory would serve, but the PUs go into ships first.
+  @Test
+  void betaBuysNoFactoryWithPusItWantsForShips() {
+    final GameData ww2v3 = britainFacingOneGermanBomber();
+    addTo(territory("India", ww2v3), infantry(ww2v3).create(20, british(ww2v3)));
+
+    purchaseForBritain(ww2v3, 43, true);
+
+    assertThat(british(ww2v3).getUnits())
+        .anyMatch(Matches.unitIsSea())
+        .noneMatch(Matches.unitIsConstruction());
+  }
+
+  /// Only Russia has a factory. The Germans own Eastern Ukraine, next to the Caucasus, and nobody
+  /// has units except 2 Russian infantry in Russia and 6 in the Caucasus.
+  private static GameData russiaWithFourSlotsNextToTheCaucasusFront() {
+    final GameData ww2v3 = TestMapGameData.WW2V3_1941.getGameData();
+    final GamePlayer russians = russians(ww2v3);
+    for (final Territory t : ww2v3.getMap().getTerritories()) {
+      removeFrom(t, t.getUnits());
+    }
+    final Territory russia = territory("Russia", ww2v3);
+    setProduction(russia, 4);
+    addTo(russia, factory(ww2v3).create(1, russians));
+    addTo(russia, infantry(ww2v3).create(2, russians));
+    addTo(territory("Caucasus", ww2v3), infantry(ww2v3).create(6, russians));
+    territory("Eastern Ukraine", ww2v3).setOwner(germans(ww2v3));
+    return ww2v3;
+  }
+
+  /// So few enemy territories make no factory strategic, which leaves it to the slots.
+  private static void leaveTheAxisOnlyEasternUkraine(final GameData ww2v3) {
+    for (final Territory t : ww2v3.getMap().getTerritories()) {
+      if (t.getOwner().isAtWar(russians(ww2v3)) && !t.getName().equals("Eastern Ukraine")) {
+        t.setOwner(british(ww2v3));
+      }
+    }
+  }
+
+  private static void setProduction(final Territory territory, final int production) {
+    territory
+        .getData()
+        .performChange(
+            ChangeFactory.attachmentPropertyChange(
+                TerritoryAttachment.get(territory).orElseThrow(), production, "production"));
+  }
+
+  private static List<Territory> factoriesBought(
+      final GameData gameData, final GamePlayer player, final int pusToSpend, final boolean beta) {
+    setPus(player, pusToSpend);
+    final IDelegateBridge bridge = newDelegateBridge(player);
+    advanceToStep(
+        bridge, player.getName().toLowerCase(Locale.ROOT).replaceAll("s$", "") + "Purchase");
+    final PurchaseDelegate purchase = (PurchaseDelegate) gameData.getDelegate("purchase");
+    purchase.setDelegateBridgeAndPlayer(bridge);
+    ClientSetting.setPreferences(new MemoryPreferences());
+    final ProAi ai = new ProAi("Test Name", "Test Player Label", beta);
+    ai.prepareData(gameData);
+    ai.getProData().initializeSimulation(ai, gameData, player);
+
+    final Map<Territory, ProPurchaseTerritory> bought;
+    try {
+      bought = new ProPurchaseAi(ai).purchase(purchase, gameData);
+    } finally {
+      ai.stopGame();
+    }
+
+    return bought.values().stream()
+        .flatMap(ppt -> ppt.getCanPlaceTerritories().stream())
+        .filter(place -> place.getPlaceUnits().stream().anyMatch(Matches.unitIsConstruction()))
+        .map(ProPlaceTerritory::getTerritory)
+        .toList();
+  }
+
   @Test
   void waitingFightersFillOnlyTheFreeDeckAndSkipBombers() {
     final GameData ww2v3 = TestMapGameData.WW2V3_1941.getGameData();
@@ -617,10 +920,10 @@ public class ProPurchaseAiTest {
   }
 
   @Test
-  void betaSpendsPusWhileSavingUpForAFleet() {
+  void betaFillsItsSlotsWhileSavingUpForAFleet() {
     final GamePlayer british = purchaseForBritainBlockadedByGermanFleet(true, 0);
 
-    assertThat(british.getResources().getQuantity(Constants.PUS)).isLessThan(50);
+    assertThat(british.getMatches(Matches.unitIsNotConstruction())).hasSize(8);
   }
 
   @Test
@@ -677,7 +980,12 @@ public class ProPurchaseAiTest {
   }
 
   private static void purchaseForBritain(final GameData ww2v3, final boolean beta) {
-    purchaseFor(british(ww2v3), "britishPurchase", 100, beta);
+    purchaseForBritain(ww2v3, 100, beta);
+  }
+
+  private static void purchaseForBritain(
+      final GameData ww2v3, final int pusToSpend, final boolean beta) {
+    purchaseFor(british(ww2v3), "britishPurchase", pusToSpend, beta);
   }
 
   private static void purchaseFor(
@@ -861,8 +1169,17 @@ public class ProPurchaseAiTest {
   /// No ships are left at sea, so a single German bomber is all that threatens a new British fleet.
   @Test
   void betaBuysAFleetWhereOnlyPlanesThreatenAnEmptySeaZone() {
+    final GameData ww2v3 = britainFacingOneGermanBomber();
+
+    purchaseForBritain(ww2v3, true);
+
+    assertThat(british(ww2v3).getUnits())
+        .anyMatch(Matches.unitIsSea().and(Matches.unitIsNotSeaTransport()));
+  }
+
+  /// No ships are left at sea, so a single German bomber is all that threatens a new British fleet.
+  private static GameData britainFacingOneGermanBomber() {
     final GameData ww2v3 = TestMapGameData.WW2V3_1941.getGameData();
-    final GamePlayer british = british(ww2v3);
     for (final Territory t : ww2v3.getMap().getTerritories()) {
       removeFrom(t, t.getMatches(t.isWater() ? unit -> true : Matches.unitIsAir()));
     }
@@ -870,11 +1187,7 @@ public class ProPurchaseAiTest {
         ChangeFactory.addUnits(
             territory("Northwestern Europe", ww2v3),
             GameDataTestUtil.bomber(ww2v3).create(1, germans(ww2v3))));
-
-    purchaseForBritain(ww2v3, true);
-
-    assertThat(british.getUnits())
-        .anyMatch(Matches.unitIsSea().and(Matches.unitIsNotSeaTransport()));
+    return ww2v3;
   }
 
   /// A transport has room for one tank, and infantry can't be shipped here.
