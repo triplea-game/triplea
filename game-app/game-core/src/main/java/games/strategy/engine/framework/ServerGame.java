@@ -48,10 +48,12 @@ import java.nio.file.Path;
 import java.util.Collection;
 import java.util.Iterator;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import javax.annotation.Nullable;
+import javax.swing.tree.TreeNode;
 import lombok.Getter;
 import lombok.Setter;
 import lombok.extern.slf4j.Slf4j;
@@ -598,7 +600,7 @@ public class ServerGame extends AbstractGame {
     if (needToInitialize) {
       addPlayerTypesToGameData(gamePlayers.values(), playerManager, bridge);
     }
-    notifyGameStepChanged(stepIsRestoredFromSavedGame);
+    notifyGameStepChanged(stepIsRestoredFromSavedGame && isCurrentStepInHistory());
     delegateExecutionManager.enterDelegateExecution();
     try {
       final IDelegate delegate = getCurrentStep().getDelegate();
@@ -630,6 +632,18 @@ public class ServerGame extends AbstractGame {
               messengers.getRemote(ClientGame.getRemoteStepAdvancerName(destination));
       advancer.startPlayerStep(getCurrentStep().getName(), gamePlayer);
     }
+  }
+
+  /** Some autosaves are made between two steps, when the history doesn't have the next one yet. */
+  private boolean isCurrentStepInHistory() {
+    TreeNode node = gameData.getHistory().getLastNode();
+    while (node != null && !(node instanceof Step)) {
+      node = node.getParent();
+    }
+    final GameStep currentStep = getCurrentStep();
+    return node instanceof Step lastStep
+        && lastStep.getStepName().equals(currentStep.getName())
+        && lastStep.getPlayerId().equals(Optional.ofNullable(currentStep.getPlayerId()));
   }
 
   private void notifyGameStepChanged(final boolean loadedFromSavedGame) {

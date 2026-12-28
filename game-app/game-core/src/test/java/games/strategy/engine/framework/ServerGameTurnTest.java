@@ -1,6 +1,8 @@
 package games.strategy.engine.framework;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -11,11 +13,14 @@ import games.strategy.engine.data.GameStep;
 import games.strategy.engine.data.ProductionRule;
 import games.strategy.engine.delegate.IDelegate;
 import games.strategy.engine.framework.startup.launcher.LaunchAction;
+import games.strategy.engine.history.HistoryNode;
+import games.strategy.engine.history.Step;
 import games.strategy.engine.player.Player;
 import games.strategy.engine.random.IRandomStats;
 import games.strategy.engine.random.RandomStatsDetails;
 import games.strategy.net.ClientMessenger;
 import games.strategy.net.INode;
+import games.strategy.net.LocalNoOpMessenger;
 import games.strategy.net.Messengers;
 import games.strategy.net.ServerMessenger;
 import games.strategy.triplea.delegate.EditDelegate;
@@ -24,6 +29,9 @@ import games.strategy.triplea.delegate.remote.IEditDelegate;
 import games.strategy.triplea.delegate.remote.IPurchaseDelegate;
 import games.strategy.triplea.settings.AbstractClientSettingTestCase;
 import games.strategy.triplea.xml.TestMapGameData;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -33,6 +41,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -40,6 +49,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.triplea.domain.data.SystemId;
+import org.triplea.io.IoUtils;
 import org.triplea.java.Interruptibles;
 import org.triplea.java.collections.IntegerMap;
 
@@ -176,6 +186,104 @@ class ServerGameTurnTest extends AbstractClientSettingTestCase {
         game.runNextStep();
       }
       game.runNextStep();
+    }
+  }
+
+  @Nested
+  class SavedGame {
+    /** Some autosaves are made at this point, eg: the one before a battle. */
+    @Test
+    void savedBetweenTwoStepsGetsTheNewStepInItsHistory() throws Exception {
+      playUntil("russianBattle", step -> {});
+
+      final GameData loaded = resume(save());
+
+      assertThat(stepsInHistory(gameData)).last().isEqualTo("russianCombatMove");
+      assertThat(stepsInHistory(loaded)).last().isEqualTo("russianBattle");
+    }
+
+    @Test
+    void savedDuringAStepKeepsItsHistory() throws Exception {
+      final Map<String, byte[]> saves = new HashMap<>();
+      playUntil(
+          "russianBattle",
+          step -> {
+            gameData.getHistory().getHistoryWriter().startEvent("a move");
+            saves.put(step, save());
+          });
+      final byte[] save = saves.get("russianCombatMove");
+
+      final GameData loaded = resume(save);
+
+      assertThat(stepsInHistory(loaded))
+          .isEqualTo(stepsInHistory(load(save)))
+          .last()
+          .isEqualTo("russianCombatMove");
+    }
+
+    private void playUntil(final String stepName, final Consumer<String> play) {
+      final ServerGame game = newGame(gameData, play);
+      game.setUpGameForRunningSteps();
+      while (!gameData.getSequence().getStep().getName().equals(stepName)) {
+        game.runNextStep();
+      }
+    }
+
+    private byte[] save() {
+      try {
+        return IoUtils.writeToMemory(os -> GameDataManager.saveGame(os, gameData));
+      } catch (final IOException e) {
+        throw new UncheckedIOException(e);
+      }
+    }
+
+    private GameData resume(final byte[] save) throws IOException {
+      final GameData loaded = load(save);
+      newGame(loaded, step -> {}).setUpGameForRunningSteps();
+      return loaded;
+    }
+
+    private GameData load(final byte[] save) throws IOException {
+      return IoUtils.readFromMemory(save, GameDataManager::loadGame).orElseThrow();
+    }
+
+    private ServerGame newGame(final GameData data, final Consumer<String> play) {
+      final Set<Player> players =
+          data.getPlayerList().getPlayers().stream()
+              .map(player -> localPlayer(player, play))
+              .collect(Collectors.toSet());
+      final ServerGame game =
+          new ServerGame(
+              data,
+              players,
+              new HashMap<>(),
+              new Messengers(new LocalNoOpMessenger()),
+              mock(LaunchAction.class));
+      game.setDelegateAutosavesEnabled(false);
+      return game;
+    }
+
+    private Player localPlayer(final GamePlayer gamePlayer, final Consumer<String> play) {
+      final Player player = mock(Player.class);
+      when(player.getGamePlayer()).thenReturn(gamePlayer);
+      when(player.getName()).thenReturn(gamePlayer.getName());
+      when(player.getPlayerLabel()).thenReturn("Test");
+      doAnswer(
+              call -> {
+                play.accept(call.getArgument(0));
+                return null;
+              })
+          .when(player)
+          .start(anyString());
+      return player;
+    }
+
+    private List<String> stepsInHistory(final GameData data) {
+      return Collections.list(((HistoryNode) data.getHistory().getRoot()).preorderEnumeration())
+          .stream()
+          .filter(Step.class::isInstance)
+          .map(node -> ((Step) node).getStepName())
+          .toList();
     }
   }
 
