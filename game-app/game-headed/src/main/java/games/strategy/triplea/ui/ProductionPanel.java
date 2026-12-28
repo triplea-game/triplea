@@ -72,6 +72,7 @@ class ProductionPanel extends JPanel {
   private boolean bid;
 
   private IntegerMap<Resource> reserved = new IntegerMap<>();
+  protected IntegerMap<Resource> refund = new IntegerMap<>();
 
   final Action doneAction =
       SwingAction.of(I18n.text("actions.ActionPanel.done"), () -> dialog.setVisible(false));
@@ -93,6 +94,10 @@ class ProductionPanel extends JPanel {
 
   void reserve(final IntegerMap<Resource> reservedResources) {
     reserved = new IntegerMap<>(reservedResources);
+  }
+
+  void refund(final IntegerMap<Resource> refundedResources) {
+    refund = new IntegerMap<>(refundedResources);
   }
 
   protected IntegerMap<Resource> spentOnUnits() {
@@ -391,9 +396,9 @@ class ProductionPanel extends JPanel {
     if (gamePlayer == null || gamePlayer.isNull()) {
       return new ResourceCollection(data);
     }
-    return reserved.isEmpty()
-        ? gamePlayer.getResources()
-        : gamePlayer.getResources().difference(new ResourceCollection(data, reserved));
+    final IntegerMap<Resource> own = gamePlayer.getResources().getResourcesCopy();
+    own.add(refund);
+    return new ResourceCollection(data, own).difference(new ResourceCollection(data, reserved));
   }
 
   class Rule {

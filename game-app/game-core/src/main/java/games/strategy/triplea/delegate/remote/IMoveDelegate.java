@@ -31,22 +31,19 @@ public interface IMoveDelegate
   Optional<String> performMove(MoveDescription move);
 
   /**
-   * Pays for and makes repairs during combat move in the merged turn, so repaired bases give their
-   * movement bonus at once.
+   * Replaces the repairs made so far in this combat move of the merged turn with {@code repairs},
+   * paid and done at once, so repaired bases give their movement bonus at once.
    *
-   * @return an error message if the repairs can't be made, null otherwise
+   * @return an error message if the change is refused, null otherwise
    */
   @RemoteActionCode(21)
   @Nullable
-  String repairDuringCombatMove(Map<Unit, IntegerMap<RepairRule>> repairs);
+  String setRepairsDuringCombatMove(Map<Unit, IntegerMap<RepairRule>> repairs);
 
-  /** Undoes the last repair made during this combat move; returns why not, or null. */
+  /** The repairs made so far in this combat move, or null if there are none. */
   @RemoteActionCode(22)
   @Nullable
-  String undoLastRepairDuringCombatMove();
-
-  @RemoteActionCode(23)
-  List<CombatMoveRepair> getRepairsMadeDuringCombatMove();
+  CombatMoveRepair getRepairsDuringCombatMove();
 
   /**
    * Get what air units must move before the end of the players turn.

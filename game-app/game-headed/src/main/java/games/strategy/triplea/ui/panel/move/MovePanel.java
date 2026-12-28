@@ -134,13 +134,7 @@ public class MovePanel extends AbstractMovePanel {
           .build();
   private final JLabel plannedPurchaseLabel = new JLabel();
   private final SimpleUnitPanel plannedPurchaseUnits;
-  private final JButton undoRepairButton =
-      new JButtonBuilder()
-          .title(I18n.text("actions.MovePanel.undoLastRepair"))
-          .toolTip(I18n.text("actions.MovePanel.undoLastRepairTooltip"))
-          .actionListener(this::undoLastRepair)
-          .build();
-  private List<CombatMoveRepair> repairsMade = List.of();
+  private @Nullable CombatMoveRepair repairs;
   private final JLabel alreadyBoughtLabel =
       new JLabel(I18n.text("actions.MovePanel.alreadyBought"));
   private final SimpleUnitPanel alreadyBoughtUnits;
@@ -1597,7 +1591,6 @@ public class MovePanel extends AbstractMovePanel {
     final List<Component> components = new ArrayList<>();
     components.add(SwingComponents.leftBox(buyUnitsButton));
     components.add(SwingComponents.leftBox(plannedPurchaseLabel));
-    components.add(SwingComponents.leftBox(undoRepairButton));
     components.add(SwingComponents.leftBox(plannedPurchaseUnits));
     if (hasBoughtUnits) {
       components.add(SwingComponents.leftBox(alreadyBoughtLabel));
@@ -1619,32 +1612,33 @@ public class MovePanel extends AbstractMovePanel {
     if (!getListening() || !isBuyUnitsAvailable() || !isActive()) {
       return;
     }
-    final Map<Unit, IntegerMap<RepairRule>> repairs =
+    final Map<Unit, IntegerMap<RepairRule>> picked =
         frame
             .getCombatMovePurchasePlan()
-            .editDuringCombatMove(frame, getData(), getCurrentPlayer(), frame.getUiContext());
-    if (repairs.values().stream().allMatch(rules -> rules.totalValues() == 0)) {
+            .editDuringCombatMove(
+                frame, getData(), getCurrentPlayer(), frame.getUiContext(), repairs);
+    if (picked.equals(repairs == null ? Map.of() : repairs.getRules())) {
       refreshPlannedPurchase();
       refresh.run();
       return;
     }
-    askHostAboutRepairs(moveDelegate -> moveDelegate.repairDuringCombatMove(repairs));
+    // reopened when refused, so the units picked are fitted to the repairs that stay
+    askHostAboutRepairs(
+        moveDelegate -> moveDelegate.setRepairsDuringCombatMove(picked), this::buyUnits);
   }
 
-  private void undoLastRepair() {
+  private void loadRepairs() {
     if (getListening() && isBuyUnitsAvailable()) {
-      askHostAboutRepairs(IMoveDelegate::undoLastRepairDuringCombatMove);
+      askHostAboutRepairs(moveDelegate -> null, () -> {});
     }
   }
 
-  private void loadRepairsMade() {
-    if (getListening() && isBuyUnitsAvailable()) {
-      askHostAboutRepairs(moveDelegate -> null);
-    }
-  }
-
-  /** Runs {@code hostCall}, which returns an error or null, then shows the repairs made. */
-  private void askHostAboutRepairs(final Function<IMoveDelegate, String> hostCall) {
+  /**
+   * Runs {@code hostCall}, which returns an error or null, then shows the repairs made, and after
+   * an error runs {@code onRefused}.
+   */
+  private void askHostAboutRepairs(
+      final Function<IMoveDelegate, String> hostCall, final Runnable onRefused) {
     if (!(getMoveDelegate() instanceof IMoveDelegate moveDelegate)) {
       return;
     }
@@ -1652,7 +1646,7 @@ public class MovePanel extends AbstractMovePanel {
         () ->
             Tuple.of(
                 Optional.ofNullable(hostCall.apply(moveDelegate)),
-                moveDelegate.getRepairsMadeDuringCombatMove()),
+                Optional.ofNullable(moveDelegate.getRepairsDuringCombatMove())),
         errorAndRepairs -> {
           errorAndRepairs
               .getFirst()
@@ -1663,9 +1657,12 @@ public class MovePanel extends AbstractMovePanel {
                           error,
                           I18n.text("actions.MovePanel.repairErrorTitle"),
                           JOptionPane.WARNING_MESSAGE));
-          repairsMade = List.copyOf(errorAndRepairs.getSecond());
+          repairs = errorAndRepairs.getSecond().orElse(null);
           refreshPlannedPurchase();
           refresh.run();
+          if (errorAndRepairs.getFirst().isPresent()) {
+            onRefused.run();
+          }
         });
   }
 
@@ -1682,14 +1679,13 @@ public class MovePanel extends AbstractMovePanel {
         plan.keySet().stream()
             .mapToInt(rule -> plan.getInt(rule) * puAmount(rule.getCosts()))
             .sum();
-    final int repairCost =
-        repairsMade.stream().mapToInt(repair -> puAmount(repair.getCost())).sum();
+    final int repairCost = repairs == null ? 0 : puAmount(repairs.getCost());
     final int pus;
     final List<String> repairLines;
     final Collection<Unit> alreadyBought;
     try (GameData.Unlocker ignored = getData().acquireReadLock()) {
       pus = player.getResources().getQuantity(Constants.PUS);
-      repairLines = describeRepairs(repairsMade);
+      repairLines = repairs == null ? List.of() : describeRepairs(repairs.getRepaired());
       alreadyBought = List.copyOf(player.getUnits());
     }
     alreadyBoughtUnits.setUnits(alreadyBought);
@@ -1715,14 +1711,11 @@ public class MovePanel extends AbstractMovePanel {
         .append("</html>");
     plannedPurchaseLabel.setText(text.toString());
     plannedPurchaseUnits.setUnitsFromProductionRuleMap(plan, player);
-    undoRepairButton.setVisible(!repairsMade.isEmpty());
     return !alreadyBought.isEmpty();
   }
 
   /** Describes each repair made, such as "factory in Germany: 2 damage". */
-  private List<String> describeRepairs(final Collection<CombatMoveRepair> repairs) {
-    final IntegerMap<Unit> repaired = new IntegerMap<>();
-    repairs.forEach(repair -> repaired.add(repair.getRepaired()));
+  private List<String> describeRepairs(final IntegerMap<Unit> repaired) {
     final List<String> lines = new ArrayList<>();
     for (final Unit unit : repaired.keySet()) {
       final String name = unit.getType().getName();
@@ -1764,9 +1757,9 @@ public class MovePanel extends AbstractMovePanel {
     getMap().addMapSelectionListener(mapSelectionListener);
     getMap().addUnitSelectionListener(unitSelectionListener);
     getMap().addMouseOverUnitListener(mouseOverUnitListener);
-    repairsMade = List.of();
+    repairs = null;
     // later, as the player bridge is set after this
-    SwingUtilities.invokeLater(this::loadRepairsMade);
+    SwingUtilities.invokeLater(this::loadRepairs);
   }
 
   private void registerKeyBindings(final JFrame frame) {

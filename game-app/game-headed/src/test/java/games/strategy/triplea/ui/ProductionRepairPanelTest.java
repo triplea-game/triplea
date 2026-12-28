@@ -21,6 +21,8 @@ final class ProductionRepairPanelTest {
                 Set.of(china),
                 mock(GameData.class),
                 Map.of(),
+                new IntegerMap<>(),
+                new IntegerMap<>(),
                 IntegerMap::new,
                 () -> {},
                 mock(UiContext.class)))

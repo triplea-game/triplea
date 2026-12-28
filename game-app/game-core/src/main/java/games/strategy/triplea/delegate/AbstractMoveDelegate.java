@@ -29,7 +29,7 @@ public abstract class AbstractMoveDelegate extends BaseTripleADelegate implement
   protected List<UndoableMove> movesToUndo = new ArrayList<>();
   // if we are in the process of doing a move. this instance will allow us to resume the move
   protected MovePerformer tempMovePerformer;
-  private List<CombatMoveRepair> repairsMade = new ArrayList<>();
+  private @Nullable CombatMoveRepair repairs;
 
   /** The type of move. */
   public enum MoveType {
@@ -51,7 +51,7 @@ public abstract class AbstractMoveDelegate extends BaseTripleADelegate implement
   public void end() {
     super.end();
     movesToUndo.clear();
-    repairsMade.clear();
+    repairs = null;
   }
 
   @Override
@@ -61,7 +61,7 @@ public abstract class AbstractMoveDelegate extends BaseTripleADelegate implement
     // add other variables to state here:
     state.movesToUndo = movesToUndo;
     state.tempMovePerformer = tempMovePerformer;
-    state.repairsMade = new ArrayList<>(repairsMade);
+    state.repairs = repairs;
     return state;
   }
 
@@ -75,9 +75,7 @@ public abstract class AbstractMoveDelegate extends BaseTripleADelegate implement
       movesToUndo = s.movesToUndo;
     }
     tempMovePerformer = s.tempMovePerformer;
-    if (s.repairsMade != null) {
-      repairsMade = new ArrayList<>(s.repairsMade);
-    }
+    repairs = s.repairs;
   }
 
   @Override
@@ -100,6 +98,9 @@ public abstract class AbstractMoveDelegate extends BaseTripleADelegate implement
     moveToUndo.undo(bridge);
     movesToUndo.remove(moveIndex);
     updateUndoableMoveIndexes();
+    if (repairs != null) {
+      repairs = CombatMoveRepair.redo(bridge, player, repairs, movesToUndo);
+    }
     return null;
   }
 
@@ -115,33 +116,19 @@ public abstract class AbstractMoveDelegate extends BaseTripleADelegate implement
   }
 
   @Override
-  public @Nullable String repairDuringCombatMove(final Map<Unit, IntegerMap<RepairRule>> repairs) {
+  public @Nullable String setRepairsDuringCombatMove(
+      final Map<Unit, IntegerMap<RepairRule>> repairRules) {
     final CombatMoveRepair.Result result =
-        CombatMoveRepair.repair(bridge, player, repairs, movesToUndo);
-    if (result.repair() != null) {
-      repairsMade.add(result.repair());
+        CombatMoveRepair.change(bridge, player, repairs, repairRules, movesToUndo);
+    if (result.error() == null) {
+      repairs = result.repair();
     }
     return result.error();
   }
 
   @Override
-  public @Nullable String undoLastRepairDuringCombatMove() {
-    if (repairsMade.isEmpty()) {
-      return I18n.text("rules.CombatMoveRepair.nothingToUndo");
-    }
-    final CombatMoveRepair last = repairsMade.get(repairsMade.size() - 1);
-    final Optional<String> notUndoable = last.whyNotUndoable();
-    if (notUndoable.isPresent()) {
-      return notUndoable.get();
-    }
-    last.undo(bridge, player);
-    repairsMade.remove(repairsMade.size() - 1);
-    return null;
-  }
-
-  @Override
-  public List<CombatMoveRepair> getRepairsMadeDuringCombatMove() {
-    return new ArrayList<>(repairsMade);
+  public @Nullable CombatMoveRepair getRepairsDuringCombatMove() {
+    return repairs;
   }
 
   private void updateUndoableMoveIndexes() {

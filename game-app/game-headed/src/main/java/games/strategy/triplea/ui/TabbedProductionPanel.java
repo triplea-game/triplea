@@ -43,6 +43,7 @@ class TabbedProductionPanel extends ProductionPanel {
   private Dimension cellSize;
   private @Nullable Collection<GamePlayer> repairPlayers;
   private Map<Unit, IntegerMap<RepairRule>> initialRepairs = Map.of();
+  private IntegerMap<Unit> repaired = new IntegerMap<>();
   private boolean startOnRepairTab;
   private @Nullable ProductionRepairPanel repairPanel;
   private @Nullable JTabbedPane tabs;
@@ -71,7 +72,8 @@ class TabbedProductionPanel extends ProductionPanel {
 
   /**
    * Shows the purchase window with a Repair tab first, if any unit of {@code repairPlayers} can be
-   * repaired. Repairs and units share the player's resources.
+   * repaired. Repairs and units share the player's resources and {@code refund}, the cost of the
+   * repairs already made, which are counted in {@code repaired} and shown as not done yet.
    */
   static PurchaseAndRepairs getProductionAndRepairs(
       final GamePlayer gamePlayer,
@@ -80,11 +82,15 @@ class TabbedProductionPanel extends ProductionPanel {
       final IntegerMap<ProductionRule> initialPurchase,
       final Collection<GamePlayer> repairPlayers,
       final Map<Unit, IntegerMap<RepairRule>> initialRepairs,
+      final IntegerMap<Unit> repaired,
+      final IntegerMap<Resource> refund,
       final boolean startOnRepairTab,
       final UiContext uiContext) {
     final TabbedProductionPanel panel = new TabbedProductionPanel(uiContext);
     panel.repairPlayers = repairPlayers;
     panel.initialRepairs = initialRepairs;
+    panel.repaired = repaired;
+    panel.refund(refund);
     panel.startOnRepairTab = startOnRepairTab;
     panel.reserve(PurchaseDelegate.getRepairCosts(initialRepairs, gamePlayer, data));
     final IntegerMap<ProductionRule> purchase =
@@ -124,6 +130,8 @@ class TabbedProductionPanel extends ProductionPanel {
                   repairPlayers,
                   data,
                   initialRepairs,
+                  repaired,
+                  refund,
                   this::spentOnUnits,
                   this::repairsChanged,
                   uiContext)

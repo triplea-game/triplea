@@ -19,6 +19,7 @@ import games.strategy.triplea.xml.TestMapGameData;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
+import javax.annotation.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.triplea.java.collections.IntegerMap;
@@ -55,19 +56,39 @@ final class CombatMoveRepairTest {
         .orElseThrow();
   }
 
-  private Map<Unit, IntegerMap<RepairRule>> fullAirfieldRepair() {
+  private Map<Unit, IntegerMap<RepairRule>> airfieldRepair(final int amount) {
+    return Map.of(airfield, repairRule("repairAirfield", amount));
+  }
+
+  private IntegerMap<RepairRule> repairRule(final String name, final int amount) {
     final RepairRule rule =
         germans.getRepairFrontier().getRules().stream()
-            .filter(r -> r.getName().equals("repairAirfield"))
+            .filter(r -> r.getName().equals(name))
             .findFirst()
             .orElseThrow();
     final IntegerMap<RepairRule> rules = new IntegerMap<>();
-    rules.put(rule, 3);
-    return Map.of(airfield, rules);
+    rules.put(rule, amount);
+    return rules;
+  }
+
+  private @Nullable String setRepairs(final int amount) {
+    return moveDelegate.setRepairsDuringCombatMove(airfieldRepair(amount));
   }
 
   private int pus() {
     return germans.getResources().getQuantity(Constants.PUS);
+  }
+
+  private void setMoved(final Unit unit, final int moved) {
+    data.performChange(
+        ChangeFactory.unitPropertyChange(
+            unit, BigDecimal.valueOf(moved), Unit.PropertyName.ALREADY_MOVED));
+  }
+
+  private void assertRepaired(final int damage, final int pus, final int fighterBonus) {
+    assertThat(airfield.getUnitDamage()).isEqualTo(damage);
+    assertThat(pus()).isEqualTo(pus);
+    assertThat(fighter.getBonusMovement()).isEqualTo(fighterBonus);
   }
 
   @Test
@@ -79,11 +100,9 @@ final class CombatMoveRepairTest {
         .isEmpty();
     final int pusBefore = pus();
 
-    assertThat(moveDelegate.repairDuringCombatMove(fullAirfieldRepair())).isNull();
+    assertThat(setRepairs(3)).isNull();
 
-    assertThat(airfield.getUnitDamage()).isZero();
-    assertThat(pus()).isLessThan(pusBefore);
-    assertThat(fighter.getBonusMovement()).isEqualTo(1);
+    assertRepaired(0, pusBefore - 3, 1);
     assertThat(fighter.getMovementLeft()).isEqualByComparingTo(BigDecimal.valueOf(4));
   }
 
@@ -95,67 +114,200 @@ final class CombatMoveRepairTest {
                 new MoveDescription(List.of(other), new Route(germany, westernGermany))))
         .isEmpty();
 
-    assertThat(moveDelegate.repairDuringCombatMove(fullAirfieldRepair())).isNull();
+    assertThat(setRepairs(3)).isNull();
 
     assertThat(other.getBonusMovement()).isZero();
   }
 
   @Test
-  void repairCanBeUndoneUntilAUnitUsesItsBonus() {
+  void clearingTheRepairsTakesThemBackAndPaysThemBack() {
     final int pusBefore = pus();
-    assertThat(moveDelegate.repairDuringCombatMove(fullAirfieldRepair())).isNull();
-    data.performChange(ChangeFactory.markNoMovementChange(fighter));
+    assertThat(setRepairs(3)).isNull();
 
-    assertThat(moveDelegate.undoLastRepairDuringCombatMove()).contains("undo that move first");
+    assertThat(moveDelegate.setRepairsDuringCombatMove(Map.of())).isNull();
 
-    data.performChange(
-        ChangeFactory.unitPropertyChange(
-            fighter, BigDecimal.valueOf(4), Unit.PropertyName.ALREADY_MOVED));
-    assertThat(moveDelegate.undoLastRepairDuringCombatMove()).isNull();
-
-    assertThat(pus()).isEqualTo(pusBefore);
-    assertThat(airfield.getUnitDamage()).isEqualTo(3);
-    assertThat(fighter.getBonusMovement()).isZero();
-    assertThat(moveDelegate.getRepairsMadeDuringCombatMove()).isEmpty();
-    assertThat(moveDelegate.undoLastRepairDuringCombatMove())
-        .isEqualTo(I18n.text("rules.CombatMoveRepair.nothingToUndo"));
+    assertRepaired(3, pusBefore, 0);
+    assertThat(moveDelegate.getRepairsDuringCombatMove()).isNull();
   }
 
   @Test
-  void aUnitOutOfMovementBeforeTheRepairDoesNotBlockItsUndo() {
-    data.performChange(ChangeFactory.markNoMovementChange(fighter));
-    assertThat(moveDelegate.repairDuringCombatMove(fullAirfieldRepair())).isNull();
+  void loweringARepairKeepsTheRest() {
+    final int pusBefore = pus();
+    assertThat(setRepairs(3)).isNull();
 
-    assertThat(moveDelegate.undoLastRepairDuringCombatMove()).isNull();
+    assertThat(setRepairs(1)).isNull();
+
+    // still operational with 2 damage
+    assertRepaired(2, pusBefore - 1, 1);
+    assertThat(moveDelegate.getRepairsDuringCombatMove().getRepaired().getInt(airfield))
+        .isEqualTo(1);
+  }
+
+  @Test
+  void loweringIsRefusedWhileAPlaneUsesTheBonusAndChangesNothing() {
+    final int pusBefore = pus();
+    assertThat(setRepairs(3)).isNull();
+    setMoved(fighter, 5);
+
+    assertThat(setRepairs(0)).contains("fighter").contains("undo that move first");
+
+    assertRepaired(0, pusBefore - 3, 1);
+    assertThat(moveDelegate.getRepairsDuringCombatMove()).isNotNull();
+    // a repair that keeps the base working is fine
+    assertThat(setRepairs(1)).isNull();
+    assertRepaired(2, pusBefore - 1, 1);
+
+    setMoved(fighter, 4);
+    assertThat(setRepairs(0)).isNull();
+    assertRepaired(3, pusBefore, 0);
+  }
+
+  @Test
+  void aPlaneThatMovedLessThanItCouldWithoutTheBonusDoesNotBlockLowering() {
+    assertThat(
+            moveDelegate.performMove(
+                new MoveDescription(List.of(fighter), new Route(westernGermany, germany))))
+        .isEmpty();
+    assertThat(setRepairs(3)).isNull();
+
+    assertThat(setRepairs(0)).isNull();
+
+    assertThat(fighter.getMovementLeft()).isEqualByComparingTo(BigDecimal.valueOf(3));
+  }
+
+  @Test
+  void aUnitOutOfMovementBeforeTheRepairGetsNoBonusAndDoesNotBlockLowering() {
+    data.performChange(ChangeFactory.markNoMovementChange(fighter));
+    assertThat(setRepairs(3)).isNull();
+
+    assertThat(fighter.getBonusMovement()).isZero();
+    assertThat(fighter.getMovementLeft()).isNotPositive();
+    assertThat(setRepairs(0)).isNull();
+    assertThat(fighter.getMovementLeft()).isNotPositive();
+  }
+
+  @Test
+  void aUnitMarkedOutOfMovementAfterTheRepairDoesNotBlockLowering() {
+    assertThat(setRepairs(3)).isNull();
+    data.performChange(ChangeFactory.markNoMovementChange(fighter));
+
+    assertThat(setRepairs(0)).isNull();
+
+    assertThat(fighter.getMovementLeft()).isNotPositive();
+    assertThat(setRepairs(3)).isNull();
+    assertThat(fighter.getMovementLeft()).isNotPositive();
+  }
+
+  @Test
+  void repairingBackAndForthAlwaysEndsWhereItShould() {
+    final int pusBefore = pus();
+    for (final int amount : new int[] {3, 0, 3, 2, 3, 1, 0, 2, 2, 0}) {
+      assertThat(setRepairs(amount)).isNull();
+
+      assertRepaired(3 - amount, pusBefore - amount, amount == 0 ? 0 : 1);
+    }
+    assertThat(fighter.getAlreadyMoved()).isEqualByComparingTo(BigDecimal.ZERO);
+  }
+
+  @Test
+  void movesCanBeUndoneAndRedoneAroundRepairs() {
+    final Route toGermany = new Route(westernGermany, germany);
+    assertThat(moveDelegate.performMove(new MoveDescription(List.of(fighter), toGermany)))
+        .isEmpty();
+    assertThat(setRepairs(3)).isNull();
+    assertThat(moveDelegate.undoMove(0)).isNull();
+    assertThat(fighter.getMovementLeft()).isEqualByComparingTo(BigDecimal.valueOf(5));
+
+    assertThat(setRepairs(0)).isNull();
+    assertThat(fighter.getMovementLeft()).isEqualByComparingTo(BigDecimal.valueOf(4));
+    assertThat(moveDelegate.performMove(new MoveDescription(List.of(fighter), toGermany)))
+        .isEmpty();
+    assertThat(setRepairs(3)).isNull();
+    assertThat(fighter.getMovementLeft()).isEqualByComparingTo(BigDecimal.valueOf(4));
+  }
+
+  @Test
+  void raisingARepairBeyondWhatThePlayerHasIsRefusedAndChangesNothing() {
+    assertThat(setRepairs(1)).isNull();
+    data.performChange(
+        ChangeFactory.changeResourcesChange(
+            germans, data.getResourceList().getResourceOrThrow(Constants.PUS), -pus()));
+
+    assertThat(setRepairs(3)).isEqualTo(I18n.text("rules.PurchaseDelegate.notEnoughResources"));
+
+    assertRepaired(2, 0, 1);
+    // paying back the 1 PU is enough for a repair of 1
+    assertThat(setRepairs(1)).isNull();
+    assertThat(moveDelegate.setRepairsDuringCombatMove(Map.of())).isNull();
+    assertThat(pus()).isEqualTo(1);
   }
 
   @Test
   void repairsAreRefusedOutsideTheMergedTurn() {
     ((PurchaseDelegate) data.getDelegate("purchase")).forgetPurchaseLeftForCombatMove(germans);
 
-    assertThat(moveDelegate.repairDuringCombatMove(fullAirfieldRepair()))
-        .isEqualTo(I18n.text("rules.CombatMoveRepair.notInMergedTurn"));
+    assertThat(setRepairs(3)).isEqualTo(I18n.text("rules.CombatMoveRepair.notInMergedTurn"));
     assertThat(airfield.getUnitDamage()).isEqualTo(3);
   }
 
   @Test
-  void repairsAreRefusedWhenThePlayerCannotPay() {
-    data.performChange(
-        ChangeFactory.changeResourcesChange(
-            germans, data.getResourceList().getResourceOrThrow(Constants.PUS), -pus()));
-
-    assertThat(moveDelegate.repairDuringCombatMove(fullAirfieldRepair()))
-        .isEqualTo(I18n.text("rules.PurchaseDelegate.notEnoughResources"));
+  void negativeRepairsAreRefused() {
+    assertThat(setRepairs(-1)).isEqualTo(I18n.text("rules.PurchaseDelegate.negativeQuantity"));
+    assertThat(airfield.getUnitDamage()).isEqualTo(3);
   }
 
   @Test
-  void repairsMadeAreKeptInSaves() {
-    assertThat(moveDelegate.repairDuringCombatMove(fullAirfieldRepair())).isNull();
+  void repairsMadeAreKeptInSavesAndCanStillBeTakenBack() {
+    final int pusBefore = pus();
+    assertThat(setRepairs(3)).isNull();
 
     final MoveDelegate loaded = new MoveDelegate();
     loaded.initialize("move", "Combat Move");
     loaded.loadState(moveDelegate.saveState());
+    loaded.setDelegateBridgeAndPlayer(newDelegateBridge(germans));
 
-    assertThat(loaded.getRepairsMadeDuringCombatMove()).hasSize(1);
+    assertThat(loaded.getRepairsDuringCombatMove().getRepaired().getInt(airfield)).isEqualTo(3);
+    assertThat(loaded.setRepairsDuringCombatMove(Map.of())).isNull();
+    assertRepaired(3, pusBefore, 0);
+  }
+
+  @Test
+  void undoingTheMoveOfAUnitLeftOutOfTheBonusGivesItTheBonus() {
+    assertThat(
+            moveDelegate.performMove(
+                new MoveDescription(List.of(fighter), new Route(westernGermany, germany))))
+        .isEmpty();
+    data.performChange(ChangeFactory.markNoMovementChange(fighter));
+    assertThat(setRepairs(3)).isNull();
+    assertThat(fighter.getBonusMovement()).isZero();
+
+    assertThat(moveDelegate.undoMove(0)).isNull();
+
+    assertThat(fighter.getBonusMovement()).isEqualTo(1);
+    assertThat(fighter.getMovementLeft()).isEqualByComparingTo(BigDecimal.valueOf(5));
+    assertThat(moveDelegate.getRepairsDuringCombatMove().getRepaired().getInt(airfield))
+        .isEqualTo(3);
+  }
+
+  @Test
+  void withTwoBasesRepairedOnlyTheOneAPlaneNeedsIsKept() {
+    final Unit harbour = firstUnitOfType(westernGermany, "harbour");
+    final IntegerMap<Unit> damage = new IntegerMap<>();
+    damage.put(harbour, 3);
+    data.performChange(ChangeFactory.bombingUnitDamage(damage, List.of(westernGermany)));
+    final int pusBefore = pus();
+    final IntegerMap<RepairRule> harbourRepair = repairRule("repairHarbour", 3);
+    assertThat(
+            moveDelegate.setRepairsDuringCombatMove(
+                Map.of(airfield, airfieldRepair(3).get(airfield), harbour, harbourRepair)))
+        .isNull();
+    setMoved(fighter, 5);
+
+    assertThat(moveDelegate.setRepairsDuringCombatMove(Map.of(harbour, harbourRepair)))
+        .contains("fighter");
+    assertThat(moveDelegate.setRepairsDuringCombatMove(airfieldRepair(3))).isNull();
+
+    assertThat(harbour.getUnitDamage()).isEqualTo(3);
+    assertRepaired(0, pusBefore - 3, 1);
   }
 }

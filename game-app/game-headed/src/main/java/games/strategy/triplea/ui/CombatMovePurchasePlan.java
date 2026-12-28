@@ -9,6 +9,7 @@ import games.strategy.engine.data.Unit;
 import games.strategy.engine.delegate.IDelegate;
 import games.strategy.engine.framework.I18n;
 import games.strategy.triplea.delegate.CombatMovePurchase;
+import games.strategy.triplea.delegate.CombatMoveRepair;
 import games.strategy.triplea.delegate.PurchaseDelegate;
 import java.util.Map;
 import java.util.Optional;
@@ -49,15 +50,26 @@ public class CombatMovePurchasePlan {
 
   /**
    * Opens the purchase window, with a Repair tab if anything can be repaired, filled in with the
-   * plan, and stores the units the player picks. Returns the repairs picked, which are made at once
-   * rather than planned. Call on the event dispatch thread.
+   * plan and the repairs {@code made} so far, and stores the units the player picks. Returns the
+   * repairs picked, which are made at once rather than planned. Call on the event dispatch thread.
    */
   public Map<Unit, IntegerMap<RepairRule>> editDuringCombatMove(
       final JFrame parent,
       final GameData data,
       final GamePlayer gamePlayer,
-      final UiContext uiContext) {
-    return editDuringCombatMove(parent, data, gamePlayer, uiContext, Map.of());
+      final UiContext uiContext,
+      final @Nullable CombatMoveRepair made) {
+    return made == null
+        ? editDuringCombatMove(
+            parent, data, gamePlayer, uiContext, Map.of(), new IntegerMap<>(), new IntegerMap<>())
+        : editDuringCombatMove(
+            parent,
+            data,
+            gamePlayer,
+            uiContext,
+            made.getRules(),
+            made.getRepaired(),
+            made.getCost());
   }
 
   private Map<Unit, IntegerMap<RepairRule>> editDuringCombatMove(
@@ -65,9 +77,14 @@ public class CombatMovePurchasePlan {
       final GameData data,
       final GamePlayer gamePlayer,
       final UiContext uiContext,
-      final Map<Unit, IntegerMap<RepairRule>> initialRepairs) {
-    final boolean canRepair = CombatMovePurchase.hasUnitsToRepair(data, gamePlayer);
+      final Map<Unit, IntegerMap<RepairRule>> initialRepairs,
+      final IntegerMap<Unit> repaired,
+      final IntegerMap<Resource> refund) {
+    final boolean canRepair =
+        CombatMovePurchase.hasUnitsToRepair(data, gamePlayer) || !repaired.isEmpty();
+    // the repairs made so far are paid, and taken back if the player lowers them
     final IntegerMap<Resource> resources = gamePlayer.getResources().getResourcesCopy();
+    resources.add(refund);
     final IntegerMap<Resource> leftForUnits = new IntegerMap<>(resources);
     leftForUnits.subtract(PurchaseDelegate.getRepairCosts(initialRepairs, gamePlayer, data));
     final IntegerMap<ProductionRule> planned = getForCombatMove(data, gamePlayer);
@@ -90,6 +107,8 @@ public class CombatMovePurchasePlan {
                 ? CombatMovePurchase.getRepairPlayersForCurrentCombatMove(data, gamePlayer)
                 : Set.of(),
             initialRepairs,
+            repaired,
+            refund,
             canRepair && startOnRepairTab(data, gamePlayer),
             uiContext);
     final IntegerMap<Resource> leftAfterRepairs = new IntegerMap<>(resources);
@@ -110,7 +129,8 @@ public class CombatMovePurchasePlan {
                         == JOptionPane.YES_OPTION)
             .orElse(true);
     if (!keep) {
-      return editDuringCombatMove(parent, data, gamePlayer, uiContext, picked.repairs());
+      return editDuringCombatMove(
+          parent, data, gamePlayer, uiContext, picked.repairs(), repaired, refund);
     }
     return picked.repairs();
   }

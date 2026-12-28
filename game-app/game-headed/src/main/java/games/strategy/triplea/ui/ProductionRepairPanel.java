@@ -62,6 +62,9 @@ class ProductionRepairPanel extends JPanel {
   private GameData data;
 
   private Supplier<IntegerMap<Resource>> spentOnUnits = IntegerMap::new;
+  // repairs already made this combat move: shown as not done, and paid back if lowered
+  private IntegerMap<Unit> repaired = new IntegerMap<>();
+  private IntegerMap<Resource> refund = new IntegerMap<>();
   private @Nullable Runnable onChange;
 
   final Action doneAction =
@@ -122,6 +125,8 @@ class ProductionRepairPanel extends JPanel {
       final Collection<GamePlayer> allowedPlayersToRepair,
       final GameData data,
       final Map<Unit, IntegerMap<RepairRule>> initialRepair,
+      final IntegerMap<Unit> repaired,
+      final IntegerMap<Resource> refund,
       final Supplier<IntegerMap<Resource>> spentOnUnits,
       final Runnable onChange,
       final UiContext uiContext) {
@@ -131,6 +136,8 @@ class ProductionRepairPanel extends JPanel {
     final ProductionRepairPanel panel = new ProductionRepairPanel(uiContext);
     panel.data = data;
     panel.spentOnUnits = spentOnUnits;
+    panel.repaired = repaired;
+    panel.refund = refund;
     panel.initRules(gamePlayer, allowedPlayersToRepair, data, initialRepair);
     if (panel.rules.isEmpty()) {
       return Optional.empty();
@@ -212,6 +219,10 @@ class ProductionRepairPanel extends JPanel {
       if (GameStepPropertiesHelper.isOnlyRepairIfDisabled(data)) {
         myDamagedUnits = myDamagedUnits.and(Matches.unitIsDisabled());
       }
+      myDamagedUnits =
+          myDamagedUnits.or(
+              Matches.unitIsOwnedByAnyOf(this.allowedPlayersToRepair)
+                  .and(unit -> repaired.getInt(unit) > 0));
       final Collection<Territory> terrsWithPotentiallyDamagedUnits =
           CollectionUtils.getMatches(
               data.getMap().getTerritories(), Matches.territoryHasUnitsThatMatch(myDamagedUnits));
@@ -227,7 +238,7 @@ class ProductionRepairPanel extends JPanel {
               initialQuantity = initialPurchase.get(unit).getInt(repairRule);
             }
             rule.setQuantity(initialQuantity);
-            rule.setMax(unit.getHowMuchCanThisUnitBeRepaired(terr));
+            rule.setMax(unit.getHowMuchCanThisUnitBeRepaired(terr) + repaired.getInt(unit));
             rule.setName(unit.toString());
             rules.add(rule);
           }
@@ -363,10 +374,9 @@ class ProductionRepairPanel extends JPanel {
       return bidCollection;
     }
 
-    return new ResourceCollection(
-        data,
-        CombatMovePurchase.leftAfter(
-            gamePlayer.getResources().getResourcesCopy(), spentOnUnits.get()));
+    final IntegerMap<Resource> own = gamePlayer.getResources().getResourcesCopy();
+    own.add(refund);
+    return new ResourceCollection(data, CombatMovePurchase.leftAfter(own, spentOnUnits.get()));
   }
 
   private class Rule extends JPanel {
@@ -399,7 +409,9 @@ class ProductionRepairPanel extends JPanel {
       final ImageIcon icon = uiContext.getUnitImageFactory().getIcon(ImageKey.of(repairUnit));
       final JLabel label = new JLabel(text, icon, SwingConstants.LEFT);
       final JLabel info = new JLabel(territoryUnitIsIn.getName());
-      maxRepairAmount = repairUnit.getHowMuchCanThisUnitBeRepaired(territoryUnitIsIn);
+      maxRepairAmount =
+          repairUnit.getHowMuchCanThisUnitBeRepaired(territoryUnitIsIn)
+              + repaired.getInt(repairUnit);
       final JLabel remaining =
           new JLabel(I18n.text("actions.ProductionRepairPanel.damageLeft", maxRepairAmount));
       final int space = 8;
