@@ -131,7 +131,7 @@ final class SettingRow {
         "<html><div style='width:"
             + UIScale.scale(TEXT_WIDTH)
             + "px'>"
-            + escapeHtml(description)
+            + escapeHtml(description).replace("\n", "<br>")
             + "</div></html>",
         label -> label.setForeground(SettingsStyle.mutedForeground()));
   }

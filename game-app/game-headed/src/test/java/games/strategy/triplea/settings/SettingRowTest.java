@@ -16,6 +16,7 @@ import javax.swing.AbstractButton;
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
 import javax.swing.JComponent;
+import javax.swing.JLabel;
 import javax.swing.JRadioButton;
 import javax.swing.JSpinner;
 import javax.swing.JTextField;
@@ -278,6 +279,22 @@ final class SettingRowTest extends AbstractClientSettingTestCase {
 
           assertThat(row.getStatus().text()).hasSizeGreaterThan(260);
           assertThat(panel.getPreferredSize().width).isLessThan(700);
+        });
+  }
+
+  @Test
+  void descriptionKeepsItsLineBreaks() throws Exception {
+    SwingUtilities.invokeAndWait(
+        () -> {
+          final SettingRow row =
+              newRow(SelectionComponentFactory.toggle(ClientSetting.showBattleTuv));
+
+          final JComponent panel = row.newPanel("TUV", "first line\nsecond line");
+
+          assertThat(children(panel))
+              .filteredOn(JLabel.class::isInstance)
+              .extracting(label -> ((JLabel) label).getText())
+              .anyMatch(text -> text.contains("first line<br>second line"));
         });
   }
 
