@@ -2587,8 +2587,15 @@ public class ProCombatMoveAi {
                 final Set<Territory> territoriesCanLoadFrom =
                     proTransportData.getTransportMap().get(t);
                 final List<Unit> amphibUnitsToAdd =
-                    ProTransportUtils.getUnitsToTransportFromTerritories(
-                        player, transport, territoriesCanLoadFrom, alreadyAttackedWithUnits);
+                    proData.isBeta() && isLostEmptyLand(patd)
+                        ? ProTransportUtils.getCheapestUnitToCapture(
+                            proData,
+                            player,
+                            transport,
+                            territoriesCanLoadFrom,
+                            alreadyAttackedWithUnits)
+                        : ProTransportUtils.getUnitsToTransportFromTerritories(
+                            player, transport, territoriesCanLoadFrom, alreadyAttackedWithUnits);
                 if (amphibUnitsToAdd.isEmpty()) {
                   continue;
                 }
@@ -2764,6 +2771,13 @@ public class ProCombatMoveAi {
       }
     }
     return attackOptions;
+  }
+
+  /** Whether nothing defends the target and the enemy retakes it: units landed there are lost. */
+  private boolean isLostEmptyLand(final ProTerritory patd) {
+    return !patd.isCanHold()
+        && patd.getMaxEnemyDefenders(player).stream()
+            .noneMatch(ProMatches.unitIsEnemyAndNotInfa(player));
   }
 
   private void removeAttacksUntilCapitalCanBeHeld(

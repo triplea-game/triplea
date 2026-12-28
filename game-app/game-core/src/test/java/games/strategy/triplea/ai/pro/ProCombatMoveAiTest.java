@@ -355,6 +355,33 @@ class ProCombatMoveAiTest {
     addTo(t, unitType("armour", data).create(armour, germans(data)));
   }
 
+  /// Germany's 5 tanks next door retake Norway from anything the one transport can land.
+  @Test
+  void hardBetaLandsOnlyTheCheapestUnitInAnEmptyTerritoryItCantHold() {
+    final GamePlayer british = british(gameData);
+    final Territory norway = territory("Norway", gameData);
+    final Territory karelia = territory("Karelia S.S.R.", gameData);
+    final Territory unitedKingdom = territory("United Kingdom", gameData);
+    for (final Territory t : gameData.getMap().getTerritories()) {
+      removeFrom(t, t.getUnits());
+      if (!t.isWater() && !t.getOwner().isNull()) {
+        t.setOwner(british);
+      }
+    }
+    norway.setOwner(germans(gameData));
+    karelia.setOwner(germans(gameData));
+    addTo(karelia, unitType("armour", gameData).create(5, germans(gameData)));
+    addTo(unitedKingdom, unitType("infantry", gameData).create(1, british));
+    addTo(unitedKingdom, unitType("armour", gameData).create(1, british));
+    addTo(territory("3 Sea Zone", gameData), unitType("transport", gameData).create(1, british));
+
+    moveBritishInCombat(new ProAi("British", "Hard Beta (AI)", true));
+
+    assertThat(norway.getMatches(Matches.unitIsOwnedBy(british)))
+        .extracting(u -> u.getType().getName())
+        .containsExactly("infantry");
+  }
+
   private void moveBritishInCombat(final ProAi ai) {
     moveInCombat(ai, gameData, british(gameData), "britishCombatMove");
   }
