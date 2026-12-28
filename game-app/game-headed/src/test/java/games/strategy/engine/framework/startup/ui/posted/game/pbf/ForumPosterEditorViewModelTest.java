@@ -234,6 +234,22 @@ class ForumPosterEditorViewModelTest extends AbstractClientSettingTestCase {
   }
 
   @Test
+  void passwordIsNotSentToAnotherForum() {
+    ClientSetting.aaForumToken.setValueAndFlush("saved login".toCharArray());
+    final ForumPosterEditorViewModel viewModel = new ForumPosterEditorViewModel(() -> {});
+    viewModel.setForumSelection(NodeBbForumPoster.TRIPLEA_FORUM_DISPLAY_NAME);
+    viewModel.setForumPassword("password".toCharArray());
+    final NodeBbTokenGenerator tokenGenerator = mock(NodeBbTokenGenerator.class);
+    viewModel.setTokenGeneratorSupplier(() -> tokenGenerator);
+
+    viewModel.setForumSelection(NodeBbForumPoster.AXIS_AND_ALLIES_ORG_DISPLAY_NAME);
+
+    assertThat(viewModel.isForumPasswordValid()).as("the saved login is used").isTrue();
+    assertThat(viewModel.acquireTokenAndDeletePassword()).isTrue();
+    verify(tokenGenerator, never()).generateToken(any(), any(), any());
+  }
+
+  @Test
   @ExtendWith(DisabledInHeadlessGraphicsEnvironment.class)
   void cancelledLoginKeepsThePasswordForTheNextLogin() throws Exception {
     final ForumPosterEditorViewModel viewModel = new ForumPosterEditorViewModel(() -> {});

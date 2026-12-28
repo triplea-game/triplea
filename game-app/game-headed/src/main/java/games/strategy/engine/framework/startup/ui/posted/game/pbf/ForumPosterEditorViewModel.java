@@ -163,6 +163,7 @@ class ForumPosterEditorViewModel {
   }
 
   synchronized void setForumSelection(final String forumSelection) {
+    final String previousForum = this.forumSelection;
     // if forumSelect is null or blank, default it to first forum selection option
     this.forumSelection =
         Optional.ofNullable(forumSelection)
@@ -173,6 +174,10 @@ class ForumPosterEditorViewModel {
         "Forum selection is driven by a drop-down to ensure user can never set it to null, "
             + "if setting to null from a game properties, we default to the first available "
             + "selection entry, forum selection should never be null or empty.");
+    if (!this.forumSelection.equals(previousForum)) {
+      // The password was typed for the previous forum, and must not be sent to this one.
+      Arrays.fill(tempPassword, '\0');
+    }
     forumUsername =
         this.forumSelection.equals(NodeBbForumPoster.TRIPLEA_FORUM_DISPLAY_NAME)
             ? ClientSetting.tripleaForumUsername.getValue().map(String::valueOf).orElse("")
