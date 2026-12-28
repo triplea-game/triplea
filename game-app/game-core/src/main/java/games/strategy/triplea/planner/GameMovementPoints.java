@@ -47,6 +47,11 @@ class GameMovementPoints implements MovementPoints {
   }
 
   @Override
+  public boolean hasMoved(final UUID unit) {
+    return units.get(unit).hasMoved();
+  }
+
+  @Override
   public boolean canEnterWithAnyMovementLeft() {
     return Properties.getEnterTerritoriesWithHigherMovementCostsThenRemainingMovement(properties);
   }

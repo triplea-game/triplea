@@ -15,6 +15,9 @@ interface MovementPoints {
 
   BigDecimal perTurn(UUID unit);
 
+  /** Whether the unit has moved this turn, on its own or as cargo. */
+  boolean hasMoved(UUID unit);
+
   /** Whether a map lets units take a step that costs more than they have left. */
   boolean canEnterWithAnyMovementLeft();
 
