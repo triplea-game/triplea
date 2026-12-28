@@ -11,6 +11,7 @@ import games.strategy.engine.data.ProductionRule;
 import games.strategy.engine.data.RepairRule;
 import games.strategy.engine.data.Resource;
 import games.strategy.engine.data.Unit;
+import games.strategy.engine.data.export.GameDataExporter;
 import games.strategy.engine.data.properties.GameProperties;
 import games.strategy.engine.data.properties.IEditableProperty;
 import games.strategy.engine.delegate.IDelegateBridge;
@@ -22,12 +23,17 @@ import games.strategy.triplea.Properties;
 import games.strategy.triplea.xml.TestMapGameData;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.io.InputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.triplea.io.IoUtils;
 import org.triplea.java.collections.IntegerMap;
+import org.triplea.map.data.elements.GamePlay;
 
 final class CombatMovePurchaseTest {
   private final GameData data = TestMapGameData.WW2V3_1941.getGameData();
@@ -147,6 +153,20 @@ final class CombatMovePurchaseTest {
 
     assertThat(sentToPlayers.getSequence().getSteps().stream().map(GameStep::getName))
         .containsSubsequence("germanCombatMove", "germanCombatPurchase");
+  }
+
+  @Test
+  void addedStepsAreLeftOutOfAnExportedMap(@TempDir final Path folder) throws IOException {
+    CombatMovePurchase.addCombatMovePurchaseSteps(data);
+    final Path map = folder.resolve("ww2v3_1941_test.xml");
+    try (InputStream xml = getClass().getClassLoader().getResourceAsStream("ww2v3_1941_test.xml")) {
+      Files.copy(xml, map);
+    }
+
+    assertThat(GameDataExporter.convertToXmlModel(data, map).getGamePlay().getSequence().getSteps())
+        .extracting(GamePlay.Sequence.Step::getName)
+        .contains("germanPurchase")
+        .doesNotContain("germanCombatPurchase");
   }
 
   private void setGameOption(final boolean on) {
