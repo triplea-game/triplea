@@ -847,6 +847,28 @@ class ProCombatMoveAiTest {
     assertThat(fightersJoiningALandingOf(1)).isEmpty();
   }
 
+  /// Three defenders kill at most three of the four infantry before the fighters can retreat.
+  @Test
+  void idleFightersJoinADoubtfulBattleThatCannotCostThemInTheFirstRound() {
+    assertThat(fightersJoiningALandingOfFourAgainst(3, true)).isNotEmpty();
+    assertThat(fightersJoiningALandingOfFourAgainst(4, true)).isEmpty();
+  }
+
+  @Test
+  void idleFightersStayOutOfADoubtfulBattleTheyCannotRetreatFrom() {
+    assertThat(fightersJoiningALandingOfFourAgainst(3, false)).isEmpty();
+  }
+
+  private static List<Unit> fightersJoiningALandingOfFourAgainst(
+      final int defenders, final boolean canPlanesRetreat) {
+    final GameData ww2v3 = japaneseFleetBesideHawaii(4);
+    ww2v3.getProperties().set(Constants.PARTIAL_AMPHIBIOUS_RETREAT, canPlanesRetreat);
+    addTo(
+        territory("Hawaiian Islands", ww2v3),
+        infantry(ww2v3).create(defenders - 1, americans(ww2v3)));
+    return fightersJoiningTheLanding(ww2v3);
+  }
+
   @Test
   void idleFightersStayOutOfABattleWithAnAaGun() {
     final GameData ww2v3 = japaneseFleetBesideHawaii(3);
@@ -930,7 +952,12 @@ class ProCombatMoveAiTest {
     final ProData proData = new ProData(true);
     proData.initializeSimulation(null, ww2v3, japanese(ww2v3));
     final ProTerritory landing = new ProTerritory(territory("Hawaiian Islands", ww2v3), proData);
-    landing.addUnits(territory("53 Sea Zone", ww2v3).getMatches(Matches.unitIsLand()));
+    final Territory zone = territory("53 Sea Zone", ww2v3);
+    final List<Unit> landUnits = zone.getMatches(Matches.unitIsLand());
+    landing.addUnits(landUnits);
+    landing
+        .getAmphibAttackMap()
+        .put(zone.getMatches(Matches.unitIsSeaTransport()).get(0), landUnits);
     final ProAi ai = new ProAi("Japanese", "Hard Beta (AI)", true);
     final AbstractProAi planner = mock(AbstractProAi.class);
     when(planner.getProData()).thenReturn(proData);
