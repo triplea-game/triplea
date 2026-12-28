@@ -414,5 +414,10 @@ public class ServerMessenger implements IServerMessenger, NioSocketListener {
     notifyConnectionsChanged(true, remote);
 
     log.info("Connection added to: {}", remote);
+    // The player can leave while the login is handled. The reader then found nobody to remove, and
+    // nothing else reports this connection again.
+    if (!channel.isOpen()) {
+      socketError(channel, new ClosedChannelException());
+    }
   }
 }

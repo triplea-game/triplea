@@ -12,6 +12,7 @@ import java.io.Serializable;
 import java.net.InetSocketAddress;
 import java.nio.channels.SocketChannel;
 import java.nio.channels.spi.SelectorProvider;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -79,6 +80,31 @@ class ServerMessengerJoinOrderTest {
   }
 
   @Test
+  void playerWhoLeftDuringTheLoginIsRemoved() throws Exception {
+    final List<String> changes = new ArrayList<>();
+    host.addConnectionChangeListener(
+        new IConnectionChangeListener() {
+          @Override
+          public void connectionAdded(final INode to) {
+            changes.add("added " + to.getName());
+          }
+
+          @Override
+          public void connectionRemoved(final INode to) {
+            changes.add("removed " + to.getName());
+          }
+        });
+
+    final SocketChannel channel = connection(new InetSocketAddress("192.0.2.1", 1));
+    channel.close();
+
+    finishLogin("player", channel);
+
+    assertThat(host.getNodes()).containsExactly(host.getLocalNode());
+    assertThat(changes).containsExactly("added player", "removed player");
+  }
+
+  @Test
   void hostReceivesItsOwnMessages() {
     final AtomicReference<Serializable> received = new AtomicReference<>();
     host.addMessageListener((message, from) -> received.set(message));
@@ -103,6 +129,11 @@ class ServerMessengerJoinOrderTest {
 
   private INode join(final String name, final int port) {
     final var address = new InetSocketAddress("192.0.2.1", port);
+    finishLogin(name, connection(address));
+    return new Node(name, address);
+  }
+
+  private static SocketChannel connection(final InetSocketAddress address) {
     final SocketChannel channel =
         mock(
             SocketChannel.class,
@@ -110,9 +141,12 @@ class ServerMessengerJoinOrderTest {
                 .useConstructor(SelectorProvider.provider())
                 .defaultAnswer(RETURNS_DEEP_STUBS));
     when(channel.socket().getRemoteSocketAddress()).thenReturn(address);
+    return channel;
+  }
+
+  private void finishLogin(final String name, final SocketChannel channel) {
     final ServerQuarantineConversation login = mock(ServerQuarantineConversation.class);
     when(login.getRemoteName()).thenReturn(name);
     host.socketUnquarantined(channel, login);
-    return new Node(name, address);
   }
 }
