@@ -16,6 +16,7 @@ class ManagedMapStoreTest {
   @Test
   void disposedStoreNoLongerListensToDownloadCoordinator() {
     final ManagedMapStore store = new ManagedMapStore();
+    DownloadCoordinator.instance.addDownloadListener(store);
     assertThat(DownloadCoordinator.instance.hasDownloadListener(store)).isTrue();
 
     store.dispose();

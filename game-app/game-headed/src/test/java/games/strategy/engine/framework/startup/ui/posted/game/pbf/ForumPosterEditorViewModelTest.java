@@ -1,10 +1,12 @@
 package games.strategy.engine.framework.startup.ui.posted.game.pbf;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -12,11 +14,15 @@ import static org.mockito.Mockito.when;
 import com.google.common.base.Preconditions;
 import games.strategy.engine.data.GameData;
 import games.strategy.engine.data.properties.GameProperties;
+import games.strategy.engine.framework.ui.background.WaitDialog;
 import games.strategy.engine.posted.game.pbf.IForumPoster;
 import games.strategy.engine.posted.game.pbf.NodeBbForumPoster;
 import games.strategy.engine.posted.game.pbf.NodeBbTokenGenerator;
 import games.strategy.triplea.settings.AbstractClientSettingTestCase;
 import games.strategy.triplea.settings.ClientSetting;
+import java.awt.Window;
+import java.awt.event.WindowEvent;
+import java.util.Arrays;
 import java.util.List;
 import java.util.function.BiConsumer;
 import org.junit.jupiter.api.DisplayName;
@@ -29,6 +35,8 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.triplea.java.ViewModelListener;
+import org.triplea.swing.SwingAction;
+import org.triplea.test.common.swing.DisabledInHeadlessGraphicsEnvironment;
 
 @ExtendWith(MockitoExtension.class)
 class ForumPosterEditorViewModelTest extends AbstractClientSettingTestCase {
@@ -197,6 +205,84 @@ class ForumPosterEditorViewModelTest extends AbstractClientSettingTestCase {
     verify(testPostAction).accept("forumSelection", 20);
     // No Token to revoke
     verify(tokenGenerator, times(0)).revokeToken(any(), anyInt());
+  }
+
+  @Test
+  void savedTokenIsRevokedOnlyAfterLoginSucceeds() {
+    ClientSetting.tripleaForumToken.setValueAndFlush("old".toCharArray());
+    ClientSetting.tripleaForumUserId.setValueAndFlush(5);
+    final ForumPosterEditorViewModel viewModel = new ForumPosterEditorViewModel(() -> {});
+    viewModel.setForumSelection(NodeBbForumPoster.TRIPLEA_FORUM_DISPLAY_NAME);
+    viewModel.setForumUsername("username");
+    viewModel.setForumPassword("password".toCharArray());
+    final NodeBbTokenGenerator tokenGenerator = mock(NodeBbTokenGenerator.class);
+    viewModel.setTokenGeneratorSupplier(() -> tokenGenerator);
+    final NodeBbTokenGenerator.TokenInfo newToken = mock(NodeBbTokenGenerator.TokenInfo.class);
+    when(newToken.getToken()).thenReturn("new");
+    when(tokenGenerator.generateToken(any(), any(), any()))
+        .thenThrow(new IllegalStateException("no answer"))
+        .thenReturn(newToken);
+
+    assertThatThrownBy(viewModel::acquireTokenAndDeletePassword)
+        .isInstanceOf(IllegalStateException.class);
+    verify(tokenGenerator, never()).revokeToken(any(), anyInt());
+    assertThat(ClientSetting.tripleaForumToken.getValue()).hasValue("old".toCharArray());
+
+    viewModel.acquireTokenAndDeletePassword();
+    verify(tokenGenerator, timeout(5000)).revokeToken("old", 5);
+    assertThat(ClientSetting.tripleaForumToken.getValue()).hasValue("new".toCharArray());
+  }
+
+  @Test
+  @ExtendWith(DisabledInHeadlessGraphicsEnvironment.class)
+  void cancelledLoginKeepsThePasswordForTheNextLogin() throws Exception {
+    final ForumPosterEditorViewModel viewModel = new ForumPosterEditorViewModel(() -> {});
+    viewModel.setForumSelection(NodeBbForumPoster.TRIPLEA_FORUM_DISPLAY_NAME);
+    viewModel.setForumUsername("username");
+    viewModel.setForumPassword("password".toCharArray());
+    final NodeBbTokenGenerator.TokenInfo newToken = mock(NodeBbTokenGenerator.TokenInfo.class);
+    when(newToken.getToken()).thenReturn("new");
+    final NodeBbTokenGenerator tokenGenerator = mock(NodeBbTokenGenerator.class);
+    when(tokenGenerator.generateToken("username", "password", null))
+        .thenAnswer(login -> cancelLogin())
+        .thenReturn(newToken);
+    viewModel.setTokenGeneratorSupplier(() -> tokenGenerator);
+
+    assertThat(SwingAction.invokeAndWaitResult(viewModel::acquireTokenAndDeletePassword)).isFalse();
+    assertThat(ClientSetting.tripleaForumToken.getValue()).isEmpty();
+
+    assertThat(viewModel.acquireTokenAndDeletePassword()).isTrue();
+    assertThat(ClientSetting.tripleaForumToken.getValue()).hasValue("new".toCharArray());
+  }
+
+  @Test
+  @ExtendWith(DisabledInHeadlessGraphicsEnvironment.class)
+  void cancelledLoginSendsNoTestPost() throws Exception {
+    final ForumPosterEditorViewModel viewModel = new ForumPosterEditorViewModel(() -> {});
+    viewModel.setTestPostAction(testPostAction);
+    viewModel.setTopicId("20");
+    viewModel.setForumUsername("username");
+    viewModel.setForumPassword("password".toCharArray());
+    final NodeBbTokenGenerator tokenGenerator = mock(NodeBbTokenGenerator.class);
+    when(tokenGenerator.generateToken("username", "password", null))
+        .thenAnswer(login -> cancelLogin());
+    viewModel.setTokenGeneratorSupplier(() -> tokenGenerator);
+
+    SwingAction.invokeAndWait(viewModel::testPostButtonClicked);
+
+    verify(testPostAction, never()).accept(any(), any());
+  }
+
+  /** Runs in place of the login, and closes its dialog on the UI thread, thus once it is shown. */
+  private static Object cancelLogin() throws InterruptedException {
+    SwingAction.invokeAndWait(
+        () ->
+            Arrays.stream(Window.getWindows())
+                .filter(window -> window instanceof WaitDialog && window.isVisible())
+                .forEach(
+                    dialog ->
+                        dialog.dispatchEvent(new WindowEvent(dialog, WindowEvent.WINDOW_CLOSING))));
+    return null;
   }
 
   @DisplayName("Ensure fields are valid if forum selection, topic id and credentials are set")

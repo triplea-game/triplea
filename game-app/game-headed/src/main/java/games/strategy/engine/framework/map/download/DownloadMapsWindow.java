@@ -87,6 +87,7 @@ public class DownloadMapsWindow extends JFrame {
     super(I18n.text("setup.DownloadMapsWindow.title"));
     this.downloadMapsWindowModel = downloadMapsWindowModel;
     getMapStore().addMapStatusListener(this::handleMapStatusChange);
+    DownloadCoordinator.instance.addDownloadListener(getMapStore());
 
     setDefaultCloseOperation(DISPOSE_ON_CLOSE);
     setSize(MIN_WIDTH, MIN_HEIGHT);

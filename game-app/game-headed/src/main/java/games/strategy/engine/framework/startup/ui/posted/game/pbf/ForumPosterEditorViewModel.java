@@ -27,6 +27,7 @@ import org.triplea.awt.OpenFileUtility;
 import org.triplea.java.Interruptibles;
 import org.triplea.java.Postconditions;
 import org.triplea.java.StringUtils;
+import org.triplea.java.ThreadRunner;
 import org.triplea.java.ViewModelListener;
 import org.triplea.java.collections.CollectionUtils;
 
@@ -89,18 +90,18 @@ class ForumPosterEditorViewModel {
     readyCallback.run();
   }
 
-  private NodeBbTokenGenerator.TokenInfo renewToken() {
-    revokeToken();
-
-    final var nodeBbTokenGenerator = tokenGeneratorSupplier.get();
-
-    return nodeBbTokenGenerator.generateToken(
-        forumUsername, new String(tempPassword), Strings.emptyToNull(otpCode));
+  private NodeBbTokenGenerator.TokenInfo generateToken() {
+    return tokenGeneratorSupplier
+        .get()
+        .generateToken(forumUsername, new String(tempPassword), Strings.emptyToNull(otpCode));
   }
 
-  void acquireTokenAndDeletePassword() {
+  /**
+   * Returns false if the player cancelled the login; the password is then kept for the next one.
+   */
+  boolean acquireTokenAndDeletePassword() {
     if (CharBuffer.wrap(tempPassword).chars().allMatch(c -> c == 0)) {
-      return;
+      return true;
     }
     final ClientSetting<char[]> tokenSetting = getTokenSetting();
 
@@ -113,16 +114,19 @@ class ForumPosterEditorViewModel {
                     () ->
                         BackgroundTaskRunner.runInBackgroundAndReturn(
                             I18n.text("setup.ForumPosterEditorViewModel.loggingIn"),
-                            this::renewToken))
+                            this::generateToken))
                 .result
-            : Optional.of(renewToken());
+            : Optional.of(generateToken());
 
     result.ifPresent(
         tokenInfo -> {
+          // Only now, so that a login that fails or is cancelled leaves a token that works.
+          ThreadRunner.runInNewThread(savedTokenRevocation());
           tokenSetting.setValueAndFlush(tokenInfo.getToken().toCharArray());
           uidSetting.setValueAndFlush(tokenInfo.getUserId());
+          Arrays.fill(tempPassword, '\0');
         });
-    Arrays.fill(tempPassword, '\0');
+    return result.isPresent();
   }
 
   private ClientSetting<char[]> getTokenSetting() {
@@ -250,8 +254,7 @@ class ForumPosterEditorViewModel {
   }
 
   synchronized void testPostButtonClicked() {
-    if (areFieldsValid()) {
-      acquireTokenAndDeletePassword();
+    if (areFieldsValid() && acquireTokenAndDeletePassword()) {
       testPostAction.accept(forumSelection, Integer.parseInt(topicId));
     }
   }
@@ -261,17 +264,15 @@ class ForumPosterEditorViewModel {
   }
 
   void revokeToken() {
-    final ClientSetting<char[]> tokenSetting = getTokenSetting();
-    final ClientSetting<Integer> uidSetting = getUidSetting();
+    savedTokenRevocation().run();
+  }
 
-    final var nodeBbTokenGenerator = tokenGeneratorSupplier.get();
-
-    tokenSetting
-        .getValue()
-        .ifPresent(
-            token ->
-                uidSetting
-                    .getValue()
-                    .ifPresent(uid -> nodeBbTokenGenerator.revokeToken(new String(token), uid)));
+  /** Reads the saved token at once, so that it can be replaced before it is revoked. */
+  private Runnable savedTokenRevocation() {
+    final Optional<char[]> token = getTokenSetting().getValue();
+    final Optional<Integer> userId = getUidSetting().getValue();
+    final NodeBbTokenGenerator tokenGenerator = tokenGeneratorSupplier.get();
+    return () ->
+        token.ifPresent(t -> userId.ifPresent(id -> tokenGenerator.revokeToken(new String(t), id)));
   }
 }

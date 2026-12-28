@@ -23,11 +23,14 @@ public class MapListingFetcher {
           .fetchMapListing()
           .getMaps();
     } catch (FeignException e) {
-      log.warn(
+      // The thread is interrupted if the user cancelled, who then needs no error message.
+      if (!Thread.currentThread().isInterrupted()) {
+        log.warn(
 """
 Failed to download the list of available maps from TripleA servers.
 You can download the needed maps manually into your TripleA maps subfolder from https://github.com/triplea-maps/""",
-          e);
+            e);
+      }
       return List.of();
     }
   }

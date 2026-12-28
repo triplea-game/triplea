@@ -31,6 +31,7 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.Observable;
 import java.util.Observer;
+import javax.annotation.Nullable;
 import javax.swing.ImageIcon;
 import javax.swing.JButton;
 import javax.swing.JDialog;
@@ -40,6 +41,7 @@ import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.SwingUtilities;
 import org.triplea.config.product.ProductVersionReader;
+import org.triplea.java.Interruptibles;
 import org.triplea.java.ThreadRunner;
 import org.triplea.swing.DialogBuilder;
 import org.triplea.swing.JButtonBuilder;
@@ -397,15 +399,27 @@ public final class GameSelectorPanel extends JPanel implements Observer {
   }
 
   public void gameSelected(final Path gameFile) {
-    BackgroundTaskRunner.runInBackground(
-        I18n.text("setup.GameSelectorPanel.loadingMap"),
-        () -> {
-          if (model.loadMap(gameFile)) {
-            setOriginalPropertiesMap(model.getGameData());
-            // only for new games, not saved games, we set the default options, and set them only
-            // once (the first time it is loaded)
-            gamePropertiesCache.loadCachedGamePropertiesInto(model.getGameData());
-          }
-        });
+    Interruptibles.awaitResult(
+            () ->
+                BackgroundTaskRunner.runInBackgroundAndReturn(
+                    I18n.text("setup.GameSelectorPanel.loadingMap"),
+                    () -> GameSelectorModel.parseMap(gameFile)))
+        .result
+        // This also runs in the background, since a host sends the new map's name to the lobby.
+        .ifPresent(
+            gameData ->
+                BackgroundTaskRunner.runInBackground(
+                    I18n.text("setup.GameSelectorPanel.loadingMap"),
+                    () -> selectMap(gameFile, gameData.orElse(null))));
+  }
+
+  private void selectMap(final Path gameFile, @Nullable final GameData gameData) {
+    model.selectMap(gameFile, gameData);
+    if (gameData != null) {
+      setOriginalPropertiesMap(gameData);
+      // only for new games, not saved games, we set the default options, and set them only
+      // once (the first time it is loaded)
+      gamePropertiesCache.loadCachedGamePropertiesInto(gameData);
+    }
   }
 }

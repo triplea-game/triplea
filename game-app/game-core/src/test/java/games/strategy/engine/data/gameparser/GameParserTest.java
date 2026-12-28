@@ -2,6 +2,10 @@ package games.strategy.engine.data.gameparser;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import games.strategy.engine.data.GameData;
 import games.strategy.engine.data.GamePlayer;
 import games.strategy.engine.data.GameState;
@@ -19,6 +23,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.slf4j.LoggerFactory;
 import org.triplea.util.Tuple;
 
 final class GameParserTest {
@@ -52,6 +57,30 @@ final class GameParserTest {
 
     assertThat(gameData.getGameName()).isEqualTo("Minimap");
     assertThat(gameData.getMapName()).isEqualTo("Some Map");
+  }
+
+  @Test
+  void brokenMapGivesAnErrorMessageUnlessItsLoadingWasCancelled(@TempDir final Path folder)
+      throws Exception {
+    final Path brokenMap = Files.writeString(folder.resolve("broken.xml"), "<game>");
+    final ListAppender<ILoggingEvent> logEvents = new ListAppender<>();
+    final Logger logger = (Logger) LoggerFactory.getLogger(GameParser.class);
+    logger.addAppender(logEvents);
+    logEvents.start();
+    logger.setLevel(Level.WARN);
+    try {
+      Thread.currentThread().interrupt();
+      assertThat(GameParser.parse(brokenMap, false)).isEmpty();
+      assertThat(Thread.interrupted()).isTrue();
+      assertThat(logEvents.list).isEmpty();
+
+      assertThat(GameParser.parse(brokenMap, false)).isEmpty();
+      assertThat(logEvents.list).hasSize(1);
+    } finally {
+      Thread.interrupted();
+      logger.setLevel(null);
+      logger.detachAppender(logEvents);
+    }
   }
 
   /** Asserts that we loaded a relatively complete looking game data. */
