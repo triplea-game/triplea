@@ -3,6 +3,7 @@ package games.strategy.triplea.planner;
 import com.google.common.collect.HashMultimap;
 import com.google.common.collect.SetMultimap;
 import games.strategy.engine.data.GameData;
+import games.strategy.engine.data.GameStep;
 import games.strategy.engine.data.MoveDescription;
 import games.strategy.engine.data.Route;
 import games.strategy.engine.data.Territory;
@@ -101,7 +102,10 @@ public class TurnPlanMover {
       return TripEstimator.estimate(
           plan.afterMoving(movesMade).keepReachable(getLocations(movesMade)),
           new GameMovementPoints(
-              gameData.getMap(), gameData.getUnits(), gameData.getRelationshipTracker()));
+              gameData.getMap(),
+              gameData.getUnits(),
+              gameData.getRelationshipTracker(),
+              gameData.getProperties()));
     }
   }
 
@@ -137,6 +141,9 @@ public class TurnPlanMover {
    */
   private boolean isLeavingFight(final PlannedMove move, final List<Leg> movesMade) {
     try (GameData.Unlocker ignored = gameData.acquireReadLock()) {
+      if (GameStep.isNonCombatMoveStepName(gameData.getSequence().getStep().getName())) {
+        return false;
+      }
       final Territory start = gameData.getMap().getTerritoryOrThrow(move.start());
       final Set<UUID> fighters =
           toUnits(move.units()).stream()

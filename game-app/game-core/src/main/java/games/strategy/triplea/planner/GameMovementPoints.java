@@ -5,6 +5,8 @@ import games.strategy.engine.data.RelationshipTracker;
 import games.strategy.engine.data.Territory;
 import games.strategy.engine.data.Unit;
 import games.strategy.engine.data.UnitsList;
+import games.strategy.engine.data.properties.GameProperties;
+import games.strategy.triplea.Properties;
 import games.strategy.triplea.attachments.TerritoryAttachment;
 import games.strategy.triplea.delegate.Matches;
 import games.strategy.triplea.delegate.TerritoryEffectHelper;
@@ -20,6 +22,7 @@ class GameMovementPoints implements MovementPoints {
   private final GameMap map;
   private final UnitsList units;
   private final RelationshipTracker relationshipTracker;
+  private final GameProperties properties;
 
   @Override
   public boolean isWater(final String territory) {
@@ -41,6 +44,11 @@ class GameMovementPoints implements MovementPoints {
     // without the bonus, eg: from a naval base, which only counts for the current turn
     final Unit mover = units.get(unit);
     return BigDecimal.valueOf(mover.getUnitAttachment().getMovement(mover.getOwner()));
+  }
+
+  @Override
+  public boolean canEnterWithAnyMovementLeft() {
+    return Properties.getEnterTerritoriesWithHigherMovementCostsThenRemainingMovement(properties);
   }
 
   @Override

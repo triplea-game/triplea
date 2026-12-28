@@ -15,6 +15,9 @@ interface MovementPoints {
 
   BigDecimal perTurn(UUID unit);
 
+  /** Whether a map lets units take a step that costs more than they have left. */
+  boolean canEnterWithAnyMovementLeft();
+
   /** The cost of each step, so one less than there are territories in the route. */
   List<BigDecimal> stepCosts(UUID unit, List<String> route);
 }
