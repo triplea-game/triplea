@@ -3526,19 +3526,36 @@ public class ProCombatMoveAi {
   }
 
   /**
-   * Whether land units cheaper than all of {@code planes}, sorted by value, take every hit. The AI
-   * loses a plane rather than its last land unit, so that is as likely as a capture.
+   * Whether land units cheaper than all of {@code planes}, sorted by value, take every hit of the
+   * first round, after which the planes can retreat, or of the whole battle if they can't. The AI
+   * loses a plane rather than its last land unit, so one has to be left.
    */
   private boolean isSafeForPlanes(final ProTerritory battle, final List<Unit> planes) {
     final int planeValue = proData.getUnitValue(planes.get(0).getType());
-    final List<Unit> attackers =
+    final List<Unit> cheaperLandUnits =
         CollectionUtils.getMatches(
             battle.getUnits(),
             unit ->
-                Matches.unitIsAir().test(unit)
-                    || proData.getUnitValue(unit.getType()) < planeValue);
+                Matches.unitIsLand().test(unit)
+                    && proData.getUnitValue(unit.getType()) < planeValue);
+    if (canPlanesRetreat(battle)) {
+      final int maxHits =
+          battle.getMaxEnemyDefenders(player).stream()
+              .mapToInt(unit -> unit.getUnitAttachment().getDefenseRolls(unit.getOwner()))
+              .sum();
+      return cheaperLandUnits.size() > maxHits;
+    }
+    final List<Unit> attackers =
+        with(cheaperLandUnits, CollectionUtils.getMatches(battle.getUnits(), Matches.unitIsAir()));
     return simulateAttack(battle, with(attackers, planes)).getCapturePercentage()
         >= MIN_SAFE_CAPTURE;
+  }
+
+  private boolean canPlanesRetreat(final ProTerritory battle) {
+    return battle.getAmphibAttackMap().isEmpty()
+        || Properties.getWW2V2(data.getProperties())
+        || Properties.getAttackerRetreatPlanes(data.getProperties())
+        || Properties.getPartialAmphibiousRetreat(data.getProperties());
   }
 
   private static List<Territory> getTerritories(final List<ProTerritory> attacks) {
