@@ -12,6 +12,7 @@ import games.strategy.engine.data.Territory;
 import games.strategy.engine.data.Unit;
 import games.strategy.engine.data.UnitType;
 import games.strategy.engine.data.util.BreadthFirstSearch;
+import games.strategy.triplea.Constants;
 import games.strategy.triplea.Properties;
 import games.strategy.triplea.ai.pro.data.ProBattleResult;
 import games.strategy.triplea.ai.pro.data.ProMyMoveOptions;
@@ -65,6 +66,11 @@ import org.triplea.java.collections.CollectionUtils;
 
 /** Pro non-combat move AI. */
 class ProNonCombatMoveAi {
+  private static final Predicate<Unit> IS_WARSHIP =
+      Matches.unitIsSea().and(Matches.unitIsNotSeaTransport());
+  private static final int NO_ROUTE = Integer.MAX_VALUE;
+  // Up to here the fight is about even, so an outmatched fleet makes a last stand.
+  private static final double LAST_STAND_ENEMY_WIN_PERCENTAGE = 60;
 
   private final ProOddsCalculator calc;
   private final ProData proData;
@@ -125,6 +131,9 @@ class ProNonCombatMoveAi {
     if (myCapital != null) {
       enemyDistanceToMyCapital =
           ProUtils.getClosestEnemyLandTerritoryDistance(data, player, myCapital);
+      if (proData.isBeta() && enemyDistanceToMyCapital < 0) {
+        moveOutmatchedFleetTowardFriendlyNavy(isCombatMove);
+      }
       moveUnitsToDefendTerritories(isCombatMove, prioritizedTerritories, enemyDistanceToMyCapital);
     }
 
@@ -480,6 +489,224 @@ class ProNonCombatMoveAi {
       ProLogger.debug(
           "Sea blocker: " + bestShip + " blocks " + bestZone + " to protect " + target.getKey());
     }
+  }
+
+  /**
+   * When the main fleet would lose to the strongest enemy fleet in reach, sails the whole navy one
+   * turn toward the strongest other friendly navy, to the least dangerous zone on the way. For a
+   * power that can only be attacked from the sea. The warships make a last stand instead if my next
+   * build makes the fight about even, or if a landing next to them would take my capital.
+   */
+  private void moveOutmatchedFleetTowardFriendlyNavy(final boolean isCombatMove) {
+    final Optional<Territory> mainFleetZone = findStrongestNavy(Matches.unitIsOwnedBy(player));
+    if (mainFleetZone.isEmpty()) {
+      return;
+    }
+    final Territory home = mainFleetZone.get();
+    final Map<Unit, Set<Territory>> shipMoveMap = new HashMap<>();
+    shipMoveMap.putAll(territoryManager.getDefendOptions().getUnitMoveMap());
+    shipMoveMap.putAll(territoryManager.getDefendOptions().getTransportMoveMap());
+    final List<Unit> ships =
+        home.getMatches(
+            Matches.unitIsSea()
+                .and(Matches.unitIsOwnedBy(player))
+                .and(u -> shipMoveMap.getOrDefault(u, Set.of()).size() > 1));
+    if (ships.stream().noneMatch(IS_WARSHIP) || !isOutmatched(home, List.of())) {
+      return;
+    }
+    if (!isOutmatched(home, findNextFleetBuildNextTo(home)) || guardsCapital(home)) {
+      final List<Unit> fleet =
+          findFleetSailingTo(home, CollectionUtils.getMatches(ships, IS_WARSHIP));
+      ProLogger.info("Last stand in " + home + ": " + summarizeUnits(fleet));
+      fleet.forEach(unit -> assignToFleet(unit, home));
+      return;
+    }
+
+    final Predicate<Territory> canSail =
+        ProMatches.territoryCanMoveSeaUnitsThrough(player, isCombatMove);
+    final Optional<Territory> friendlyNavy =
+        findStrongestNavy(
+            Matches.alliedUnit(player),
+            z -> !z.equals(home) && findSailingDistance(home, z, canSail, ships) < NO_ROUTE);
+    if (friendlyNavy.isEmpty()) {
+      return;
+    }
+    final int distance = findSailingDistance(home, friendlyNavy.get(), canSail, ships);
+    final Set<Territory> refuges = new HashSet<>(shipMoveMap.get(ships.getFirst()));
+    ships.forEach(ship -> refuges.retainAll(shipMoveMap.get(ship)));
+    refuges.removeIf(z -> findSailingDistance(z, friendlyNavy.get(), canSail, ships) >= distance);
+    final Map<Territory, Double> enemyWinPercentages = new HashMap<>();
+    for (final Territory z : refuges) {
+      final List<Unit> defenders = findFleetSailingTo(z, ships);
+      defenders.addAll(
+          territoryManager.getDefendOptions().getTerritoryMap().get(z).getCantMoveUnits());
+      enemyWinPercentages.put(z, findEnemyWinPercentage(z, List.of(), defenders));
+    }
+    refuges.stream()
+        .filter(z -> enemyWinPercentages.get(z) < 100 - proData.getMinWinPercentage())
+        .min(
+            Comparator.<Territory>comparingDouble(enemyWinPercentages::get)
+                .thenComparingInt(z -> findSailingDistance(z, friendlyNavy.get(), canSail, ships)))
+        .ifPresent(
+            refuge -> {
+              final List<Unit> fleet = findFleetSailingTo(refuge, ships);
+              ProLogger.info(
+                  String.format(
+                      "Outmatched fleet leaves %s for %s, toward the navy in %s: %s",
+                      home, refuge, friendlyNavy.get(), summarizeUnits(fleet)));
+              fleet.forEach(unit -> assignToFleet(unit, refuge));
+            });
+  }
+
+  private Optional<Territory> findStrongestNavy(final Predicate<Unit> owner) {
+    return findStrongestNavy(owner, z -> true);
+  }
+
+  private Optional<Territory> findStrongestNavy(
+      final Predicate<Unit> owner, final Predicate<Territory> condition) {
+    final Predicate<Unit> warship = IS_WARSHIP.and(owner);
+    return data.getMap().getTerritories().stream()
+        .filter(z -> z.isWater() && z.anyUnitsMatch(warship))
+        .filter(condition)
+        .max(
+            Comparator.comparingInt(
+                z -> TuvUtils.getTuv(z.getMatches(warship), proData.getUnitValueMap())));
+  }
+
+  /** Whether the enemy's attack plus its next build beats my best defence plus {@code myBuild}. */
+  private boolean isOutmatched(final Territory home, final List<Unit> myBuild) {
+    final ProTerritory attack = territoryManager.getEnemyAttackOptions().getMax(home);
+    if (attack == null || attack.getMaxUnits().stream().noneMatch(IS_WARSHIP)) {
+      return false;
+    }
+    final GamePlayer enemy = CollectionUtils.getAny(attack.getMaxUnits()).getOwner();
+    final List<Unit> defenders =
+        territoryManager.getDefendOptions().getTerritoryMap().get(home).getMaxDefenders();
+    defenders.removeAll(ProTransportUtils.getAirThatCantLandOnCarrier(player, home, defenders));
+    defenders.addAll(myBuild);
+    final double enemyWinPercentage =
+        findEnemyWinPercentage(
+            home,
+            ProPurchaseUtils.findBestFleet(
+                enemy, enemy.getResources().getQuantity(Constants.PUS), data),
+            defenders);
+    ProLogger.debug("Main fleet in " + home + ", enemy win%=" + enemyWinPercentage);
+    return enemyWinPercentage > LAST_STAND_ENEMY_WIN_PERCENTAGE;
+  }
+
+  private List<Unit> findNextFleetBuildNextTo(final Territory zone) {
+    return data.getMap()
+            .getNeighbors(zone, ProMatches.territoryHasFactoryAndIsNotConqueredOwnedLand(player))
+            .isEmpty()
+        ? List.of()
+        : ProPurchaseUtils.findBestFleet(
+            player, (int) ProUtils.getPlayerProduction(player, data), data);
+  }
+
+  /** Whether {@code home} borders my capital and only a landing from the sea would take it. */
+  private boolean guardsCapital(final Territory home) {
+    final Territory capital = proData.getMyCapital();
+    final Map<Territory, ProTerritory> moveMap =
+        territoryManager.getDefendOptions().getTerritoryMap();
+    return moveMap.containsKey(capital)
+        && data.getMap().getNeighbors(home).contains(capital)
+        && !ProSeaBlockerUtils.findAmphibOnlyTargets(
+                proData,
+                calc,
+                territoryManager.getEnemyAttackOptions(),
+                List.of(capital),
+                t -> moveMap.get(t).getMaxDefenders())
+            .isEmpty();
+  }
+
+  private double findEnemyWinPercentage(
+      final Territory zone, final List<Unit> enemyBuild, final List<Unit> defenders) {
+    final ProTerritory attack = territoryManager.getEnemyAttackOptions().getMax(zone);
+    if (attack == null) {
+      return 0;
+    }
+    final List<Unit> attackers = new ArrayList<>(attack.getMaxUnits());
+    attackers.addAll(enemyBuild);
+    return calc.estimateDefendBattleResults(
+            proData, zone, attackers, defenders, attack.getMaxBombardUnits())
+        .getWinPercentage();
+  }
+
+  private int findSailingDistance(
+      final Territory from,
+      final Territory to,
+      final Predicate<Territory> canSail,
+      final List<Unit> ships) {
+    return from.equals(to)
+        ? 0
+        : data.getMap()
+            .getRouteForUnits(from, to, canSail, ships, player)
+            .map(Route::numberOfSteps)
+            .orElse(NO_ROUTE);
+  }
+
+  /**
+   * {@code ships}, my other warships that can reach {@code zone}, and the planes at sea that fit on
+   * their carriers there. A plane that can help hold a threatened capital stays behind.
+   */
+  private List<Unit> findFleetSailingTo(final Territory zone, final List<Unit> ships) {
+    final Map<Territory, ProTerritory> moveMap =
+        territoryManager.getDefendOptions().getTerritoryMap();
+    final Territory capital = proData.getMyCapital();
+    final ProTerritory capitalAttack = territoryManager.getEnemyAttackOptions().getMax(capital);
+    final boolean isCapitalThreatened =
+        capitalAttack != null && !capitalAttack.getMaxAmphibUnits().isEmpty();
+    final List<Unit> fleet = new ArrayList<>(ships);
+    final List<Unit> planes = new ArrayList<>();
+    territoryManager
+        .getDefendOptions()
+        .getUnitMoveMap()
+        .forEach(
+            (unit, destinations) -> {
+              if (!destinations.contains(zone) || !unit.isOwnedBy(player)) {
+                return;
+              }
+              if (IS_WARSHIP.test(unit) && !fleet.contains(unit)) {
+                fleet.add(unit);
+              } else if (Matches.unitCanLandOnCarrier().test(unit)
+                  && unitTerritoryMap.get(unit).isWater()
+                  && !(isCapitalThreatened && destinations.contains(capital))) {
+                planes.add(unit);
+              }
+            });
+    final Set<Unit> aboard = new HashSet<>(fleet);
+    aboard.addAll(moveMap.get(zone).getCantMoveUnits());
+    fleet.forEach(ship -> aboard.addAll(findAlliedPlanesAboard(ship)));
+    for (final Unit plane : planes) {
+      if (ProTransportUtils.validateCarrierCapacity(player, zone, aboard, plane)) {
+        aboard.add(plane);
+        fleet.add(plane);
+      }
+    }
+    return fleet;
+  }
+
+  private void assignToFleet(final Unit unit, final Territory zone) {
+    final ProMyMoveOptions options = territoryManager.getDefendOptions();
+    final ProTerritory destination = options.getTerritoryMap().get(zone);
+    final Territory start = unitTerritoryMap.get(unit);
+    options.getUnitMoveMap().remove(unit);
+    options.getTransportMoveMap().remove(unit);
+    options.getTransportList().removeIf(transport -> transport.getTransport().equals(unit));
+    if (unit.isTransporting(start)) {
+      final List<Unit> cargo = List.copyOf(unit.getTransporting(start));
+      destination.addUnits(cargo);
+      destination.putAmphibAttackMap(unit, cargo);
+      cargo.forEach(options.getUnitMoveMap()::remove);
+    } else {
+      destination.addUnit(unit);
+    }
+    destination.addCantMoveUnits(findAlliedPlanesAboard(unit));
+  }
+
+  private Collection<Unit> findAlliedPlanesAboard(final Unit ship) {
+    return MoveValidator.carrierMustMoveWith(unitTerritoryMap.get(ship), player)
+        .getOrDefault(ship, List.of());
   }
 
   private void determineIfMoveTerritoriesCanBeHeld() {
