@@ -13,6 +13,8 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import games.strategy.engine.data.Change;
+import games.strategy.engine.data.GameData;
+import games.strategy.engine.data.GamePlayer;
 import games.strategy.engine.data.MoveDescription;
 import games.strategy.engine.data.Route;
 import games.strategy.engine.data.Unit;
@@ -29,6 +31,7 @@ import games.strategy.triplea.delegate.battle.steps.retreat.OffensiveGeneralRetr
 import games.strategy.triplea.delegate.dice.RollDiceFactory;
 import games.strategy.triplea.delegate.power.calculator.CombatValueBuilder;
 import games.strategy.triplea.util.TransportUtils;
+import games.strategy.triplea.xml.TestMapGameData;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
@@ -1325,5 +1328,25 @@ class MoveDelegateTest extends AbstractDelegateTestCase {
     final Optional<Route> optionalRoute = gameData.getMap().getRoute(angola, russia, it -> true);
     assertTrue(optionalRoute.isPresent());
     assertEquals(optionalRoute.get().getEnd(), russia);
+  }
+
+  @Test
+  void shipIsRepairedAtTheHighestRateOfTheUnitsThatCanRepairIt() throws Exception {
+    final GameData global1940 = TestMapGameData.GLOBAL1940.getGameData();
+    final GamePlayer player = GameDataTestUtil.british(global1940);
+    final Unit repairingFighter = GameDataTestUtil.fighter(global1940).create(player);
+    final Unit damagedCarrier = GameDataTestUtil.carrier(global1940).create(player);
+    final UnitType harbour = global1940.getUnitTypeList().getUnitTypeOrThrow("harbour");
+    repairingFighter.getUnitAttachment().getPropertyOrThrow("repairsUnits").setValue("1:carrier");
+    harbour.getUnitAttachment().getPropertyOrThrow("repairsUnits").setValue("3:carrier");
+    damagedCarrier.getUnitAttachment().setHitPoints(6);
+    damagedCarrier.setHits(5);
+    GameDataTestUtil.territory("110 Sea Zone", global1940)
+        .getUnitCollection()
+        .addAll(List.of(repairingFighter, damagedCarrier));
+
+    MoveDelegate.repairMultipleHitPointUnits(newDelegateBridge(player), player);
+
+    assertEquals(2, damagedCarrier.getHits(), "Repaired by the harbour in the United Kingdom");
   }
 }
