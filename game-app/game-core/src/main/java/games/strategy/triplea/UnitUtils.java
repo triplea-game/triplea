@@ -207,6 +207,11 @@ public class UnitUtils {
     if (!unloaded.isEmpty()) {
       unitChange.add(
           ChangeFactory.unitPropertyChange(receivingUnit, unloaded, Unit.PropertyName.UNLOADED));
+      unitChange.add(
+          ChangeFactory.unitPropertyChange(
+              receivingUnit,
+              unitGivingAttributes.getWasMovedAfterUnloading(),
+              Unit.PropertyName.MOVED_AFTER_UNLOADING));
     }
 
     final List<Unit> transporting = unitGivingAttributes.getTransporting();

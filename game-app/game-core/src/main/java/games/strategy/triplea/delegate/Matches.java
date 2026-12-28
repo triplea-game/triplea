@@ -1367,7 +1367,7 @@ public final class Matches {
 
   public static Predicate<Unit> transportCannotUnload(final Territory territory) {
     return transport -> {
-      if (TransportTracker.hasTransportUnloadedInPreviousPhase(transport)) {
+      if (TransportTracker.isUnloadBlockedByPreviousPhase(transport, territory)) {
         return true;
       }
       return TransportTracker.isTransportUnloadRestrictedToAnotherTerritory(transport, territory)

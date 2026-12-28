@@ -776,6 +776,92 @@ class RevisedTest extends AbstractClientSettingTestCase {
   }
 
   @Test
+  void testUnloadAgainAfterCombatIntoSameTerritory() {
+    gameData.getProperties().set(Constants.SEA_TRANSPORTS_CAN_UNLOAD_AGAIN_AFTER_COMBAT, true);
+    final Territory sz5 = gameData.getMap().getTerritoryOrNull("5 Sea Zone");
+    final Territory eastEurope = gameData.getMap().getTerritoryOrNull("Eastern Europe");
+    final UnitType infantryType = GameDataTestUtil.infantry(gameData);
+    final GamePlayer germans = GameDataTestUtil.germans(gameData);
+    final AbstractMoveDelegate moveDelegate = gameData.getMoveDelegate();
+    final IDelegateBridge bridge = newDelegateBridge(germans);
+    advanceToStep(bridge, "CombatMove");
+    moveDelegate.setDelegateBridgeAndPlayer(bridge);
+    moveDelegate.start();
+    final Route eeToSz5 = new Route(eastEurope, sz5);
+    // load the transport in the baltic
+    final List<Unit> infantry =
+        eastEurope.getUnitCollection().getMatches(Matches.unitIsOfType(infantryType));
+    assertEquals(2, infantry.size());
+    final Unit transport = sz5.getUnitCollection().getMatches(Matches.unitIsSeaTransport()).get(0);
+    Optional<String> error =
+        moveDelegate.performMove(
+            new MoveDescription(
+                infantry, eeToSz5, Map.of(infantry.get(0), transport, infantry.get(1), transport)));
+    assertValid(error);
+    // unload one infantry to Norway
+    final Territory norway = gameData.getMap().getTerritoryOrNull("Norway");
+    final Route sz5ToNorway = new Route(sz5, norway);
+    error = moveDelegate.move(infantry.subList(0, 1), sz5ToNorway);
+    assertValid(error);
+    assertTrue(infantry.get(0).getWasUnloadedInCombatPhase());
+    // start non combat
+    moveDelegate.end();
+    advanceToStep(bridge, "germanNonCombatMove");
+    // the transport tracker relies on the step name
+    while (!gameData.getSequence().getStep().getName().equals("germanNonCombatMove")) {
+      gameData.getSequence().next();
+    }
+    moveDelegate.setDelegateBridgeAndPlayer(bridge);
+    moveDelegate.start();
+    error = moveDelegate.move(infantry.subList(1, 2), sz5ToNorway);
+    assertValid(error);
+    assertEquals(norway, infantry.get(1).getUnloadedTo());
+  }
+
+  @Test
+  void testUnloadAgainAfterCombatNotIntoOtherTerritory() {
+    gameData.getProperties().set(Constants.SEA_TRANSPORTS_CAN_UNLOAD_AGAIN_AFTER_COMBAT, true);
+    final Territory sz5 = gameData.getMap().getTerritoryOrNull("5 Sea Zone");
+    final Territory eastEurope = gameData.getMap().getTerritoryOrNull("Eastern Europe");
+    final UnitType infantryType = GameDataTestUtil.infantry(gameData);
+    final GamePlayer germans = GameDataTestUtil.germans(gameData);
+    final AbstractMoveDelegate moveDelegate = gameData.getMoveDelegate();
+    final IDelegateBridge bridge = newDelegateBridge(germans);
+    advanceToStep(bridge, "CombatMove");
+    moveDelegate.setDelegateBridgeAndPlayer(bridge);
+    moveDelegate.start();
+    final Route eeToSz5 = new Route(eastEurope, sz5);
+    // load the transport in the baltic
+    final List<Unit> infantry =
+        eastEurope.getUnitCollection().getMatches(Matches.unitIsOfType(infantryType));
+    assertEquals(2, infantry.size());
+    final Unit transport = sz5.getUnitCollection().getMatches(Matches.unitIsSeaTransport()).get(0);
+    Optional<String> error =
+        moveDelegate.performMove(
+            new MoveDescription(
+                infantry, eeToSz5, Map.of(infantry.get(0), transport, infantry.get(1), transport)));
+    assertValid(error);
+    // unload one infantry to Norway
+    final Territory norway = gameData.getMap().getTerritoryOrNull("Norway");
+    final Route sz5ToNorway = new Route(sz5, norway);
+    error = moveDelegate.move(infantry.subList(0, 1), sz5ToNorway);
+    assertValid(error);
+    assertTrue(infantry.get(0).getWasUnloadedInCombatPhase());
+    // start non combat
+    moveDelegate.end();
+    advanceToStep(bridge, "germanNonCombatMove");
+    // the transport tracker relies on the step name
+    while (!gameData.getSequence().getStep().getName().equals("germanNonCombatMove")) {
+      gameData.getSequence().next();
+    }
+    moveDelegate.setDelegateBridgeAndPlayer(bridge);
+    moveDelegate.start();
+    error = moveDelegate.move(infantry.subList(1, 2), new Route(sz5, eastEurope));
+    assertError(error);
+    assertTrue(error.get().startsWith(I18n.text("rules.MoveValidator.unloadedInPreviousPhase")));
+  }
+
+  @Test
   void testSubAttackTransportNonCombat() {
     final Territory sz1 = territory("1 Sea Zone", gameData);
     final Territory sz8 = territory("8 Sea Zone", gameData);

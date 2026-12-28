@@ -334,6 +334,11 @@ public class MoveDelegate extends AbstractMoveDelegate {
             ChangeFactory.unitPropertyChange(
                 unit, Boolean.FALSE, Unit.PropertyName.UNLOADED_IN_COMBAT_PHASE));
       }
+      if (unit.getWasMovedAfterUnloading()) {
+        change.add(
+            ChangeFactory.unitPropertyChange(
+                unit, Boolean.FALSE, Unit.PropertyName.MOVED_AFTER_UNLOADING));
+      }
       if (unit.getWasAmphibious()) {
         change.add(
             ChangeFactory.unitPropertyChange(

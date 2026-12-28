@@ -109,6 +109,14 @@ public final class Properties implements Constants {
     return properties.get(TRANSPORT_UNLOAD_RESTRICTED, false);
   }
 
+  /**
+   * Can a sea transport that unloaded in combat move unload more cargo into the same territory
+   * during non-combat move.
+   */
+  public static boolean getSeaTransportsCanUnloadAgainAfterCombat(final GameProperties properties) {
+    return properties.get(SEA_TRANSPORTS_CAN_UNLOAD_AGAIN_AFTER_COMBAT, false);
+  }
+
   /** Are AA casualties chosen randomly. */
   public static boolean getRandomAaCasualties(final GameProperties properties) {
     return properties.get(RANDOM_AA_CASUALTIES, false);

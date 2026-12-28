@@ -43,6 +43,7 @@ public class Unit extends GameDataComponent implements DynamicallyModifiable {
     LOADED_THIS_TURN("wasLoadedThisTurn"),
     UNLOADED_TO("unloadedTo"),
     UNLOADED_IN_COMBAT_PHASE("wasUnloadedInCombatPhase"),
+    MOVED_AFTER_UNLOADING("wasMovedAfterUnloading"),
     ALREADY_MOVED("alreadyMoved"),
     BONUS_MOVEMENT("bonusMovement"),
     SUBMERGED("submerged"),
@@ -91,6 +92,8 @@ public class Unit extends GameDataComponent implements DynamicallyModifiable {
   @Getter private Territory unloadedTo = null;
   // was this unit unloaded in combat phase this turn?
   private boolean wasUnloadedInCombatPhase = false;
+  // has this transport moved since it unloaded units this turn?
+  private boolean wasMovedAfterUnloading = false;
   // movement used this turn
   @Getter private BigDecimal alreadyMoved = BigDecimal.ZERO;
   // movement used this turn
@@ -285,6 +288,9 @@ public class Unit extends GameDataComponent implements DynamicallyModifiable {
                             MutableProperty.ofSimple(
                                 this::setWasUnloadedInCombatPhase,
                                 this::getWasUnloadedInCombatPhase);
+                        case MOVED_AFTER_UNLOADING ->
+                            MutableProperty.ofSimple(
+                                this::setWasMovedAfterUnloading, this::getWasMovedAfterUnloading);
                         case ALREADY_MOVED ->
                             MutableProperty.ofSimple(this::setAlreadyMoved, this::getAlreadyMoved);
                         case BONUS_MOVEMENT ->
@@ -491,6 +497,14 @@ public class Unit extends GameDataComponent implements DynamicallyModifiable {
 
   private void setWasUnloadedInCombatPhase(final boolean value) {
     wasUnloadedInCombatPhase = value;
+  }
+
+  public boolean getWasMovedAfterUnloading() {
+    return wasMovedAfterUnloading;
+  }
+
+  private void setWasMovedAfterUnloading(final boolean value) {
+    wasMovedAfterUnloading = value;
   }
 
   public void setAlreadyMoved(final BigDecimal alreadyMoved) {
