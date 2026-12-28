@@ -75,11 +75,11 @@ public class ProCombatMoveAi {
    */
   private static final double MIN_PLANE_GAIN = 1;
 
-  /**
-   * Least chance to capture, in percent, of an attack that is no risk for the planes in it: at most
-   * one of about 100 simulated battles fails.
-   */
-  private static final double MIN_SAFE_CAPTURE = 98;
+  /** Least chance to capture, in percent, of an attack that planes join but can't retreat from. */
+  private static final double MIN_SAFE_CAPTURE = 95;
+
+  /** Chance to capture, in percent, from which more planes would hardly add to it. */
+  private static final double SETTLED_CAPTURE = 98;
 
   /** What a bomber's raid is expected to cost the enemy. */
   private static final int RAID_DAMAGE = 3;
@@ -3522,7 +3522,7 @@ public class ProCombatMoveAi {
   private boolean isSettled(final ProTerritory battle, final List<Unit> attackers) {
     return ProBattleUtils.checkForOverwhelmingWin(
             battle.getTerritory(), attackers, battle.getMaxEnemyDefenders(player))
-        && simulateAttack(battle, attackers).getCapturePercentage() >= MIN_SAFE_CAPTURE;
+        && simulateAttack(battle, attackers).getCapturePercentage() >= SETTLED_CAPTURE;
   }
 
   /**
