@@ -8,6 +8,7 @@ import static games.strategy.triplea.delegate.MockDelegateBridge.advanceToStep;
 import static games.strategy.triplea.delegate.MockDelegateBridge.newDelegateBridge;
 import static games.strategy.triplea.delegate.MockDelegateBridge.whenGetRandom;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -125,6 +126,22 @@ class StrategicBombingRaidBattleTest extends AbstractClientSettingTestCase {
 
     assertThat(loaded.getUnits().get(factory.getId()).getUnitDamage()).isEqualTo(3);
     assertThat(loaded.getUnits().get(airfield.getId()).getUnitDamage()).isEqualTo(3);
+  }
+
+  /** They remove the casualties so far from this collection, and fire at the rest. */
+  @Test
+  void olderVersionsThatLoadASaveFireAtTheAttackersOfTheTarget() {
+    final var raid =
+        (StrategicBombingRaidBattle)
+            gameData
+                .getBattleDelegate()
+                .getBattleTracker()
+                .getPendingBattle(unitedKingdom, BattleType.BOMBING_RAID);
+
+    final var attackers = raid.new FireAa(factory).validAttackingUnitsForThisRoll;
+
+    assertThat(attackers).containsExactly(bombers.get(0));
+    assertThatCode(() -> attackers.removeAll(List.of())).doesNotThrowAnyException();
   }
 
   @Test
