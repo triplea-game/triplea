@@ -1,12 +1,18 @@
 package games.strategy.triplea.ai.pro;
 
 import static games.strategy.triplea.delegate.GameDataTestUtil.addTo;
+import static games.strategy.triplea.delegate.GameDataTestUtil.armour;
+import static games.strategy.triplea.delegate.GameDataTestUtil.bomber;
 import static games.strategy.triplea.delegate.GameDataTestUtil.british;
+import static games.strategy.triplea.delegate.GameDataTestUtil.destroyer;
+import static games.strategy.triplea.delegate.GameDataTestUtil.fighter;
 import static games.strategy.triplea.delegate.GameDataTestUtil.germans;
+import static games.strategy.triplea.delegate.GameDataTestUtil.infantry;
 import static games.strategy.triplea.delegate.GameDataTestUtil.makeGameLowLuck;
 import static games.strategy.triplea.delegate.GameDataTestUtil.removeFrom;
 import static games.strategy.triplea.delegate.GameDataTestUtil.russians;
 import static games.strategy.triplea.delegate.GameDataTestUtil.territory;
+import static games.strategy.triplea.delegate.GameDataTestUtil.transport;
 import static games.strategy.triplea.delegate.GameDataTestUtil.unitType;
 import static games.strategy.triplea.delegate.MockDelegateBridge.advanceToStep;
 import static games.strategy.triplea.delegate.MockDelegateBridge.newDelegateBridge;
@@ -380,6 +386,49 @@ class ProCombatMoveAiTest {
     assertThat(norway.getMatches(Matches.unitIsOwnedBy(british)))
         .extracting(u -> u.getType().getName())
         .containsExactly("infantry");
+  }
+
+  /// The landing and the fighter beat the lone German fighter in Morocco without the bomber. At sea
+  /// the bomber saves British ships and planes. The German tanks retake Morocco.
+  @Test
+  void hardBetaSendsABomberThatAWonLandingDoesNotNeedToTheSeaBattle() {
+    final GameData ww2v3 = TestMapGameData.WW2V3_1941.getGameData();
+    makeGameLowLuck(ww2v3);
+    final GamePlayer british = british(ww2v3);
+    final GamePlayer germans = germans(ww2v3);
+    for (final Territory t : ww2v3.getMap().getTerritories()) {
+      removeFrom(t, t.getUnits());
+      if (!t.isWater() && !t.getOwner().isNull()) {
+        t.setOwner(british);
+      }
+    }
+    final Territory morocco = territory("Morocco Algeria", ww2v3);
+    final Territory libya = territory("Libya", ww2v3);
+    final Territory baltic = territory("5 Sea Zone", ww2v3);
+    final Territory unitedKingdom = territory("United Kingdom", ww2v3);
+    morocco.setOwner(germans);
+    libya.setOwner(germans);
+    addTo(morocco, fighter(ww2v3).create(1, germans));
+    addTo(libya, armour(ww2v3).create(5, germans));
+    addTo(baltic, unitType("cruiser", ww2v3).create(2, germans));
+    addTo(baltic, transport(ww2v3).create(1, germans));
+    addTo(unitedKingdom, infantry(ww2v3).create(1, british));
+    addTo(unitedKingdom, unitType("artillery", ww2v3).create(1, british));
+    addTo(unitedKingdom, fighter(ww2v3).create(2, british));
+    addTo(unitedKingdom, bomber(ww2v3).create(1, british));
+    addTo(territory("Egypt", ww2v3), infantry(ww2v3).create(1, british));
+    addTo(territory("Egypt", ww2v3), fighter(ww2v3).create(1, british));
+    addTo(territory("6 Sea Zone", ww2v3), destroyer(ww2v3).create(1, british));
+    addTo(territory("8 Sea Zone", ww2v3), transport(ww2v3).create(1, british));
+
+    moveInCombat(new ProAi("British", "Hard Beta (AI)", true), ww2v3, british, "britishCombatMove");
+
+    assertThat(morocco.getMatches(Matches.unitIsOwnedBy(british)))
+        .extracting(u -> u.getType().getName())
+        .containsExactlyInAnyOrder("infantry", "artillery", "fighter");
+    assertThat(baltic.getMatches(Matches.unitIsOwnedBy(british)))
+        .extracting(u -> u.getType().getName())
+        .containsExactlyInAnyOrder("destroyer", "fighter", "fighter", "bomber");
   }
 
   private void moveBritishInCombat(final ProAi ai) {
