@@ -405,6 +405,8 @@ public class TripleAPlayer extends AbstractBasePlayer {
             ui.notifyErrorOffEdt(error);
             // don't give up, keep going
             purchase(bid, true);
+          } else {
+            CombatMovePurchasePlan.fitPendingOfCurrentStepToResources(data, gamePlayer);
           }
         }
       }

@@ -272,8 +272,27 @@ public class CombatMovePurchasePlan {
     }
   }
 
-  public static IntegerMap<Resource> costOfPendingOfCurrentStep(final GameData data) {
+  /**
+   * Returns what the units planned during combat move cost, so repairs in the step after it leave
+   * enough for them. In any other step the units are picked after repairs, so this is zero.
+   */
+  public static IntegerMap<Resource> costOfUnitsPlannedBeforeRepairs(final GameData data) {
+    if (!CombatMovePurchase.isInCombatMovePurchaseStep(data)) {
+      return new IntegerMap<>();
+    }
     return pendingOfCurrentStep(data).map(CombatMovePurchase::costOf).orElseGet(IntegerMap::new);
+  }
+
+  /** Takes off units picked earlier in this step that the player can no longer pay for. */
+  public static void fitPendingOfCurrentStepToResources(
+      final GameData data, final GamePlayer gamePlayer) {
+    pendingOfCurrentStep(data)
+        .ifPresent(
+            pending ->
+                setPendingOfCurrentStep(
+                    data,
+                    CombatMovePurchase.fitToResources(
+                        pending, gamePlayer.getResources().getResourcesCopy())));
   }
 
   private static Optional<Map<Unit, IntegerMap<RepairRule>>> pendingRepairsOfCurrentStep(

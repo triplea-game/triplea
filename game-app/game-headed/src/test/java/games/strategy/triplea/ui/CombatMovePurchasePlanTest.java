@@ -98,6 +98,41 @@ final class CombatMovePurchasePlanTest {
   }
 
   @Test
+  void unitsPickedInTheNormalPurchaseStepDoNotLowerWhatRepairsCanUse() {
+    goToStep("germanPurchase");
+    purchaseDelegate().setPendingProductionRules(twoOfFirstRule);
+
+    assertThat(CombatMovePurchasePlan.costOfUnitsPlannedBeforeRepairs(data).totalValues()).isZero();
+  }
+
+  @Test
+  void unitsPlannedDuringCombatMoveLowerWhatRepairsCanUse() {
+    goToStep("germanCombatMove");
+    plan.setForCombatMove(data, germans, twoOfFirstRule);
+    goToStep("germanCombatPurchase");
+
+    assertThat(CombatMovePurchasePlan.costOfUnitsPlannedBeforeRepairs(data))
+        .isEqualTo(CombatMovePurchase.costOf(twoOfFirstRule));
+  }
+
+  @Test
+  void unitsPickedBeforeRepairsAreTrimmedToWhatIsLeft() {
+    goToStep("germanPurchase");
+    final ProductionRule rule = germans.getProductionFrontier().getRules().get(0);
+    final IntegerMap<ProductionRule> five = new IntegerMap<>();
+    five.put(rule, 5);
+    purchaseDelegate().setPendingProductionRules(five);
+    final var pus = data.getResourceList().getResourceOrThrow("PUs");
+    final int cost = rule.getCosts().getInt(pus);
+    germans.getResources().removeResourceUpTo(pus, germans.getResources().getQuantity(pus));
+    germans.getResources().addResource(pus, cost * 3);
+
+    CombatMovePurchasePlan.fitPendingOfCurrentStepToResources(data, germans);
+
+    assertThat(purchaseDelegate().getPendingProductionRules().getInt(rule)).isEqualTo(3);
+  }
+
+  @Test
   void repairPlannedDuringCombatMoveIsTakenOnceAtThePurchaseStep() {
     final Map<Unit, IntegerMap<RepairRule>> repair = Map.of(germanFactory(), oneRepair());
     goToStep("germanCombatMove");
