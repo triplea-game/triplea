@@ -1,17 +1,22 @@
 package games.strategy.triplea.ai.pro;
 
 import static games.strategy.triplea.delegate.GameDataTestUtil.addTo;
+import static games.strategy.triplea.delegate.GameDataTestUtil.americans;
 import static games.strategy.triplea.delegate.GameDataTestUtil.armour;
 import static games.strategy.triplea.delegate.GameDataTestUtil.artillery;
+import static games.strategy.triplea.delegate.GameDataTestUtil.battleship;
 import static games.strategy.triplea.delegate.GameDataTestUtil.british;
+import static games.strategy.triplea.delegate.GameDataTestUtil.carrier;
 import static games.strategy.triplea.delegate.GameDataTestUtil.factory;
 import static games.strategy.triplea.delegate.GameDataTestUtil.fighter;
 import static games.strategy.triplea.delegate.GameDataTestUtil.germans;
 import static games.strategy.triplea.delegate.GameDataTestUtil.infantry;
+import static games.strategy.triplea.delegate.GameDataTestUtil.japanese;
 import static games.strategy.triplea.delegate.GameDataTestUtil.makeGameLowLuck;
 import static games.strategy.triplea.delegate.GameDataTestUtil.removeFrom;
 import static games.strategy.triplea.delegate.GameDataTestUtil.russians;
 import static games.strategy.triplea.delegate.GameDataTestUtil.territory;
+import static games.strategy.triplea.delegate.GameDataTestUtil.transport;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.atLeast;
@@ -32,9 +37,12 @@ import games.strategy.triplea.delegate.remote.IMoveDelegate;
 import games.strategy.triplea.settings.ClientSetting;
 import games.strategy.triplea.xml.TestMapGameData;
 import java.math.BigDecimal;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.function.Predicate;
 import javax.annotation.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -45,6 +53,8 @@ import org.sonatype.goodies.prefs.memory.MemoryPreferences;
 class ProNonCombatMoveAiTest {
   private final GameData gameData = TestMapGameData.LHTR.getGameData();
   private final IMoveDelegate moveDelegate = mock(IMoveDelegate.class);
+  private final Territory japaneseFleetZone = territory("60 Sea Zone", gameData);
+  private final Territory germanFleetZone = territory("45 Sea Zone", gameData);
   private ProAi ai;
 
   @BeforeEach
@@ -174,6 +184,139 @@ class ProNonCombatMoveAiTest {
     westernEurope.setOwner(british(gameData));
     addTo(westernEurope, factory(gameData).create(1, british(gameData)));
     territory("Belorussia", gameData).setOwner(russians(gameData));
+  }
+
+  @Test
+  void outmatchedFleetLeavesTogetherTowardTheStrongestFriendlyNavy() {
+    setUpJapaneseFleetNearAmericanBattleships(8);
+
+    moveNonCombat(japanese(gameData));
+
+    assertThat(zonesAfterTheMovesOf(u -> true)).containsExactly(germanFleetZone);
+  }
+
+  @Test
+  void fleetThatBeatsTheEnemyDoesNotRun() {
+    setUpJapaneseFleetNearAmericanBattleships(1);
+
+    moveNonCombat(japanese(gameData));
+
+    assertThat(zonesAfterTheMovesOf(Matches.unitIsNotSeaTransport().and(Matches.unitIsSea())))
+        .doesNotContain(germanFleetZone);
+  }
+
+  /// The Japanese income of the start position buys enough ships to make the fight about even. With
+  /// Japan alone it doesn't.
+  @Test
+  void fleetStaysOnlyIfItsNextBuildMakesTheFightAboutEven() {
+    setUpJapaneseFleetNearAmericanBattleships(4);
+    moveNonCombat(japanese(gameData));
+    assertThat(zonesAfterTheMovesOf(Matches.unitIsNotSeaTransport().and(Matches.unitIsSea())))
+        .containsExactly(japaneseFleetZone);
+
+    gameData.getMap().getTerritoriesOwnedBy(japanese(gameData)).stream()
+        .filter(t -> !t.equals(territory("Japan", gameData)))
+        .forEach(t -> t.setOwner(germans(gameData)));
+    moveNonCombat(japanese(gameData));
+    assertThat(zonesAfterTheMovesOf(u -> true)).containsExactly(germanFleetZone);
+  }
+
+  @Test
+  void outmatchedFleetOfPlainHardDoesNotRun() {
+    ai.stopGame();
+    ai = new ProAi("Test Name", "Test Player Label", false);
+    setUpJapaneseFleetNearAmericanBattleships(8);
+
+    moveNonCombat(japanese(gameData));
+
+    assertThat(zonesAfterTheMovesOf(Matches.unitIsNotSeaTransport().and(Matches.unitIsSea())))
+        .isNotEqualTo(Set.of(germanFleetZone));
+  }
+
+  @Test
+  void outmatchedFleetStaysWhereALandingWouldTakeTheCapital() {
+    setUpJapaneseFleetNearAmericanBattleships(8);
+    addAmericanLandingForce();
+    addTo(territory("Japan", gameData), infantry(gameData).create(1, japanese(gameData)));
+
+    moveNonCombat(japanese(gameData));
+
+    assertThat(zonesAfterTheMovesOf(Matches.unitIsNotSeaTransport().and(Matches.unitIsSea())))
+        .containsExactly(japaneseFleetZone);
+  }
+
+  @Test
+  void carrierPlanesStayBehindToHoldAThreatenedCapital() {
+    setUpJapaneseFleetNearAmericanBattleships(8);
+    addAmericanLandingForce();
+    addTo(territory("Japan", gameData), infantry(gameData).create(12, japanese(gameData)));
+
+    moveNonCombat(japanese(gameData));
+
+    assertThat(zonesAfterTheMovesOf(Matches.unitIsSea())).containsExactly(germanFleetZone);
+    assertThat(zonesAfterTheMovesOf(Matches.unitIsAir()))
+        .containsExactly(territory("Japan", gameData));
+  }
+
+  private void addAmericanLandingForce() {
+    addTo(territory("62 Sea Zone", gameData), transport(gameData).create(3, americans(gameData)));
+    addTo(
+        territory("Soviet Far East", gameData), infantry(gameData).create(6, americans(gameData)));
+  }
+
+  /// The carrier holds two planes, and the German one can't leave it.
+  @Test
+  void alliedPlaneAboardTakesTheDeckSpaceOfAnOwnPlane() {
+    setUpJapaneseFleetNearAmericanBattleships(8);
+    addTo(japaneseFleetZone, fighter(gameData).create(1, germans(gameData)));
+
+    moveNonCombat(japanese(gameData));
+
+    assertThat(zonesAfterTheMovesOf(Matches.unitIsSea())).containsExactly(germanFleetZone);
+    assertThat(unitsMovedTo(germanFleetZone))
+        .filteredOn(Matches.unitIsAir().and(Matches.unitIsOwnedBy(japanese(gameData))))
+        .hasSize(1);
+  }
+
+  private List<Unit> unitsMovedTo(final Territory zone) {
+    final ArgumentCaptor<MoveDescription> moves = ArgumentCaptor.forClass(MoveDescription.class);
+    verify(moveDelegate, atLeast(0)).performMove(moves.capture());
+    return moves.getAllValues().stream()
+        .filter(move -> move.getRoute().getEnd().equals(zone))
+        .flatMap(move -> move.getUnits().stream())
+        .toList();
+  }
+
+  /// Two battleships, a carrier with two fighters, and a transport with an infantry aboard.
+  private void setUpJapaneseFleetNearAmericanBattleships(final int battleships) {
+    final GamePlayer japanese = japanese(gameData);
+    addTo(territory("Japan", gameData), factory(gameData).create(1, japanese));
+    final Unit loadedTransport = transport(gameData).create(japanese);
+    final Unit cargo = infantry(gameData).create(japanese);
+    cargo.setTransportedBy(loadedTransport);
+    addTo(japaneseFleetZone, List.of(loadedTransport, cargo));
+    addTo(japaneseFleetZone, battleship(gameData).create(2, japanese));
+    addTo(japaneseFleetZone, carrier(gameData).create(1, japanese));
+    addTo(japaneseFleetZone, fighter(gameData).create(2, japanese));
+    addTo(
+        territory("62 Sea Zone", gameData),
+        battleship(gameData).create(battleships, americans(gameData)));
+    addTo(territory("45 Sea Zone", gameData), battleship(gameData).create(4, germans(gameData)));
+  }
+
+  private Set<Territory> zonesAfterTheMovesOf(final Predicate<Unit> condition) {
+    final Map<Unit, Territory> positions = new HashMap<>();
+    japaneseFleetZone.getMatches(condition).forEach(u -> positions.put(u, japaneseFleetZone));
+    final ArgumentCaptor<MoveDescription> moves = ArgumentCaptor.forClass(MoveDescription.class);
+    verify(moveDelegate, atLeast(0)).performMove(moves.capture());
+    moves
+        .getAllValues()
+        .forEach(
+            move ->
+                move.getUnits().stream()
+                    .filter(condition)
+                    .forEach(u -> positions.put(u, move.getRoute().getEnd())));
+    return Set.copyOf(positions.values());
   }
 
   private List<Territory> destinationsFrom(final Territory start) {
