@@ -1,6 +1,9 @@
 package games.strategy.triplea.ui.panels.map;
 
 import games.strategy.engine.data.Territory;
+import games.strategy.triplea.odds.calculator.BattleOddsOptions;
+import games.strategy.triplea.odds.calculator.BattleOddsOptions.Option;
+import java.util.Set;
 
 /**
  * The odds summary shown beside a pending battle on the map. {@code calculating} with no previous
@@ -13,19 +16,38 @@ public record BattleOddsCard(
     Side attacker,
     Side defender,
     double tuvSwing,
-    boolean calculating) {
+    boolean calculating,
+    BattleOddsOptions options,
+    Set<Option> shownOptions) {
 
   /** Units a side brings into the battle and how many of them are expected to survive. */
   public record Side(int fighting, double surviving) {}
 
-  public static BattleOddsCard calculating(final Territory territory) {
+  public static BattleOddsCard calculating(
+      final Territory territory, final BattleOddsOptions options, final Set<Option> shownOptions) {
     return new BattleOddsCard(
-        territory, Double.NaN, Double.NaN, new Side(0, 0), new Side(0, 0), Double.NaN, true);
+        territory,
+        Double.NaN,
+        Double.NaN,
+        new Side(0, 0),
+        new Side(0, 0),
+        Double.NaN,
+        true,
+        options,
+        shownOptions);
   }
 
-  public BattleOddsCard asRecalculating() {
+  public BattleOddsCard asRecalculating(final BattleOddsOptions newOptions) {
     return new BattleOddsCard(
-        territory, attackerWinChance, captureChance, attacker, defender, tuvSwing, true);
+        territory,
+        attackerWinChance,
+        captureChance,
+        attacker,
+        defender,
+        tuvSwing,
+        true,
+        newOptions,
+        shownOptions);
   }
 
   boolean hasCaptureChance() {

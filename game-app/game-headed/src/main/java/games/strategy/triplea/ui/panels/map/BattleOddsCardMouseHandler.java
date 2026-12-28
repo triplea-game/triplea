@@ -1,23 +1,30 @@
 package games.strategy.triplea.ui.panels.map;
 
 import games.strategy.engine.data.Territory;
+import games.strategy.triplea.odds.calculator.BattleOddsOptions.Option;
 import java.awt.Point;
 import java.awt.event.MouseEvent;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import javax.annotation.Nullable;
 
 /**
- * Left-drag moves a battle odds card out of the way; a left-click without dragging opens it. Each
+ * Left-drag moves a battle odds card out of the way; a left-click without dragging opens it, or on
+ * its small arrow expands it, or on an option row of an expanded card changes that option. Each
  * method returns true when the event was on a card, so the map must not handle it too. While units
  * are being moved, the cards leave clicks to the map, so a click on a card can end the move.
  */
 final class BattleOddsCardMouseHandler {
+  interface OptionListener {
+    void optionClicked(BattleOddsCardDrawer.PlacedCard card, Option option);
+  }
+
   // below this a press-release counts as a click, so a shaky hand still opens the calculator
   private static final int DRAG_THRESHOLD = 4;
   private static final Point NOT_MOVED = new Point();
@@ -25,8 +32,10 @@ final class BattleOddsCardMouseHandler {
   private final Runnable repaint;
   private final BooleanSupplier movingUnits;
   private final Map<Territory, Point> offsets = new ConcurrentHashMap<>();
+  private final Set<Territory> expanded = ConcurrentHashMap.newKeySet();
   private volatile List<BattleOddsCardDrawer.PlacedCard> placed = List.of();
   private @Nullable Consumer<Territory> clickListener;
+  private @Nullable OptionListener optionListener;
   private @Nullable Territory pressedCard;
   private Point pressPoint = NOT_MOVED;
   private Point offsetAtPress = NOT_MOVED;
@@ -41,6 +50,14 @@ final class BattleOddsCardMouseHandler {
     this.clickListener = clickListener;
   }
 
+  void setOptionListener(final @Nullable OptionListener optionListener) {
+    this.optionListener = optionListener;
+  }
+
+  boolean isExpanded(final Territory territory) {
+    return expanded.contains(territory);
+  }
+
   void setPlaced(final List<BattleOddsCardDrawer.PlacedCard> placed) {
     this.placed = placed;
   }
@@ -51,6 +68,7 @@ final class BattleOddsCardMouseHandler {
 
   void forgetOffsetsExcept(final Collection<Territory> territories) {
     offsets.keySet().retainAll(territories);
+    expanded.retainAll(territories);
   }
 
   boolean mousePressed(final MouseEvent e) {
@@ -117,9 +135,31 @@ final class BattleOddsCardMouseHandler {
     }
     final Territory card = pressedCard;
     pressedCard = null;
-    if (!dragged && clickListener != null) {
-      clickListener.accept(card);
+    if (!dragged) {
+      clicked(card);
     }
     return true;
+  }
+
+  private void clicked(final Territory territory) {
+    final Optional<BattleOddsCardDrawer.PlacedCard> card =
+        placed.stream().filter(c -> c.territory().equals(territory)).findFirst();
+    if (card.isPresent() && card.get().expandArrow().contains(pressPoint)) {
+      if (!expanded.remove(territory)) {
+        expanded.add(territory);
+      }
+      repaint.run();
+      return;
+    }
+    final Optional<Option> option = card.flatMap(c -> c.optionAt(pressPoint.x, pressPoint.y));
+    if (option.isPresent()) {
+      if (optionListener != null) {
+        optionListener.optionClicked(card.get(), option.get());
+      }
+      return;
+    }
+    if (clickListener != null) {
+      clickListener.accept(territory);
+    }
   }
 }

@@ -2,6 +2,7 @@ package games.strategy.triplea.ui;
 
 import static games.strategy.triplea.delegate.GameDataTestUtil.addTo;
 import static games.strategy.triplea.delegate.GameDataTestUtil.americans;
+import static games.strategy.triplea.delegate.GameDataTestUtil.fighter;
 import static games.strategy.triplea.delegate.GameDataTestUtil.germans;
 import static games.strategy.triplea.delegate.GameDataTestUtil.infantry;
 import static games.strategy.triplea.delegate.GameDataTestUtil.japanese;
@@ -14,6 +15,9 @@ import games.strategy.engine.data.GamePlayer;
 import games.strategy.engine.data.Territory;
 import games.strategy.engine.data.Unit;
 import games.strategy.engine.data.changefactory.ChangeFactory;
+import games.strategy.triplea.odds.calculator.BattleOddsOptions;
+import games.strategy.triplea.odds.calculator.BattleOddsOptions.LossOrder;
+import games.strategy.triplea.odds.calculator.BattleOddsOptions.Option;
 import games.strategy.triplea.settings.AbstractClientSettingTestCase;
 import games.strategy.triplea.settings.ClientSetting;
 import games.strategy.triplea.ui.panels.map.BattleOddsCard;
@@ -86,6 +90,133 @@ class PopupBattleCalculatorTest extends AbstractClientSettingTestCase {
         .singleElement()
         .satisfies(card -> assertThat(card.attacker().fighting()).isEqualTo(6))
         .satisfies(card -> assertThat(card.calculating()).isFalse());
+  }
+
+  @Test
+  void newOptionsShowOnTheCardAtOnceAndRefightTheBattle() throws InterruptedException {
+    popup.start(germans(gameData));
+    moveInfantryIntoKarelia();
+    final BattleOddsCard fightToTheEnd =
+        awaitCards(cards -> cards.size() == 1 && !cards.getFirst().calculating()).getFirst();
+
+    popup.setOptions(karelia, retreatAfterRound(1));
+
+    assertThat(display.cards)
+        .singleElement()
+        .satisfies(card -> assertThat(card.options()).isEqualTo(retreatAfterRound(1)))
+        .satisfies(card -> assertThat(card.calculating()).isTrue());
+    // 3 infantry against Karelia's defense keep far more units when they pull out after a round
+    assertThat(awaitCards(cards -> cards.size() == 1 && !cards.getFirst().calculating()))
+        .singleElement()
+        .satisfies(
+            card ->
+                assertThat(card.attacker().surviving())
+                    .isGreaterThan(fightToTheEnd.attacker().surviving() + 0.5));
+  }
+
+  @Test
+  void optionsEndWithTheCombatMove() {
+    popup.start(germans(gameData));
+    moveInfantryIntoKarelia();
+    popup.setOptions(karelia, retreatAfterRound(1));
+
+    popup.stop();
+    popup.start(germans(gameData));
+
+    assertThat(popup.optionsFor(karelia)).isEqualTo(BattleOddsOptions.defaults());
+  }
+
+  @Test
+  void keepingOneLandUnitWorksWithTheBetaCalculatorToo() throws InterruptedException {
+    ClientSetting.useBoundedContextBattleCalc.setValue(true);
+    ClientSetting.popupBattleCalcSimulationCount.setValue(1000);
+    popup.start(germans(gameData));
+    final List<Unit> attackers = infantry(gameData).create(1, germans(gameData));
+    attackers.addAll(fighter(gameData).create(6, germans(gameData)));
+    attackers.forEach(unit -> unit.setAlreadyMoved(BigDecimal.ONE));
+    addTo(karelia, attackers);
+    final double infantryFirst =
+        awaitCards(cards -> cards.size() == 1 && !cards.getFirst().calculating())
+            .getFirst()
+            .captureChance();
+
+    popup.setOptions(
+        karelia, BattleOddsOptions.defaults().toggled(Option.KEEP_ONE_ATTACKING_LAND_UNIT));
+
+    // the infantry is the only unit that can take the territory, and it now goes down last
+    assertThat(
+            awaitCards(
+                    cards ->
+                        cards.size() == 1
+                            && !cards.getFirst().calculating()
+                            && cards.getFirst().options().keepOneAttackingLandUnit())
+                .getFirst()
+                .captureChance())
+        .isGreaterThan(infantryFirst + 0.1);
+  }
+
+  @Test
+  void planesLastStillKeepsOneLandUnit() throws InterruptedException {
+    ClientSetting.popupBattleCalcSimulationCount.setValue(1000);
+    ClientSetting.popupAttackerLossOrder.setValue(LossOrder.AIR_LAST.name());
+    popup.start(germans(gameData));
+    final List<Unit> attackers = infantry(gameData).create(1, germans(gameData));
+    attackers.addAll(fighter(gameData).create(6, germans(gameData)));
+    attackers.forEach(unit -> unit.setAlreadyMoved(BigDecimal.ONE));
+    addTo(karelia, attackers);
+    final double planesLast =
+        awaitCards(cards -> cards.size() == 1 && !cards.getFirst().calculating())
+            .getFirst()
+            .captureChance();
+
+    popup.setOptions(
+        karelia, BattleOddsOptions.defaults().toggled(Option.KEEP_ONE_ATTACKING_LAND_UNIT));
+
+    assertThat(
+            awaitCards(
+                    cards ->
+                        cards.size() == 1
+                            && !cards.getFirst().calculating()
+                            && cards.getFirst().options().keepOneAttackingLandUnit())
+                .getFirst()
+                .captureChance())
+        .isGreaterThan(planesLast + 0.1);
+  }
+
+  @Test
+  void changingACardLeavesTheSavedDefaultsAlone() {
+    popup.start(germans(gameData));
+    moveInfantryIntoKarelia();
+
+    popup.setOptions(
+        karelia, BattleOddsOptions.defaults().withAttackerLossOrder(LossOrder.AIR_LAST));
+
+    assertThat(ClientSetting.popupAttackerLossOrder.getValueOrThrow())
+        .isEqualTo(LossOrder.DEFAULT.name());
+  }
+
+  @Test
+  void untouchedCardsFollowANewDefaultWhileChangedCardsKeepTheirOwn() throws InterruptedException {
+    popup.start(germans(gameData));
+    moveInfantryIntoKarelia();
+    awaitCards(cards -> cards.size() == 1 && !cards.getFirst().calculating());
+
+    ClientSetting.popupAttackerLossOrder.setValue(LossOrder.AIR_LAST.name());
+
+    assertThat(
+            awaitCards(
+                cards ->
+                    cards.size() == 1
+                        && cards.getFirst().options().attackerLossOrder() == LossOrder.AIR_LAST))
+        .isNotEmpty();
+    popup.setOptions(karelia, retreatAfterRound(1));
+    ClientSetting.popupAttackerLossOrder.setValue(LossOrder.TANKS_LAST.name());
+    assertThat(popup.optionsFor(karelia)).isEqualTo(retreatAfterRound(1));
+  }
+
+  private static BattleOddsOptions retreatAfterRound(final int round) {
+    return new BattleOddsOptions(
+        false, round, BattleOddsOptions.NEVER, false, LossOrder.DEFAULT, LossOrder.DEFAULT);
   }
 
   @Test

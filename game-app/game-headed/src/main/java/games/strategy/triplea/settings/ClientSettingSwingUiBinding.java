@@ -12,6 +12,7 @@ import games.strategy.engine.framework.I18n;
 import games.strategy.engine.framework.Language;
 import games.strategy.engine.framework.lookandfeel.LookAndFeel;
 import games.strategy.triplea.UrlConstants;
+import games.strategy.triplea.odds.calculator.BattleOddsOptions.LossOrder;
 import games.strategy.triplea.settings.lobby.LobbySelectionViewFactory;
 import java.util.Collection;
 import java.util.List;
@@ -101,6 +102,32 @@ enum ClientSettingSwingUiBinding implements GameSettingUiBinding<JComponent> {
     @Override
     public SelectionComponent<JComponent> newSelectionComponent() {
       return intValueRange(ClientSetting.popupBattleCalcSimulationCount, 0, 100_000);
+    }
+  },
+
+  POPUP_ATTACKER_LOSS_ORDER_BINDING(
+      "settings.ClientSettingSwingUiBinding.popupAttackerLossOrder.title",
+      SettingType.BATTLE_SIMULATOR,
+      "settings.ClientSettingSwingUiBinding.popupAttackerLossOrder.description") {
+    @Override
+    public SelectionComponent<JComponent> newSelectionComponent() {
+      return selectionBox(
+          ClientSetting.popupAttackerLossOrder,
+          LossOrder.class,
+          List.of(LossOrder.values()),
+          value -> Optional.of(LossOrder.fromSetting(value)),
+          LossOrder::name,
+          LossOrder::text);
+    }
+  },
+
+  POPUP_KEEP_ONE_ATTACKING_LAND_UNIT_BINDING(
+      "settings.ClientSettingSwingUiBinding.popupKeepOneAttackingLandUnit.title",
+      SettingType.BATTLE_SIMULATOR,
+      "settings.ClientSettingSwingUiBinding.popupKeepOneAttackingLandUnit.description") {
+    @Override
+    public SelectionComponent<JComponent> newSelectionComponent() {
+      return booleanRadioButtons(ClientSetting.popupKeepOneAttackingLandUnit);
     }
   },
 
