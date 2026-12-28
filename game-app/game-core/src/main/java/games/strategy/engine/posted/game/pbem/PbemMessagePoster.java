@@ -212,7 +212,7 @@ public class PbemMessagePoster {
         IForumPoster.POST_AFTER_COMBAT, gameProperties.get(IEmailSender.POST_AFTER_COMBAT, false));
   }
 
-  /** Only the forum setup has this setting; an email game always starts with the save included. */
+  /** The choice made in the forum setup; true when the game has none. */
   public boolean includeSaveGameByDefault() {
     return gameProperties.get(IForumPoster.INCLUDE_SAVEGAME, true);
   }
