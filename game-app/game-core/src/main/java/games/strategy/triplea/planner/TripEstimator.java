@@ -61,7 +61,9 @@ class TripEstimator {
     int step = 0;
     while (true) {
       final int stepAtStartOfTurn = step;
-      while (step < steps && canStep(costs, movement, step)) {
+      while (step < steps
+          && canStep(costs, movement, step, points)
+          && !isLoadingTooLate(move, step, movement, points)) {
         for (final Map.Entry<UUID, List<BigDecimal>> cost : costs.entrySet()) {
           movement.merge(cost.getKey(), cost.getValue().get(step), BigDecimal::subtract);
         }
@@ -86,9 +88,28 @@ class TripEstimator {
   private static boolean canStep(
       final Map<UUID, List<BigDecimal>> costs,
       final Map<UUID, BigDecimal> movement,
-      final int step) {
+      final int step,
+      final MovementPoints points) {
     return costs.entrySet().stream()
-        .allMatch(cost -> movement.get(cost.getKey()).compareTo(cost.getValue().get(step)) >= 0);
+        .allMatch(
+            cost -> {
+              final BigDecimal left = movement.get(cost.getKey());
+              return left.compareTo(cost.getValue().get(step)) >= 0
+                  || (points.canEnterWithAnyMovementLeft() && left.signum() > 0);
+            });
+  }
+
+  /** Land units can only board a transport as their first step of a turn. */
+  private static boolean isLoadingTooLate(
+      final PlannedMove move,
+      final int step,
+      final Map<UUID, BigDecimal> movement,
+      final MovementPoints points) {
+    return !points.isWater(move.route().get(step))
+        && points.isWater(move.route().get(step + 1))
+        && move.units().stream()
+            .filter(points::isLandUnit)
+            .anyMatch(unit -> movement.get(unit).compareTo(points.perTurn(unit)) < 0);
   }
 
   /** Land units that start at sea are cargo: they sail and unload without using movement. */

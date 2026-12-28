@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import games.strategy.triplea.planner.PlannedTrip.Stop;
 import java.math.BigDecimal;
-import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -16,7 +15,7 @@ class TripEstimatorTest {
   private final UUID tank = UUID.randomUUID();
   private final UUID transport = UUID.randomUUID();
 
-  /** Each step costs 1. Territories whose name starts with 'Sea' are water. */
+  /** Each step costs 1, or 2 into 'Hills'. Territories whose name starts with 'Sea' are water. */
   private record Points(Map<UUID, Integer> left, Map<UUID, Integer> perTurn, Set<UUID> landUnits)
       implements MovementPoints {
     @Override
@@ -40,8 +39,16 @@ class TripEstimatorTest {
     }
 
     @Override
+    public boolean canEnterWithAnyMovementLeft() {
+      return true;
+    }
+
+    @Override
     public List<BigDecimal> stepCosts(final UUID unit, final List<String> route) {
-      return Collections.nCopies(route.size() - 1, BigDecimal.ONE);
+      return route.stream()
+          .skip(1)
+          .map(name -> name.startsWith("Hills") ? BigDecimal.TWO : BigDecimal.ONE)
+          .toList();
     }
   }
 
@@ -54,6 +61,30 @@ class TripEstimatorTest {
 
     assertThat(trip.stops()).containsExactly(new Stop(2, 1), new Stop(3, 2));
     assertThat(trip.legThisTurn()).contains(new Leg(Set.of(tank), List.of("A", "B", "C")));
+  }
+
+  @Test
+  void landUnitsBoardATransportOnlyAsTheirFirstStepOfATurn() {
+    final Points points = new Points(Map.of(tank, 2), Map.of(tank, 2), Set.of(tank));
+    final TurnPlan inOneMove = TurnPlan.EMPTY.withMove(Set.of(tank), List.of("A", "B", "Sea"));
+    final TurnPlan toTheCoast = TurnPlan.EMPTY.withMove(Set.of(tank), List.of("A", "B"));
+    final TurnPlan inTwoMoves =
+        toTheCoast.withMoveAfter(
+            Set.of(toTheCoast.moves().getFirst().id()), Set.of(tank), List.of("B", "Sea"));
+
+    assertThat(TripEstimator.estimate(inOneMove, points).getFirst().stops())
+        .containsExactly(new Stop(1, 1), new Stop(2, 2));
+    assertThat(TripEstimator.estimate(inTwoMoves, points).getLast().stops())
+        .containsExactly(new Stop(1, 2));
+  }
+
+  @Test
+  void stepsCanCostMoreThanIsLeftIfTheMapAllowsIt() {
+    final TurnPlan plan = TurnPlan.EMPTY.withMove(Set.of(infantry), List.of("A", "Hills", "B"));
+    final Points points = new Points(Map.of(infantry, 1), Map.of(infantry, 1), Set.of(infantry));
+
+    assertThat(TripEstimator.estimate(plan, points).getFirst().stops())
+        .containsExactly(new Stop(1, 1), new Stop(2, 2));
   }
 
   @Test

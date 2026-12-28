@@ -34,8 +34,12 @@ class TurnPlanMoverTest extends AbstractDelegateTestCase {
 
   @BeforeEach
   void startCombatMove() {
+    start("britishCombatMove");
+  }
+
+  private void start(final String step) {
     final IDelegateBridge bridge = newDelegateBridge(british);
-    advanceToStep(bridge, "britishCombatMove");
+    advanceToStep(bridge, step);
     moveDelegate = (IMoveDelegate) gameData.getSequence().getStep().getDelegate();
     moveDelegate.setDelegateBridgeAndPlayer(bridge);
     moveDelegate.start();
@@ -191,6 +195,28 @@ class TurnPlanMoverTest extends AbstractDelegateTestCase {
 
     assertThat(unitsIn(mozambiqueSeaZone)).containsAll(sailing).containsAll(ship);
     assertThat(unitsIn(redSea)).containsAll(staying);
+  }
+
+  @Test
+  void aTransportThatArrivesNextToASubmarineSailsOnInTheNonCombatMove() {
+    start("britishNonCombatMove");
+    gameData.getProperties().set(Constants.IGNORE_SUB_IN_MOVEMENT, true);
+    gameData.performChange(ChangeFactory.addUnits(redSea, submarine.create(1, germans)));
+    final Unit ship = transport.create(1, british).getFirst();
+    gameData.performChange(ChangeFactory.addUnits(mozambiqueSeaZone, List.of(ship)));
+    final Set<UUID> ships = Set.of(ship.getId());
+    final Set<UUID> tank = pick(1, armour, egypt);
+    final TurnPlan arrive = TurnPlan.EMPTY.withMove(ships, route(mozambiqueSeaZone, redSea));
+    final TurnPlan load = arrive.withMove(tank, route(egypt, redSea));
+    final TurnPlan plan =
+        load.withMoveAfter(
+            load.moves().stream().map(PlannedMove::id).collect(Collectors.toSet()),
+            union(tank, ships),
+            route(redSea, mozambiqueSeaZone));
+
+    assertThat(mover.makeAllMoves(plan)).isEmpty();
+
+    assertThat(unitsIn(mozambiqueSeaZone)).containsAll(union(tank, ships));
   }
 
   @Test
