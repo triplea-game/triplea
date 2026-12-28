@@ -32,6 +32,7 @@ import games.strategy.engine.framework.startup.launcher.ServerLauncher;
 import games.strategy.engine.framework.startup.login.ClientLogin;
 import games.strategy.engine.framework.startup.login.ClientLoginUi;
 import games.strategy.engine.framework.startup.mc.messages.ModeratorMessage;
+import games.strategy.engine.framework.startup.ui.PlayerTypes;
 import games.strategy.engine.framework.startup.ui.panels.main.game.selector.GameSelectorModel;
 import games.strategy.engine.message.MessageContext;
 import games.strategy.engine.message.wire.BooleanResponse;
@@ -241,6 +242,50 @@ class ServerModelTest extends AbstractClientSettingTestCase {
       assertThat(serverModel.getPlayersToNodeListing()).containsEntry("Swiss", null);
     } finally {
       MessengerTestUtils.shutDownQuietly(first);
+      serverModel.cancel();
+    }
+  }
+
+  /**
+   * A player whose map download ends during a launch asks whether the game runs. They were in the
+   * room before, so they get the game with the launch. One who is still joining missed the message
+   * that starts it.
+   */
+  @Test
+  void onlyPlayersWhoWereNotInTheRoomBeforeTheLaunchAreLate() throws Exception {
+    final LaunchAction launchAction = mock(LaunchAction.class);
+    when(launchAction.getDefaultLocalPlayerType()).thenReturn(PlayerTypes.PRO_AI);
+    final int port = findFreePort();
+    when(launchAction.getFallbackConnection(any()))
+        .thenReturn(Optional.of(ServerConnectionProps.builder().name("host").port(port).build()));
+    final AtomicReference<IServerStartupRemote.ServerModelView> requestsOfClients =
+        new AtomicReference<>();
+    when(launchAction.getStartupRemote(any()))
+        .thenAnswer(
+            invocation -> {
+              requestsOfClients.set(invocation.getArgument(0));
+              return mock(IServerStartupRemote.class);
+            });
+    final GameSelectorModel gameSelectorModel = new GameSelectorModel();
+    gameSelectorModel.setGameData(TestMapGameData.MINIMAP.getGameData());
+    final ServerModel serverModel = new ServerModel(gameSelectorModel, launchAction);
+    assertThat(serverModel.initialize()).isTrue();
+    IMessenger inRoom = null;
+    IMessenger joining = null;
+    try {
+      inRoom = connect(port, "inRoom");
+      joining = connect(port, "joining");
+      final IServerStartupRemote.ServerModelView requests = requestsOfClients.get();
+      send(inRoom, requests::getPlayerListing);
+      serverModel.setServerLauncher(serverModel.getLauncher().orElseThrow());
+      send(joining, requests::getPlayerListing);
+
+      assertThat(requests.isGameStarted(inRoom.getLocalNode())).isFalse();
+      assertThat(requests.isGameStarted(joining.getLocalNode())).isTrue();
+    } finally {
+      MessengerTestUtils.shutDownQuietly(inRoom);
+      MessengerTestUtils.shutDownQuietly(joining);
+      serverModel.setServerLauncher(null);
       serverModel.cancel();
     }
   }
