@@ -110,8 +110,10 @@ public class FiringGroup implements Serializable {
    */
   public static List<FiringGroup> groupBySuicideOnHit(
       final String name, final Collection<Unit> firingUnits, final Collection<Unit> targetUnits) {
+    if (!firingUnits.isEmpty() && firingUnits.stream().noneMatch(Matches.unitIsSuicideOnHit())) {
+      return List.of(new FiringGroup(name, name, new ArrayList<>(firingUnits), targetUnits));
+    }
     final SuicideAndNonSuicide separatedBySuicide = separateSuicideOnHit(firingUnits);
-
     return separatedBySuicide.values().stream()
         .map(
             units ->

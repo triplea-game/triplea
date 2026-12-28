@@ -361,56 +361,23 @@ public class MustFightBattle extends DependentBattle
   public Collection<Unit> filterUnits(final UnitBattleFilter filter, final Side... sides) {
     final List<Unit> units = new ArrayList<>();
     for (final UnitBattleStatus status : filter.getFilter()) {
-      units.addAll(getUnits(status, sides));
-    }
-    return units;
-  }
-
-  private Collection<Unit> getUnits(final UnitBattleStatus status, final Side... sides) {
-    switch (status) {
-      case ALIVE:
-        return Collections.unmodifiableCollection(getUnits(sides));
-      case CASUALTY:
-        return Collections.unmodifiableCollection(getWaitingToDie(sides));
-      case REMOVED_CASUALTY:
-        return Collections.unmodifiableCollection(killed);
-      default:
-        return List.of();
-    }
-  }
-
-  private Collection<Unit> getUnits(final Side... sides) {
-    final Collection<Unit> units = new ArrayList<>();
-    for (final Side side : sides) {
-      switch (side) {
-        case OFFENSE:
-          units.addAll(attackingUnits);
-          break;
-        case DEFENSE:
-          units.addAll(defendingUnits);
-          break;
-        default:
-          break;
+      if (status == UnitBattleStatus.REMOVED_CASUALTY) {
+        units.addAll(killed);
+        continue;
+      }
+      for (final Side side : sides) {
+        units.addAll(status == ALIVE ? getAlive(side) : getWaitingToDie(side));
       }
     }
     return units;
   }
 
-  private Collection<Unit> getWaitingToDie(final Side... sides) {
-    final Collection<Unit> waitingToDie = new ArrayList<>();
-    for (final Side side : sides) {
-      switch (side) {
-        case OFFENSE:
-          waitingToDie.addAll(attackingWaitingToDie);
-          break;
-        case DEFENSE:
-          waitingToDie.addAll(defendingWaitingToDie);
-          break;
-        default:
-          break;
-      }
-    }
-    return waitingToDie;
+  private Collection<Unit> getAlive(final Side side) {
+    return side == OFFENSE ? attackingUnits : defendingUnits;
+  }
+
+  private Collection<Unit> getWaitingToDie(final Side side) {
+    return side == OFFENSE ? attackingWaitingToDie : defendingWaitingToDie;
   }
 
   @Override
@@ -437,7 +404,7 @@ public class MustFightBattle extends DependentBattle
     lost.addAll(CollectionUtils.intersection(units, attackingUnits));
     attackingUnits.removeAll(lost);
     // if all the amphibious attacking land units are lost, then we are no longer a naval invasion
-    if (getUnits(ALIVE, OFFENSE).stream().noneMatch(Matches.unitWasAmphibious())) {
+    if (attackingUnits.stream().noneMatch(Matches.unitWasAmphibious())) {
       isAmphibious = false;
       bombardingUnits.clear();
     }
