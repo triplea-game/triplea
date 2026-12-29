@@ -2906,6 +2906,11 @@ public class ProCombatMoveAi {
         if (t.isWater() && !proTerritory.isCanHold()) {
           continue; // ignore sea territories that can't be held
         }
+        if (proData.isBeta()
+            && !proTerritory.isCanHold()
+            && isCheaperLandUnitIdle(unit, t, sortedUnitAttackOptions, addedUnits)) {
+          continue; // land units left there are lost, so the cheapest go first
+        }
         final List<Unit> defendingUnits = proTerritory.getMaxEnemyDefenders(player);
         double estimate =
             ProBattleUtils.estimateStrengthDifference(t, proTerritory.getUnits(), defendingUnits);
@@ -3354,6 +3359,23 @@ public class ProCombatMoveAi {
     return attackOptions;
   }
 
+  /** Whether a land unit cheaper than {@code unit} can attack {@code t} and has no attack yet. */
+  private boolean isCheaperLandUnitIdle(
+      final Unit unit,
+      final Territory t,
+      final Map<Unit, Set<Territory>> attackOptions,
+      final List<Unit> addedUnits) {
+    return Matches.unitIsLand().test(unit)
+        && attackOptions.entrySet().stream()
+            .filter(option -> option.getValue().contains(t))
+            .map(Map.Entry::getKey)
+            .filter(Matches.unitIsLand())
+            .filter(other -> !addedUnits.contains(other))
+            .anyMatch(
+                other ->
+                    proData.getUnitValue(other.getType()) < proData.getUnitValue(unit.getType()));
+  }
+
   /** Whether nothing defends the target and the enemy retakes it: units landed there are lost. */
   private boolean isLostEmptyLand(final ProTerritory patd) {
     return !patd.isCanHold()
@@ -3403,6 +3425,10 @@ public class ProCombatMoveAi {
       defenders.addAll(placeUnits);
       for (final Territory t : territoriesAdjacentToCapital) {
         defenders.addAll(t.getMatches(ProMatches.unitCanBeMovedAndIsOwnedLand(player, false)));
+      }
+      if (proData.isBeta()) {
+        defenders.addAll(
+            findUnitsBehindNeighbors(myCapital, territoriesAdjacentToCapital, territoriesToAttack));
       }
       for (final ProTerritory t : attackMap.values()) {
         defenders.removeAll(t.getUnits());
@@ -3460,6 +3486,31 @@ public class ProCombatMoveAi {
         break;
       }
     }
+  }
+
+  /**
+   * My land units further from {@code capital} than its {@code neighbors} that can still reach it
+   * after combat, through land we hold or take in {@code attacked} (eg: tanks two territories
+   * away).
+   */
+  private List<Unit> findUnitsBehindNeighbors(
+      final Territory capital, final Set<Territory> neighbors, final List<Territory> attacked) {
+    final List<Unit> units = new ArrayList<>();
+    for (final Territory t : proData.getMyUnitTerritories()) {
+      if (t.equals(capital) || neighbors.contains(t)) {
+        continue;
+      }
+      for (final Unit unit : t.getMatches(ProMatches.unitCanBeMovedAndIsOwnedLand(player, false))) {
+        final Predicate<Territory> canMoveThrough =
+            ProMatches.territoryCanMoveLandUnitsThroughIgnoreEnemyUnits(
+                player, unit, t, false, List.of(), attacked);
+        data.getMap()
+            .getRouteForUnit(t, capital, canMoveThrough, unit, player)
+            .filter(route -> route.getMovementCost(unit).compareTo(unit.getMovementLeft()) <= 0)
+            .ifPresent(route -> units.add(unit));
+      }
+    }
+    return units;
   }
 
   /**
