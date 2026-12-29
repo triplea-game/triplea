@@ -8,6 +8,7 @@ import games.strategy.engine.framework.I18n;
 import games.strategy.triplea.attachments.PoliticalActionAttachment;
 import games.strategy.triplea.delegate.remote.IPoliticsDelegate;
 import games.strategy.triplea.util.PlayerOrderComparator;
+import games.strategy.ui.SmoothImageIcon;
 import java.awt.Dimension;
 import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
@@ -19,7 +20,6 @@ import java.util.Comparator;
 import java.util.List;
 import javax.swing.Action;
 import javax.swing.BorderFactory;
-import javax.swing.ImageIcon;
 import javax.swing.JButton;
 import javax.swing.JDialog;
 import javax.swing.JLabel;
@@ -324,7 +324,8 @@ public class PoliticsPanel extends ActionPanel {
     final JPanel panel = new JPanel();
     for (final GamePlayer p : paa.getOtherPlayers()) {
       panel.add(
-          new JLabel(new ImageIcon(this.getMap().getUiContext().getFlagImageFactory().getFlag(p))));
+          new JLabel(
+              new SmoothImageIcon(this.getMap().getUiContext().getFlagImageFactory().getFlag(p))));
     }
     return panel;
   }

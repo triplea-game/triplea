@@ -3,13 +3,13 @@ package games.strategy.triplea.ui;
 import games.strategy.engine.data.Territory;
 import games.strategy.engine.framework.I18n;
 import games.strategy.triplea.ui.panels.map.MapPanel;
+import games.strategy.ui.SmoothImageIcon;
 import games.strategy.ui.Util;
 import java.awt.BorderLayout;
 import java.awt.FlowLayout;
 import java.awt.Graphics;
 import java.awt.Image;
 import java.util.Collection;
-import javax.swing.ImageIcon;
 import javax.swing.JLabel;
 import javax.swing.JList;
 import javax.swing.JPanel;
@@ -64,7 +64,7 @@ public class SelectTerritoryComponent extends JPanel {
     final Graphics g = finalImage.getGraphics();
     g.drawImage(img, 0, 0, width, height, this);
     g.dispose();
-    retreatTerritory.setIcon(new ImageIcon(finalImage));
+    retreatTerritory.setIcon(new SmoothImageIcon(finalImage));
   }
 
   public Territory getSelection() {

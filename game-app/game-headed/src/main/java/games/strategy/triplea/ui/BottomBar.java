@@ -17,6 +17,7 @@ import games.strategy.engine.framework.I18n;
 import games.strategy.triplea.Constants;
 import games.strategy.triplea.attachments.RelationshipTypeAttachment;
 import games.strategy.triplea.attachments.TerritoryAttachment;
+import games.strategy.ui.SmoothImageIcon;
 import java.awt.Color;
 import java.awt.Image;
 import java.util.Collection;
@@ -27,7 +28,6 @@ import javax.annotation.Nullable;
 import javax.swing.BorderFactory;
 import javax.swing.Box;
 import javax.swing.BoxLayout;
-import javax.swing.ImageIcon;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JSeparator;
@@ -132,7 +132,7 @@ public class BottomBar extends JPanel implements TerritoryListener, ZoomMapListe
     setStatus(msg);
 
     if (!msg.isEmpty()) {
-      statusMessage.setIcon(new ImageIcon(image));
+      statusMessage.setIcon(new SmoothImageIcon(image));
     } else {
       statusMessage.setIcon(null);
     }
@@ -318,7 +318,7 @@ public class BottomBar extends JPanel implements TerritoryListener, ZoomMapListe
     if (player == null) return;
     final CompletableFuture<?> future =
         CompletableFuture.supplyAsync(() -> uiContext.getFlagImageFactory().getFlag(player))
-            .thenApplyAsync(ImageIcon::new)
+            .thenApplyAsync(SmoothImageIcon::new)
             .thenAccept(icon -> SwingUtilities.invokeLater(() -> roundLabel.setIcon(icon)));
     CompletableFutureUtils.logExceptionWhenComplete(
         future, throwable -> log.error("Failed to set round icon for " + player, throwable));

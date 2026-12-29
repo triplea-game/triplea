@@ -4,6 +4,8 @@ import games.strategy.engine.data.GameData;
 import games.strategy.engine.framework.I18n;
 import games.strategy.engine.framework.ui.background.BackgroundTaskRunner;
 import games.strategy.triplea.ui.UiContext;
+import games.strategy.ui.Util;
+import java.awt.Graphics;
 import javax.swing.Action;
 import javax.swing.BorderFactory;
 import javax.swing.JEditorPane;
@@ -29,7 +31,16 @@ class UnitHelpMenu {
   }
 
   private static void showDialog(String text) {
-    final JEditorPane editorPane = new JEditorPane();
+    final JEditorPane editorPane =
+        new JEditorPane() {
+          private static final long serialVersionUID = 2706953187442018367L;
+
+          @Override
+          protected void paintComponent(final Graphics g) {
+            Util.smoothScaledImages(g);
+            super.paintComponent(g);
+          }
+        };
     editorPane.setContentType("text/html");
     editorPane.setEditable(false);
     // Render CSS lengths per W3C spec instead of Swing's legacy ~1.33x inflation. Issue #6157.

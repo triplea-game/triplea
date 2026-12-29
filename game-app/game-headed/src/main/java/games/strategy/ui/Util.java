@@ -7,6 +7,7 @@ import java.awt.Component;
 import java.awt.Dimension;
 import java.awt.Font;
 import java.awt.GradientPaint;
+import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.Image;
 import java.awt.MediaTracker;
@@ -53,6 +54,16 @@ public final class Util {
   public static BufferedImage newImage(final int width, final int height, final boolean needAlpha) {
     return new BufferedImage(
         width, height, needAlpha ? BufferedImage.TYPE_4BYTE_ABGR : BufferedImage.TYPE_3BYTE_BGR);
+  }
+
+  /**
+   * Java enlarges images by repeating pixels unless told otherwise, which looks jagged when the
+   * display is scaled, such as Windows at 125%.
+   */
+  public static void smoothScaledImages(final Graphics g) {
+    ((Graphics2D) g)
+        .setRenderingHint(
+            RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC);
   }
 
   /**

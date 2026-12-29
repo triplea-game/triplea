@@ -8,6 +8,7 @@ import games.strategy.engine.framework.IGame;
 import games.strategy.net.INode;
 import games.strategy.triplea.image.FlagIconImageFactory;
 import games.strategy.triplea.ui.UiContext;
+import games.strategy.ui.SmoothImageIcon;
 import java.awt.Component;
 import java.util.Collection;
 import java.util.HashMap;
@@ -18,7 +19,6 @@ import java.util.Set;
 import java.util.stream.Collectors;
 import javax.swing.DefaultListCellRenderer;
 import javax.swing.Icon;
-import javax.swing.ImageIcon;
 import javax.swing.JList;
 import javax.swing.SwingConstants;
 import org.triplea.domain.data.UserName;
@@ -47,7 +47,9 @@ public class PlayerChatRenderer extends DefaultListCellRenderer {
       final Set<String> players = playerManager.getPlayedBy(playerNode);
       final List<Icon> icons =
           players.stream()
-              .map(player -> new ImageIcon(factory.getSmallFlag(playerList.getPlayerId(player))))
+              .map(
+                  player ->
+                      new SmoothImageIcon(factory.getSmallFlag(playerList.getPlayerId(player))))
               .collect(Collectors.toList());
       final String name = playerNode.getPlayerUserName().getValue();
       playerMap.put(name, players);

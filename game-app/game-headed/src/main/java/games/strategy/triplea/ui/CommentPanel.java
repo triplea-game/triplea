@@ -8,6 +8,7 @@ import games.strategy.engine.history.HistoryNode;
 import games.strategy.engine.history.Round;
 import games.strategy.engine.history.Step;
 import games.strategy.triplea.delegate.remote.IEditDelegate;
+import games.strategy.ui.SmoothImageIcon;
 import java.awt.BorderLayout;
 import java.awt.Container;
 import java.awt.Insets;
@@ -20,7 +21,6 @@ import java.util.regex.Pattern;
 import javax.swing.Action;
 import javax.swing.BoundedRangeModel;
 import javax.swing.Icon;
-import javax.swing.ImageIcon;
 import javax.swing.InputMap;
 import javax.swing.JButton;
 import javax.swing.JPanel;
@@ -110,7 +110,7 @@ class CommentPanel extends JPanel {
     save.setFocusable(false);
     for (final GamePlayer gamePlayer : data.getPlayerList().getPlayers()) {
       Optional.ofNullable(frame.getUiContext().getFlagImageFactory().getSmallFlag(gamePlayer))
-          .ifPresent(image -> iconMap.put(gamePlayer, new ImageIcon(image)));
+          .ifPresent(image -> iconMap.put(gamePlayer, new SmoothImageIcon(image)));
     }
   }
 
