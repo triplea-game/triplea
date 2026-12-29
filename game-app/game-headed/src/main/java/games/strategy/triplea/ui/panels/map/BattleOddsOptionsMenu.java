@@ -144,6 +144,10 @@ final class BattleOddsOptionsMenu {
           null);
     }
     addRow(panel, settingBox("calc.BattleCardDrawer.spinDice", ClientSetting.spinBattleDice), null);
+    addRow(
+        panel,
+        settingBox("calc.BattleCardDrawer.showBoosts", ClientSetting.showBattleBoosts),
+        null);
     menu.add(panel);
     MapMenuStyle.apply(menu);
     return menu;

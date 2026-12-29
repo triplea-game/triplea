@@ -2,12 +2,19 @@ package games.strategy.triplea.ui.panels.map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import games.strategy.engine.data.GameData;
 import games.strategy.engine.data.Territory;
 import games.strategy.triplea.image.MapImage;
+import games.strategy.triplea.settings.AbstractClientSettingTestCase;
+import games.strategy.triplea.settings.ClientSetting;
 import games.strategy.triplea.ui.UiContext;
 import games.strategy.triplea.ui.mapdata.MapData;
 import games.strategy.ui.ImageScrollModel;
@@ -21,6 +28,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import javax.swing.RepaintManager;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -28,7 +36,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.triplea.java.Interruptibles;
 
-final class MapPanelTest {
+final class MapPanelTest extends AbstractClientSettingTestCase {
   private final AtomicBoolean gameEnded = new AtomicBoolean();
 
   /** Counts the turns of the scroll loop, which asks for the scroll speed in each one. */
@@ -86,6 +94,27 @@ final class MapPanelTest {
 
     card.openAgain();
     assertThat(mapPanel.hasWaitingOrFinishedBattles()).isTrue();
+  }
+
+  @Test
+  void hidingTheBoostsRedrawsAnOpenMapOnly() {
+    final RepaintManager before = RepaintManager.currentManager(mapPanel);
+    final RepaintManager repaints = mock(RepaintManager.class);
+    RepaintManager.setCurrentManager(repaints);
+    try {
+      mapPanel.addNotify();
+      clearInvocations(repaints);
+      ClientSetting.showBattleBoosts.setValue(false);
+      verify(repaints).addDirtyRegion(eq(mapPanel), anyInt(), anyInt(), anyInt(), anyInt());
+
+      mapPanel.removeNotify();
+      clearInvocations(repaints);
+      ClientSetting.showBattleBoosts.setValue(true);
+      verify(repaints, never())
+          .addDirtyRegion(eq(mapPanel), anyInt(), anyInt(), anyInt(), anyInt());
+    } finally {
+      RepaintManager.setCurrentManager(before);
+    }
   }
 
   @AfterEach

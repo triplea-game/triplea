@@ -223,6 +223,7 @@ final class BattleCardDrawer {
   private final long now;
   private final boolean showTuv = ClientSetting.showBattleTuv.getValueOrThrow();
   private final boolean showDice = ClientSetting.showBattleCardDice.getValueOrThrow();
+  private final boolean showBoosts = ClientSetting.showBattleBoosts.getValueOrThrow();
   private final BiConsumer<BattleQuestion, Rectangle> chooseDestination;
   private final BiConsumer<BattleCard, Rectangle> chooseFightOptions;
 
@@ -1128,7 +1129,7 @@ final class BattleCardDrawer {
         List.of(card.getStartingStrengths(side, true), card.getStartingStrengths(side, false));
   }
 
-  private static Map<Side, List<CountedUnits>> countUnits(
+  private Map<Side, List<CountedUnits>> countUnits(
       final BattleCard card, final Function<Side, List<Map<Unit, UnitStrength>>> strengths) {
     final Map<Side, List<CountedUnits>> unitsOfSides = new EnumMap<>(Side.class);
     final Map<UnitsHittingAt, List<UnitStrength>> strengthsOfUnits = new HashMap<>();
@@ -1142,7 +1143,7 @@ final class BattleCardDrawer {
                   new UnitsHittingAt(strength.hitsAt(), new UnitOwner(unit));
               counted
                   .computeIfAbsent(units, key -> new HashMap<>())
-                  .merge(strength.support(), 1, Integer::sum);
+                  .merge(showBoosts ? strength.support() : Support.NONE, 1, Integer::sum);
               strengthsOfUnits.computeIfAbsent(units, key -> new ArrayList<>()).add(strength);
             });
         counted.forEach(
@@ -1671,10 +1672,13 @@ final class BattleCardDrawer {
   }
 
   /** With how many of the units help others, and how many are helped. */
-  private static String withSupportHint(
+  private String withSupportHint(
       final String hint,
       final Map<Support, Integer> bySupport,
       final List<UnitStrength> strengths) {
+    if (!showBoosts) {
+      return hint;
+    }
     final List<String> lines = new ArrayList<>();
     final int boosting =
         bySupport.entrySet().stream()

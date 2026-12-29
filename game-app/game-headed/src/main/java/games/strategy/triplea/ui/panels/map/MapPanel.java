@@ -24,6 +24,7 @@ import games.strategy.triplea.delegate.battle.IBattle.BattleType;
 import games.strategy.triplea.image.UnitImageFactory;
 import games.strategy.triplea.odds.calculator.BattleOddsOptions;
 import games.strategy.triplea.settings.ClientSetting;
+import games.strategy.triplea.settings.GameSetting;
 import games.strategy.triplea.ui.MouseDetails;
 import games.strategy.triplea.ui.UiContext;
 import games.strategy.triplea.ui.mapdata.MapData;
@@ -145,6 +146,7 @@ public class MapPanel extends ImageScrollerLargeView {
           () -> mouseShadowImage != null,
           battleStory,
           MapPanel::currentTimeMillis);
+  private final Consumer<GameSetting<Boolean>> boostsShownOrHidden = setting -> repaint();
   private volatile boolean waitingBattlesUsable = true;
   private final WaitingBattles waitingBattles =
       new WaitingBattles(
@@ -889,6 +891,18 @@ public class MapPanel extends ImageScrollerLargeView {
     final int below = button.y + button.height;
     final int height = menu.getPreferredSize().height;
     menu.show(this, button.x, below + height > getHeight() ? button.y - height : below);
+  }
+
+  @Override
+  public void addNotify() {
+    super.addNotify();
+    ClientSetting.showBattleBoosts.addListener(boostsShownOrHidden);
+  }
+
+  @Override
+  public void removeNotify() {
+    ClientSetting.showBattleBoosts.removeListener(boostsShownOrHidden);
+    super.removeNotify();
   }
 
   /** The time that the battle cards run on, in milliseconds. */

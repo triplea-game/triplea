@@ -11,6 +11,7 @@ import games.strategy.engine.data.Unit;
 import games.strategy.triplea.delegate.battle.BattleState.Side;
 import games.strategy.triplea.delegate.data.CasualtyList;
 import games.strategy.triplea.settings.AbstractClientSettingTestCase;
+import games.strategy.triplea.settings.ClientSetting;
 import games.strategy.triplea.ui.EngineStrengths;
 import games.strategy.triplea.ui.panels.map.BattleCard.Strengths;
 import games.strategy.triplea.ui.panels.map.BattleCard.Support;
@@ -100,6 +101,24 @@ class LossSupportTest extends AbstractClientSettingTestCase {
 
     assertThat(losses.isAnyBoosting(0)).isTrue();
     assertThat(losses.getMostSupport(1)).containsAllEntriesOf(before);
+  }
+
+  @Test
+  void hiddenBoostsAreBackOnceTheyAreShownAgain() {
+    final LossSelection losses = select(Side.OFFENSE, artillery, infantry);
+    final int row = rowOf(losses, artillery);
+    for (int i = 0; i < 6; i++) {
+      losses.pickMore(row);
+    }
+
+    ClientSetting.showBattleBoosts.setValue(false);
+    assertThat(losses.isAnyBoosting(0)).isFalse();
+    assertThat(losses.getSupport(row).bySupport()).isEmpty();
+    assertThat(losses.getSupport(row).boostLost()).isZero();
+
+    ClientSetting.showBattleBoosts.setValue(true);
+    assertThat(losses.isAnyBoosting(0)).isTrue();
+    assertThat(losses.getSupport(row).boostLost()).isEqualTo(1);
   }
 
   private LossSelection select(

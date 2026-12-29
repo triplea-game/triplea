@@ -6,6 +6,7 @@ import games.strategy.engine.data.Unit;
 import games.strategy.triplea.Properties;
 import games.strategy.triplea.delegate.data.CasualtyDetails;
 import games.strategy.triplea.delegate.data.CasualtyList;
+import games.strategy.triplea.settings.ClientSetting;
 import games.strategy.triplea.ui.CasualtySelection;
 import games.strategy.triplea.ui.panels.map.BattleCard.Support;
 import games.strategy.triplea.ui.panels.map.BattleCard.UnitStrength;
@@ -195,6 +196,9 @@ public final class LossSelection {
 
   /** Every kind that the row had with the picks so far, each for all of its units. */
   Map<Support, Integer> getMostSupport(final int row) {
+    if (!ClientSetting.showBattleBoosts.getValueOrThrow()) {
+      return Map.of();
+    }
     final int units = rows.get(row).category().getUnits().size();
     final Map<Support, Integer> most = mostSupport.computeIfAbsent(row, key -> new TreeMap<>());
     if (rows.get(row).hit() == 0) {
@@ -207,7 +211,9 @@ public final class LossSelection {
   }
 
   RowSupport getSupport(final int row) {
-    return supportOfRows.computeIfAbsent(row, this::findSupport);
+    return ClientSetting.showBattleBoosts.getValueOrThrow()
+        ? supportOfRows.computeIfAbsent(row, this::findSupport)
+        : RowSupport.NONE;
   }
 
   private RowSupport findSupport(final int row) {

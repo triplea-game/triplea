@@ -111,6 +111,22 @@ class BattleOddsOptionsMenuTest extends AbstractClientSettingTestCase {
     assertThat(ClientSetting.spinBattleDice.getValueOrThrow()).isFalse();
   }
 
+  @Test
+  void theBoostsCanBeHidden() {
+    final JPopupMenu menu =
+        BattleOddsOptionsMenu.forFight(Set.of(), NOTHING_CHOSEN, chosen -> {}, () -> {}, false);
+    final JCheckBox box =
+        all(menu, JCheckBox.class).stream()
+            .filter(checkBox -> checkBox.getText().equals("Show boosts"))
+            .findFirst()
+            .orElseThrow();
+    assertThat(box.isSelected()).isTrue();
+
+    box.doClick();
+
+    assertThat(ClientSetting.showBattleBoosts.getValueOrThrow()).isFalse();
+  }
+
   @ParameterizedTest
   @ValueSource(
       strings = {

@@ -176,6 +176,8 @@ public abstract class ClientSetting<T> implements GameSetting<T> {
       new BooleanClientSetting("PLAY_BATTLES_IN_A_ROW", false);
   public static final ClientSetting<Boolean> spinBattleDice =
       new BooleanClientSetting("SPIN_BATTLE_DICE", true);
+  public static final ClientSetting<Boolean> showBattleBoosts =
+      new BooleanClientSetting("SHOW_BATTLE_BOOSTS", true);
   public static final ClientSetting<Boolean> showBattleCardDice =
       new BooleanClientSetting("SHOW_BATTLE_CARD_DICE", true);
   public static final ClientSetting<Boolean> showBattleTuv =

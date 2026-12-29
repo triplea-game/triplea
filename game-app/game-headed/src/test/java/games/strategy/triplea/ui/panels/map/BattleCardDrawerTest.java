@@ -223,6 +223,23 @@ class BattleCardDrawerTest extends AbstractClientSettingTestCase {
   }
 
   @Test
+  void hoveringTellsNothingAboutBoostsWhenTheyAreHidden() {
+    ClientSetting.showBattleBoosts.setValue(false);
+    final BattleCard card =
+        newCard(
+            Stream.of(create("artillery", 10), create("infantry", 5))
+                .flatMap(List::stream)
+                .toList());
+    card.setStrengths(EngineStrengths.in(territory("Karelia S.S.R.", gameData), gameData));
+    card.ask(retreatQuestion(), 0);
+
+    assertThat(draw(card, new Dimension(1200, 900)).hints())
+        .hasSize(2)
+        .noneMatch(hint -> hint.html().get().contains("to infantry"))
+        .noneMatch(hint -> hint.html().get().contains("from artillery"));
+  }
+
+  @Test
   void smallSidesAreNextToEachOtherAndStayThereWhenUnitsAreLost() {
     final List<Unit> units = create("infantry", 3);
     final BattleCard card =
