@@ -451,6 +451,44 @@ class ProNonCombatMoveAiTest {
         unitsMovedTo(territory("Western Canada", gameData)), Matches.unitIsLand());
   }
 
+  @Test
+  void landUnitsStayWithAlliedPlanesThatTheyKeepAlive() {
+    assertThat(britishLeavingAmericanFightersAgainst(3)).hasSizeLessThanOrEqualTo(1);
+  }
+
+  @Test
+  void landUnitsLeaveAlliedPlanesThatAreLostAnyway() {
+    assertThat(britishLeavingAmericanFightersAgainst(5)).hasSizeGreaterThan(1);
+  }
+
+  /// Four British infantry and two American fighters stand in Western Canada. A Japanese factory
+  /// in Mexico draws the infantry south. Three are enough against three transports.
+  private List<Unit> britishLeavingAmericanFightersAgainst(final int japaneseTransports) {
+    final GamePlayer americans = americans(gameData);
+    final GamePlayer japanese = japanese(gameData);
+    final Territory westernCanada = territory("Western Canada", gameData);
+    final Territory japan = territory("Japan", gameData);
+    final List<Unit> britishInfantry = infantry(gameData).create(4, british(gameData));
+    addTo(westernCanada, britishInfantry);
+    addTo(westernCanada, fighter(gameData).create(2, americans));
+    addTo(territory("Western United States", gameData), infantry(gameData).create(9, americans));
+    addTo(territory("Central United States", gameData), infantry(gameData).create(9, americans));
+    territory("Mexico", gameData).setOwner(japanese);
+    addTo(territory("Mexico", gameData), factory(gameData).create(1, japanese));
+    addTo(japan, infantry(gameData).create(japaneseTransports, japanese));
+    addTo(japan, armour(gameData).create(japaneseTransports, japanese));
+    addTo(japaneseFleetZone, transport(gameData).create(japaneseTransports, japanese));
+
+    moveNonCombat(british(gameData));
+
+    final ArgumentCaptor<MoveDescription> moves = ArgumentCaptor.forClass(MoveDescription.class);
+    verify(moveDelegate, atLeast(0)).performMove(moves.capture());
+    return moves.getAllValues().stream()
+        .flatMap(move -> move.getUnits().stream())
+        .filter(britishInfantry::contains)
+        .toList();
+  }
+
   /// The fighters have two moves left. Only Japanese fighters reach Yakut, and shooting some down
   /// makes up for a part of the loss. In Western Canada ten tanks can land.
   @Test
