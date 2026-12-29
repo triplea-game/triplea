@@ -648,6 +648,39 @@ class ProCombatMoveAiTest {
     assertThat(attackersIn("61 Sea Zone", ww2v3)).isEmpty();
   }
 
+  /// The fighter would sink the two transports that stay behind unless a battleship guards them.
+  /// The other two are enough for the landing.
+  @Test
+  void hardBetaLeavesABattleshipWithTheTransportsThatDoNotLand() {
+    final GameData ww2v3 = TestMapGameData.WW2V3_1941.getGameData();
+    makeGameLowLuck(ww2v3);
+    final GamePlayer japanese = japanese(ww2v3);
+    final GamePlayer americans = americans(ww2v3);
+    for (final Territory t : ww2v3.getMap().getTerritories()) {
+      removeFrom(t, t.getUnits());
+      if (!t.isWater() && !t.getOwner().isNull()) {
+        t.setOwner(japanese);
+      }
+    }
+    final Territory fukien = territory("Fukien", ww2v3);
+    fukien.setOwner(americans);
+    addTo(fukien, infantry(ww2v3).create(1, americans));
+    final Territory airBase = territory("French Indo-China Thailand", ww2v3);
+    airBase.setOwner(americans);
+    addTo(airBase, infantry(ww2v3).create(6, americans));
+    addTo(airBase, fighter(ww2v3).create(1, americans));
+    final Territory fleetZone = territory("36 Sea Zone", ww2v3);
+    addTo(fleetZone, unitType("battleship", ww2v3).create(3, japanese));
+    addTo(fleetZone, transport(ww2v3).create(3, japanese));
+    addTo(territory("Philippine Islands", ww2v3), infantry(ww2v3).create(2, japanese));
+
+    moveInCombat(
+        new ProAi("Japanese", "Hard Beta (AI)", true), ww2v3, japanese, "japaneseCombatMove");
+
+    assertThat(attackersIn("61 Sea Zone", ww2v3))
+        .containsExactlyInAnyOrder("battleship", "battleship", "transport");
+  }
+
   private void moveBritishInCombat(final ProAi ai) {
     moveInCombat(ai, gameData, british(gameData), "britishCombatMove");
   }

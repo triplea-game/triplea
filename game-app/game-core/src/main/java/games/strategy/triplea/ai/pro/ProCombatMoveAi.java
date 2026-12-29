@@ -1966,10 +1966,87 @@ public class ProCombatMoveAi {
                   + enemyTuvSwing
                   + ", attackValue="
                   + attackValue);
+          if (proData.isBeta()) {
+            keepGuardsOutOfBombardment(patd);
+          }
         }
       }
     }
     return removed;
+  }
+
+  /**
+   * Takes a ship out of a bombardment if its guns gain less there than the enemy gains because it
+   * leaves the ships in its zone. The ships it would join may need it more than those it leaves.
+   */
+  private void keepGuardsOutOfBombardment(final ProTerritory landing) {
+    for (final Map.Entry<Unit, Territory> bombard :
+        Map.copyOf(landing.getBombardTerritoryMap()).entrySet()) {
+      final Unit ship = bombard.getKey();
+      final Territory home = proData.getUnitTerritory(ship);
+      final Territory bombardFrom = bombard.getValue();
+      if (home.equals(bombardFrom)) {
+        continue;
+      }
+      final double valueWithGuns = findLandingValue(landing, Set.of(home, bombardFrom));
+      landing.getBombardTerritoryMap().remove(ship);
+      final double valueWithGuard = findLandingValue(landing, Set.of(home, bombardFrom));
+      ProLogger.debug(
+          String.format(
+              "%s bombards %s: value=%s, value if it guards %s=%s",
+              ship, landing.getTerritory(), valueWithGuns, home, valueWithGuard));
+      if (valueWithGuard <= valueWithGuns) {
+        landing.getBombardTerritoryMap().put(ship, bombardFrom);
+      } else {
+        landing.setBattleResult(null);
+      }
+    }
+  }
+
+  /** What a landing gains, less what the enemy gains by attacking the ships in {@code zones}. */
+  private double findLandingValue(final ProTerritory landing, final Set<Territory> zones) {
+    final ProBattleResult result =
+        calc.calculateBattleResults(
+            proData,
+            landing.getTerritory(),
+            landing.getUnits(),
+            landing.getMaxEnemyDefenders(player),
+            landing.getBombardTerritoryMap().keySet());
+    return result.getTuvSwing()
+        + result.getWinPercentage() / 100 * productionWithObjectives(landing.getTerritory())
+        - zones.stream().mapToDouble(this::findEnemyGainAtSea).sum();
+  }
+
+  /** What the enemy gains by attacking the ships that the planned attacks leave in a zone. */
+  private double findEnemyGainAtSea(final Territory zone) {
+    final ProTerritory enemyAttack = territoryManager.getEnemyAttackOptions().getMax(zone);
+    if (enemyAttack == null) {
+      return 0;
+    }
+    final Set<Unit> defenders =
+        new HashSet<>(zone.getMatches(Matches.isUnitAllied(player).and(Matches.unitIsSea())));
+    for (final ProTerritory patd : territoryManager.getAttackOptions().getTerritoryMap().values()) {
+      if (patd.getUnits().isEmpty()) {
+        continue;
+      }
+      defenders.removeAll(patd.getUnits());
+      for (final Map<Unit, Territory> unitZones :
+          List.of(patd.getTransportTerritoryMap(), patd.getBombardTerritoryMap())) {
+        unitZones.forEach(
+            (unit, end) -> {
+              if (end.equals(zone)) {
+                defenders.add(unit);
+              } else {
+                defenders.remove(unit);
+              }
+            });
+      }
+    }
+    return Math.max(
+        0,
+        calc.calculateBattleResults(
+                proData, zone, enemyAttack.getMaxUnits(), defenders, List.of())
+            .getTuvSwing());
   }
 
   /**
