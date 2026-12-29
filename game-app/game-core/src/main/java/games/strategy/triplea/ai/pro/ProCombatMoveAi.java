@@ -83,7 +83,7 @@ public class ProCombatMoveAi {
   /** Chance to capture, in percent, from which more planes would hardly add to it. */
   private static final double SETTLED_CAPTURE = 98;
 
-  /** Least chance to win, in percent, a sea battle that ships are left out of to keep them safe. */
+  /** Least chance to win, in percent, a sea battle that is only worth it with ships left out. */
   private static final double MIN_WIN_WITHOUT_SHIPS = 80;
 
   /** What a bomber's raid is expected to cost the enemy. */
@@ -1661,7 +1661,7 @@ public class ProCombatMoveAi {
     if (attack.getUnits().stream().noneMatch(Matches.unitIsSea()) || !canSpareShips(attack)) {
       return false;
     }
-    final PricedAttack best = findBestAttackers(attack, true);
+    final PricedAttack best = findBestAttackers(attack, true, MIN_WIN_WITHOUT_SHIPS);
     final double netLoss =
         TRADE_COUNTER_WEIGHT * findCounterAttackGain(attack, best.result())
             - best.result().getTuvSwing();
@@ -1670,8 +1670,7 @@ public class ProCombatMoveAi {
             "%s, tuvSwing=%s, netLoss=%s",
             attack.getTerritory(), best.result().getTuvSwing(), netLoss));
     return netLoss > 0
-        && netLoss
-            > TRADE_COUNTER_WEIGHT * findEnemyGainWithoutAttack(attack, best.attackers());
+        && netLoss > TRADE_COUNTER_WEIGHT * findEnemyGainWithoutAttack(attack, best.attackers());
   }
 
   /**
@@ -1832,6 +1831,11 @@ public class ProCombatMoveAi {
    * for idle or spare planes, while that pays off.
    */
   private PricedAttack findBestAttackers(final ProTerritory attack, final boolean spareShips) {
+    return findBestAttackers(attack, spareShips, proData.getMinWinPercentage());
+  }
+
+  private PricedAttack findBestAttackers(
+      final ProTerritory attack, final boolean spareShips, final double minWinPercentage) {
     PricedAttack best = priceAttack(attack, attack.getUnits(), spareShips);
     if (best.loss() > 0) {
       ProLogger.debug(
@@ -1843,16 +1847,14 @@ public class ProCombatMoveAi {
     }
     while (best.loss() > 0) {
       final double minWorth = best.worth() + MIN_PLANE_GAIN;
-      final double minWinPercentage =
-          spareShips
-              ? Math.max(
-                  proData.getMinWinPercentage(),
-                  Math.min(MIN_WIN_WITHOUT_SHIPS, best.result().getWinPercentage()))
-              : proData.getMinWinPercentage();
+      final double minWin =
+          Math.max(
+              proData.getMinWinPercentage(),
+              Math.min(minWinPercentage, best.result().getWinPercentage()));
       final Optional<PricedAttack> better =
           findOptionsWithOtherUnits(attack, best.attackers(), spareShips).stream()
               .map(attackers -> priceAttack(attack, attackers, spareShips))
-              .filter(option -> option.result().getWinPercentage() >= minWinPercentage)
+              .filter(option -> option.result().getWinPercentage() >= minWin)
               .filter(option -> option.worth() > minWorth)
               .max(Comparator.comparingDouble(PricedAttack::worth));
       if (better.isEmpty()) {
