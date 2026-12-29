@@ -400,6 +400,77 @@ class ProCombatMoveAiTest {
         .containsOnly("infantry");
   }
 
+  /// India's lone infantry can only walk into Burma, which is worth less than Yunnan's fighter.
+  /// Yunnan needs all three infantry in reach, and nothing can replace the one in Burma.
+  @Test
+  void hardBetaOpensACheapBorderForABetterAttack() {
+    final GameData ww2v3 = emptyMapWithChinaIn("Yunnan");
+    addTo(territory("India", ww2v3), infantry(ww2v3).create(1, british(ww2v3)));
+    addTo(territory("Burma", ww2v3), infantry(ww2v3).create(1, japanese(ww2v3)));
+    addTo(
+        territory("French Indo-China Thailand", ww2v3), infantry(ww2v3).create(2, japanese(ww2v3)));
+    addTo(territory("Kwangtung", ww2v3), fighter(ww2v3).create(3, japanese(ww2v3)));
+
+    moveInCombat(
+        new ProAi("Japanese", "Hard Beta (AI)", true),
+        ww2v3,
+        japanese(ww2v3),
+        "japaneseCombatMove");
+
+    assertThat(attackersIn("Yunnan", ww2v3)).filteredOn("infantry"::equals).hasSize(3);
+  }
+
+  /// The planes in Kiangsu reach both battles. Russia's tanks retake Buryatia, whose lone infantry
+  /// the ones from Manchuria beat without planes, and nobody retakes Yunnan.
+  @Test
+  void hardBetaSendsPlanesToTheBetterAttackBeforeOneItCantHold() {
+    final GameData ww2v3 = emptyMapWithChinaIn("Yunnan");
+    final GamePlayer russians = russians(ww2v3);
+    territory("Buryatia S.S.R.", ww2v3).setOwner(russians);
+    territory("Soviet Far East", ww2v3).setOwner(russians);
+    addTo(territory("Buryatia S.S.R.", ww2v3), infantry(ww2v3).create(1, russians));
+    addTo(territory("Soviet Far East", ww2v3), armour(ww2v3).create(5, russians));
+    addTo(territory("Manchuria", ww2v3), infantry(ww2v3).create(5, japanese(ww2v3)));
+    addTo(territory("India", ww2v3), infantry(ww2v3).create(1, british(ww2v3)));
+    addTo(territory("Burma", ww2v3), infantry(ww2v3).create(1, japanese(ww2v3)));
+    addTo(
+        territory("French Indo-China Thailand", ww2v3), infantry(ww2v3).create(3, japanese(ww2v3)));
+    addTo(territory("Kiangsu", ww2v3), fighter(ww2v3).create(2, japanese(ww2v3)));
+
+    moveInCombat(
+        new ProAi("Japanese", "Hard Beta (AI)", true),
+        ww2v3,
+        japanese(ww2v3),
+        "japaneseCombatMove");
+
+    assertThat(attackersIn("Yunnan", ww2v3)).filteredOn("fighter"::equals).hasSize(2);
+    assertThat(attackersIn("Buryatia S.S.R.", ww2v3)).isNotEmpty().containsOnly("infantry");
+  }
+
+  /** WW2v3 1941 under low luck, all land Japanese and empty but {@code chinese} and India. */
+  private static GameData emptyMapWithChinaIn(final String chinese) {
+    final GameData data = TestMapGameData.WW2V3_1941.getGameData();
+    makeGameLowLuck(data);
+    for (final Territory t : data.getMap().getTerritories()) {
+      removeFrom(t, t.getUnits());
+      if (!t.isWater() && !t.getOwner().isNull()) {
+        t.setOwner(japanese(data));
+      }
+    }
+    final GamePlayer china = data.getPlayerList().getPlayerId("Chinese");
+    territory(chinese, data).setOwner(china);
+    territory("India", data).setOwner(british(data));
+    addTo(territory(chinese, data), infantry(data).create(2, china));
+    addTo(territory(chinese, data), fighter(data).create(1, china));
+    return data;
+  }
+
+  private static List<String> attackersIn(final String name, final GameData data) {
+    return territory(name, data).getMatches(Matches.unitIsOwnedBy(japanese(data))).stream()
+        .map(unit -> unit.getType().getName())
+        .toList();
+  }
+
   private static void giveToGermans(
       final Territory t, final int infantry, final int artillery, final int armour) {
     final GameData data = t.getData();
