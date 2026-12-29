@@ -359,6 +359,47 @@ class ProCombatMoveAiTest {
     assertThat(ukraine.getMatches(Matches.unitIsOwnedBy(russians(ww2v3)))).isNotEmpty();
   }
 
+  /// The Americans in Algeria retake France, so the land units sent there are lost. Berlin can do
+  /// without the infantry, since the tanks can come home through the Balkans to hold it.
+  @Test
+  void hardBetaTakesATerritoryItCantHoldWithInfantryAndKeepsItsTanks() {
+    final GameData ww2v3 = TestMapGameData.WW2V3_1941.getGameData();
+    makeGameLowLuck(ww2v3);
+    final GamePlayer germans = germans(ww2v3);
+    final GamePlayer americans = americans(ww2v3);
+    for (final Territory t : ww2v3.getMap().getTerritories()) {
+      removeFrom(t, t.getUnits());
+      if (!t.isWater() && !t.getOwner().isNull()) {
+        t.setOwner(germans);
+      }
+    }
+    final Territory france = territory("France", ww2v3);
+    final Territory algeria = territory("Morocco Algeria", ww2v3);
+    final Territory fleet = territory("13 Sea Zone", ww2v3);
+    final Territory poland = territory("Poland", ww2v3);
+    france.setOwner(americans);
+    algeria.setOwner(americans);
+    territory("Northwestern Europe", ww2v3).setOwner(americans);
+    poland.setOwner(russians(ww2v3));
+    addTo(france, infantry(ww2v3).create(2, americans));
+    addTo(algeria, infantry(ww2v3).create(12, americans));
+    addTo(algeria, armour(ww2v3).create(12, americans));
+    addTo(fleet, transport(ww2v3).create(12, americans));
+    addTo(fleet, destroyer(ww2v3).create(6, americans));
+    addTo(poland, infantry(ww2v3).create(8, russians(ww2v3)));
+    addTo(poland, armour(ww2v3).create(4, russians(ww2v3)));
+    addTo(territory("Germany", ww2v3), infantry(ww2v3).create(9, germans));
+    addTo(territory("Germany", ww2v3), fighter(ww2v3).create(2, germans));
+    addTo(territory("Italy", ww2v3), armour(ww2v3).create(8, germans));
+
+    moveInCombat(new ProAi("Germans", "Hard Beta (AI)", true), ww2v3, germans, "germanCombatMove");
+
+    assertThat(france.getMatches(Matches.unitIsLand().and(Matches.unitIsOwnedBy(germans))))
+        .extracting(u -> u.getType().getName())
+        .isNotEmpty()
+        .containsOnly("infantry");
+  }
+
   private static void giveToGermans(
       final Territory t, final int infantry, final int artillery, final int armour) {
     final GameData data = t.getData();
