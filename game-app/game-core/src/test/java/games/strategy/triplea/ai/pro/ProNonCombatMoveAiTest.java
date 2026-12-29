@@ -37,6 +37,7 @@ import games.strategy.triplea.delegate.remote.IMoveDelegate;
 import games.strategy.triplea.settings.ClientSetting;
 import games.strategy.triplea.xml.TestMapGameData;
 import java.math.BigDecimal;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -47,6 +48,8 @@ import javax.annotation.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.sonatype.goodies.prefs.memory.MemoryPreferences;
 
@@ -127,6 +130,27 @@ class ProNonCombatMoveAiTest {
     verify(moveDelegate, atLeast(0)).performMove(moves.capture());
     moves.getAllValues().forEach(move -> left.removeAll(move.getUnits()));
     assertThat(left).hasSizeGreaterThan(garrison.size());
+  }
+
+  /// The Russian factory next to Eastern Europe draws all Germans east.
+  @ParameterizedTest
+  @ValueSource(booleans = {true, false})
+  void oneUnitStaysOnACoastOnlyIfALandingCanReachIt(final boolean britishCanLand) {
+    final Territory westernEurope = territory("Western Europe", gameData);
+    final List<Unit> garrison = new ArrayList<>(infantry(gameData).create(4, germans(gameData)));
+    addTo(westernEurope, garrison);
+    addTo(territory("Belorussia", gameData), factory(gameData).create(1, russians(gameData)));
+    if (britishCanLand) {
+      addTo(territory("United Kingdom", gameData), infantry(gameData).create(2, british(gameData)));
+      addTo(territory("7 Sea Zone", gameData), transport(gameData).create(1, british(gameData)));
+    }
+
+    moveNonCombat(germans(gameData));
+
+    final ArgumentCaptor<MoveDescription> moves = ArgumentCaptor.forClass(MoveDescription.class);
+    verify(moveDelegate, atLeast(0)).performMove(moves.capture());
+    moves.getAllValues().forEach(move -> garrison.removeAll(move.getUnits()));
+    assertThat(garrison).hasSize(britishCanLand ? 1 : 0);
   }
 
   /// Only the fighter can reach Eastern Europe, so no land unit stops the tanks there.
