@@ -37,7 +37,7 @@ class BattleOddsCardMouseHandlerTest {
   }
 
   @Test
-  void clickOnTheArrowExpandsTheCardAndAgainCollapsesIt() {
+  void clickOnTheGearExpandsTheCardAndAgainCollapsesIt() {
     click(170, 105);
     assertThat(handler.isExpanded(manchuria)).isTrue();
 

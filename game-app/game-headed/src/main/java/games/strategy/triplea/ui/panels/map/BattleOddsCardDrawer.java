@@ -73,7 +73,6 @@ final class BattleOddsCardDrawer {
   private static final int ARROW_SIZE = 9;
   private static final int VIEW_MARGIN = 4;
   private static final int EXPAND_GAP = 8;
-  private static final int EXPAND_ARROW_SIZE = 8;
   // the gear is small, so the spot that expands the card is bigger than the gear
   private static final int GEAR_HIT_MARGIN = 4;
   private static final int CHECK_BOX_SIZE = 9;
@@ -82,7 +81,7 @@ final class BattleOddsCardDrawer {
   private static final int NUMBER_BOX_PADDING = 3;
   private static final int OPTION_INDENT = 6;
   private static final int CONTROL_GAP = 12;
-  private static final int MENU_ARROW_SIZE = EXPAND_ARROW_SIZE - 2;
+  private static final int MENU_ARROW_SIZE = 6;
   private static final Color NUMBER_BOX_BACKGROUND = new Color(48, 48, 56);
 
   private BattleOddsCardDrawer() {}
