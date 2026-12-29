@@ -308,9 +308,11 @@ class ProNonCombatMoveAiTest {
         .hasSize(1);
   }
 
-  /// The fighters could hold Manchuria, but the fleet is worth more and loses without them.
-  @Test
-  void planesLeaveCheapLandForACarrierWhoseFleetHoldsOnlyWithThem() {
+  /// The fighters could hold Manchuria, but the fleet is worth more. It loses to four battleships
+  /// without them, and holds against two but makes that attack cheaper.
+  @ParameterizedTest
+  @ValueSource(ints = {2, 4})
+  void planesLeaveCheapLandToFillTheDecksOfAFleetInReach(final int enemyBattleships) {
     final GamePlayer japanese = japanese(gameData);
     final Territory manchuria = territory("Manchuria", gameData);
     final List<Unit> planes = fighter(gameData).create(2, japanese);
@@ -319,7 +321,9 @@ class ProNonCombatMoveAiTest {
     addTo(territory("Buryatia S.S.R.", gameData), armour(gameData).create(2, russians(gameData)));
     addTo(japaneseFleetZone, battleship(gameData).create(2, japanese));
     addTo(japaneseFleetZone, carrier(gameData).create(1, japanese));
-    addTo(territory("62 Sea Zone", gameData), battleship(gameData).create(4, americans(gameData)));
+    addTo(
+        territory("62 Sea Zone", gameData),
+        battleship(gameData).create(enemyBattleships, americans(gameData)));
 
     moveNonCombat(japanese);
 
