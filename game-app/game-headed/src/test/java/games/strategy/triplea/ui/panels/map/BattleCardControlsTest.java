@@ -348,13 +348,52 @@ class BattleCardControlsTest extends AbstractClientSettingTestCase {
     assertThat(press(KeyEvent.VK_LEFT, 0)).isTrue();
     assertThat(card.isHeld()).isTrue();
     now += 1000;
-    tap(KeyEvent.VK_ENTER, 0);
+    assertThat(press(KeyEvent.VK_SPACE, 0)).isTrue();
+    assertThat(card.isHeld()).isTrue();
     assertThat(answers).as("an earlier roll has nothing to answer").isEmpty();
 
     press(KeyEvent.VK_RIGHT, 0);
     assertThat(card.isHeld()).isFalse();
     tap(KeyEvent.VK_ENTER, 0);
     assertThat(answers).containsExactly("fight on");
+  }
+
+  @Test
+  void enterGoesFromAnEarlierRollToTheNewestAndOnlyThenAnswers() {
+    rollTwice();
+    rollTwice();
+    now += 5000;
+    card.advance(now);
+    ask("fight on");
+    now += 1000;
+    tap(KeyEvent.VK_LEFT, 0);
+    tap(KeyEvent.VK_LEFT, 0);
+
+    assertThat(press(KeyEvent.VK_ENTER, 0)).isTrue();
+    assertThat(card.isHeld()).isFalse();
+    press(KeyEvent.VK_ENTER, 0);
+    assertThat(answers).as("the key is still down").isEmpty();
+
+    handler.keyReleased(key(KeyEvent.VK_ENTER, 0));
+    press(KeyEvent.VK_ENTER, 0);
+    assertThat(answers).containsExactly("fight on");
+  }
+
+  @Test
+  void enterAlsoGoesToTheNewestRollOfAFinishedBattle() {
+    rollTwice();
+    card.end("Germans win", 0);
+    now += 60_000;
+    card.advance(now);
+    if (card.isBadge()) {
+      card.openAgain();
+    }
+    card.goBack(now);
+    assertThat(card.isHeld()).isTrue();
+
+    assertThat(press(KeyEvent.VK_ENTER, 0)).isTrue();
+
+    assertThat(card.isHeld()).isFalse();
   }
 
   private final List<String> answers = new ArrayList<>();

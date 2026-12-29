@@ -27,11 +27,12 @@ import javax.annotation.Nullable;
  * left and right arrow keys, and up and down go by round, while the card asks something, the mouse
  * is on it or it is held on an earlier roll; else, or with Ctrl, they scroll the map. Enter presses
  * the highlighted button of a card that asks something, which is its main button until tab moves on
- * to another. Space always presses the main button, but does nothing when the units can leave the
- * battle. The mouse over a card keeps it from fading. A card can be dragged by any part that is not
- * a button. The wheel scrolls a list of units that is too long for the screen. Other clicks on a
- * card do nothing. While units are being moved, clicks and keys go to the map. Methods return true
- * when the event was for a card, so the map must not handle it too.
+ * to another, or goes from an earlier roll to the newest. Space always presses the main button, but
+ * does nothing when the units can leave the battle. The mouse over a card keeps it from fading. A
+ * card can be dragged by any part that is not a button. The wheel scrolls a list of units that is
+ * too long for the screen. Other clicks on a card do nothing. While units are being moved, clicks
+ * and keys go to the map. Methods return true when the event was for a card, so the map must not
+ * handle it too.
  */
 final class BattleCardControls {
   // the second click of a double-click is not for a question that only just came up
@@ -264,7 +265,19 @@ final class BattleCardControls {
 
   private boolean buttonKeyPressed(final KeyEvent e, final boolean isNew) {
     final boolean tab = e.getKeyCode() == KeyEvent.VK_TAB;
-    if (!isPlainButtonKey(e) || movingUnits.getAsBoolean() || askingCard().isEmpty()) {
+    if (!isPlainButtonKey(e) || movingUnits.getAsBoolean()) {
+      return keysForCard.contains(e.getKeyCode());
+    }
+    if (askingCard().isEmpty()) {
+      final Optional<BattleCard> held = tab ? Optional.empty() : heldCard();
+      if (held.isPresent()) {
+        keysForCard.add(e.getKeyCode());
+        if (isNew && e.getKeyCode() == KeyEvent.VK_ENTER) {
+          held.get().goToNewest(clock.getAsLong());
+          repaint.run();
+        }
+        return true;
+      }
       return keysForCard.contains(e.getKeyCode());
     }
     keysForCard.add(e.getKeyCode());
@@ -329,6 +342,10 @@ final class BattleCardControls {
     return placed.stream()
         .filter(card -> !card.card().isHeld() && card.card().getOpenQuestion().isPresent())
         .findFirst();
+  }
+
+  private Optional<BattleCard> heldCard() {
+    return placed.reversed().stream().map(PlacedCard::card).filter(BattleCard::isHeld).findFirst();
   }
 
   private boolean isPressedByKeys(final CardButton button) {
