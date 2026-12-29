@@ -1868,6 +1868,23 @@ class ProNonCombatMoveAi {
     return findEnemyGain(zone, zone.getAllDefenders()) <= 0;
   }
 
+  /** Whether a fleet can go on to another zone where the enemy gains nothing by attacking it. */
+  private boolean holdsInAnotherZone(final ProTerritory fleet) {
+    final Collection<Unit> ships =
+        CollectionUtils.getMatches(fleet.getTempUnits(), Matches.unitIsSea());
+    return territoryManager.getDefendOptions().getTerritoryMap().values().stream()
+        .filter(zone -> zone.getTerritory().isWater() && zone.isCanHold() && zone != fleet)
+        .filter(zone -> zone.getMaxUnits().containsAll(ships))
+        .anyMatch(
+            zone -> {
+              final Collection<Unit> defenders = zone.getAllDefenders();
+              defenders.addAll(
+                  CollectionUtils.getMatches(
+                      fleet.getTempUnits(), zone.getMaxUnits()::contains));
+              return findEnemyGain(zone, defenders) <= 0;
+            });
+  }
+
   private double findEnemyGainWithoutPlanes(
       final ProTerritory patd, final Collection<Unit> defenders) {
     return findEnemyGain(patd, CollectionUtils.getMatches(defenders, Matches.unitIsNotAir()));
@@ -2752,7 +2769,11 @@ class ProNonCombatMoveAi {
             calc.calculateBattleResults(proData, proTerritory, minDefendingUnits);
 
         // Check if territory is worth defending with temp units
-        if (holdValue > minResult.getTuvSwing()) {
+        if (holdValue > minResult.getTuvSwing()
+            || (proData.isBeta()
+                && t.isWater()
+                && result.getTuvSwing() > minResult.getTuvSwing()
+                && holdsInAnotherZone(proTerritory))) {
           areSuccessful = false;
           cantHold.add(proTerritory);
           // The next zone checked may hold with the planes that couldn't save this one

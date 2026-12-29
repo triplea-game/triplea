@@ -7,6 +7,7 @@ import static games.strategy.triplea.delegate.GameDataTestUtil.artillery;
 import static games.strategy.triplea.delegate.GameDataTestUtil.battleship;
 import static games.strategy.triplea.delegate.GameDataTestUtil.british;
 import static games.strategy.triplea.delegate.GameDataTestUtil.carrier;
+import static games.strategy.triplea.delegate.GameDataTestUtil.destroyer;
 import static games.strategy.triplea.delegate.GameDataTestUtil.factory;
 import static games.strategy.triplea.delegate.GameDataTestUtil.fighter;
 import static games.strategy.triplea.delegate.GameDataTestUtil.germans;
@@ -346,6 +347,28 @@ class ProNonCombatMoveAiTest {
 
     assertThat(zonesAfterTheMovesOf(Matches.unitIsSea())).hasSize(1);
     assertThat(zonesAfterTheMovesOf(plane::equals)).isEmpty();
+  }
+
+  /// The fighter could make the fleet safe near the Americans, but the factory needs it. They don't
+  /// reach the coast of China.
+  @Test
+  void fleetLeavesAZoneWhereTheEnemyGainsForOneOutOfReach() {
+    final GamePlayer japanese = japanese(gameData);
+    final Territory manchuria = territory("Manchuria", gameData);
+    addTo(manchuria, factory(gameData).create(1, japanese));
+    addTo(manchuria, infantry(gameData).create(1, japanese));
+    addTo(manchuria, fighter(gameData).create(1, japanese));
+    addTo(territory("Buryatia S.S.R.", gameData), armour(gameData).create(1, russians(gameData)));
+    addTo(japaneseFleetZone, battleship(gameData).create(3, japanese));
+    addTo(japaneseFleetZone, carrier(gameData).create(2, japanese));
+    final Territory americanZone = territory("62 Sea Zone", gameData);
+    addTo(americanZone, battleship(gameData).create(2, americans(gameData)));
+    addTo(americanZone, destroyer(gameData).create(4, americans(gameData)));
+
+    moveNonCombat(japanese);
+
+    assertThat(zonesAfterTheMovesOf(Matches.unitIsSea()))
+        .containsExactly(territory("36 Sea Zone", gameData));
   }
 
   /// The nearest zone next to the infantry holds an enemy unit, so nothing can load there.
