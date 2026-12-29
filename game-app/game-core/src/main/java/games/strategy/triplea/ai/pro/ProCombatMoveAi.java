@@ -2272,7 +2272,7 @@ public class ProCombatMoveAi {
                 patd.getBombardTerritoryMap().keySet());
         final int isCapital = isCapitalWorthTargeting(patd, player, data) ? 1 : 0;
         final double attackValue =
-            result.getTuvSwing() + productionWithObjectives(t) * (1 + 3.0 * isCapital);
+            result.getTuvSwing() + incomeFromLanding(patd) * (1 + 3.0 * isCapital);
         if (!patd.isStrafing() && (0.75 * enemyTuvSwing) > attackValue) {
           ProLogger.debug(
               "Removing amphib territory: "
@@ -2418,6 +2418,15 @@ public class ProCombatMoveAi {
             + ", win%="
             + result.getWinPercentage());
     return result.getWinPercentage() < proData.getWinPercentage();
+  }
+
+  /** What a landing is worth in production and objectives; if it can't hold, only until then. */
+  private int incomeFromLanding(final ProTerritory patd) {
+    final Territory t = patd.getTerritory();
+    return patd.isCanHold()
+        ? productionWithObjectives(t)
+        : TerritoryAttachment.getProduction(t)
+            + (int) Math.round(ProNationalObjectiveUtils.valueUntilRetaken(proData, player, t));
   }
 
   /** The production of {@code t} plus what it is worth in national objectives. */

@@ -783,6 +783,64 @@ class ProCombatMoveAiTest {
         .containsExactlyInAnyOrder("battleship", "battleship", "transport");
   }
 
+  /// Taking Northwestern Europe (2 PUs) breaks a German objective, but the tanks next door take it
+  /// back before Germany collects its income. The planes sink the transport (7 PUs) meanwhile.
+  @Test
+  void hardBetaDoesNotGiveATransportForAnObjectiveTheEnemyRestoresInTime() {
+    final GameData ww2v3 = westernFrontWithinReachOfPlanes();
+    addTo(territory("France", ww2v3), infantry(ww2v3).create(10, germans(ww2v3)));
+
+    moveInCombat(
+        new ProAi("British", "Hard Beta (AI)", true), ww2v3, british(ww2v3), "britishCombatMove");
+
+    assertThat(
+            territory("Northwestern Europe", ww2v3)
+                .getMatches(Matches.unitIsOwnedBy(british(ww2v3))))
+        .isEmpty();
+  }
+
+  /// France is worth 6 PUs, and pays a British objective at the end of the British turn.
+  @Test
+  void hardBetaGivesATransportForAnObjectiveThatPaysBeforeTheEnemyMoves() {
+    final GameData ww2v3 = westernFrontWithinReachOfPlanes();
+
+    moveInCombat(
+        new ProAi("British", "Hard Beta (AI)", true), ww2v3, british(ww2v3), "britishCombatMove");
+
+    assertThat(territory("France", ww2v3).getMatches(Matches.unitIsOwnedBy(british(ww2v3))))
+        .isNotEmpty();
+  }
+
+  /// A British transport can land in the west, in reach of German planes that would sink it. Tanks
+  /// retake whatever it lands in. Germany owns all six territories of its first objective.
+  private static GameData westernFrontWithinReachOfPlanes() {
+    final GameData ww2v3 = TestMapGameData.WW2V3_1941.getGameData();
+    makeGameLowLuck(ww2v3);
+    final GamePlayer british = british(ww2v3);
+    final GamePlayer germans = germans(ww2v3);
+    final List<String> german =
+        List.of(
+            "France",
+            "Northwestern Europe",
+            "Germany",
+            "Poland",
+            "Czechoslovakia Hungary",
+            "Bulgaria Romania",
+            "Balkans");
+    for (final Territory t : ww2v3.getMap().getTerritories()) {
+      removeFrom(t, t.getUnits());
+      if (!t.isWater() && !t.getOwner().isNull()) {
+        t.setOwner(german.contains(t.getName()) ? germans : british);
+      }
+    }
+    addTo(territory("Germany", ww2v3), armour(ww2v3).create(6, germans));
+    addTo(territory("Germany", ww2v3), fighter(ww2v3).create(2, germans));
+    addTo(territory("Germany", ww2v3), bomber(ww2v3).create(1, germans));
+    addTo(territory("United Kingdom", ww2v3), infantry(ww2v3).create(2, british));
+    addTo(territory("8 Sea Zone", ww2v3), transport(ww2v3).create(1, british));
+    return ww2v3;
+  }
+
   private void moveBritishInCombat(final ProAi ai) {
     moveInCombat(ai, gameData, british(gameData), "britishCombatMove");
   }
