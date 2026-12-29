@@ -1,5 +1,6 @@
 package games.strategy.triplea.ui;
 
+import com.google.common.annotations.VisibleForTesting;
 import games.strategy.engine.data.GameData;
 import games.strategy.engine.data.GamePlayer;
 import games.strategy.engine.data.GameStep;
@@ -19,22 +20,29 @@ import games.strategy.triplea.delegate.data.CasualtyDetails;
 import games.strategy.triplea.delegate.data.CasualtyList;
 import games.strategy.triplea.delegate.data.FightBattleDetails;
 import games.strategy.triplea.image.UnitImageFactory;
+import games.strategy.triplea.odds.calculator.PendingBattleSetup;
 import games.strategy.triplea.settings.ClientSetting;
 import games.strategy.triplea.ui.panels.map.BattleCard;
 import games.strategy.triplea.ui.panels.map.LossSelection;
 import games.strategy.triplea.ui.panels.map.MapPanel;
+import games.strategy.triplea.ui.panels.map.WaitingBattle;
 import games.strategy.ui.Util;
 import java.awt.BorderLayout;
 import java.awt.Dimension;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.EnumSet;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
+import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -67,6 +75,10 @@ public final class BattlePanel extends ActionPanel {
   static final int MINIMUM_BATTLE_WINDOW_DEFAULT_HEIGHT = 600;
 
   private FightBattleDetails fightBattleMessage;
+  private volatile List<WaitingBattle> waitingBattles = List.of();
+  private GamePlayer attacker;
+  // where the player clicked on the map to fight, which must not move away from the mouse then
+  private volatile @Nullable Territory centeredByPlayer;
   private volatile BattleDisplay battleDisplay;
   // Guarded by battleDisplayedLock. Set at the end of showBattle()'s EDT task, after the battle
   // window content is in place; threads in ensureBattleIsDisplayed() wait until it matches.
@@ -161,8 +173,34 @@ public final class BattlePanel extends ActionPanel {
         Math.min(MINIMUM_BATTLE_WINDOW_DEFAULT_HEIGHT, contentFitSize.height));
   }
 
-  void setBattlesAndBombing(final BattleListing battleListing) {
+  void setBattlesAndBombing(final GamePlayer attacker, final BattleListing battleListing) {
     this.battleListing = battleListing;
+    this.attacker = attacker;
+    waitingBattles = areWaitingBattlesOnMap() ? findWaitingBattles() : List.of();
+  }
+
+  /** Units can have come or gone in edit mode. */
+  void updateWaitingBattles() {
+    if (waitingBattles.isEmpty()) {
+      return;
+    }
+    waitingBattles = findWaitingBattles();
+    SwingUtilities.invokeLater(() -> getMap().updateWaitingBattles(waitingBattles));
+  }
+
+  private List<WaitingBattle> findWaitingBattles() {
+    final BattleListing battles = battleListing;
+    final Map<Territory, Collection<Unit>> bombardingUnits = new HashMap<>();
+    battles.forEachBattle(
+        (type, territory) -> bombardingUnits.put(territory, battles.getBombardingUnits(territory)));
+    final Predicate<Unit> raids =
+        Matches.unitIsOwnedBy(attacker).and(PendingBattleSetup.isRaider());
+    try (GameData.Unlocker ignored = getData().acquireReadLock()) {
+      return getWaitingBattles(
+          battles,
+          PendingBattleSetup.findWaiting(getData(), attacker, bombardingUnits),
+          territory -> territory.getUnitCollection().getMatches(raids));
+    }
   }
 
   @Override
@@ -178,12 +216,65 @@ public final class BattlePanel extends ActionPanel {
               (battleType, territory) -> addBattleActions(panel, territory, battleType));
           add(panel, BorderLayout.NORTH);
           refresh.run();
+          getMap()
+              .chooseBattle(
+                  waitingBattles,
+                  battle -> {
+                    centeredByPlayer = battle.territory();
+                    fightBattleAction(battle.territory(), battle.type());
+                  });
         });
   }
 
-  /** Clears the cards of the battles that are over for long enough. */
+  private static boolean areWaitingBattlesOnMap() {
+    return ClientSetting.showBattlesOnMap.getValueOrThrow();
+  }
+
+  /** One for each territory, as an air battle there comes before the battle on the ground. */
+  @VisibleForTesting
+  static List<WaitingBattle> getWaitingBattles(
+      final BattleListing listing,
+      final Collection<PendingBattleSetup> setups,
+      final Function<Territory, List<Unit>> raidersIn) {
+    final Map<Territory, PendingBattleSetup> setupIn =
+        setups.stream().collect(Collectors.toMap(PendingBattleSetup::territory, setup -> setup));
+    final Map<Territory, WaitingBattle> waiting =
+        new TreeMap<>(Comparator.comparing(Territory::getName));
+    listing.forEachBattle(
+        (type, territory) -> {
+          final Optional<PendingBattleSetup> setup =
+              Optional.ofNullable(setupIn.get(territory)).filter(any -> !type.isBombingRun());
+          final Predicate<Unit> fights =
+              type.isAirBattle() ? Matches.unitCanAirBattle() : unit -> true;
+          waiting.merge(
+              territory,
+              new WaitingBattle(
+                  territory,
+                  type,
+                  listing.getFoughtFirst(type, territory).orElse(null),
+                  type.isBombingRun()
+                      ? raidersIn.apply(territory)
+                      : setup.stream().flatMap(BattlePanel::attackers).filter(fights).toList(),
+                  setup.stream()
+                      .flatMap(battle -> battle.defendingUnits().stream())
+                      .filter(fights)
+                      .toList()),
+              (one, other) -> one.foughtFirst() == null ? one : other);
+        });
+    return List.copyOf(waiting.values());
+  }
+
+  private static Stream<Unit> attackers(final PendingBattleSetup battle) {
+    return Stream.concat(battle.attackingUnits().stream(), battle.bombardingUnits().stream());
+  }
+
+  /** Clears the cards of the battles that were never fought, and of the finished ones. */
   void stepStarted(final @Nullable GamePlayer player, final String stepName) {
-    battleCards.stepStarted(GameStep.isBattleStepName(stepName) ? player : null);
+    final boolean battlePhase = GameStep.isBattleStepName(stepName);
+    if (!battlePhase) {
+      getMap().clearWaitingBattles();
+    }
+    battleCards.stepStarted(battlePhase ? player : null);
   }
 
   @Override
@@ -227,7 +318,10 @@ public final class BattlePanel extends ActionPanel {
             .bombingRaid(battleType.isBombingRun())
             .battleType(battleType)
             .build();
-    release();
+    // a click before anyone waits for it is lost, and has to leave the cards to click on again
+    if (release()) {
+      getMap().waitingBattleStarted(territory, battleType);
+    }
   }
 
   /** Runs {@code update} on the EDT, unless no battle is displayed by then. */
@@ -320,9 +414,10 @@ public final class BattlePanel extends ActionPanel {
           if (battleDisplay != null) {
             // the card stays under the mouse in later rounds, also when the player moved the map
             final Territory location = battleDisplay.getBattleLocation();
-            if (!isBattleOnCard() || !battleListed) {
+            if (!isBattleOnCard() || (!battleListed && !location.equals(centeredByPlayer))) {
               getMap().centerOn(location);
             }
+            centeredByPlayer = null;
             battleListed = true;
             battleDisplay.listBattle(steps);
             battleCards.setSteps(steps);
@@ -439,8 +534,9 @@ public final class BattlePanel extends ActionPanel {
   }
 
   FightBattleDetails waitForBattleSelection() {
+    fightBattleMessage = null;
     waitForRelease();
-    if (fightBattleMessage != null) {
+    if (fightBattleMessage != null && !fightBattleMessage.getWhere().equals(centeredByPlayer)) {
       getMap().centerOn(fightBattleMessage.getWhere());
     }
     return fightBattleMessage;

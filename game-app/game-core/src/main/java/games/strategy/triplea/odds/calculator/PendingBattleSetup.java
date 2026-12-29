@@ -16,6 +16,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.function.Predicate;
@@ -43,7 +44,8 @@ public record PendingBattleSetup(
    */
   public static List<PendingBattleSetup> findAll(final GameData data, final GamePlayer attacker) {
     final BattleTracker tracker = AbstractMoveDelegate.getBattleTracker(data);
-    return findAll(data, attacker, territory -> notRaiding(tracker, territory));
+    return withBombardment(
+        data, findAll(data, attacker, territory -> notRaiding(tracker, territory)));
   }
 
   /**
@@ -52,7 +54,56 @@ public record PendingBattleSetup(
    */
   public static List<PendingBattleSetup> findAllForJoinedPlayer(
       final GameData data, final GamePlayer attacker) {
-    return findAll(data, attacker, PendingBattleSetup::notMarkedAsRaiding);
+    return withBombardment(data, findAll(data, attacker, PendingBattleSetup::notMarkedAsRaiding));
+  }
+
+  /**
+   * As {@link #findAll(GameData, GamePlayer)}, for the battle phase, when the raids are over and
+   * the ships that bombard have been chosen.
+   *
+   * @param bombardingUnits the ships for each of the territories to look at
+   */
+  public static List<PendingBattleSetup> findWaiting(
+      final GameData data,
+      final GamePlayer attacker,
+      final Map<Territory, Collection<Unit>> bombardingUnits) {
+    // the escorts of a raid can be left without their bombers now
+    final Predicate<Unit> fights = isRaider().negate().and(Matches.unitWasInAirBattle().negate());
+    return findAll(data, attacker, territory -> fights).stream()
+        .map(battle -> battle.withDefenders(Matches.unitWasInAirBattle().negate()))
+        .filter(battle -> !battle.defendingUnits.isEmpty())
+        .filter(battle -> bombardingUnits.containsKey(battle.territory))
+        .map(battle -> battle.withBombarding(bombardingUnits.get(battle.territory)))
+        .toList();
+  }
+
+  /** Bombers and their escorts, once their raid is declared. */
+  public static Predicate<Unit> isRaider() {
+    return Matches.unitIsAir().and(Unit::getWasInCombat);
+  }
+
+  private PendingBattleSetup withDefenders(final Predicate<Unit> fights) {
+    return new PendingBattleSetup(
+        territory,
+        attacker,
+        defender,
+        attackingUnits,
+        CollectionUtils.getMatches(defendingUnits, fights),
+        bombardingUnits,
+        territoryEffects,
+        amphibious);
+  }
+
+  private PendingBattleSetup withBombarding(final Collection<Unit> ships) {
+    return new PendingBattleSetup(
+        territory,
+        attacker,
+        defender,
+        attackingUnits,
+        defendingUnits,
+        List.copyOf(ships),
+        territoryEffects,
+        amphibious);
   }
 
   private static List<PendingBattleSetup> findAll(
@@ -110,7 +161,7 @@ public record PendingBattleSetup(
               TerritoryEffectHelper.getEffects(territory),
               isLand && attacking.stream().anyMatch(Unit::getWasAmphibious)));
     }
-    return withBombardment(data, battles);
+    return battles;
   }
 
   // mirrors the stand-offs BattleDelegate cancels when it sets up battles
@@ -147,7 +198,7 @@ public record PendingBattleSetup(
   // are marked too, so the mark only counts on air units next to a marked bomber: the bomber and
   // its escorts.
   private static Predicate<Unit> notMarkedAsRaiding(final Territory territory) {
-    final Predicate<Unit> markedAir = Matches.unitIsAir().and(Unit::getWasInCombat);
+    final Predicate<Unit> markedAir = isRaider();
     if (!territory.anyUnitsMatch(markedAir.and(Matches.unitIsStrategicBomber()))) {
       return unit -> true;
     }
@@ -197,16 +248,7 @@ public record PendingBattleSetup(
           assigned.add(ship);
         }
       }
-      result.add(
-          new PendingBattleSetup(
-              battle.territory,
-              battle.attacker,
-              battle.defender,
-              battle.attackingUnits,
-              battle.defendingUnits,
-              List.copyOf(bombarding),
-              battle.territoryEffects,
-              true));
+      result.add(battle.withBombarding(bombarding));
     }
     return result;
   }

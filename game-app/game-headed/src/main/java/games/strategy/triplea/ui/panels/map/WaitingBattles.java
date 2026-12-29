@@ -1,0 +1,242 @@
+package games.strategy.triplea.ui.panels.map;
+
+import com.google.common.annotations.VisibleForTesting;
+import games.strategy.engine.data.Territory;
+import games.strategy.triplea.delegate.battle.IBattle.BattleType;
+import java.awt.event.KeyEvent;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
+import java.util.function.LongSupplier;
+import java.util.function.ToDoubleBiFunction;
+import javax.annotation.Nullable;
+
+/**
+ * The battles that still have to be fought, each with a card on the map. The cards pop up together
+ * when the battles begin. A click on one starts its battle, and so does enter or space for the one
+ * that tab went to. No battle starts by itself, and the map only moves on to the next one if the
+ * player wants that. Only used on the event dispatch thread.
+ */
+final class WaitingBattles {
+  static final int POP_UP_MS = 220;
+  private static final int NEXT_POPS_UP_MS = 35;
+  private static final int LAST_POPS_UP_MS = 350;
+
+  /**
+   * How to draw the card of a battle.
+   *
+   * @param canStart false while another battle is fought
+   * @param next whether enter starts it
+   * @param size grows to 1, and briefly a bit beyond, while the card pops up
+   */
+  record Look(boolean canStart, boolean next, double size) {}
+
+  private final Consumer<Territory> moveMapTo;
+  private final ToDoubleBiFunction<Territory, Territory> distance;
+  private final BooleanSupplier movesOn;
+  private final LongSupplier clock;
+  private final Map<Territory, Long> popsUpAt = new HashMap<>();
+  private final KeyPresses keyPresses;
+  private List<WaitingBattle> battles = List.of();
+  // null while a battle is fought
+  private @Nullable Consumer<WaitingBattle> fight;
+  private @Nullable WaitingBattle next;
+  private boolean nextShown;
+  private long nextShownSince;
+  private @Nullable WaitingBattle lastStarted;
+
+  WaitingBattles(
+      final Consumer<Territory> moveMapTo,
+      final ToDoubleBiFunction<Territory, Territory> distance,
+      final BooleanSupplier movesOn,
+      final LongSupplier clock) {
+    this.moveMapTo = moveMapTo;
+    this.distance = distance;
+    this.movesOn = movesOn;
+    this.clock = clock;
+    keyPresses = new KeyPresses(clock);
+  }
+
+  /**
+   * @param lastBattleShown whether the card of the last battle is still there to be looked at, in
+   *     which case the map only moves on after {@link #lastBattleGone}
+   */
+  void choose(
+      final List<WaitingBattle> battles,
+      final boolean lastBattleShown,
+      final Consumer<WaitingBattle> fight) {
+    this.battles = List.copyOf(battles);
+    this.fight = fight;
+    next =
+        ready().stream()
+            .min(
+                // the host refused to start the last one when it is still there
+                Comparator.comparing((WaitingBattle battle) -> isLastStarted(battle))
+                    .thenComparingDouble(
+                        battle ->
+                            lastStarted == null
+                                ? 0
+                                : distance.applyAsDouble(
+                                    lastStarted.territory(), battle.territory())))
+            .orElse(null);
+    nextShown = false;
+    popsUpAt.keySet().retainAll(getTerritories());
+    for (final Territory territory : getTerritories()) {
+      final int delay = Math.min(LAST_POPS_UP_MS, NEXT_POPS_UP_MS * popsUpAt.size());
+      popsUpAt.putIfAbsent(territory, clock.getAsLong() + delay);
+    }
+    if (!lastBattleShown) {
+      moveOn();
+    }
+  }
+
+  private void moveOn() {
+    if (movesOn.getAsBoolean()) {
+      showNext();
+    }
+  }
+
+  boolean isPoppingUp() {
+    return popsUpAt.values().stream().anyMatch(start -> clock.getAsLong() < start + POP_UP_MS);
+  }
+
+  private boolean isLastStarted(final WaitingBattle battle) {
+    return lastStarted != null && isSame(battle, lastStarted);
+  }
+
+  /** Only changes what is known of the battles that wait already. */
+  void update(final List<WaitingBattle> changed) {
+    battles =
+        battles.stream()
+            .map(
+                battle ->
+                    changed.stream()
+                        .filter(other -> isSame(battle, other))
+                        .findFirst()
+                        .orElse(battle))
+            .toList();
+    if (next != null) {
+      next = battles.stream().filter(battle -> isSame(battle, next)).findFirst().orElse(null);
+    }
+  }
+
+  private static boolean isSame(final WaitingBattle one, final WaitingBattle other) {
+    return one.territory().equals(other.territory()) && one.type() == other.type();
+  }
+
+  void lastBattleGone() {
+    if (fight != null && !nextShown) {
+      moveOn();
+    }
+  }
+
+  private void showNext() {
+    if (next != null) {
+      nextShown = true;
+      nextShownSince = clock.getAsLong();
+      moveMapTo.accept(next.territory());
+    }
+  }
+
+  /** The player chose this battle, here or in the list beside the map. */
+  void started(final Territory territory, final BattleType type) {
+    lastStarted = new WaitingBattle(territory, type, null, List.of(), List.of());
+    battles = battles.stream().filter(battle -> !battle.territory().equals(territory)).toList();
+    fight = null;
+    next = null;
+  }
+
+  void clear() {
+    battles = List.of();
+    fight = null;
+    next = null;
+    lastStarted = null;
+    popsUpAt.clear();
+  }
+
+  /** The next one comes last, so that its card is on top of the others. */
+  List<WaitingBattle> getBattles() {
+    return battles.stream()
+        .sorted(Comparator.comparing(battle -> nextShown && battle.equals(next)))
+        .toList();
+  }
+
+  List<Territory> getTerritories() {
+    return battles.stream().map(WaitingBattle::territory).toList();
+  }
+
+  void clicked(final Territory territory) {
+    battles.stream()
+        .filter(battle -> battle.territory().equals(territory) && battle.isReady())
+        .findFirst()
+        .ifPresent(this::start);
+  }
+
+  private void start(final WaitingBattle battle) {
+    if (fight != null) {
+      fight.accept(battle);
+    }
+  }
+
+  boolean keyPressed(final KeyEvent e) {
+    final boolean isNew = keyPresses.isNew(e);
+    final boolean tab = e.getKeyCode() == KeyEvent.VK_TAB;
+    if (fight == null
+        || next == null
+        || !BattleCardControls.isButtonKey(e.getKeyCode())
+        || e.isControlDown()
+        || e.isAltDown()
+        || e.isMetaDown()
+        || (e.isShiftDown() && !tab)) {
+      return false;
+    }
+    if (tab) {
+      final List<WaitingBattle> ready = ready();
+      final int step = !nextShown ? 0 : e.isShiftDown() ? -1 : 1;
+      next = ready.get(Math.floorMod(ready.indexOf(next) + step, ready.size()));
+      showNext();
+    } else if (isNew && !nextShown) {
+      // the player may not have seen this one yet
+      showNext();
+    } else if (isNew
+        && clock.getAsLong() >= nextShownSince + BattleCardControls.NEW_ANSWER_WAITS_MS) {
+      start(next);
+    }
+    return true;
+  }
+
+  void keyReleased(final KeyEvent e) {
+    keyPresses.released(e);
+  }
+
+  void focusGained() {
+    keyPresses.focusGained();
+  }
+
+  void focusLost() {
+    keyPresses.focusLost();
+  }
+
+  Look getLook(final WaitingBattle battle) {
+    return new Look(
+        fight != null && battle.isReady(),
+        nextShown && battle.equals(next),
+        sizeAt(clock.getAsLong() - popsUpAt.getOrDefault(battle.territory(), 0L)));
+  }
+
+  @VisibleForTesting
+  static double sizeAt(final long sincePopUp) {
+    if (sincePopUp >= POP_UP_MS) {
+      return 1;
+    }
+    final double left = Math.min(1, 1 - sincePopUp / (double) POP_UP_MS);
+    return Math.max(0, 1 + left * left * (1.7 - 2.7 * left));
+  }
+
+  private List<WaitingBattle> ready() {
+    return battles.stream().filter(WaitingBattle::isReady).toList();
+  }
+}

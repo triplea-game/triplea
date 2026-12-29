@@ -19,6 +19,7 @@ import games.strategy.engine.framework.GameDataUtils;
 import games.strategy.triplea.Constants;
 import games.strategy.triplea.delegate.EditDelegate;
 import games.strategy.triplea.delegate.Matches;
+import games.strategy.triplea.delegate.battle.IBattle.BattleType;
 import games.strategy.triplea.image.UnitImageFactory;
 import games.strategy.triplea.odds.calculator.BattleOddsOptions;
 import games.strategy.triplea.settings.ClientSetting;
@@ -103,6 +104,7 @@ import org.triplea.util.Tuple;
 /** Responsible for drawing the large map and keeping it updated. */
 @Slf4j
 public class MapPanel extends ImageScrollerLargeView {
+  private static final int POP_UP_FRAME_MS = 16;
   private static final long serialVersionUID = -3571551538356292556L;
   private final List<MapSelectionListener> mapSelectionListeners = new ArrayList<>();
   private final List<UnitSelectionListener> unitSelectionListeners = new ArrayList<>();
@@ -137,6 +139,17 @@ public class MapPanel extends ImageScrollerLargeView {
   private final BattleCardControls battleCardControls =
       new BattleCardControls(
           this::repaintBattleCards, () -> mouseShadowImage != null, MapPanel::currentTimeMillis);
+  private volatile boolean waitingBattlesUsable = true;
+  private final WaitingBattles waitingBattles =
+      new WaitingBattles(
+          this::centerOn,
+          this::distanceBetween,
+          ClientSetting.moveToNextBattle::getValueOrThrow,
+          MapPanel::currentTimeMillis);
+  private final WaitingBattlePlaces waitingBattlePlaces = new WaitingBattlePlaces();
+  private final BattleOddsCardMouseHandler waitingBattleMouse =
+      new BattleOddsCardMouseHandler(this::repaint, () -> mouseShadowImage != null);
+  private final Timer popUpTimer = new Timer(POP_UP_FRAME_MS, e -> showNextPopUpFrame());
   private @Nullable Cursor hiddenCursor = null;
   private volatile MapRouteDrawer routeDrawer;
   private Set<Territory> countriesToUpdate = new HashSet<>();
@@ -203,6 +216,7 @@ public class MapPanel extends ImageScrollerLargeView {
       final Supplier<Integer> computeScrollSpeed) {
     super(uiContext.getMapData().getMapDimensions(), model);
     battleOddsCardMouse.setOptionListener(this::battleOddsOptionClicked);
+    waitingBattleMouse.setClickListener(waitingBattles::clicked);
     this.uiContext = uiContext;
     this.smallView = smallView;
     tileManager = new TileManager(uiContext);
@@ -226,6 +240,7 @@ public class MapPanel extends ImageScrollerLargeView {
           @Override
           public void focusGained(final FocusEvent e) {
             battleCardControls.focusGained();
+            waitingBattles.focusGained();
             repaintBattleCardHighlight();
           }
 
@@ -254,7 +269,9 @@ public class MapPanel extends ImageScrollerLargeView {
           // well
           @Override
           public void mouseReleased(final MouseEvent e) {
-            if (battleCardControls.mouseReleased(e) || battleOddsCardMouse.mouseReleased(e)) {
+            if (battleCardControls.mouseReleased(e)
+                || waitingBattleMouse.mouseReleased(e)
+                || battleOddsCardMouse.mouseReleased(e)) {
               return;
             }
             final MouseDetails md = convert(e);
@@ -294,7 +311,7 @@ public class MapPanel extends ImageScrollerLargeView {
               lastActive = -1;
               if (battleCardControls.mousePressed(e)) {
                 requestFocusInWindow();
-              } else {
+              } else if (!waitingBattleMouse.mousePressed(e)) {
                 battleOddsCardMouse.mousePressed(e);
               }
               return;
@@ -338,7 +355,11 @@ public class MapPanel extends ImageScrollerLargeView {
             if (battleCardControls.mouseDragged(e)) {
               stopScrollingAtEdge();
             }
-            battleOddsCardMouse.mouseDragged(e);
+            if (waitingBattleMouse.mouseDragged(e)) {
+              stopScrollingAtEdge();
+            } else {
+              battleOddsCardMouse.mouseDragged(e);
+            }
           }
         });
     // When map is scrolled, update information about what we're hovering over.
@@ -525,12 +546,76 @@ public class MapPanel extends ImageScrollerLargeView {
                     .show(this, row.x, row.y + row.height));
   }
 
+  /** Shows a card for each of the battles, for the player to start one of them. */
+  public void chooseBattle(final List<WaitingBattle> battles, final Consumer<WaitingBattle> fight) {
+    waitingBattles.choose(battles, isBattleCardOpen(), fight);
+    waitingBattleMouse.forgetOffsetsExcept(waitingBattles.getTerritories());
+    if (battles.isEmpty()) {
+      return;
+    }
+    popUpTimer.start();
+    takeFocusUnlessTyping();
+    repaint();
+  }
+
+  private void showNextPopUpFrame() {
+    if (!waitingBattles.isPoppingUp()) {
+      popUpTimer.stop();
+    }
+    repaint();
+  }
+
+  /** Shows the units that are there now, such as after edit mode. */
+  public void updateWaitingBattles(final List<WaitingBattle> battles) {
+    waitingBattles.update(battles);
+    repaint();
+  }
+
+  /** The cards are out of the way in edit mode, where clicks are for the units. */
+  public void setWaitingBattlesUsable(final boolean usable) {
+    waitingBattlesUsable = usable;
+    SwingUtilities.invokeLater(this::repaint);
+  }
+
   private static boolean isFinishedForLong(final BattleCard card) {
     return card.isBadge() || card.isOpenedAgain();
   }
 
-  public boolean hasFinishedBattles() {
-    return battleCards.stream().anyMatch(MapPanel::isFinishedForLong);
+  public boolean hasWaitingOrFinishedBattles() {
+    return !waitingBattles.getTerritories().isEmpty()
+        || battleCards.stream().anyMatch(MapPanel::isFinishedForLong);
+  }
+
+  public void waitingBattleStarted(final Territory territory, final BattleType type) {
+    waitingBattles.started(territory, type);
+    repaint();
+  }
+
+  public void clearWaitingBattles() {
+    waitingBattles.clear();
+    waitingBattlePlaces.clear();
+    waitingBattleMouse.forgetOffsetsExcept(List.of());
+    repaint();
+  }
+
+  private boolean isBattleCardOpen() {
+    return battleCards.stream().anyMatch(card -> !card.isBadge() && !card.isOpenedAgain());
+  }
+
+  @VisibleForTesting
+  static int shortestWay(final int difference, final int mapSize, final boolean wraps) {
+    final int direct = Math.abs(difference);
+    return wraps ? Math.min(direct, mapSize - direct) : direct;
+  }
+
+  private double distanceBetween(final Territory from, final Territory to) {
+    final MapData mapData = uiContext.getMapData();
+    final Point one = mapData.getCenter(from);
+    final Point other = mapData.getCenter(to);
+    final Dimension size = mapData.getMapDimensions();
+    return Math.hypot(
+        shortestWay(one.x - other.x, size.width, mapData.scrollWrapX()),
+        shortestWay(one.y - other.y, size.height, mapData.scrollWrapY()));
   }
 
   private void setPlacedBattleCards(final List<BattleCardDrawer.PlacedCard> placed) {
@@ -571,7 +656,8 @@ public class MapPanel extends ImageScrollerLargeView {
   }
 
   private void repaintBattleCardHighlight() {
-    if (battleCardControls.getHighlighted().isPresent()) {
+    if (battleCardControls.getHighlighted().isPresent()
+        || !waitingBattles.getTerritories().isEmpty()) {
       repaint();
     }
   }
@@ -585,7 +671,9 @@ public class MapPanel extends ImageScrollerLargeView {
 
   /** Returns whether the key was for a battle card, so that it must not scroll the map. */
   public boolean battleCardKeyPressed(final KeyEvent e) {
-    if (battleCardControls.keyPressed(e)) {
+    final boolean forCard = battleCardControls.keyPressed(e);
+    if (forCard
+        || (battleOddsCardsVisible && waitingBattlesUsable && waitingBattles.keyPressed(e))) {
       repaintBattleCardHighlight();
       e.consume();
       return true;
@@ -602,15 +690,20 @@ public class MapPanel extends ImageScrollerLargeView {
 
   public void battleCardKeyReleased(final KeyEvent e) {
     battleCardControls.keyReleased(e);
+    waitingBattles.keyReleased(e);
   }
 
   public void battleCardKeysLost() {
     battleCardControls.focusLost();
+    waitingBattles.focusLost();
   }
 
   public void setBattleCards(final List<BattleCard> cards) {
     battleCards = List.copyOf(cards);
     battleCardControls.forgetSpotsOfOthers(battleCards);
+    if (!isBattleCardOpen()) {
+      waitingBattles.lastBattleGone();
+    }
     SwingUtilities.invokeLater(this::repaintBattleCards);
   }
 
@@ -1051,6 +1144,7 @@ public class MapPanel extends ImageScrollerLargeView {
     updateUndrawnTiles(undrawnTiles, 513);
     updateUndrawnTiles(undrawnTiles, 767);
     drawBattleOddsCards(g2d, screenTransform, mapData);
+    drawWaitingBattles(g2d, screenTransform, mapData);
     drawBattleCards(g2d, screenTransform, mapData);
     clearPendingDrawOperations();
     for (final Tile tile : undrawnTiles) {
@@ -1083,6 +1177,73 @@ public class MapPanel extends ImageScrollerLargeView {
     } finally {
       g.dispose();
     }
+  }
+
+  private void drawWaitingBattles(
+      final Graphics2D mapGraphics, final AffineTransform screenTransform, final MapData mapData) {
+    final List<WaitingBattle> battles =
+        battleOddsCardsVisible && waitingBattlesUsable ? waitingBattles.getBattles() : List.of();
+    if (battles.isEmpty()) {
+      waitingBattleMouse.setPlaced(List.of());
+      return;
+    }
+    final Graphics2D g = (Graphics2D) mapGraphics.create();
+    try {
+      g.setTransform(screenTransform);
+      final WaitingBattleDrawer drawer = new WaitingBattleDrawer(g, newBattleCardDrawer(g));
+      final List<WaitingBattlePlaces.Fight> fights =
+          battles.stream()
+              .map(battle -> getFight(battle.territory(), drawer.sizeOf(battle), mapData))
+              .toList();
+      final Map<Territory, Rectangle> places =
+          waitingBattlePlaces.of(fights, scale, scaled(mapData.getMapDimensions()));
+      final List<BattleOddsCardDrawer.PlacedCard> placed = new ArrayList<>();
+      for (int i = 0; i < battles.size(); i++) {
+        final WaitingBattle battle = battles.get(i);
+        final Territory territory = battle.territory();
+        final Point center = mapData.getCenter(territory);
+        final Point2D onScreen = getCenterNearestToView(territory, mapData);
+        final Point offset = waitingBattleMouse.offsetOf(territory);
+        final Rectangle bounds = new Rectangle(places.get(territory));
+        bounds.translate(offset.x, offset.y);
+        final Point2D pointsAt =
+            MapCardStyle.arrowTarget(tileManager.getUnitRects(territory), center);
+        final int dx = (int) (onScreen.getX() - center.x * scale);
+        final int dy = (int) (onScreen.getY() - center.y * scale);
+        bounds.translate(dx, dy);
+        drawer.draw(
+            battle,
+            waitingBattles.getLook(battle),
+            bounds,
+            new Point2D.Double(pointsAt.getX() * scale + dx, pointsAt.getY() * scale + dy));
+        placed.add(
+            new BattleOddsCardDrawer.PlacedCard(
+                territory, bounds, new Point(), new Rectangle(), List.of()));
+      }
+      waitingBattleMouse.setPlaced(placed);
+    } finally {
+      g.dispose();
+    }
+  }
+
+  private Dimension scaled(final Dimension size) {
+    return new Dimension((int) (size.width * scale), (int) (size.height * scale));
+  }
+
+  private WaitingBattlePlaces.Fight getFight(
+      final Territory territory, final Dimension card, final MapData mapData) {
+    final List<Rectangle> units = tileManager.getUnitRects(territory);
+    final List<Rectangle> places =
+        units.isEmpty() ? List.of(new Rectangle(mapData.getCenter(territory))) : units;
+    return new WaitingBattlePlaces.Fight(
+        territory,
+        card,
+        places.stream()
+            .<Rectangle2D>map(
+                unit ->
+                    new Rectangle2D.Double(
+                        unit.x * scale, unit.y * scale, unit.width * scale, unit.height * scale))
+            .toList());
   }
 
   private BattleCardDrawer newBattleCardDrawer(final Graphics2D g) {

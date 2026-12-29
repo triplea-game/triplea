@@ -242,6 +242,45 @@ class PendingBattleSetupTest {
     assertThat(battle.bombardingUnits()).isEmpty();
   }
 
+  @Test
+  void onlyTheShipsThatWereChosenBombardInTheBattlePhase() {
+    final Unit battleship = landFromSeaZoneWithBattleship();
+
+    assertThat(PendingBattleSetup.findWaiting(gameData, germans, Map.of(karelia, List.of())))
+        .singleElement()
+        .satisfies(battle -> assertThat(battle.bombardingUnits()).isEmpty());
+    assertThat(
+            PendingBattleSetup.findWaiting(gameData, germans, Map.of(karelia, List.of(battleship))))
+        .singleElement()
+        .satisfies(battle -> assertThat(battle.bombardingUnits()).containsExactly(battleship));
+    assertThat(PendingBattleSetup.findWaiting(gameData, germans, Map.of())).isEmpty();
+  }
+
+  @Test
+  void planesThatFoughtInTheAirStayOutOfTheWaitingBattle() {
+    final List<Unit> attackers = infantry(gameData).create(2, germans);
+    attackers.forEach(unit -> unit.setAlreadyMoved(BigDecimal.ONE));
+    final Unit escort = fighter(gameData).create(1, germans).getFirst();
+    escort.setAlreadyMoved(BigDecimal.ONE);
+    mark(escort, Unit.PropertyName.WAS_IN_COMBAT);
+    final Unit interceptor = fighter(gameData).create(1, russians).getFirst();
+    mark(interceptor, Unit.PropertyName.WAS_IN_AIR_BATTLE);
+    addTo(karelia, attackers);
+    addTo(karelia, List.of(escort, interceptor));
+
+    assertThat(PendingBattleSetup.findWaiting(gameData, germans, Map.of(karelia, List.of())))
+        .singleElement()
+        .satisfies(
+            battle -> {
+              assertThat(battle.attackingUnits()).containsExactlyInAnyOrderElementsOf(attackers);
+              assertThat(battle.defendingUnits()).isNotEmpty().doesNotContain(interceptor);
+            });
+  }
+
+  private void mark(final Unit unit, final Unit.PropertyName property) {
+    gameData.performChange(ChangeFactory.unitPropertyChange(unit, true, property));
+  }
+
   private Unit landFromSeaZoneWithBattleship() {
     // the map starts with a Russian sub here, which would be a sea battle of its own
     removeFrom(seaZone, List.copyOf(seaZone.getUnits()));

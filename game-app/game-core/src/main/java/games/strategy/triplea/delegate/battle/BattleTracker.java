@@ -1228,7 +1228,19 @@ public class BattleTracker implements Serializable {
   }
 
   public BattleListing getBattleListingFromPendingBattles() {
-    return new BattleListing(pendingBattles);
+    return getBattleListingFromPendingBattles(null);
+  }
+
+  /**
+   * @param unfinishedBattle the battle that has to be finished before any other, or null
+   */
+  BattleListing getBattleListingFromPendingBattles(final @Nullable IBattle unfinishedBattle) {
+    return new BattleListing(
+        pendingBattles,
+        battle ->
+            unfinishedBattle == null || unfinishedBattle == battle
+                ? getDependentOn(battle)
+                : List.of(unfinishedBattle));
   }
 
   /**

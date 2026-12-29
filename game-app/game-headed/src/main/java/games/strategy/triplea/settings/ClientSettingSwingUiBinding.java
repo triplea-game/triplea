@@ -333,6 +333,16 @@ enum ClientSettingSwingUiBinding implements GameSettingUiBinding<JComponent> {
     }
   },
 
+  MOVE_TO_NEXT_BATTLE_BINDING(
+      "settings.ClientSettingSwingUiBinding.moveToNextBattle.title",
+      SettingType.COMBAT,
+      "settings.ClientSettingSwingUiBinding.moveToNextBattle.description") {
+    @Override
+    public SelectionComponent<JComponent> newSelectionComponent() {
+      return booleanRadioButtons(ClientSetting.moveToNextBattle);
+    }
+  },
+
   SHOW_BATTLES_WHEN_OBSERVING_BINDING(
       "settings.ClientSettingSwingUiBinding.showBattlesWhenObserving.title",
       SettingType.GAME,

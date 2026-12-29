@@ -300,7 +300,7 @@ public class BattleDelegate extends BaseTripleADelegate implements IBattleDelega
 
   @Override
   public BattleListing getBattleListing() {
-    return battleTracker.getBattleListingFromPendingBattles();
+    return battleTracker.getBattleListingFromPendingBattles(currentBattle);
   }
 
   /** Add bombardment units to battles. */

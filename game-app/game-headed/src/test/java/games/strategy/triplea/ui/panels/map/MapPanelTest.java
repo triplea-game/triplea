@@ -77,15 +77,15 @@ final class MapPanelTest {
             false,
             (side, units) -> 0);
     mapPanel.setBattleCards(List.of(card));
-    assertThat(mapPanel.hasFinishedBattles()).as("still fought").isFalse();
+    assertThat(mapPanel.hasWaitingOrFinishedBattles()).as("still fought").isFalse();
 
     card.keep();
     card.end("Germans win", 0);
     card.advance(60_000);
-    assertThat(mapPanel.hasFinishedBattles()).isTrue();
+    assertThat(mapPanel.hasWaitingOrFinishedBattles()).isTrue();
 
     card.openAgain();
-    assertThat(mapPanel.hasFinishedBattles()).isTrue();
+    assertThat(mapPanel.hasWaitingOrFinishedBattles()).isTrue();
   }
 
   @AfterEach
@@ -174,5 +174,12 @@ final class MapPanelTest {
               Interruptibles.sleep(200);
               return scrollSteps.get() == steps;
             });
+  }
+
+  @Test
+  void theShortestWayCanGoAcrossTheEdgeOfTheMap() {
+    assertThat(MapPanel.shortestWay(-900, 1000, true)).isEqualTo(100);
+    assertThat(MapPanel.shortestWay(-900, 1000, false)).isEqualTo(900);
+    assertThat(MapPanel.shortestWay(300, 1000, true)).isEqualTo(300);
   }
 }

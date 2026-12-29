@@ -231,7 +231,7 @@ final class PopupBattleCalculator {
    * Lets the player clear the cards off the map for a look at it, and bring them back. With no
    * cards up there is nothing to hide, and a hidden state nobody can see would carry over.
    *
-   * @param otherCardsShown whether the map has cards of finished battles
+   * @param otherCardsShown whether the map has cards of waiting or finished battles
    */
   synchronized void toggleShownByPlayer(final boolean otherCardsShown) {
     if (!hiddenByPlayer && shownCards.isEmpty() && !otherCardsShown) {

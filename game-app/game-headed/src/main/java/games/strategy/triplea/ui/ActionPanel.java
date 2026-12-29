@@ -108,18 +108,21 @@ public abstract class ActionPanel extends JPanel {
    * Release the latch acquired by waitOnNewLatch().
    *
    * <p>This method will be crossed on entering this method.
+   *
+   * @return whether a thread was waiting for it
    */
-  protected void release() {
+  protected boolean release() {
     synchronized (latchLock) {
       // not set up yet
       // this is ok as we set up in one thread and wait in another
       // if the release happens too early, the user will be able to press done again
       if (latch == null) {
-        return;
+        return false;
       }
       map.getUiContext().removeShutdownLatch(latch);
       latch.countDown();
       latch = null;
+      return true;
     }
   }
 

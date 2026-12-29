@@ -247,6 +247,9 @@ public final class TripleAFrame extends JFrame implements QuitHandler {
           }
           tabsPanel.remove(editPanel);
           editModeButtonModel.setSelected(false);
+          mapPanel.setWaitingBattlesUsable(true);
+          // waits for the game data, which the event thread must not
+          ThreadRunner.runInNewThread(getBattlePanel()::updateWaitingBattles);
           getGlassPane().setVisible(false);
         }
       };
@@ -338,7 +341,7 @@ public final class TripleAFrame extends JFrame implements QuitHandler {
     SwingKeyBinding.addKeyBinding(
         this,
         KeyCode.O,
-        () -> popupBattleCalculator.toggleShownByPlayer(mapPanel.hasFinishedBattles()));
+        () -> popupBattleCalculator.toggleShownByPlayer(mapPanel.hasWaitingOrFinishedBattles()));
     mapPanel.setBattleOddsCardClickListener(
         territory ->
             popupBattleCalculator
@@ -590,6 +593,7 @@ public final class TripleAFrame extends JFrame implements QuitHandler {
       addTab(objectivePanelName, objectivePanel, KeyCode.O);
     }
     addTab(I18n.text("game.TripleAFrame.territoryTab"), territoryDetailPanel, KeyCode.T);
+    mapPanel.setWaitingBattlesUsable(!mapPanel.getEditMode());
     if (mapPanel.getEditMode()) {
       showEditMode();
     }
@@ -2061,6 +2065,7 @@ public final class TripleAFrame extends JFrame implements QuitHandler {
       tabsPanel.setSelectedComponent(editPanel);
     }
     editModeButtonModel.setSelected(true);
+    mapPanel.setWaitingBattlesUsable(false);
     getGlassPane().setVisible(true);
   }
 
