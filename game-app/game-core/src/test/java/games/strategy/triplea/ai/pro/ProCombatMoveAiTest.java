@@ -1324,7 +1324,9 @@ class ProCombatMoveAiTest {
   void hardBetaSendsACarrierWhoseHitPointDecidesTheBattle() {
     assertThat(
             japaneseAttackersOf52SeaZone(
-                HAWAII, "carrier fighter fighter destroyer", "battleship destroyer transport"))
+                HAWAII,
+                "carrier fighter fighter destroyer",
+                "battleship destroyer transport transport"))
         .contains("fighter", "carrier");
   }
 

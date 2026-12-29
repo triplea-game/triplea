@@ -2315,8 +2315,7 @@ public class ProCombatMoveAi {
     }
     return Math.max(
         0,
-        calc.calculateBattleResults(
-                proData, zone, enemyAttack.getMaxUnits(), defenders, List.of())
+        calc.calculateBattleResults(proData, zone, enemyAttack.getMaxUnits(), defenders, List.of())
             .getTuvSwing());
   }
 

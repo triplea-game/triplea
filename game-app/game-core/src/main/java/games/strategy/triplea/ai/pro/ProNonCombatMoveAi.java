@@ -1879,8 +1879,7 @@ class ProNonCombatMoveAi {
             zone -> {
               final Collection<Unit> defenders = zone.getAllDefenders();
               defenders.addAll(
-                  CollectionUtils.getMatches(
-                      fleet.getTempUnits(), zone.getMaxUnits()::contains));
+                  CollectionUtils.getMatches(fleet.getTempUnits(), zone.getMaxUnits()::contains));
               return findEnemyGain(zone, defenders) <= 0;
             });
   }
