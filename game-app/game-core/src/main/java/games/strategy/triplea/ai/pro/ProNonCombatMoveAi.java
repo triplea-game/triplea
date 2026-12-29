@@ -150,6 +150,7 @@ class ProNonCombatMoveAi {
     }
 
     if (proData.isBeta()) {
+      stayWithAlliedPlanes();
       moveSeaBlockers();
     }
 
@@ -550,6 +551,45 @@ class ProNonCombatMoveAi {
                 unitMoveMap.remove(u);
                 ProLogger.debug(t + ", keeps one land unit against landings: " + u);
               });
+    }
+  }
+
+  /**
+   * Keeps land units where they stand beside allied planes, which can't move before the enemy's
+   * turn, if the enemy then gains less there: the fewest that bring its gain down furthest.
+   */
+  private void stayWithAlliedPlanes() {
+    final Map<Unit, Set<Territory>> unitMoveMap =
+        territoryManager.getDefendOptions().getUnitMoveMap();
+    for (final ProTerritory patd : territoryManager.getDefendOptions().getTerritoryMap().values()) {
+      final Territory t = patd.getTerritory();
+      if (t.isWater()
+          || patd.getMaxEnemyUnits().isEmpty()
+          || patd.getCantMoveUnits().stream()
+              .noneMatch(Matches.unitIsAir().and(Matches.unitIsOwnedBy(player).negate()))) {
+        continue;
+      }
+      final Collection<Unit> defenders = patd.getAllDefenders();
+      double leastGain = findEnemyGain(patd, defenders);
+      final List<Unit> candidates =
+          CollectionUtils.getMatches(
+              t.getUnits(), Matches.unitIsLand().and(unitMoveMap::containsKey));
+      candidates.sort(Comparator.comparingInt(u -> proData.getUnitValue(u.getType())));
+      List<Unit> staying = List.of();
+      for (int i = 0; i < candidates.size() && leastGain > 0; i++) {
+        defenders.add(candidates.get(i));
+        final double gain = findEnemyGain(patd, defenders);
+        ProLogger.trace(t + ", enemy gain=" + gain + " with " + (i + 1) + " of my land units");
+        if (gain < leastGain) {
+          leastGain = gain;
+          staying = candidates.subList(0, i + 1);
+        }
+      }
+      if (!staying.isEmpty()) {
+        ProLogger.debug(t + ", these stay with allied planes: " + summarizeUnits(staying));
+        patd.addUnits(staying);
+        unitMoveMap.keySet().removeAll(staying);
+      }
     }
   }
 
