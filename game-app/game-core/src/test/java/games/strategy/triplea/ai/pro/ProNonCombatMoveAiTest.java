@@ -308,11 +308,9 @@ class ProNonCombatMoveAiTest {
         .hasSize(1);
   }
 
-  /// The fighters could hold Manchuria, but the fleet is worth more. It loses to four battleships
-  /// without them, and holds against two but makes that attack cheaper.
-  @ParameterizedTest
-  @ValueSource(ints = {2, 4})
-  void planesLeaveCheapLandToFillTheDecksOfAFleetInReach(final int enemyBattleships) {
+  /// The fighters could hold Manchuria, but the fleet is worth more and loses without them.
+  @Test
+  void planesLeaveCheapLandToFillTheDecksOfAFleetInReach() {
     final GamePlayer japanese = japanese(gameData);
     final Territory manchuria = territory("Manchuria", gameData);
     final List<Unit> planes = fighter(gameData).create(2, japanese);
@@ -321,15 +319,33 @@ class ProNonCombatMoveAiTest {
     addTo(territory("Buryatia S.S.R.", gameData), armour(gameData).create(2, russians(gameData)));
     addTo(japaneseFleetZone, battleship(gameData).create(2, japanese));
     addTo(japaneseFleetZone, carrier(gameData).create(1, japanese));
-    addTo(
-        territory("62 Sea Zone", gameData),
-        battleship(gameData).create(enemyBattleships, americans(gameData)));
+    addTo(territory("62 Sea Zone", gameData), battleship(gameData).create(4, americans(gameData)));
 
     moveNonCombat(japanese);
 
     final Set<Territory> fleetZones = zonesAfterTheMovesOf(Matches.unitIsSea());
     assertThat(fleetZones).hasSize(1);
     assertThat(unitsMovedTo(CollectionUtils.getAny(fleetZones))).containsAll(planes);
+  }
+
+  /// The fighter would make a bad attack on the fleet even worse, but the tanks take Manchuria
+  /// without it.
+  @Test
+  void planeStaysOnLandThatNeedsItWhenTheFleetIsSafeWithoutIt() {
+    final GamePlayer japanese = japanese(gameData);
+    final Territory manchuria = territory("Manchuria", gameData);
+    final Unit plane = fighter(gameData).create(japanese);
+    addTo(manchuria, List.of(plane));
+    addTo(manchuria, infantry(gameData).create(1, japanese));
+    addTo(territory("Buryatia S.S.R.", gameData), armour(gameData).create(2, russians(gameData)));
+    addTo(japaneseFleetZone, battleship(gameData).create(2, japanese));
+    addTo(japaneseFleetZone, carrier(gameData).create(1, japanese));
+    addTo(territory("62 Sea Zone", gameData), battleship(gameData).create(2, americans(gameData)));
+
+    moveNonCombat(japanese);
+
+    assertThat(zonesAfterTheMovesOf(Matches.unitIsSea())).hasSize(1);
+    assertThat(zonesAfterTheMovesOf(plane::equals)).isEmpty();
   }
 
   /// The nearest zone next to the infantry holds an enemy unit, so nothing can load there.

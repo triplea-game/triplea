@@ -1878,10 +1878,19 @@ class ProNonCombatMoveAi {
     return Math.max(0, result.getTuvSwing()) + findExpectedProductionLoss(patd, result);
   }
 
-  /** Like {@link #findEnemyGain}, but below 0 by what a bad attack costs the enemy. */
+  /**
+   * Like {@link #findEnemyGain}, but below 0 by what a bad attack costs the enemy. That counts up
+   * to a quarter of the value of the defenders other than planes: nobody makes an attack that costs
+   * more, so more planes wouldn't help.
+   */
   private double findEnemySwing(final ProTerritory patd, final Collection<Unit> defenders) {
     final ProBattleResult result = calc.calculateBattleResults(proData, patd, defenders);
-    return result.getTuvSwing() + findExpectedProductionLoss(patd, result);
+    final int valueWithoutPlanes =
+        TuvUtils.getTuv(
+            CollectionUtils.getMatches(defenders, Matches.unitIsNotAir()),
+            proData.getUnitValueMap());
+    return Math.max(-valueWithoutPlanes / 4.0, result.getTuvSwing())
+        + findExpectedProductionLoss(patd, result);
   }
 
   private static double findExpectedProductionLoss(
