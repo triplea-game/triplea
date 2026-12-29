@@ -336,6 +336,76 @@ class ProCombatMoveAiTest {
         .isEmpty();
   }
 
+  private ProTerritory attackInReachOf(final String name, final double value, final Unit unit) {
+    final ProTerritory attack = attack(name, value, 90);
+    attack.getMaxUnits().add(unit);
+    return attack;
+  }
+
+  @Test
+  void aBattleIsChosenWithoutWhenItSharesUnitsWithLaterOnesWorthMoreTogether() {
+    final Unit bomber = unitType("bomber", gameData).create(1, russians(gameData)).get(0);
+    final Unit tank = unitType("armour", gameData).create(1, russians(gameData)).get(0);
+    final ProTerritory berlin = attackInReachOf("Germany", 24, bomber);
+    final ProTerritory ukraine = attackInReachOf("Ukraine S.S.R.", 19, bomber);
+    final ProTerritory norway = attackInReachOf("Norway", 15, bomber);
+    final ProTerritory belorussia = attackInReachOf("Belorussia", 20, tank);
+    final List<ProTerritory> candidates = List.of(berlin, ukraine, norway, belorussia);
+
+    assertThat(ProCombatMoveAi.findBattlesThatCrowdOutMore(candidates, List.of(berlin), Set.of()))
+        .containsExactly(berlin);
+    // Ukraine alone is worth less than Berlin, and Belorussia needs none of Berlin's units
+    assertThat(
+            ProCombatMoveAi.findBattlesThatCrowdOutMore(
+                candidates, List.of(berlin), Set.of(norway)))
+        .isEmpty();
+  }
+
+  @Test
+  void aBattleIsNotChosenWithoutForBattlesThatWereTriedBeforeIt() {
+    final Unit bomber = unitType("bomber", gameData).create(1, russians(gameData)).get(0);
+    final ProTerritory berlin = attackInReachOf("Germany", 24, bomber);
+    final ProTerritory ukraine = attackInReachOf("Ukraine S.S.R.", 19, bomber);
+    final ProTerritory norway = attackInReachOf("Norway", 15, bomber);
+
+    assertThat(
+            ProCombatMoveAi.findBattlesThatCrowdOutMore(
+                List.of(berlin, ukraine, norway), List.of(norway), Set.of()))
+        .isEmpty();
+  }
+
+  /// Poland is worth the most and needs all four tanks. Ukraine and Bulgaria Romania need two each
+  /// and are worth more together.
+  @Test
+  void hardBetaGivesUpABattleForTwoThatAreWorthMoreTogether() {
+    final GameData ww2v3 = TestMapGameData.WW2V3_1941.getGameData();
+    makeGameLowLuck(ww2v3);
+    final GamePlayer british = british(ww2v3);
+    final GamePlayer germans = germans(ww2v3);
+    for (final Territory t : ww2v3.getMap().getTerritories()) {
+      removeFrom(t, t.getUnits());
+      if (!t.isWater() && !t.getOwner().isNull()) {
+        t.setOwner(british);
+      }
+    }
+    final Territory poland = territory("Poland", ww2v3);
+    final Territory ukraine = territory("Ukraine", ww2v3);
+    final Territory bulgaria = territory("Bulgaria Romania", ww2v3);
+    for (final Territory t : List.of(poland, ukraine, bulgaria)) {
+      t.setOwner(germans);
+    }
+    addTo(poland, infantry(ww2v3).create(3, germans));
+    addTo(ukraine, unitType("artillery", ww2v3).create(1, germans));
+    addTo(bulgaria, unitType("artillery", ww2v3).create(1, germans));
+    addTo(territory("Belorussia", ww2v3), armour(ww2v3).create(4, british));
+
+    moveInCombat(new ProAi("British", "Hard Beta (AI)", true), ww2v3, british, "britishCombatMove");
+
+    assertThat(ukraine.getMatches(Matches.unitIsOwnedBy(british))).hasSize(2);
+    assertThat(bulgaria.getMatches(Matches.unitIsOwnedBy(british))).hasSize(2);
+    assertThat(poland.getMatches(Matches.unitIsOwnedBy(british))).isEmpty();
+  }
+
   /// Like Germany's usual first turn, but with East Poland too strong to attack. The infantry in
   /// Karelia, Belorussia and Eastern Ukraine are all needed to win both battles, and Moscow,
   /// Archangel and the Caucasus can replace them.
