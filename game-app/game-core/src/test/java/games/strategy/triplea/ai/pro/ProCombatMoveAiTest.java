@@ -1198,6 +1198,37 @@ class ProCombatMoveAiTest {
     return target.getMatches(Matches.unitIsOwnedBy(germans));
   }
 
+  /// The fighter from Alaska can only land there, where eight Japanese infantry can land too. The
+  /// other one can fly on to Hawaii, but alone it wins only 7 of 10 battles.
+  @Test
+  void hardBetaKeepsAPlaneThatIsLostWhereItLandsOutOfABattleThatIsDoubtfulWithoutIt() {
+    final GamePlayer americans = americans(gameData);
+    final GamePlayer japanese = japanese(gameData);
+    final Set<String> americanLand =
+        Set.of("Eastern United States", "Hawaiian Islands", "Alaska", "Soviet Far East");
+    for (final Territory t : gameData.getMap().getTerritories()) {
+      removeFrom(t, t.getUnits());
+      if (!t.isWater() && !t.getOwner().isNull()) {
+        t.setOwner(americanLand.contains(t.getName()) ? americans : japanese);
+      }
+    }
+    addTo(territory("Eastern United States", gameData), infantry(gameData).create(8, americans));
+    addTo(territory("Hawaiian Islands", gameData), infantry(gameData).create(10, americans));
+    final Unit alaskanFighter = fighter(gameData).create(americans);
+    addTo(territory("Alaska", gameData), List.of(alaskanFighter));
+    addTo(territory("Soviet Far East", gameData), fighter(gameData).create(1, americans));
+    addTo(territory("Japan", gameData), infantry(gameData).create(8, japanese));
+    addTo(territory("60 Sea Zone", gameData), transport(gameData).create(4, japanese));
+    addTo(territory("60 Sea Zone", gameData), unitType("battleship", gameData).create(2, japanese));
+    final Territory target = territory("62 Sea Zone", gameData);
+    addTo(target, transport(gameData).create(1, japanese));
+
+    moveInCombat(
+        new ProAi("Americans", "Hard Beta (AI)", true), gameData, americans, "americanCombatMove");
+
+    assertThat(target.getUnits()).doesNotContain(alaskanFighter);
+  }
+
   @Test
   void hardBetaKeepsACarrierItDoesNotNeedOutOfTheEnemysReach() {
     assertThat(
