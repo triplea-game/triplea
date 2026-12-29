@@ -22,7 +22,7 @@ final class SmallDie {
   // as the dice of most maps with more than six sides
   private static final Color NUMBERED_DIE = new Color(52, 52, 220);
   private static final Color NUMBER = Color.WHITE;
-  private static final double WIDEST_NUMBER = 0.78;
+  private static final double WIDEST_NUMBER = 0.75;
 
   private SmallDie() {}
 
