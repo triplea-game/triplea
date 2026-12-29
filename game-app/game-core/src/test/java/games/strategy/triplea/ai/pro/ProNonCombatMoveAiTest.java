@@ -391,6 +391,24 @@ class ProNonCombatMoveAiTest {
         .containsExactly(territory("36 Sea Zone", gameData));
   }
 
+  /// One fighter isn't enough to hold the zone, so both have to land there.
+  @Test
+  void idlePlanesLandOnTheCarrierOfAnAllyThatHoldsWithThem() {
+    final GamePlayer germans = germans(gameData);
+    final Territory alliedZone = territory("16 Sea Zone", gameData);
+    addTo(alliedZone, battleship(gameData).create(1, japanese(gameData)));
+    addTo(alliedZone, carrier(gameData).create(1, japanese(gameData)));
+    addTo(territory("Caucasus", gameData), fighter(gameData).create(4, british(gameData)));
+    final Territory southernEurope = territory("Southern Europe", gameData);
+    final List<Unit> fighters = fighter(gameData).create(2, germans);
+    addTo(southernEurope, fighters);
+    addTo(southernEurope, infantry(gameData).create(8, germans));
+
+    moveNonCombat(germans);
+
+    assertThat(unitsMovedTo(alliedZone)).containsAll(fighters);
+  }
+
   /// The nearest zone next to the infantry holds an enemy unit, so nothing can load there.
   @Test
   void transportLoadsInAZoneWithoutEnemyUnits() {
