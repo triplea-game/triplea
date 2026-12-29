@@ -371,6 +371,26 @@ class ProNonCombatMoveAiTest {
         .containsExactly(territory("36 Sea Zone", gameData));
   }
 
+  /// The Americans sink the battleship that has moved, with or without the others.
+  @Test
+  void shipsDoNotJoinAFleetThatIsLostEvenWithThem() {
+    final GamePlayer japanese = japanese(gameData);
+    final Unit movedShip = battleship(gameData).create(japanese);
+    movedShip.setAlreadyMoved(BigDecimal.TWO);
+    addTo(territory("57 Sea Zone", gameData), List.of(movedShip));
+    addTo(japaneseFleetZone, battleship(gameData).create(2, japanese));
+    addTo(japaneseFleetZone, carrier(gameData).create(2, japanese));
+    addTo(japaneseFleetZone, destroyer(gameData).create(2, japanese));
+    final Territory americanZone = territory("62 Sea Zone", gameData);
+    addTo(americanZone, battleship(gameData).create(5, americans(gameData)));
+    addTo(americanZone, destroyer(gameData).create(1, americans(gameData)));
+
+    moveNonCombat(japanese);
+
+    assertThat(zonesAfterTheMovesOf(Matches.unitIsSea()))
+        .containsExactly(territory("36 Sea Zone", gameData));
+  }
+
   /// The nearest zone next to the infantry holds an enemy unit, so nothing can load there.
   @Test
   void transportLoadsInAZoneWithoutEnemyUnits() {

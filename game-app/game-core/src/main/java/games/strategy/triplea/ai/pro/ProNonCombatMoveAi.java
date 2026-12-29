@@ -1684,9 +1684,9 @@ class ProNonCombatMoveAi {
   }
 
   /**
-   * Whether, in Hard Beta, land falls even with the defenders of {@code result}, and the enemy
-   * gains more from them than from the fewer ones of {@code resultWithFewer}. Capitals are defended
-   * either way, and a factory until it is nearly sure to fall.
+   * Whether, in Hard Beta, a territory falls even with the defenders of {@code result}, and the
+   * enemy gains more from them than from the fewer ones of {@code resultWithFewer}. Capitals are
+   * defended either way, and a factory until it is nearly sure to fall.
    */
   private boolean isLostForMore(
       final ProTerritory patd,
@@ -1698,7 +1698,6 @@ class ProNonCombatMoveAi {
             ? proData.getWinPercentage()
             : proData.getMinWinPercentage();
     return proData.isBeta()
-        && !t.isWater()
         && !t.equals(proData.getMyCapital())
         && !ProUtils.getLiveAlliedCapitals(data, player).contains(t)
         && result.getWinPercentage() >= lostPercentage
@@ -2772,7 +2771,10 @@ class ProNonCombatMoveAi {
             || (proData.isBeta()
                 && t.isWater()
                 && result.getTuvSwing() > minResult.getTuvSwing()
-                && holdsInAnotherZone(proTerritory))) {
+                && holdsInAnotherZone(proTerritory))
+            || (t.isWater()
+                && !minDefendingUnits.isEmpty()
+                && isLostForMore(proTerritory, result, minResult))) {
           areSuccessful = false;
           cantHold.add(proTerritory);
           // The next zone checked may hold with the planes that couldn't save this one
