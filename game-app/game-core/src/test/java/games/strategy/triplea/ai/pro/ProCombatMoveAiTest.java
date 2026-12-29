@@ -326,6 +326,28 @@ class ProCombatMoveAiTest {
   }
 
   @Test
+  void attackIsLeftOutWhenItsUnitsGainMoreInTheOthers() {
+    final ProTerritory ukraine = attack("Ukraine S.S.R.", 30, 75);
+    final ProTerritory norway = attack("Norway", 15, 90);
+
+    assertThat(
+            ProCombatMoveAi.leaveOutAttacksThatCostTheOthers(
+                List.of(ukraine, norway), 20, trial -> trial.contains(ukraine) ? 25 : 10))
+        .containsExactly(ukraine);
+  }
+
+  @Test
+  void attackIsKeptWhenItGainsMoreThanItCostsTheOthers() {
+    final ProTerritory ukraine = attack("Ukraine S.S.R.", 30, 75);
+    final ProTerritory norway = attack("Norway", 15, 90);
+
+    assertThat(
+            ProCombatMoveAi.leaveOutAttacksThatCostTheOthers(
+                List.of(ukraine, norway), 20, trial -> trial.contains(ukraine) ? 19 : 10))
+        .containsExactly(ukraine, norway);
+  }
+
+  @Test
   void noAttackGivesWayForACheaperDroppedOne() {
     final ProTerritory berlin = attack("Germany", 226, 90);
     final ProTerritory norway = attack("Norway", 15, 50);

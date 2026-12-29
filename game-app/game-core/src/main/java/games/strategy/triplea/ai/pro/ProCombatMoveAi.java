@@ -55,6 +55,7 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.function.Function;
 import java.util.function.Predicate;
+import java.util.function.ToDoubleFunction;
 import java.util.stream.Collectors;
 import javax.annotation.Nullable;
 import org.triplea.java.collections.CollectionUtils;
@@ -1590,30 +1591,31 @@ public class ProCombatMoveAi {
   }
 
   /**
-   * Plans again without the least valuable attacks while a more valuable one is dropped, and keeps
-   * the plan whose attacks are worth most together, less the territories that attacking {@code
-   * guards} leave open. eg: Russia gives up Norway when it needs those units to take an almost
-   * empty Berlin.
+   * Plans again without the least valuable attacks while a more valuable one is dropped, then
+   * without each land attack in turn, and keeps the plan whose attacks are worth most together, less
+   * the territories that attacking {@code guards} leave open. eg: Russia gives up Norway when it
+   * needs those units to take an almost empty Berlin, or to win its other attacks for sure.
    */
   private void giveUpCheapAttacksForBetterOnes(
       final List<ProTerritory> attackOptions,
       final List<ProTerritory> beforeWorthCheck,
       final List<Unit> kept,
       final List<Unit> guards) {
+    final ToDoubleFunction<List<ProTerritory>> planUnits =
+        trial -> {
+          determineUnitsToAttackWith(trial, kept);
+          return totalWorth(trial)
+              - costOfLeavingOpen(findAttackingGuardsWithoutReplacement(guards));
+        };
     final List<ProTerritory> candidates = new ArrayList<>(beforeWorthCheck);
     List<ProTerritory> best = List.copyOf(attackOptions);
     double bestWorth =
         totalWorth(best) - costOfLeavingOpen(findAttackingGuardsWithoutReplacement(guards));
     Optional<ProTerritory> cheapest = findCheapestAttackBelowADroppedOne(candidates, best);
-    if (cheapest.isEmpty()) {
-      return;
-    }
     while (cheapest.isPresent()) {
       candidates.remove(cheapest.get());
       final List<ProTerritory> trial = new ArrayList<>(candidates);
-      determineUnitsToAttackWith(trial, kept);
-      final double worth =
-          totalWorth(trial) - costOfLeavingOpen(findAttackingGuardsWithoutReplacement(guards));
+      final double worth = planUnits.applyAsDouble(trial);
       if (worth > bestWorth) {
         ProLogger.debug("Better attacks without " + cheapest.get().getTerritory().getName());
         best = trial;
@@ -1621,9 +1623,40 @@ public class ProCombatMoveAi {
       }
       cheapest = findCheapestAttackBelowADroppedOne(candidates, best);
     }
+    best = leaveOutAttacksThatCostTheOthers(best, bestWorth, planUnits);
     attackOptions.clear();
     attackOptions.addAll(best);
     determineUnitsToAttackWith(attackOptions, kept);
+  }
+
+  /**
+   * Leaves out each land attack, cheapest first, whose units gain more in the others. Sea attacks
+   * stay: a landing may need them, which their own worth doesn't show.
+   *
+   * @param planUnits assigns units to the given attacks, may drop some, and returns their worth
+   */
+  static List<ProTerritory> leaveOutAttacksThatCostTheOthers(
+      final List<ProTerritory> attacks,
+      final double worthOfAll,
+      final ToDoubleFunction<List<ProTerritory>> planUnits) {
+    final List<ProTerritory> cheapestFirst =
+        attacks.stream()
+            .filter(attack -> !attack.getTerritory().isWater())
+            .sorted(Comparator.comparingDouble(ProTerritory::getValue))
+            .toList();
+    List<ProTerritory> best = attacks;
+    double bestWorth = worthOfAll;
+    for (final ProTerritory attack : cheapestFirst) {
+      final List<ProTerritory> trial = new ArrayList<>(best);
+      trial.remove(attack);
+      final double worth = planUnits.applyAsDouble(trial);
+      if (worth > bestWorth) {
+        ProLogger.debug("Others gain more without " + attack.getTerritory().getName());
+        best = trial;
+        bestWorth = worth;
+      }
+    }
+    return best;
   }
 
   /**
