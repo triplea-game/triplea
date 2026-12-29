@@ -451,6 +451,27 @@ class ProNonCombatMoveAiTest {
         unitsMovedTo(territory("Western Canada", gameData)), Matches.unitIsLand());
   }
 
+  /// The fighters have two moves left. Only Japanese fighters reach Yakut, and shooting some down
+  /// makes up for a part of the loss. In Western Canada ten tanks can land.
+  @Test
+  void planesWithoutASafePlaceLandWhereTheEnemyGainsLeast() {
+    final GamePlayer americans = americans(gameData);
+    final GamePlayer japanese = japanese(gameData);
+    final List<Unit> fighters = fighter(gameData).create(2, americans);
+    fighters.forEach(u -> u.setAlreadyMoved(BigDecimal.valueOf(2)));
+    addTo(territory("62 Sea Zone", gameData), fighters);
+    List.of("Alaska", "Buryatia S.S.R.", "Soviet Far East")
+        .forEach(name -> territory(name, gameData).setOwner(japanese));
+    addTo(territory("Western Canada", gameData), infantry(gameData).create(1, british(gameData)));
+    addTo(territory("Japan", gameData), armour(gameData).create(10, japanese));
+    addTo(japaneseFleetZone, transport(gameData).create(5, japanese));
+    addTo(territory("Manchuria", gameData), fighter(gameData).create(6, japanese));
+
+    moveNonCombat(americans);
+
+    assertThat(unitsMovedTo(territory("Yakut S.S.R.", gameData))).containsAll(fighters);
+  }
+
   private List<Unit> unitsMovedTo(final Territory zone) {
     final ArgumentCaptor<MoveDescription> moves = ArgumentCaptor.forClass(MoveDescription.class);
     verify(moveDelegate, atLeast(0)).performMove(moves.capture());
