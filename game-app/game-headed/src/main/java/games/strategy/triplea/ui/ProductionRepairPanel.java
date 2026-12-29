@@ -62,6 +62,7 @@ class ProductionRepairPanel extends JPanel {
   private GameData data;
 
   private Supplier<IntegerMap<Resource>> spentOnUnits = IntegerMap::new;
+  private UnitsHint unitsHint = UnitsHint.NONE;
   // repairs already made this combat move: shown as not done, and paid back if lowered
   private IntegerMap<Unit> repaired = new IntegerMap<>();
   private IntegerMap<Resource> refund = new IntegerMap<>();
@@ -136,6 +137,7 @@ class ProductionRepairPanel extends JPanel {
     final ProductionRepairPanel panel = new ProductionRepairPanel(uiContext);
     panel.data = data;
     panel.spentOnUnits = spentOnUnits;
+    panel.unitsHint = UnitsHint.BUY_FEWER_ON_BUY_TAB;
     panel.repaired = repaired;
     panel.refund = refund;
     panel.initRules(gamePlayer, allowedPlayersToRepair, data, initialRepair);
@@ -319,19 +321,38 @@ class ProductionRepairPanel extends JPanel {
   }
 
   protected void setLeft(final ResourceCollection left) {
-    final ResourceCollection total = getResources();
-    final String units =
-        spentOnUnits.get().totalValues() > 0
-            ? "<br>"
-                + I18n.text(
-                    "actions.ProductionRepairPanel.spentOnUnits",
-                    new ResourceCollection(data, spentOnUnits.get()))
-            : "";
     this.left.setText(
         "<html>"
-            + I18n.text("actions.ProductionRepairPanel.resourcesLeft", left, total)
-            + units
+            + leftText(
+                left, bid ? getResources() : getOwnResources(), spentOnUnits.get(), unitsHint)
             + "</html>");
+  }
+
+  // The total is what the player owns, so units planned elsewhere don't make it read "nothing".
+  static String leftText(
+      final ResourceCollection left,
+      final ResourceCollection total,
+      final IntegerMap<Resource> spentOnUnits,
+      final UnitsHint unitsHint) {
+    if (spentOnUnits.totalValues() <= 0) {
+      return I18n.text("actions.ProductionRepairPanel.resourcesLeft", left, total);
+    }
+    final ResourceCollection units = new ResourceCollection(total.getData(), spentOnUnits);
+    final boolean unitsTakeAll =
+        CombatMovePurchase.leftAfter(total.getResourcesCopy(), spentOnUnits).allValuesEqual(0);
+    if (!unitsTakeAll) {
+      return I18n.text("actions.ProductionRepairPanel.resourcesLeftAfterUnits", left, total, units);
+    }
+    return I18n.text("actions.ProductionRepairPanel.unitsTakeAll", total)
+        + (unitsHint == UnitsHint.BUY_FEWER_ON_BUY_TAB
+            ? "<br>" + I18n.text("actions.ProductionRepairPanel.buyFewerToRepair")
+            : "");
+  }
+
+  /** Whether the units planned can be lowered next to the repairs. */
+  enum UnitsHint {
+    NONE,
+    BUY_FEWER_ON_BUY_TAB
   }
 
   protected void calculateLimits() {
@@ -374,9 +395,15 @@ class ProductionRepairPanel extends JPanel {
       return bidCollection;
     }
 
+    return new ResourceCollection(
+        data,
+        CombatMovePurchase.leftAfter(getOwnResources().getResourcesCopy(), spentOnUnits.get()));
+  }
+
+  private ResourceCollection getOwnResources() {
     final IntegerMap<Resource> own = gamePlayer.getResources().getResourcesCopy();
     own.add(refund);
-    return new ResourceCollection(data, CombatMovePurchase.leftAfter(own, spentOnUnits.get()));
+    return new ResourceCollection(data, own);
   }
 
   private class Rule extends JPanel {
