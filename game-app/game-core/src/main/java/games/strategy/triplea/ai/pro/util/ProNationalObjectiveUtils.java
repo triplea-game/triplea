@@ -44,7 +44,7 @@ public final class ProNationalObjectiveUtils {
    * clears it on every change of board, since it references that board's whole {@link GameData}.
    */
   public static class Cache {
-    private record Key(GamePlayer player, List<GamePlayer> owners) {}
+    private record Key(GamePlayer player, boolean ownOnly, List<GamePlayer> owners) {}
 
     private @Nullable Board board;
     private final Map<Key, Map<Territory, Double>> values = new HashMap<>();
@@ -60,17 +60,29 @@ public final class ProNationalObjectiveUtils {
    * side or the enemy's; 0 outside Hard Beta, with objectives off, or with nothing at stake.
    */
   public static double value(final ProData proData, final GamePlayer player, final Territory t) {
-    if (!proData.isBeta()) {
-      return 0;
-    }
-    return values(proData, player).getOrDefault(t, 0.0);
+    return value(proData, player, t, false);
+  }
+
+  /**
+   * As {@link #value}, for a territory that {@code player} takes and loses again before anyone
+   * else's turn ends: only {@code player}'s own objectives pay out by then.
+   */
+  public static double valueUntilRetaken(
+      final ProData proData, final GamePlayer player, final Territory t) {
+    return value(proData, player, t, true);
+  }
+
+  private static double value(
+      final ProData proData, final GamePlayer player, final Territory t, final boolean ownOnly) {
+    return proData.isBeta() ? values(proData, player, ownOnly).getOrDefault(t, 0.0) : 0;
   }
 
   /**
    * Stake per territory for {@code player}'s side on the board of {@code proData}, which during
    * purchase is a simulated copy while {@code player} belongs to the real one.
    */
-  private static Map<Territory, Double> values(final ProData proData, final GamePlayer player) {
+  private static Map<Territory, Double> values(
+      final ProData proData, final GamePlayer player, final boolean ownOnly) {
     final GameData data = proData.getData();
     if (!Properties.getNationalObjectives(data.getProperties())) {
       return Map.of();
@@ -85,8 +97,15 @@ public final class ProNationalObjectiveUtils {
     }
     final GamePlayer boardPlayer = data.getPlayerList().getPlayerId(player.getName());
     return cache.values.computeIfAbsent(
-        new Cache.Key(boardPlayer, board.listed().stream().map(Territory::getOwner).toList()),
-        key -> compute(data, boardPlayer, board.rules()));
+        new Cache.Key(
+            boardPlayer, ownOnly, board.listed().stream().map(Territory::getOwner).toList()),
+        key ->
+            compute(
+                data,
+                boardPlayer,
+                board.rules().stream()
+                    .filter(r -> !ownOnly || r.owner().equals(boardPlayer))
+                    .toList()));
   }
 
   private static Board findBoard(final GameData data) {
