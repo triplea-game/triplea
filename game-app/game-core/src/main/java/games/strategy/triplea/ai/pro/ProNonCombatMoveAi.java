@@ -3039,6 +3039,13 @@ class ProNonCombatMoveAi {
                 }
                 final List<Unit> attackers = proTerritory.getMaxEnemyUnits();
                 final Collection<Unit> defenders = proTerritory.getAllDefenders();
+                if (proData.isBeta()) {
+                  final double gainWithout = findEnemyGain(proTerritory, defenders);
+                  defenders.add(u);
+                  final double addedGain = findEnemyGain(proTerritory, defenders) - gainWithout;
+                  ProLogger.trace("Unsafe territory: " + t + ", enemy gains " + addedGain);
+                  return addedGain;
+                }
                 defenders.add(u);
                 final double strengthDifference =
                     ProBattleUtils.estimateStrengthDifference(t, attackers, defenders);
@@ -3050,7 +3057,7 @@ class ProNonCombatMoveAi {
         final Territory minTerritory = safest.get().item();
         ProLogger.debug(
             String.format(
-                "%s added to safest territory at %s with strengthDifference=%s",
+                "%s added to safest territory at %s with score=%s",
                 u.getType().getName(), minTerritory, safest.get().score()));
         moveMap.get(minTerritory).addUnit(u);
         it.remove();
