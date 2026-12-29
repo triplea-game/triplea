@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import games.strategy.triplea.odds.calculator.BattleOddsOptions;
 import games.strategy.triplea.odds.calculator.BattleOddsOptions.LossOrder;
 import games.strategy.triplea.odds.calculator.BattleOddsOptions.Option;
+import games.strategy.triplea.settings.AbstractClientSettingTestCase;
+import games.strategy.triplea.settings.ClientSetting;
 import java.awt.Component;
 import java.awt.Container;
 import java.util.ArrayList;
@@ -21,7 +23,7 @@ import javax.swing.event.PopupMenuEvent;
 import javax.swing.event.PopupMenuListener;
 import org.junit.jupiter.api.Test;
 
-class BattleOddsOptionsMenuTest {
+class BattleOddsOptionsMenuTest extends AbstractClientSettingTestCase {
   @Test
   void anEmptyFieldOrZeroMeansNever() {
     assertThat(BattleOddsOptionsMenu.thresholdFrom("  ")).hasValue(BattleOddsOptions.NEVER);
@@ -78,6 +80,17 @@ class BattleOddsOptionsMenuTest {
     assertThat(chosen.get()).isNull();
   }
 
+  @Test
+  void playingInARowIsOffUntilItIsTicked() {
+    final JPopupMenu menu =
+        BattleOddsOptionsMenu.forFight(Set.of(), NOTHING_CHOSEN, chosen -> {}, () -> {}, true);
+    assertThat(find(menu, JCheckBox.class).isSelected()).isFalse();
+
+    find(menu, JCheckBox.class).doClick();
+
+    assertThat(ClientSetting.playBattlesInARow.getValueOrThrow()).isTrue();
+  }
+
   private static final BattleOddsOptions NOTHING_CHOSEN =
       new BattleOddsOptions(
           false,
@@ -90,7 +103,7 @@ class BattleOddsOptionsMenuTest {
   private static JPopupMenu menu(
       final Set<Option> options, final AtomicReference<BattleOddsOptions> chosen) {
     return BattleOddsOptionsMenu.forFight(
-        options, NOTHING_CHOSEN, chosen::set, () -> chosen.set(null));
+        options, NOTHING_CHOSEN, chosen::set, () -> chosen.set(null), false);
   }
 
   private static <T> T find(final Container container, final Class<T> type) {

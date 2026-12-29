@@ -343,6 +343,16 @@ enum ClientSettingSwingUiBinding implements GameSettingUiBinding<JComponent> {
     }
   },
 
+  PLAY_BATTLES_IN_A_ROW_BINDING(
+      "settings.ClientSettingSwingUiBinding.playBattlesInARow.title",
+      SettingType.COMBAT,
+      "settings.ClientSettingSwingUiBinding.playBattlesInARow.description") {
+    @Override
+    public SelectionComponent<JComponent> newSelectionComponent() {
+      return booleanRadioButtons(ClientSetting.playBattlesInARow);
+    }
+  },
+
   SHOW_BATTLES_WHEN_OBSERVING_BINDING(
       "settings.ClientSettingSwingUiBinding.showBattlesWhenObserving.title",
       SettingType.GAME,

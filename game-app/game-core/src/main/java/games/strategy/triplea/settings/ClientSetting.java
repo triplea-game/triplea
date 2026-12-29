@@ -172,6 +172,8 @@ public abstract class ClientSetting<T> implements GameSetting<T> {
       new BooleanClientSetting("SHOW_BATTLES_WHEN_OBSERVING", true);
   public static final ClientSetting<Boolean> showBattlesOnMap =
       new BooleanClientSetting("SHOW_BATTLES_ON_MAP", false);
+  public static final ClientSetting<Boolean> playBattlesInARow =
+      new BooleanClientSetting("PLAY_BATTLES_IN_A_ROW", false);
   public static final ClientSetting<Boolean> moveToNextBattle =
       new BooleanClientSetting("MOVE_TO_NEXT_BATTLE", false);
   public static final ClientSetting<Boolean> showBattleCardDice =

@@ -25,12 +25,14 @@ class WaitingBattlesTest {
   private final List<Territory> shown = new ArrayList<>();
   private final List<Territory> fought = new ArrayList<>();
   private boolean movesOn = true;
+  private boolean playsInARow;
   private long now = 10_000;
   private final WaitingBattles waiting =
       new WaitingBattles(
           shown::add,
           (from, to) -> Math.abs(places.get(from) - places.get(to)),
           () -> movesOn,
+          () -> playsInARow,
           () -> now);
 
   @Test
@@ -64,6 +66,63 @@ class WaitingBattlesTest {
     assertThat(fought).isEmpty();
     assertThat(waiting.getTerritories()).containsExactly(far);
     assertThat(look(far).canStart()).isFalse();
+  }
+
+  @Test
+  void playedInARowEachBattleStartsAWhileAfterTheLastOne() {
+    playsInARow = true;
+    movesOn = false;
+    choose(false, ready(near), ready(far), ready(sea));
+    startWhenDue();
+    assertThat(fought).as("the player starts the first one").isEmpty();
+    assertThat(shown).isEmpty();
+    waiting.started(near, BattleType.NORMAL);
+
+    choose(true, ready(far), ready(sea));
+    startWhenDue();
+    assertThat(fought).as("the last battle is still open").isEmpty();
+    waiting.lastBattleGone();
+    waiting.startNextWhenDue();
+    assertThat(fought).isEmpty();
+    startWhenDue();
+    assertThat(fought).containsExactly(sea);
+    waiting.started(sea, BattleType.NORMAL);
+
+    choose(false, ready(far));
+    startWhenDue();
+    assertThat(fought).containsExactly(sea, far);
+    assertThat(shown).containsExactly(sea, far);
+  }
+
+  @Test
+  void aRefusedBattleDoesNotStartByItselfAgain() {
+    playsInARow = true;
+    choose(false, ready(near));
+    waiting.started(near, BattleType.NORMAL);
+
+    choose(false, ready(near));
+    startWhenDue();
+
+    assertThat(waiting.isNextStartingByItself()).isFalse();
+    assertThat(fought).isEmpty();
+  }
+
+  @Test
+  void nothingStartsOncePlayingInARowIsTurnedOff() {
+    playsInARow = true;
+    choose(false, ready(near), ready(far));
+    waiting.started(near, BattleType.NORMAL);
+    choose(false, ready(far));
+
+    playsInARow = false;
+    startWhenDue();
+
+    assertThat(fought).isEmpty();
+  }
+
+  private void startWhenDue() {
+    now += WaitingBattles.STARTS_BY_ITSELF_MS;
+    waiting.startNextWhenDue();
   }
 
   @Test

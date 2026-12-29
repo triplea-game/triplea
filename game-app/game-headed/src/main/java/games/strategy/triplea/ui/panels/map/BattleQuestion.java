@@ -56,6 +56,10 @@ public final class BattleQuestion {
     this.destination = destination;
   }
 
+  public boolean isOnlyToContinue() {
+    return side == null && !alwaysAsked;
+  }
+
   boolean canAnswer() {
     return losses == null || losses.isComplete();
   }

@@ -19,6 +19,7 @@ import games.strategy.engine.framework.GameDataUtils;
 import games.strategy.triplea.Constants;
 import games.strategy.triplea.delegate.EditDelegate;
 import games.strategy.triplea.delegate.Matches;
+import games.strategy.triplea.delegate.battle.BattleState.Side;
 import games.strategy.triplea.delegate.battle.IBattle.BattleType;
 import games.strategy.triplea.image.UnitImageFactory;
 import games.strategy.triplea.odds.calculator.BattleOddsOptions;
@@ -105,6 +106,7 @@ import org.triplea.util.Tuple;
 @Slf4j
 public class MapPanel extends ImageScrollerLargeView {
   private static final int POP_UP_FRAME_MS = 16;
+  private static final int ZOOM_MS = 350;
   private static final long serialVersionUID = -3571551538356292556L;
   private final List<MapSelectionListener> mapSelectionListeners = new ArrayList<>();
   private final List<UnitSelectionListener> unitSelectionListeners = new ArrayList<>();
@@ -142,14 +144,18 @@ public class MapPanel extends ImageScrollerLargeView {
   private volatile boolean waitingBattlesUsable = true;
   private final WaitingBattles waitingBattles =
       new WaitingBattles(
-          this::centerOn,
+          this::moveToNextBattle,
           this::distanceBetween,
           ClientSetting.moveToNextBattle::getValueOrThrow,
+          MapPanel::isPlayingBattlesInARow,
           MapPanel::currentTimeMillis);
   private final WaitingBattlePlaces waitingBattlePlaces = new WaitingBattlePlaces();
   private final BattleOddsCardMouseHandler waitingBattleMouse =
       new BattleOddsCardMouseHandler(this::repaint, () -> mouseShadowImage != null);
   private final Timer popUpTimer = new Timer(POP_UP_FRAME_MS, e -> showNextPopUpFrame());
+  private final BattleZoom battleZoom = new BattleZoom();
+  private @Nullable Timer zoomTimer;
+  private Runnable lastZoomFrame = () -> {};
   private @Nullable Cursor hiddenCursor = null;
   private volatile MapRouteDrawer routeDrawer;
   private Set<Territory> countriesToUpdate = new HashSet<>();
@@ -559,10 +565,88 @@ public class MapPanel extends ImageScrollerLargeView {
   }
 
   private void showNextPopUpFrame() {
-    if (!waitingBattles.isPoppingUp()) {
+    final boolean poppingUp = waitingBattles.isPoppingUp();
+    if (!poppingUp && !waitingBattles.isNextStartingByItself()) {
       popUpTimer.stop();
     }
-    repaint();
+    // whoever studies a finished battle is not done yet
+    if (battleOddsCardsVisible
+        && waitingBattlesUsable
+        && battleCards.stream().noneMatch(BattleCard::isOpenedAgain)) {
+      waitingBattles.startNextWhenDue();
+    }
+    if (poppingUp || !popUpTimer.isRunning()) {
+      repaint();
+    }
+  }
+
+  private static boolean isPlayingBattlesInARow() {
+    return ClientSetting.showBattlesOnMap.getValueOrThrow()
+        && ClientSetting.playBattlesInARow.getValueOrThrow();
+  }
+
+  private void moveToNextBattle(final Territory territory) {
+    if (!isPlayingBattlesInARow()) {
+      centerOn(territory);
+    } else if (battleOddsCardsVisible) {
+      zoomInOnBattle(territory);
+    }
+  }
+
+  private void zoomInOnBattle(final Territory territory) {
+    centerOn(territory);
+    zoomInOn(territory);
+  }
+
+  private void zoomInOn(final Territory territory) {
+    if (ClientSetting.lockMap.getSetting()) {
+      return;
+    }
+    finishZoom();
+    final double from = scale;
+    final double to =
+        battleZoom.zoomIn(scale, getSize(), uiContext.getMapData().getBoundingRect(territory));
+    final long start = currentTimeMillis();
+    zoomTimer =
+        new Timer(
+            POP_UP_FRAME_MS,
+            e -> {
+              final double part = (currentTimeMillis() - start) / (double) ZOOM_MS;
+              if (part >= 1) {
+                finishZoom();
+              } else {
+                super.setScale(from + (to - from) * part * (2 - part));
+                centerOn(territory);
+                repaint();
+              }
+            });
+    lastZoomFrame =
+        () -> {
+          setScale(to);
+          centerOn(territory);
+        };
+    zoomTimer.start();
+  }
+
+  private void finishZoom() {
+    if (zoomTimer != null) {
+      zoomTimer.stop();
+      zoomTimer = null;
+      lastZoomFrame.run();
+    }
+  }
+
+  private void zoomBack() {
+    finishZoom();
+    battleZoom
+        .zoomBack(scale)
+        .ifPresent(
+            before -> {
+              final double x = getXOffset() + getScaledWidth() / 2;
+              final double y = getYOffset() + getScaledHeight() / 2;
+              setScale(before);
+              super.setTopLeft((int) (x - getScaledWidth() / 2), (int) (y - getScaledHeight() / 2));
+            });
   }
 
   /** Shows the units that are there now, such as after edit mode. */
@@ -588,11 +672,15 @@ public class MapPanel extends ImageScrollerLargeView {
 
   public void waitingBattleStarted(final Territory territory, final BattleType type) {
     waitingBattles.started(territory, type);
+    if (isPlayingBattlesInARow()) {
+      zoomInOnBattle(territory);
+    }
     repaint();
   }
 
   public void clearWaitingBattles() {
     waitingBattles.clear();
+    zoomBack();
     waitingBattlePlaces.clear();
     waitingBattleMouse.forgetOffsetsExcept(List.of());
     repaint();
@@ -703,6 +791,9 @@ public class MapPanel extends ImageScrollerLargeView {
     battleCardControls.forgetSpotsOfOthers(battleCards);
     if (!isBattleCardOpen()) {
       waitingBattles.lastBattleGone();
+      if (waitingBattles.isNextStartingByItself()) {
+        popUpTimer.start();
+      }
     }
     SwingUtilities.invokeLater(this::repaintBattleCards);
   }
@@ -769,7 +860,8 @@ public class MapPanel extends ImageScrollerLargeView {
             () -> {
               options.reset();
               repaintBattleCards();
-            });
+            },
+            card.getSideWithFightOptions() == Side.OFFENSE);
     final int below = button.y + button.height;
     final int height = menu.getPreferredSize().height;
     menu.show(this, button.x, below + height > getHeight() ? button.y - height : below);

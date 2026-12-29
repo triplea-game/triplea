@@ -6,8 +6,10 @@ import games.strategy.triplea.delegate.battle.IBattle.BattleType;
 import java.awt.event.KeyEvent;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.LongSupplier;
@@ -17,11 +19,13 @@ import javax.annotation.Nullable;
 /**
  * The battles that still have to be fought, each with a card on the map. The cards pop up together
  * when the battles begin. A click on one starts its battle, and so does enter or space for the one
- * that tab went to. No battle starts by itself, and the map only moves on to the next one if the
- * player wants that. Only used on the event dispatch thread.
+ * that tab went to. The map only moves on to the next one, and the next one only starts by itself,
+ * if the player wants that. Only used on the event dispatch thread.
  */
 final class WaitingBattles {
   static final int POP_UP_MS = 220;
+  // long enough to see where the map went
+  static final int STARTS_BY_ITSELF_MS = 1200;
   private static final int NEXT_POPS_UP_MS = 35;
   private static final int LAST_POPS_UP_MS = 350;
 
@@ -37,6 +41,7 @@ final class WaitingBattles {
   private final Consumer<Territory> moveMapTo;
   private final ToDoubleBiFunction<Territory, Territory> distance;
   private final BooleanSupplier movesOn;
+  private final BooleanSupplier playsInARow;
   private final LongSupplier clock;
   private final Map<Territory, Long> popsUpAt = new HashMap<>();
   private final KeyPresses keyPresses;
@@ -47,15 +52,20 @@ final class WaitingBattles {
   private boolean nextShown;
   private long nextShownSince;
   private @Nullable WaitingBattle lastStarted;
+  private final Set<BattlePlace> startedBefore = new HashSet<>();
+
+  private record BattlePlace(Territory territory, BattleType type) {}
 
   WaitingBattles(
       final Consumer<Territory> moveMapTo,
       final ToDoubleBiFunction<Territory, Territory> distance,
       final BooleanSupplier movesOn,
+      final BooleanSupplier playsInARow,
       final LongSupplier clock) {
     this.moveMapTo = moveMapTo;
     this.distance = distance;
     this.movesOn = movesOn;
+    this.playsInARow = playsInARow;
     this.clock = clock;
     keyPresses = new KeyPresses(clock);
   }
@@ -94,8 +104,28 @@ final class WaitingBattles {
   }
 
   private void moveOn() {
-    if (movesOn.getAsBoolean()) {
+    if (movesOn.getAsBoolean() || isPlayingInARow()) {
       showNext();
+    }
+  }
+
+  /** The player starts the first one. */
+  private boolean isPlayingInARow() {
+    return lastStarted != null && playsInARow.getAsBoolean();
+  }
+
+  /** Not for a battle that was started before, which the host refused. */
+  boolean isNextStartingByItself() {
+    return fight != null
+        && next != null
+        && nextShown
+        && isPlayingInARow()
+        && !startedBefore.contains(new BattlePlace(next.territory(), next.type()));
+  }
+
+  void startNextWhenDue() {
+    if (isNextStartingByItself() && clock.getAsLong() >= nextShownSince + STARTS_BY_ITSELF_MS) {
+      start(next);
     }
   }
 
@@ -144,6 +174,7 @@ final class WaitingBattles {
   /** The player chose this battle, here or in the list beside the map. */
   void started(final Territory territory, final BattleType type) {
     lastStarted = new WaitingBattle(territory, type, null, List.of(), List.of());
+    startedBefore.add(new BattlePlace(territory, type));
     battles = battles.stream().filter(battle -> !battle.territory().equals(territory)).toList();
     fight = null;
     next = null;
@@ -154,6 +185,7 @@ final class WaitingBattles {
     fight = null;
     next = null;
     lastStarted = null;
+    startedBefore.clear();
     popsUpAt.clear();
   }
 

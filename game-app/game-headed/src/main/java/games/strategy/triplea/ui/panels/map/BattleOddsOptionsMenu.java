@@ -4,6 +4,7 @@ import games.strategy.engine.framework.I18n;
 import games.strategy.triplea.odds.calculator.BattleOddsOptions;
 import games.strategy.triplea.odds.calculator.BattleOddsOptions.LossOrder;
 import games.strategy.triplea.odds.calculator.BattleOddsOptions.Option;
+import games.strategy.triplea.settings.ClientSetting;
 import java.awt.Font;
 import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
@@ -70,7 +71,8 @@ final class BattleOddsOptionsMenu {
       final Set<Option> options,
       final BattleOddsOptions current,
       final Consumer<BattleOddsOptions> chosen,
-      final Runnable reset) {
+      final Runnable reset,
+      final boolean offersPlayInARow) {
     final AtomicReference<BattleOddsOptions> latest = new AtomicReference<>(current);
     final Consumer<UnaryOperator<BattleOddsOptions>> change =
         changed -> chosen.accept(latest.updateAndGet(changed));
@@ -132,8 +134,23 @@ final class BattleOddsOptionsMenu {
           reset.run();
         });
     addRow(panel, resetButton, null);
+    if (offersPlayInARow) {
+      final JLabel label = new JLabel(I18n.text("calc.BattleCardDrawer.afterBattle"));
+      label.setFont(label.getFont().deriveFont(Font.BOLD));
+      addRow(panel, label, null);
+      addRow(panel, playInARowBox(), null);
+    }
     menu.add(panel);
     return menu;
+  }
+
+  private static JCheckBox playInARowBox() {
+    final JCheckBox box =
+        new JCheckBox(
+            I18n.text("calc.BattleCardDrawer.playInARow"),
+            ClientSetting.playBattlesInARow.getValueOrThrow());
+    box.addActionListener(e -> ClientSetting.playBattlesInARow.setValueAndFlush(box.isSelected()));
+    return box;
   }
 
   private static void addLossOrders(
