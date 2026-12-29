@@ -1811,6 +1811,26 @@ class ProNonCombatMoveAi {
     return boarded;
   }
 
+  /** Lands planes on the carriers of an ally's fleet that the enemy would gain from without them. */
+  private void boardAlliedCarriers(final Set<Unit> idleUnits, final Set<Unit> planesAboard) {
+    for (final ProTerritory zone :
+        territoryManager.getDefendOptions().getTerritoryMap().values()) {
+      if (zone.getTerritory().isWater()
+          && !zone.getMaxEnemyUnits().isEmpty()
+          && zone.getCantMoveUnits().stream()
+              .anyMatch(Matches.unitIsCarrier().and(Matches.unitIsOwnedBy(player).negate()))
+          && findEnemyGain(zone, zone.getAllDefenders()) > 0) {
+        final Set<Unit> planesAboardWithAlly = new HashSet<>(planesAboard);
+        final List<Unit> boarded = boardPlanes(zone, idleUnits, planesAboardWithAlly);
+        if (findEnemyGain(zone, zone.getAllDefenders()) > 0) {
+          zone.getTempUnits().removeAll(boarded);
+        } else {
+          planesAboard.addAll(boarded);
+        }
+      }
+    }
+  }
+
   private List<Unit> boardWhileDeckSpaceLasts(
       final ProTerritory fleet, final Collection<Unit> units) {
     final List<Unit> boarded = new ArrayList<>();
@@ -2797,6 +2817,9 @@ class ProNonCombatMoveAi {
 
       // Determine whether to try more territories, remove a territory, or end
       if (areSuccessful) {
+        if (proData.isBeta()) {
+          boardAlliedCarriers(currentUnitMoveMap.keySet(), planesAboard);
+        }
         for (final ProTerritory land : moveMap.values()) {
           if (land.getUnits().removeAll(planesAboard)) {
             land.setBattleResult(null);
