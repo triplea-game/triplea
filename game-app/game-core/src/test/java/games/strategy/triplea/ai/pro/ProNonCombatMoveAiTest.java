@@ -378,11 +378,11 @@ class ProNonCombatMoveAiTest {
     final Unit movedShip = battleship(gameData).create(japanese);
     movedShip.setAlreadyMoved(BigDecimal.TWO);
     addTo(territory("57 Sea Zone", gameData), List.of(movedShip));
-    addTo(japaneseFleetZone, battleship(gameData).create(2, japanese));
-    addTo(japaneseFleetZone, carrier(gameData).create(2, japanese));
-    addTo(japaneseFleetZone, destroyer(gameData).create(2, japanese));
+    addTo(japaneseFleetZone, battleship(gameData).create(1, japanese));
+    addTo(japaneseFleetZone, carrier(gameData).create(1, japanese));
+    addTo(japaneseFleetZone, destroyer(gameData).create(3, japanese));
     final Territory americanZone = territory("62 Sea Zone", gameData);
-    addTo(americanZone, battleship(gameData).create(5, americans(gameData)));
+    addTo(americanZone, battleship(gameData).create(6, americans(gameData)));
     addTo(americanZone, destroyer(gameData).create(1, americans(gameData)));
 
     moveNonCombat(japanese);
