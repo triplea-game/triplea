@@ -1423,7 +1423,7 @@ public class ProCombatMoveAi {
 
   /**
    * What the enemy can gain from the ships among {@code attackers} if they don't attack and each
-   * fleet goes to the safest zone in its reach.
+   * fleet goes to the safest zone in its reach, with those of the {@code attackers} on its decks.
    */
   private double findEnemyGainWithoutAttack(final ProTerritory attack, final List<Unit> attackers) {
     final Map<Territory, List<Unit>> fleets =
@@ -1451,6 +1451,7 @@ public class ProCombatMoveAi {
     manager.populateEnemyAttackOptions(
         getTerritories(otherAttacks),
         zonesInReach.values().stream().flatMap(Set::stream).collect(Collectors.toSet()));
+    fleets.forEach((from, ships) -> ships.addAll(findPlanesOnDeck(from, ships, attackers)));
     // The largest and not the sum, since the same enemy units can reach several fleets
     return fleets.entrySet().stream()
         .mapToDouble(
@@ -1462,6 +1463,20 @@ public class ProCombatMoveAi {
                     .orElse(0))
         .max()
         .orElse(0);
+  }
+
+  private List<Unit> findPlanesOnDeck(
+      final Territory zone, final List<Unit> ships, final List<Unit> attackers) {
+    final List<Unit> planes =
+        CollectionUtils.getMatches(
+            attackers,
+            Matches.unitIsAir()
+                .and(Matches.unitCanLandOnCarrier())
+                .and(plane -> zone.equals(proData.getUnitTerritory(plane))));
+    final List<Unit> together = new ArrayList<>(ships);
+    together.addAll(planes);
+    planes.removeAll(ProTransportUtils.getAirThatCantLandOnCarrier(player, zone, together));
+    return planes;
   }
 
   private double findEnemyGain(final @Nullable ProTerritory enemyAttack, final List<Unit> fleet) {
