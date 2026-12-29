@@ -131,6 +131,10 @@ class ProNonCombatMoveAi {
     Map<Territory, ProTerritory> factoryMoveMap = initialFactoryMoveMap;
     final List<ProTerritory> prioritizedTerritories = prioritizeDefendOptions(factoryMoveMap);
 
+    if (proData.isBeta()) {
+      leaveOneDefenderOnCoastsInReachOfLandings();
+    }
+
     // Determine which territories to defend and how many units each one needs
     final Territory myCapital = proData.getMyCapital();
     int enemyDistanceToMyCapital = Integer.MAX_VALUE;
@@ -505,6 +509,44 @@ class ProNonCombatMoveAi {
       blocks.add(bestZone);
       ProLogger.debug(
           "Sea blocker: " + bestShip + " blocks " + bestZone + " to protect " + target.getKey());
+    }
+  }
+
+  /**
+   * Keeps the cheapest land unit in each own territory with income that a landing could otherwise
+   * walk into, so that taking it costs the enemy more than one unit.
+   */
+  private void leaveOneDefenderOnCoastsInReachOfLandings() {
+    final Map<Territory, ProTerritory> moveMap =
+        territoryManager.getDefendOptions().getTerritoryMap();
+    final Map<Unit, Set<Territory>> unitMoveMap =
+        territoryManager.getDefendOptions().getUnitMoveMap();
+    for (final Map.Entry<Territory, ProTerritory> e : moveMap.entrySet()) {
+      final Territory t = e.getKey();
+      final ProTerritory enemyMax = territoryManager.getEnemyAttackOptions().getMax(t);
+      if (!Matches.isTerritoryOwnedBy(player).test(t)
+          || enemyMax == null
+          || enemyMax.getMaxAmphibUnits().isEmpty()
+          || e.getValue().getAllDefenders().stream()
+              .anyMatch(ProMatches.unitIsAlliedLandAndNotInfra(player))) {
+        continue;
+      }
+      final int income =
+          TerritoryAttachment.getProduction(t)
+              + (int) Math.round(ProNationalObjectiveUtils.value(proData, player, t));
+      if (income <= 0) {
+        continue;
+      }
+      unitMoveMap.keySet().stream()
+          .filter(Matches.unitIsLand().and(t.getUnits()::contains))
+          .filter(u -> proData.getUnitValue(u.getType()) <= income + 3)
+          .min(Comparator.comparingInt(u -> proData.getUnitValue(u.getType())))
+          .ifPresent(
+              u -> {
+                e.getValue().addUnit(u);
+                unitMoveMap.remove(u);
+                ProLogger.debug(t + ", keeps one land unit against landings: " + u);
+              });
     }
   }
 
