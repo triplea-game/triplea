@@ -440,7 +440,7 @@ public class ProCombatMoveAi {
     }
     if (proData.isBeta()) {
       giveUpCheapAttacksForBetterOnes(attackOptions, beforeWorthCheck, alreadyMovedUnits, guards);
-      dropAttacksThatCostTheirPlanes(attackOptions, alreadyMovedUnits);
+      dropAttacksThatCostTooMuch(attackOptions, alreadyMovedUnits);
     }
     reAddRemovedAmphibAttacks(
         attackOptions, beforeWorthCheck, removedBySelection, alreadyMovedUnits);
@@ -1628,28 +1628,92 @@ public class ProCombatMoveAi {
 
   /**
    * Drops attacks that gain less than the enemy then gains from their planes, which can only land
-   * where its next turn takes them.
+   * where its next turn takes them, or from the ships they leave in the zone.
    */
-  private void dropAttacksThatCostTheirPlanes(
+  private void dropAttacksThatCostTooMuch(
       final List<ProTerritory> attackOptions, final List<Unit> guards) {
-    Optional<ProTerritory> costly = findAttackThatCostsItsPlanes(attackOptions);
+    Optional<ProTerritory> costly = findAttackThatCostsTooMuch(attackOptions);
     while (costly.isPresent()) {
-      ProLogger.debug("Removing attack that costs its planes: " + costly.get());
+      ProLogger.debug("Removing attack that costs more than it gains: " + costly.get());
       attackOptions.remove(costly.get());
       determineUnitsToAttackWith(attackOptions, guards);
-      costly = findAttackThatCostsItsPlanes(attackOptions);
+      costly = findAttackThatCostsTooMuch(attackOptions);
     }
   }
 
-  private Optional<ProTerritory> findAttackThatCostsItsPlanes(
+  private Optional<ProTerritory> findAttackThatCostsTooMuch(
       final List<ProTerritory> attackOptions) {
     return attackOptions.stream()
         .filter(attack -> !attack.isStrafing() && !clearsWayForLanding(attack, attackOptions))
         .filter(
             attack ->
-                priceAttack(attack, attack.getUnits(), false).loss() > 0
-                    && findBestAttackers(attack, false).worth() <= 0)
+                (priceAttack(attack, attack.getUnits(), false).loss() > 0
+                        && findBestAttackers(attack, false).worth() <= 0)
+                    || costsItsShips(attack))
         .findFirst();
+  }
+
+  /**
+   * Whether even the best force loses more in the enemy's reply than it gains, and more than the
+   * enemy can gain from its ships anyway.
+   */
+  private boolean costsItsShips(final ProTerritory attack) {
+    if (attack.getUnits().stream().noneMatch(Matches.unitIsSea()) || !canSpareShips(attack)) {
+      return false;
+    }
+    final PricedAttack best = findBestAttackers(attack, true);
+    final double netLoss =
+        findCounterAttackGain(attack, best.result()) - best.result().getTuvSwing();
+    return netLoss > 0 && netLoss > findEnemyGainWithoutAttack(attack, best.attackers());
+  }
+
+  /**
+   * What the enemy can gain from the ships among {@code attackers} if they don't attack and each
+   * fleet goes to the safest zone in its reach.
+   */
+  private double findEnemyGainWithoutAttack(final ProTerritory attack, final List<Unit> attackers) {
+    final Map<Territory, List<Unit>> fleets =
+        attackers.stream()
+            .filter(Matches.unitIsSea())
+            .collect(Collectors.groupingBy(proData::getUnitTerritory));
+    final Map<Territory, Set<Territory>> zonesInReach = new HashMap<>();
+    fleets.forEach(
+        (from, ships) -> {
+          final int moves =
+              ships.stream().mapToInt(ship -> ship.getMovementLeft().intValue()).min().orElse(0);
+          final Set<Territory> zones =
+              new HashSet<>(
+                  data.getMap()
+                      .getNeighbors(
+                          from, moves, ProMatches.territoryCanMoveSeaUnits(player, false)));
+          zones.add(from);
+          zonesInReach.put(from, zones);
+        });
+    final List<ProTerritory> otherAttacks =
+        CollectionUtils.getMatches(
+            territoryManager.getAttackOptions().getTerritoryMap().values(),
+            other -> !other.equals(attack) && !other.getUnits().isEmpty());
+    final ProTerritoryManager manager = new ProTerritoryManager(calc, proData);
+    manager.populateEnemyAttackOptions(
+        getTerritories(otherAttacks),
+        zonesInReach.values().stream().flatMap(Set::stream).collect(Collectors.toSet()));
+    // The largest and not the sum, since the same enemy units can reach several fleets
+    return fleets.entrySet().stream()
+        .mapToDouble(
+            fleet ->
+                zonesInReach.get(fleet.getKey()).stream()
+                    .map(manager.getEnemyAttackOptions()::getMax)
+                    .mapToDouble(enemyAttack -> findEnemyGain(enemyAttack, fleet.getValue()))
+                    .min()
+                    .orElse(0))
+        .max()
+        .orElse(0);
+  }
+
+  private double findEnemyGain(final @Nullable ProTerritory enemyAttack, final List<Unit> fleet) {
+    return enemyAttack == null
+        ? 0
+        : Math.max(0, calc.calculateBattleResults(proData, enemyAttack, fleet).getTuvSwing());
   }
 
   /**
@@ -1697,7 +1761,7 @@ public class ProCombatMoveAi {
     final ProBattleResult result = simulateAttack(attack, attackers);
     final double loss =
         findLandingLoss(attack, attackers, result)
-            + (countShips ? findCounterAttackLoss(attack, result) : 0);
+            + (countShips ? TRADE_COUNTER_WEIGHT * findCounterAttackGain(attack, result) : 0);
     return new PricedAttack(
         List.copyOf(attackers),
         result,
@@ -1719,15 +1783,14 @@ public class ProCombatMoveAi {
   }
 
   /** What the enemy gains from the ships left in the zone and the planes on their decks. */
-  private double findCounterAttackLoss(final ProTerritory attack, final ProBattleResult result) {
+  private double findCounterAttackGain(final ProTerritory attack, final ProBattleResult result) {
     final List<Unit> leftThere = new ArrayList<>(result.getAverageAttackersRemaining());
     leftThere.removeIf(Matches.unitIsAir().and(Matches.unitCanLandOnCarrier().negate()));
     leftThere.removeAll(
         ProTransportUtils.getAirThatCantLandOnCarrier(player, attack.getTerritory(), leftThere));
     return leftThere.isEmpty()
         ? 0
-        : TRADE_COUNTER_WEIGHT
-            * Math.max(0, calc.calculateBattleResults(proData, attack, leftThere).getTuvSwing());
+        : Math.max(0, calc.calculateBattleResults(proData, attack, leftThere).getTuvSwing());
   }
 
   private double findLandingLoss(
