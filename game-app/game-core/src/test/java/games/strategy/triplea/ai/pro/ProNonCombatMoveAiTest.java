@@ -391,6 +391,29 @@ class ProNonCombatMoveAiTest {
         .containsExactly(territory("36 Sea Zone", gameData));
   }
 
+  /// The fighters fought in 62 Sea Zone and can go one zone further. The transports beside the
+  /// carrier can't leave, and it would guard them.
+  @Test
+  void carrierGoesToCatchPlanesThatCanLandNowhereElse() {
+    final GamePlayer japanese = japanese(gameData);
+    final Territory battleZone = territory("62 Sea Zone", gameData);
+    final List<Unit> planes = fighter(gameData).create(2, japanese);
+    planes.forEach(plane -> plane.setAlreadyMoved(BigDecimal.valueOf(3)));
+    addTo(battleZone, planes);
+    final Territory carrierZone = territory("36 Sea Zone", gameData);
+    addTo(carrierZone, carrier(gameData).create(1, japanese));
+    final List<Unit> transports = transport(gameData).create(3, japanese);
+    transports.forEach(transport -> transport.setAlreadyMoved(BigDecimal.TWO));
+    addTo(territory("48 Sea Zone", gameData), transports);
+    addTo(territory("47 Sea Zone", gameData), destroyer(gameData).create(1, americans(gameData)));
+
+    moveNonCombat(japanese);
+
+    assertThat(unitsMovedTo(japaneseFleetZone))
+        .containsAll(planes)
+        .containsAll(carrierZone.getUnits());
+  }
+
   /// One fighter isn't enough to hold the zone, so both have to land there.
   @Test
   void idlePlanesLandOnTheCarrierOfAnAllyThatHoldsWithThem() {
