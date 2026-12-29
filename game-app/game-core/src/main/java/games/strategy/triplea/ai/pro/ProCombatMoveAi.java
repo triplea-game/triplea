@@ -1467,7 +1467,15 @@ public class ProCombatMoveAi {
   private double findEnemyGain(final @Nullable ProTerritory enemyAttack, final List<Unit> fleet) {
     return enemyAttack == null
         ? 0
-        : Math.max(0, calc.calculateBattleResults(proData, enemyAttack, fleet).getTuvSwing());
+        : Math.max(
+            0,
+            calc.calculateBattleResults(
+                    proData,
+                    enemyAttack.getTerritory(),
+                    enemyAttack.getMaxUnits(),
+                    fleet,
+                    List.of())
+                .getTuvSwing());
   }
 
   /**
