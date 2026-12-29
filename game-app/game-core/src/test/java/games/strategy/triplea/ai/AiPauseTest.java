@@ -17,8 +17,9 @@ class AiPauseTest extends AbstractClientSettingTestCase {
 
   @AfterEach
   void resume() {
-    AiPause.resume();
+    AiPause.stopGame();
     AiPause.setBattleOfPlayer(null);
+    AiPause.setWatchedBattle(null);
   }
 
   @Test
@@ -57,6 +58,53 @@ class AiPauseTest extends AbstractClientSettingTestCase {
     assertThat(own.join(Duration.ofSeconds(10))).as("went on in their own battle").isTrue();
     assertThat(watched.join(Duration.ofMillis(200))).as("went on while they watch").isFalse();
     watched.interrupt();
+  }
+
+  @Test
+  void aSkippedBattleGoesOnAtOnceButTheNextOneIsShown() throws InterruptedException {
+    ClientSetting.aiCombatStepPauseDuration.setValue(60_000);
+    final UUID battle = UUID.randomUUID();
+    AiPause.setWatchedBattle(battle);
+    final Thread waiting = startConfirmingLosses(battle);
+
+    AiPause.skipBattle(battle);
+
+    assertThat(waiting.join(Duration.ofSeconds(10))).as("waited already").isTrue();
+    assertThat(startConfirmingLosses(battle).join(Duration.ofSeconds(10))).isTrue();
+
+    final UUID next = UUID.randomUUID();
+    AiPause.setWatchedBattle(next);
+    AiPause.skipBattle(battle);
+    final Thread shown = startConfirmingLosses(next);
+    assertThat(shown.join(Duration.ofMillis(200))).isFalse();
+    shown.interrupt();
+  }
+
+  @Test
+  void theResultOfAWatchedBattleIsShownBeforeTheNextOne() {
+    ClientSetting.aiCombatStepPauseDuration.setValue(1);
+    AiPause.setWatchedBattle(UUID.randomUUID());
+
+    final long start = System.nanoTime();
+    AiPause.pauseAfterBattle();
+    final long shown = System.nanoTime();
+    AiPause.pauseAfterBattle();
+    final long nothingToShow = System.nanoTime();
+
+    assertThat(Duration.ofNanos(shown - start)).isGreaterThan(Duration.ofSeconds(1));
+    assertThat(Duration.ofNanos(nothingToShow - shown)).isLessThan(Duration.ofSeconds(1));
+  }
+
+  @Test
+  void resumingDoesNotEndTheWaitForAPlayerWhoLooksBack() {
+    AiPause.setLookingBack(true);
+    AiPause.pause();
+
+    AiPause.resume();
+    assertThat(AiPause.isPaused()).isTrue();
+
+    AiPause.setLookingBack(false);
+    assertThat(AiPause.isPaused()).isFalse();
   }
 
   private static Thread startConfirmingLosses(final UUID battleId) {

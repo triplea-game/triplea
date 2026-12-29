@@ -29,6 +29,7 @@ import java.awt.event.MouseWheelEvent;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.UnaryOperator;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -43,8 +44,9 @@ class BattleCardControlsTest extends AbstractClientSettingTestCase {
   private int retreats;
   private final LossSelection losses =
       mock(LossSelection.class, withSettings().mockMaker(MockMakers.INLINE));
+  private final BattleStory story = new BattleStory(territory -> {});
   private final BattleCardControls handler =
-      new BattleCardControls(() -> {}, () -> movingUnits, () -> now);
+      new BattleCardControls(() -> {}, () -> movingUnits, story, () -> now);
 
   BattleCardControlsTest() {
     handler.setPlaced(
@@ -648,6 +650,56 @@ class BattleCardControlsTest extends AbstractClientSettingTestCase {
     assertThat(press(KeyEvent.VK_LEFT, 0)).isTrue();
 
     assertThat(card.isHeld()).isTrue();
+  }
+
+  @Test
+  void spaceSkipsABattleBetweenOthersOncePerPress() {
+    final AtomicInteger skipped = new AtomicInteger();
+    card.watch(skipped::incrementAndGet);
+    rollTwice();
+    story.setCards(List.of(card));
+
+    assertThat(press(KeyEvent.VK_SPACE, 0)).isTrue();
+    assertThat(press(KeyEvent.VK_SPACE, 0)).as("the key is still down").isTrue();
+    assertThat(skipped).hasValue(1);
+  }
+
+  @Test
+  void arrowKeysLookBackThroughABattleBetweenOthersWithoutTheMouse() {
+    card.watch(() -> {});
+    rollTwice();
+    story.setCards(List.of(card));
+
+    tap(KeyEvent.VK_LEFT, 0);
+    assertThat(card.isHeld()).isTrue();
+
+    tap(KeyEvent.VK_ENTER, 0);
+    assertThat(card.isHeld()).isFalse();
+  }
+
+  @Test
+  void enterReturnsToTheQuestionBeforeItAnswers() {
+    final BattleCard finished = newCard();
+    roll(finished);
+    finished.keep();
+    finished.end("Germans win", 0);
+    finished.advance(60_000);
+    roll(card);
+    card.advance(5000);
+    now = 5000;
+    ask("fight on");
+    now += 1000;
+    story.setCards(List.of(finished, card));
+
+    tap(KeyEvent.VK_LEFT, 0);
+    assertThat(finished.isOpenedAgain()).isTrue();
+
+    tap(KeyEvent.VK_ENTER, 0);
+    assertThat(finished.isBadge()).isTrue();
+    assertThat(answers).isEmpty();
+
+    tap(KeyEvent.VK_ENTER, 0);
+    assertThat(answers).containsExactly("fight on");
   }
 
   private static void roll(final BattleCard card) {

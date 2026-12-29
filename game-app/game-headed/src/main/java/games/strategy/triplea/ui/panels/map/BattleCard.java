@@ -185,10 +185,18 @@ public final class BattleCard {
   private long fadesAt;
   private boolean drawnAtRest;
   private boolean kept;
+  private @Nullable Runnable skip;
   @Getter private boolean waitingToBeClosed;
   private boolean released;
   @Getter private boolean badge;
   @Getter private boolean openedAgain;
+
+  /** Whether the player can step on to the battle before or after this one. */
+  @Setter(AccessLevel.PACKAGE)
+  private boolean battleBefore;
+
+  @Setter(AccessLevel.PACKAGE)
+  private boolean battleAfter;
 
   // index of a roll, or -1 while the card follows the battle
   private int heldRoll = -1;
@@ -214,6 +222,22 @@ public final class BattleCard {
     playerNames.put(Side.DEFENSE, defender);
     this.bombingRaid = bombingRaid;
     this.tuvOfUnits = tuvOfUnits;
+  }
+
+  /** Nobody at this computer fights in the battle; {@code skip} makes the AIs finish it at once. */
+  public void watch(final Runnable skip) {
+    this.skip = skip;
+  }
+
+  public boolean isWatched() {
+    return skip != null;
+  }
+
+  void skip() {
+    if (skip != null) {
+      land();
+      skip.run();
+    }
   }
 
   public void setSteps(final List<String> steps) {
@@ -461,6 +485,7 @@ public final class BattleCard {
             this.message = message;
           }
           fadesAt = Math.max(now, landsAt) + stayMs();
+          stayOpenWhileLookedAt();
         });
   }
 
@@ -571,10 +596,18 @@ public final class BattleCard {
 
   /** Shows the whole card of a finished battle again, from its last roll. */
   void openAgain() {
+    openAgainAt(rolls.size() - 1);
+  }
+
+  void openAgainAtFirstRoll() {
+    openAgainAt(rolls.isEmpty() ? -1 : 0);
+  }
+
+  private void openAgainAt(final int roll) {
     if (badge) {
       badge = false;
       openedAgain = true;
-      heldRoll = rolls.size() - 1;
+      heldRoll = roll;
       drawnAtRest = false;
     }
   }
@@ -630,6 +663,14 @@ public final class BattleCard {
     }
   }
 
+  boolean canStepBack() {
+    return canGoBack() || battleBefore;
+  }
+
+  boolean canStepForward() {
+    return canGoForward() || (openedAgain && (battleAfter || isWatched()));
+  }
+
   boolean canGoBack() {
     return !isHeld() && over ? !rolls.isEmpty() : shownIndex() > 0;
   }
@@ -667,6 +708,12 @@ public final class BattleCard {
     }
   }
 
+  void goToFirst(final long now) {
+    if (rolls.size() > 1) {
+      hold(0, now);
+    }
+  }
+
   void goForwardRound(final long now) {
     if (canGoForward()) {
       final int next = firstRollFrom(shownRound() + 1);
@@ -686,6 +733,14 @@ public final class BattleCard {
     drawnAtRest = false;
     if (over) {
       fadesAt = Math.max(fadesAt, now + STAY_OPEN_MS);
+      stayOpenWhileLookedAt();
+    }
+  }
+
+  // the AIs wait for the player, so the card must not fold and let them go on
+  private void stayOpenWhileLookedAt() {
+    if (isHeld() && isWatched() && !badge) {
+      openedAgain = true;
     }
   }
 

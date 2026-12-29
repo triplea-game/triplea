@@ -740,8 +740,8 @@ final class BattleCardDrawer {
     placed
         .forward()
         .setBounds(bounds.x + bounds.width - PADDING - BUTTON_WIDTH, top, BUTTON_WIDTH, height);
-    drawButton(placed.back(), Math.PI, card.canGoBack());
-    drawButton(placed.forward(), 0, card.canGoForward());
+    drawButton(placed.back(), Math.PI, card.canStepBack());
+    drawButton(placed.forward(), 0, card.canStepForward());
     if (card.isHeld()) {
       final int width = newestButtonWidth();
       final Rectangle newest =

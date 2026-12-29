@@ -4,6 +4,7 @@ import games.strategy.triplea.settings.ClientSetting;
 import games.strategy.triplea.ui.panels.map.BattleCardDrawer.AnswerButton;
 import games.strategy.triplea.ui.panels.map.BattleCardDrawer.CardButton;
 import games.strategy.triplea.ui.panels.map.BattleCardDrawer.Hint;
+import games.strategy.triplea.ui.panels.map.BattleCardDrawer.NewestButton;
 import games.strategy.triplea.ui.panels.map.BattleCardDrawer.PlacedCard;
 import games.strategy.triplea.ui.panels.map.BattleCardDrawer.ScrollButton;
 import games.strategy.triplea.ui.panels.map.BattleCardDrawer.ScrolledLosses;
@@ -25,14 +26,15 @@ import javax.annotation.Nullable;
 /**
  * A left-click on a battle card answers its question, or goes back and forward a roll. So do the
  * left and right arrow keys, and up and down go by round, while the card asks something, the mouse
- * is on it or it is held on an earlier roll; else, or with Ctrl, they scroll the map. Enter presses
- * the highlighted button of a card that asks something, which is its main button until tab moves on
- * to another, or goes from an earlier roll to the newest. Space always presses the main button, but
- * does nothing when the units can leave the battle. The mouse over a card keeps it from fading. A
- * card can be dragged by any part that is not a button. The wheel scrolls a list of units that is
- * too long for the screen. Other clicks on a card do nothing. While units are being moved, clicks
- * and keys go to the map. Methods return true when the event was for a card, so the map must not
- * handle it too.
+ * is on it or it is held on an earlier roll, or a battle between others plays; else, or with Ctrl,
+ * they scroll the map. From the first or last roll they go on to the battle before or after. Enter
+ * presses the highlighted button of a card that asks something, which is its main button until tab
+ * moves on to another, or goes from an earlier roll to the newest. Space always presses the main
+ * button, but does nothing when the units can leave the battle, and skips a battle between others.
+ * The mouse over a card keeps it from fading. A card can be dragged by any part that is not a
+ * button. The wheel scrolls a list of units that is too long for the screen. Other clicks on a card
+ * do nothing. While units are being moved, clicks and keys go to the map. Methods return true when
+ * the event was for a card, so the map must not handle it too.
  */
 final class BattleCardControls {
   // the second click of a double-click is not for a question that only just came up
@@ -41,6 +43,7 @@ final class BattleCardControls {
 
   private final Runnable repaint;
   private final BooleanSupplier movingUnits;
+  private final BattleStory story;
   private final LongSupplier clock;
   private List<PlacedCard> placed = List.of();
   private Point mouse = new Point(-1, -1);
@@ -60,9 +63,13 @@ final class BattleCardControls {
   private @Nullable Object highlightedButton;
 
   BattleCardControls(
-      final Runnable repaint, final BooleanSupplier movingUnits, final LongSupplier clock) {
+      final Runnable repaint,
+      final BooleanSupplier movingUnits,
+      final BattleStory story,
+      final LongSupplier clock) {
     this.repaint = repaint;
     this.movingUnits = movingUnits;
+    this.story = story;
     this.clock = clock;
     keyPresses = new KeyPresses(clock);
   }
@@ -180,17 +187,24 @@ final class BattleCardControls {
               final BattleCard card = placedCard.card();
               if (card.isBadge()) {
                 if (card == pressedCard) {
-                  card.openAgain();
+                  story.open(card, clock.getAsLong());
                 }
               } else if (placedCard.back().contains(e.getPoint())) {
-                card.goBack(clock.getAsLong());
+                story.stepBack(card, clock.getAsLong());
               } else if (placedCard.forward().contains(e.getPoint())) {
-                card.goForward(clock.getAsLong());
+                story.stepForward(card, clock.getAsLong());
               } else {
                 // a question can come up under a mouse button that is already down
                 buttonAt(e.getPoint())
                     .filter(button -> button.key().equals(pressedButton))
-                    .ifPresent(button -> button.action().run());
+                    .ifPresent(
+                        button -> {
+                          if (button.key() instanceof NewestButton) {
+                            story.goToNewest(card, clock.getAsLong());
+                          } else {
+                            button.action().run();
+                          }
+                        });
               }
               repaint.run();
             });
@@ -225,11 +239,11 @@ final class BattleCardControls {
     }
     final long now = clock.getAsLong();
     switch (e.getKeyCode()) {
-      case KeyEvent.VK_LEFT -> card.get().goBack(now);
-      case KeyEvent.VK_RIGHT -> card.get().goForward(now);
-      case KeyEvent.VK_END -> card.get().goToNewest(now);
-      case KeyEvent.VK_UP -> card.get().goBackRound(now);
-      case KeyEvent.VK_DOWN -> card.get().goForwardRound(now);
+      case KeyEvent.VK_LEFT -> story.stepBack(card.get(), now);
+      case KeyEvent.VK_RIGHT -> story.stepForward(card.get(), now);
+      case KeyEvent.VK_END -> story.goToNewest(card.get(), now);
+      case KeyEvent.VK_UP -> story.stepBackRound(card.get(), now);
+      case KeyEvent.VK_DOWN -> story.stepForwardRound(card.get(), now);
       default -> {
         return false;
       }
@@ -271,12 +285,25 @@ final class BattleCardControls {
     if (!isPlainButtonKey(e) || movingUnits.getAsBoolean()) {
       return keysForCard.contains(e.getKeyCode());
     }
+    final Optional<BattleCard> inStory = tab ? Optional.empty() : cardInStory(e.getKeyCode());
+    if (inStory.isPresent()) {
+      keysForCard.add(e.getKeyCode());
+      if (isNew) {
+        if (e.getKeyCode() == KeyEvent.VK_ENTER) {
+          story.goToNewest(inStory.get(), clock.getAsLong());
+        } else if (inStory.get().isWatched()) {
+          story.skip(inStory.get(), clock.getAsLong());
+        }
+        repaint.run();
+      }
+      return true;
+    }
     if (askingCard().isEmpty()) {
       final Optional<BattleCard> held = tab ? Optional.empty() : heldCard();
       if (held.isPresent()) {
         keysForCard.add(e.getKeyCode());
         if (isNew && e.getKeyCode() == KeyEvent.VK_ENTER) {
-          held.get().goToNewest(clock.getAsLong());
+          story.goToNewest(held.get(), clock.getAsLong());
           repaint.run();
         }
         return true;
@@ -294,6 +321,14 @@ final class BattleCardControls {
     }
     repaint.run();
     return true;
+  }
+
+  /** The one the player looks back at, or for the space key also one that plays by itself. */
+  private Optional<BattleCard> cardInStory(final int keyCode) {
+    return story
+        .getLookedAt()
+        .or(() -> story.getPlaying().filter(BattleCard::isHeld))
+        .or(() -> keyCode == KeyEvent.VK_SPACE ? story.getPlaying() : Optional.empty());
   }
 
   private void moveHighlight(final int step) {
@@ -375,6 +410,10 @@ final class BattleCardControls {
   }
 
   private Optional<BattleCard> cardForKeys() {
+    return story.getLookedAt().or(this::cardOnMapForKeys).or(story::getPlaying);
+  }
+
+  private Optional<BattleCard> cardOnMapForKeys() {
     return cardAt(mouse)
         .filter(card -> !card.card().isBadge())
         .or(

@@ -138,9 +138,13 @@ public class MapPanel extends ImageScrollerLargeView {
   private @Nullable BiConsumer<Territory, BattleOddsOptions> battleOddsOptionsListener;
   private volatile List<BattleCard> battleCards = List.of();
   private @Nullable BattleQuestion lastBattleQuestion;
+  private final BattleStory battleStory = new BattleStory(this::centerOn);
   private final BattleCardControls battleCardControls =
       new BattleCardControls(
-          this::repaintBattleCards, () -> mouseShadowImage != null, MapPanel::currentTimeMillis);
+          this::repaintBattleCards,
+          () -> mouseShadowImage != null,
+          battleStory,
+          MapPanel::currentTimeMillis);
   private volatile boolean waitingBattlesUsable = true;
   private final WaitingBattles waitingBattles =
       new WaitingBattles(
@@ -507,13 +511,14 @@ public class MapPanel extends ImageScrollerLargeView {
 
   public void setBattleOddsCardsVisible(final boolean visible) {
     battleOddsCardsVisible = visible;
-    if (!visible) {
-      SwingUtilities.invokeLater(
-          () -> {
+    SwingUtilities.invokeLater(
+        () -> {
+          if (!visible) {
             battleCards.forEach(BattleCard::close);
-            repaintBattleCards();
-          });
-    }
+          }
+          updateBattleStory();
+          repaintBattleCards();
+        });
     SwingUtilities.invokeLater(this::repaint);
   }
 
@@ -792,7 +797,12 @@ public class MapPanel extends ImageScrollerLargeView {
   }
 
   public void setBattleCards(final List<BattleCard> cards) {
+    final Optional<BattleCard> playing = battleStory.getPlaying();
     battleCards = List.copyOf(cards);
+    updateBattleStory();
+    if (battleStory.getPlaying().filter(card -> !playing.equals(Optional.of(card))).isPresent()) {
+      takeFocusUnlessTyping();
+    }
     battleCardControls.forgetSpotsOfOthers(battleCards);
     if (isBattleCardOpen()) {
       waitingBattles.battleShown();
@@ -803,6 +813,13 @@ public class MapPanel extends ImageScrollerLargeView {
       }
     }
     SwingUtilities.invokeLater(this::repaintBattleCards);
+  }
+
+  private void updateBattleStory() {
+    battleStory.setCards(
+        battleCards.stream()
+            .filter(card -> battleOddsCardsVisible || !isFinishedForLong(card))
+            .toList());
   }
 
   /** Also draws the units again that a card shows as lost, or as they were earlier. */

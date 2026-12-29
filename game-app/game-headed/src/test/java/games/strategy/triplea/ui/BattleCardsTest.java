@@ -63,6 +63,7 @@ class BattleCardsTest extends AbstractClientSettingTestCase {
   private final List<Unit> defenders = infantry(gameData).create(3, russians);
   private List<BattleCard> shown = List.of();
   private long now;
+  private boolean aisWait;
   private final BattleCards cards =
       new BattleCards(
           gameData,
@@ -74,6 +75,11 @@ class BattleCardsTest extends AbstractClientSettingTestCase {
 
             @Override
             public void repaintBattleCards() {}
+
+            @Override
+            public void setLookingBack(final boolean lookingBack) {
+              aisWait = lookingBack;
+            }
           },
           () -> now);
 
@@ -592,6 +598,52 @@ class BattleCardsTest extends AbstractClientSettingTestCase {
     assertThat(shown.getFirst().isHeld()).isFalse();
   }
 
+  @Test
+  void theAisWaitWhileThePlayerLooksBackAtTheirBattles() {
+    start(karelia, Set.of());
+    rollOfTheRussians(List.of());
+    rollOfTheRussians(List.of());
+    letTheDiceLand();
+    assertThat(aisWait).isFalse();
+
+    shown.getFirst().goBack(now);
+    letTheDiceLand();
+    assertThat(aisWait).isTrue();
+
+    cards.clear();
+    assertThat(aisWait).as("the game is left").isFalse();
+  }
+
+  @Test
+  void theBattleOfThePlayerDoesNotWaitWhileTheyLookBack() {
+    start(karelia);
+    rollOfTheRussians(List.of());
+    rollOfTheRussians(List.of());
+    letTheDiceLand();
+
+    shown.getFirst().goBack(now);
+    letTheDiceLand();
+
+    assertThat(aisWait).isFalse();
+  }
+
+  @Test
+  void aBattleThatThePlayerLooksBackThroughStaysOpenAfterItsEnd() {
+    start(karelia, Set.of());
+    rollOfTheRussians(attackers);
+    letTheDiceLand();
+    cards.end("Russians win");
+    shown.getFirst().goBack(now);
+
+    now += 60_000;
+    cards.showNextFrame();
+    start(ukraine, Set.of());
+    cards.showNextFrame();
+
+    assertThat(shown.getFirst().isBadge()).isFalse();
+    assertThat(aisWait).isTrue();
+  }
+
   private void letTheDiceLand() {
     now += 5000;
     cards.showNextFrame();
@@ -648,7 +700,8 @@ class BattleCardsTest extends AbstractClientSettingTestCase {
         List.of(),
         Map.of(),
         BattleType.NORMAL,
-        askedSides);
+        askedSides,
+        () -> {});
     cards.setSteps(List.of(GERMANS_FIRE, GERMANS_HIT));
   }
 
@@ -778,7 +831,8 @@ class BattleCardsTest extends AbstractClientSettingTestCase {
         List.of(),
         Map.of(),
         BattleType.NORMAL,
-        Set.of(Side.OFFENSE));
+        Set.of(Side.OFFENSE),
+        () -> {});
     cards.setSteps(ROUND);
   }
 

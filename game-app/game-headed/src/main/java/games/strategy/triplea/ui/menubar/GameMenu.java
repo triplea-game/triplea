@@ -181,7 +181,7 @@ final class GameMenu {
               } else {
                 AiPause.resume();
               }
-              frame.getBottomBar().setAiPaused(selected);
+              frame.getBottomBar().setAiPaused(AiPause.isPaused());
             })
         .build();
   }

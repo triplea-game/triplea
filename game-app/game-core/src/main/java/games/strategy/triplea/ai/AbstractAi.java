@@ -80,7 +80,7 @@ public abstract class AbstractAi extends AbstractBasePlayer {
   public void stopGame() {
     super.stopGame();
     // a paused AI would otherwise never return, and the next game would start paused
-    AiPause.resume();
+    AiPause.stopGame();
   }
 
   /**
@@ -582,7 +582,7 @@ public abstract class AbstractAi extends AbstractBasePlayer {
     if (AiPause.isBattleOfPlayer(battleId)) {
       AiPause.awaitResumed();
     } else {
-      combatStepPause();
+      AiPause.pauseInBattle(battleId);
     }
   }
 
@@ -719,6 +719,7 @@ public abstract class AbstractAi extends AbstractBasePlayer {
           if (error != null && !BattleDelegate.isBattleDependencyErrorMessage(error)) {
             log.warn(error);
           }
+          AiPause.pauseAfterBattle();
         }
       }
     }
@@ -808,12 +809,6 @@ public abstract class AbstractAi extends AbstractBasePlayer {
   /** Pause the game to allow the human player to see what is going on. */
   public static void movePause() {
     Interruptibles.sleep(ClientSetting.aiMovePauseDuration.getValueOrThrow());
-    AiPause.awaitResumed();
-  }
-
-  /** Pause the combat to allow the human player to see what is going on. */
-  public static void combatStepPause() {
-    Interruptibles.sleep(ClientSetting.aiCombatStepPauseDuration.getValueOrThrow());
     AiPause.awaitResumed();
   }
 

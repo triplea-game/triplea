@@ -131,7 +131,7 @@ final class BattlePanelTest {
   void theUnitsOnTheMapFollowTheCard() {
     final MapPanel map = mock(MapPanel.class);
 
-    BattlePanel.displayOn(() -> map).repaintBattleCards();
+    BattlePanel.displayOn(() -> map, lookingBack -> {}).repaintBattleCards();
 
     verify(map).repaintBattleCards();
   }

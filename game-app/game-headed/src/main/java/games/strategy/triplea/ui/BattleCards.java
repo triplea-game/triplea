@@ -49,6 +49,8 @@ final class BattleCards {
     void setBattleCards(List<BattleCard> cards);
 
     void repaintBattleCards();
+
+    void setLookingBack(boolean lookingBack);
   }
 
   private static final int FRAME_MS = 35;
@@ -64,6 +66,7 @@ final class BattleCards {
   private final Timer timer = new Timer(FRAME_MS, e -> showNextFrame());
   private final List<BattleCard> cards = new ArrayList<>();
   private @Nullable Battle battle;
+  private boolean lookingBack;
 
   /** The battle being fought. Fields are for the events that say less than the card needs. */
   private static final class Battle {
@@ -113,7 +116,8 @@ final class BattleCards {
       final Collection<Unit> defendersLost,
       final Map<Unit, Integer> hitsOfUnitsOnMap,
       final BattleType battleType,
-      final Set<Side> askedSides) {
+      final Set<Side> askedSides,
+      final Runnable skip) {
     leaveBattle();
     final boolean bombingRaid = battleType == BattleType.BOMBING_RAID;
     final IntegerMap<UnitType> attackerCosts;
@@ -148,6 +152,8 @@ final class BattleCards {
     if (!askedSides.isEmpty()) {
       card.setFightOptions(
           new FightOptions(BattleOddsOptions.optionsFor(setup), () -> fightOptionsChanged(card)));
+    } else {
+      card.watch(skip);
     }
     final BattleStrengths strengths = new BattleStrengths(data, battleType, territory);
     card.setStrengths(strengths);
@@ -157,7 +163,10 @@ final class BattleCards {
     lose(Side.OFFENSE, attackersLost);
     lose(Side.DEFENSE, defendersLost);
     cards.removeIf(old -> old.getTerritory().equals(territory));
-    cards.forEach(BattleCard::close);
+    cards.stream()
+        // the player may still look back while others play on
+        .filter(old -> !askedSides.isEmpty() || !old.isOpenedAgain())
+        .forEach(BattleCard::close);
     card.keep();
     cards.add(card);
     display.setBattleCards(List.copyOf(cards));
@@ -197,6 +206,7 @@ final class BattleCards {
     cards.clear();
     timer.stop();
     display.setBattleCards(List.of());
+    updateLookingBack();
   }
 
   void setSteps(final List<String> steps) {
@@ -603,6 +613,19 @@ final class BattleCards {
     return repaint;
   }
 
+  private void updateLookingBack() {
+    // a battle of the player must not wait for them to close another one
+    final boolean fighting = battle != null && !battle.ended && !battle.askedSides.isEmpty();
+    final boolean isLookingBack =
+        !fighting
+            && cards.stream()
+                .anyMatch(card -> card.isOpenedAgain() || (card.isWatched() && card.isHeld()));
+    if (isLookingBack != lookingBack) {
+      lookingBack = isLookingBack;
+      display.setLookingBack(isLookingBack);
+    }
+  }
+
   void showNextFrame() {
     final long now = clock.getAsLong();
     final long badges = cards.stream().filter(BattleCard::isBadge).count();
@@ -617,6 +640,7 @@ final class BattleCards {
     } else if (repaint) {
       display.repaintBattleCards();
     }
+    updateLookingBack();
     if (cards.isEmpty()) {
       timer.stop();
     }

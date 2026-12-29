@@ -97,7 +97,8 @@ public final class BattlePanel extends ActionPanel {
   private BattleListing battleListing;
   private final BattleCards battleCards;
 
-  static BattleCards.Display displayOn(final Supplier<MapPanel> map) {
+  static BattleCards.Display displayOn(
+      final Supplier<MapPanel> map, final Consumer<Boolean> lookingBackListener) {
     return new BattleCards.Display() {
       @Override
       public void setBattleCards(final List<BattleCard> cards) {
@@ -108,18 +109,32 @@ public final class BattlePanel extends ActionPanel {
       public void repaintBattleCards() {
         map.get().repaintBattleCards();
       }
+
+      @Override
+      public void setLookingBack(final boolean lookingBack) {
+        lookingBackListener.accept(lookingBack);
+      }
     };
   }
 
   BattlePanel(final TripleAFrame frame) {
     super(frame);
-    battleCards = new BattleCards(getData(), displayOn(this::getMap), MapPanel::currentTimeMillis);
+    battleCards =
+        new BattleCards(
+            getData(),
+            displayOn(this::getMap, lookingBack -> holdAis(frame, lookingBack)),
+            MapPanel::currentTimeMillis);
     getMap().getUiContext().addShutdownHook(() -> SwingUtilities.invokeLater(battleCards::clear));
     battleWindow = new JDialog(frame);
     battleWindow.setDefaultCloseOperation(WindowConstants.DO_NOTHING_ON_CLOSE);
     battleWindow.addWindowListener(
         WindowAdapterFactory.activatedAndClosed(
             () -> Optional.ofNullable(battleDisplay).ifPresent(BattleDisplay::takeFocus), null));
+  }
+
+  private static void holdAis(final TripleAFrame frame, final boolean lookingBack) {
+    AiPause.setLookingBack(lookingBack);
+    frame.getBottomBar().setAiPaused(AiPause.isPaused());
   }
 
   /**
@@ -479,6 +494,7 @@ public final class BattlePanel extends ActionPanel {
         showBattle && ClientSetting.showBattlesOnMap.getValueOrThrow() && !isEditMode();
     // the AI can be done with its losses before the card is there
     AiPause.setBattleOfPlayer(onCard && !askedSides.isEmpty() ? battleId : null);
+    AiPause.setWatchedBattle(onCard && askedSides.isEmpty() ? battleId : null);
     SwingUtilities.invokeLater(
         () -> {
           cleanUpBattleWindow();
@@ -516,7 +532,8 @@ public final class BattlePanel extends ActionPanel {
                     defendingWaitingToDieCopy),
                 hitsOfUnitsOnMap,
                 battleType,
-                askedSides);
+                askedSides,
+                () -> AiPause.skipBattle(battleId));
           } else if (showBattle) {
             showBattleWindow();
           } else {
