@@ -151,6 +151,20 @@ class ProductionRepairPanel extends JPanel {
                 .map(rule -> rule.getUnit().getType().getName())
                 .distinct()
                 .collect(Collectors.joining(", "))));
+    panel.add(
+        panel.left,
+        new GridBagConstraints(
+            0,
+            3,
+            30,
+            1,
+            1,
+            1,
+            GridBagConstraints.WEST,
+            GridBagConstraints.NONE,
+            new Insets(8, 8, 8, 12),
+            0,
+            0));
     panel.calculateLimits();
     panel.onChange = onChange;
     return Optional.of(panel);

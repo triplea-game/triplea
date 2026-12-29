@@ -141,6 +141,7 @@ class TabbedProductionPanel extends ProductionPanel {
       final JScrollPane repairScroll = new JScrollPane(repairPanel);
       repairScroll.setBorder(BorderFactory.createEmptyBorder());
       tabs.addTab(I18n.text("actions.TabbedProductionPanel.repair"), repairScroll);
+      dialog.setTitle(I18n.text("actions.TabbedProductionPanel.title"));
     }
     final ProductionTabsProperties properties =
         new ProductionTabsProperties(gamePlayer, rules, uiContext.getResourceLoader());
