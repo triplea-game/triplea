@@ -2377,13 +2377,20 @@ public class ProCombatMoveAi {
                     TerritoryAttachment.getProduction(t))
                 + ProUtils.capitalValue(t, data)
                 + ProUtils.capturedTreasury(t, data);
-        final double attackValue =
+        double attackValue =
             ProScoring.attackValue(
                 result.getTuvSwing() + findExpectedThreatRelief(t, result),
                 isFfa,
                 territoryValue,
                 result.getWinPercentage(),
                 enemyCounterTuvSwing);
+        if (proData.isBeta() && t.isWater() && attackValue < 0) {
+          // Ships that are lost anyway cost nothing more here
+          attackValue +=
+              TRADE_COUNTER_WEIGHT
+                  * Math.min(
+                      enemyCounterTuvSwing, findEnemyGainWithoutAttack(patd, patd.getUnits()));
+        }
         boolean allUnitsCanAttackOtherTerritory = true;
         if (isNeutral && attackValue < 0) {
           for (final Unit u : patd.getUnits()) {
