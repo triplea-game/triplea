@@ -16,6 +16,7 @@ import static games.strategy.triplea.ui.panels.map.MapCardStyle.TEXT;
 import games.strategy.engine.data.Unit;
 import games.strategy.engine.framework.I18n;
 import games.strategy.triplea.delegate.battle.BattleState.Side;
+import games.strategy.triplea.delegate.battle.IBattle.BattleType;
 import games.strategy.triplea.image.UnitImageFactory.ImageKey;
 import games.strategy.triplea.ui.panels.map.BattleCardDrawer.Line;
 import games.strategy.triplea.ui.panels.map.BattleCardDrawer.Piece;
@@ -98,14 +99,22 @@ final class WaitingBattleDrawer {
     g.setTransform(transform);
   }
 
-  private static String waitsFor(final WaitingBattle battle) {
-    return I18n.text("calc.WaitingBattleDrawer.after", battle.foughtFirst().getName());
+  private String waitsFor(final WaitingBattle battle) {
+    return cardDrawer.shorten(
+        I18n.text("calc.WaitingBattleDrawer.after", battle.foughtFirst().getName()),
+        COUNT_FONT,
+        MOST_UNITS_WIDTH);
   }
 
   private List<Line> lines(final WaitingBattle battle) {
     final List<Line> lines = new ArrayList<>();
-    lines.add(
-        new Line(List.of(cardDrawer.text(battle.type().toDisplayText(), HEADLINE_FONT, TEXT)), 0));
+    final String name =
+        cardDrawer.shorten(battle.territory().getName(), HEADLINE_FONT, MOST_UNITS_WIDTH);
+    lines.add(new Line(List.of(cardDrawer.text(name, HEADLINE_FONT, TEXT)), 0));
+    if (battle.type() != BattleType.NORMAL) {
+      lines.add(
+          new Line(List.of(cardDrawer.text(battle.type().toDisplayText(), LABEL_FONT, TEXT)), 0));
+    }
     addUnits(Side.OFFENSE, battle.attackers(), lines);
     addUnits(Side.DEFENSE, battle.defenders(), lines);
     if (!battle.isReady()) {

@@ -974,7 +974,7 @@ final class BattleCardDrawer {
         ROW_GAP);
   }
 
-  private String shorten(final String message, final Font font, final int width) {
+  String shorten(final String message, final Font font, final int width) {
     final FontMetrics metrics = g.getFontMetrics(font);
     String shown = message;
     while (metrics.stringWidth(shown) > width && shown.length() > 2) {
