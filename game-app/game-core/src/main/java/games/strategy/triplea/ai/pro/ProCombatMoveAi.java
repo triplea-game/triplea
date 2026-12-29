@@ -1663,12 +1663,15 @@ public class ProCombatMoveAi {
     }
     final PricedAttack best = findBestAttackers(attack, true);
     final double netLoss =
-        findCounterAttackGain(attack, best.result()) - best.result().getTuvSwing();
+        TRADE_COUNTER_WEIGHT * findCounterAttackGain(attack, best.result())
+            - best.result().getTuvSwing();
     ProLogger.debug(
         String.format(
             "%s, tuvSwing=%s, netLoss=%s",
             attack.getTerritory(), best.result().getTuvSwing(), netLoss));
-    return netLoss > 0 && netLoss > findEnemyGainWithoutAttack(attack, best.attackers());
+    return netLoss > 0
+        && netLoss
+            > TRADE_COUNTER_WEIGHT * findEnemyGainWithoutAttack(attack, best.attackers());
   }
 
   /**
