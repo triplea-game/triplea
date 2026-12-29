@@ -1343,8 +1343,7 @@ class ProCombatMoveAiTest {
 
   @Test
   void hardBetaAttacksWithAFleetThatCantEscapeAnyway() {
-    assertThat(japaneseAttackersOf52SeaZone(PACIFIC, "battleship", "destroyer transport"))
-        .isNotEmpty();
+    assertThat(japaneseAttackersOf52SeaZone(PACIFIC, "battleship", "cruiser")).isNotEmpty();
   }
 
   private static final Set<String> HAWAII = Set.of("Hawaiian Islands");
