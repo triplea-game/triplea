@@ -1387,9 +1387,18 @@ public class ProCombatMoveAi {
         .filter(
             attack ->
                 (priceAttack(attack, attack.getUnits(), false).loss() > 0
-                        && findBestAttackers(attack, false).worth() <= 0)
+                        && findBestAttackers(attack, isByPlanesAlone(attack)).worth()
+                            < MIN_PLANE_GAIN)
                     || costsItsShips(attack))
         .findFirst();
+  }
+
+  /**
+   * Whether an attack has only planes to spare, so that {@link #spareExposedAttackers} asks for a
+   * surer win than usual. Its ships, if any, are judged by {@link #costsItsShips}.
+   */
+  private boolean isByPlanesAlone(final ProTerritory attack) {
+    return attack.getUnits().stream().allMatch(Matches.unitIsAir()) && canSpareShips(attack);
   }
 
   /**
