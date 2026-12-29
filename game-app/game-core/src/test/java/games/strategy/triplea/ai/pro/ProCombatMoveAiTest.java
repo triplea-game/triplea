@@ -1152,7 +1152,7 @@ class ProCombatMoveAiTest {
 
   @Test
   void hardBetaCallsOffAnAttackThatLosesMoreInTheReplyThanItGains() {
-    assertThat(japaneseAttackersOf52SeaZone(HAWAII, "battleship", "cruiser")).isEmpty();
+    assertThat(japaneseAttackersOf52SeaZone(HAWAII, "battleship", "destroyer")).isEmpty();
   }
 
   @Test
