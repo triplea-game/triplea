@@ -864,6 +864,10 @@ class ProNonCombatMoveAi {
       final Set<Unit> defendingUnits = new HashSet<>(patd.getMaxUnits());
       defendingUnits.addAll(patd.getMaxAmphibUnits());
       defendingUnits.addAll(patd.getCantMoveUnits());
+      if (proData.isBeta() && t.isWater()) {
+        defendingUnits.removeAll(
+            ProTransportUtils.getAirThatCantLandOnCarrier(player, t, List.copyOf(defendingUnits)));
+      }
       final List<Unit> defendingUnitsAndNotAa =
           CollectionUtils.getMatches(defendingUnits, Matches.unitIsAaForAnything().negate());
       final ProBattleResult result =
