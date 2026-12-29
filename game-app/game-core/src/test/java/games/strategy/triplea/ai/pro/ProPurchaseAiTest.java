@@ -1211,31 +1211,34 @@ public class ProPurchaseAiTest {
   /// Six American battleships next to Japan would sink any ships it can buy this turn or next.
   @Test
   void betaBuysPlanesAgainstAFleetThatKeepsItsShipsOut() {
-    final GameData ww2v3 = japanWithStrandedTroopsNextToBattleships(6);
+    final GameData ww2v3 = japanWithStrandedTroopsNextTo("battleship", 6);
 
     purchaseFor(japanese(ww2v3), "japanesePurchase", 24, true);
 
     assertThat(japanese(ww2v3).getUnits()).hasSize(2).allMatch(Matches.unitIsAir());
   }
 
-  /// One battleship sinks what 10 PUs buy, but not what they buy with next turn's income added.
+  /// One cruiser sinks what 10 PUs buy, but not the battleship that next turn's income adds up to.
   @Test
   void betaSavesUpForShipsThatHoldNextTurn() {
-    final GameData ww2v3 = japanWithStrandedTroopsNextToBattleships(1);
+    final GameData ww2v3 = japanWithStrandedTroopsNextTo("cruiser", 1);
 
     purchaseFor(japanese(ww2v3), "japanesePurchase", 10, true);
 
     assertThat(japanese(ww2v3).getUnits()).isEmpty();
   }
 
-  private static GameData japanWithStrandedTroopsNextToBattleships(final int battleships) {
+  private static GameData japanWithStrandedTroopsNextTo(final String warship, final int count) {
     final GameData ww2v3 = japanWithAFactoryInManchuria();
     final Territory manchuria = territory("Manchuria", ww2v3);
     removeFrom(manchuria, manchuria.getMatches(Matches.unitCanProduceUnits()));
     addTo(territory("Japan", ww2v3), infantry(ww2v3).create(20, japanese(ww2v3)));
     addTo(
         territory("61 Sea Zone", ww2v3),
-        battleship(ww2v3).create(battleships, GameDataTestUtil.americans(ww2v3)));
+        ww2v3
+            .getUnitTypeList()
+            .getUnitTypeOrThrow(warship)
+            .create(count, GameDataTestUtil.americans(ww2v3)));
     return ww2v3;
   }
 
