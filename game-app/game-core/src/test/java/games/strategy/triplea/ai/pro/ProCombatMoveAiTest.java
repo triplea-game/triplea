@@ -38,6 +38,7 @@ import games.strategy.triplea.ai.pro.data.ProBattleResult;
 import games.strategy.triplea.ai.pro.data.ProTerritory;
 import games.strategy.triplea.ai.pro.simulate.ProSimulateTurnUtils;
 import games.strategy.triplea.attachments.PlayerAttachment;
+import games.strategy.triplea.attachments.TerritoryAttachment;
 import games.strategy.triplea.delegate.Matches;
 import games.strategy.triplea.delegate.PurchaseDelegate;
 import games.strategy.triplea.delegate.remote.IMoveDelegate;
@@ -345,6 +346,47 @@ class ProCombatMoveAiTest {
             ProCombatMoveAi.leaveOutAttacksThatCostTheOthers(
                 List.of(ukraine, norway), 20, trial -> trial.contains(ukraine) ? 19 : 10))
         .containsExactly(ukraine, norway);
+  }
+
+  /// The bomber is needed on Formosa, but would save more fighters against the American destroyers.
+  /// All planes that attack those can only land on Wake Island, where the Americans can land too,
+  /// so that attack is called off. The factory lets the planes fly that far, and the ships in 36
+  /// Sea Zone guard the transport.
+  @Test
+  void hardBetaMakesTheAttackItLeftOutForOneThatItCallsOff() throws Exception {
+    final GameData ww2v3 = TestMapGameData.WW2V3_1941.getGameData();
+    makeGameLowLuck(ww2v3);
+    final GamePlayer japanese = japanese(ww2v3);
+    final GamePlayer americans = americans(ww2v3);
+    for (final Territory t : ww2v3.getMap().getTerritories()) {
+      removeFrom(t, t.getUnits());
+      if (!t.isWater() && !t.getOwner().isNull()) {
+        t.setOwner(japanese);
+      }
+    }
+    for (final String base : List.of("Hawaiian Islands", "Okinawa", "Iwo Jima", "Midway")) {
+      territory(base, ww2v3).setOwner(americans);
+      addTo(territory(base, ww2v3), infantry(ww2v3).create(8, americans));
+    }
+    addTo(territory("56 Sea Zone", ww2v3), transport(ww2v3).create(4, americans));
+    addTo(territory("56 Sea Zone", ww2v3), unitType("battleship", ww2v3).create(3, americans));
+    addTo(territory("52 Sea Zone", ww2v3), destroyer(ww2v3).create(3, americans));
+    final Territory formosa = territory("Formosa", ww2v3);
+    formosa.setOwner(americans);
+    TerritoryAttachment.getOrThrow(formosa).getPropertyOrThrow("production").setValue(0);
+    addTo(formosa, infantry(ww2v3).create(1, americans));
+    addTo(territory("Japan", ww2v3), infantry(ww2v3).create(5, japanese));
+    addTo(territory("Japan", ww2v3), fighter(ww2v3).create(3, japanese));
+    addTo(territory("Wake Island", ww2v3), factory(ww2v3).create(1, japanese));
+    addTo(territory("Suiyuan", ww2v3), bomber(ww2v3).create(1, japanese));
+    addTo(territory("36 Sea Zone", ww2v3), destroyer(ww2v3).create(4, japanese));
+    addTo(territory("60 Sea Zone", ww2v3), transport(ww2v3).create(1, japanese));
+    addTo(territory("60 Sea Zone", ww2v3), infantry(ww2v3).create(2, japanese));
+
+    moveInCombat(
+        new ProAi("Japanese", "Hard Beta (AI)", true), ww2v3, japanese, "japaneseCombatMove");
+
+    assertThat(formosa.getMatches(Matches.unitIsOwnedBy(japanese))).isNotEmpty();
   }
 
   @Test
