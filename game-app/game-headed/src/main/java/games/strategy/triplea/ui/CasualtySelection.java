@@ -150,7 +150,7 @@ public class CasualtySelection {
    * @param units among which the hits have to distributed
    * @return {@code true} iff the system should let the player choose
    */
-  static boolean playerMayChooseToDistributeHitsToUnitsWithDifferentMovement(
+  public static boolean playerMayChooseToDistributeHitsToUnitsWithDifferentMovement(
       final Collection<Unit> units) {
     final Map<UnitOwner, List<Unit>> unitsGroupedByOwnerAndType =
         units.stream()

@@ -12,6 +12,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import games.strategy.engine.data.GameData;
 import games.strategy.engine.data.GamePlayer;
+import games.strategy.engine.data.GameStep;
 import games.strategy.engine.data.Territory;
 import games.strategy.engine.data.Unit;
 import games.strategy.engine.data.changefactory.ChangeFactory;
@@ -225,17 +226,51 @@ class PopupBattleCalculatorTest extends AbstractClientSettingTestCase {
     moveInfantryIntoKarelia();
     awaitCards(cards -> !cards.isEmpty());
 
-    popup.toggleShownByPlayer();
+    popup.toggleShownByPlayer(false);
 
     assertThat(display.visible).isFalse();
     assertThat(display.cards).isNotEmpty();
   }
 
   @Test
+  void finishedBattlesStayHiddenUntilNewOnesCanBeFought() {
+    goToBattleStep();
+    popup.toggleShownByPlayer(true);
+
+    popup.stopIfStepChanged();
+    assertThat(display.visible).as("same step").isFalse();
+    gameData.getSequence().next();
+    popup.stopIfStepChanged();
+    assertThat(display.visible).as("moving and placing units").isFalse();
+
+    goToBattleStep();
+    assertThat(display.visible).isTrue();
+  }
+
+  @Test
+  void hiddenOddsDoNotHideTheBattlesOfTheNextStep() throws InterruptedException {
+    popup.start(germans(gameData));
+    moveInfantryIntoKarelia();
+    awaitCards(cards -> !cards.isEmpty());
+    popup.toggleShownByPlayer(false);
+
+    goToBattleStep();
+
+    assertThat(display.visible).isTrue();
+  }
+
+  private void goToBattleStep() {
+    do {
+      gameData.getSequence().next();
+    } while (!GameStep.isBattleStepName(gameData.getSequence().getStep().getName()));
+    popup.stopIfStepChanged();
+  }
+
+  @Test
   void hideKeyDoesNothingWithoutCards() {
     popup.start(germans(gameData));
 
-    popup.toggleShownByPlayer();
+    popup.toggleShownByPlayer(false);
 
     assertThat(display.visible).isTrue();
   }

@@ -23,6 +23,7 @@ import java.awt.Point;
 import java.awt.Rectangle;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -104,6 +105,21 @@ class TileManagerTest {
       final List<Unit> undrawnUnits = battleship(gameData).create(1, americans(gameData));
 
       assertThat(tileManager.getUnitRect(undrawnUnits, gameData)).isNull();
+    }
+
+    @Test
+    void lostUnitsAreNotDrawn() {
+      final List<Unit> ships = battleship(gameData).create(2, americans(gameData));
+      ships.get(0).setHits(1);
+      drawSeaZoneWith(ships);
+      assertThat(tileManager.getUnitRect(List.of(ships.get(0)), gameData)).isNotNull();
+
+      assertThat(tileManager.setLostUnits(Map.of(seaZone, Set.of(ships.get(0)))))
+          .containsExactly(seaZone);
+      tileManager.updateTerritories(List.of(seaZone), gameData, mapData);
+
+      assertThat(tileManager.getUnitRect(List.of(ships.get(0)), gameData)).isNull();
+      assertThat(tileManager.getUnitRect(List.of(ships.get(1)), gameData)).isNotNull();
     }
   }
 

@@ -1,10 +1,12 @@
 package games.strategy.triplea.ui.panels.map;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import games.strategy.engine.data.GameData;
+import games.strategy.engine.data.Territory;
 import games.strategy.triplea.image.MapImage;
 import games.strategy.triplea.ui.UiContext;
 import games.strategy.triplea.ui.mapdata.MapData;
@@ -15,6 +17,8 @@ import java.awt.event.MouseEvent;
 import java.awt.event.MouseListener;
 import java.awt.image.BufferedImage;
 import java.time.Duration;
+import java.util.List;
+import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.AfterEach;
@@ -58,6 +62,30 @@ final class MapPanelTest {
     for (final MouseListener listener : mapPanel.getMouseListeners()) {
       listener.mouseExited(newMouseEvent(MouseEvent.NOBUTTON));
     }
+  }
+
+  @Test
+  void finishedBattlesCanBeHiddenAlsoWhenOneIsOpen() {
+    final BattleCard card =
+        new BattleCard(
+            mock(Territory.class),
+            "Germans",
+            "Russians",
+            List.of(),
+            List.of(),
+            Map.of(),
+            false,
+            (side, units) -> 0);
+    mapPanel.setBattleCards(List.of(card));
+    assertThat(mapPanel.hasFinishedBattles()).as("still fought").isFalse();
+
+    card.keep();
+    card.end("Germans win", 0);
+    card.advance(60_000);
+    assertThat(mapPanel.hasFinishedBattles()).isTrue();
+
+    card.openAgain();
+    assertThat(mapPanel.hasFinishedBattles()).isTrue();
   }
 
   @AfterEach

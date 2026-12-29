@@ -1,0 +1,1739 @@
+package games.strategy.triplea.ui.panels.map;
+
+import static games.strategy.triplea.ui.panels.map.MapCardStyle.BAD;
+import static games.strategy.triplea.ui.panels.map.MapCardStyle.COUNT_FONT;
+import static games.strategy.triplea.ui.panels.map.MapCardStyle.GOOD;
+import static games.strategy.triplea.ui.panels.map.MapCardStyle.HEADLINE_FONT;
+import static games.strategy.triplea.ui.panels.map.MapCardStyle.LABEL;
+import static games.strategy.triplea.ui.panels.map.MapCardStyle.LABEL_FONT;
+import static games.strategy.triplea.ui.panels.map.MapCardStyle.LABEL_GAP;
+import static games.strategy.triplea.ui.panels.map.MapCardStyle.PADDING;
+import static games.strategy.triplea.ui.panels.map.MapCardStyle.RISKY;
+import static games.strategy.triplea.ui.panels.map.MapCardStyle.SEPARATOR;
+import static games.strategy.triplea.ui.panels.map.MapCardStyle.STALE_TEXT;
+import static games.strategy.triplea.ui.panels.map.MapCardStyle.TEXT;
+import static games.strategy.triplea.ui.panels.map.MapCardStyle.VIEW_MARGIN;
+
+import games.strategy.engine.data.GameData;
+import games.strategy.engine.data.GamePlayer;
+import games.strategy.engine.data.Territory;
+import games.strategy.engine.data.Unit;
+import games.strategy.engine.data.UnitType;
+import games.strategy.engine.framework.I18n;
+import games.strategy.triplea.delegate.Die;
+import games.strategy.triplea.delegate.Die.DieType;
+import games.strategy.triplea.delegate.battle.BattleState.Side;
+import games.strategy.triplea.image.UnitImageFactory.ImageKey;
+import games.strategy.triplea.settings.ClientSetting;
+import games.strategy.triplea.ui.MapUnitTooltipManager;
+import games.strategy.triplea.ui.UiContext;
+import games.strategy.triplea.ui.panels.map.BattleCard.DiceRow;
+import games.strategy.triplea.ui.panels.map.BattleCard.LargestRoll;
+import games.strategy.triplea.ui.panels.map.BattleCard.Phase;
+import games.strategy.triplea.ui.panels.map.BattleCard.Phase.Kind;
+import games.strategy.triplea.ui.panels.map.BattleCard.Roll;
+import games.strategy.triplea.ui.panels.map.BattleCard.UnitStrength;
+import games.strategy.triplea.ui.panels.map.BattleCardSpot.Fight;
+import games.strategy.triplea.ui.panels.map.BattleQuestion.Answer;
+import games.strategy.triplea.ui.panels.map.BattleQuestion.AnswerKind;
+import games.strategy.triplea.util.UnitCategory;
+import games.strategy.triplea.util.UnitOwner;
+import java.awt.AlphaComposite;
+import java.awt.BasicStroke;
+import java.awt.Color;
+import java.awt.Composite;
+import java.awt.Dimension;
+import java.awt.Font;
+import java.awt.FontMetrics;
+import java.awt.Graphics;
+import java.awt.Graphics2D;
+import java.awt.Image;
+import java.awt.Point;
+import java.awt.Rectangle;
+import java.awt.geom.AffineTransform;
+import java.awt.geom.Path2D;
+import java.awt.geom.Point2D;
+import java.awt.geom.QuadCurve2D;
+import java.awt.geom.Rectangle2D;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.function.BiConsumer;
+import java.util.function.BiFunction;
+import java.util.function.Function;
+import java.util.function.Supplier;
+import java.util.function.ToIntFunction;
+import java.util.stream.IntStream;
+import java.util.stream.Stream;
+import javax.swing.ImageIcon;
+import javax.swing.JLabel;
+
+/**
+ * Draws the cards of running battles in screen pixels, in the look of the battle odds cards. The
+ * round, the TUV swing and both sides stay in place while the battle plays; dice, messages and
+ * questions go below.
+ */
+final class BattleCardDrawer {
+  /** The game's usual text about a unit, in HTML without the tag around it. */
+  interface UnitTooltip {
+    String getText(UnitType type, GamePlayer owner, int count);
+  }
+
+  /** Where to find what the map being played has for its dice and units. */
+  record Pictures(
+      BiFunction<Integer, DieType, Image> die,
+      Function<ImageKey, Image> unit,
+      Function<String, Image> flag,
+      UnitTooltip unitTooltip) {
+    static Pictures of(final UiContext uiContext, final GameData data) {
+      return new Pictures(
+          (value, type) ->
+              ((ImageIcon) uiContext.getDiceImageFactory().getDieIcon(value, type)).getImage(),
+          unit -> uiContext.getUnitImageFactory().getImage(unit),
+          player ->
+              uiContext
+                  .getFlagImageFactory()
+                  .getSmallFlag(data.getPlayerList().getPlayerId(player)),
+          (type, owner, count) ->
+              MapUnitTooltipManager.getTooltipTextForUnit(type, owner, count, uiContext));
+    }
+  }
+
+  /** {@code key} is equal for the same button when the card is drawn again. */
+  record CardButton(Rectangle bounds, Object key, Runnable action) {}
+
+  /** Tells more about the picture that the mouse is on. */
+  record Hint(Rectangle bounds, Supplier<String> html) {}
+
+  /** A list of units that only shows some of its lines. */
+  record ScrolledLosses(LossSelection losses, int lastFirstLine) {
+    void scroll(final int lines) {
+      final int firstLineShown = Math.min(losses.getFirstLine(), lastFirstLine);
+      losses.setFirstLine(Math.clamp((long) firstLineShown + lines, 0, lastFirstLine));
+    }
+  }
+
+  /** Places on the card for the mouse. */
+  record PlacedCard(
+      BattleCard card,
+      Rectangle bounds,
+      Rectangle back,
+      Rectangle forward,
+      List<CardButton> buttons,
+      List<Hint> hints,
+      List<ScrolledLosses> scrolledLosses) {}
+
+  record LossButton(BattleQuestion question, int row, boolean more) {}
+
+  private record DestinationButton(BattleQuestion question) {}
+
+  /** Decides something in the battle; {@code answer} is what tells it from the others. */
+  record AnswerButton(Object answer) {}
+
+  record FoldButton(BattleCard card) {}
+
+  record NewestButton(BattleCard card) {}
+
+  record ScrollButton(BattleQuestion question, boolean down) {}
+
+  private static final String TUV_LEFT = "calc.BattleOddsCardDrawer.tuv";
+  private static final String POWER_LEFT = "calc.BattleCardDrawer.power";
+  private static final Font HINT_FONT = COUNT_FONT.deriveFont(Font.PLAIN);
+  private static final Color DIE_BACKGROUND = new Color(240, 240, 240);
+  private static final Color BAR_BACKGROUND = new Color(70, 70, 78);
+  private static final Color HIDDEN = new Color(0, true);
+  private static final Color POWER_DIVIDER = new Color(255, 255, 255, 51);
+  private static final Color BUTTON = new Color(84, 84, 96);
+  private static final int FEW_DICE = 8;
+  private static final int DIE_SIZE = 25;
+  private static final int SMALL_DIE_SIZE = 20;
+  private static final int DIE_GAP = 2;
+  private static final float MISS_OPACITY = 0.55f;
+  private static final int SPIN_FRAME_MS = 70;
+  private static final int BAR_WIDTH = 60;
+  private static final int BAR_HEIGHT = 6;
+  private static final int UNIT_SIZE = 26;
+  static final int ROW_GAP = 3;
+  private static final int DIVIDED_GAP = 11;
+  private static final int DIVIDER_INSET = 14;
+  private static final int CHEVRON_WIDTH = 10;
+  private static final int WIDEST_CARD = 490;
+  private static final int FAR_FROM_FIGHT = 70;
+  private static final int MAX_LINE_WIDTH = WIDEST_CARD - 2 * PADDING;
+  private static final int BUTTON_WIDTH = 24;
+  private static final int BADGE_PADDING = 4;
+  private static final double BADGE_OPACITY = 0.8;
+  private static final int BUTTON_GAP = 3;
+  private static final int FOLD_BUTTON_HEIGHT = 16;
+  private static final Color CONTROL = new Color(48, 48, 56);
+  private static final Color UNIT_BACKGROUND = new Color(139, 153, 159);
+  private static final Color RETREAT_ARROW = new Color(245, 195, 70);
+  private static final double DISABLED_OPACITY = 0.35;
+  private static final int LOSS_ROW_HEIGHT = 27;
+  private static final int LOSS_BUTTON_WIDTH = 28;
+  private static final int LOSS_BUTTON_HEIGHT = 21;
+  private static final int PICKED_WIDTH = 28;
+  private static final int COLUMN_GAP = 18;
+  private static final int ROWS_FOR_TWO_COLUMNS = 5;
+  private static final int SCROLL_BAR_WIDTH = 4;
+  static final int ANSWER_HEIGHT = 26;
+  static final int ANSWER_GAP = 5;
+  private static final int LEAST_MAIN_ANSWER_WIDTH = 100;
+  private static final int LEAVING_GAP = 16;
+  // longer texts are cut off when the rest of the card doesn't need more room
+  private static final int LEAST_LEAVING_WIDTH = 130;
+  private static final int LEAST_QUESTION_WIDTH = 130;
+
+  private final Graphics2D g;
+  private final Pictures pictures;
+  private final int diceSides;
+  private final Dimension viewport;
+  private final long now;
+  private final boolean showTuv = ClientSetting.showBattleTuv.getValueOrThrow();
+  private final boolean showDice = ClientSetting.showBattleCardDice.getValueOrThrow();
+  private final BiConsumer<BattleQuestion, Rectangle> chooseDestination;
+
+  /** {@code chooseDestination} opens the list of places to retreat to below the given button. */
+  BattleCardDrawer(
+      final Graphics2D g,
+      final Pictures pictures,
+      final int diceSides,
+      final Dimension viewport,
+      final long now,
+      final BiConsumer<BattleQuestion, Rectangle> chooseDestination) {
+    this.chooseDestination = chooseDestination;
+    this.g = g;
+    this.pictures = pictures;
+    this.diceSides = diceSides;
+    this.viewport = viewport;
+    this.now = now;
+    MapCardStyle.setRenderingHints(g);
+  }
+
+  /** Something on one line of the card, drawn from its left edge and centered on the line. */
+  record Piece(int width, int height, Painter painter) {}
+
+  interface Painter {
+    void paint(int left, int middle);
+  }
+
+  /** A {@code divided} line has a thin line in the gap above it. */
+  record Line(List<Piece> pieces, int gapAbove, boolean divided) {
+    Line(final List<Piece> pieces, final int gapAbove) {
+      this(pieces, gapAbove, false);
+    }
+
+    int width() {
+      return pieces.stream().mapToInt(Piece::width).sum();
+    }
+
+    int height() {
+      return pieces.stream().mapToInt(Piece::height).max().orElse(0);
+    }
+  }
+
+  /**
+   * Draws the card at its spot.
+   *
+   * @param territoryOnScreen gives the point to retreat to
+   */
+  PlacedCard draw(
+      final BattleCard card,
+      final Fight fightOnScreen,
+      final BattleCardSpot spot,
+      final Function<Territory, Point2D> territoryOnScreen) {
+    final Rectangle2D fight = fightOnScreen.bounds();
+    final PlacedCard placed = notPlacedYet(card);
+    final List<Line> sideRows = card.sides().stream().map(side -> sideRow(card, side)).toList();
+    final List<Line> header =
+        card.isBombingRaid() || !showTuv
+            ? List.of(titleLine(card))
+            : List.of(titleLine(card), swingLine(card));
+    final Line result = resultLine(card);
+    final Rectangle row =
+        card.isOpenedAgain() ? placeRow(result, fightOnScreen, spot) : new Rectangle();
+    final int headerHeight = header.stream().mapToInt(Line::height).sum() + ROW_GAP;
+    final int headerWidth =
+        header.stream().mapToInt(Line::width).max().orElseThrow() + 2 * besideHeader();
+    final List<Line> lines = new ArrayList<>(sideRows);
+    card.shownRoll().ifPresent(roll -> addRoll(card, roll, placed, lines));
+    message(card, placed).ifPresent(lines::add);
+    final int heightWithoutQuestion = 2 * PADDING + headerHeight + heightOf(lines);
+    card.getShownQuestion()
+        .ifPresent(
+            question ->
+                addQuestion(
+                    card, question, placed, viewport.height - heightWithoutQuestion, lines));
+    if (isFightingLineShown(card)) {
+      lines.add(fightingToTheEndLine(card, placed));
+    }
+
+    final int sideRowsHeight = sideRows.stream().mapToInt(Line::height).sum();
+    final int neededWidth =
+        2 * PADDING
+            + Math.max(headerWidth, lines.stream().mapToInt(Line::width).max().orElseThrow());
+    final int neededHeight = 2 * PADDING + headerHeight + heightOf(lines);
+    final Dimension steadySize =
+        spot.keepSize(
+            new Dimension(neededWidth, neededHeight),
+            viewport,
+            showDice,
+            () -> largestInBattle(card, 2 * PADDING + headerHeight + sideRowsHeight));
+    final Dimension size =
+        card.isOpenedAgain()
+            ? new Dimension(
+                steadySize.width,
+                Math.max(
+                    neededHeight,
+                    Math.min(steadySize.height, viewport.height - 2 * VIEW_MARGIN - row.height)))
+            : steadySize;
+    lines.add(lines.size() - linesAtBottom(card), new Line(List.of(), size.height - neededHeight));
+    placed
+        .bounds()
+        .setBounds(
+            card.isOpenedAgain()
+                ? spot.placeAround(
+                    row, new Dimension(size.width, size.height + row.height), viewport)
+                : spot.place(
+                    size,
+                    PADDING + (headerHeight + sideRowsHeight) / 2,
+                    fightOnScreen,
+                    anchor(card, fight),
+                    wanted -> keepInView(card, wanted, fight)));
+
+    final Composite composite = g.getComposite();
+    g.setComposite(opacity(card.opacity(now)));
+    if (!card.isHeld()) {
+      card.getOpenQuestion()
+          .flatMap(BattleQuestion::getDestination)
+          .filter(destination -> !destination.equals(card.getTerritory()))
+          .ifPresent(destination -> drawRetreatArrow(fight, territoryOnScreen.apply(destination)));
+    }
+    drawLeaderToFarFight(fightOnScreen, placed.bounds());
+    MapCardStyle.drawBox(g, placed.bounds(), borderColor(card));
+    final int firstPiece = placed.bounds().x + PADDING;
+    int y = placed.bounds().y + PADDING;
+    if (card.isOpenedAgain()) {
+      final boolean rowAtBottom = row.y > placed.bounds().y;
+      drawRow(row, result, !rowAtBottom);
+      g.setColor(POWER_DIVIDER);
+      g.fillRect(firstPiece, rowAtBottom ? row.y : row.y + row.height, contentWidth(placed), 1);
+      y += rowAtBottom ? 0 : row.height;
+      // the row tells the TUV swing
+      drawHeader(card, List.of(titleLine(card)), placed, y, headerHeight - ROW_GAP);
+    } else {
+      drawHeader(card, header, placed, y, headerHeight - ROW_GAP);
+    }
+    y += headerHeight;
+    for (final Line line : lines) {
+      if (line.divided()) {
+        g.setColor(POWER_DIVIDER);
+        g.fillRect(
+            firstPiece + DIVIDER_INSET,
+            y + line.gapAbove() / 2,
+            contentWidth(placed) - 2 * DIVIDER_INSET,
+            1);
+      }
+      y += line.gapAbove();
+      int x = firstPiece;
+      for (final Piece piece : line.pieces()) {
+        piece.painter().paint(x, y + line.height() / 2);
+        x += piece.width();
+      }
+      y += line.height();
+    }
+    g.setComposite(composite);
+    return placed;
+  }
+
+  /** The small form of the card of a finished battle: one row that opens the rest of it. */
+  PlacedCard drawBadge(
+      final BattleCard card, final Fight fightOnScreen, final BattleCardSpot spot) {
+    final PlacedCard placed = notPlacedYet(card);
+    final Line result = resultLine(card);
+    placed.bounds().setBounds(placeRow(result, fightOnScreen, spot));
+    final boolean opensUp = spot.chooseWayToOpen(placed.bounds(), viewport);
+    final Composite composite = g.getComposite();
+    g.setComposite(opacity(BADGE_OPACITY));
+    drawLeaderToFarFight(fightOnScreen, placed.bounds());
+    MapCardStyle.drawBox(g, placed.bounds(), BAR_BACKGROUND);
+    drawRow(placed.bounds(), result, opensUp);
+    g.setComposite(composite);
+    return placed;
+  }
+
+  /** Who won, and the TUV swing for them, or for the side that is ahead when nobody won. */
+  private Line resultLine(final BattleCard card) {
+    if (card.isBombingRaid()) {
+      return new Line(
+          List.of(
+              text(
+                  I18n.text("calc.BattleCardDrawer.damage") + " " + card.getBombingDamage(),
+                  HEADLINE_FONT,
+                  TEXT),
+              space(LABEL_GAP / 2)),
+          0);
+    }
+    final List<Piece> pieces = new ArrayList<>();
+    final Optional<Side> winner = card.getWinner();
+    winner.ifPresent(side -> addFlag(card, side, pieces));
+    pieces.add(
+        text(
+            winner
+                .map(side -> I18n.text("calc.BattleCardDrawer.wins", card.playerName(side)))
+                .orElseGet(() -> I18n.text("calc.BattleCardDrawer.stalemate")),
+            HEADLINE_FONT,
+            TEXT));
+    if (showTuv) {
+      pieces.add(space(LABEL_GAP));
+      final Side ahead =
+          winner.orElse(card.finalTuvSwing(Side.OFFENSE) > 0 ? Side.OFFENSE : Side.DEFENSE);
+      final int swing = card.finalTuvSwing(ahead);
+      if (winner.isEmpty() && swing != 0) {
+        addFlag(card, ahead, pieces);
+      }
+      pieces.add(text(I18n.text("calc.BattleOddsCardDrawer.tuv") + " ", LABEL_FONT, LABEL));
+      pieces.add(
+          text(swing == 0 ? "0" : (swing > 0 ? "+" : "−") + Math.abs(swing), COUNT_FONT, TEXT));
+    }
+    pieces.add(space(LABEL_GAP / 2));
+    return new Line(pieces, 0);
+  }
+
+  private void addFlag(final BattleCard card, final Side side, final List<Piece> pieces) {
+    pieces.add(picture(pictures.flag().apply(card.playerName(side))));
+    pieces.add(space(LABEL_GAP / 2));
+  }
+
+  private Rectangle placeRow(final Line result, final Fight fight, final BattleCardSpot spot) {
+    return spot.placeRow(
+        new Dimension(
+            BUTTON_WIDTH + LABEL_GAP / 2 + result.width() + 2 * BADGE_PADDING,
+            Math.max(FOLD_BUTTON_HEIGHT, result.height()) + 2 * BADGE_PADDING),
+        fight.bounds(),
+        viewport);
+  }
+
+  /** The same in both forms of the card, so that its arrow stays under the mouse. */
+  private void drawRow(final Rectangle row, final Line result, final boolean arrowUp) {
+    final int middle = (int) row.getCenterY();
+    final Rectangle arrow =
+        new Rectangle(
+            row.x + BADGE_PADDING,
+            middle - FOLD_BUTTON_HEIGHT / 2,
+            BUTTON_WIDTH,
+            FOLD_BUTTON_HEIGHT);
+    drawButton(arrow, arrowUp ? -Math.PI / 2 : Math.PI / 2, true);
+    int x = arrow.x + arrow.width + LABEL_GAP / 2;
+    for (final Piece piece : result.pieces()) {
+      piece.painter().paint(x, middle);
+      x += piece.width();
+    }
+  }
+
+  private static PlacedCard notPlacedYet(final BattleCard card) {
+    return new PlacedCard(
+        card,
+        new Rectangle(),
+        new Rectangle(),
+        new Rectangle(),
+        new ArrayList<>(),
+        new ArrayList<>(),
+        new ArrayList<>());
+  }
+
+  static int heightOf(final List<Line> lines) {
+    return lines.stream().mapToInt(line -> line.gapAbove() + line.height()).sum();
+  }
+
+  /** What has buttons to go on stays at the bottom of the card, below any room to spare. */
+  private static int linesAtBottom(final BattleCard card) {
+    return card.getShownQuestion()
+        .map(question -> question.getText().isPresent() ? 2 : 1)
+        .orElse(isFightingLineShown(card) ? 1 : 0);
+  }
+
+  private static boolean isFightingLineShown(final BattleCard card) {
+    return card.isAnyoneFightingToTheEnd() && !card.isHeld() && card.getOpenQuestion().isEmpty();
+  }
+
+  /** The most room that the units of the battle can need, as far as the screen has it. */
+  private Dimension largestInBattle(final BattleCard card, final int heightAboveRoll) {
+    int width = 0;
+    int height = 0;
+    for (final LargestRoll roll : card.getLargestRolls()) {
+      final List<Optional<BattleQuestion>> questions =
+          roll.questions().isEmpty()
+              ? List.of(Optional.empty())
+              : roll.questions().stream().map(Optional::of).toList();
+      for (final Optional<BattleQuestion> question : questions) {
+        final List<Line> lines = largestRollLines(card, roll, question, heightAboveRoll);
+        width = Math.max(width, lines.stream().mapToInt(Line::width).max().orElse(0));
+        height = Math.max(height, heightOf(lines));
+      }
+      if (canFightToTheEnd(card)) {
+        final List<Line> lines = largestRollLines(card, roll, Optional.empty(), heightAboveRoll);
+        lines.add(fightingToTheEndLine(card, notPlacedYet(card)));
+        width = Math.max(width, lines.getLast().width());
+        height = Math.max(height, heightOf(lines));
+      }
+    }
+    final int mostTuv = widestOfSides(card, card::startingTuv);
+    if (!card.isBombingRaid()) {
+      final int powerWidth =
+          widestOfSides(card, side -> widthOf(labeled(POWER_LEFT, card.startingPower(side))));
+      final Line row = sideRow(card, Side.OFFENSE);
+      width =
+          Math.max(
+              width,
+              row.width()
+                  - widthOf(labeled(POWER_LEFT, card.powerLeft(Side.OFFENSE)))
+                  + powerWidth);
+    }
+    for (final Side side : card.sides()) {
+      final int swingWidth = swingLine(card.playerName(side) + " +" + mostTuv).width();
+      width = Math.max(width, swingWidth + 2 * besideHeader());
+    }
+    return new Dimension(
+        2 * PADDING + width, Math.min(heightAboveRoll + height, viewport.height - 2 * VIEW_MARGIN));
+  }
+
+  private static boolean canFightToTheEnd(final BattleCard card) {
+    return card.getLargestRolls().stream()
+        .flatMap(roll -> roll.questions().stream())
+        .flatMap(question -> question.getAnswers().stream())
+        .anyMatch(answer -> answer.kind() == AnswerKind.FIGHT_TO_THE_END);
+  }
+
+  private List<Line> largestRollLines(
+      final BattleCard card,
+      final LargestRoll largest,
+      final Optional<BattleQuestion> question,
+      final int heightAboveRoll) {
+    final PlacedCard notPlaced = notPlacedYet(card);
+    final List<Line> lines = new ArrayList<>();
+    final boolean bombs = largest.diceByPower().containsKey(0);
+    if (showDice || bombs) {
+      largest
+          .diceByPower()
+          .forEach(
+              (power, dice) ->
+                  lines.add(
+                      new Line(
+                          List.of(sideLabel(String.valueOf(power)), roomForDice(dice)),
+                          lines.isEmpty() ? ROW_GAP : DIVIDED_GAP)));
+    }
+    if (bombs) {
+      lines.add(damageLine(card));
+    } else if (question.flatMap(BattleQuestion::getLosses).isEmpty()) {
+      final int dice = largest.diceByPower().values().stream().mapToInt(i -> i).sum();
+      lines.add(
+          hitsLine(
+              card,
+              new Roll(largest.side(), 1, new Phase(Kind.GENERAL, ""), List.of(), dice, 0),
+              notPlaced));
+      if (!largest.targets().isEmpty()) {
+        addLostUnits(List.copyOf(largest.targets()), notPlaced, lines);
+      }
+    }
+    question.ifPresent(
+        q -> {
+          final int heightLeft = viewport.height - heightAboveRoll - heightOf(lines);
+          q.getLosses()
+              .ifPresent(
+                  losses -> {
+                    lines.add(lossesTitle(card, q, losses, notPlaced));
+                    lines.add(roomForLosses(losses, heightLeft - ANSWER_HEIGHT - ANSWER_GAP));
+                  });
+          final List<Line> unitsLeft =
+              unitsLeftLines(
+                  card,
+                  q,
+                  // units hit at another number once their support is lost
+                  side ->
+                      List.of(
+                          card.getStartingStrengths(side, true),
+                          card.getStartingStrengths(side, false)),
+                  notPlaced);
+          if (!unitsLeft.isEmpty()) {
+            lines.add(emptyLineAsLargeAs(unitsLeft, card, roomForUnitsLeft(heightLeft)));
+          }
+          addLinesAtBottom(card, q, notPlaced, lines);
+        });
+    return lines;
+  }
+
+  /** Dice are larger once there are only a few left. */
+  private static Piece roomForDice(final int dice) {
+    final int small = Math.min(dice, BattleCard.MAX_DICE_IN_ROW) * (SMALL_DIE_SIZE + DIE_GAP);
+    final int few = Math.min(dice, FEW_DICE) * (DIE_SIZE + DIE_GAP);
+    return new Piece(Math.max(small, few), DIE_SIZE, (left, middle) -> {});
+  }
+
+  /** The center of the fight, or the edge of the view next to it for a card that stays in view. */
+  private Point anchor(final BattleCard card, final Rectangle2D fight) {
+    final boolean staysInView = card.getOpenQuestion().isPresent();
+    final double x = fight.getCenterX();
+    final double y = fight.getCenterY();
+    return new Point(
+        (int) (staysInView ? Math.clamp(x, 0, viewport.width) : x),
+        (int) (staysInView ? Math.clamp(y, 0, viewport.height) : y));
+  }
+
+  private Rectangle keepInView(
+      final BattleCard card, final Rectangle wanted, final Rectangle2D fight) {
+    return new Rectangle(
+        keepInView(card, wanted.x, wanted.width, viewport.width, fight.getCenterX()),
+        keepInView(card, wanted.y, wanted.height, viewport.height, fight.getCenterY()),
+        wanted.width,
+        wanted.height);
+  }
+
+  /** A card that waits for an answer stays in view even when its territory is scrolled away. */
+  private static int keepInView(
+      final BattleCard card,
+      final int start,
+      final int size,
+      final int viewSize,
+      final double fightCenter) {
+    if (card.getOpenQuestion().isPresent() && size > viewSize - 2 * VIEW_MARGIN) {
+      // the answers are at the bottom, and the battle can't go on without them
+      return viewSize - size - VIEW_MARGIN;
+    }
+    return MapCardStyle.keepInView(
+        start,
+        size,
+        viewSize,
+        card.getOpenQuestion().isPresent() ? Math.clamp(fightCenter, 0, viewSize) : fightCenter);
+  }
+
+  private void drawRetreatArrow(final Rectangle2D fight, final Point2D destination) {
+    final Point2D from = new Point2D.Double(fight.getCenterX(), fight.getCenterY());
+    final double dx = destination.getX() - from.getX();
+    final double dy = destination.getY() - from.getY();
+    final double length = Math.hypot(dx, dy);
+    if (length < 1) {
+      return;
+    }
+    final Point2D bend =
+        new Point2D.Double(
+            (from.getX() + destination.getX()) / 2 - dy / 6,
+            (from.getY() + destination.getY()) / 2 + dx / 6);
+    final Path2D arrowHead = new Path2D.Double();
+    final double angle =
+        Math.atan2(destination.getY() - bend.getY(), destination.getX() - bend.getX());
+    arrowHead.moveTo(destination.getX(), destination.getY());
+    for (final double side : new double[] {-0.5, 0.5}) {
+      arrowHead.lineTo(
+          destination.getX() - 18 * Math.cos(angle + side),
+          destination.getY() - 18 * Math.sin(angle + side));
+    }
+    arrowHead.closePath();
+    final var line =
+        new QuadCurve2D.Double(
+            from.getX(),
+            from.getY(),
+            bend.getX(),
+            bend.getY(),
+            destination.getX() - 14 * Math.cos(angle),
+            destination.getY() - 14 * Math.sin(angle));
+    final float[] dashes = {14, 12};
+    g.setColor(TEXT);
+    g.setStroke(new BasicStroke(9f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND, 1f, dashes, 0f));
+    g.draw(line);
+    g.setStroke(new BasicStroke(4f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+    g.draw(arrowHead);
+    g.setColor(RETREAT_ARROW);
+    g.setStroke(new BasicStroke(5f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND, 1f, dashes, 0f));
+    g.draw(line);
+    g.fill(arrowHead);
+  }
+
+  /** The round and what the dice are for: "Rd 2 · Att". */
+  private Line titleLine(final BattleCard card) {
+    final String round =
+        card.isBombingRaid()
+            ? I18n.text("calc.BattleCardDrawer.raid")
+            : I18n.text("calc.BattleCardDrawer.round", card.shownRound());
+    final String title =
+        card.shownRoll().map(roll -> round + SEPARATOR + phaseName(card, roll)).orElse(round);
+    return new Line(List.of(text(title, HEADLINE_FONT, TEXT)), 0);
+  }
+
+  private static String phaseName(final BattleCard card, final Roll roll) {
+    final String side = sideName(roll.side());
+    return switch (roll.phase().kind()) {
+      case GENERAL -> side;
+      case FIRST_STRIKE ->
+          card.getTerritory().isWater()
+              ? I18n.text("calc.BattleCardDrawer.subs", side)
+              : I18n.text("calc.BattleCardDrawer.firstStrike", side);
+      case BOMBARDMENT -> I18n.text("calc.BattleCardDrawer.bombard");
+      // guns that fire at the defender are rare, so only those name their side
+      case AA -> (roll.side() == Side.OFFENSE ? side + " " : "") + roll.phase().aaType();
+      case BOMBS -> I18n.text("calc.BattleCardDrawer.bombs");
+    };
+  }
+
+  private int newestButtonWidth() {
+    return widthOf(I18n.text("calc.BattleCardDrawer.newest")) + LABEL_GAP;
+  }
+
+  /** The room on each side of the header, which is the same as the title is in the middle. */
+  private int besideHeader() {
+    return BUTTON_WIDTH + BUTTON_GAP + newestButtonWidth() + LABEL_GAP;
+  }
+
+  private void drawHeader(
+      final BattleCard card,
+      final List<Line> header,
+      final PlacedCard placed,
+      final int top,
+      final int height) {
+    final Rectangle bounds = placed.bounds();
+    int y = top + (height - heightOf(header)) / 2;
+    placed.back().setBounds(bounds.x + PADDING, top, BUTTON_WIDTH, height);
+    placed
+        .forward()
+        .setBounds(bounds.x + bounds.width - PADDING - BUTTON_WIDTH, top, BUTTON_WIDTH, height);
+    drawButton(placed.back(), Math.PI, card.canGoBack());
+    drawButton(placed.forward(), 0, card.canGoForward());
+    if (card.isHeld()) {
+      final int width = newestButtonWidth();
+      final Rectangle newest =
+          new Rectangle(placed.forward().x - BUTTON_GAP - width, top, width, height);
+      drawControl(newest, I18n.text("calc.BattleCardDrawer.newest"), GOOD, true);
+      placed
+          .buttons()
+          .add(new CardButton(newest, new NewestButton(card), () -> card.goToNewest(now)));
+    }
+    for (final Line line : header) {
+      int x = bounds.x + (bounds.width - line.width()) / 2;
+      for (final Piece piece : line.pieces()) {
+        piece.painter().paint(x, y + line.height() / 2);
+        x += piece.width();
+      }
+      y += line.height();
+    }
+  }
+
+  /** {@code angle} turns the arrow, which points to the right, clockwise. */
+  private void drawButton(final Rectangle bounds, final double angle, final boolean enabled) {
+    if (enabled) {
+      g.setColor(BUTTON);
+      g.fillRoundRect(bounds.x, bounds.y, bounds.width, bounds.height, 6, 6);
+    }
+    final double half = CHEVRON_WIDTH / 2.0;
+    final double depth = half / 2;
+    final Path2D chevron = new Path2D.Double();
+    chevron.moveTo(-depth, -half);
+    chevron.lineTo(depth, 0);
+    chevron.lineTo(-depth, half);
+    final AffineTransform turn =
+        AffineTransform.getTranslateInstance(bounds.getCenterX(), bounds.getCenterY());
+    turn.rotate(angle);
+    chevron.transform(turn);
+    g.setColor(enabled ? TEXT : BUTTON);
+    g.setStroke(new BasicStroke(2f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+    g.draw(chevron);
+  }
+
+  /** A card beside its fight needs no pointer, only one that had to go elsewhere. */
+  private void drawLeaderToFarFight(final Fight fight, final Rectangle bounds) {
+    final List<Rectangle2D> units =
+        fight.units().isEmpty() ? List.of(fight.bounds()) : fight.units();
+    if (units.stream().allMatch(unit -> MapCardStyle.distance(bounds, unit) > FAR_FROM_FIGHT)) {
+      MapCardStyle.drawLeader(g, fight.arrowTarget(), bounds);
+    }
+  }
+
+  /** Around the button that the enter key presses. */
+  static void drawHighlight(final Graphics2D g, final Rectangle button) {
+    g.setColor(TEXT);
+    g.setStroke(new BasicStroke(2f));
+    g.drawRoundRect(button.x - 2, button.y - 2, button.width + 3, button.height + 3, 9, 9);
+  }
+
+  static void drawHint(
+      final Graphics2D g, final Hint hint, final Point mouse, final Dimension viewport) {
+    final JLabel label = new JLabel("<html>" + hint.html().get() + "</html>");
+    label.setFont(HINT_FONT);
+    label.setForeground(TEXT);
+    label.setSize(label.getPreferredSize());
+    final int width = label.getWidth() + 2 * PADDING;
+    final int height = label.getHeight() + PADDING;
+    final Rectangle bounds =
+        new Rectangle(
+            MapCardStyle.keepInView(mouse.x + PADDING, width, viewport.width, mouse.x),
+            MapCardStyle.keepInView(mouse.y - height - PADDING, height, viewport.height, mouse.y),
+            width,
+            height);
+    // twice, as the text of the card would show through the background
+    MapCardStyle.drawBox(g, bounds, LABEL);
+    MapCardStyle.drawBox(g, bounds, LABEL);
+    final Graphics labelGraphics =
+        g.create(bounds.x + PADDING, bounds.y + PADDING / 2, label.getWidth(), label.getHeight());
+    label.paint(labelGraphics);
+    labelGraphics.dispose();
+  }
+
+  private static Color borderColor(final BattleCard card) {
+    if (card.getOpenQuestion().isPresent()) {
+      return RISKY;
+    }
+    final int swing = card.attackerTuvSwing();
+    if (!card.isOver() || card.isHeld() || swing == 0 || card.isBombingRaid()) {
+      return STALE_TEXT;
+    }
+    return swing > 0 ? GOOD : BAD;
+  }
+
+  /** The units lost, and what is left. The columns stay in place as the numbers get smaller. */
+  private Line sideRow(final BattleCard card, final Side side) {
+    final List<Piece> pieces =
+        new ArrayList<>(
+            column(unitCounts(card, side), widestOfSides(card, s -> mostUnitCountsWidth(card, s))));
+    if (showTuv) {
+      pieces.addAll(
+          column(
+              labeled(TUV_LEFT, card.tuvLeft(side)),
+              widestOfSides(card, s -> widthOf(labeled(TUV_LEFT, card.startingTuv(s))))));
+    }
+    if (!card.isBombingRaid()) {
+      pieces.addAll(labeled(POWER_LEFT, card.powerLeft(side)));
+    }
+    return new Line(pieces, 0);
+  }
+
+  private static List<Piece> column(final List<Piece> pieces, final int width) {
+    final List<Piece> column = new ArrayList<>(pieces);
+    column.add(space(width - widthOf(pieces) + 2 * LABEL_GAP));
+    return column;
+  }
+
+  private static int widestOfSides(final BattleCard card, final ToIntFunction<Side> width) {
+    return card.sides().stream().mapToInt(width).max().orElse(0);
+  }
+
+  private static int widthOf(final List<Piece> pieces) {
+    return pieces.stream().mapToInt(Piece::width).sum();
+  }
+
+  private List<Piece> labeled(final String label, final int number) {
+    return List.of(
+        text(I18n.text(label) + " ", LABEL_FONT, LABEL),
+        text(String.valueOf(number), COUNT_FONT, TEXT));
+  }
+
+  private int mostUnitCountsWidth(final BattleCard card, final Side side) {
+    final int units = card.startingUnitCount(side);
+    return Math.max(widthOf(unitCounts(card, side)), widthOf(unitCounts(side, units, units, TEXT)));
+  }
+
+  private List<Piece> unitCounts(final BattleCard card, final Side side) {
+    final boolean asked =
+        card.getShownQuestion().filter(question -> question.getSide() == side).isPresent();
+    return unitCounts(side, card.unitsLost(side), card.unitsLeft(side), asked ? TEXT : LABEL);
+  }
+
+  private List<Piece> unitCounts(
+      final Side side, final int lost, final int left, final Color labelColor) {
+    return List.of(
+        sideLabel(sideName(side), labelColor),
+        text(
+            I18n.text("calc.BattleOddsCardDrawer.lost", lost), COUNT_FONT, lost == 0 ? LABEL : BAD),
+        text(SEPARATOR, LABEL_FONT, LABEL),
+        text(I18n.text("calc.BattleCardDrawer.left", left), COUNT_FONT, TEXT));
+  }
+
+  /** Worded as in the battle window. */
+  private Line swingLine(final BattleCard card) {
+    final int swing = card.attackerTuvSwing();
+    final String ahead = card.playerName(swing > 0 ? Side.OFFENSE : Side.DEFENSE);
+    return swingLine(
+        swing == 0
+            ? I18n.text("actions.BattleDisplay.tuvSwing.even")
+            : ahead + " +" + Math.abs(swing));
+  }
+
+  private Line swingLine(final String swing) {
+    return new Line(
+        List.of(
+            text(I18n.text("actions.BattleDisplay.tuvSwing"), LABEL_FONT, LABEL),
+            space(LABEL_GAP),
+            text(swing, COUNT_FONT, TEXT)),
+        0);
+  }
+
+  static String sideName(final Side side) {
+    return I18n.text(
+        side == Side.OFFENSE
+            ? "calc.BattleOddsCardDrawer.attacker"
+            : "calc.BattleOddsCardDrawer.defender");
+  }
+
+  private Optional<Line> message(final BattleCard card, final PlacedCard placed) {
+    if (card.isBombingRaid()) {
+      final boolean beforeTheBombs =
+          card.shownRoll().filter(roll -> roll.phase().kind() != Kind.BOMBS).isPresent();
+      return card.hasBombed() && !beforeTheBombs ? Optional.of(damageLine(card)) : Optional.empty();
+    }
+    if (card.getOpenQuestion().isPresent()) {
+      // no room is kept for it then
+      return Optional.empty();
+    }
+    if (card.isHeld()) {
+      // the totals are those of an earlier roll, so how it ended would not fit them
+      return Optional.empty();
+    }
+    final Font font = card.isOver() ? HEADLINE_FONT : COUNT_FONT;
+    return Optional.ofNullable(card.getMessage())
+        .map(message -> new Line(List.of(cutToFit(message, font, placed)), ROW_GAP));
+  }
+
+  /** Doesn't make the card wider. */
+  private Piece cutToFit(final String message, final Font font, final PlacedCard placed) {
+    final Piece whole = text(message, font, TEXT);
+    return new Piece(
+        0,
+        whole.height(),
+        (left, middle) ->
+            text(shorten(message, font, contentWidth(placed)), font, TEXT)
+                .painter()
+                .paint(left, middle));
+  }
+
+  private Line damageLine(final BattleCard card) {
+    return new Line(
+        List.of(
+            text(I18n.text("calc.BattleCardDrawer.damage") + " ", LABEL_FONT, LABEL),
+            text(String.valueOf(card.getBombingDamage()), HEADLINE_FONT, TEXT)),
+        ROW_GAP);
+  }
+
+  private String shorten(final String message, final Font font, final int width) {
+    final FontMetrics metrics = g.getFontMetrics(font);
+    String shown = message;
+    while (metrics.stringWidth(shown) > width && shown.length() > 2) {
+      shown = shown.substring(0, shown.length() - 2).stripTrailing() + "…";
+    }
+    return shown;
+  }
+
+  /** Names the side that takes the hits: "Germans: 8 hits". */
+  private Line hitsLine(final BattleCard card, final Roll roll, final PlacedCard placed) {
+    final String line = card.playerName(roll.side().getOpposite()) + ": " + hitsText(roll.hits());
+    // takes its room while the dice spin, so the card doesn't grow when they land
+    return new Line(
+        List.of(
+            text(
+                shorten(line, COUNT_FONT, MAX_LINE_WIDTH),
+                COUNT_FONT,
+                !showDice || now >= roll.landsAt() ? TEXT : HIDDEN),
+            foldButton(card, placed)),
+        ROW_GAP);
+  }
+
+  /** Hides the dice, which leaves more of the screen for the units, or shows them again. */
+  private Piece foldButton(final BattleCard card, final PlacedCard placed) {
+    if (card.shownRoll().filter(roll -> !roll.rows().isEmpty()).isEmpty()) {
+      return new Piece(0, FOLD_BUTTON_HEIGHT, (left, middle) -> {});
+    }
+    return new Piece(
+        LABEL_GAP + BUTTON_WIDTH,
+        FOLD_BUTTON_HEIGHT,
+        (left, middle) -> {
+          final Rectangle bounds =
+              new Rectangle(
+                  left + LABEL_GAP,
+                  middle - FOLD_BUTTON_HEIGHT / 2,
+                  BUTTON_WIDTH,
+                  FOLD_BUTTON_HEIGHT);
+          drawButton(bounds, showDice ? -Math.PI / 2 : Math.PI / 2, true);
+          placed
+              .buttons()
+              .add(
+                  new CardButton(
+                      bounds,
+                      new FoldButton(card),
+                      () -> ClientSetting.showBattleCardDice.setValueAndFlush(!showDice)));
+        });
+  }
+
+  private static String hitsText(final int hits) {
+    return hits == 1
+        ? I18n.text("calc.BattleCardDrawer.hit", 1)
+        : I18n.text("calc.BattleCardDrawer.hits", hits);
+  }
+
+  /** Answers and losses of an earlier roll can't be changed anymore, so they are grayed out. */
+  private void addQuestion(
+      final BattleCard card,
+      final BattleQuestion question,
+      final PlacedCard placed,
+      final int heightLeft,
+      final List<Line> lines) {
+    question
+        .getLosses()
+        .ifPresent(
+            losses ->
+                addLosses(
+                    card,
+                    question,
+                    losses,
+                    placed,
+                    heightLeft - ANSWER_HEIGHT - ANSWER_GAP,
+                    lines));
+    final List<Line> unitsLeft =
+        unitsLeftLines(card, question, side -> List.of(card.getStrengthsLeft(side)), placed);
+    // the answers have to stay on the screen
+    if (heightOf(unitsLeft) <= roomForUnitsLeft(heightLeft)) {
+      lines.addAll(unitsLeft);
+    }
+    addLinesAtBottom(card, question, placed, lines);
+  }
+
+  private record UnitsHittingAt(int number, UnitOwner unit) {}
+
+  /**
+   * What each side has left, by the number the units hit at, for a player who decides on a retreat.
+   */
+  private List<Line> unitsLeftLines(
+      final BattleCard card,
+      final BattleQuestion question,
+      final Function<Side, List<Map<Unit, UnitStrength>>> strengths,
+      final PlacedCard placed) {
+    if (question.getDestinations().isEmpty()) {
+      return List.of();
+    }
+    final List<Line> unitLines = new ArrayList<>();
+    for (final Side side : card.sides()) {
+      final Map<UnitsHittingAt, Integer> counts = new HashMap<>();
+      for (final Map<Unit, UnitStrength> strengthOfUnits : strengths.apply(side)) {
+        final Map<UnitsHittingAt, Integer> counted = new HashMap<>();
+        strengthOfUnits.forEach(
+            (unit, strength) ->
+                counted.merge(
+                    new UnitsHittingAt(strength.hitsAt(), new UnitOwner(unit)), 1, Integer::sum));
+        counted.forEach((units, count) -> counts.merge(units, count, Math::max));
+      }
+      addUnitsBySide(side, counts, placed, unitLines);
+    }
+    return unitLines;
+  }
+
+  private static int roomForUnitsLeft(final int heightLeft) {
+    return Math.max(0, heightLeft - 2 * ANSWER_HEIGHT - DIVIDED_GAP - ANSWER_GAP - 2 * VIEW_MARGIN);
+  }
+
+  /** Fewer units can fill a line better, and can fit where all of them did not. */
+  private static Line emptyLineAsLargeAs(
+      final List<Line> unitLines, final BattleCard card, final int maxHeight) {
+    final int width =
+        unitLines.size() > card.sides().size()
+            ? MAX_LINE_WIDTH
+            : unitLines.stream().mapToInt(Line::width).max().orElse(0);
+    return new Line(
+        List.of(new Piece(width, Math.min(heightOf(unitLines), maxHeight), (left, middle) -> {})),
+        0);
+  }
+
+  private void addUnitsBySide(
+      final Side side,
+      final Map<UnitsHittingAt, Integer> counts,
+      final PlacedCard placed,
+      final List<Line> lines) {
+    final Piece label = sideLabel(sideName(side));
+    final boolean divided = lines.isEmpty();
+    List<Piece> pieces = new ArrayList<>(List.of(label));
+    int number = -1;
+    int gap = divided ? DIVIDED_GAP : ROW_GAP;
+    final List<UnitsHittingAt> sorted =
+        counts.keySet().stream()
+            .sorted(
+                Comparator.comparingInt(UnitsHittingAt::number)
+                    .thenComparing(units -> units.unit().getType().getName())
+                    .thenComparing(units -> units.unit().getOwner().getName()))
+            .toList();
+    for (final UnitsHittingAt units : sorted) {
+      final List<Piece> added = new ArrayList<>();
+      if (units.number() != number) {
+        added.add(space(number < 0 ? 0 : LABEL_GAP));
+        added.add(text(units.number() + " ", LABEL_FONT, LABEL));
+      }
+      added.add(unit(units.unit(), counts.get(units), placed));
+      if (widthOf(pieces) + widthOf(added) > MAX_LINE_WIDTH) {
+        lines.add(new Line(pieces, gap, divided && lines.isEmpty()));
+        gap = ROW_GAP;
+        pieces = new ArrayList<>(List.of(space(label.width())));
+      }
+      number = units.number();
+      pieces.addAll(added);
+    }
+    lines.add(new Line(pieces, gap, divided && lines.isEmpty()));
+  }
+
+  private void addLinesAtBottom(
+      final BattleCard card,
+      final BattleQuestion question,
+      final PlacedCard placed,
+      final List<Line> lines) {
+    question.getText().ifPresent(text -> lines.add(questionLine(question, text, placed)));
+    lines.add(answersLine(card, question, placed));
+  }
+
+  private void addLosses(
+      final BattleCard card,
+      final BattleQuestion question,
+      final LossSelection losses,
+      final PlacedCard placed,
+      final int heightLeft,
+      final List<Line> lines) {
+    lines.add(lossesTitle(card, question, losses, placed));
+    final int rows = losses.getRows().size();
+    final int width = lossRowWidth(losses);
+    final int linesThatFit = lossLinesThatFit(heightLeft);
+    final int columns =
+        lossColumns(
+            Math.max(rows, mostLossRowsInBattle(card, question.getSide())), width, linesThatFit);
+    final int lineCount = Math.ceilDiv(rows, columns);
+    final int linesShown = Math.min(lineCount, linesThatFit);
+    final int firstLine = Math.min(losses.getFirstLine(), lineCount - linesShown);
+    if (linesShown < lineCount) {
+      placed.scrolledLosses().add(new ScrolledLosses(losses, lineCount - linesShown));
+      lines.add(scrollBarLine(question, placed, firstLine, linesShown, lineCount));
+    }
+    for (int line = firstLine; line < firstLine + linesShown; line++) {
+      final int first = line;
+      lines.add(
+          new Line(
+              List.of(
+                  new Piece(
+                      columns * width + (columns - 1) * COLUMN_GAP,
+                      LOSS_ROW_HEIGHT,
+                      (left, middle) -> {
+                        final int columnWidth =
+                            (contentWidth(placed) - (columns - 1) * COLUMN_GAP) / columns;
+                        for (int column = 0; column < columns; column++) {
+                          final int row = first + column * lineCount;
+                          if (row < rows) {
+                            drawLossRow(
+                                card,
+                                question,
+                                losses,
+                                row,
+                                placed,
+                                lossUnitsWidth(losses, column * lineCount, lineCount),
+                                new Rectangle(
+                                    left + column * (columnWidth + COLUMN_GAP),
+                                    middle - LOSS_ROW_HEIGHT / 2,
+                                    columnWidth,
+                                    LOSS_ROW_HEIGHT));
+                          }
+                        }
+                      })),
+              0));
+    }
+  }
+
+  private Line lossesTitle(
+      final BattleCard card,
+      final BattleQuestion question,
+      final LossSelection losses,
+      final PlacedCard placed) {
+    final int picked = losses.getHitsPicked();
+    final String hits = hitsText(losses.getHits());
+    return new Line(
+        List.of(
+            text(card.playerName(question.getSide()) + ": ", COUNT_FONT, TEXT),
+            losses.isComplete()
+                ? text(hits, COUNT_FONT, TEXT)
+                : text(
+                    I18n.text("calc.BattleCardDrawer.hitsOfDice", picked, hits), COUNT_FONT, BAD),
+            foldButton(card, placed)),
+        DIVIDED_GAP,
+        true);
+  }
+
+  private int lossRowWidth(final LossSelection losses) {
+    return lossUnitsWidth(losses, 0, losses.getRows().size())
+        + LABEL_GAP
+        + 2 * LOSS_BUTTON_WIDTH
+        + PICKED_WIDTH;
+  }
+
+  private static int lossLinesThatFit(final int heightLeft) {
+    return Math.max(1, (heightLeft - 2 * DIVIDED_GAP - 20) / LOSS_ROW_HEIGHT);
+  }
+
+  private int lossColumns(final int rows, final int rowWidth, final int linesThatFit) {
+    final boolean twoColumnsFit =
+        2 * rowWidth + COLUMN_GAP <= viewport.width - 2 * (PADDING + VIEW_MARGIN);
+    return twoColumnsFit && rows >= Math.min(ROWS_FOR_TWO_COLUMNS, linesThatFit + 1) ? 2 : 1;
+  }
+
+  /** So that the list doesn't change to one column once there are only a few kinds left. */
+  private static int mostLossRowsInBattle(final BattleCard card, final Side side) {
+    return card.getLargestRolls().stream()
+        .flatMap(roll -> roll.questions().stream())
+        .filter(question -> question.getSide() == side)
+        .flatMap(question -> question.getLosses().stream())
+        .mapToInt(BattleCardDrawer::mostLossRows)
+        .max()
+        .orElse(0);
+  }
+
+  /** Damaged units get a row beside the undamaged ones of their kind. */
+  private static int mostLossRows(final LossSelection losses) {
+    return losses.getRows().size()
+        + (int)
+            losses.getRows().stream()
+                .filter(row -> row.hit() == 1 && row.category().getUnits().size() > 1)
+                .count();
+  }
+
+  /** Room for the losses at any time in the battle, not only for those of all units. */
+  private Line roomForLosses(final LossSelection losses, final int heightLeft) {
+    final int rows = mostLossRows(losses);
+    final int width = lossRowWidth(losses);
+    final int linesThatFit = lossLinesThatFit(heightLeft);
+    final int columns = lossColumns(rows, width, linesThatFit);
+    final int lines = Math.ceilDiv(rows, columns);
+    return new Line(
+        List.of(
+            new Piece(
+                columns * width + (columns - 1) * COLUMN_GAP,
+                Math.min(lines, linesThatFit) * LOSS_ROW_HEIGHT,
+                (left, middle) -> {})),
+        0);
+  }
+
+  /** Takes no room, as it is drawn at the edge of the card beside the lines below it. */
+  private Line scrollBarLine(
+      final BattleQuestion question,
+      final PlacedCard placed,
+      final int firstLine,
+      final int linesShown,
+      final int lineCount) {
+    return new Line(
+        List.of(
+            new Piece(
+                0,
+                0,
+                (left, top) -> {
+                  final int height = linesShown * LOSS_ROW_HEIGHT;
+                  final int x = left + contentWidth(placed) + (PADDING - SCROLL_BAR_WIDTH) / 2;
+                  final int thumbTop = top + height * firstLine / lineCount;
+                  final int thumbHeight = height * linesShown / lineCount;
+                  g.setColor(BAR_BACKGROUND);
+                  g.fillRoundRect(x, top, SCROLL_BAR_WIDTH, height, 4, 4);
+                  g.setColor(LABEL);
+                  g.fillRoundRect(x, thumbTop, SCROLL_BAR_WIDTH, thumbHeight, 4, 4);
+
+                  final int barLeft = left + contentWidth(placed);
+                  final int thumbBottom = thumbTop + thumbHeight;
+                  addScrollButton(
+                      question,
+                      placed,
+                      new Rectangle(barLeft, top, PADDING, thumbTop - top),
+                      -linesShown);
+                  addScrollButton(
+                      question,
+                      placed,
+                      new Rectangle(barLeft, thumbBottom, PADDING, top + height - thumbBottom),
+                      linesShown);
+                })),
+        0);
+  }
+
+  private static void addScrollButton(
+      final BattleQuestion question,
+      final PlacedCard placed,
+      final Rectangle bounds,
+      final int lines) {
+    final ScrolledLosses losses = placed.scrolledLosses().getFirst();
+    placed
+        .buttons()
+        .add(
+            new CardButton(
+                bounds, new ScrollButton(question, lines > 0), () -> losses.scroll(lines)));
+  }
+
+  private static int contentWidth(final PlacedCard placed) {
+    return placed.bounds().width - 2 * PADDING;
+  }
+
+  private int lossUnitsWidth(final LossSelection losses, final int firstRow, final int rows) {
+    return IntStream.range(firstRow, Math.min(firstRow + rows, losses.getRows().size()))
+        .map(row -> new Line(lossUnits(losses, row), 0).width())
+        .max()
+        .orElse(0);
+  }
+
+  /**
+   * The pictures of the units and what they carry, how many there are, and what sets them apart.
+   */
+  private List<Piece> lossUnits(final LossSelection losses, final int row) {
+    final UnitCategory category = losses.getRows().get(row).category();
+    final List<Piece> pieces = new ArrayList<>();
+    pieces.add(
+        framedUnit(
+            ImageKey.builder()
+                .type(category.getType())
+                .player(category.getOwner())
+                .damaged(
+                    losses.getRows().get(row).hit() > 0 || category.hasDamageOrBombingUnitDamage())
+                .disabled(category.getDisabled())
+                .build()));
+    category
+        .getDependents()
+        .forEach(
+            cargo -> {
+              pieces.add(space(2));
+              pieces.add(picture(pictures.unit().apply(ImageKey.of(cargo))));
+            });
+    pieces.add(space(LABEL_GAP / 2));
+    pieces.add(text(String.valueOf(losses.getAvailable(row)), COUNT_FONT, TEXT));
+    if (category.getMovement().signum() >= 0) {
+      pieces.add(space(LABEL_GAP / 2));
+      pieces.add(
+          text(
+              I18n.text("actions.UnitChooser.movement", category.getMovement()),
+              LABEL_FONT,
+              LABEL));
+    }
+    if (!category.getCanRetreat()) {
+      pieces.add(space(LABEL_GAP / 2));
+      pieces.add(text(I18n.text("calc.BattleCardDrawer.noRetreat"), LABEL_FONT, LABEL));
+    }
+    return pieces;
+  }
+
+  private void drawLossRow(
+      final BattleCard card,
+      final BattleQuestion question,
+      final LossSelection losses,
+      final int row,
+      final PlacedCard placed,
+      final int unitsWidth,
+      final Rectangle bounds) {
+    int x = bounds.x;
+    final int middle = bounds.y + bounds.height / 2;
+    for (final Piece piece : lossUnits(losses, row)) {
+      piece.painter().paint(x, middle);
+      x += piece.width();
+    }
+    placed
+        .hints()
+        .add(
+            new Hint(
+                new Rectangle(bounds.x, bounds.y, x - bounds.x, bounds.height),
+                () -> lossHint(losses.getRows().get(row))));
+
+    final boolean open = !card.isHeld();
+    final int buttonTop = middle - LOSS_BUTTON_HEIGHT / 2;
+    // next to the count, and below each other in the column
+    final Rectangle less =
+        new Rectangle(
+            bounds.x + unitsWidth + LABEL_GAP, buttonTop, LOSS_BUTTON_WIDTH, LOSS_BUTTON_HEIGHT);
+    final Rectangle more =
+        new Rectangle(
+            less.x + LOSS_BUTTON_WIDTH + PICKED_WIDTH,
+            buttonTop,
+            LOSS_BUTTON_WIDTH,
+            LOSS_BUTTON_HEIGHT);
+    drawControl(less, "−", TEXT, open && losses.getPicked(row) > 0);
+    drawControl(more, "+", TEXT, open && losses.canPickMore(row));
+    if (open) {
+      placed
+          .buttons()
+          .add(
+              new CardButton(
+                  less, new LossButton(question, row, false), () -> losses.pickLess(row)));
+      placed
+          .buttons()
+          .add(
+              new CardButton(
+                  more, new LossButton(question, row, true), () -> losses.pickMore(row)));
+    }
+    final Piece picked =
+        text(
+            String.valueOf(losses.getPicked(row)),
+            COUNT_FONT,
+            losses.getPicked(row) > 0 ? BAD : LABEL);
+    picked.painter().paint(more.x - PICKED_WIDTH / 2 - picked.width() / 2, middle);
+  }
+
+  private String lossHint(final LossSelection.Row row) {
+    final UnitCategory category = row.category();
+    final UnitType unit = category.getType();
+    final String hint =
+        pictures.unitTooltip().getText(unit, category.getOwner(), category.getUnits().size());
+    if (row.kills() && row.hit() == 0) {
+      return hint;
+    }
+    return hint
+        + (hint.endsWith("<br />") ? "" : "<br />")
+        + I18n.text(
+            row.kills() ? "calc.BattleCardDrawer.lastHit" : "calc.BattleCardDrawer.damagingHit",
+            unit.getName());
+  }
+
+  /** With the choice of where to retreat to, if there is one. */
+  private Line questionLine(
+      final BattleQuestion question, final String text, final PlacedCard placed) {
+    if (question.getDestinations().size() <= 1) {
+      return new Line(List.of(cutToFit(text, COUNT_FONT, placed)), DIVIDED_GAP, true);
+    }
+    final String name = question.getDestination().map(Territory::getName).orElse("…") + " ▾";
+    final int buttonWidth = widthOf(name) + 2 * LABEL_GAP;
+    final int leastTextWidth = Math.min(widthOf(text), LEAST_QUESTION_WIDTH);
+    return new Line(
+        List.of(
+            new Piece(
+                leastTextWidth + LABEL_GAP + buttonWidth,
+                ANSWER_HEIGHT,
+                (left, middle) -> {
+                  final int textWidth = contentWidth(placed) - LABEL_GAP - buttonWidth;
+                  text(shorten(text, COUNT_FONT, textWidth), COUNT_FONT, TEXT)
+                      .painter()
+                      .paint(left, middle);
+                  final Rectangle bounds =
+                      new Rectangle(
+                          left + contentWidth(placed) - buttonWidth,
+                          middle - LOSS_BUTTON_HEIGHT / 2,
+                          buttonWidth,
+                          LOSS_BUTTON_HEIGHT);
+                  drawControl(bounds, name, TEXT, true);
+                  placed
+                      .buttons()
+                      .add(
+                          new CardButton(
+                              bounds,
+                              new DestinationButton(question),
+                              () -> chooseDestination.accept(question, bounds)));
+                })),
+        DIVIDED_GAP,
+        true);
+  }
+
+  /**
+   * The main button is at the left, fighting to the end beside it, and leaving the battle at the
+   * far right, whatever is asked. So a click meant for one is never on another.
+   */
+  private Line answersLine(
+      final BattleCard card, final BattleQuestion question, final PlacedCard placed) {
+    final boolean enabled = !card.isHeld() && question.canAnswer();
+    final int mainWidth = mainAnswerWidth();
+    final int widthWithoutLeaving = mainWidth + ANSWER_GAP + fightToTheEndWidth();
+    final List<Answer> answers =
+        question.getAnswers().stream().sorted(Comparator.comparing(Answer::kind)).toList();
+    final int leavingWidth =
+        answers.stream()
+            .filter(answer -> answer.kind() == AnswerKind.LEAVE)
+            .mapToInt(answer -> widthOf(answer.label()) + 3 * LABEL_GAP)
+            .findFirst()
+            .orElse(0);
+    final int leastWidth =
+        leavingWidth == 0
+            ? widthWithoutLeaving
+            : widthWithoutLeaving + LEAVING_GAP + Math.min(leavingWidth, LEAST_LEAVING_WIDTH);
+    return new Line(
+        List.of(
+            new Piece(
+                leastWidth,
+                ANSWER_HEIGHT,
+                (left, middle) -> {
+                  final int width = contentWidth(placed);
+                  final int leaving =
+                      Math.min(leavingWidth, width - widthWithoutLeaving - LEAVING_GAP);
+                  final int top = middle - ANSWER_HEIGHT / 2;
+                  for (final Answer answer : answers) {
+                    final Rectangle bounds =
+                        switch (answer.kind()) {
+                          case MAIN -> new Rectangle(left, top, mainWidth, ANSWER_HEIGHT);
+                          case FIGHT_TO_THE_END -> fightToTheEndBounds(left, top);
+                          case LEAVE ->
+                              new Rectangle(left + width - leaving, top, leaving, ANSWER_HEIGHT);
+                        };
+                    drawControl(
+                        bounds,
+                        shorten(answer.label(), COUNT_FONT, bounds.width - 2 * LABEL_GAP),
+                        answer.kind() == AnswerKind.MAIN ? GOOD : TEXT,
+                        enabled);
+                    placed
+                        .buttons()
+                        .add(
+                            new CardButton(
+                                bounds,
+                                new AnswerButton(answer),
+                                enabled ? () -> card.answer(question, answer, now) : () -> {}));
+                  }
+                })),
+        ANSWER_GAP);
+  }
+
+  private int mainAnswerWidth() {
+    return Stream.of(
+            "calc.BattleCardDrawer.ok",
+            "calc.BattleCardDrawer.fightOn",
+            "calc.BattleCardDrawer.stay",
+            "calc.BattleCardDrawer.continue")
+        .mapToInt(key -> widthOf(I18n.text(key)) + 3 * LABEL_GAP)
+        .reduce(LEAST_MAIN_ANSWER_WIDTH, Math::max);
+  }
+
+  private int fightToTheEndWidth() {
+    return Stream.of("calc.BattleCardDrawer.fightToTheEnd", "calc.BattleCardDrawer.askAgain")
+        .mapToInt(key -> widthOf(I18n.text(key)) + 3 * LABEL_GAP)
+        .max()
+        .orElseThrow();
+  }
+
+  private Rectangle fightToTheEndBounds(final int left, final int top) {
+    return new Rectangle(
+        left + mainAnswerWidth() + ANSWER_GAP, top, fightToTheEndWidth(), ANSWER_HEIGHT);
+  }
+
+  private int widthOf(final String text) {
+    return text(text, COUNT_FONT, TEXT).width();
+  }
+
+  /** The button to be asked again takes the place of the one to fight to the end. */
+  private Line fightingToTheEndLine(final BattleCard card, final PlacedCard placed) {
+    final Piece label =
+        text(I18n.text("calc.BattleCardDrawer.fightingToTheEnd"), LABEL_FONT, LABEL);
+    final int buttonsWidth = mainAnswerWidth() + ANSWER_GAP + fightToTheEndWidth();
+    return new Line(
+        List.of(
+            new Piece(
+                buttonsWidth + LABEL_GAP + label.width(),
+                ANSWER_HEIGHT,
+                (left, middle) -> {
+                  final Rectangle bounds = fightToTheEndBounds(left, middle - ANSWER_HEIGHT / 2);
+                  drawControl(bounds, I18n.text("calc.BattleCardDrawer.askAgain"), TEXT, true);
+                  placed
+                      .buttons()
+                      .add(new CardButton(bounds, new AnswerButton(card), card::askAgain));
+                  label.painter().paint(left + buttonsWidth + LABEL_GAP, middle);
+                })),
+        ANSWER_GAP);
+  }
+
+  void drawControl(
+      final Rectangle bounds, final String label, final Color color, final boolean enabled) {
+    final Composite composite = g.getComposite();
+    if (!enabled) {
+      g.setComposite(opacity(((AlphaComposite) composite).getAlpha() * DISABLED_OPACITY));
+    }
+    g.setColor(CONTROL);
+    g.fillRoundRect(bounds.x, bounds.y, bounds.width, bounds.height, 6, 6);
+    g.setColor(color == TEXT ? LABEL : color);
+    g.setStroke(new BasicStroke(1f));
+    g.drawRoundRect(bounds.x, bounds.y, bounds.width - 1, bounds.height - 1, 6, 6);
+    final Piece text = text(label, COUNT_FONT, color);
+    text.painter().paint((int) bounds.getCenterX() - text.width() / 2, (int) bounds.getCenterY());
+    g.setComposite(composite);
+  }
+
+  private void addLostUnits(
+      final List<Unit> lost, final PlacedCard placed, final List<Line> lines) {
+    final Map<UnitOwner, Integer> counts = new LinkedHashMap<>();
+    lost.forEach(unit -> counts.merge(new UnitOwner(unit), 1, Integer::sum));
+    final Piece label = sideLabel(I18n.text("calc.BattleCardDrawer.lost"));
+    List<Piece> pieces = new ArrayList<>(List.of(label));
+    for (final Map.Entry<UnitOwner, Integer> entry : counts.entrySet()) {
+      final Piece unit = unit(entry.getKey(), entry.getValue(), placed);
+      if (new Line(pieces, 0).width() + unit.width() > MAX_LINE_WIDTH) {
+        lines.add(new Line(pieces, ROW_GAP));
+        pieces = new ArrayList<>(List.of(space(label.width())));
+      }
+      pieces.add(unit);
+    }
+    lines.add(new Line(pieces, ROW_GAP));
+  }
+
+  private Piece unit(final UnitOwner unit, final int count, final PlacedCard placed) {
+    final Piece picture = picture(pictures.unit().apply(ImageKey.of(unit)));
+    final Piece number = text("×" + count, COUNT_FONT, TEXT);
+    final int width = picture.width() + 1 + number.width();
+    return new Piece(
+        width + LABEL_GAP,
+        UNIT_SIZE,
+        (left, middle) -> {
+          placed
+              .hints()
+              .add(
+                  new Hint(
+                      new Rectangle(left, middle - UNIT_SIZE / 2, width, UNIT_SIZE),
+                      () ->
+                          pictures.unitTooltip().getText(unit.getType(), unit.getOwner(), count)));
+          picture.painter().paint(left, middle);
+          number.painter().paint(left + picture.width() + 1, middle);
+        });
+  }
+
+  private Piece picture(final Image image) {
+    final double scale =
+        Math.min(1, UNIT_SIZE / (double) Math.max(image.getWidth(null), image.getHeight(null)));
+    final int width = (int) Math.round(image.getWidth(null) * scale);
+    final int height = (int) Math.round(image.getHeight(null) * scale);
+    return new Piece(
+        width,
+        height,
+        (left, middle) -> g.drawImage(image, left, middle - height / 2, width, height, null));
+  }
+
+  /** Dark ships and tanks would be hard to see on the card. */
+  Piece framedUnit(final ImageKey unit) {
+    final Piece picture = picture(pictures.unit().apply(unit));
+    final int width = UNIT_SIZE + 4;
+    return new Piece(
+        width,
+        UNIT_SIZE,
+        (left, middle) -> {
+          g.setColor(UNIT_BACKGROUND);
+          g.fillRoundRect(left, middle - UNIT_SIZE / 2, width, UNIT_SIZE, 5, 5);
+          picture.painter().paint(left + (width - picture.width()) / 2, middle);
+        });
+  }
+
+  private void addRoll(
+      final BattleCard card, final Roll roll, final PlacedCard placed, final List<Line> lines) {
+    // bombs have no line of hits, and their dice are the damage
+    final boolean diceShown = showDice || roll.phase().kind() == Kind.BOMBS;
+    for (final DiceRow row : diceShown ? roll.rows() : List.<DiceRow>of()) {
+      final List<Piece> pieces = new ArrayList<>();
+      pieces.add(sideLabel(row.isBombing() ? "" : String.valueOf(row.rolledAt())));
+      if (row.isCounted()) {
+        addCountedDice(roll, row, pieces);
+      } else {
+        final int size = row.dice().size() > FEW_DICE ? SMALL_DIE_SIZE : DIE_SIZE;
+        for (int i = 0; i < row.dice().size(); i++) {
+          pieces.add(die(row.dice().get(i), i, size, now - roll.start(), row.landsAfter(i)));
+        }
+      }
+      final boolean divided = row != roll.rows().getFirst();
+      lines.add(new Line(pieces, divided ? DIVIDED_GAP : ROW_GAP, divided));
+    }
+    if (card.getShownQuestion().flatMap(BattleQuestion::getLosses).isPresent()) {
+      // the losses to pick say how many hits there are, and what is lost
+      return;
+    }
+    if (roll.phase().kind() != Kind.BOMBS) {
+      lines.add(hitsLine(card, roll, placed));
+    }
+    final List<Unit> lost = card.lostToShownRoll();
+    if (!lost.isEmpty()) {
+      addLostUnits(lost, placed, lines);
+    }
+  }
+
+  private void addCountedDice(final Roll roll, final DiceRow row, final List<Piece> pieces) {
+    final long spun = now - roll.start();
+    final int hits = row.hits();
+    final int dice = row.dice().size();
+    final Die shown =
+        row.dice().stream()
+            .filter(die -> die.getType() == DieType.HIT)
+            .findFirst()
+            .orElseGet(() -> row.dice().getFirst());
+    pieces.add(die(shown, 0, DIE_SIZE, spun, row.landsAfter(0)));
+    pieces.add(space(LABEL_GAP / 2));
+    final boolean landed = spun >= row.landsAfter(0);
+    if (row.isBombing()) {
+      pieces.add(text(I18n.text("calc.BattleCardDrawer.dice", dice), COUNT_FONT, TEXT));
+      return;
+    }
+    pieces.add(
+        text(
+            I18n.text("calc.BattleCardDrawer.hitsOfDice", hits, dice),
+            COUNT_FONT,
+            landed ? TEXT : HIDDEN));
+    pieces.add(space(LABEL_GAP));
+    pieces.add(
+        new Piece(
+            BAR_WIDTH,
+            BAR_HEIGHT,
+            (left, middle) -> {
+              g.setColor(BAR_BACKGROUND);
+              g.fillRect(left, middle - BAR_HEIGHT / 2, BAR_WIDTH, BAR_HEIGHT);
+              if (landed) {
+                g.setColor(RISKY);
+                g.fillRect(left, middle - BAR_HEIGHT / 2, BAR_WIDTH * hits / dice, BAR_HEIGHT);
+              }
+            }));
+  }
+
+  private Piece die(
+      final Die die, final int index, final int size, final long spun, final int landsAfter) {
+    return new Piece(
+        size + DIE_GAP,
+        size,
+        (left, middle) -> {
+          final boolean spinning = spun < landsAfter;
+          final Image image =
+              spinning
+                  ? pictures.die().apply(spinningValue(index, spun), DieType.MISS)
+                  : pictures.die().apply(die.getValue() + 1, die.getType());
+          final Composite composite = g.getComposite();
+          if (!spinning && die.getType() != DieType.HIT && die.getRolledAt() > 0) {
+            g.setComposite(
+                opacity(((AlphaComposite) composite).getAlpha() * (double) MISS_OPACITY));
+          }
+          // some dice are drawn as black lines without a background
+          g.setColor(DIE_BACKGROUND);
+          g.fillRoundRect(left + 1, middle - size / 2 + 1, size - 2, size - 2, 5, 5);
+          g.drawImage(image, left, middle - size / 2, size, size, null);
+          g.setComposite(composite);
+        });
+  }
+
+  /** Looks random, and each picture differs from the one before. */
+  private int spinningValue(final int index, final long spun) {
+    final long frame = Math.max(0, spun) / SPIN_FRAME_MS;
+    final int step = diceSides > 5 && diceSides % 5 != 0 ? 5 : 1;
+    return (int) ((index * 7L + frame * step) % diceSides) + 1;
+  }
+
+  /** The labels at the start of the rows are as wide as each other, so what follows lines up. */
+  Piece sideLabel(final String label) {
+    return sideLabel(label, LABEL);
+  }
+
+  private Piece sideLabel(final String label, final Color color) {
+    final FontMetrics metrics = g.getFontMetrics(LABEL_FONT);
+    final int width =
+        Math.max(
+            metrics.stringWidth(label),
+            Math.max(
+                metrics.stringWidth(sideName(Side.OFFENSE)),
+                metrics.stringWidth(sideName(Side.DEFENSE))));
+    return new Piece(
+        width + LABEL_GAP, metrics.getHeight(), text(label, LABEL_FONT, color).painter());
+  }
+
+  Piece text(final String text, final Font font, final Color color) {
+    final FontMetrics metrics = g.getFontMetrics(font);
+    return new Piece(
+        metrics.stringWidth(text),
+        metrics.getHeight(),
+        (left, middle) -> {
+          g.setFont(font);
+          g.setColor(color);
+          g.drawString(text, left, middle - metrics.getHeight() / 2 + metrics.getAscent());
+        });
+  }
+
+  static Piece space(final int width) {
+    return new Piece(width, 0, (left, middle) -> {});
+  }
+
+  static AlphaComposite opacity(final double opacity) {
+    return AlphaComposite.getInstance(AlphaComposite.SRC_OVER, (float) opacity);
+  }
+}

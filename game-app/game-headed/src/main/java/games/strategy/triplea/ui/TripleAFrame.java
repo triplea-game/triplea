@@ -335,7 +335,10 @@ public final class TripleAFrame extends JFrame implements QuitHandler {
         game instanceof ServerGame
             ? PopupBattleCalculator.forHost(data, cardDisplay)
             : PopupBattleCalculator.forJoinedPlayer(data, cardDisplay);
-    SwingKeyBinding.addKeyBinding(this, KeyCode.O, popupBattleCalculator::toggleShownByPlayer);
+    SwingKeyBinding.addKeyBinding(
+        this,
+        KeyCode.O,
+        () -> popupBattleCalculator.toggleShownByPlayer(mapPanel.hasFinishedBattles()));
     mapPanel.setBattleOddsCardClickListener(
         territory ->
             popupBattleCalculator
@@ -715,6 +718,7 @@ public final class TripleAFrame extends JFrame implements QuitHandler {
     final int round;
     final String stepDisplayName;
     final GamePlayer player;
+    final String stepName;
     try (GameData.Unlocker ignored = data.acquireReadLock()) {
       round = data.getSequence().getRound();
       final GameStep step = data.getSequence().getStep();
@@ -723,9 +727,18 @@ public final class TripleAFrame extends JFrame implements QuitHandler {
       }
       stepDisplayName = step.getDisplayName();
       player = step.getPlayerId();
+      stepName = step.getName();
     }
 
     popupBattleCalculator.stopIfStepChanged();
+    SwingUtilities.invokeLater(
+        () -> {
+          // null once the player has left the game
+          final BattlePanel battlePanel = getBattlePanel();
+          if (battlePanel != null) {
+            battlePanel.stepStarted(player, stepName);
+          }
+        });
     uiContext.setCurrentPlayer(player);
 
     SwingUtilities.invokeLater(
@@ -1941,10 +1954,14 @@ public final class TripleAFrame extends JFrame implements QuitHandler {
     public void keyPressed(final KeyEvent e) {
       isCtrlPressed = e.isControlDown();
       final int keyCode = e.getKeyCode();
+      pendingRelease.remove(keyCode);
       if (!isArrowKey(keyCode)) {
+        mapPanel.battleCardKeyPressed(e);
         return;
       }
-      pendingRelease.remove(keyCode);
+      if (!heldKeys.contains(keyCode) && mapPanel.battleCardKeyPressed(e)) {
+        return;
+      }
       if (heldKeys.add(keyCode) && !timer.isRunning()) {
         // Re-read at scroll start: by now the window is realized and on its actual monitor, so the
         // interval tracks that monitor's refresh rate even after the window moves between displays.
@@ -1960,9 +1977,6 @@ public final class TripleAFrame extends JFrame implements QuitHandler {
     public void keyReleased(final KeyEvent e) {
       isCtrlPressed = e.isControlDown();
       final int keyCode = e.getKeyCode();
-      if (!isArrowKey(keyCode)) {
-        return;
-      }
       // Defer deactivation one event-loop cycle: on X11 the auto-repeat press is already queued
       // ahead of this runnable and will clear pendingRelease, so a held key never stops mid-scroll.
       pendingRelease.add(keyCode);
@@ -1970,6 +1984,7 @@ public final class TripleAFrame extends JFrame implements QuitHandler {
           () -> {
             if (pendingRelease.remove(keyCode)) {
               heldKeys.remove(keyCode);
+              mapPanel.battleCardKeyReleased(e);
             }
           });
     }
@@ -1984,6 +1999,7 @@ public final class TripleAFrame extends JFrame implements QuitHandler {
     public void focusLost(final FocusEvent e) {
       // A key released while mapPanel lacks focus never reaches keyReleased, so held state would
       // leak and pan the map forever; dropping it on focus loss ends the scroll instead.
+      mapPanel.battleCardKeysLost();
       heldKeys.clear();
       pendingRelease.clear();
       timer.stop();

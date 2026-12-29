@@ -579,7 +579,11 @@ public abstract class AbstractAi extends AbstractBasePlayer {
 
   @Override
   public void confirmOwnCasualties(final UUID battleId, final String message) {
-    combatStepPause();
+    if (AiPause.isBattleOfPlayer(battleId)) {
+      AiPause.awaitResumed();
+    } else {
+      combatStepPause();
+    }
   }
 
   @Override

@@ -4,12 +4,16 @@ import java.awt.BasicStroke;
 import java.awt.Color;
 import java.awt.Font;
 import java.awt.Graphics2D;
+import java.awt.Point;
 import java.awt.Rectangle;
 import java.awt.RenderingHints;
 import java.awt.geom.Line2D;
 import java.awt.geom.Path2D;
 import java.awt.geom.Point2D;
+import java.awt.geom.Rectangle2D;
 import java.awt.geom.RoundRectangle2D;
+import java.util.Comparator;
+import java.util.List;
 import java.util.Locale;
 
 /** The look shared by the cards drawn beside territories. */
@@ -61,6 +65,23 @@ final class MapCardStyle {
       return start;
     }
     return Math.clamp(start, VIEW_MARGIN, Math.max(VIEW_MARGIN, viewSize - size - VIEW_MARGIN));
+  }
+
+  /**
+   * What an arrow from the card points at: the unit in the middle of the territory. It must not
+   * depend on where the card is, or the arrow would jump while the player drags the card.
+   */
+  static Point2D arrowTarget(final List<Rectangle> units, final Point middleOfTerritory) {
+    return units.stream()
+        .<Point2D>map(unit -> new Point2D.Double(unit.getCenterX(), unit.getCenterY()))
+        .min(Comparator.comparingDouble(middleOfTerritory::distance))
+        .orElse(middleOfTerritory);
+  }
+
+  static double distance(final Rectangle card, final Rectangle2D unit) {
+    return Math.hypot(
+        Math.max(0, Math.max(unit.getMinX() - card.getMaxX(), card.getMinX() - unit.getMaxX())),
+        Math.max(0, Math.max(unit.getMinY() - card.getMaxY(), card.getMinY() - unit.getMaxY())));
   }
 
   /** Points from a moved card back to the territory it belongs to. */

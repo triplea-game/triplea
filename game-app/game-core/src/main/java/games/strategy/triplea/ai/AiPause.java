@@ -1,6 +1,8 @@
 package games.strategy.triplea.ai;
 
+import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
+import javax.annotation.Nullable;
 import lombok.experimental.UtilityClass;
 import org.triplea.java.Interruptibles;
 
@@ -8,6 +10,7 @@ import org.triplea.java.Interruptibles;
 @UtilityClass
 public class AiPause {
   private static volatile CountDownLatch resumed = new CountDownLatch(0);
+  private static volatile @Nullable UUID battleOfPlayer;
 
   public static synchronized void pause() {
     if (!isPaused()) {
@@ -21,6 +24,18 @@ public class AiPause {
 
   public static boolean isPaused() {
     return resumed.getCount() > 0;
+  }
+
+  /**
+   * A player on this computer fights in this battle, or in none, and sees what the AI does before
+   * the battle goes on, so the AI doesn't have to pause for them to follow it.
+   */
+  public static void setBattleOfPlayer(final @Nullable UUID battleId) {
+    battleOfPlayer = battleId;
+  }
+
+  static boolean isBattleOfPlayer(final UUID battleId) {
+    return battleOfPlayer != null && battleOfPlayer.equals(battleId);
   }
 
   /** Blocks the calling AI while the AIs are paused. */

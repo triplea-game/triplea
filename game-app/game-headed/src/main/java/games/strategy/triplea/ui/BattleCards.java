@@ -1,0 +1,508 @@
+package games.strategy.triplea.ui;
+
+import com.google.common.annotations.VisibleForTesting;
+import games.strategy.engine.data.GameData;
+import games.strategy.engine.data.GamePlayer;
+import games.strategy.engine.data.Territory;
+import games.strategy.engine.data.Unit;
+import games.strategy.engine.data.UnitType;
+import games.strategy.engine.framework.I18n;
+import games.strategy.triplea.delegate.DiceRoll;
+import games.strategy.triplea.delegate.Die;
+import games.strategy.triplea.delegate.battle.BattleState.Side;
+import games.strategy.triplea.delegate.battle.IBattle.BattleType;
+import games.strategy.triplea.delegate.data.CasualtyDetails;
+import games.strategy.triplea.ui.panels.map.BattleCard;
+import games.strategy.triplea.ui.panels.map.BattleQuestion;
+import games.strategy.triplea.ui.panels.map.BattleQuestion.Answer;
+import games.strategy.triplea.ui.panels.map.BattleQuestion.AnswerKind;
+import games.strategy.triplea.ui.panels.map.LossSelection;
+import games.strategy.triplea.util.TuvCostsCalculator;
+import games.strategy.triplea.util.TuvUtils;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Consumer;
+import java.util.function.LongSupplier;
+import java.util.stream.Collectors;
+import javax.annotation.Nullable;
+import javax.swing.Timer;
+import org.triplea.java.collections.CollectionUtils;
+import org.triplea.java.collections.IntegerMap;
+
+/**
+ * Plays battles on cards on the map instead of in the battle window. The game only waits for a card
+ * that asks something, so one can still be fading while the next battle plays. Only used on the
+ * event dispatch thread.
+ */
+final class BattleCards {
+  interface Display {
+    void setBattleCards(List<BattleCard> cards);
+
+    void repaintBattleCards();
+  }
+
+  private static final int FRAME_MS = 35;
+
+  /** How long the dice stay when a player who fights to the end is not asked about them. */
+  private static final int ANSWER_FOR_PLAYER_AFTER_MS = 900;
+
+  static final int SEEN_AFTER_MS = 400;
+
+  private final GameData data;
+  private final Display display;
+  private final LongSupplier clock;
+  private final Timer timer = new Timer(FRAME_MS, e -> showNextFrame());
+  private final List<BattleCard> cards = new ArrayList<>();
+  private @Nullable Battle battle;
+
+  /** The battle being fought. Fields are for the events that say less than the card needs. */
+  private static final class Battle {
+    final BattleCard card;
+    final GamePlayer attacker;
+    final GamePlayer defender;
+    final boolean bombingRaid;
+    final boolean attackerAsked;
+    boolean rollShown;
+    boolean ended;
+    boolean retreatQuestionExpected;
+    // the losses that decide it show up when the dice land
+    @Nullable Runnable continueUnlessRetreatIsAsked;
+    @Nullable BattleQuestion answerForPlayer;
+    final List<Runnable> whenSeen = new ArrayList<>();
+
+    Battle(
+        final BattleCard card,
+        final GamePlayer attacker,
+        final GamePlayer defender,
+        final boolean bombingRaid,
+        final boolean attackerAsked) {
+      this.card = card;
+      this.attacker = attacker;
+      this.defender = defender;
+      this.bombingRaid = bombingRaid;
+      this.attackerAsked = attackerAsked;
+    }
+  }
+
+  BattleCards(final GameData data, final Display display, final LongSupplier clock) {
+    this.data = data;
+    this.display = display;
+    this.clock = clock;
+  }
+
+  void start(
+      final Territory territory,
+      final GamePlayer attacker,
+      final GamePlayer defender,
+      final Collection<Unit> attackingUnits,
+      final Collection<Unit> defendingUnits,
+      final Collection<Unit> attackersLost,
+      final Collection<Unit> defendersLost,
+      final Map<Unit, Integer> hitsOfUnitsOnMap,
+      final BattleType battleType,
+      final Set<Side> askedSides) {
+    leaveBattle();
+    final boolean bombingRaid = battleType == BattleType.BOMBING_RAID;
+    final IntegerMap<UnitType> attackerCosts;
+    final IntegerMap<UnitType> defenderCosts;
+    try (GameData.Unlocker ignored = data.acquireReadLock()) {
+      final TuvCostsCalculator costs = new TuvCostsCalculator();
+      attackerCosts = costs.getCostsForTuv(attacker);
+      defenderCosts = costs.getCostsForTuv(defender);
+    }
+    final BattleCard card =
+        new BattleCard(
+            territory,
+            attacker.getName(),
+            defender.getName(),
+            attackingUnits,
+            defendingUnits,
+            hitsOfUnitsOnMap,
+            bombingRaid,
+            (side, units) ->
+                TuvUtils.getTuv(units, side == Side.OFFENSE ? attackerCosts : defenderCosts));
+    battle = new Battle(card, attacker, defender, bombingRaid, askedSides.contains(Side.OFFENSE));
+    final BattleStrengths strengths = new BattleStrengths(data, battleType, territory);
+    card.setStrengths(strengths);
+    card.setLargestRolls(
+        new LargestRolls(data, battleType, territory, askedSides, strengths)
+            .of(attacker, attackingUnits, defender, defendingUnits));
+    lose(Side.OFFENSE, attackersLost);
+    lose(Side.DEFENSE, defendersLost);
+    cards.removeIf(old -> old.getTerritory().equals(territory));
+    cards.forEach(BattleCard::closeAgain);
+    card.keep();
+    cards.add(card);
+    display.setBattleCards(List.copyOf(cards));
+    timer.start();
+  }
+
+  /**
+   * The finished battles stay on the map until the battle phase ends.
+   *
+   * @param fightingPlayer whose battle phase it is, or null in any other phase
+   */
+  void stepStarted(final @Nullable GamePlayer fightingPlayer) {
+    cards.stream()
+        .filter(
+            card ->
+                fightingPlayer == null
+                    || !card.playerName(Side.OFFENSE).equals(fightingPlayer.getName()))
+        .forEach(card -> card.release(clock.getAsLong()));
+  }
+
+  /** The battle goes on elsewhere, or is over without the game having said so. */
+  void leaveBattle() {
+    if (battle != null) {
+      runWhenSeen();
+      if (!battle.card.isOver()) {
+        battle.card.end(null, clock.getAsLong());
+      }
+    }
+    battle = null;
+  }
+
+  void clear() {
+    if (battle != null) {
+      runWhenSeen();
+    }
+    battle = null;
+    cards.clear();
+    timer.stop();
+    display.setBattleCards(List.of());
+  }
+
+  void setSteps(final List<String> steps) {
+    if (battle != null) {
+      battle.card.setSteps(steps);
+    }
+  }
+
+  void roll(final DiceRoll dice, final String step) {
+    if (battle != null) {
+      battle.rollShown = true;
+      roll(rollingSide(battle, dice, step), step, dice);
+    }
+  }
+
+  private void roll(final Side side, final String step, final DiceRoll dice) {
+    final long now = clock.getAsLong();
+    final boolean added = battle.card.roll(side, step, dice, now);
+    if (added && battle.retreatQuestionExpected) {
+      battle.retreatQuestionExpected = false;
+      // nothing stopped at the roll before, so the player goes on from there
+      if (!battle.card.isHeld() && !battle.card.isAnyoneFightingToTheEnd()) {
+        battle.card.goBack(now);
+      }
+    }
+  }
+
+  // the players are only known by name, and an ally's AA guns fire under the ally's name
+  private static Side rollingSide(final Battle battle, final DiceRoll dice, final String step) {
+    if (battle.attacker.getName().equals(dice.getPlayerName())) {
+      return Side.OFFENSE;
+    }
+    if (battle.defender.getName().equals(dice.getPlayerName()) || battle.bombingRaid) {
+      return Side.DEFENSE;
+    }
+    // the step names the player who takes the hits
+    return step != null && isAbout(step, battle.defender.getName(), battle.attacker.getName())
+        ? Side.OFFENSE
+        : Side.DEFENSE;
+  }
+
+  /** The dice come here again when {@link #roll} already showed them, but not in every battle. */
+  void hit(
+      final GamePlayer player,
+      final @Nullable DiceRoll dice,
+      final String step,
+      final Collection<Unit> killed,
+      final Collection<Unit> damaged) {
+    if (battle == null) {
+      return;
+    }
+    final Side side = sideOf(battle, player);
+    if (dice != null && !battle.rollShown) {
+      roll(side.getOpposite(), step, dice);
+    }
+    battle.rollShown = false;
+    battle.card.damage(side, damaged, clock.getAsLong());
+    lose(side, killed);
+  }
+
+  void lose(final GamePlayer player, final Collection<Unit> killed) {
+    if (battle != null) {
+      lose(sideOf(battle, player), killed);
+    }
+  }
+
+  private void lose(final Side side, final Collection<Unit> killed) {
+    if (!killed.isEmpty()) {
+      battle.card.lose(side, killed, clock.getAsLong());
+    }
+  }
+
+  void change(
+      final GamePlayer player,
+      final @Nullable Collection<Unit> removed,
+      final @Nullable Collection<Unit> added) {
+    if (battle != null) {
+      battle.card.change(
+          sideOf(battle, player),
+          Optional.ofNullable(removed).orElse(List.of()),
+          Optional.ofNullable(added).orElse(List.of()),
+          clock.getAsLong());
+    }
+  }
+
+  void retreat(final Collection<Unit> units) {
+    if (battle == null) {
+      return;
+    }
+    final Map<Boolean, List<Unit>> stayed;
+    try (GameData.Unlocker ignored = data.acquireReadLock()) {
+      final Set<Unit> inTerritory = new HashSet<>(battle.card.getTerritory().getUnits());
+      stayed = units.stream().collect(Collectors.partitioningBy(inTerritory::contains));
+    }
+    battle.card.retreat(stayed.get(true), stayed.get(false), clock.getAsLong());
+  }
+
+  void bomb(final List<Die> dice, final int damage) {
+    if (battle != null) {
+      battle.card.bomb(dice, damage, clock.getAsLong());
+    }
+  }
+
+  void say(final String message) {
+    if (battle != null) {
+      battle.card.say(message, clock.getAsLong());
+    }
+  }
+
+  void end(final String message) {
+    // a battle that is over before it starts was never shown here
+    if (battle != null && !battle.ended) {
+      battle.ended = true;
+      battle.card.end(message, clock.getAsLong());
+      battle.retreatQuestionExpected = false;
+    }
+  }
+
+  /**
+   * Lets the player pick the losses.
+   *
+   * @param step names what the dice are for, if they were not shown yet
+   */
+  void askForLosses(
+      final GamePlayer player,
+      final DiceRoll dice,
+      final String step,
+      final LossSelection losses,
+      final Consumer<CasualtyDetails> answer) {
+    if (battle == null) {
+      return;
+    }
+    final Side side = sideOf(battle, player);
+    if (!battle.rollShown) {
+      battle.rollShown = true;
+      battle.card.roll(side.getOpposite(), step, dice, clock.getAsLong());
+    }
+    final Runnable takeLosses = () -> answer.accept(losses.getCasualties());
+    ask(
+        BattleQuestion.builder()
+            .side(side)
+            .losses(losses)
+            .answer(new Answer(I18n.text("calc.BattleCardDrawer.ok"), AnswerKind.MAIN, takeLosses))
+            .answer(fightToTheEnd(battle.card, side, takeLosses))
+            .build());
+  }
+
+  /** The answer is where to retreat to, or null to fight on. */
+  void askToRetreat(
+      final String message,
+      final Collection<Territory> possible,
+      final Consumer<Territory> answer) {
+    if (battle == null) {
+      return;
+    }
+    final Side side = askedSide(battle, message);
+    final Runnable fightOn = () -> answer.accept(null);
+    // units that retreat within the territory, such as planes, go to the territory of the battle
+    final String retreat =
+        BattleDisplay.getOnlyRetreatDestination(possible, battle.card.getTerritory())
+            .map(to -> I18n.text("actions.BattleDisplay.retreatTo", to.getName()))
+            .orElseGet(() -> I18n.text("actions.BattleDisplay.retreat"));
+    final AtomicReference<BattleQuestion> question = new AtomicReference<>();
+    question.set(
+        BattleQuestion.builder()
+            .side(side)
+            .text(message)
+            .destinations(List.copyOf(possible))
+            .destination(CollectionUtils.getAny(possible))
+            .answer(
+                new Answer(I18n.text("calc.BattleCardDrawer.fightOn"), AnswerKind.MAIN, fightOn))
+            .answer(
+                new Answer(
+                    retreat,
+                    AnswerKind.LEAVE,
+                    () -> answer.accept(question.get().getDestination().orElseThrow())))
+            .answer(fightToTheEnd(battle.card, side, fightOn))
+            .build());
+    ask(question.get());
+  }
+
+  /** The answer is the territory of the battle to submerge there, or null to stay. */
+  void askToSubmerge(final String message, final Consumer<Territory> answer) {
+    if (battle == null) {
+      return;
+    }
+    final BattleCard card = battle.card;
+    final Side side = askedSide(battle, message);
+    final GamePlayer player = side == Side.OFFENSE ? battle.attacker : battle.defender;
+    ask(
+        BattleQuestion.builder()
+            .side(side)
+            .text(I18n.text("calc.BattleCardDrawer.diveQuestion", player.getName()))
+            .alwaysAsked(true)
+            .answer(
+                new Answer(
+                    I18n.text("calc.BattleCardDrawer.stay"),
+                    AnswerKind.MAIN,
+                    () -> answer.accept(null)))
+            .answer(
+                new Answer(
+                    I18n.text("calc.BattleCardDrawer.dive"),
+                    AnswerKind.LEAVE,
+                    () -> answer.accept(card.getTerritory())))
+            .build());
+  }
+
+  /** Not when the question whether to retreat comes next, which stops at the same roll. */
+  void askToContinue(final Runnable answer) {
+    if (battle == null) {
+      return;
+    }
+    if (battle.attackerAsked && battle.card.isAttackerAskedToRetreatNext()) {
+      battle.continueUnlessRetreatIsAsked = answer;
+      continueWhenSeen(answer);
+    } else {
+      askForContinue(answer);
+    }
+  }
+
+  private void askForContinue(final Runnable answer) {
+    ask(
+        BattleQuestion.builder()
+            .answer(
+                new Answer(I18n.text("calc.BattleCardDrawer.continue"), AnswerKind.MAIN, answer))
+            .build());
+  }
+
+  // the game only tells by its message, "Germans retreat?"
+  private static Side askedSide(final Battle battle, final String message) {
+    return isAbout(message, battle.defender.getName(), battle.attacker.getName())
+        ? Side.DEFENSE
+        : Side.OFFENSE;
+  }
+
+  // one name can be the start of the other
+  @VisibleForTesting
+  static boolean isAbout(final String message, final String player, final String opponent) {
+    return message.startsWith(player + " ")
+        && !(message.startsWith(opponent + " ") && opponent.length() > player.length());
+  }
+
+  private static Answer fightToTheEnd(
+      final BattleCard card, final Side side, final Runnable answer) {
+    return new Answer(
+        I18n.text("calc.BattleCardDrawer.fightToTheEnd"),
+        AnswerKind.FIGHT_TO_THE_END,
+        () -> {
+          card.setFightingToTheEnd(side);
+          answer.run();
+        });
+  }
+
+  /** Continues without a question once the player had a look at the dice and the losses. */
+  void continueWhenSeen(final Runnable next) {
+    if (battle == null || battle.card.isOver()) {
+      next.run();
+    } else {
+      battle.whenSeen.add(next);
+    }
+  }
+
+  private void continueIfSeen(final long now) {
+    if (battle != null && now >= battle.card.getLandsAt() + SEEN_AFTER_MS) {
+      final Runnable answer = battle.continueUnlessRetreatIsAsked;
+      battle.continueUnlessRetreatIsAsked = null;
+      if (answer != null) {
+        battle.retreatQuestionExpected = battle.card.isAttackerAskedToRetreatNext();
+        if (!battle.retreatQuestionExpected) {
+          battle.whenSeen.remove(answer);
+          askForContinue(answer);
+        }
+      }
+      runWhenSeen();
+    }
+  }
+
+  private void runWhenSeen() {
+    final List<Runnable> seen = List.copyOf(battle.whenSeen);
+    battle.whenSeen.clear();
+    seen.forEach(Runnable::run);
+  }
+
+  private void ask(final BattleQuestion question) {
+    battle.retreatQuestionExpected = false;
+    if (battle.card.isAnsweredByFightingToTheEnd(question)) {
+      battle.answerForPlayer = question;
+    } else {
+      battle.card.ask(question, clock.getAsLong());
+    }
+  }
+
+  private void answerForPlayer(final long now) {
+    if (battle == null || battle.answerForPlayer == null) {
+      return;
+    }
+    final BattleQuestion question = battle.answerForPlayer;
+    if (!battle.card.isAnsweredByFightingToTheEnd(question)) {
+      battle.answerForPlayer = null;
+      battle.card.ask(question, now);
+    } else if (now >= battle.card.getLandsAt() + ANSWER_FOR_PLAYER_AFTER_MS) {
+      battle.answerForPlayer = null;
+      battle.card.answer(question, question.getSuggestedAnswer(), now);
+    }
+  }
+
+  private static Side sideOf(final Battle battle, final GamePlayer player) {
+    return player.equals(battle.defender) ? Side.DEFENSE : Side.OFFENSE;
+  }
+
+  void showNextFrame() {
+    final long now = clock.getAsLong();
+    answerForPlayer(now);
+    boolean repaint = false;
+    final long badges = cards.stream().filter(BattleCard::isBadge).count();
+    for (final BattleCard card : cards) {
+      repaint |= card.advance(now);
+    }
+    continueIfSeen(now);
+    final boolean anyGone = cards.removeIf(card -> card.isGone(now));
+    if (anyGone || cards.stream().filter(BattleCard::isBadge).count() != badges) {
+      display.setBattleCards(List.copyOf(cards));
+    } else if (repaint) {
+      display.repaintBattleCards();
+    }
+    if (cards.isEmpty()) {
+      timer.stop();
+    }
+  }
+}

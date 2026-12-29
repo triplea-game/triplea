@@ -1,0 +1,543 @@
+package games.strategy.triplea.ui;
+
+import static games.strategy.triplea.delegate.GameDataTestUtil.armour;
+import static games.strategy.triplea.delegate.GameDataTestUtil.germans;
+import static games.strategy.triplea.delegate.GameDataTestUtil.infantry;
+import static games.strategy.triplea.delegate.GameDataTestUtil.russians;
+import static org.assertj.core.api.Assertions.assertThat;
+
+import games.strategy.engine.data.GameData;
+import games.strategy.engine.data.GamePlayer;
+import games.strategy.engine.data.Territory;
+import games.strategy.engine.data.Unit;
+import games.strategy.triplea.delegate.DiceRoll;
+import games.strategy.triplea.delegate.Die;
+import games.strategy.triplea.delegate.Die.DieType;
+import games.strategy.triplea.delegate.battle.BattleState.Side;
+import games.strategy.triplea.delegate.battle.IBattle.BattleType;
+import games.strategy.triplea.delegate.data.CasualtyDetails;
+import games.strategy.triplea.delegate.data.CasualtyList;
+import games.strategy.triplea.ui.panels.map.BattleCard;
+import games.strategy.triplea.ui.panels.map.BattleQuestion;
+import games.strategy.triplea.ui.panels.map.LossSelection;
+import games.strategy.triplea.xml.TestMapGameData;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
+
+class BattleCardsTest {
+  private static final String GERMANS_FIRE = "Russians select casualties";
+  private static final String GERMANS_HIT = "Russians notified of casualties";
+
+  private static final String RUSSIANS_FIRE = "Germans select casualties";
+  private static final List<String> ROUND =
+      List.of(
+          "Germans fire",
+          GERMANS_FIRE,
+          "Russians notify casualties",
+          "Russians fire",
+          RUSSIANS_FIRE,
+          "Germans notify casualties",
+          "Remove casualties",
+          "Germans withdraw?");
+
+  private final GameData gameData = TestMapGameData.REVISED.getGameData();
+  private final GamePlayer germans = germans(gameData);
+  private final GamePlayer russians = russians(gameData);
+  private final Territory karelia = gameData.getMap().getTerritoryOrThrow("Karelia S.S.R.");
+  private final Territory ukraine = gameData.getMap().getTerritoryOrThrow("Ukraine S.S.R.");
+  private final List<Unit> attackers = armour(gameData).create(2, germans);
+  private final List<Unit> defenders = infantry(gameData).create(3, russians);
+  private List<BattleCard> shown = List.of();
+  private long now;
+  private final BattleCards cards =
+      new BattleCards(
+          gameData,
+          new BattleCards.Display() {
+            @Override
+            public void setBattleCards(final List<BattleCard> cards) {
+              shown = cards;
+            }
+
+            @Override
+            public void repaintBattleCards() {}
+          },
+          () -> now);
+
+  @AfterEach
+  void tearDown() {
+    cards.clear();
+  }
+
+  @Test
+  void lossesCountTowardsTheTuvSwing() {
+    start(karelia);
+
+    cards.roll(oneHit("Germans"), GERMANS_FIRE);
+    cards.hit(russians, oneHit("Germans"), GERMANS_HIT, defenders.subList(0, 1), List.of());
+    now = 1000;
+    cards.showNextFrame();
+
+    assertThat(shown.getFirst().tuvLost(Side.OFFENSE)).isZero();
+    assertThat(shown.getFirst().tuvLost(Side.DEFENSE)).isEqualTo(3);
+  }
+
+  @Test
+  void aRollIsShownOnceThoughItsCasualtiesBringTheDiceAgain() {
+    start(karelia);
+
+    cards.roll(oneHit("Germans"), GERMANS_FIRE);
+    now = 1000;
+    cards.showNextFrame();
+    cards.hit(russians, oneHit("Germans"), GERMANS_HIT, defenders.subList(0, 1), List.of());
+    cards.showNextFrame();
+
+    assertThat(shown.getFirst().isSpinning(now)).isFalse();
+  }
+
+  @Test
+  void diceThatOnlyComeWithTheCasualtiesAreShown() {
+    start(karelia);
+
+    cards.hit(russians, oneHit("Germans"), GERMANS_HIT, defenders.subList(0, 1), List.of());
+
+    assertThat(shown.getFirst().isSpinning(now)).isTrue();
+  }
+
+  @Test
+  void withoutAQuestionTheBattleWaitsUntilTheDiceAndLossesWereSeen() {
+    start(karelia);
+    cards.roll(oneHit("Germans"), GERMANS_FIRE);
+    cards.hit(russians, oneHit("Germans"), GERMANS_HIT, defenders.subList(0, 1), List.of());
+    final AtomicBoolean wentOn = new AtomicBoolean();
+    cards.continueWhenSeen(() -> wentOn.set(true));
+    now = shown.getFirst().getLandsAt() + BattleCards.SEEN_AFTER_MS - 1;
+    cards.showNextFrame();
+
+    assertThat(wentOn).isFalse();
+    assertThat(shown.getFirst().tuvLost(Side.DEFENSE)).isEqualTo(3);
+
+    now++;
+    cards.showNextFrame();
+    assertThat(wentOn).isTrue();
+  }
+
+  @Test
+  void nothingWaitsForABattleThatIsLeft() {
+    start(karelia);
+    final AtomicInteger wentOn = new AtomicInteger();
+    cards.continueWhenSeen(wentOn::incrementAndGet);
+
+    cards.clear();
+    cards.continueWhenSeen(wentOn::incrementAndGet);
+
+    assertThat(wentOn).hasValue(2);
+  }
+
+  @Test
+  void aFinishedBattleStaysAsABadgeUntilTheBattlePhaseEnds() {
+    start(karelia);
+    cards.end("Germans win");
+    start(ukraine);
+    assertThat(shown).extracting(BattleCard::getTerritory).containsExactly(karelia, ukraine);
+
+    now = 10_000;
+    cards.showNextFrame();
+
+    assertThat(shown).extracting(BattleCard::isBadge).containsExactly(true, false);
+
+    cards.stepStarted(germans);
+    cards.showNextFrame();
+    assertThat(shown).hasSize(2);
+
+    cards.end("Germans win");
+    now = 20_000;
+    cards.showNextFrame();
+    cards.stepStarted(null);
+    cards.showNextFrame();
+
+    assertThat(shown).isEmpty();
+  }
+
+  @Test
+  void theResultOfTheLastBattleCanBeReadThoughThePhaseIsOver() {
+    start(karelia);
+    cards.end("Germans win");
+    cards.stepStarted(null);
+    now = BattleCard.SHRINK_AFTER_MS + 1000;
+    cards.showNextFrame();
+    assertThat(shown).singleElement().satisfies(card -> assertThat(card.isBadge()).isFalse());
+
+    now = 10_000;
+    cards.showNextFrame();
+    assertThat(shown).isEmpty();
+  }
+
+  @Test
+  void aBattlePhaseRightAfterAnotherClearsTheBattlesOfTheOne() {
+    start(karelia);
+    cards.end("Germans win");
+    now = 10_000;
+    cards.showNextFrame();
+
+    cards.stepStarted(russians);
+    cards.showNextFrame();
+
+    assertThat(shown).isEmpty();
+  }
+
+  @Test
+  void battlesWithoutARollOrWithARetreatBecomeBadgesToo() {
+    start(karelia);
+    cards.end("Germans win");
+    start(ukraine);
+    cards.roll(oneHit("Germans"), GERMANS_FIRE);
+    cards.say("Germans retreats all units to Poland");
+    cards.end("Russians win");
+    now = 10_000;
+    cards.showNextFrame();
+
+    assertThat(shown).hasSize(2).allMatch(BattleCard::isBadge);
+  }
+
+  @Test
+  void aNameCanBeTheStartOfTheOther() {
+    assertThat(BattleCards.isAbout("Germans East retreat?", "Germans", "Germans East")).isFalse();
+    assertThat(BattleCards.isAbout("Germans East retreat?", "Germans East", "Germans")).isTrue();
+    assertThat(BattleCards.isAbout("Germans retreat?", "Germans", "Germans East")).isTrue();
+  }
+
+  @Test
+  void aBattleThatWasNeverShownDoesNotChangeTheOneBefore() {
+    start(karelia);
+    cards.end("Germans win");
+    cards.end("Bombing raid does no damage");
+    now = 10_000;
+    cards.showNextFrame();
+
+    assertThat(shown)
+        .singleElement()
+        .satisfies(card -> assertThat(card.getMessage()).isEqualTo("Germans win"));
+  }
+
+  @Test
+  void aBattleThePlayerDefendedDoesNotStayLonger() {
+    start(karelia, Set.of(Side.DEFENSE));
+    cards.end("Germans win");
+    now = 10_000;
+    cards.showNextFrame();
+
+    cards.stepStarted(null);
+    cards.showNextFrame();
+    assertThat(shown).isEmpty();
+  }
+
+  @Test
+  void aBattleThatTheGameNeverEndedIsOverWhenTheNextOneStarts() {
+    start(karelia);
+    start(ukraine);
+    now = 10_000;
+    cards.showNextFrame();
+
+    assertThat(shown).extracting(BattleCard::isBadge).containsExactly(true, false);
+  }
+
+  @Test
+  void aSecondBattleInATerritoryTakesTheCardsPlace() {
+    start(karelia);
+    cards.end("Air Battle over");
+    start(karelia);
+
+    assertThat(shown).singleElement().satisfies(card -> assertThat(card.isOver()).isFalse());
+  }
+
+  @Test
+  void eventsOfABattleInTheBattleWindowChangeNothing() {
+    cards.roll(oneHit("Germans"), GERMANS_FIRE);
+    cards.hit(russians, oneHit("Germans"), GERMANS_HIT, defenders, List.of());
+    cards.end("Germans win");
+
+    assertThat(shown).isEmpty();
+  }
+
+  @Test
+  void thePlayerPicksLossesOnceTheDiceLanded() {
+    start(karelia);
+    cards.roll(oneHit("Germans"), GERMANS_FIRE);
+    final AtomicReference<CasualtyDetails> answer = askRussiansForLosses();
+    assertThat(shown.getFirst().getOpenQuestion()).isEmpty();
+
+    now = 1000;
+    cards.showNextFrame();
+    assertThat(shown.getFirst().unitsLost(Side.DEFENSE)).as("shows what is picked").isEqualTo(1);
+    answer("OK");
+
+    assertThat(answer.get().getKilled()).hasSize(1);
+    assertThat(shown.getFirst().getOpenQuestion()).isEmpty();
+    assertThat(shown.getFirst().unitsLost(Side.DEFENSE)).as("until reported").isEqualTo(1);
+  }
+
+  @Test
+  void diceThatWereNotShownYetComeWithTheQuestion() {
+    start(karelia);
+    askRussiansForLosses();
+
+    assertThat(shown.getFirst().isSpinning(now)).isTrue();
+    now = 1000;
+    cards.showNextFrame();
+    cards.hit(russians, oneHit("Germans"), GERMANS_HIT, defenders.subList(0, 1), List.of());
+    assertThat(shown.getFirst().isSpinning(now)).as("not shown again").isFalse();
+  }
+
+  @Test
+  void fightingToTheEndStopsAskingUntilThePlayerWantsToBeAskedAgain() {
+    start(karelia);
+    cards.roll(oneHit("Germans"), GERMANS_FIRE);
+    askRussiansForLosses();
+    now = 1000;
+    cards.showNextFrame();
+    answer("Fight to the end");
+
+    cards.roll(oneHit("Germans"), GERMANS_FIRE);
+    final AtomicReference<CasualtyDetails> second = askRussiansForLosses();
+    now = 1500;
+    cards.showNextFrame();
+    assertThat(second.get()).as("leaves time to see the dice").isNull();
+    now = 3000;
+    cards.showNextFrame();
+    assertThat(second.get().getKilled()).hasSize(1);
+
+    cards.roll(oneHit("Germans"), GERMANS_FIRE);
+    final AtomicReference<CasualtyDetails> third = askRussiansForLosses();
+    shown.getFirst().askAgain();
+    now = 6000;
+    cards.showNextFrame();
+    assertThat(third.get()).isNull();
+    assertThat(shown.getFirst().getOpenQuestion()).isPresent();
+  }
+
+  @Test
+  void oneSideFightingToTheEndDoesNotAnswerForTheOther() {
+    start(karelia);
+    askRussiansForLosses();
+    now = 1000;
+    cards.showNextFrame();
+    answer("Fight to the end");
+
+    cards.askToRetreat("Germans retreat?", List.of(ukraine), to -> {});
+
+    assertThat(shown.getFirst().getOpenQuestion())
+        .hasValueSatisfying(q -> assertThat(q.getSide()).isEqualTo(Side.OFFENSE));
+  }
+
+  @Test
+  void theAttackerRetreatsToTheChosenTerritory() {
+    start(karelia);
+    final AtomicReference<Territory> answer = new AtomicReference<>();
+    cards.askToRetreat("Germans retreat?", List.of(karelia, ukraine), answer::set);
+    shown.getFirst().getOpenQuestion().orElseThrow().setDestination(ukraine);
+
+    answer("Retreat");
+
+    assertThat(answer.get()).isEqualTo(ukraine);
+  }
+
+  @Test
+  void fightingOnIsNoRetreat() {
+    start(karelia);
+    final AtomicReference<Territory> answer = new AtomicReference<>(karelia);
+    cards.askToRetreat("Germans retreat?", List.of(ukraine), answer::set);
+    assertThat(labels())
+        .containsExactly("Fight on", "Retreat to Ukraine S.S.R.", "Fight to the end");
+
+    answer("Fight on");
+
+    assertThat(answer.get()).isNull();
+  }
+
+  @Test
+  void submarinesDiveWhereTheyAreEvenWhenFightingToTheEnd() {
+    start(karelia);
+    cards.askToRetreat("Russians retreat?", List.of(ukraine), to -> {});
+    answer("Fight to the end");
+    final AtomicReference<Territory> answer = new AtomicReference<>();
+    cards.askToSubmerge("Russians retreat subs?", answer::set);
+    assertThat(labels()).containsExactly("Stay", "Dive");
+
+    answer("Dive");
+
+    assertThat(answer.get()).isEqualTo(karelia);
+  }
+
+  @Test
+  void theRetreatQuestionComesWithoutAContinueBefore() {
+    start(karelia);
+    cards.setSteps(ROUND);
+    rollOfTheRussians(attackers.subList(0, 1));
+    final AtomicBoolean continued = new AtomicBoolean();
+    cards.askToContinue(() -> continued.set(true));
+    cards.showNextFrame();
+    assertThat(continued).as("dice still spin").isFalse();
+
+    now = 5000;
+    cards.showNextFrame();
+    assertThat(continued).isTrue();
+    assertThat(shown.getFirst().tuvLost(Side.OFFENSE)).as("losses can be seen").isPositive();
+
+    cards.askToRetreat("Germans retreat?", List.of(ukraine), to -> {});
+    assertThat(labels()).contains("Fight on");
+    answer("Fight on");
+    cards.roll(oneHit("Germans"), GERMANS_FIRE);
+    assertThat(shown.getFirst().isHeld()).isFalse();
+  }
+
+  @Test
+  void continueStaysWhereNoRetreatQuestionFollows() {
+    start(karelia);
+    cards.setSteps(ROUND);
+    cards.roll(oneHit("Germans"), GERMANS_FIRE);
+    cards.askToContinue(() -> {});
+    letTheDiceLand();
+    assertThat(labels()).as("the defender fires next").containsExactly("Continue");
+    answer("Continue");
+
+    rollOfTheRussians(attackers);
+    final AtomicBoolean continued = new AtomicBoolean();
+    cards.askToContinue(() -> continued.set(true));
+    letTheDiceLand();
+    assertThat(continued).isFalse();
+    assertThat(labels()).as("nobody left to retreat").containsExactly("Continue");
+
+    start(ukraine, Set.of(Side.DEFENSE));
+    cards.setSteps(ROUND);
+    rollOfTheRussians(List.of());
+    cards.askToContinue(() -> {});
+    letTheDiceLand();
+    assertThat(shown.getLast().getOpenQuestion()).as("the attacker is asked").isPresent();
+
+    start(karelia);
+    cards.setSteps(ROUND.subList(0, ROUND.size() - 1));
+    rollOfTheRussians(List.of());
+    cards.askToContinue(() -> {});
+    letTheDiceLand();
+    assertThat(shown.getLast().getOpenQuestion()).as("no retreat possible").isPresent();
+  }
+
+  @Test
+  void aRollThatNothingStoppedAtStaysOnTheCard() {
+    start(karelia);
+    cards.setSteps(ROUND);
+    rollOfTheRussians(List.of());
+    cards.askToContinue(() -> {});
+    now = 5000;
+    cards.showNextFrame();
+
+    cards.roll(oneHit("Germans"), GERMANS_FIRE);
+
+    assertThat(shown.getFirst().isHeld()).isTrue();
+  }
+
+  @Test
+  void everyBattleFoldsSoonAlsoWithTheMouseOnItAndTheNextOneOpen() {
+    start(karelia);
+    rollOfTheRussians(attackers);
+    now = 5000;
+    cards.showNextFrame();
+    cards.askToRetreat("Germans retreat?", List.of(ukraine), to -> {});
+    answer("Fight to the end");
+    cards.end("Russians win");
+    shown.getFirst().setHovered(true, now);
+    start(ukraine);
+    cards.end("Germans win");
+    cards.stepStarted(germans);
+
+    now += BattleCard.SHRINK_AFTER_MS;
+    cards.showNextFrame();
+
+    assertThat(shown).hasSize(2).allMatch(BattleCard::isBadge);
+  }
+
+  @Test
+  void fightingToTheEndNeverStaysOnARoll() {
+    start(karelia);
+    cards.setSteps(ROUND);
+    cards.askToRetreat("Germans retreat?", List.of(ukraine), to -> {});
+    answer("Fight to the end");
+    rollOfTheRussians(List.of());
+    cards.askToContinue(() -> {});
+    letTheDiceLand();
+
+    cards.roll(oneHit("Germans"), GERMANS_FIRE);
+
+    assertThat(shown.getFirst().isHeld()).isFalse();
+  }
+
+  private void letTheDiceLand() {
+    now += 5000;
+    cards.showNextFrame();
+    cards.showNextFrame();
+  }
+
+  private void rollOfTheRussians(final List<Unit> killed) {
+    cards.roll(oneHit("Russians"), RUSSIANS_FIRE);
+    cards.hit(germans, oneHit("Russians"), "Germans notify casualties", killed, List.of());
+  }
+
+  private AtomicReference<CasualtyDetails> askRussiansForLosses() {
+    final AtomicReference<CasualtyDetails> answer = new AtomicReference<>();
+    cards.askForLosses(
+        russians,
+        oneHit("Germans"),
+        GERMANS_FIRE,
+        new LossSelection(
+            defenders,
+            Map.of(),
+            1,
+            russians,
+            new CasualtyList(defenders.subList(0, 1), List.of()),
+            true),
+        answer::set);
+    return answer;
+  }
+
+  private List<String> labels() {
+    return shown.getFirst().getOpenQuestion().orElseThrow().getAnswers().stream()
+        .map(BattleQuestion.Answer::label)
+        .toList();
+  }
+
+  private void answer(final String label) {
+    final BattleQuestion question = shown.getFirst().getOpenQuestion().orElseThrow();
+    question.getAnswers().stream()
+        .filter(answer -> answer.label().equals(label))
+        .forEach(answer -> shown.getFirst().answer(question, answer, now));
+  }
+
+  private void start(final Territory territory) {
+    start(territory, Set.of(Side.OFFENSE));
+  }
+
+  private void start(final Territory territory, final Set<Side> askedSides) {
+    cards.start(
+        territory,
+        germans,
+        russians,
+        attackers,
+        defenders,
+        List.of(),
+        List.of(),
+        Map.of(),
+        BattleType.NORMAL,
+        askedSides);
+    cards.setSteps(List.of(GERMANS_FIRE, GERMANS_HIT));
+  }
+
+  private static DiceRoll oneHit(final String player) {
+    return new DiceRoll(List.of(new Die(0, 3, DieType.HIT)), 1, 0.5, player);
+  }
+}

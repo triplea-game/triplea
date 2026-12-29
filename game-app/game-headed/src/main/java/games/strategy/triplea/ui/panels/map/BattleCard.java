@@ -1,0 +1,850 @@
+package games.strategy.triplea.ui.panels.map;
+
+import games.strategy.engine.data.Territory;
+import games.strategy.engine.data.Unit;
+import games.strategy.triplea.delegate.DiceRoll;
+import games.strategy.triplea.delegate.Die;
+import games.strategy.triplea.delegate.Matches;
+import games.strategy.triplea.delegate.battle.BattleState.Side;
+import games.strategy.triplea.delegate.battle.BattleStepStrings;
+import games.strategy.triplea.util.UnitOwner;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.EnumMap;
+import java.util.EnumSet;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Queue;
+import java.util.Set;
+import java.util.TreeMap;
+import java.util.function.ToIntBiFunction;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
+import java.util.stream.Stream;
+import javax.annotation.Nullable;
+import lombok.AccessLevel;
+import lombok.Getter;
+import lombok.Setter;
+
+/**
+ * A battle that plays on a small card beside its territory, asks its players for their decisions
+ * there, and fades away after it ends. What the dice did (losses, questions, the end of the battle)
+ * waits until they stop spinning. Times are in milliseconds. Only used on the event dispatch
+ * thread.
+ */
+public final class BattleCard {
+  /** Dice that need more room than this are shown as a count of the hits. */
+  static final int MAX_DICE_IN_ROW = 20;
+
+  static final int FIRST_DIE_LANDS_MS = 450;
+  static final int NEXT_DIE_LANDS_MS = 25;
+  static final int COUNT_LANDS_MS = 900;
+  static final int STAY_MS = 2500;
+  // the last roll and its losses are seen, and the card can be opened again
+  public static final int SHRINK_AFTER_MS = 600;
+  static final int STAY_OPEN_MS = 6000;
+  static final int FADE_MS = 650;
+
+  /** Dice of the units that hit at the same number; {@code rolledAt} is not above 0 for bombs. */
+  record DiceRow(int rolledAt, List<Die> dice) {
+    boolean isCounted() {
+      return dice.size() > MAX_DICE_IN_ROW;
+    }
+
+    boolean isBombing() {
+      return rolledAt <= 0;
+    }
+
+    int hits() {
+      return (int) dice.stream().filter(die -> die.getType() == Die.DieType.HIT).count();
+    }
+
+    int landsAfter(final int die) {
+      return isCounted() ? COUNT_LANDS_MS : FIRST_DIE_LANDS_MS + NEXT_DIE_LANDS_MS * die;
+    }
+  }
+
+  /** What a roll is for; {@code aaType} is the map's name for the guns, such as AA. */
+  record Phase(Kind kind, String aaType) {
+    enum Kind {
+      GENERAL,
+      FIRST_STRIKE,
+      BOMBARDMENT,
+      AA,
+      BOMBS
+    }
+
+    /** The game only tells by the name of the step, "Germans select AA casualties". */
+    static Phase of(final @Nullable String step) {
+      if (BattleStepStrings.SELECT_NAVAL_BOMBARDMENT_CASUALTIES.equals(step)) {
+        return new Phase(Kind.BOMBARDMENT, "");
+      }
+      final int select = step == null ? -1 : step.indexOf(BattleStepStrings.SELECT_PREFIX);
+      if (select < 0 || !step.endsWith(BattleStepStrings.CASUALTIES_SUFFIX)) {
+        return new Phase(Kind.GENERAL, "");
+      }
+      final int start = select + BattleStepStrings.SELECT_PREFIX.length();
+      final int end = step.length() - BattleStepStrings.CASUALTIES_SUFFIX.length();
+      final String group = start < end ? step.substring(start, end) : BattleStepStrings.UNITS;
+      if (group.startsWith(BattleStepStrings.NAVAL_BOMBARD)) {
+        return new Phase(Kind.BOMBARDMENT, "");
+      }
+      if (group.startsWith("first strike")) {
+        return new Phase(Kind.FIRST_STRIKE, "");
+      }
+      return group.startsWith(BattleStepStrings.UNITS)
+              || group.startsWith(BattleStepStrings.AIR_FIRE_NON_SUBS)
+              || group.equals("suicide")
+          ? new Phase(Kind.GENERAL, "")
+          : new Phase(Kind.AA, group);
+    }
+  }
+
+  /** {@code hits} can be more than the dice show, as low luck gives sure hits without a die. */
+  record Roll(Side side, int round, Phase phase, List<DiceRow> rows, int hits, long start) {
+    long landsAt() {
+      return start
+          + rows.stream().mapToInt(row -> row.landsAfter(row.dice().size() - 1)).max().orElse(0);
+    }
+  }
+
+  /**
+   * The most that a roll of {@code side} can need room for.
+   *
+   * @param diceByPower how many dice hit at each number; 0 is for bombs
+   * @param targets the units that can be lost to it
+   * @param questions what the player can be asked after it, one at a time
+   */
+  public record LargestRoll(
+      Side side,
+      Map<Integer, Integer> diceByPower,
+      Collection<Unit> targets,
+      List<BattleQuestion> questions) {}
+
+  /**
+   * How a unit rolls in the battle.
+   *
+   * @param hitsAt the highest number that hits, or 0 for a unit that can't hit
+   */
+  public record UnitStrength(int hitsAt, int rolls, int power) {}
+
+  public interface Strengths {
+    /** Of those units that take part in the battle, with or without the support they get. */
+    Map<Unit, UnitStrength> of(
+        Side side, Collection<Unit> units, Collection<Unit> enemies, boolean supported);
+  }
+
+  private record StrengthsLeft(
+      Set<Unit> attackers, Set<Unit> defenders, Map<Side, Map<Unit, UnitStrength>> bySide) {}
+
+  private enum ChangeKind {
+    LOST,
+    DAMAGED,
+    TRANSFORMED,
+    LEFT_THE_BATTLE,
+    MOVED_AWAY
+  }
+
+  /**
+   * {@code roll} is the index of the roll that it happened after, or -1. {@code added} has the hits
+   * that each unit had taken then.
+   */
+  private record Change(
+      Side side, int roll, ChangeKind kind, Collection<Unit> units, Map<Unit, Integer> added) {}
+
+  @Getter private final Territory territory;
+  private final Map<Side, List<Unit>> startingUnits = new EnumMap<>(Side.class);
+  private final Map<Unit, Integer> hitsOfUnitsOnMap;
+  private final Map<Side, String> playerNames = new EnumMap<>(Side.class);
+  private final boolean bombingRaid;
+  private final ToIntBiFunction<Side, Collection<Unit>> tuvOfUnits;
+  private final List<Roll> rolls = new ArrayList<>();
+  private final List<Change> changes = new ArrayList<>();
+  private final Map<Integer, BattleQuestion> answeredLosses = new HashMap<>();
+  private final Set<Side> fightingToTheEnd = EnumSet.noneOf(Side.class);
+  private final Queue<Runnable> afterLanding = new ArrayDeque<>();
+
+  @Getter(AccessLevel.PACKAGE)
+  @Setter
+  private List<LargestRoll> largestRolls = List.of();
+
+  @Setter private Strengths strengths = (side, units, enemies, supported) -> Map.of();
+  private @Nullable StrengthsLeft strengthsLeft;
+  private List<String> steps = List.of();
+  private int lastStep = -1;
+  private boolean bombsRolled;
+  private int bombingDamage;
+  @Getter private @Nullable String message;
+  private @Nullable Side allRetreated;
+  @Getter private boolean over;
+  private @Nullable BattleQuestion question;
+  // picked, but not reported by the game yet
+  private Map<Side, Set<Unit>> lossesOnTheirWay = Map.of();
+  private boolean hovered;
+  @Getter private long landsAt;
+  private long fadesAt;
+  private boolean drawnAtRest;
+  private boolean kept;
+  private boolean released;
+  @Getter private boolean badge;
+  @Getter private boolean openedAgain;
+
+  // index of a roll, or -1 while the card follows the battle
+  private int heldRoll = -1;
+
+  /**
+   * @param hitsOfUnitsOnMap the units that stand in the territory when the battle begins, each with
+   *     the hits it has taken
+   */
+  public BattleCard(
+      final Territory territory,
+      final String attacker,
+      final String defender,
+      final Collection<Unit> attackingUnits,
+      final Collection<Unit> defendingUnits,
+      final Map<Unit, Integer> hitsOfUnitsOnMap,
+      final boolean bombingRaid,
+      final ToIntBiFunction<Side, Collection<Unit>> tuvOfUnits) {
+    this.territory = territory;
+    startingUnits.put(Side.OFFENSE, List.copyOf(attackingUnits));
+    startingUnits.put(Side.DEFENSE, List.copyOf(defendingUnits));
+    this.hitsOfUnitsOnMap = Map.copyOf(hitsOfUnitsOnMap);
+    playerNames.put(Side.OFFENSE, attacker);
+    playerNames.put(Side.DEFENSE, defender);
+    this.bombingRaid = bombingRaid;
+    this.tuvOfUnits = tuvOfUnits;
+  }
+
+  public void setSteps(final List<String> steps) {
+    this.steps = List.copyOf(steps);
+  }
+
+  /**
+   * Spins the dice. The dice of the roll before land at once if they still spin.
+   *
+   * @return false if there are no dice to show
+   */
+  public boolean roll(
+      final Side side, final @Nullable String step, final DiceRoll dice, final long now) {
+    if (dice.isEmpty() && dice.getHits() == 0) {
+      return false;
+    }
+    land();
+    final Map<Integer, List<Die>> byPower = new TreeMap<>();
+    for (int i = 0; i < dice.size(); i++) {
+      final Die die = dice.getDie(i);
+      // units without power roll too on some maps, but can't hit
+      if (die.getRolledAt() > 0) {
+        byPower.computeIfAbsent(die.getRolledAt(), power -> new ArrayList<>()).add(die);
+      }
+    }
+    final List<DiceRow> rows =
+        byPower.entrySet().stream().map(e -> new DiceRow(e.getKey(), e.getValue())).toList();
+    add(new Roll(side, nextRound(step), Phase.of(step), rows, dice.getHits(), now));
+    return true;
+  }
+
+  /** Called once for each bombed unit, with all the raid's dice every time. */
+  public void bomb(final List<Die> dice, final int damage, final long now) {
+    if (!bombsRolled && !dice.isEmpty()) {
+      bombsRolled = true;
+      land();
+      add(
+          new Roll(
+              Side.OFFENSE,
+              latestRound(),
+              new Phase(Phase.Kind.BOMBS, ""),
+              List.of(new DiceRow(-1, dice)),
+              0,
+              now));
+    }
+    whenLanded(now, () -> bombingDamage += damage);
+  }
+
+  /** Whether only casualties are still to be removed before the attacker is asked to retreat. */
+  public boolean isAttackerAskedToRetreatNext() {
+    if (over || !anyFighterLeft(Side.OFFENSE) || !anyFighterLeft(Side.DEFENSE)) {
+      return false;
+    }
+    final String retreat = playerName(Side.OFFENSE) + BattleStepStrings.ATTACKER_WITHDRAW;
+    return steps.stream()
+        .skip(lastStep + 1L)
+        .filter(step -> !isAboutCasualties(step))
+        .findFirst()
+        .filter(retreat::equals)
+        .isPresent();
+  }
+
+  private static boolean isAboutCasualties(final String step) {
+    return step.startsWith("Remove ")
+        || step.contains(BattleStepStrings.SELECT_PREFIX)
+        || step.contains(BattleStepStrings.NOTIFY_PREFIX);
+  }
+
+  private void add(final Roll roll) {
+    lossesOnTheirWay = Map.of();
+    message = null;
+    rolls.add(roll);
+    landsAt = roll.landsAt();
+    drawnAtRest = false;
+  }
+
+  /** A step at or before the one of the last roll means that the battle went on to a new round. */
+  private int nextRound(final @Nullable String step) {
+    final int index = step == null ? -1 : steps.indexOf(step);
+    final boolean newRound = index >= 0 && index <= lastStep;
+    if (index >= 0) {
+      lastStep = index;
+    }
+    return latestRound() + (newRound ? 1 : 0);
+  }
+
+  int latestRound() {
+    return rolls.isEmpty() ? 1 : rolls.getLast().round();
+  }
+
+  /** The game can report a dead unit more than once. */
+  public void lose(final Side side, final Collection<Unit> units, final long now) {
+    final int roll = rolls.size() - 1;
+    final List<Unit> killed = List.copyOf(units);
+    whenLanded(
+        now,
+        () -> {
+          final Set<Unit> newlyLost = new LinkedHashSet<>(killed);
+          newlyLost.removeAll(new HashSet<>(lostUntil(side, roll)));
+          lossesOnTheirWay = Map.of();
+          changes.add(new Change(side, roll, ChangeKind.LOST, newlyLost, Map.of()));
+        });
+  }
+
+  /** {@code units} has a unit once for each hit that it took. */
+  public void damage(final Side side, final Collection<Unit> units, final long now) {
+    final Change change =
+        new Change(side, rolls.size() - 1, ChangeKind.DAMAGED, List.copyOf(units), Map.of());
+    whenLanded(now, () -> changes.add(change));
+  }
+
+  public void change(
+      final Side side,
+      final Collection<Unit> removed,
+      final Collection<Unit> added,
+      final long now) {
+    // units that nothing takes the place of only leave the battle and stay in the territory
+    final ChangeKind kind = added.isEmpty() ? ChangeKind.LEFT_THE_BATTLE : ChangeKind.TRANSFORMED;
+    final Change change =
+        new Change(
+            side,
+            rolls.size() - 1,
+            kind,
+            List.copyOf(removed),
+            added.stream().collect(Collectors.toMap(unit -> unit, Unit::getHits)));
+    whenLanded(now, () -> changes.add(change));
+  }
+
+  /** Units that dived, or planes that broke off, stay in the territory. */
+  public void retreat(
+      final Collection<Unit> stayed, final Collection<Unit> movedAway, final long now) {
+    final int roll = rolls.size() - 1;
+    final List<Change> retreats = new ArrayList<>();
+    for (final Side side : Side.values()) {
+      retreats.add(
+          new Change(side, roll, ChangeKind.LEFT_THE_BATTLE, List.copyOf(stayed), Map.of()));
+      retreats.add(new Change(side, roll, ChangeKind.MOVED_AWAY, List.copyOf(movedAway), Map.of()));
+    }
+    whenLanded(now, () -> changes.addAll(retreats));
+  }
+
+  public void ask(final BattleQuestion question, final long now) {
+    whenLanded(now, () -> this.question = question);
+  }
+
+  public void answer(
+      final BattleQuestion question, final BattleQuestion.Answer answer, final long now) {
+    land();
+    if (question.getLosses().isPresent()) {
+      answeredLosses.put(rolls.size() - 1, question);
+      lossesOnTheirWay =
+          Map.of(question.getSide(), question.getLosses().get().getKilledWithCargo());
+    }
+    this.question = null;
+    drawnAtRest = false;
+    answer.action().run();
+  }
+
+  public Optional<BattleQuestion> getOpenQuestion() {
+    return Optional.ofNullable(question);
+  }
+
+  /** The open question, or the losses picked after the earlier roll that the card is held on. */
+  Optional<BattleQuestion> getShownQuestion() {
+    return isHeld() ? Optional.ofNullable(answeredLosses.get(heldRoll)) : getOpenQuestion();
+  }
+
+  public void setFightingToTheEnd(final Side side) {
+    fightingToTheEnd.add(side);
+  }
+
+  public void askAgain() {
+    fightingToTheEnd.clear();
+    drawnAtRest = false;
+  }
+
+  public boolean isAnsweredByFightingToTheEnd(final BattleQuestion question) {
+    return !question.isAlwaysAsked()
+        && (question.getSide() == null
+            ? !fightingToTheEnd.isEmpty()
+            : fightingToTheEnd.contains(question.getSide()));
+  }
+
+  public boolean isAnyoneFightingToTheEnd() {
+    return !over && !fightingToTheEnd.isEmpty();
+  }
+
+  public void say(final String message, final long now) {
+    whenLanded(
+        now,
+        () -> {
+          this.message = message;
+          for (final Side side : Side.values()) {
+            if (message.startsWith(playerName(side) + " retreats all units")) {
+              allRetreated = side;
+            }
+          }
+        });
+  }
+
+  /** The card stays for a moment and then fades. */
+  public void end(final @Nullable String message, final long now) {
+    whenLanded(
+        now,
+        () -> {
+          over = true;
+          question = null;
+          if (message != null) {
+            this.message = message;
+          }
+          fadesAt = Math.max(now, landsAt) + stayMs();
+        });
+  }
+
+  private int stayMs() {
+    if (isHeld()) {
+      return STAY_OPEN_MS;
+    }
+    return kept ? SHRINK_AFTER_MS : STAY_MS;
+  }
+
+  private void whenLanded(final long now, final Runnable change) {
+    afterLanding.add(change);
+    drawnAtRest = false;
+    if (now >= landsAt) {
+      land();
+    }
+  }
+
+  private void land() {
+    while (!afterLanding.isEmpty()) {
+      afterLanding.remove().run();
+    }
+  }
+
+  public boolean isSpinning(final long now) {
+    return now < landsAt;
+  }
+
+  /** Moves the card on to {@code now} and returns whether it has to be drawn again. */
+  public boolean advance(final long now) {
+    if (now >= landsAt) {
+      land();
+    }
+    // the mouse is still on the button that ended the battle, so it must not keep the card open
+    if (over && hovered && !kept) {
+      fadesAt = Math.max(fadesAt, now + STAY_MS);
+    }
+    if (over && kept && !badge && !openedAgain && now >= fadesAt) {
+      shrink();
+      return true;
+    }
+    final boolean fading = isFading(now);
+    if (fading || isSpinning(now)) {
+      drawnAtRest = false;
+      return true;
+    }
+    final boolean changed = !drawnAtRest;
+    drawnAtRest = true;
+    return changed;
+  }
+
+  private boolean isFading(final long now) {
+    return over && !badge && !openedAgain && now >= fadesAt;
+  }
+
+  /** The card becomes a badge when its battle is over, until {@link #release}. */
+  public void keep() {
+    kept = true;
+  }
+
+  /**
+   * Takes a badge away. A card that the player looks back through stays until it is closed. Can be
+   * called again while the card fades.
+   */
+  public void release(final long now) {
+    if (over && isHeld()) {
+      openedAgain = true;
+    } else if (kept) {
+      // the last battle of the phase only just ended
+      fadesAt = Math.max(fadesAt, now + STAY_MS);
+    }
+    kept = false;
+    released = badge;
+  }
+
+  private void shrink() {
+    badge = true;
+    openedAgain = false;
+    heldRoll = -1;
+    drawnAtRest = false;
+  }
+
+  /** Shows the whole card of a finished battle again, from its last roll. */
+  void openAgain() {
+    if (badge) {
+      badge = false;
+      openedAgain = true;
+      heldRoll = rolls.size() - 1;
+      drawnAtRest = false;
+    }
+  }
+
+  public void closeAgain() {
+    if (openedAgain) {
+      shrink();
+      released = !kept;
+    }
+  }
+
+  /**
+   * As the game says at the end of the battle, except for air battles, where it doesn't say. Empty
+   * for a stalemate.
+   */
+  Optional<Side> getWinner() {
+    for (final Side side : Side.values()) {
+      if ((playerName(side) + " win").equals(message)) {
+        return Optional.of(side);
+      }
+    }
+    if (allRetreated != null) {
+      return Optional.of(allRetreated.getOpposite());
+    }
+    final boolean attackerLeft = anyFighterLeft(Side.OFFENSE);
+    if (attackerLeft == anyFighterLeft(Side.DEFENSE)) {
+      return Optional.empty();
+    }
+    return Optional.of(attackerLeft ? Side.OFFENSE : Side.DEFENSE);
+  }
+
+  private boolean anyFighterLeft(final Side side) {
+    // also while the player looks at an earlier roll
+    return getUnitsLeft(side, rolls.size() - 1).stream()
+        .anyMatch(Matches.unitIsNotInfrastructure());
+  }
+
+  public boolean isGone(final long now) {
+    return released || opacity(now) <= 0;
+  }
+
+  double opacity(final long now) {
+    return isFading(now) ? Math.clamp(1 - (now - fadesAt) / (double) FADE_MS, 0, 1) : 1;
+  }
+
+  public void setHovered(final boolean hovered, final long now) {
+    if (hovered != this.hovered) {
+      this.hovered = hovered;
+      drawnAtRest = false;
+      if (over && hovered && !kept) {
+        fadesAt = Math.max(fadesAt, now + STAY_MS);
+      }
+    }
+  }
+
+  boolean canGoBack() {
+    return !isHeld() && over ? !rolls.isEmpty() : shownIndex() > 0;
+  }
+
+  boolean canGoForward() {
+    return isHeld();
+  }
+
+  /** Holds the card on the roll before, or on the last one when the battle is over. */
+  public void goBack(final long now) {
+    if (canGoBack()) {
+      hold(!isHeld() && over ? shownIndex() : shownIndex() - 1, now);
+    }
+  }
+
+  /** From the last roll the card follows the battle again, or shows how it ended. */
+  void goForward(final long now) {
+    if (canGoForward()) {
+      final int lastToHold = rolls.size() - (over ? 1 : 2);
+      hold(heldRoll < lastToHold ? heldRoll + 1 : -1, now);
+    }
+  }
+
+  /** The card follows the battle again, or shows how it ended. */
+  void goToNewest(final long now) {
+    if (canGoForward()) {
+      hold(-1, now);
+    }
+  }
+
+  /** Holds the card on the first roll of the round before. */
+  void goBackRound(final long now) {
+    if (canGoBack()) {
+      hold(firstRollFrom(!isHeld() && over ? shownRound() : shownRound() - 1), now);
+    }
+  }
+
+  void goForwardRound(final long now) {
+    if (canGoForward()) {
+      final int next = firstRollFrom(shownRound() + 1);
+      hold(next == rolls.size() - 1 && !over ? -1 : next, now);
+    }
+  }
+
+  private int firstRollFrom(final int round) {
+    return IntStream.range(0, rolls.size())
+        .filter(i -> rolls.get(i).round() >= round)
+        .findFirst()
+        .orElse(-1);
+  }
+
+  private void hold(final int roll, final long now) {
+    heldRoll = roll;
+    drawnAtRest = false;
+    if (over) {
+      fadesAt = Math.max(fadesAt, now + STAY_OPEN_MS);
+    }
+  }
+
+  /** Whether the card stays on an earlier roll instead of following the battle. */
+  public boolean isHeld() {
+    return heldRoll >= 0;
+  }
+
+  private int shownIndex() {
+    return isHeld() ? heldRoll : rolls.size() - 1;
+  }
+
+  int shownRound() {
+    return isHeld() ? rolls.get(heldRoll).round() : latestRound();
+  }
+
+  /** The roll the card is held on, else the dice on the table until the battle is over. */
+  Optional<Roll> shownRoll() {
+    return rolls.isEmpty() || (over && !isHeld())
+        ? Optional.empty()
+        : Optional.of(rolls.get(shownIndex()));
+  }
+
+  /** A raid's target does not fight, so only the raiders get a row. */
+  List<Side> sides() {
+    return bombingRaid ? List.of(Side.OFFENSE) : List.of(Side.OFFENSE, Side.DEFENSE);
+  }
+
+  boolean isBombingRaid() {
+    return bombingRaid;
+  }
+
+  boolean hasBombed() {
+    return bombsRolled && afterLanding.isEmpty();
+  }
+
+  int getBombingDamage() {
+    return bombingDamage;
+  }
+
+  /** How many places on the map the units took when the battle began. */
+  int unitPlaces() {
+    return (int)
+        startingUnits.values().stream()
+            .flatMap(Collection::stream)
+            .map(UnitOwner::new)
+            .distinct()
+            .count();
+  }
+
+  public String playerName(final Side side) {
+    return playerNames.get(side);
+  }
+
+  public int unitsLeft(final Side side) {
+    return getUnitsLeft(side).size();
+  }
+
+  private Set<Unit> getUnitsLeft(final Side side) {
+    return getUnitsLeft(side, shownIndex());
+  }
+
+  private Set<Unit> getUnitsLeft(final Side side, final int roll) {
+    final Set<Unit> units = new HashSet<>(startingUnits.get(side));
+    changesUntil(roll)
+        .filter(change -> change.side() == side && change.kind() != ChangeKind.DAMAGED)
+        .forEach(
+            change -> {
+              units.removeAll(Set.copyOf(change.units()));
+              units.addAll(change.added().keySet());
+            });
+    units.removeAll(aboutToBeLost(side));
+    return units;
+  }
+
+  /** Units, TUV and swing are as they stood after the shown roll, with the losses being picked. */
+  public int unitsLost(final Side side) {
+    return shownLosses(side).size();
+  }
+
+  public int tuvLost(final Side side) {
+    return tuvOfUnits.applyAsInt(side, shownLosses(side));
+  }
+
+  int tuvLeft(final Side side) {
+    return tuvOfUnits.applyAsInt(side, getUnitsLeft(side));
+  }
+
+  int startingTuv(final Side side) {
+    return tuvOfUnits.applyAsInt(side, startingUnits.get(side));
+  }
+
+  int startingUnitCount(final Side side) {
+    return startingUnits.get(side).size();
+  }
+
+  /** The sum of what the units left hit at, once for each roll. */
+  int powerLeft(final Side side) {
+    return powerOf(getStrengthsLeft(side));
+  }
+
+  int startingPower(final Side side) {
+    return powerOf(getStartingStrengths(side, true));
+  }
+
+  private static int powerOf(final Map<Unit, UnitStrength> strengths) {
+    return strengths.values().stream().mapToInt(UnitStrength::power).sum();
+  }
+
+  Map<Unit, UnitStrength> getStartingStrengths(final Side side, final boolean supported) {
+    return strengths.of(
+        side, startingUnits.get(side), startingUnits.get(side.getOpposite()), supported);
+  }
+
+  /** Kept until a unit is lost, as the card is drawn many times in between. */
+  Map<Unit, UnitStrength> getStrengthsLeft(final Side side) {
+    final Set<Unit> attackers = getUnitsLeft(Side.OFFENSE);
+    final Set<Unit> defenders = getUnitsLeft(Side.DEFENSE);
+    if (strengthsLeft == null
+        || !strengthsLeft.attackers().equals(attackers)
+        || !strengthsLeft.defenders().equals(defenders)) {
+      strengthsLeft =
+          new StrengthsLeft(
+              attackers,
+              defenders,
+              Map.of(
+                  Side.OFFENSE, strengths.of(Side.OFFENSE, attackers, defenders, true),
+                  Side.DEFENSE, strengths.of(Side.DEFENSE, defenders, attackers, true)));
+    }
+    return strengthsLeft.bySide().get(side);
+  }
+
+  int attackerTuvSwing() {
+    return tuvLost(Side.DEFENSE) - tuvLost(Side.OFFENSE);
+  }
+
+  /** Of the whole battle, also while the player looks at an earlier roll. */
+  int finalTuvSwing(final Side side) {
+    final Side opponent = side.getOpposite();
+    final int lastRoll = rolls.size() - 1;
+    return tuvOfUnits.applyAsInt(opponent, lostUntil(opponent, lastRoll))
+        - tuvOfUnits.applyAsInt(side, lostUntil(side, lastRoll));
+  }
+
+  private Collection<Unit> shownLosses(final Side side) {
+    final Set<Unit> lost = new LinkedHashSet<>(lostUntil(side, shownIndex()));
+    lost.addAll(aboutToBeLost(side));
+    return lost;
+  }
+
+  private Set<Unit> aboutToBeLost(final Side side) {
+    if (isHeld()) {
+      return Set.of();
+    }
+    return getOpenQuestion()
+        .filter(open -> open.getSide() == side)
+        .flatMap(BattleQuestion::getLosses)
+        .map(LossSelection::getKilledWithCargo)
+        .orElseGet(() -> lossesOnTheirWay.getOrDefault(side, Set.of()));
+  }
+
+  private List<Unit> lostUntil(final Side side, final int roll) {
+    return changesUntil(roll)
+        .filter(change -> change.side() == side && change.kind() == ChangeKind.LOST)
+        .flatMap(change -> change.units().stream())
+        .toList();
+  }
+
+  List<Unit> lostToShownRoll() {
+    return changes.stream()
+        .filter(change -> change.roll() == shownIndex() && change.kind() == ChangeKind.LOST)
+        .flatMap(change -> change.units().stream())
+        .toList();
+  }
+
+  private Stream<Change> changesUntil(final int roll) {
+    return changes.stream().filter(change -> change.roll() <= roll);
+  }
+
+  /**
+   * The units that are lost, or being picked, but that the game can leave in the territory until
+   * the end of the round, as they still fire back.
+   */
+  Set<Unit> getLostUnitsOnMap() {
+    if (over || isHeld()) {
+      return Set.of();
+    }
+    final Set<Unit> lost = new HashSet<>(shownLosses(Side.OFFENSE));
+    lost.addAll(shownLosses(Side.DEFENSE));
+    return lost;
+  }
+
+  /**
+   * The units that stood in the territory after the earlier roll that the card is held on, each
+   * with the hits it had taken. Empty when the card follows the battle, as the map is right then.
+   */
+  Optional<Map<Unit, Integer>> getEarlierUnitsOnMap() {
+    if (!isHeld()) {
+      return Optional.empty();
+    }
+    final Map<Unit, Integer> units = new HashMap<>(hitsOfUnitsOnMap);
+    changesUntil(heldRoll)
+        .forEach(
+            change -> {
+              switch (change.kind()) {
+                case DAMAGED ->
+                    change
+                        .units()
+                        .forEach(unit -> units.computeIfPresent(unit, (u, hits) -> hits + 1));
+                case LOST, MOVED_AWAY -> change.units().forEach(units::remove);
+                case TRANSFORMED -> {
+                  change.units().forEach(units::remove);
+                  units.putAll(change.added());
+                }
+                case LEFT_THE_BATTLE -> {}
+              }
+            });
+    return Optional.of(units);
+  }
+}

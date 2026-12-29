@@ -675,6 +675,7 @@ public class TripleAPlayer extends AbstractBasePlayer {
     }
     // we don't want to confirm enemy casualties
     if (!ClientSetting.confirmEnemyCasualties.getValueOrThrow()) {
+      ui.getBattlePanel().showEnemyCasualties(battleId);
       return;
     }
     ui.getBattlePanel().confirmCasualties(battleId, message);

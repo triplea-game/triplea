@@ -89,6 +89,7 @@ final class PopupBattleCalculator {
   // guarded by this
   private @Nullable GamePlayer attacker;
   private @Nullable GameStep step;
+  private @Nullable GameStep lastStep;
   private @Nullable IBattleCalculator calculator;
   private @Nullable ScheduledFuture<?> pendingRefresh;
   // BattleCalculator keeps a cancel until the end of its next run, so only cancel a running one
@@ -171,8 +172,17 @@ final class PopupBattleCalculator {
   void stopIfStepChanged() {
     final GameStep currentStep = currentStep();
     synchronized (this) {
+      final boolean battlesStart =
+          currentStep != lastStep && GameStep.isBattleStepName(currentStep.getName());
+      lastStep = currentStep;
+      // the battles to fight show up, but the finished ones stay hidden, such as to place units
+      if (battlesStart) {
+        hiddenByPlayer = false;
+      }
       if (attacker != null && currentStep != step) {
         stop();
+      } else if (battlesStart) {
+        updateMap();
       }
     }
   }
@@ -220,9 +230,11 @@ final class PopupBattleCalculator {
   /**
    * Lets the player clear the cards off the map for a look at it, and bring them back. With no
    * cards up there is nothing to hide, and a hidden state nobody can see would carry over.
+   *
+   * @param otherCardsShown whether the map has cards of finished battles
    */
-  synchronized void toggleShownByPlayer() {
-    if (!hiddenByPlayer && shownCards.isEmpty()) {
+  synchronized void toggleShownByPlayer(final boolean otherCardsShown) {
+    if (!hiddenByPlayer && shownCards.isEmpty() && !otherCardsShown) {
       return;
     }
     hiddenByPlayer = !hiddenByPlayer;

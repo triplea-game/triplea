@@ -51,6 +51,7 @@ import java.util.Map.Entry;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
 import org.triplea.util.Tuple;
@@ -68,6 +69,7 @@ public class TileManager {
   private final Map<String, Set<Tile>> territoryTiles = new HashMap<>();
   private final Collection<UnitsDrawer> allUnitDrawables = new ArrayList<>();
   private volatile Map<Territory, Map<Unit, Integer>> earlierUnits = Map.of();
+  private volatile Map<Territory, Set<Unit>> lostUnits = Map.of();
   private volatile UiContext uiContext;
 
   public TileManager(final UiContext uiContext) {
@@ -245,10 +247,26 @@ public class TileManager {
   public Set<Territory> setEarlierUnits(final Map<Territory, Map<Unit, Integer>> earlierUnits) {
     final Map<Territory, Map<Unit, Integer>> previous = this.earlierUnits;
     this.earlierUnits = Map.copyOf(earlierUnits);
-    final Set<Territory> changed = new HashSet<>(previous.keySet());
-    changed.addAll(earlierUnits.keySet());
-    changed.removeIf(
-        territory -> Objects.equals(previous.get(territory), earlierUnits.get(territory)));
+    return territoriesWithChanges(previous, earlierUnits);
+  }
+
+  /**
+   * Doesn't draw the given units, which the game only takes out of their territory at the end of
+   * the round of battle.
+   *
+   * @return the territories to draw again
+   */
+  public Set<Territory> setLostUnits(final Map<Territory, Set<Unit>> lostUnits) {
+    final Map<Territory, Set<Unit>> previous = this.lostUnits;
+    this.lostUnits = Map.copyOf(lostUnits);
+    return territoriesWithChanges(previous, lostUnits);
+  }
+
+  private static <T> Set<Territory> territoriesWithChanges(
+      final Map<Territory, T> before, final Map<Territory, T> after) {
+    final Set<Territory> changed = new HashSet<>(before.keySet());
+    changed.addAll(after.keySet());
+    changed.removeIf(territory -> Objects.equals(before.get(territory), after.get(territory)));
     return changed;
   }
 
@@ -346,6 +364,19 @@ public class TileManager {
     }
   }
 
+  /** With the hits of each unit. Empty when the territory shows the units it has. */
+  private Optional<Map<Unit, Integer>> getOtherUnitsToDraw(final Territory territory) {
+    final @Nullable Map<Unit, Integer> earlier = earlierUnits.get(territory);
+    final @Nullable Set<Unit> lost = lostUnits.get(territory);
+    if (earlier != null || lost == null) {
+      return Optional.ofNullable(earlier);
+    }
+    return Optional.of(
+        territory.getUnits().stream()
+            .filter(unit -> !lost.contains(unit))
+            .collect(Collectors.toMap(unit -> unit, Unit::getHits)));
+  }
+
   private void drawUnits(
       @Nonnull final Territory territory,
       final MapData mapData,
@@ -359,11 +390,10 @@ public class TileManager {
     final var unitImageFactory = uiContext.getUnitImageFactory();
     Point lastPlace = null;
     UnitCategory previousCategory = null;
-    final @Nullable Map<Unit, Integer> earlier = earlierUnits.get(territory);
     final List<UnitCategory> categories =
-        earlier == null
-            ? UnitSeparator.getSortedUnitCategories(territory, mapData)
-            : UnitSeparator.getSortedUnitCategories(earlier, territory, mapData);
+        getOtherUnitsToDraw(territory)
+            .map(units -> UnitSeparator.getSortedUnitCategories(units, territory, mapData))
+            .orElseGet(() -> UnitSeparator.getSortedUnitCategories(territory, mapData));
     for (final UnitCategory category : categories) {
       final boolean overflow;
       if (placementPoints.hasNext()) {

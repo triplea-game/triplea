@@ -1,0 +1,660 @@
+package games.strategy.triplea.ui.panels.map;
+
+import static games.strategy.triplea.delegate.GameDataTestUtil.british;
+import static games.strategy.triplea.delegate.GameDataTestUtil.germans;
+import static games.strategy.triplea.delegate.GameDataTestUtil.territory;
+import static org.assertj.core.api.Assertions.assertThat;
+
+import games.strategy.engine.data.GameData;
+import games.strategy.engine.data.Unit;
+import games.strategy.triplea.delegate.DiceRoll;
+import games.strategy.triplea.delegate.Die;
+import games.strategy.triplea.delegate.Die.DieType;
+import games.strategy.triplea.delegate.battle.BattleState.Side;
+import games.strategy.triplea.delegate.data.CasualtyList;
+import games.strategy.triplea.settings.AbstractClientSettingTestCase;
+import games.strategy.triplea.settings.ClientSetting;
+import games.strategy.triplea.ui.panels.map.BattleCardDrawer.CardButton;
+import games.strategy.triplea.ui.panels.map.BattleCardDrawer.PlacedCard;
+import games.strategy.triplea.ui.panels.map.BattleQuestion.AnswerKind;
+import games.strategy.triplea.xml.TestMapGameData;
+import java.awt.Dimension;
+import java.awt.Point;
+import java.awt.Rectangle;
+import java.awt.geom.Point2D;
+import java.awt.image.BufferedImage;
+import java.util.ArrayList;
+import java.util.EnumMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
+import java.util.stream.Stream;
+import javax.annotation.Nullable;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
+
+class BattleCardDrawerTest extends AbstractClientSettingTestCase {
+  private final GameData gameData = TestMapGameData.REVISED.getGameData();
+
+  @ParameterizedTest
+  @CsvSource({"1000, 550", "700, 400", "400, 370"})
+  void theWholeCardStaysInViewHoweverManyKindsOfUnitsThereAre(final int width, final int height) {
+    final Dimension viewport = new Dimension(width, height);
+
+    final PlacedCard placed = draw(askForLosses(allKindsOfUnits()), viewport);
+
+    assertThat(new Rectangle(viewport).contains(placed.bounds()))
+        .as("%s", placed.bounds())
+        .isTrue();
+    assertThat(placed.bounds().contains(okButton(placed))).isTrue();
+  }
+
+  @Test
+  void theAnswersStayInViewWhenEvenTheDiceDoNotFit() {
+    final Dimension viewport = new Dimension(400, 250);
+
+    final PlacedCard placed = draw(askForLosses(allKindsOfUnits()), viewport);
+
+    assertThat(new Rectangle(viewport).contains(okButton(placed))).isTrue();
+  }
+
+  @ParameterizedTest
+  @CsvSource({"4, 1", "5, 2", "9, 2"})
+  void unitsGoInTwoColumnsFromFiveKindsUp(final int kinds, final int columns) {
+    final PlacedCard placed =
+        draw(askForLosses(allKindsOfUnits().subList(0, kinds)), new Dimension(1000, 900));
+
+    assertThat(placed.scrolledLosses()).isEmpty();
+    assertThat(lossButtons(placed).stream().map(button -> button.bounds().x).distinct())
+        .as("a button for less and one for more in each column")
+        .hasSize(2 * columns);
+  }
+
+  @Test
+  void theLossButtonsAreNextToTheCount() {
+    final PlacedCard placed =
+        draw(askForLosses(allKindsOfUnits().subList(0, 2)), new Dimension(1000, 900));
+
+    final int endOfCounts =
+        placed.hints().stream().mapToInt(hint -> (int) hint.bounds().getMaxX()).max().orElseThrow();
+    final int firstButton =
+        lossButtons(placed).stream().mapToInt(button -> button.bounds().x).min().orElseThrow();
+    assertThat(firstButton - endOfCounts).isBetween(0, 12);
+  }
+
+  @Test
+  void everyUnitCanBeReachedByScrolling() {
+    final Dimension viewport = new Dimension(700, 400);
+    final BattleCard card = askForLosses(allKindsOfUnits());
+    final Set<Object> buttonsSeen = new HashSet<>();
+
+    final int lastFirstLine = draw(card, viewport).scrolledLosses().getFirst().lastFirstLine();
+    for (int line = 0; line <= lastFirstLine; line++) {
+      final PlacedCard placed = draw(card, viewport);
+      lossButtons(placed).forEach(button -> buttonsSeen.add(button.key()));
+      placed.scrolledLosses().getFirst().scroll(1);
+    }
+
+    final LossSelection losses = card.getOpenQuestion().orElseThrow().getLosses().orElseThrow();
+    assertThat(losses.getFirstLine()).as("stops at the end").isEqualTo(lastFirstLine);
+    assertThat(buttonsSeen).hasSize(2 * losses.getRows().size());
+  }
+
+  @Test
+  void aCardDraggedWhileItsTerritoryIsOffScreenStaysNearItLater() {
+    final Dimension viewport = new Dimension(1200, 900);
+    final BattleCard card = askForLosses(allKindsOfUnits().subList(0, 4));
+    final BattleCardSpot spot = new BattleCardSpot();
+    final Rectangle farToTheLeft = new Rectangle(-1000, 200, 50, 50);
+    draw(card, viewport, farToTheLeft, spot);
+    spot.holdAt(new Point(100, 200));
+    assertThat(draw(card, viewport, farToTheLeft, spot).bounds().x).isEqualTo(100);
+    spot.letGo();
+
+    final PlacedCard scrolledBack = draw(card, viewport, new Rectangle(375, 200, 50, 50), spot);
+
+    assertThat(scrolledBack.bounds().x).isEqualTo(500);
+  }
+
+  @Test
+  void theCardAndEachOfItsButtonsStayInPlaceForTheWholeBattle() {
+    final Dimension viewport = new Dimension(1200, 900);
+    final List<Unit> units = allKindsOfUnits().subList(0, 6);
+    final BattleQuestion losses = lossQuestion(units, 4);
+    final BattleQuestion retreat = retreatQuestion();
+    final BattleCard card = newCard(units);
+    card.setStrengths(strengthsByType());
+    card.setLargestRolls(
+        List.of(
+            new BattleCard.LargestRoll(
+                Side.DEFENSE, Map.of(1, 1, 2, 1, 3, 1, 4, 1), units, List.of(losses, retreat))));
+    final BattleCardSpot spot = new BattleCardSpot();
+    final Set<Rectangle> cards = new HashSet<>();
+    final Map<AnswerKind, Set<Rectangle>> buttons = new EnumMap<>(AnswerKind.class);
+    final Runnable look =
+        () -> {
+          final PlacedCard placed = draw(card, viewport, new Rectangle(200, 200, 50, 50), spot);
+          cards.add(placed.bounds());
+          answerButtons(placed)
+              .forEach(
+                  (kind, bounds) ->
+                      buttons.computeIfAbsent(kind, k -> new HashSet<>()).add(bounds));
+        };
+
+    look.run();
+    rollFourDice(card);
+    look.run();
+    card.ask(losses, 60_000);
+    look.run();
+    card.answer(losses, losses.getSuggestedAnswer(), 60_000);
+    card.lose(Side.OFFENSE, units.subList(0, 4), 60_000);
+    look.run();
+    card.ask(question(null, AnswerKind.MAIN), 60_000);
+    look.run();
+    card.ask(question("Germans: dive?", AnswerKind.MAIN, AnswerKind.LEAVE), 60_000);
+    look.run();
+    card.say("Germans retreat planes", 60_000);
+    look.run();
+    card.ask(retreat, 60_000);
+    look.run();
+    card.setFightingToTheEnd(Side.OFFENSE);
+    card.answer(retreat, retreat.getSuggestedAnswer(), 60_000);
+    look.run();
+    card.end("British win, and this says much more about it than fits on a card", 60_000);
+    look.run();
+
+    assertThat(cards).hasSize(1);
+    assertThat(buttons).hasSize(3).allSatisfy((kind, places) -> assertThat(places).hasSize(1));
+    final Rectangle main = buttons.get(AnswerKind.MAIN).iterator().next();
+    final Rectangle toTheEnd = buttons.get(AnswerKind.FIGHT_TO_THE_END).iterator().next();
+    final Rectangle leave = buttons.get(AnswerKind.LEAVE).iterator().next();
+    assertThat(main.getMaxX()).isLessThan(toTheEnd.x);
+    assertThat(toTheEnd.getMaxX()).isLessThan(leave.x);
+  }
+
+  @Test
+  void theUnitsLeftCanBeSeenWhenDecidingOnARetreat() {
+    final List<Unit> units = allKindsOfUnits().subList(0, 6);
+    final BattleCard card = newCard(units);
+    card.setStrengths(strengthsByType());
+    card.lose(Side.OFFENSE, units.subList(0, 2), 0);
+    assertThat(draw(card, new Dimension(1200, 900)).hints()).isEmpty();
+
+    card.ask(retreatQuestion(), 0);
+
+    assertThat(draw(card, new Dimension(1200, 900)).hints()).hasSize(4);
+    assertThat(draw(card, new Dimension(1200, 120)).hints())
+        .as("the answers are more important")
+        .isEmpty();
+  }
+
+  @ParameterizedTest
+  @ValueSource(ints = {300, 400, 500, 900, 1400})
+  void theCardKeepsItsSizeWhenTheUnitsLeftFitOnlyLater(final int viewHeight) {
+    final Dimension viewport = new Dimension(1200, viewHeight);
+    final List<Unit> units = allKindsOfUnits();
+    final BattleCard card = newCard(units);
+    card.setStrengths(strengthsByType());
+    card.setLargestRolls(
+        List.of(
+            new BattleCard.LargestRoll(
+                Side.DEFENSE, Map.of(1, 1), List.of(), List.of(retreatQuestion()))));
+    final BattleCardSpot spot = new BattleCardSpot();
+    final Rectangle fight = new Rectangle(200, 200, 50, 50);
+    final Set<Rectangle> cards = new HashSet<>();
+    cards.add(draw(card, viewport, fight, spot).bounds());
+
+    for (final Unit unit : units.subList(0, units.size() - 1)) {
+      card.lose(Side.OFFENSE, List.of(unit), 0);
+      final BattleQuestion retreat = retreatQuestion();
+      card.ask(retreat, 0);
+      cards.add(draw(card, viewport, fight, spot).bounds());
+      card.answer(retreat, retreat.getSuggestedAnswer(), 0);
+    }
+
+    assertThat(cards).hasSize(1);
+  }
+
+  private BattleQuestion retreatQuestion() {
+    final var question =
+        BattleQuestion.builder()
+            .side(Side.OFFENSE)
+            .text("Germans retreat?")
+            .destinations(List.of(territory("1 Sea Zone", gameData)));
+    for (final AnswerKind kind : AnswerKind.values()) {
+      question.answer(new BattleQuestion.Answer(kind.name(), kind, () -> {}));
+    }
+    return question.build();
+  }
+
+  private static BattleCard.Strengths strengthsByType() {
+    return (side, units, enemies, supported) ->
+        units.stream()
+            .collect(
+                Collectors.toMap(
+                    unit -> unit,
+                    unit -> {
+                      final int hitsAt =
+                          unit.getType().getName().length() % 4 + (supported ? 1 : 0);
+                      return new BattleCard.UnitStrength(hitsAt, 1, hitsAt);
+                    }));
+  }
+
+  @Test
+  void aDefenderWithFewUnitsWhoFightsToTheEndKeepsTheSizeOfTheCard() {
+    final List<Unit> units = allKindsOfUnits().subList(0, 1);
+    final BattleQuestion losses = lossQuestion(units, 1);
+    final BattleCard card = newCard(units);
+    card.setLargestRolls(
+        List.of(new BattleCard.LargestRoll(Side.DEFENSE, Map.of(1, 1), units, List.of(losses))));
+    final BattleCardSpot spot = new BattleCardSpot();
+    final Dimension viewport = new Dimension(1200, 900);
+    final Rectangle fight = new Rectangle(200, 200, 50, 50);
+    final Rectangle before = draw(card, viewport, fight, spot).bounds();
+
+    card.setFightingToTheEnd(Side.OFFENSE);
+
+    assertThat(draw(card, viewport, fight, spot).bounds()).isEqualTo(before);
+  }
+
+  @Test
+  void theButtonToBeAskedAgainIsWhereTheOneToFightToTheEndWas() {
+    final BattleCard card = askForLosses(allKindsOfUnits().subList(0, 6));
+    final BattleCardSpot spot = new BattleCardSpot();
+    final Dimension viewport = new Dimension(1200, 900);
+    final Rectangle fight = new Rectangle(200, 200, 50, 50);
+    final Rectangle toTheEnd =
+        answerButtons(draw(card, viewport, fight, spot)).get(AnswerKind.FIGHT_TO_THE_END);
+
+    final BattleQuestion question = card.getOpenQuestion().orElseThrow();
+    card.setFightingToTheEnd(Side.OFFENSE);
+    card.answer(question, question.getSuggestedAnswer(), 60_000);
+
+    assertThat(draw(card, viewport, fight, spot).buttons())
+        .filteredOn(button -> button.key() instanceof BattleCardDrawer.AnswerButton)
+        .extracting(CardButton::bounds)
+        .containsExactly(toTheEnd);
+  }
+
+  @Test
+  void theButtonToTheNewestRollIsAwayFromTheAnswersAndOnlyThereForEarlierRolls() {
+    final BattleCard card = askForLosses(allKindsOfUnits());
+    final Dimension viewport = new Dimension(1600, 900);
+    final PlacedCard asking = draw(card, viewport);
+    assertThat(newestButton(asking)).isEmpty();
+
+    rollFourDice(card);
+    card.advance(100_000);
+    card.goBack(100_000);
+    final PlacedCard held = draw(card, viewport);
+    final CardButton newest = newestButton(held).orElseThrow();
+
+    assertThat(held.bounds().contains(newest.bounds())).isTrue();
+    assertThat(newest.bounds().intersects(held.forward())).isFalse();
+    assertThat(newest.bounds().getMaxY()).isLessThan(okButton(asking).y);
+    newest.action().run();
+    assertThat(card.isHeld()).isFalse();
+  }
+
+  private static Optional<CardButton> newestButton(final PlacedCard placed) {
+    return placed.buttons().stream()
+        .filter(button -> button.key() instanceof BattleCardDrawer.NewestButton)
+        .findFirst();
+  }
+
+  private static BattleQuestion question(final String text, final AnswerKind... kinds) {
+    final var question = BattleQuestion.builder().side(Side.OFFENSE).text(text);
+    for (final AnswerKind kind : kinds) {
+      question.answer(new BattleQuestion.Answer(kind.name(), kind, () -> {}));
+    }
+    return question.build();
+  }
+
+  @ParameterizedTest
+  @ValueSource(ints = {5, 6, 9})
+  void theCardStaysInPlaceWhenKindsOfUnitsDieOut(final int kinds) {
+    final Dimension viewport = new Dimension(1200, 900);
+    final List<Unit> units = allKindsOfUnits().subList(0, kinds);
+    final Set<Rectangle> cards = new HashSet<>();
+    final BattleCard card = newCard(units);
+    card.setLargestRolls(
+        List.of(
+            new BattleCard.LargestRoll(
+                Side.DEFENSE,
+                Map.of(1, 1, 2, 1, 3, 1, 4, 1),
+                units,
+                List.of(lossQuestion(units, 1)))));
+    final BattleCardSpot spot = new BattleCardSpot();
+
+    for (int left = kinds; left > 0; left--) {
+      rollFourDice(card);
+      card.ask(lossQuestion(units.subList(0, left), 1), 60_000);
+      cards.add(draw(card, viewport, new Rectangle(200, 200, 50, 50), spot).bounds());
+    }
+
+    assertThat(cards).hasSize(1);
+  }
+
+  @Test
+  void hidingTheDiceLeavesMoreRoomForTheUnits() {
+    final Dimension viewport = new Dimension(700, 400);
+    final BattleCard card = askForLosses(allKindsOfUnits());
+    final PlacedCard withDice = draw(card, viewport);
+
+    foldButton(withDice).action().run();
+    final PlacedCard withoutDice = draw(card, viewport);
+
+    assertThat(lossButtons(withoutDice)).hasSizeGreaterThan(lossButtons(withDice).size());
+
+    foldButton(withoutDice).action().run();
+    assertThat(lossButtons(draw(card, viewport))).hasSameSizeAs(lossButtons(withDice));
+  }
+
+  private static CardButton foldButton(final PlacedCard placed) {
+    return placed.buttons().stream()
+        .filter(button -> button.key() instanceof BattleCardDrawer.FoldButton)
+        .findFirst()
+        .orElseThrow();
+  }
+
+  @Test
+  void theMouseOnAUnitShowsTheUsualTextOfTheGame() {
+    final PlacedCard placed =
+        draw(askForLosses(allKindsOfUnits().subList(0, 1)), new Dimension(1000, 900));
+
+    assertThat(placed.hints().getFirst().html().get()).startsWith("1 infantry of British");
+  }
+
+  @Test
+  void bothHitsOfABattleshipNameHowManyThereAre() {
+    final List<Unit> battleships =
+        gameData.getUnitTypeList().getUnitTypeOrThrow("battleship").create(3, british(gameData));
+
+    final PlacedCard placed = draw(askForLosses(battleships), new Dimension(1000, 900));
+
+    assertThat(placed.hints())
+        .extracting(hint -> hint.html().get())
+        .hasSize(2)
+        .allMatch(text -> text.startsWith("3 battleship of British<br />"));
+  }
+
+  private List<Unit> allKindsOfUnits() {
+    final List<Unit> units = new ArrayList<>();
+    for (final var player : List.of(british(gameData), germans(gameData))) {
+      gameData.getUnitTypeList().forEach(type -> units.addAll(type.create(1, player)));
+    }
+    return units;
+  }
+
+  private BattleCard askForLosses(final List<Unit> units) {
+    final BattleCard card = newCard(units);
+    rollFourDice(card);
+    card.ask(lossQuestion(units, Math.min(4, units.size())), 60_000);
+    return card;
+  }
+
+  private BattleCard newCard(final List<Unit> units) {
+    return new BattleCard(
+        territory("1 Sea Zone", gameData),
+        "Germans",
+        "British",
+        units,
+        List.of(),
+        Map.of(),
+        false,
+        (side, lost) -> 0);
+  }
+
+  private static void rollFourDice(final BattleCard card) {
+    final List<Die> dice =
+        IntStream.rangeClosed(1, 4).mapToObj(power -> new Die(0, power, DieType.HIT)).toList();
+    card.roll(Side.DEFENSE, null, new DiceRoll(dice, 4, 4, "British"), 0);
+  }
+
+  private BattleQuestion lossQuestion(final List<Unit> units, final int hits) {
+    return BattleQuestion.builder()
+        .side(Side.OFFENSE)
+        .losses(
+            new LossSelection(
+                units,
+                Map.of(),
+                hits,
+                british(gameData),
+                new CasualtyList(units.subList(0, hits), List.of()),
+                true))
+        .answer(new BattleQuestion.Answer("OK", AnswerKind.MAIN, () -> {}))
+        .answer(new BattleQuestion.Answer("To the end", AnswerKind.FIGHT_TO_THE_END, () -> {}))
+        .build();
+  }
+
+  @Test
+  void theRowOfABattleAtTheEdgeOfTheMapCanBeSeenAlsoWithTheDiceFolded() {
+    ClientSetting.showBattleCardDice.setValue(false);
+    final Dimension viewport = new Dimension(1000, 800);
+    final Rectangle corner = new Rectangle(0, 5, 20, 40);
+
+    final PlacedCard badge =
+        newDrawer(viewport)
+            .drawBadge(
+                newCard(List.of()),
+                new BattleCardSpot.Fight(corner, List.of(corner), new Point()),
+                new BattleCardSpot());
+
+    assertThat(badge.bounds().isEmpty()).isFalse();
+    assertThat(new Rectangle(viewport).contains(badge.bounds())).isTrue();
+  }
+
+  @ParameterizedTest
+  @CsvSource({
+    "Germans win, 10, 6, false, Germans",
+    "British win, 10, 6, false, British",
+    "Stalemate, 10, 6, false, British",
+    "Stalemate, 6, 6, false,",
+    "Raid causes 5 damage total., 10, 0, true,"
+  })
+  void theRowOfAFinishedBattleHasTheFlagOfTheWinnerOrOfTheSideAhead(
+      final String message,
+      final int attackerLost,
+      final int defenderLost,
+      final boolean raid,
+      final @Nullable String flag) {
+    final BattleCard card =
+        new BattleCard(
+            territory("1 Sea Zone", gameData),
+            "Germans",
+            "British",
+            List.of(),
+            List.of(),
+            Map.of(),
+            raid,
+            (side, lost) -> side == Side.OFFENSE ? attackerLost : defenderLost);
+    card.end(message, 0);
+    final List<String> flagsShown = new ArrayList<>();
+    final Rectangle units = new Rectangle(200, 200, 40, 40);
+
+    newDrawer(new Dimension(1000, 800), flagsShown)
+        .drawBadge(
+            card,
+            new BattleCardSpot.Fight(units, List.of(units), new Point()),
+            new BattleCardSpot());
+
+    assertThat(flagsShown).isEqualTo(flag == null ? List.of() : List.of(flag));
+  }
+
+  @Test
+  void theRowOfAFinishedBattlePointsAtItsFightOnceDraggedAway() {
+    final BattleCard card = newCard(allKindsOfUnits().subList(0, 6));
+    card.end("Germans win", 0);
+    final Rectangle units = new Rectangle(200, 200, 40, 40);
+    final BattleCardSpot.Fight fight =
+        new BattleCardSpot.Fight(units, List.of(units), new Point(220, 220));
+    final Dimension viewport = new Dimension(1000, 800);
+    final BattleCardSpot spot = new BattleCardSpot();
+    final BufferedImage image = new BufferedImage(1000, 800, BufferedImage.TYPE_INT_ARGB);
+    final BattleCardDrawer drawer = newDrawer(image, viewport, new ArrayList<>());
+
+    drawer.drawBadge(card, fight, spot);
+    assertThat(isDrawnOn(image, units.x + units.width / 2, 300)).isFalse();
+
+    spot.holdRow();
+    spot.dragRow(0, 400);
+    drawer.drawBadge(card, fight, spot);
+    assertThat(isDrawnOn(image, units.x + units.width / 2, 300)).isTrue();
+  }
+
+  @Test
+  void theArrowKeepsItsTargetWhereverTheCardIsDragged() {
+    final BattleCard card = newCard(allKindsOfUnits().subList(0, 6));
+    final Rectangle units = new Rectangle(400, 380, 200, 40);
+    final Point target = new Point(500, 400);
+    final BattleCardSpot.Fight fight = new BattleCardSpot.Fight(units, List.of(units), target);
+    for (final Point corner : List.of(new Point(0, 0), new Point(700, 10), new Point(20, 600))) {
+      final BufferedImage image = new BufferedImage(1000, 800, BufferedImage.TYPE_INT_ARGB);
+      final BattleCardSpot spot = new BattleCardSpot();
+      spot.holdAt(corner);
+
+      newDrawer(image, new Dimension(1000, 800), new ArrayList<>())
+          .draw(card, fight, spot, territory -> new Point());
+
+      assertThat(isDrawnOn(image, target.x, target.y)).as("card at " + corner).isTrue();
+    }
+  }
+
+  private static boolean isDrawnOn(final BufferedImage image, final int x, final int y) {
+    return image.getRGB(x, y) >>> 24 != 0;
+  }
+
+  @Test
+  void theRowOfAFinishedBattleHasRoomForLongNames() {
+    final Rectangle units = new Rectangle(200, 200, 40, 40);
+    final BattleCardSpot.Fight fight = new BattleCardSpot.Fight(units, List.of(units), new Point());
+    final Dimension viewport = new Dimension(1000, 800);
+    final List<Integer> widths =
+        Stream.of("British", "Kingdom_of_the_Two_Sicilies")
+            .map(
+                attacker ->
+                    new BattleCard(
+                        territory("1 Sea Zone", gameData),
+                        attacker,
+                        "Germans",
+                        List.of(),
+                        List.of(),
+                        Map.of(),
+                        false,
+                        (side, lost) -> 0))
+            .map(
+                card -> {
+                  card.end(card.playerName(Side.OFFENSE) + " win", 0);
+                  return newDrawer(viewport).drawBadge(card, fight, new BattleCardSpot());
+                })
+            .map(badge -> badge.bounds().width)
+            .toList();
+
+    assertThat(widths.get(1) - widths.get(0)).isGreaterThan(80);
+  }
+
+  @ParameterizedTest
+  @ValueSource(ints = {5, 300, 700})
+  void aFinishedCardOpensAroundItsRowWithoutHidingTheUnitsBelow(final int fightY) {
+    final Dimension viewport = new Dimension(1000, 800);
+    final Rectangle units = new Rectangle(20, fightY, 40, 40);
+    final BattleCardSpot.Fight fight = new BattleCardSpot.Fight(units, List.of(units), new Point());
+    final BattleCardSpot spot = new BattleCardSpot();
+    final BattleCard card = newCard(List.of());
+    rollFourDice(card);
+    card.keep();
+    card.end("British win", 5000);
+    newDrawer(viewport).draw(card, fight, spot, territory -> new Point());
+    card.advance(60_000);
+    final Rectangle row = newDrawer(viewport).drawBadge(card, fight, spot).bounds();
+    card.openAgain();
+
+    final Rectangle open =
+        newDrawer(viewport).draw(card, fight, spot, territory -> new Point()).bounds();
+
+    assertThat(open.contains(row)).isTrue();
+    assertThat(new Rectangle(viewport).contains(open)).isTrue();
+    if (fightY > 5) {
+      assertThat(open.intersects(units)).isFalse();
+    }
+
+    card.goBack(60_000);
+    card.closeAgain();
+    assertThat(newDrawer(viewport).drawBadge(card, fight, spot).bounds()).isEqualTo(row);
+  }
+
+  private static BattleCardDrawer newDrawer(final Dimension viewport) {
+    return newDrawer(viewport, new ArrayList<>());
+  }
+
+  private static BattleCardDrawer newDrawer(
+      final Dimension viewport, final List<String> flagsShown) {
+    return newDrawer(
+        new BufferedImage(viewport.width, viewport.height, BufferedImage.TYPE_INT_ARGB),
+        viewport,
+        flagsShown);
+  }
+
+  private static BattleCardDrawer newDrawer(
+      final BufferedImage image, final Dimension viewport, final List<String> flagsShown) {
+    final BufferedImage picture = new BufferedImage(40, 40, BufferedImage.TYPE_INT_ARGB);
+    return new BattleCardDrawer(
+        image.createGraphics(),
+        new BattleCardDrawer.Pictures(
+            (value, type) -> picture,
+            unit -> picture,
+            player -> {
+              flagsShown.add(player);
+              return picture;
+            },
+            (type, owner, count) -> count + " " + type.getName() + " of " + owner.getName()),
+        6,
+        viewport,
+        60_000,
+        (question, button) -> {});
+  }
+
+  private static PlacedCard draw(final BattleCard card, final Dimension viewport) {
+    return draw(card, viewport, new Rectangle(200, 200, 50, 50), new BattleCardSpot());
+  }
+
+  private static PlacedCard draw(
+      final BattleCard card,
+      final Dimension viewport,
+      final Rectangle fight,
+      final BattleCardSpot spot) {
+    return newDrawer(viewport)
+        .draw(
+            card,
+            new BattleCardSpot.Fight(fight, List.of(fight), new Point()),
+            spot,
+            territory -> new Point2D.Double());
+  }
+
+  private static List<CardButton> lossButtons(final PlacedCard placed) {
+    return placed.buttons().stream()
+        .filter(button -> button.key() instanceof BattleCardDrawer.LossButton)
+        .toList();
+  }
+
+  private static Map<AnswerKind, Rectangle> answerButtons(final PlacedCard placed) {
+    final Map<AnswerKind, Rectangle> buttons = new EnumMap<>(AnswerKind.class);
+    for (final CardButton button : placed.buttons()) {
+      if (button.key() instanceof BattleCardDrawer.AnswerButton(Object key)
+          && key instanceof final BattleQuestion.Answer answer) {
+        buttons.put(answer.kind(), button.bounds());
+      }
+    }
+    return buttons;
+  }
+
+  private static Rectangle okButton(final PlacedCard placed) {
+    return answerButtons(placed).get(AnswerKind.MAIN);
+  }
+}

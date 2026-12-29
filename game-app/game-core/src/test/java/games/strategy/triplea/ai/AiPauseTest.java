@@ -6,15 +6,19 @@ import static org.mockito.Mockito.mock;
 import games.strategy.engine.data.GamePlayer;
 import games.strategy.engine.player.PlayerBridge;
 import games.strategy.triplea.ai.weak.WeakAi;
+import games.strategy.triplea.settings.AbstractClientSettingTestCase;
+import games.strategy.triplea.settings.ClientSetting;
 import java.time.Duration;
+import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
-class AiPauseTest {
+class AiPauseTest extends AbstractClientSettingTestCase {
 
   @AfterEach
   void resume() {
     AiPause.resume();
+    AiPause.setBattleOfPlayer(null);
   }
 
   @Test
@@ -39,6 +43,25 @@ class AiPauseTest {
 
     assertThat(aiTurn.join(Duration.ofSeconds(10))).as("ended after the stop").isTrue();
     assertThat(AiPause.isPaused()).as("next game starts paused").isFalse();
+  }
+
+  @Test
+  void onlyBattlesThePlayerWatchesPauseAfterTheLossesOfTheAi() throws InterruptedException {
+    ClientSetting.aiCombatStepPauseDuration.setValue(60_000);
+    final UUID battleOfPlayer = UUID.randomUUID();
+    AiPause.setBattleOfPlayer(battleOfPlayer);
+
+    final Thread own = startConfirmingLosses(battleOfPlayer);
+    final Thread watched = startConfirmingLosses(UUID.randomUUID());
+
+    assertThat(own.join(Duration.ofSeconds(10))).as("went on in their own battle").isTrue();
+    assertThat(watched.join(Duration.ofMillis(200))).as("went on while they watch").isFalse();
+    watched.interrupt();
+  }
+
+  private static Thread startConfirmingLosses(final UUID battleId) {
+    final WeakAi ai = newAi();
+    return Thread.ofPlatform().daemon().start(() -> ai.confirmOwnCasualties(battleId, ""));
   }
 
   private static WeakAi newAi() {

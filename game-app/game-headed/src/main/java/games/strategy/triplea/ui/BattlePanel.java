@@ -2,12 +2,17 @@ package games.strategy.triplea.ui;
 
 import games.strategy.engine.data.GameData;
 import games.strategy.engine.data.GamePlayer;
+import games.strategy.engine.data.GameStep;
 import games.strategy.engine.data.Territory;
 import games.strategy.engine.data.Unit;
 import games.strategy.engine.framework.I18n;
 import games.strategy.triplea.Properties;
+import games.strategy.triplea.ai.AiPause;
 import games.strategy.triplea.delegate.DiceRoll;
 import games.strategy.triplea.delegate.Die;
+import games.strategy.triplea.delegate.EditDelegate;
+import games.strategy.triplea.delegate.Matches;
+import games.strategy.triplea.delegate.battle.BattleState.Side;
 import games.strategy.triplea.delegate.battle.IBattle.BattleType;
 import games.strategy.triplea.delegate.data.BattleListing;
 import games.strategy.triplea.delegate.data.CasualtyDetails;
@@ -15,16 +20,24 @@ import games.strategy.triplea.delegate.data.CasualtyList;
 import games.strategy.triplea.delegate.data.FightBattleDetails;
 import games.strategy.triplea.image.UnitImageFactory;
 import games.strategy.triplea.settings.ClientSetting;
+import games.strategy.triplea.ui.panels.map.BattleCard;
+import games.strategy.triplea.ui.panels.map.LossSelection;
 import games.strategy.triplea.ui.panels.map.MapPanel;
 import games.strategy.ui.Util;
 import java.awt.BorderLayout;
 import java.awt.Dimension;
 import java.util.Collection;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import javax.annotation.Nullable;
 import javax.swing.JButton;
 import javax.swing.JDialog;
@@ -58,6 +71,9 @@ public final class BattlePanel extends ActionPanel {
   // Guarded by battleDisplayedLock. Set at the end of showBattle()'s EDT task, after the battle
   // window content is in place; threads in ensureBattleIsDisplayed() wait until it matches.
   private UUID currentBattleDisplayed;
+  // Guarded by battleDisplayedLock. Whether the battle plays on its card instead of in the window.
+  private boolean battleOnCard;
+  private boolean battleListed;
   private final Object battleDisplayedLock = new Object();
   private final JDialog battleWindow;
 
@@ -65,9 +81,26 @@ public final class BattlePanel extends ActionPanel {
   private @Nullable Dimension contentFitSize;
 
   private BattleListing battleListing;
+  private final BattleCards battleCards;
+
+  static BattleCards.Display displayOn(final Supplier<MapPanel> map) {
+    return new BattleCards.Display() {
+      @Override
+      public void setBattleCards(final List<BattleCard> cards) {
+        map.get().setBattleCards(cards);
+      }
+
+      @Override
+      public void repaintBattleCards() {
+        map.get().repaintBattleCards();
+      }
+    };
+  }
 
   BattlePanel(final TripleAFrame frame) {
     super(frame);
+    battleCards = new BattleCards(getData(), displayOn(this::getMap), MapPanel::currentTimeMillis);
+    getMap().getUiContext().addShutdownHook(() -> SwingUtilities.invokeLater(battleCards::clear));
     battleWindow = new JDialog(frame);
     battleWindow.setDefaultCloseOperation(WindowConstants.DO_NOTHING_ON_CLOSE);
     battleWindow.addWindowListener(
@@ -148,6 +181,11 @@ public final class BattlePanel extends ActionPanel {
         });
   }
 
+  /** Clears the cards of the battles that are over for long enough. */
+  void stepStarted(final @Nullable GamePlayer player, final String stepName) {
+    battleCards.stepStarted(GameStep.isBattleStepName(stepName) ? player : null);
+  }
+
   @Override
   public void performDone() {
     // no-op; battles are done when they all have been fought, there is no done button.
@@ -203,19 +241,36 @@ public final class BattlePanel extends ActionPanel {
   }
 
   public void notifyRetreat(final String messageLong, final String step) {
-    updateBattleDisplay(() -> battleDisplay.battleInfo(messageLong, step));
+    updateBattleDisplay(
+        () -> {
+          battleDisplay.battleInfo(messageLong, step);
+          battleCards.say(messageLong);
+        });
   }
 
   public void notifyRetreat(final Collection<Unit> retreating) {
-    updateBattleDisplay(() -> battleDisplay.notifyRetreat(retreating));
+    final Collection<Unit> retreatingCopy = List.copyOf(retreating);
+    updateBattleDisplay(
+        () -> {
+          battleDisplay.notifyRetreat(retreatingCopy);
+          battleCards.retreat(retreatingCopy);
+        });
   }
 
   public void showDice(final DiceRoll dice, final String step) {
-    updateBattleDisplay(() -> battleDisplay.battleInfo(dice, step));
+    updateBattleDisplay(
+        () -> {
+          battleDisplay.battleInfo(dice, step);
+          battleCards.roll(dice, step);
+        });
   }
 
   public void battleEndMessage(final String message) {
-    updateBattleDisplay(() -> battleDisplay.endBattle(message, battleWindow));
+    updateBattleDisplay(
+        () -> {
+          battleDisplay.endBattle(message, battleWindow);
+          battleCards.end(message);
+        });
   }
 
   private void cleanUpBattleWindow() {
@@ -263,8 +318,14 @@ public final class BattlePanel extends ActionPanel {
         () -> {
           removeAll();
           if (battleDisplay != null) {
-            getMap().centerOn(battleDisplay.getBattleLocation());
+            // the card stays under the mouse in later rounds, also when the player moved the map
+            final Territory location = battleDisplay.getBattleLocation();
+            if (!isBattleOnCard() || !battleListed) {
+              getMap().centerOn(location);
+            }
+            battleListed = true;
             battleDisplay.listBattle(steps);
+            battleCards.setSteps(steps);
           }
         });
   }
@@ -288,9 +349,25 @@ public final class BattlePanel extends ActionPanel {
     final Collection<Unit> killedUnitsCopy = List.copyOf(killedUnits);
     final Collection<Unit> attackingWaitingToDieCopy = List.copyOf(attackingWaitingToDie);
     final Collection<Unit> defendingWaitingToDieCopy = List.copyOf(defendingWaitingToDie);
+    final Map<Unit, Integer> hitsOfUnitsOnMap = getHitsOfUnits(location);
+    final var localPlayers = getMap().getUiContext().getLocalPlayers();
+    final Set<Side> askedSides = EnumSet.noneOf(Side.class);
+    if (localPlayers.playing(attacker)) {
+      askedSides.add(Side.OFFENSE);
+    }
+    if (localPlayers.playing(defender)) {
+      askedSides.add(Side.DEFENSE);
+    }
+    final boolean showBattle =
+        ClientSetting.showBattlesWhenObserving.getValueOrThrow() || !askedSides.isEmpty();
+    final boolean onCard =
+        showBattle && ClientSetting.showBattlesOnMap.getValueOrThrow() && !isEditMode();
+    // the AI can be done with its losses before the card is there
+    AiPause.setBattleOfPlayer(onCard && !askedSides.isEmpty() ? battleId : null);
     SwingUtilities.invokeLater(
         () -> {
           cleanUpBattleWindow();
+          battleListed = false;
           battleDisplay =
               new BattleDisplay(
                   getData(),
@@ -308,22 +385,57 @@ public final class BattlePanel extends ActionPanel {
           battleWindow.getContentPane().add(battleDisplay);
           resizeBattleWindowToFitContent();
 
-          final var localPlayers = getMap().getUiContext().getLocalPlayers();
-          if (ClientSetting.showBattlesWhenObserving.getValueOrThrow()
-              || localPlayers.playing(attacker)
-              || localPlayers.playing(defender)) {
-            battleWindow.setLocationRelativeTo(battleWindow);
-            battleWindow.setVisible(true);
-            SwingComponents.redraw(battleWindow);
-            battleWindow.toFront();
+          if (onCard) {
+            battleWindow.setVisible(false);
+            battleCards.start(
+                location,
+                attacker,
+                defender,
+                attackingUnitsCopy,
+                defendingUnitsCopy,
+                concat(
+                    CollectionUtils.getMatches(killedUnitsCopy, Matches.unitIsOwnedBy(attacker)),
+                    attackingWaitingToDieCopy),
+                concat(
+                    CollectionUtils.getMatches(killedUnitsCopy, Matches.unitIsOwnedBy(defender)),
+                    defendingWaitingToDieCopy),
+                hitsOfUnitsOnMap,
+                battleType,
+                askedSides);
+          } else if (showBattle) {
+            showBattleWindow();
           } else {
+            battleCards.leaveBattle();
             battleWindow.setVisible(false);
           }
           synchronized (battleDisplayedLock) {
             currentBattleDisplayed = battleId;
+            battleOnCard = onCard;
             battleDisplayedLock.notifyAll();
           }
         });
+  }
+
+  private void showBattleWindow() {
+    battleCards.leaveBattle();
+    battleWindow.setLocationRelativeTo(battleWindow);
+    battleWindow.setVisible(true);
+    SwingComponents.redraw(battleWindow);
+    battleWindow.toFront();
+  }
+
+  private Map<Unit, Integer> getHitsOfUnits(final Territory territory) {
+    try (GameData.Unlocker ignored = getData().acquireReadLock()) {
+      return territory.getUnits().stream().collect(Collectors.toMap(unit -> unit, Unit::getHits));
+    }
+  }
+
+  private boolean isEditMode() {
+    return EditDelegate.getEditMode(getData().getProperties());
+  }
+
+  private static List<Unit> concat(final Collection<Unit> first, final Collection<Unit> second) {
+    return Stream.concat(first.stream(), second.stream()).distinct().toList();
   }
 
   FightBattleDetails waitForBattleSelection() {
@@ -428,14 +540,22 @@ public final class BattlePanel extends ActionPanel {
       final Collection<Unit> damaged,
       final Map<Unit, Collection<Unit>> dependents) {
     updateBattleDisplay(
-        () -> battleDisplay.casualtyNotification(step, dice, player, killed, damaged, dependents));
+        () -> {
+          // adds what the killed units carried to them
+          battleDisplay.casualtyNotification(step, dice, player, killed, damaged, dependents);
+          battleCards.hit(player, dice, step, killed, damaged);
+        });
   }
 
   public void deadUnitNotification(
       final GamePlayer player,
       final Collection<Unit> killed,
       final Map<Unit, Collection<Unit>> dependents) {
-    updateBattleDisplay(() -> battleDisplay.deadUnitNotification(player, killed, dependents));
+    updateBattleDisplay(
+        () -> {
+          battleDisplay.deadUnitNotification(player, killed, dependents);
+          battleCards.lose(player, killed);
+        });
   }
 
   public void changedUnitsNotification(
@@ -443,7 +563,10 @@ public final class BattlePanel extends ActionPanel {
       final Collection<Unit> removedUnits,
       final Collection<Unit> addedUnits) {
     updateBattleDisplay(
-        () -> battleDisplay.changedUnitsNotification(player, removedUnits, addedUnits));
+        () -> {
+          battleDisplay.changedUnitsNotification(player, removedUnits, addedUnits);
+          battleCards.change(player, removedUnits, addedUnits);
+        });
   }
 
   public void confirmCasualties(final UUID battleId, final String message) {
@@ -451,7 +574,26 @@ public final class BattlePanel extends ActionPanel {
     if (!ensureBattleIsDisplayed(battleId)) {
       return;
     }
-    battleDisplay.waitForConfirmation(message);
+    if (!isBattleOnCard()) {
+      battleDisplay.waitForConfirmation(message);
+    } else if (ClientSetting.confirmDefensiveRolls.getValueOrThrow()) {
+      this.<Boolean>askOnCard(
+          answer -> battleCards.askToContinue(() -> answer.complete(Boolean.TRUE)));
+    } else {
+      waitUntilSeenOnCard();
+    }
+  }
+
+  /** So that the losses are not replaced by the next roll before the player saw them. */
+  public void showEnemyCasualties(final UUID battleId) {
+    if (ensureBattleIsDisplayed(battleId) && isBattleOnCard()) {
+      waitUntilSeenOnCard();
+    }
+  }
+
+  private void waitUntilSeenOnCard() {
+    this.<Boolean>askOnCard(
+        answer -> battleCards.continueWhenSeen(() -> answer.complete(Boolean.TRUE)));
   }
 
   /**
@@ -487,6 +629,28 @@ public final class BattlePanel extends ActionPanel {
       return new CasualtyDetails(
           defaultCasualties.getKilled(), defaultCasualties.getDamaged(), true);
     }
+    if (isBattleOnCard()) {
+      // only the window lets a player pick any number of losses
+      if (isEditMode()) {
+        SwingUtilities.invokeLater(this::moveBattleToWindow);
+      } else {
+        return this.<CasualtyDetails>askOnCard(
+                answer ->
+                    battleCards.askForLosses(
+                        hit,
+                        dice,
+                        message,
+                        new LossSelection(
+                            selectFrom,
+                            dependents,
+                            count,
+                            hit,
+                            defaultCasualties,
+                            allowMultipleHitsPerUnit),
+                        answer::complete))
+            .orElseGet(CasualtyDetails::new);
+      }
+    }
     return battleDisplay.getCasualties(
         selectFrom,
         dependents,
@@ -496,6 +660,28 @@ public final class BattlePanel extends ActionPanel {
         hit,
         defaultCasualties,
         allowMultipleHitsPerUnit);
+  }
+
+  private boolean isBattleOnCard() {
+    synchronized (battleDisplayedLock) {
+      return battleOnCard;
+    }
+  }
+
+  private void moveBattleToWindow() {
+    synchronized (battleDisplayedLock) {
+      battleOnCard = false;
+    }
+    AiPause.setBattleOfPlayer(null);
+    showBattleWindow();
+  }
+
+  /** Waits for the answer to a question on the battle card; empty if the game shuts down first. */
+  private <T> Optional<T> askOnCard(final Consumer<CompletableFuture<T>> question) {
+    EventThreadChecks.ensureNotOnEventDispatchThread();
+    final CompletableFuture<T> answer = new CompletableFuture<>();
+    SwingUtilities.invokeLater(() -> question.accept(answer));
+    return getMap().getUiContext().awaitUserInput(answer);
   }
 
   private @Nullable CasualtyDetails getCasualtiesAa(
@@ -565,6 +751,16 @@ public final class BattlePanel extends ActionPanel {
     if (!ensureBattleIsDisplayed(battleId)) {
       return Optional.empty();
     }
+    if (isBattleOnCard()) {
+      return askOnCard(
+          answer -> {
+            if (submerge && possible.size() == 1) {
+              battleCards.askToSubmerge(message, answer::complete);
+            } else {
+              battleCards.askToRetreat(message, possible, answer::complete);
+            }
+          });
+    }
     return battleDisplay.getRetreat(message, possible, submerge);
   }
 
@@ -573,7 +769,11 @@ public final class BattlePanel extends ActionPanel {
   }
 
   public void bombingResults(final List<Die> dice, final int cost) {
-    updateBattleDisplay(() -> battleDisplay.bombingResults(dice, cost));
+    updateBattleDisplay(
+        () -> {
+          battleDisplay.bombingResults(dice, cost);
+          battleCards.bomb(dice, cost);
+        });
   }
 
   @Override
