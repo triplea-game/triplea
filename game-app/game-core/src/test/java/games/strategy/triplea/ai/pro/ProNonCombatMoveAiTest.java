@@ -337,11 +337,11 @@ class ProNonCombatMoveAiTest {
     final Territory manchuria = territory("Manchuria", gameData);
     final Unit plane = fighter(gameData).create(japanese);
     addTo(manchuria, List.of(plane));
-    addTo(manchuria, infantry(gameData).create(1, japanese));
-    addTo(territory("Buryatia S.S.R.", gameData), armour(gameData).create(2, russians(gameData)));
-    addTo(japaneseFleetZone, battleship(gameData).create(2, japanese));
+    addTo(manchuria, infantry(gameData).create(3, japanese));
+    addTo(territory("Buryatia S.S.R.", gameData), armour(gameData).create(3, russians(gameData)));
+    addTo(japaneseFleetZone, battleship(gameData).create(3, japanese));
     addTo(japaneseFleetZone, carrier(gameData).create(1, japanese));
-    addTo(territory("62 Sea Zone", gameData), battleship(gameData).create(2, americans(gameData)));
+    addTo(territory("62 Sea Zone", gameData), battleship(gameData).create(3, americans(gameData)));
 
     moveNonCombat(japanese);
 
