@@ -440,8 +440,14 @@ public class ProCombatMoveAi {
               attackOptions, beforeWorthCheck, alreadyMovedUnits, moveOptionsBeforeGuards);
     }
     if (proData.isBeta()) {
+      final List<ProTerritory> beforeLeavingOut = List.copyOf(attackOptions);
       giveUpCheapAttacksForBetterOnes(attackOptions, beforeWorthCheck, alreadyMovedUnits, guards);
-      dropAttacksThatCostTooMuch(attackOptions, alreadyMovedUnits);
+      final boolean leftSomeOut = !attackOptions.containsAll(beforeLeavingOut);
+      final List<ProTerritory> dropped =
+          dropAttacksThatCostTooMuch(attackOptions, alreadyMovedUnits);
+      if (leftSomeOut && !dropped.isEmpty()) {
+        planAgainWithoutDroppedOnes(attackOptions, beforeLeavingOut, dropped, alreadyMovedUnits);
+      }
     }
     reAddRemovedAmphibAttacks(
         attackOptions, beforeWorthCheck, removedBySelection, alreadyMovedUnits);
@@ -1662,15 +1668,43 @@ public class ProCombatMoveAi {
   /**
    * Drops attacks that gain less than the enemy then gains from their planes, which can only land
    * where its next turn takes them, or from the ships they leave in the zone.
+   *
+   * @return the dropped attacks
    */
-  private void dropAttacksThatCostTooMuch(
+  private List<ProTerritory> dropAttacksThatCostTooMuch(
       final List<ProTerritory> attackOptions, final List<Unit> guards) {
+    final List<ProTerritory> dropped = new ArrayList<>();
     Optional<ProTerritory> costly = findAttackThatCostsTooMuch(attackOptions);
     while (costly.isPresent()) {
       ProLogger.debug("Removing attack that costs more than it gains: " + costly.get());
+      dropped.add(costly.get());
       attackOptions.remove(costly.get());
       determineUnitsToAttackWith(attackOptions, guards);
       costly = findAttackThatCostsTooMuch(attackOptions);
+    }
+    return dropped;
+  }
+
+  /**
+   * Plans the attacks from before some were left out again, without the {@code dropped} ones they
+   * may have been left out for, and keeps that plan if its attacks are worth more together.
+   */
+  private void planAgainWithoutDroppedOnes(
+      final List<ProTerritory> attackOptions,
+      final List<ProTerritory> beforeLeavingOut,
+      final List<ProTerritory> dropped,
+      final List<Unit> guards) {
+    final double worth = totalWorth(attackOptions);
+    final List<ProTerritory> trial = new ArrayList<>(beforeLeavingOut);
+    trial.removeAll(dropped);
+    determineUnitsToAttackWith(trial, guards);
+    dropAttacksThatCostTooMuch(trial, guards);
+    if (totalWorth(trial) > worth) {
+      ProLogger.debug("Better attacks with those left out for a dropped one: " + trial);
+      attackOptions.clear();
+      attackOptions.addAll(trial);
+    } else {
+      determineUnitsToAttackWith(attackOptions, guards);
     }
   }
 
