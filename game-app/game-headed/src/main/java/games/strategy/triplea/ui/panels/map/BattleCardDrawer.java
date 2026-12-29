@@ -179,6 +179,12 @@ final class BattleCardDrawer {
   private static final int NUMBER_DIE_SIZE = 16;
   private static final int NUMBER_WIDTH = NUMBER_DIE_SIZE + 6;
   private static final int SIDES_GAP = 14;
+  private static final int BOX_DIE_SIZE = 12;
+  private static final int BOX_PADDING = 5;
+  private static final int BOX_TOP_PADDING = BOX_DIE_SIZE / 2;
+  private static final int BOX_GAP = 6;
+  static final int BOX_HEIGHT = BOX_DIE_SIZE / 2 + BOX_TOP_PADDING + UNIT_SIZE + 2;
+  private static final Color BOX_BORDER = new Color(150, 145, 140);
   private static final int HINT_GAP = 6;
   static final int ROW_GAP = 3;
   private static final int DIVIDED_GAP = 11;
@@ -224,6 +230,7 @@ final class BattleCardDrawer {
   private final boolean showTuv = ClientSetting.showBattleTuv.getValueOrThrow();
   private final boolean showDice = ClientSetting.showBattleCardDice.getValueOrThrow();
   private final boolean showBoosts = ClientSetting.showBattleBoosts.getValueOrThrow();
+  private final boolean unitsInRows = ClientSetting.battleUnitsInRows.getValueOrThrow();
   private final BiConsumer<BattleQuestion, Rectangle> chooseDestination;
   private final BiConsumer<BattleCard, Rectangle> chooseFightOptions;
 
@@ -316,7 +323,7 @@ final class BattleCardDrawer {
         spot.keepSize(
             new Dimension(neededWidth, neededHeight),
             viewport,
-            showDice,
+            List.of(showDice, unitsInRows),
             () -> largestInBattle(card, 2 * PADDING + headerHeight + sideRowsHeight));
     final Dimension size =
         card.isOpenedAgain()
@@ -1114,9 +1121,10 @@ final class BattleCardDrawer {
   }
 
   private boolean areSidesBesideEachOther(final BattleCard card, final PlacedCard placed) {
-    return card.sides().stream().mapToInt(side -> widestAtStart(card, side, placed)).sum()
-            + SIDES_GAP
-        <= MAX_LINE_WIDTH;
+    return unitsInRows
+        && card.sides().stream().mapToInt(side -> widestAtStart(card, side, placed)).sum()
+                + SIDES_GAP
+            <= MAX_LINE_WIDTH;
   }
 
   private int widestAtStart(final BattleCard card, final Side side, final PlacedCard placed) {
@@ -1163,8 +1171,12 @@ final class BattleCardDrawer {
     return unitLines(side, units.get(side), units.get(side).size(), placed);
   }
 
-  private static int linesOfUnitsThatFit(final int height) {
-    return (height - DIVIDED_GAP + UNIT_LINE_GAP) / (UNIT_SIZE + UNIT_LINE_GAP);
+  private int linesOfUnitsThatFit(final int height) {
+    return (height - DIVIDED_GAP + UNIT_LINE_GAP) / (unitLineHeight() + UNIT_LINE_GAP);
+  }
+
+  private int unitLineHeight() {
+    return unitsInRows ? UNIT_SIZE : BOX_HEIGHT;
   }
 
   private static int roomForUnitsLeft(final int heightLeft) {
@@ -1174,12 +1186,13 @@ final class BattleCardDrawer {
   /** Fewer units can fill the lines of a number better, and can fit where all of them did not. */
   private Line emptyLineAsLargeAs(
       final List<Line> unitLines, final BattleCard card, final int maxHeight) {
+    final boolean asWideAsNow =
+        areSidesBesideEachOther(card, notPlacedYet(card))
+            || (!unitsInRows && unitLines.size() == card.sides().size());
     return new Line(
         List.of(
             new Piece(
-                areSidesBesideEachOther(card, notPlacedYet(card))
-                    ? widest(unitLines)
-                    : MAX_LINE_WIDTH,
+                asWideAsNow ? widest(unitLines) : MAX_LINE_WIDTH,
                 Math.min(heightOf(unitLines), maxHeight),
                 (left, middle) -> {})),
         0);
@@ -1225,6 +1238,9 @@ final class BattleCardDrawer {
   /** A line, or more if they don't fit, for each number that units hit at. */
   private List<Line> unitLines(
       final Side side, final List<CountedUnits> units, final int shown, final PlacedCard placed) {
+    if (!unitsInRows) {
+      return boxedUnitLines(side, units, shown, placed);
+    }
     final Piece label = sideLabel(sideName(side));
     final List<Line> lines = new ArrayList<>();
     List<Piece> pieces = new ArrayList<>(List.of(label));
@@ -1252,6 +1268,83 @@ final class BattleCardDrawer {
     }
     lines.add(new Line(pieces, UNIT_LINE_GAP));
     return lines;
+  }
+
+  /** As many boxes on a line as fit, each with the units that hit at the same number. */
+  private List<Line> boxedUnitLines(
+      final Side side, final List<CountedUnits> units, final int shown, final PlacedCard placed) {
+    final Piece label = besideBoxes(sideLabel(sideName(side)));
+    final List<Line> lines = new ArrayList<>();
+    List<Piece> pieces = new ArrayList<>(List.of(label));
+    List<CountedUnits> box = new ArrayList<>();
+    for (final CountedUnits counted : units.subList(0, shown)) {
+      if (!box.isEmpty() && box.getFirst().number() != counted.number()) {
+        pieces.add(unitBox(box, placed));
+        pieces.add(space(BOX_GAP));
+        box = new ArrayList<>();
+      }
+      box.add(counted);
+      if (widthOf(pieces) + unitBox(box, placed).width() > MAX_LINE_WIDTH) {
+        box.removeLast();
+        if (!box.isEmpty()) {
+          pieces.add(unitBox(box, placed));
+        }
+        lines.add(new Line(pieces, UNIT_LINE_GAP));
+        pieces = new ArrayList<>(List.of(space(label.width())));
+        box = new ArrayList<>(List.of(counted));
+      }
+    }
+    if (!box.isEmpty()) {
+      pieces.add(unitBox(box, placed));
+      pieces.add(space(BOX_GAP));
+    }
+    if (shown < units.size()) {
+      final Piece more = besideBoxes(moreUnits(side, units.subList(shown, units.size()), placed));
+      if (widthOf(pieces) + more.width() > MAX_LINE_WIDTH) {
+        lines.add(new Line(pieces, UNIT_LINE_GAP));
+        pieces = new ArrayList<>(List.of(space(label.width())));
+      }
+      pieces.add(more);
+    }
+    lines.add(new Line(pieces, UNIT_LINE_GAP));
+    return lines;
+  }
+
+  /** The units that hit at the same number, with a small die for it on the top edge. */
+  private Piece unitBox(final List<CountedUnits> units, final PlacedCard placed) {
+    final List<Piece> pictures =
+        units.stream()
+            .map(counted -> unit(counted.unit(), counted.bySupport(), counted.strengths(), placed))
+            .toList();
+    final int width = widthOf(pictures) - LABEL_GAP + 2 * BOX_PADDING;
+    return new Piece(
+        width,
+        BOX_HEIGHT,
+        (left, middle) -> {
+          final int top = middle - BOX_HEIGHT / 2 + BOX_DIE_SIZE / 2;
+          g.setColor(BOX_BORDER);
+          g.setStroke(new BasicStroke(1f));
+          g.drawRoundRect(left, top, width - 1, BOX_HEIGHT - BOX_DIE_SIZE / 2 - 1, 6, 6);
+          int x = left + BOX_PADDING;
+          for (final Piece picture : pictures) {
+            picture.painter().paint(x, top + BOX_TOP_PADDING + UNIT_SIZE / 2);
+            x += picture.width();
+          }
+          SmallDie.draw(
+              g,
+              units.getFirst().number(),
+              diceSides,
+              left + (width - BOX_DIE_SIZE) / 2,
+              top - BOX_DIE_SIZE / 2,
+              BOX_DIE_SIZE);
+        });
+  }
+
+  private static Piece besideBoxes(final Piece piece) {
+    return new Piece(
+        piece.width(),
+        piece.height(),
+        (left, middle) -> piece.painter().paint(left, middle + BOX_DIE_SIZE / 4));
   }
 
   private Piece numberDie(final int number) {
@@ -1318,7 +1411,7 @@ final class BattleCardDrawer {
         unitLinesThatFit(
             side,
             leftOut,
-            (maxHeight + UNIT_LINE_GAP) / (UNIT_SIZE + UNIT_LINE_GAP),
+            (maxHeight + UNIT_LINE_GAP) / (unitLineHeight() + UNIT_LINE_GAP),
             notPlacedYet(placed.card()));
     final int width = lines.stream().mapToInt(Line::width).max().orElse(0) + 2 * PADDING;
     final int height = heightOf(lines) + 2 * PADDING;

@@ -40,7 +40,7 @@ final class BattleCardSpot {
   private @Nullable Side side;
   private @Nullable Rectangle2D fightAtLastChoice;
   private @Nullable Dimension viewport;
-  private boolean diceShown;
+  private @Nullable Object layout;
   private Dimension largest = new Dimension();
   private @Nullable Dimension firstSize;
   // of the lower left corner
@@ -68,16 +68,16 @@ final class BattleCardSpot {
   Dimension keepSize(
       final Dimension needed,
       final Dimension viewport,
-      final boolean showDice,
+      final Object layout,
       final Supplier<Dimension> largestInBattle) {
     if (!viewport.equals(this.viewport)) {
       this.viewport = viewport;
-      diceShown = showDice;
+      this.layout = layout;
       largest = largestInBattle.get();
       firstSize = null;
       fightAtLastChoice = null;
-    } else if (diceShown != showDice) {
-      diceShown = showDice;
+    } else if (!layout.equals(this.layout)) {
+      this.layout = layout;
       final Dimension size = largestInBattle.get();
       largest = new Dimension(Math.max(largest.width, size.width), size.height);
     }

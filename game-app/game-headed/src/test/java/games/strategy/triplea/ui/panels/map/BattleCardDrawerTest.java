@@ -281,8 +281,11 @@ class BattleCardDrawerTest extends AbstractClientSettingTestCase {
     return gameData.getUnitTypeList().getUnitTypeOrThrow(unitType).create(count, germans(gameData));
   }
 
-  @Test
-  void asManyOfTheUnitsLeftAreShownAsFit() {
+  @ParameterizedTest
+  @ValueSource(booleans = {true, false})
+  void asManyOfTheUnitsLeftAreShownAsFit(final boolean inRows) {
+    ClientSetting.battleUnitsInRows.setValue(inRows);
+    final int lineHeight = inRows ? BattleCardDrawer.UNIT_SIZE : BattleCardDrawer.BOX_HEIGHT;
     final BattleCard card =
         new BattleCard(
             territory("1 Sea Zone", gameData),
@@ -298,9 +301,7 @@ class BattleCardDrawerTest extends AbstractClientSettingTestCase {
     final int all = unitsShown(draw(card, new Dimension(1200, 1400)));
 
     int before = 0;
-    for (int height = 230;
-        before < all;
-        height += BattleCardDrawer.UNIT_SIZE + BattleCardDrawer.UNIT_LINE_GAP) {
+    for (int height = 230; before < all; height += lineHeight + BattleCardDrawer.UNIT_LINE_GAP) {
       final PlacedCard placed = draw(card, new Dimension(1200, height));
       assertThat(new Rectangle(0, 0, 1200, height).contains(placed.bounds())).isTrue();
       assertThat(okButton(placed)).isNotNull();
@@ -350,8 +351,12 @@ class BattleCardDrawerTest extends AbstractClientSettingTestCase {
   }
 
   @ParameterizedTest
-  @ValueSource(ints = {300, 400, 500, 900, 1400})
-  void theCardKeepsItsSizeWhenTheUnitsLeftFitOnlyLater(final int viewHeight) {
+  @CsvSource({
+    "300, true", "400, true", "500, true", "900, true", "1400, true",
+    "300, false", "400, false", "500, false", "900, false", "1400, false"
+  })
+  void theCardKeepsItsSizeWhenTheUnitsLeftFitOnlyLater(final int viewHeight, final boolean inRows) {
+    ClientSetting.battleUnitsInRows.setValue(inRows);
     final Dimension viewport = new Dimension(1200, viewHeight);
     final List<Unit> units = allKindsOfUnits();
     final BattleCard card = newCard(units);
@@ -374,6 +379,23 @@ class BattleCardDrawerTest extends AbstractClientSettingTestCase {
     }
 
     assertThat(cards).hasSize(1);
+  }
+
+  @Test
+  void theOtherLayoutOfTheUnitsGetsItsOwnSizeAtOnce() {
+    final Dimension viewport = new Dimension(1200, 1400);
+    final BattleCard card = newCard(allKindsOfUnits());
+    card.setStrengths(strengthsByType());
+    card.ask(retreatQuestion(), 0);
+    final Rectangle fight = new Rectangle(200, 200, 50, 50);
+    final BattleCardSpot spot = new BattleCardSpot();
+    draw(card, viewport, fight, spot);
+
+    for (final boolean inRows : List.of(false, true)) {
+      ClientSetting.battleUnitsInRows.setValue(inRows);
+      assertThat(draw(card, viewport, fight, spot).bounds().height)
+          .isEqualTo(draw(card, viewport, fight, new BattleCardSpot()).bounds().height);
+    }
   }
 
   private BattleQuestion retreatQuestion() {

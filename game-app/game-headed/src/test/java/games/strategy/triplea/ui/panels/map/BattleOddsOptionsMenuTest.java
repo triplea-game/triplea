@@ -30,6 +30,8 @@ import javax.swing.event.PopupMenuEvent;
 import javax.swing.event.PopupMenuListener;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 class BattleOddsOptionsMenuTest extends AbstractClientSettingTestCase {
@@ -111,20 +113,27 @@ class BattleOddsOptionsMenuTest extends AbstractClientSettingTestCase {
     assertThat(ClientSetting.spinBattleDice.getValueOrThrow()).isFalse();
   }
 
-  @Test
-  void theBoostsCanBeHidden() {
+  @ParameterizedTest
+  @MethodSource
+  void theLookOfTheUnitsCanBeChanged(final String text, final ClientSetting<Boolean> setting) {
     final JPopupMenu menu =
         BattleOddsOptionsMenu.forFight(Set.of(), NOTHING_CHOSEN, chosen -> {}, () -> {}, false);
     final JCheckBox box =
         all(menu, JCheckBox.class).stream()
-            .filter(checkBox -> checkBox.getText().equals("Show boosts"))
+            .filter(checkBox -> checkBox.getText().equals(text))
             .findFirst()
             .orElseThrow();
     assertThat(box.isSelected()).isTrue();
 
     box.doClick();
 
-    assertThat(ClientSetting.showBattleBoosts.getValueOrThrow()).isFalse();
+    assertThat(setting.getValueOrThrow()).isFalse();
+  }
+
+  static List<Arguments> theLookOfTheUnitsCanBeChanged() {
+    return List.of(
+        Arguments.of("Show boosts", ClientSetting.showBattleBoosts),
+        Arguments.of("One row per power", ClientSetting.battleUnitsInRows));
   }
 
   @ParameterizedTest

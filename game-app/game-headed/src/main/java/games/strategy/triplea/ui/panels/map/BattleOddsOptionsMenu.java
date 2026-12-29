@@ -148,6 +148,10 @@ final class BattleOddsOptionsMenu {
         panel,
         settingBox("calc.BattleCardDrawer.showBoosts", ClientSetting.showBattleBoosts),
         null);
+    addRow(
+        panel,
+        settingBox("calc.BattleCardDrawer.unitsInRows", ClientSetting.battleUnitsInRows),
+        null);
     menu.add(panel);
     MapMenuStyle.apply(menu);
     return menu;

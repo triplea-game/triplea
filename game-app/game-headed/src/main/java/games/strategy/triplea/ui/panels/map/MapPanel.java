@@ -146,7 +146,7 @@ public class MapPanel extends ImageScrollerLargeView {
           () -> mouseShadowImage != null,
           battleStory,
           MapPanel::currentTimeMillis);
-  private final Consumer<GameSetting<Boolean>> boostsShownOrHidden = setting -> repaint();
+  private final Consumer<GameSetting<Boolean>> battleCardLookChanged = setting -> repaint();
   private volatile boolean waitingBattlesUsable = true;
   private final WaitingBattles waitingBattles =
       new WaitingBattles(
@@ -896,12 +896,14 @@ public class MapPanel extends ImageScrollerLargeView {
   @Override
   public void addNotify() {
     super.addNotify();
-    ClientSetting.showBattleBoosts.addListener(boostsShownOrHidden);
+    ClientSetting.showBattleBoosts.addListener(battleCardLookChanged);
+    ClientSetting.battleUnitsInRows.addListener(battleCardLookChanged);
   }
 
   @Override
   public void removeNotify() {
-    ClientSetting.showBattleBoosts.removeListener(boostsShownOrHidden);
+    ClientSetting.showBattleBoosts.removeListener(battleCardLookChanged);
+    ClientSetting.battleUnitsInRows.removeListener(battleCardLookChanged);
     super.removeNotify();
   }
 
