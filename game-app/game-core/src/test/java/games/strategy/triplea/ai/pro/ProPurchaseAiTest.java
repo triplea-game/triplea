@@ -1208,6 +1208,37 @@ public class ProPurchaseAiTest {
     assertThat(japanese(ww2v3).getUnits()).isNotEmpty().noneMatch(Matches.unitIsLand());
   }
 
+  /// Six American battleships next to Japan would sink any ships it can buy this turn or next.
+  @Test
+  void betaBuysPlanesAgainstAFleetThatKeepsItsShipsOut() {
+    final GameData ww2v3 = japanWithStrandedTroopsNextToBattleships(6);
+
+    purchaseFor(japanese(ww2v3), "japanesePurchase", 24, true);
+
+    assertThat(japanese(ww2v3).getUnits()).hasSize(2).allMatch(Matches.unitIsAir());
+  }
+
+  /// One battleship sinks what 10 PUs buy, but not what they buy with next turn's income added.
+  @Test
+  void betaSavesUpForShipsThatHoldNextTurn() {
+    final GameData ww2v3 = japanWithStrandedTroopsNextToBattleships(1);
+
+    purchaseFor(japanese(ww2v3), "japanesePurchase", 10, true);
+
+    assertThat(japanese(ww2v3).getUnits()).isEmpty();
+  }
+
+  private static GameData japanWithStrandedTroopsNextToBattleships(final int battleships) {
+    final GameData ww2v3 = japanWithAFactoryInManchuria();
+    final Territory manchuria = territory("Manchuria", ww2v3);
+    removeFrom(manchuria, manchuria.getMatches(Matches.unitCanProduceUnits()));
+    addTo(territory("Japan", ww2v3), infantry(ww2v3).create(20, japanese(ww2v3)));
+    addTo(
+        territory("61 Sea Zone", ww2v3),
+        battleship(ww2v3).create(battleships, GameDataTestUtil.americans(ww2v3)));
+    return ww2v3;
+  }
+
   /// The factory in Manchuria could use all 14 PUs, but six more infantry already wait in Japan
   /// with no transport near.
   @Test
