@@ -9,6 +9,7 @@ import games.strategy.triplea.ai.pro.data.ProTerritoryManager;
 import games.strategy.triplea.ai.pro.util.ProMatches;
 import games.strategy.triplea.ai.pro.util.ProOddsCalculator;
 import games.strategy.triplea.delegate.Matches;
+import games.strategy.triplea.delegate.move.validation.AirMovementValidator;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
@@ -95,6 +96,26 @@ class ProPlaneLandings {
     return totalLoss;
   }
 
+  /**
+   * Whether the carriers among {@code units}, which fight in {@code battle}, have room for each
+   * plane that can reach neither land nor its own carrier. {@code movedAway} as in {@link
+   * #findLoss}.
+   */
+  boolean canAllLand(
+      final Collection<Unit> units, final Territory battle, final Collection<Unit> movedAway) {
+    final List<Unit> needingDeck =
+        CollectionUtils.getMatches(
+            units,
+            Matches.unitCanLandOnCarrier()
+                .and(
+                    plane ->
+                        !canReturnToCarrier(
+                                plane, battle, proData.getUnitTerritory(plane), movedAway)
+                            && !hasLandInReach(plane, battle)));
+    return AirMovementValidator.carrierCost(needingDeck)
+        <= AirMovementValidator.carrierCapacity(units, battle);
+  }
+
   private boolean canReturnToCarrier(
       final Unit plane,
       final Territory battle,
@@ -102,6 +123,10 @@ class ProPlaneLandings {
       final Collection<Unit> movedAway) {
     return home.anyUnitsMatch(Matches.unitIsCarrier().and(unit -> !movedAway.contains(unit)))
         && (home.equals(battle) || findTerritoriesInReach(plane, battle).contains(home));
+  }
+
+  boolean hasLandInReach(final Unit plane, final Territory battle) {
+    return !findPlaces(plane, battle).isEmpty();
   }
 
   private List<Territory> findPlaces(final Unit plane, final Territory battle) {
