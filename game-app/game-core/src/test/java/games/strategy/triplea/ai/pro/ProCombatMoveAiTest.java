@@ -1343,7 +1343,7 @@ class ProCombatMoveAiTest {
 
   @Test
   void hardBetaAttacksWithAFleetThatCantEscapeAnyway() {
-    assertThat(japaneseAttackersOf52SeaZone(PACIFIC, "battleship", "cruiser")).isNotEmpty();
+    assertThat(japaneseAttackersOf52SeaZone(PACIFIC, "battleship", "destroyer")).isNotEmpty();
   }
 
   private static final Set<String> HAWAII = Set.of("Hawaiian Islands");
@@ -1356,7 +1356,8 @@ class ProCombatMoveAiTest {
           "Okinawa",
           "Formosa",
           "Caroline Islands",
-          "Midway");
+          "Midway",
+          "Soviet Far East");
 
   /// The Japanese fleet stands in 60 Sea Zone. American fighters reach 52 Sea Zone from Hawaii, but
   /// not every zone the fleet can go to.
