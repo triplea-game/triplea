@@ -3787,7 +3787,15 @@ class ProPurchaseAi {
 
   private static void doPlace(
       final Territory t, final Collection<Unit> toPlace, final IAbstractPlaceDelegate del) {
-    for (final Unit unit : toPlace) {
+    // Every placement at sea is refused until the decks there hold all waiting planes, which can
+    // take several new carriers at once
+    final List<Unit> oneByOne = new ArrayList<>(toPlace);
+    final List<Unit> carriers = CollectionUtils.getMatches(toPlace, Matches.unitIsCarrier());
+    if (!carriers.isEmpty()
+        && del.placeUnits(carriers, t, IAbstractPlaceDelegate.BidMode.NOT_BID).isEmpty()) {
+      oneByOne.removeAll(carriers);
+    }
+    for (final Unit unit : oneByOne) {
       del.placeUnits(List.of(unit), t, IAbstractPlaceDelegate.BidMode.NOT_BID)
           .ifPresent(
               message -> {

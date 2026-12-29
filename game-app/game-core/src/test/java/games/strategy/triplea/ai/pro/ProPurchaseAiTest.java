@@ -134,6 +134,34 @@ public class ProPurchaseAiTest {
   }
 
   @Test
+  void placesTogetherTheCarriersThatWaitingPlanesNeed() throws Exception {
+    final GameData ww2v3 = TestMapGameData.WW2V3_1941.getGameData();
+    final GamePlayer japanese = japanese(ww2v3);
+    final Territory zone = territory("62 Sea Zone", ww2v3);
+    removeFrom(zone, zone.getUnits());
+    addTo(zone, fighter(ww2v3).create(4, japanese));
+    final List<Unit> bought = new ArrayList<>(transport(ww2v3).create(1, japanese));
+    bought.addAll(carrier(ww2v3).create(2, japanese));
+    ww2v3.performChange(ChangeFactory.addUnits(japanese, bought));
+    final IDelegateBridge bridge = newDelegateBridge(japanese);
+    advanceToStep(bridge, "japanesePlace");
+    final PlaceDelegate placeDelegate = new PlaceDelegate();
+    placeDelegate.initialize("place");
+    placeDelegate.setDelegateBridgeAndPlayer(bridge);
+    placeDelegate.start();
+    final PlayerBridge playerBridge = Mockito.mock(PlayerBridge.class);
+    when(playerBridge.getGameData()).thenReturn(ww2v3);
+    ClientSetting.setPreferences(new MemoryPreferences());
+    ClientSetting.aiMovePauseDuration.setValue(0);
+    final ProAi ai = new ProAi("Test Name", "Test Player Label");
+    ai.initialize(playerBridge, japanese);
+
+    ai.place(false, placeDelegate, ww2v3, japanese);
+
+    assertThat(zone.getUnits()).containsAll(bought);
+  }
+
+  @Test
   void mostHitPointsPerPuPicksInfantryOverArmourAndFighters() {
     final List<ProPurchaseOption> options = germanLandAndAirOptions();
 
