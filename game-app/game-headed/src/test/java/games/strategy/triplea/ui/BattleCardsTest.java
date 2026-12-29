@@ -471,29 +471,16 @@ class BattleCardsTest extends AbstractClientSettingTestCase {
   }
 
   @Test
-  void onlyContinueIsAnsweredWhenBattlesArePlayedInARow() {
+  void theNextBattleStartingByItselfAnswersNothingInABattle() {
     ClientSetting.playBattlesInARow.setValue(true);
     start(karelia);
     cards.setSteps(ROUND);
     cards.roll(oneHit("Germans"), GERMANS_FIRE);
     final AtomicBoolean continued = new AtomicBoolean();
     cards.askToContinue(() -> continued.set(true));
-    assertThat(continued).as("dice still spin").isFalse();
-    letTheDiceLand();
-    assertThat(continued).isTrue();
-
-    cards.askToRetreat("Germans retreat?", List.of(ukraine), to -> {});
-    letTheDiceLand();
-    assertThat(labels()).contains("Fight on");
-  }
-
-  @Test
-  void aDefenderIsStillAskedToContinue() {
-    ClientSetting.playBattlesInARow.setValue(true);
-    start(karelia, Set.of(Side.DEFENSE));
-    cards.askToContinue(() -> {});
     letTheDiceLand();
 
+    assertThat(continued).isFalse();
     assertThat(labels()).containsExactly("Continue");
   }
 

@@ -29,8 +29,8 @@ import javax.annotation.Nullable;
  * space press the highlighted button of a card that asks something, which is its main button until
  * tab moves on to another. The mouse over a card keeps it from fading. A card can be dragged by any
  * part that is not a button. The wheel scrolls a list of units that is too long for the screen.
- * While units are being moved, clicks and keys go to the map. Methods return true when the event
- * was for a card, so the map must not handle it too.
+ * Other clicks on a card do nothing. While units are being moved, clicks and keys go to the map.
+ * Methods return true when the event was for a card, so the map must not handle it too.
  */
 final class BattleCardControls {
   // the second click of a double-click is not for a question that only just came up
@@ -43,6 +43,7 @@ final class BattleCardControls {
   private List<PlacedCard> placed = List.of();
   private Point mouse = new Point(-1, -1);
   private boolean pressed;
+  private final Set<Integer> buttonsPressedOnCard = new HashSet<>();
   private @Nullable Object pressedButton;
   private @Nullable BattleCard pressedCard;
   private @Nullable BattleCardSpot pressedSpot;
@@ -92,13 +93,18 @@ final class BattleCardControls {
   }
 
   boolean mousePressed(final MouseEvent e) {
+    final boolean onCard = !movingUnits.getAsBoolean() && cardAt(e.getPoint()).isPresent();
     pressed =
-        e.getButton() == MouseEvent.BUTTON1
+        onCard
+            && e.getButton() == MouseEvent.BUTTON1
             && !e.isShiftDown()
             && !e.isControlDown()
-            && !e.isAltDown()
-            && !movingUnits.getAsBoolean()
-            && cardAt(e.getPoint()).isPresent();
+            && !e.isAltDown();
+    if (onCard) {
+      buttonsPressedOnCard.add(e.getButton());
+    } else {
+      buttonsPressedOnCard.remove(e.getButton());
+    }
     pressedButton =
         buttonAt(e.getPoint())
             .map(CardButton::key)
@@ -114,7 +120,7 @@ final class BattleCardControls {
       cardAtPress = card.get().bounds().getLocation();
     }
     dragged = false;
-    return pressed;
+    return onCard;
   }
 
   private boolean isTooSoon(final Object button) {
@@ -157,8 +163,9 @@ final class BattleCardControls {
   }
 
   boolean mouseReleased(final MouseEvent e) {
+    final boolean wasPressedOnCard = buttonsPressedOnCard.remove(e.getButton());
     if (!pressed || e.getButton() != MouseEvent.BUTTON1) {
-      return false;
+      return wasPressedOnCard;
     }
     pressed = false;
     letGo();
@@ -181,13 +188,7 @@ final class BattleCardControls {
                 // a question can come up under a mouse button that is already down
                 buttonAt(e.getPoint())
                     .filter(button -> button.key().equals(pressedButton))
-                    .ifPresentOrElse(
-                        button -> button.action().run(),
-                        () -> {
-                          if (card == pressedCard && pressedButton == null) {
-                            card.closeAgain();
-                          }
-                        });
+                    .ifPresent(button -> button.action().run());
               }
               repaint.run();
             });

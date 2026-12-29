@@ -16,10 +16,12 @@ import games.strategy.triplea.odds.calculator.BattleOddsOptions.Option;
 import games.strategy.triplea.settings.AbstractClientSettingTestCase;
 import games.strategy.triplea.settings.ClientSetting;
 import games.strategy.triplea.ui.panels.map.BattleCardDrawer.CardButton;
+import games.strategy.triplea.ui.panels.map.BattleCardDrawer.CloseButton;
 import games.strategy.triplea.ui.panels.map.BattleCardDrawer.PlacedCard;
 import games.strategy.triplea.ui.panels.map.BattleQuestion.AnswerKind;
 import games.strategy.triplea.xml.TestMapGameData;
 import java.awt.Dimension;
+import java.awt.Graphics2D;
 import java.awt.Point;
 import java.awt.Rectangle;
 import java.awt.geom.Point2D;
@@ -36,12 +38,14 @@ import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import javax.annotation.Nullable;
+import javax.swing.JLabel;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 class BattleCardDrawerTest extends AbstractClientSettingTestCase {
+  private boolean diceDrawnAsLines;
   private final GameData gameData = TestMapGameData.REVISED.getGameData();
 
   @ParameterizedTest
@@ -210,18 +214,56 @@ class BattleCardDrawerTest extends AbstractClientSettingTestCase {
             (side, lost) -> 0);
     card.setStrengths(strengthsByType());
     card.ask(retreatQuestion(), 0);
-    final int all = draw(card, new Dimension(1200, 1400)).hints().size();
+    final int all = unitsShown(draw(card, new Dimension(1200, 1400)));
 
     int before = 0;
-    for (int height = 230; before < all; height += 29) {
+    for (int height = 230; before < all; height += BattleCardDrawer.BOX_LINE_HEIGHT + 2) {
       final PlacedCard placed = draw(card, new Dimension(1200, height));
       assertThat(new Rectangle(0, 0, 1200, height).contains(placed.bounds())).isTrue();
       assertThat(okButton(placed)).isNotNull();
-      final int shown = placed.hints().size();
+      final int shown = unitsShown(placed);
       assertThat(shown).as("each line more shows more units, at " + height).isGreaterThan(before);
       before = shown;
     }
     assertThat(before).isEqualTo(all);
+  }
+
+  private static int unitsShown(final PlacedCard placed) {
+    return (int) placed.hints().stream().filter(hint -> hint.picture().isEmpty()).count();
+  }
+
+  @Test
+  void theUnitsLeftOutShowAboveTheAnswers() {
+    final BattleCard card = newCard(allKindsOfUnits());
+    card.setStrengths(strengthsByType());
+    card.ask(retreatQuestion(), 0);
+    final Dimension viewport = new Dimension(1200, 300);
+    final BufferedImage image =
+        new BufferedImage(viewport.width, viewport.height, BufferedImage.TYPE_INT_ARGB);
+    final Rectangle fight = new Rectangle(200, 200, 50, 50);
+    final PlacedCard placed =
+        newDrawer(image, viewport, new ArrayList<>())
+            .draw(
+                card,
+                new BattleCardSpot.Fight(fight, List.of(fight), new Point()),
+                new BattleCardSpot(),
+                territory -> new Point2D.Double());
+    final BattleCardDrawer.Hint more =
+        placed.hints().stream()
+            .filter(hint -> hint.picture().isPresent())
+            .findFirst()
+            .orElseThrow();
+    final int[] above = pixels(image, 0, more.bounds().y);
+    final int[] below = pixels(image, more.bounds().y, viewport.height);
+
+    BattleCardDrawer.drawHint(image.createGraphics(), more, more.bounds().getLocation(), viewport);
+
+    assertThat(pixels(image, 0, more.bounds().y)).isNotEqualTo(above);
+    assertThat(pixels(image, more.bounds().y, viewport.height)).isEqualTo(below);
+  }
+
+  private static int[] pixels(final BufferedImage image, final int top, final int bottom) {
+    return image.getRGB(0, top, image.getWidth(), bottom - top, null, 0, image.getWidth());
   }
 
   @ParameterizedTest
@@ -447,6 +489,121 @@ class BattleCardDrawerTest extends AbstractClientSettingTestCase {
     card.roll(Side.DEFENSE, null, new DiceRoll(dice, 4, 4, "British"), 0);
   }
 
+  @Test
+  void aDieShowsItsRealFaceBeforeItLandsButAHitOnlyOnceItLands() {
+    final BattleCard card = newCard(allKindsOfUnits().subList(0, 1));
+    final List<Die> dice = List.of(new Die(2, 4, DieType.HIT));
+    card.roll(Side.DEFENSE, null, new DiceRoll(dice, 1, 1, "British"), 0);
+    final Dimension viewport = new Dimension(1000, 800);
+    final List<String> shown = new ArrayList<>();
+    for (int now = 0; now < 2 * BattleCard.DICE_LAND_MS; now += 10) {
+      final BufferedImage image =
+          new BufferedImage(viewport.width, viewport.height, BufferedImage.TYPE_INT_ARGB);
+      final Rectangle fight = new Rectangle(200, 200, 50, 50);
+      newDrawer(image, viewport, new ArrayList<>(), shown, now)
+          .draw(
+              card,
+              new BattleCardSpot.Fight(fight, List.of(fight), new Point()),
+              new BattleCardSpot(),
+              territory -> new Point2D.Double());
+    }
+
+    final int landed = BattleCard.DICE_LAND_MS / 10;
+    assertThat(shown.subList(landed - 10, landed)).containsOnly("3 MISS");
+    assertThat(shown.subList(landed, shown.size())).containsOnly("3 HIT");
+  }
+
+  @Test
+  void theDieOfACountedRowLandsWithTheOtherDice() {
+    final BattleCard card = newCard(allKindsOfUnits().subList(0, 1));
+    final List<Die> dice =
+        IntStream.range(0, 31)
+            .mapToObj(i -> new Die(1, i < 27 ? 2 : i < 30 ? 3 : 4, DieType.HIT))
+            .toList();
+    card.roll(Side.DEFENSE, null, new DiceRoll(dice, 31, 31, "British"), 0);
+
+    assertThat(diceShownAt(card, BattleCard.DICE_LAND_MS - 1))
+        .hasSize(1 + 3 + 1)
+        .containsOnly("2 MISS");
+    assertThat(diceShownAt(card, BattleCard.DICE_LAND_MS)).hasSize(1 + 3 + 1).containsOnly("2 HIT");
+  }
+
+  @Test
+  void diceThatDoNotSpinShowTheirResultFromTheStart() {
+    ClientSetting.spinBattleDice.setValue(false);
+    final BattleCard card = newCard(allKindsOfUnits().subList(0, 1));
+    rollFourDice(card);
+
+    assertThat(diceShownAt(card, 0)).hasSize(4).containsOnly("1 HIT");
+  }
+
+  private List<String> diceShownAt(final BattleCard card, final long now) {
+    final Dimension viewport = new Dimension(1000, 800);
+    final BufferedImage image =
+        new BufferedImage(viewport.width, viewport.height, BufferedImage.TYPE_INT_ARGB);
+    final Rectangle fight = new Rectangle(200, 200, 50, 50);
+    final List<String> shown = new ArrayList<>();
+    newDrawer(image, viewport, new ArrayList<>(), shown, now)
+        .draw(
+            card,
+            new BattleCardSpot.Fight(fight, List.of(fight), new Point()),
+            new BattleCardSpot(),
+            territory -> new Point2D.Double());
+    return shown;
+  }
+
+  @Test
+  void hoverTextIsMeasuredAtTheScaleItIsDrawnAt() {
+    final Graphics2D g = new BufferedImage(9, 9, BufferedImage.TYPE_INT_ARGB).createGraphics();
+    g.scale(1.25, 1.25);
+    MapCardStyle.setRenderingHints(g);
+
+    final JLabel label = BattleCardDrawer.hintLabel(g, "Transporting Cost: <b>3</b>");
+
+    assertThat(label.getFontMetrics(label.getFont())).isEqualTo(g.getFontMetrics(label.getFont()));
+  }
+
+  @Test
+  void onlyDiceDrawnAsLinesGetABackground() {
+    final int[] onCard = drawFourDice();
+    diceDrawnAsLines = true;
+    final int[] onBackground = drawFourDice();
+
+    assertThat(IntStream.range(0, onCard.length).filter(i -> onCard[i] != onBackground[i]).count())
+        .isBetween(4L * 20 * 20, 4L * 25 * 25);
+  }
+
+  private int[] drawFourDice() {
+    final BattleCard card = newCard(allKindsOfUnits().subList(0, 1));
+    rollFourDice(card);
+    final Dimension viewport = new Dimension(1000, 800);
+    final BufferedImage image =
+        new BufferedImage(viewport.width, viewport.height, BufferedImage.TYPE_INT_ARGB);
+    final Rectangle fight = new Rectangle(200, 200, 50, 50);
+    newDrawer(image, viewport, new ArrayList<>())
+        .draw(
+            card,
+            new BattleCardSpot.Fight(fight, List.of(fight), new Point()),
+            new BattleCardSpot(),
+            territory -> new Point2D.Double());
+    return pixels(image, 0, viewport.height);
+  }
+
+  @Test
+  void aDieGrowsWhileItTurnsAndStaysWithinItsPlace() {
+    double before = 0;
+    for (int degrees = 360; degrees >= 0; degrees--) {
+      final double angle = Math.toRadians(degrees);
+      final double size = BattleCardDrawer.sizeOfTurningDie(angle);
+      assertThat(size).as("at " + degrees).isGreaterThan(before);
+      assertThat(size * (Math.abs(Math.sin(angle)) + Math.abs(Math.cos(angle))))
+          .as("width at " + degrees)
+          .isLessThan(1.0001);
+      before = size;
+    }
+    assertThat(before).isEqualTo(1);
+  }
+
   private BattleQuestion lossQuestion(final List<Unit> units, final int hits) {
     return BattleQuestion.builder()
         .side(Side.OFFENSE)
@@ -605,10 +762,14 @@ class BattleCardDrawerTest extends AbstractClientSettingTestCase {
     final Rectangle row = newDrawer(viewport).drawBadge(card, fight, spot).bounds();
     card.openAgain();
 
-    final Rectangle open =
-        newDrawer(viewport).draw(card, fight, spot, territory -> new Point()).bounds();
+    final PlacedCard placed = newDrawer(viewport).draw(card, fight, spot, territory -> new Point());
+    final Rectangle open = placed.bounds();
 
     assertThat(open.contains(row)).isTrue();
+    assertThat(placed.buttons())
+        .filteredOn(button -> button.key() instanceof CloseButton)
+        .singleElement()
+        .satisfies(arrow -> assertThat(row.contains(arrow.bounds())).isTrue());
     assertThat(new Rectangle(viewport).contains(open)).isTrue();
     if (fightY > 5) {
       assertThat(open.intersects(units)).isFalse();
@@ -619,25 +780,37 @@ class BattleCardDrawerTest extends AbstractClientSettingTestCase {
     assertThat(newDrawer(viewport).drawBadge(card, fight, spot).bounds()).isEqualTo(row);
   }
 
-  private static BattleCardDrawer newDrawer(final Dimension viewport) {
+  private BattleCardDrawer newDrawer(final Dimension viewport) {
     return newDrawer(viewport, new ArrayList<>());
   }
 
-  private static BattleCardDrawer newDrawer(
-      final Dimension viewport, final List<String> flagsShown) {
+  private BattleCardDrawer newDrawer(final Dimension viewport, final List<String> flagsShown) {
     return newDrawer(
         new BufferedImage(viewport.width, viewport.height, BufferedImage.TYPE_INT_ARGB),
         viewport,
         flagsShown);
   }
 
-  private static BattleCardDrawer newDrawer(
+  private BattleCardDrawer newDrawer(
       final BufferedImage image, final Dimension viewport, final List<String> flagsShown) {
+    return newDrawer(image, viewport, flagsShown, new ArrayList<>(), 60_000);
+  }
+
+  private BattleCardDrawer newDrawer(
+      final BufferedImage image,
+      final Dimension viewport,
+      final List<String> flagsShown,
+      final List<String> diceShown,
+      final long now) {
     final BufferedImage picture = new BufferedImage(40, 40, BufferedImage.TYPE_INT_ARGB);
     return new BattleCardDrawer(
         image.createGraphics(),
         new BattleCardDrawer.Pictures(
-            (value, type) -> picture,
+            (value, type) -> {
+              diceShown.add(value + " " + type);
+              return picture;
+            },
+            (value, type) -> diceDrawnAsLines,
             unit -> picture,
             player -> {
               flagsShown.add(player);
@@ -646,16 +819,16 @@ class BattleCardDrawerTest extends AbstractClientSettingTestCase {
             (type, owner, count) -> count + " " + type.getName() + " of " + owner.getName()),
         6,
         viewport,
-        60_000,
+        now,
         (question, button) -> {},
         (card, button) -> {});
   }
 
-  private static PlacedCard draw(final BattleCard card, final Dimension viewport) {
+  private PlacedCard draw(final BattleCard card, final Dimension viewport) {
     return draw(card, viewport, new Rectangle(200, 200, 50, 50), new BattleCardSpot());
   }
 
-  private static PlacedCard draw(
+  private PlacedCard draw(
       final BattleCard card,
       final Dimension viewport,
       final Rectangle fight,

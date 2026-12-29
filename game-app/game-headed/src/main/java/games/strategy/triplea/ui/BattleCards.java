@@ -14,7 +14,6 @@ import games.strategy.triplea.delegate.battle.IBattle.BattleType;
 import games.strategy.triplea.delegate.data.CasualtyDetails;
 import games.strategy.triplea.odds.calculator.BattleOddsOptions;
 import games.strategy.triplea.odds.calculator.PendingBattleSetup;
-import games.strategy.triplea.settings.ClientSetting;
 import games.strategy.triplea.ui.panels.map.BattleCard;
 import games.strategy.triplea.ui.panels.map.BattleQuestion;
 import games.strategy.triplea.ui.panels.map.BattleQuestion.Answer;
@@ -522,18 +521,11 @@ final class BattleCards {
 
   private void ask(final BattleQuestion question) {
     battle.retreatQuestionExpected = false;
-    if (isAnsweredForPlayer(battle, question)) {
+    if (battle.card.isAnsweredByFightingToTheEnd(question)) {
       battle.answerForPlayer = question;
     } else {
       battle.card.ask(question, clock.getAsLong());
     }
-  }
-
-  private static boolean isAnsweredForPlayer(final Battle battle, final BattleQuestion question) {
-    return battle.card.isAnsweredByFightingToTheEnd(question)
-        || (question.isOnlyToContinue()
-            && battle.attackerAsked
-            && ClientSetting.playBattlesInARow.getValueOrThrow());
   }
 
   private void answerForPlayer(final long now) {
@@ -541,7 +533,7 @@ final class BattleCards {
       return;
     }
     final BattleQuestion question = battle.answerForPlayer;
-    if (!isAnsweredForPlayer(battle, question)) {
+    if (!battle.card.isAnsweredByFightingToTheEnd(question)) {
       battle.answerForPlayer = null;
       battle.card.ask(question, now);
     } else if (now >= battle.card.getLandsAt() + ANSWER_FOR_PLAYER_AFTER_MS) {

@@ -333,16 +333,6 @@ enum ClientSettingSwingUiBinding implements GameSettingUiBinding<JComponent> {
     }
   },
 
-  MOVE_TO_NEXT_BATTLE_BINDING(
-      "settings.ClientSettingSwingUiBinding.moveToNextBattle.title",
-      SettingType.COMBAT,
-      "settings.ClientSettingSwingUiBinding.moveToNextBattle.description") {
-    @Override
-    public SelectionComponent<JComponent> newSelectionComponent() {
-      return booleanRadioButtons(ClientSetting.moveToNextBattle);
-    }
-  },
-
   PLAY_BATTLES_IN_A_ROW_BINDING(
       "settings.ClientSettingSwingUiBinding.playBattlesInARow.title",
       SettingType.COMBAT,
@@ -350,6 +340,16 @@ enum ClientSettingSwingUiBinding implements GameSettingUiBinding<JComponent> {
     @Override
     public SelectionComponent<JComponent> newSelectionComponent() {
       return booleanRadioButtons(ClientSetting.playBattlesInARow);
+    }
+  },
+
+  SPIN_BATTLE_DICE_BINDING(
+      "settings.ClientSettingSwingUiBinding.spinBattleDice.title",
+      SettingType.COMBAT,
+      "settings.ClientSettingSwingUiBinding.spinBattleDice.description") {
+    @Override
+    public SelectionComponent<JComponent> newSelectionComponent() {
+      return booleanRadioButtons(ClientSetting.spinBattleDice);
     }
   },
 

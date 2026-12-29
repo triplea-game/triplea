@@ -14,6 +14,7 @@ import games.strategy.triplea.delegate.Die.DieType;
 import games.strategy.triplea.delegate.battle.BattleState.Side;
 import games.strategy.triplea.settings.AbstractClientSettingTestCase;
 import games.strategy.triplea.ui.panels.map.BattleCardDrawer.CardButton;
+import games.strategy.triplea.ui.panels.map.BattleCardDrawer.CloseButton;
 import games.strategy.triplea.ui.panels.map.BattleCardDrawer.PlacedCard;
 import games.strategy.triplea.ui.panels.map.BattleCardDrawer.ScrolledLosses;
 import games.strategy.triplea.ui.panels.map.BattleQuestion.AnswerKind;
@@ -31,6 +32,7 @@ import java.util.Map;
 import java.util.function.UnaryOperator;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockMakers;
 
@@ -434,9 +436,12 @@ class BattleCardControlsTest extends AbstractClientSettingTestCase {
   }
 
   @Test
-  void otherClicksGoToTheMap() {
+  void onlyClicksBesideTheCardOrWhileMovingUnitsGoToTheMap() {
     assertThat(click(90, 0)).as("beside the card").isFalse();
-    assertThat(click(120, InputEvent.SHIFT_DOWN_MASK)).as("selecting units").isFalse();
+    assertThat(click(120, InputEvent.SHIFT_DOWN_MASK)).as("on the card").isTrue();
+    assertThat(handler.mousePressed(rightButton(MouseEvent.MOUSE_PRESSED))).isTrue();
+    assertThat(handler.mouseDragged(rightButton(MouseEvent.MOUSE_DRAGGED))).as("pans").isFalse();
+    assertThat(handler.mouseReleased(rightButton(MouseEvent.MOUSE_RELEASED))).isTrue();
     assertThat(click(120, 0)).as("on the card").isTrue();
     movingUnits = true;
     assertThat(click(120, 0)).as("moving units").isFalse();
@@ -455,7 +460,7 @@ class BattleCardControlsTest extends AbstractClientSettingTestCase {
   }
 
   @Test
-  void aClickOpensAFinishedBattleAndAnotherOrEscapeClosesIt() {
+  void aClickOpensAFinishedBattleAndOnlyItsArrowOrEscapeClosesIt() {
     card.roll(Side.OFFENSE, null, new DiceRoll(List.of(new Die(5, 1, DieType.MISS)), 0, 0, ""), 0);
     card.keep();
     card.end("Germans win", 0);
@@ -464,7 +469,17 @@ class BattleCardControlsTest extends AbstractClientSettingTestCase {
 
     click(120, 0);
     assertThat(card.isOpenedAgain()).isTrue();
-    click(105, 0);
+    handler.setPlaced(
+        List.of(
+            withButtons(
+                List.of(
+                    new CardButton(
+                        new Rectangle(100, 100, 10, 10),
+                        new CloseButton(card),
+                        card::closeAgain)))));
+    click(150, 0);
+    assertThat(card.isOpenedAgain()).as("a click beside the arrow").isTrue();
+    click(105, 105, 0);
     assertThat(card.isBadge()).isTrue();
 
     click(120, 0);
@@ -555,6 +570,28 @@ class BattleCardControlsTest extends AbstractClientSettingTestCase {
     assertThat(handler.mouseReleased(event(MouseEvent.MOUSE_RELEASED, x, y, modifiers)))
         .isEqualTo(pressed);
     return pressed;
+  }
+
+  private static MouseEvent rightButton(final int id) {
+    return new MouseEvent(
+        mock(Component.class), id, 0, 0, 120, 110, 120, 110, 1, false, MouseEvent.BUTTON3);
+  }
+
+  @ParameterizedTest
+  @CsvSource({"1,3,1,3", "1,3,3,1", "3,1,1,3", "3,1,3,1"})
+  void twoButtonsAtOnceOnACardDoNotReachTheMap(
+      final int down1, final int down2, final int up1, final int up2) {
+    assertThat(handler.mousePressed(button(MouseEvent.MOUSE_PRESSED, 150, down1))).isTrue();
+    assertThat(handler.mousePressed(button(MouseEvent.MOUSE_PRESSED, 150, down2))).isTrue();
+    assertThat(handler.mouseReleased(button(MouseEvent.MOUSE_RELEASED, 150, up1))).isTrue();
+    assertThat(handler.mouseReleased(button(MouseEvent.MOUSE_RELEASED, 150, up2))).isTrue();
+
+    assertThat(handler.mousePressed(button(MouseEvent.MOUSE_PRESSED, 10, down1))).isFalse();
+    assertThat(handler.mouseReleased(button(MouseEvent.MOUSE_RELEASED, 10, down1))).isFalse();
+  }
+
+  private static MouseEvent button(final int id, final int x, final int button) {
+    return new MouseEvent(mock(Component.class), id, 0, 0, x, 110, x, 110, 1, false, button);
   }
 
   private static MouseEvent event(final int id, final int x, final int y, final int modifiers) {

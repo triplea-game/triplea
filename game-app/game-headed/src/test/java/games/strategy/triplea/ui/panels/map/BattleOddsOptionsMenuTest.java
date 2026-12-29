@@ -7,21 +7,30 @@ import games.strategy.triplea.odds.calculator.BattleOddsOptions.LossOrder;
 import games.strategy.triplea.odds.calculator.BattleOddsOptions.Option;
 import games.strategy.triplea.settings.AbstractClientSettingTestCase;
 import games.strategy.triplea.settings.ClientSetting;
+import java.awt.Color;
 import java.awt.Component;
 import java.awt.Container;
+import java.awt.image.BufferedImage;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.stream.Stream;
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
+import javax.swing.JLabel;
 import javax.swing.JPopupMenu;
 import javax.swing.JRadioButton;
 import javax.swing.JTextField;
+import javax.swing.JToggleButton;
+import javax.swing.LookAndFeel;
+import javax.swing.UIManager;
 import javax.swing.event.PopupMenuEvent;
 import javax.swing.event.PopupMenuListener;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class BattleOddsOptionsMenuTest extends AbstractClientSettingTestCase {
   @Test
@@ -89,6 +98,82 @@ class BattleOddsOptionsMenuTest extends AbstractClientSettingTestCase {
     find(menu, JCheckBox.class).doClick();
 
     assertThat(ClientSetting.playBattlesInARow.getValueOrThrow()).isTrue();
+  }
+
+  @Test
+  void theDiceStopSpinningInTheMenuOfEitherSide() {
+    final JPopupMenu menu =
+        BattleOddsOptionsMenu.forFight(Set.of(), NOTHING_CHOSEN, chosen -> {}, () -> {}, false);
+    assertThat(find(menu, JCheckBox.class).isSelected()).isTrue();
+
+    find(menu, JCheckBox.class).doClick();
+
+    assertThat(ClientSetting.spinBattleDice.getValueOrThrow()).isFalse();
+  }
+
+  @ParameterizedTest
+  @ValueSource(
+      strings = {
+        "com.formdev.flatlaf.FlatLightLaf",
+        "com.formdev.flatlaf.FlatDarkLaf",
+        "javax.swing.plaf.metal.MetalLookAndFeel",
+        "javax.swing.plaf.nimbus.NimbusLookAndFeel"
+      })
+  void theMenuOfAFightIsDarkOnEveryLookAndFeel(final String lookAndFeel) throws Exception {
+    final LookAndFeel before = UIManager.getLookAndFeel();
+    try {
+      UIManager.setLookAndFeel(lookAndFeel);
+      final JPopupMenu menu =
+          BattleOddsOptionsMenu.forFight(
+              EnumSet.allOf(Option.class), NOTHING_CHOSEN, chosen -> {}, () -> {}, true);
+      menu.setSize(menu.getPreferredSize());
+      final BufferedImage image =
+          new BufferedImage(menu.getWidth(), menu.getHeight(), BufferedImage.TYPE_INT_RGB);
+      menu.setDoubleBuffered(false);
+      menu.printAll(image.createGraphics());
+
+      assertThat(brightness(new Color(image.getRGB(4, menu.getHeight() / 2)))).isLessThan(0.3f);
+      assertThat(brightness(new Color(image.getRGB(menu.getWidth() - 4, 4)))).isLessThan(0.3f);
+    } finally {
+      UIManager.setLookAndFeel(before);
+    }
+  }
+
+  @Test
+  void theMenuOfAFightHasLightTextOnADarkBackground() {
+    final JPopupMenu menu =
+        BattleOddsOptionsMenu.forFight(
+            EnumSet.allOf(Option.class), NOTHING_CHOSEN, chosen -> {}, () -> {}, true);
+
+    assertThat(brightness(menu.getBackground())).isLessThan(0.3f);
+    assertThat(
+            Stream.of(JLabel.class, JToggleButton.class, JButton.class, JTextField.class)
+                .map(type -> find(menu, type)))
+        .allSatisfy(
+            component -> {
+              assertThat(brightness(component.getForeground())).isGreaterThan(0.9f);
+              assertThat(component.isOpaque() ? brightness(component.getBackground()) : 0)
+                  .isLessThan(0.3f);
+            });
+  }
+
+  @Test
+  void theChoiceUnderTheMouseIsHighlighted() {
+    final JCheckBox box =
+        find(
+            BattleOddsOptionsMenu.forFight(Set.of(), NOTHING_CHOSEN, chosen -> {}, () -> {}, true),
+            JCheckBox.class);
+    final Color usual = box.getBackground();
+
+    box.getModel().setRollover(true);
+    assertThat(brightness(box.getBackground())).isGreaterThan(brightness(usual));
+
+    box.getModel().setRollover(false);
+    assertThat(box.getBackground()).isEqualTo(usual);
+  }
+
+  private static float brightness(final Color color) {
+    return Color.RGBtoHSB(color.getRed(), color.getGreen(), color.getBlue(), null)[2];
   }
 
   private static final BattleOddsOptions NOTHING_CHOSEN =

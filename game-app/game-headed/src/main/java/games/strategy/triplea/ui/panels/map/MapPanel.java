@@ -146,7 +146,6 @@ public class MapPanel extends ImageScrollerLargeView {
       new WaitingBattles(
           this::moveToNextBattle,
           this::distanceBetween,
-          ClientSetting.moveToNextBattle::getValueOrThrow,
           MapPanel::isPlayingBattlesInARow,
           MapPanel::currentTimeMillis);
   private final WaitingBattlePlaces waitingBattlePlaces = new WaitingBattlePlaces();
@@ -566,14 +565,14 @@ public class MapPanel extends ImageScrollerLargeView {
 
   private void showNextPopUpFrame() {
     final boolean poppingUp = waitingBattles.isPoppingUp();
-    if (!poppingUp && !waitingBattles.isNextStartingByItself()) {
+    if (!poppingUp && !waitingBattles.isGoingOnByItself()) {
       popUpTimer.stop();
     }
     // whoever studies a finished battle is not done yet
     if (battleOddsCardsVisible
         && waitingBattlesUsable
         && battleCards.stream().noneMatch(BattleCard::isOpenedAgain)) {
-      waitingBattles.startNextWhenDue();
+      waitingBattles.goOnWhenDue();
     }
     if (poppingUp || !popUpTimer.isRunning()) {
       repaint();
@@ -789,9 +788,11 @@ public class MapPanel extends ImageScrollerLargeView {
   public void setBattleCards(final List<BattleCard> cards) {
     battleCards = List.copyOf(cards);
     battleCardControls.forgetSpotsOfOthers(battleCards);
-    if (!isBattleCardOpen()) {
+    if (isBattleCardOpen()) {
+      waitingBattles.battleShown();
+    } else {
       waitingBattles.lastBattleGone();
-      if (waitingBattles.isNextStartingByItself()) {
+      if (waitingBattles.isGoingOnByItself()) {
         popUpTimer.start();
       }
     }

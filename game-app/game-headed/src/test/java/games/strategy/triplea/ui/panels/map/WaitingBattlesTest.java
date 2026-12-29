@@ -24,14 +24,12 @@ class WaitingBattlesTest {
   private final Map<Territory, Integer> places = Map.of(landing, 0, near, 10, sea, 20, far, 90);
   private final List<Territory> shown = new ArrayList<>();
   private final List<Territory> fought = new ArrayList<>();
-  private boolean movesOn = true;
   private boolean playsInARow;
   private long now = 10_000;
   private final WaitingBattles waiting =
       new WaitingBattles(
           shown::add,
           (from, to) -> Math.abs(places.get(from) - places.get(to)),
-          () -> movesOn,
           () -> playsInARow,
           () -> now);
 
@@ -71,7 +69,6 @@ class WaitingBattlesTest {
   @Test
   void playedInARowEachBattleStartsAWhileAfterTheLastOne() {
     playsInARow = true;
-    movesOn = false;
     choose(false, ready(near), ready(far), ready(sea));
     startWhenDue();
     assertThat(fought).as("the player starts the first one").isEmpty();
@@ -82,7 +79,7 @@ class WaitingBattlesTest {
     startWhenDue();
     assertThat(fought).as("the last battle is still open").isEmpty();
     waiting.lastBattleGone();
-    waiting.startNextWhenDue();
+    showResult();
     assertThat(fought).isEmpty();
     startWhenDue();
     assertThat(fought).containsExactly(sea);
@@ -103,7 +100,7 @@ class WaitingBattlesTest {
     choose(false, ready(near));
     startWhenDue();
 
-    assertThat(waiting.isNextStartingByItself()).isFalse();
+    assertThat(waiting.isGoingOnByItself()).isFalse();
     assertThat(fought).isEmpty();
   }
 
@@ -122,14 +119,19 @@ class WaitingBattlesTest {
 
   private void startWhenDue() {
     now += WaitingBattles.STARTS_BY_ITSELF_MS;
-    waiting.startNextWhenDue();
+    waiting.goOnWhenDue();
+  }
+
+  private void showResult() {
+    now += WaitingBattles.RESULT_SHOWN_MS;
+    waiting.goOnWhenDue();
   }
 
   @Test
   void theMapMovesOnToTheNearestBattleThatIsReady() {
+    playsInARow = true;
     choose(false, ready(near), ready(far), ready(sea));
     waiting.started(near, BattleType.NORMAL);
-    shown.clear();
 
     choose(false, ready(far), ready(sea), battle(landing, BattleType.NORMAL, sea));
 
@@ -144,9 +146,9 @@ class WaitingBattlesTest {
 
   @Test
   void aBattleThatWasRefusedIsNotOfferedFirstAgain() {
+    playsInARow = true;
     choose(false, ready(near), ready(far));
     waiting.started(near, BattleType.NORMAL);
-    shown.clear();
 
     choose(false, ready(near), ready(far));
 
@@ -155,9 +157,9 @@ class WaitingBattlesTest {
 
   @Test
   void theGroundBattleFollowsTheAirBattleInTheSameTerritory() {
+    playsInARow = true;
     choose(false, battle(near, BattleType.AIR_BATTLE, null), ready(sea));
     waiting.started(near, BattleType.AIR_BATTLE);
-    shown.clear();
 
     choose(false, ready(near), ready(sea));
 
@@ -166,15 +168,69 @@ class WaitingBattlesTest {
 
   @Test
   void theMapStaysWhileTheLastBattleIsStillShown() {
+    playsInARow = true;
+    waiting.started(sea, BattleType.NORMAL);
     choose(true, ready(near), ready(far));
 
     assertThat(shown).isEmpty();
     assertThat(look(near).next()).isFalse();
 
     waiting.lastBattleGone();
+    now += WaitingBattles.RESULT_SHOWN_MS - 1;
+    waiting.lastBattleGone();
+    waiting.goOnWhenDue();
+    assertThat(shown).as("the result of the last battle just showed up").isEmpty();
+    assertThat(waiting.isGoingOnByItself()).isTrue();
+
+    now++;
+    waiting.goOnWhenDue();
+    assertThat(shown).containsExactly(near);
+  }
+
+  @Test
+  void theResultAlsoStaysWhenTheNextBattlesAreKnownLater() {
+    playsInARow = true;
+    waiting.started(sea, BattleType.NORMAL);
+    waiting.lastBattleGone();
+    now += WaitingBattles.RESULT_SHOWN_MS / 2;
+
+    choose(false, ready(near), ready(far));
+    assertThat(shown).isEmpty();
+
+    now += WaitingBattles.RESULT_SHOWN_MS / 2;
+    waiting.goOnWhenDue();
+    assertThat(shown).containsExactly(near);
+  }
+
+  @Test
+  void theResultStaysWhenTheBattleOnlyShowsAfterTheOneBeforeIsGone() {
+    playsInARow = true;
+    waiting.started(sea, BattleType.NORMAL);
+    waiting.lastBattleGone();
+    waiting.battleShown();
+    now += 60_000;
     waiting.lastBattleGone();
 
+    choose(false, ready(near));
+
+    assertThat(shown).isEmpty();
+    now += WaitingBattles.RESULT_SHOWN_MS;
+    waiting.goOnWhenDue();
     assertThat(shown).containsExactly(near);
+  }
+
+  @Test
+  void theMapStaysWhenPlayingInARowIsTurnedOffWhileTheResultShows() {
+    playsInARow = true;
+    waiting.started(sea, BattleType.NORMAL);
+    waiting.lastBattleGone();
+    choose(false, ready(near));
+
+    playsInARow = false;
+    showResult();
+
+    assertThat(shown).isEmpty();
+    assertThat(waiting.isGoingOnByItself()).isFalse();
   }
 
   @Test
@@ -206,13 +262,12 @@ class WaitingBattlesTest {
   @Test
   void tabGoesThroughTheBattlesThatAreReady() {
     choose(false, ready(near), battle(landing, BattleType.NORMAL, sea), ready(sea));
-    shown.clear();
 
     press(KeyEvent.VK_TAB);
     press(KeyEvent.VK_TAB);
     waiting.keyPressed(key(KeyEvent.VK_TAB, InputEvent.SHIFT_DOWN_MASK));
 
-    assertThat(shown).containsExactly(sea, near, sea);
+    assertThat(shown).containsExactly(near, sea, near);
   }
 
   @Test
@@ -226,7 +281,7 @@ class WaitingBattlesTest {
 
   @Test
   void nothingMovesByItselfUnlessThePlayerWantsThat() {
-    movesOn = false;
+    waiting.started(sea, BattleType.NORMAL);
     choose(false, ready(near), ready(far));
     now += 5000;
     waiting.lastBattleGone();
@@ -271,6 +326,7 @@ class WaitingBattlesTest {
   @Test
   void theUnitsOfAWaitingBattleCanChange() {
     choose(false, ready(near), ready(far));
+    press(KeyEvent.VK_ENTER);
     final Unit unit = mock(Unit.class);
 
     waiting.update(

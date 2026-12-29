@@ -26,6 +26,7 @@ final class WaitingBattles {
   static final int POP_UP_MS = 220;
   // long enough to see where the map went
   static final int STARTS_BY_ITSELF_MS = 1200;
+  static final int RESULT_SHOWN_MS = 1200;
   private static final int NEXT_POPS_UP_MS = 35;
   private static final int LAST_POPS_UP_MS = 350;
 
@@ -40,7 +41,6 @@ final class WaitingBattles {
 
   private final Consumer<Territory> moveMapTo;
   private final ToDoubleBiFunction<Territory, Territory> distance;
-  private final BooleanSupplier movesOn;
   private final BooleanSupplier playsInARow;
   private final LongSupplier clock;
   private final Map<Territory, Long> popsUpAt = new HashMap<>();
@@ -51,6 +51,8 @@ final class WaitingBattles {
   private @Nullable WaitingBattle next;
   private boolean nextShown;
   private long nextShownSince;
+  private @Nullable Long lastGoneAt;
+  private @Nullable Long movesOnAt;
   private @Nullable WaitingBattle lastStarted;
   private final Set<BattlePlace> startedBefore = new HashSet<>();
 
@@ -59,12 +61,10 @@ final class WaitingBattles {
   WaitingBattles(
       final Consumer<Territory> moveMapTo,
       final ToDoubleBiFunction<Territory, Territory> distance,
-      final BooleanSupplier movesOn,
       final BooleanSupplier playsInARow,
       final LongSupplier clock) {
     this.moveMapTo = moveMapTo;
     this.distance = distance;
-    this.movesOn = movesOn;
     this.playsInARow = playsInARow;
     this.clock = clock;
     keyPresses = new KeyPresses(clock);
@@ -93,6 +93,7 @@ final class WaitingBattles {
                                     lastStarted.territory(), battle.territory())))
             .orElse(null);
     nextShown = false;
+    movesOnAt = null;
     popsUpAt.keySet().retainAll(getTerritories());
     for (final Territory territory : getTerritories()) {
       final int delay = Math.min(LAST_POPS_UP_MS, NEXT_POPS_UP_MS * popsUpAt.size());
@@ -103,9 +104,21 @@ final class WaitingBattles {
     }
   }
 
+  /** Not at once, as the map can move away from the result of the last battle. */
   private void moveOn() {
-    if (movesOn.getAsBoolean() || isPlayingInARow()) {
-      showNext();
+    if (isPlayingInARow() && next != null) {
+      final long now = clock.getAsLong();
+      movesOnAt = lastGoneAt == null ? now : Math.max(now, lastGoneAt + RESULT_SHOWN_MS);
+      moveOnWhenDue();
+    }
+  }
+
+  private void moveOnWhenDue() {
+    if (movesOnAt != null && clock.getAsLong() >= movesOnAt) {
+      movesOnAt = null;
+      if (isPlayingInARow()) {
+        showNext();
+      }
     }
   }
 
@@ -114,8 +127,12 @@ final class WaitingBattles {
     return lastStarted != null && playsInARow.getAsBoolean();
   }
 
+  boolean isGoingOnByItself() {
+    return movesOnAt != null || isNextStartingByItself();
+  }
+
   /** Not for a battle that was started before, which the host refused. */
-  boolean isNextStartingByItself() {
+  private boolean isNextStartingByItself() {
     return fight != null
         && next != null
         && nextShown
@@ -123,7 +140,8 @@ final class WaitingBattles {
         && !startedBefore.contains(new BattlePlace(next.territory(), next.type()));
   }
 
-  void startNextWhenDue() {
+  void goOnWhenDue() {
+    moveOnWhenDue();
     if (isNextStartingByItself() && clock.getAsLong() >= nextShownSince + STARTS_BY_ITSELF_MS) {
       start(next);
     }
@@ -157,14 +175,23 @@ final class WaitingBattles {
     return one.territory().equals(other.territory()) && one.type() == other.type();
   }
 
+  /** Its first message can come after the card of the battle before is gone. */
+  void battleShown() {
+    lastGoneAt = null;
+  }
+
   void lastBattleGone() {
-    if (fight != null && !nextShown) {
+    if (lastGoneAt == null) {
+      lastGoneAt = clock.getAsLong();
+    }
+    if (fight != null && !nextShown && movesOnAt == null) {
       moveOn();
     }
   }
 
   private void showNext() {
     if (next != null) {
+      movesOnAt = null;
       nextShown = true;
       nextShownSince = clock.getAsLong();
       moveMapTo.accept(next.territory());
@@ -178,6 +205,8 @@ final class WaitingBattles {
     battles = battles.stream().filter(battle -> !battle.territory().equals(territory)).toList();
     fight = null;
     next = null;
+    lastGoneAt = null;
+    movesOnAt = null;
   }
 
   void clear() {
@@ -185,6 +214,8 @@ final class WaitingBattles {
     fight = null;
     next = null;
     lastStarted = null;
+    lastGoneAt = null;
+    movesOnAt = null;
     startedBefore.clear();
     popsUpAt.clear();
   }

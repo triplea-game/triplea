@@ -22,6 +22,7 @@ import java.awt.Point;
 import java.awt.Rectangle;
 import java.awt.image.BufferedImage;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -75,6 +76,38 @@ class MapPanelBattlesInARowTest extends AbstractClientSettingTestCase {
     SwingAction.invokeAndWait(mapPanel::clearWaitingBattles);
     assertThat(mapPanel.getScale()).isEqualTo(0.5);
     assertThat(mapPanel.getXOffset() + 1000).isCloseTo(2500, within(1));
+  }
+
+  @Test
+  void theResultOfABattleIsInViewBeforeTheMapMovesOn() throws Exception {
+    final BattleCard card =
+        new BattleCard(
+            first,
+            "Germans",
+            "Russians",
+            List.of(),
+            List.of(),
+            Map.of(),
+            false,
+            (side, units) -> 0);
+    card.keep();
+    SwingAction.invokeAndWait(
+        () -> {
+          mapPanel.waitingBattleStarted(first, BattleType.NORMAL);
+          mapPanel.setBattleCards(List.of(card));
+          mapPanel.chooseBattle(List.of(battle(second)), this::fight);
+          card.end("Germans win", 0);
+          card.advance(BattleCard.SHRINK_AFTER_MS);
+          mapPanel.setBattleCards(List.of(card));
+        });
+
+    assertThat(card.isBadge()).isTrue();
+    Thread.sleep(WaitingBattles.RESULT_SHOWN_MS / 2);
+    assertThat(mapPanel.getXOffset() + 500).as("still at the first battle").isEqualTo(1000);
+
+    await().until(() -> !fought.isEmpty());
+    assertThat(mapPanel.getXOffset() + 500).isEqualTo(2500);
+    assertThat(card.isBadge()).isTrue();
   }
 
   @Test

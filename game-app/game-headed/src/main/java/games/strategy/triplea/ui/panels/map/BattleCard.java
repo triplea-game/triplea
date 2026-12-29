@@ -7,6 +7,7 @@ import games.strategy.triplea.delegate.Die;
 import games.strategy.triplea.delegate.Matches;
 import games.strategy.triplea.delegate.battle.BattleState.Side;
 import games.strategy.triplea.delegate.battle.BattleStepStrings;
+import games.strategy.triplea.settings.ClientSetting;
 import games.strategy.triplea.util.UnitOwner;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -41,9 +42,7 @@ public final class BattleCard {
   /** Dice that need more room than this are shown as a count of the hits. */
   static final int MAX_DICE_IN_ROW = 20;
 
-  static final int FIRST_DIE_LANDS_MS = 450;
-  static final int NEXT_DIE_LANDS_MS = 25;
-  static final int COUNT_LANDS_MS = 900;
+  static final int DICE_LAND_MS = 350;
   static final int STAY_MS = 2500;
   // the last roll and its losses are seen, and the card can be opened again
   public static final int SHRINK_AFTER_MS = 600;
@@ -62,10 +61,6 @@ public final class BattleCard {
 
     int hits() {
       return (int) dice.stream().filter(die -> die.getType() == Die.DieType.HIT).count();
-    }
-
-    int landsAfter(final int die) {
-      return isCounted() ? COUNT_LANDS_MS : FIRST_DIE_LANDS_MS + NEXT_DIE_LANDS_MS * die;
     }
   }
 
@@ -108,8 +103,7 @@ public final class BattleCard {
   /** {@code hits} can be more than the dice show, as low luck gives sure hits without a die. */
   record Roll(Side side, int round, Phase phase, List<DiceRow> rows, int hits, long start) {
     long landsAt() {
-      return start
-          + rows.stream().mapToInt(row -> row.landsAfter(row.dice().size() - 1)).max().orElse(0);
+      return rows.isEmpty() ? start : start + DICE_LAND_MS;
     }
   }
 
@@ -246,7 +240,9 @@ public final class BattleCard {
     }
     final List<DiceRow> rows =
         byPower.entrySet().stream().map(e -> new DiceRow(e.getKey(), e.getValue())).toList();
-    add(new Roll(side, nextRound(step), Phase.of(step), rows, dice.getHits(), now));
+    // sure hits without a die land at once anyway
+    final long start = rows.isEmpty() ? now : startOfRoll(now);
+    add(new Roll(side, nextRound(step), Phase.of(step), rows, dice.getHits(), start));
     return true;
   }
 
@@ -262,7 +258,7 @@ public final class BattleCard {
               new Phase(Phase.Kind.BOMBS, ""),
               List.of(new DiceRow(-1, dice)),
               0,
-              now));
+              startOfRoll(now)));
     }
     whenLanded(now, () -> bombingDamage += damage);
   }
@@ -285,6 +281,11 @@ public final class BattleCard {
     return step.startsWith("Remove ")
         || step.contains(BattleStepStrings.SELECT_PREFIX)
         || step.contains(BattleStepStrings.NOTIFY_PREFIX);
+  }
+
+  /** Dice that don't spin are drawn as if they had landed already. */
+  private static long startOfRoll(final long now) {
+    return ClientSetting.spinBattleDice.getValueOrThrow() ? now : now - DICE_LAND_MS;
   }
 
   private void add(final Roll roll) {

@@ -16,6 +16,8 @@ import games.strategy.triplea.delegate.Die;
 import games.strategy.triplea.delegate.Die.DieType;
 import games.strategy.triplea.delegate.Matches;
 import games.strategy.triplea.delegate.battle.BattleState.Side;
+import games.strategy.triplea.settings.AbstractClientSettingTestCase;
+import games.strategy.triplea.settings.ClientSetting;
 import games.strategy.triplea.ui.panels.map.BattleCard.DiceRow;
 import games.strategy.triplea.ui.panels.map.BattleCard.Phase;
 import games.strategy.triplea.ui.panels.map.BattleCard.Roll;
@@ -28,8 +30,9 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
-class BattleCardTest {
+class BattleCardTest extends AbstractClientSettingTestCase {
   private static final String ATTACKER_FIRES = "Russians select casualties";
   private static final String DEFENDER_FIRES = "Germans select casualties";
 
@@ -110,14 +113,35 @@ class BattleCardTest {
     card.roll(Side.OFFENSE, ATTACKER_FIRES, roll(die(3, true)), 0);
     card.lose(Side.DEFENSE, List.of(defendingInfantry), 10);
 
-    card.advance(BattleCard.FIRST_DIE_LANDS_MS - 1);
+    card.advance(BattleCard.DICE_LAND_MS - 1);
     assertThat(card.unitsLost(Side.DEFENSE)).isZero();
     assertThat(card.attackerTuvSwing()).isZero();
 
-    card.advance(BattleCard.FIRST_DIE_LANDS_MS);
+    card.advance(BattleCard.DICE_LAND_MS);
     assertThat(card.unitsLost(Side.DEFENSE)).isEqualTo(1);
     assertThat(card.unitsLeft(Side.DEFENSE)).isZero();
     assertThat(card.attackerTuvSwing()).isEqualTo(3);
+  }
+
+  @Test
+  void theResultOfDiceThatDoNotSpinShowsAtOnce() {
+    ClientSetting.spinBattleDice.setValue(false);
+
+    card.roll(Side.OFFENSE, ATTACKER_FIRES, roll(die(3, true)), 10);
+    card.lose(Side.DEFENSE, List.of(defendingInfantry), 10);
+
+    assertThat(card.isSpinning(10)).isFalse();
+    assertThat(card.unitsLost(Side.DEFENSE)).isEqualTo(1);
+  }
+
+  @ParameterizedTest
+  @ValueSource(booleans = {true, false})
+  void sureHitsWithoutADieLandWhenTheyAreReported(final boolean spin) {
+    ClientSetting.spinBattleDice.setValue(spin);
+
+    card.roll(Side.OFFENSE, ATTACKER_FIRES, new DiceRoll(List.of(), 2, 2, "Germans"), 1000);
+
+    assertThat(card.getLandsAt()).isEqualTo(1000);
   }
 
   @Test

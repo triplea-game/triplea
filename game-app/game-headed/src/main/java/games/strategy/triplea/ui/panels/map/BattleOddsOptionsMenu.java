@@ -134,22 +134,24 @@ final class BattleOddsOptionsMenu {
           reset.run();
         });
     addRow(panel, resetButton, null);
+    final JLabel allBattles = new JLabel(I18n.text("calc.BattleCardDrawer.allBattles"));
+    allBattles.setFont(allBattles.getFont().deriveFont(Font.BOLD));
+    addRow(panel, allBattles, null);
     if (offersPlayInARow) {
-      final JLabel label = new JLabel(I18n.text("calc.BattleCardDrawer.afterBattle"));
-      label.setFont(label.getFont().deriveFont(Font.BOLD));
-      addRow(panel, label, null);
-      addRow(panel, playInARowBox(), null);
+      addRow(
+          panel,
+          settingBox("calc.BattleCardDrawer.playInARow", ClientSetting.playBattlesInARow),
+          null);
     }
+    addRow(panel, settingBox("calc.BattleCardDrawer.spinDice", ClientSetting.spinBattleDice), null);
     menu.add(panel);
+    MapMenuStyle.apply(menu);
     return menu;
   }
 
-  private static JCheckBox playInARowBox() {
-    final JCheckBox box =
-        new JCheckBox(
-            I18n.text("calc.BattleCardDrawer.playInARow"),
-            ClientSetting.playBattlesInARow.getValueOrThrow());
-    box.addActionListener(e -> ClientSetting.playBattlesInARow.setValueAndFlush(box.isSelected()));
+  private static JCheckBox settingBox(final String textKey, final ClientSetting<Boolean> setting) {
+    final JCheckBox box = new JCheckBox(I18n.text(textKey), setting.getValueOrThrow());
+    box.addActionListener(e -> setting.setValueAndFlush(box.isSelected()));
     return box;
   }
 
