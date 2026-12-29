@@ -57,6 +57,7 @@ import java.awt.geom.QuadCurve2D;
 import java.awt.geom.Rectangle2D;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -567,6 +568,7 @@ final class BattleCardDrawer {
                       List.of(
                           card.getStartingStrengths(side, true),
                           card.getStartingStrengths(side, false)),
+                  Integer.MAX_VALUE,
                   notPlaced);
           if (!unitsLeft.isEmpty()) {
             lines.add(emptyLineAsLargeAs(unitsLeft, card, roomForUnitsLeft(heightLeft)));
@@ -998,7 +1000,12 @@ final class BattleCardDrawer {
                     heightLeft - ANSWER_HEIGHT - ANSWER_GAP,
                     lines));
     final List<Line> unitsLeft =
-        unitsLeftLines(card, question, side -> List.of(card.getStrengthsLeft(side)), placed);
+        unitsLeftLines(
+            card,
+            question,
+            side -> List.of(card.getStrengthsLeft(side)),
+            linesOfUnitsThatFit(roomForUnitsLeft(heightLeft)),
+            placed);
     // the answers have to stay on the screen
     if (heightOf(unitsLeft) <= roomForUnitsLeft(heightLeft)) {
       lines.addAll(unitsLeft);
@@ -1015,11 +1022,12 @@ final class BattleCardDrawer {
       final BattleCard card,
       final BattleQuestion question,
       final Function<Side, List<Map<Unit, UnitStrength>>> strengths,
+      final int linesThatFit,
       final PlacedCard placed) {
     if (question.getDestinations().isEmpty()) {
       return List.of();
     }
-    final List<Line> unitLines = new ArrayList<>();
+    final Map<Side, List<CountedUnits>> unitsLeft = new EnumMap<>(Side.class);
     for (final Side side : card.sides()) {
       final Map<UnitsHittingAt, Integer> counts = new HashMap<>();
       for (final Map<Unit, UnitStrength> strengthOfUnits : strengths.apply(side)) {
@@ -1030,9 +1038,23 @@ final class BattleCardDrawer {
                     new UnitsHittingAt(strength.hitsAt(), new UnitOwner(unit)), 1, Integer::sum));
         counted.forEach((units, count) -> counts.merge(units, count, Math::max));
       }
-      addUnitsBySide(side, counts, placed, unitLines);
+      unitsLeft.put(side, sortedByNumber(counts, placed));
     }
-    return unitLines;
+    final Side first = card.sides().getFirst();
+    final Side second = first.getOpposite();
+    // each side gets half of the lines, and those that the other side doesn't need
+    final int neededBySecond = unitLines(second, unitsLeft.get(second), 0, false).size();
+    final int linesForFirst =
+        Math.max(linesThatFit - linesThatFit / 2, linesThatFit - neededBySecond);
+    final List<Line> lines =
+        new ArrayList<>(unitLinesThatFit(first, unitsLeft.get(first), linesForFirst, true));
+    lines.addAll(
+        unitLinesThatFit(second, unitsLeft.get(second), linesThatFit - lines.size(), false));
+    return lines;
+  }
+
+  private static int linesOfUnitsThatFit(final int height) {
+    return (height - DIVIDED_GAP + ROW_GAP) / (UNIT_SIZE + ROW_GAP);
   }
 
   private static int roomForUnitsLeft(final int heightLeft) {
@@ -1051,39 +1073,72 @@ final class BattleCardDrawer {
         0);
   }
 
-  private void addUnitsBySide(
-      final Side side,
-      final Map<UnitsHittingAt, Integer> counts,
-      final PlacedCard placed,
-      final List<Line> lines) {
+  private record CountedUnits(int number, int count, Piece piece) {}
+
+  private List<CountedUnits> sortedByNumber(
+      final Map<UnitsHittingAt, Integer> counts, final PlacedCard placed) {
+    return counts.keySet().stream()
+        .sorted(
+            Comparator.comparingInt(UnitsHittingAt::number)
+                .thenComparing(units -> units.unit().getType().getName())
+                .thenComparing(units -> units.unit().getOwner().getName()))
+        .map(
+            units ->
+                new CountedUnits(
+                    units.number(),
+                    counts.get(units),
+                    unit(units.unit(), counts.get(units), placed)))
+        .toList();
+  }
+
+  /** Ends with how many units are left out when not all of them fit. */
+  private List<Line> unitLinesThatFit(
+      final Side side, final List<CountedUnits> units, final int maxLines, final boolean divided) {
+    int shown = units.size();
+    int leftOut = 0;
+    List<Line> lines = unitLines(side, units, leftOut, divided);
+    while (lines.size() > maxLines && shown > 0) {
+      shown--;
+      leftOut += units.get(shown).count();
+      lines = unitLines(side, units.subList(0, shown), leftOut, divided);
+    }
+    return lines;
+  }
+
+  private List<Line> unitLines(
+      final Side side, final List<CountedUnits> units, final int leftOut, final boolean divided) {
     final Piece label = sideLabel(sideName(side));
-    final boolean divided = lines.isEmpty();
+    final List<Line> lines = new ArrayList<>();
     List<Piece> pieces = new ArrayList<>(List.of(label));
     int number = -1;
-    int gap = divided ? DIVIDED_GAP : ROW_GAP;
-    final List<UnitsHittingAt> sorted =
-        counts.keySet().stream()
-            .sorted(
-                Comparator.comparingInt(UnitsHittingAt::number)
-                    .thenComparing(units -> units.unit().getType().getName())
-                    .thenComparing(units -> units.unit().getOwner().getName()))
-            .toList();
-    for (final UnitsHittingAt units : sorted) {
-      final List<Piece> added = new ArrayList<>();
-      if (units.number() != number) {
-        added.add(space(number < 0 ? 0 : LABEL_GAP));
-        added.add(text(units.number() + " ", LABEL_FONT, LABEL));
+    final List<List<Piece>> groups = new ArrayList<>();
+    for (final CountedUnits counted : units) {
+      final List<Piece> group = new ArrayList<>();
+      if (counted.number() != number) {
+        group.add(space(number < 0 ? 0 : LABEL_GAP));
+        group.add(text(counted.number() + " ", LABEL_FONT, LABEL));
+        number = counted.number();
       }
-      added.add(unit(units.unit(), counts.get(units), placed));
-      if (widthOf(pieces) + widthOf(added) > MAX_LINE_WIDTH) {
-        lines.add(new Line(pieces, gap, divided && lines.isEmpty()));
-        gap = ROW_GAP;
+      group.add(counted.piece());
+      groups.add(group);
+    }
+    if (leftOut > 0) {
+      groups.add(
+          List.of(text(I18n.text("calc.BattleCardDrawer.moreUnits", leftOut), COUNT_FONT, TEXT)));
+    }
+    for (final List<Piece> group : groups) {
+      if (widthOf(pieces) + widthOf(group) > MAX_LINE_WIDTH) {
+        lines.add(unitLine(pieces, lines.isEmpty() && divided));
         pieces = new ArrayList<>(List.of(space(label.width())));
       }
-      number = units.number();
-      pieces.addAll(added);
+      pieces.addAll(group);
     }
-    lines.add(new Line(pieces, gap, divided && lines.isEmpty()));
+    lines.add(unitLine(pieces, lines.isEmpty() && divided));
+    return lines;
+  }
+
+  private static Line unitLine(final List<Piece> pieces, final boolean divided) {
+    return new Line(pieces, divided ? DIVIDED_GAP : ROW_GAP, divided);
   }
 
   private void addLinesAtBottom(

@@ -196,6 +196,34 @@ class BattleCardDrawerTest extends AbstractClientSettingTestCase {
         .isEmpty();
   }
 
+  @Test
+  void asManyOfTheUnitsLeftAreShownAsFit() {
+    final BattleCard card =
+        new BattleCard(
+            territory("1 Sea Zone", gameData),
+            "Germans",
+            "British",
+            allKindsOfUnits(),
+            allKindsOfUnits(),
+            Map.of(),
+            false,
+            (side, lost) -> 0);
+    card.setStrengths(strengthsByType());
+    card.ask(retreatQuestion(), 0);
+    final int all = draw(card, new Dimension(1200, 1400)).hints().size();
+
+    int before = 0;
+    for (int height = 230; before < all; height += 29) {
+      final PlacedCard placed = draw(card, new Dimension(1200, height));
+      assertThat(new Rectangle(0, 0, 1200, height).contains(placed.bounds())).isTrue();
+      assertThat(okButton(placed)).isNotNull();
+      final int shown = placed.hints().size();
+      assertThat(shown).as("each line more shows more units, at " + height).isGreaterThan(before);
+      before = shown;
+    }
+    assertThat(before).isEqualTo(all);
+  }
+
   @ParameterizedTest
   @ValueSource(ints = {300, 400, 500, 900, 1400})
   void theCardKeepsItsSizeWhenTheUnitsLeftFitOnlyLater(final int viewHeight) {
