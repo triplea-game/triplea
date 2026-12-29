@@ -75,6 +75,8 @@ class ProNonCombatMoveAi {
   // Up to here the fight is about even, so an outmatched fleet makes a last stand.
   private static final double LAST_STAND_ENEMY_WIN_PERCENTAGE = 60;
   private static final int MAX_TRIP_TURNS = 4;
+  // Enough to block a territory that falls anyway and make the enemy commit to it
+  private static final int MAX_GUARDS_OF_LOST_LAND = 2;
 
   private final ProOddsCalculator calc;
   private final ProData proData;
@@ -1508,7 +1510,8 @@ class ProNonCombatMoveAi {
         }
 
         // Check if its worth defending
-        if ((result.getTuvSwing() - holdValue)
+        if (isLostForMore(patd, result, patd.getMinBattleResult())
+            || (result.getTuvSwing() - holdValue)
                 > Math.max(0, patd.getMinBattleResult().getTuvSwing())
             || (!hasHigherStrategicValue
                 && (result.getTuvSwing() + extraUnitValue / 2)
@@ -1633,6 +1636,79 @@ class ProNonCombatMoveAi {
       patd.getTempUnits().removeAll(planes);
       patd.setBattleResult(null);
     }
+  }
+
+  /**
+   * Whether, in Hard Beta, land falls even with the defenders of {@code result}, and the enemy
+   * gains more from them than from the fewer ones of {@code resultWithFewer}. Capitals are defended
+   * either way, and a factory until it is nearly sure to fall.
+   */
+  private boolean isLostForMore(
+      final ProTerritory patd,
+      final ProBattleResult result,
+      final ProBattleResult resultWithFewer) {
+    final Territory t = patd.getTerritory();
+    final double lostPercentage =
+        ProMatches.territoryHasInfraFactoryAndIsLand().test(t)
+            ? proData.getWinPercentage()
+            : proData.getMinWinPercentage();
+    return proData.isBeta()
+        && !t.isWater()
+        && !t.equals(proData.getMyCapital())
+        && !ProUtils.getLiveAlliedCapitals(data, player).contains(t)
+        && result.getWinPercentage() >= lostPercentage
+        && result.getTuvSwing() > Math.max(0, resultWithFewer.getTuvSwing());
+  }
+
+  /**
+   * Takes the units in {@code landOptions} back from land that falls even with them when they can
+   * go to land that holds, except a few cheap guards. Returns whether it took any, which then have
+   * to move again.
+   */
+  private boolean leaveLostLand(final Map<Unit, Set<Territory>> landOptions) {
+    boolean tookAny = false;
+    final Map<Territory, ProTerritory> moveMap =
+        territoryManager.getDefendOptions().getTerritoryMap();
+    for (final ProTerritory patd : moveMap.values()) {
+      final Territory t = patd.getTerritory();
+      if (t.isWater() || patd.getMaxEnemyUnits().isEmpty()) {
+        continue;
+      }
+      final List<Unit> extra =
+          CollectionUtils.getMatches(
+              patd.getUnits(),
+              u ->
+                  landOptions.getOrDefault(u, Set.of()).stream()
+                      .anyMatch(other -> !other.equals(t) && canHold(moveMap, other)));
+      final Collection<Unit> fewer = patd.getAllDefenders();
+      fewer.removeAll(extra);
+      final int guards =
+          CollectionUtils.countMatches(fewer, ProMatches.unitIsAlliedLandAndNotInfra(player));
+      final int maxGuardValue = TerritoryAttachment.getProduction(t) + 3;
+      final List<Unit> addedGuards =
+          extra.stream()
+              .filter(u -> landOptions.get(u).contains(t))
+              .filter(u -> proData.getUnitValue(u.getType()) <= maxGuardValue)
+              .sorted(Comparator.comparingInt(u -> proData.getUnitValue(u.getType())))
+              .limit(Math.max(0, MAX_GUARDS_OF_LOST_LAND - guards))
+              .toList();
+      extra.removeAll(addedGuards);
+      fewer.addAll(addedGuards);
+      if (!extra.isEmpty()
+          && isLostForMore(
+              patd,
+              calc.calculateBattleResults(proData, patd),
+              calc.calculateBattleResults(proData, patd, fewer))) {
+        ProLogger.debug(t + " falls even with these, so they leave: " + summarizeUnits(extra));
+        patd.getUnits().removeAll(extra);
+        patd.setCanHold(false);
+        patd.setBattleResult(null);
+        extra.forEach(
+            u -> territoryManager.getDefendOptions().getUnitMoveMap().put(u, landOptions.get(u)));
+        tookAny = true;
+      }
+    }
+    return tookAny;
   }
 
   /** Makes the moves planned in the temp units final and takes their units out of the options. */
@@ -2507,6 +2583,21 @@ class ProNonCombatMoveAi {
 
     commitTempMoves();
 
+    final Map<Unit, Set<Territory>> landOptions = new HashMap<>(unitMoveMap);
+    landOptions.keySet().removeIf(Matches.unitIsNotLand());
+    moveLandUnits();
+    moveAirUnits();
+    while (proData.isBeta() && leaveLostLand(landOptions)) {
+      moveLandUnits();
+    }
+  }
+
+  private void moveLandUnits() {
+    final Map<Territory, ProTerritory> moveMap =
+        territoryManager.getDefendOptions().getTerritoryMap();
+    final Map<Unit, Set<Territory>> unitMoveMap =
+        territoryManager.getDefendOptions().getUnitMoveMap();
+
     ProLogger.info("Move land units");
 
     // Move land units to territory with highest value and highest transport capacity
@@ -2649,6 +2740,13 @@ class ProNonCombatMoveAi {
       }
     }
     unitMoveMap.keySet().removeAll(addedUnits);
+  }
+
+  private void moveAirUnits() {
+    final Map<Territory, ProTerritory> moveMap =
+        territoryManager.getDefendOptions().getTerritoryMap();
+    final Map<Unit, Set<Territory>> unitMoveMap =
+        territoryManager.getDefendOptions().getUnitMoveMap();
 
     ProLogger.info("Move air units");
 

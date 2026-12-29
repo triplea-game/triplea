@@ -52,6 +52,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.sonatype.goodies.prefs.memory.MemoryPreferences;
+import org.triplea.java.collections.CollectionUtils;
 
 class ProNonCombatMoveAiTest {
   private final GameData gameData = TestMapGameData.LHTR.getGameData();
@@ -365,6 +366,66 @@ class ProNonCombatMoveAiTest {
     moveNonCombat(germans);
 
     return unitsMovedTo(caucasus);
+  }
+
+  @Test
+  void infantryStaysOutOfATerritoryThatFallsEvenWithIt() {
+    assertThat(infantrySentToEasternEuropeAgainst(9)).isEmpty();
+  }
+
+  @Test
+  void infantryReinforcesATerritoryThatItHelpsToHold() {
+    assertThat(infantrySentToEasternEuropeAgainst(4)).isNotEmpty();
+  }
+
+  /// Two infantry that can't move guard Eastern Europe. The six in the Balkans can join them.
+  private List<Unit> infantrySentToEasternEuropeAgainst(final int russianTanks) {
+    final GamePlayer germans = germans(gameData);
+    final Territory easternEurope = territory("Eastern Europe", gameData);
+    final Territory germany = territory("Germany", gameData);
+    addTo(easternEurope, infantry(gameData).create(2, germans));
+    addTo(germany, infantry(gameData).create(10, germans));
+    easternEurope.getUnits().forEach(u -> u.setAlreadyMoved(BigDecimal.ONE));
+    germany.getUnits().forEach(u -> u.setAlreadyMoved(BigDecimal.ONE));
+    addTo(territory("Balkans", gameData), infantry(gameData).create(6, germans));
+    addTo(
+        territory("Karelia S.S.R.", gameData),
+        armour(gameData).create(russianTanks, russians(gameData)));
+
+    moveNonCombat(germans);
+
+    return unitsMovedTo(easternEurope);
+  }
+
+  @Test
+  void atMostTwoInfantryGuardATerritoryThatFallsAnyway() {
+    assertThat(infantrySentToWesternCanadaAgainst(4)).hasSizeLessThanOrEqualTo(2);
+  }
+
+  @Test
+  void allInfantryMovesToATerritoryThatHolds() {
+    assertThat(infantrySentToWesternCanadaAgainst(1)).hasSize(5);
+  }
+
+  /// With all five fighters, Western Canada holds against four transports, but none goes first.
+  private List<Unit> infantrySentToWesternCanadaAgainst(final int japaneseTransports) {
+    final GamePlayer americans = americans(gameData);
+    final GamePlayer japanese = japanese(gameData);
+    final Territory westernUnitedStates = territory("Western United States", gameData);
+    final Territory japan = territory("Japan", gameData);
+    addTo(westernUnitedStates, infantry(gameData).create(10, americans));
+    westernUnitedStates.getUnits().forEach(u -> u.setAlreadyMoved(BigDecimal.ONE));
+    addTo(westernUnitedStates, infantry(gameData).create(5, americans));
+    addTo(westernUnitedStates, fighter(gameData).create(5, americans));
+    addTo(japan, factory(gameData).create(1, japanese));
+    addTo(japan, infantry(gameData).create(japaneseTransports, japanese));
+    addTo(japan, armour(gameData).create(japaneseTransports, japanese));
+    addTo(japaneseFleetZone, transport(gameData).create(japaneseTransports, japanese));
+
+    moveNonCombat(americans);
+
+    return CollectionUtils.getMatches(
+        unitsMovedTo(territory("Western Canada", gameData)), Matches.unitIsLand());
   }
 
   private List<Unit> unitsMovedTo(final Territory zone) {
