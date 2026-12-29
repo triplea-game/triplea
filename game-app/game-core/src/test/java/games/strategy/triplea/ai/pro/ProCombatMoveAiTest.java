@@ -694,6 +694,40 @@ class ProCombatMoveAiTest {
         .containsExactlyInAnyOrder("destroyer", "fighter", "fighter", "bomber");
   }
 
+  /// The Americans reach the zone beside Fukien but not the one the fleet starts in. The eight
+  /// fighters could hold it, but the carrier has room for only two.
+  @Test
+  void hardBetaDoesNotLandWhereTheFleetHoldsOnlyWithMorePlanesThanItsCarriersTake() {
+    final GameData ww2v3 = TestMapGameData.WW2V3_1941.getGameData();
+    makeGameLowLuck(ww2v3);
+    final GamePlayer japanese = japanese(ww2v3);
+    final GamePlayer americans = americans(ww2v3);
+    for (final Territory t : ww2v3.getMap().getTerritories()) {
+      removeFrom(t, t.getUnits());
+      if (!t.isWater() && !t.getOwner().isNull()) {
+        t.setOwner(japanese);
+      }
+    }
+    final Territory fukien = territory("Fukien", ww2v3);
+    fukien.setOwner(americans);
+    addTo(fukien, infantry(ww2v3).create(1, americans));
+    final Territory americanZone = territory("52 Sea Zone", ww2v3);
+    addTo(americanZone, unitType("battleship", ww2v3).create(2, americans));
+    addTo(americanZone, carrier(ww2v3).create(2, americans));
+    addTo(americanZone, fighter(ww2v3).create(4, americans));
+    final Territory fleetZone = territory("36 Sea Zone", ww2v3);
+    addTo(fleetZone, unitType("battleship", ww2v3).create(1, japanese));
+    addTo(fleetZone, carrier(ww2v3).create(1, japanese));
+    addTo(fleetZone, transport(ww2v3).create(1, japanese));
+    addTo(territory("Philippine Islands", ww2v3), infantry(ww2v3).create(2, japanese));
+    addTo(territory("Japan", ww2v3), fighter(ww2v3).create(8, japanese));
+
+    moveInCombat(
+        new ProAi("Japanese", "Hard Beta (AI)", true), ww2v3, japanese, "japaneseCombatMove");
+
+    assertThat(attackersIn("61 Sea Zone", ww2v3)).isEmpty();
+  }
+
   private void moveBritishInCombat(final ProAi ai) {
     moveInCombat(ai, gameData, british(gameData), "britishCombatMove");
   }
