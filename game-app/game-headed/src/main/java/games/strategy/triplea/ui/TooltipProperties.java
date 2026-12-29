@@ -1,7 +1,11 @@
 package games.strategy.triplea.ui;
 
+import games.strategy.engine.data.GameData;
 import games.strategy.engine.data.GamePlayer;
 import games.strategy.engine.data.UnitType;
+import games.strategy.engine.framework.I18n;
+import games.strategy.triplea.Constants;
+import games.strategy.triplea.util.TuvCostsCalculator;
 import java.util.Properties;
 import org.jetbrains.annotations.NonNls;
 import org.triplea.util.LocalizeHtml;
@@ -17,6 +21,23 @@ public final class TooltipProperties {
   public TooltipProperties(final UiContext uiContext) {
     properties = uiContext.getResourceLoader().loadPropertyFile(PROPERTY_FILE);
     this.uiContext = uiContext;
+  }
+
+  /** Like {@link #getTooltip}, with the TUV first. For places that show no cost of their own. */
+  public String getTooltipWithTuv(final UnitType unitType, final GamePlayer gamePlayer) {
+    final int tuv = getTuv(unitType, gamePlayer);
+    final String tooltip = getTooltip(unitType, gamePlayer);
+    return tuv > 0 ? I18n.text("calc.TooltipProperties.tuv", tuv) + "<br />" + tooltip : tooltip;
+  }
+
+  private static int getTuv(final UnitType unitType, final GamePlayer gamePlayer) {
+    final GameData data = gamePlayer.getData();
+    try (GameData.Unlocker ignored = data.acquireReadLock()) {
+      // TUV is counted in PUs, which not every map has.
+      return data.getResourceList().getResourceOptional(Constants.PUS).isPresent()
+          ? new TuvCostsCalculator().getCostsForTuv(gamePlayer).getInt(unitType)
+          : 0;
+    }
   }
 
   /** Get unit type tooltip checking for custom tooltip content. */
