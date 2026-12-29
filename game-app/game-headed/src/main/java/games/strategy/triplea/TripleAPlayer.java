@@ -376,7 +376,16 @@ public class TripleAPlayer extends AbstractBasePlayer {
     // Check if any factories need to be repaired
     final GameData data = getGameData();
     final boolean isOnlyRepairIfDisabled = GameStepPropertiesHelper.isOnlyRepairIfDisabled(data);
-    // repairs offered in the purchase window during combat move were made there and then
+    if (!bid
+        && !keepCurrentPurchase
+        && ui.getCombatMovePurchasePlan().offersRepairsAtPurchaseStep(data, gamePlayer)) {
+      if (ui.getCombatMovePurchasePlan().planLeavesMoneyForARepair(data, gamePlayer)) {
+        repairWithPlannedUnits(gamePlayer);
+      } else {
+        ui.getCombatMovePurchasePlan().skipRepairsAtPurchaseStep(data, gamePlayer);
+      }
+    }
+    // repairs offered, or skipped, with the planned units were settled there and then
     final boolean repairsOfferedDuringCombatMove =
         !bid
             && !keepCurrentPurchase
@@ -469,6 +478,28 @@ public class TripleAPlayer extends AbstractBasePlayer {
       log.info("Host could not record the purchase left for combat move", e);
     }
     CombatMovePurchase.leaveCurrentPurchaseForCombatMove(getGameData(), getGamePlayer());
+  }
+
+  // Repairs are offered with the planned units, so the player can buy fewer to repair more.
+  private void repairWithPlannedUnits(final GamePlayer gamePlayer) {
+    final GameData data = getGameData();
+    final IntegerMap<ProductionRule> planBefore =
+        ui.getCombatMovePurchasePlan().planForPurchaseStep(data, gamePlayer);
+    final Map<Unit, IntegerMap<RepairRule>> repairs =
+        ui.getRepairsAndPlanAtPurchaseStep(
+            gamePlayer, GameStepPropertiesHelper.getRepairPlayers(data, gamePlayer));
+    if (repairs.isEmpty()) {
+      return;
+    }
+    final String error = getRemoteDelegate(IPurchaseDelegate.class).purchaseRepair(repairs);
+    if (error != null) {
+      // the units given up for the refused repair come back, and the player can try again
+      ui.notifyErrorOffEdt(error);
+      CombatMovePurchasePlan.setPendingOfCurrentStep(data, planBefore);
+      repairWithPlannedUnits(gamePlayer);
+      return;
+    }
+    CombatMovePurchasePlan.fitPendingOfCurrentStepToResources(data, gamePlayer);
   }
 
   /** Returns false if the purchase screen should be shown instead: nothing was planned. */

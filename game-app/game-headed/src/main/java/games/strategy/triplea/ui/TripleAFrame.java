@@ -699,6 +699,20 @@ public final class TripleAFrame extends JFrame implements QuitHandler {
     return actionButtonsPanel.waitForPurchase(bid);
   }
 
+  /** See {@link CombatMovePurchasePlan#editAtPurchaseStep}. */
+  public Map<Unit, IntegerMap<RepairRule>> getRepairsAndPlanAtPurchaseStep(
+      final GamePlayer player, final Collection<GamePlayer> repairPlayers) {
+    messageAndDialogThreadPool.waitForAll();
+    return Interruptibles.awaitResult(
+            () ->
+                SwingAction.invokeAndWaitResult(
+                    () ->
+                        combatMovePurchasePlan.editAtPurchaseStep(
+                            this, data, player, repairPlayers, uiContext)))
+        .result
+        .orElseGet(Map::of);
+  }
+
   public Map<Unit, IntegerMap<RepairRule>> getRepair(
       final GamePlayer player,
       final boolean bid,

@@ -10,7 +10,10 @@ import games.strategy.engine.delegate.IDelegate;
 import games.strategy.engine.framework.I18n;
 import games.strategy.triplea.delegate.CombatMovePurchase;
 import games.strategy.triplea.delegate.CombatMoveRepair;
+import games.strategy.triplea.delegate.GameStepPropertiesHelper;
+import games.strategy.triplea.delegate.Matches;
 import games.strategy.triplea.delegate.PurchaseDelegate;
+import java.util.Collection;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -141,6 +144,103 @@ public class CombatMovePurchasePlan {
    */
   synchronized boolean startOnRepairTab(final GameData data, final GamePlayer gamePlayer) {
     return !wasOpenedThisTurn(data, gamePlayer) || closedOnRepairTab;
+  }
+
+  /**
+   * Whether the purchase step after combat move still has to settle repairs next to the planned
+   * units, because this client did not offer them during combat move, as after loading a game.
+   */
+  public boolean offersRepairsAtPurchaseStep(final GameData data, final GamePlayer gamePlayer) {
+    return CombatMovePurchase.isInCombatMovePurchaseStep(data)
+        && !wasOpenedThisTurn(data, gamePlayer)
+        && hasPlanForPurchaseStep(data, gamePlayer)
+        && CombatMovePurchase.hasUnitsToRepair(data, gamePlayer);
+  }
+
+  public boolean planLeavesMoneyForARepair(final GameData data, final GamePlayer gamePlayer) {
+    if (gamePlayer.getRepairFrontier() == null) {
+      return false;
+    }
+    final IntegerMap<Resource> left =
+        CombatMovePurchase.leftAfter(
+            gamePlayer.getResources().getResourcesCopy(),
+            CombatMovePurchase.costOf(planForPurchaseStep(data, gamePlayer)));
+    try (GameData.Unlocker ignored = data.acquireReadLock()) {
+      return data.getMap().getTerritories().stream()
+          .flatMap(territory -> territory.getUnits().stream())
+          .filter(
+              Matches.unitIsOwnedByAnyOf(
+                      GameStepPropertiesHelper.getRepairPlayers(data, gamePlayer))
+                  .and(Matches.unitHasTakenSomeBombingUnitDamage()))
+          .anyMatch(unit -> canPayOneRepair(unit, left, gamePlayer, data));
+    }
+  }
+
+  private static boolean canPayOneRepair(
+      final Unit unit,
+      final IntegerMap<Resource> left,
+      final GamePlayer gamePlayer,
+      final GameData data) {
+    return gamePlayer.getRepairFrontier().getRules().stream()
+        .filter(rule -> rule.getAnyResultKey().equals(unit.getType()))
+        .anyMatch(
+            rule -> {
+              final IntegerMap<RepairRule> one = new IntegerMap<>();
+              one.put(rule, 1);
+              return left.greaterThanOrEqualTo(
+                  PurchaseDelegate.getRepairCosts(Map.of(unit, one), gamePlayer, data));
+            });
+  }
+
+  /** Nothing can be repaired with what the plan leaves, so no repair window is shown this turn. */
+  public synchronized void skipRepairsAtPurchaseStep(
+      final GameData data, final GamePlayer gamePlayer) {
+    windowPlayer = gamePlayer;
+    windowRound = data.getSequence().getRound();
+  }
+
+  /**
+   * Opens the purchase window with the planned units and the Repair tab first, and keeps the units
+   * picked as the plan. Returns the repairs picked. Call on the event dispatch thread.
+   */
+  public Map<Unit, IntegerMap<RepairRule>> editAtPurchaseStep(
+      final JFrame parent,
+      final GameData data,
+      final GamePlayer gamePlayer,
+      final Collection<GamePlayer> repairPlayers,
+      final UiContext uiContext) {
+    final TabbedProductionPanel.PurchaseAndRepairs picked =
+        TabbedProductionPanel.getProductionAndRepairs(
+            gamePlayer,
+            parent,
+            data,
+            planForPurchaseStep(data, gamePlayer),
+            repairPlayers,
+            Map.of(),
+            new IntegerMap<>(),
+            new IntegerMap<>(),
+            true,
+            uiContext);
+    final IntegerMap<Resource> leftAfterRepairs = gamePlayer.getResources().getResourcesCopy();
+    leftAfterRepairs.subtract(PurchaseDelegate.getRepairCosts(picked.repairs(), gamePlayer, data));
+    keepForPurchaseStep(
+        data, gamePlayer, CombatMovePurchase.fitToResources(picked.purchase(), leftAfterRepairs));
+    return picked.repairs();
+  }
+
+  public synchronized IntegerMap<ProductionRule> planForPurchaseStep(
+      final GameData data, final GamePlayer gamePlayer) {
+    final IntegerMap<ProductionRule> plan =
+        purchase != null ? getOwnPlan(data, gamePlayer) : pendingOfCurrentStep(data).orElse(null);
+    return plan == null ? new IntegerMap<>() : new IntegerMap<>(plan);
+  }
+
+  private synchronized void keepForPurchaseStep(
+      final GameData data, final GamePlayer gamePlayer, final IntegerMap<ProductionRule> plan) {
+    clear();
+    setPendingOfCurrentStep(data, plan);
+    windowPlayer = gamePlayer;
+    windowRound = data.getSequence().getRound();
   }
 
   /** Whether the purchase window was opened in this combat move, so repairs were offered. */

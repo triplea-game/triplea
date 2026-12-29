@@ -5,11 +5,16 @@ import static org.assertj.core.api.Assertions.assertThat;
 import games.strategy.engine.data.GameData;
 import games.strategy.engine.data.GamePlayer;
 import games.strategy.engine.data.ProductionRule;
+import games.strategy.engine.framework.GameDataManager;
+import games.strategy.triplea.Constants;
 import games.strategy.triplea.delegate.CombatMovePurchase;
+import games.strategy.triplea.delegate.Matches;
 import games.strategy.triplea.delegate.PurchaseDelegate;
 import games.strategy.triplea.xml.TestMapGameData;
+import java.io.ByteArrayInputStream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.triplea.io.IoUtils;
 import org.triplea.java.collections.IntegerMap;
 
 final class CombatMovePurchasePlanTest {
@@ -235,5 +240,114 @@ final class CombatMovePurchasePlanTest {
     goToStep("germanCombatMove");
 
     assertThat(plan.getForCombatMove(data, germans).totalValues()).isZero();
+  }
+
+  private void damageAGermanFactory() {
+    data.getMap().getTerritoryOrThrow("Germany").getUnitCollection().stream()
+        .filter(Matches.unitCanProduceUnits())
+        .findFirst()
+        .orElseThrow()
+        .setUnitDamage(5);
+  }
+
+  @Test
+  void afterLoadingInTheMergedPhaseRepairsAreOfferedWithThePlannedUnits() {
+    damageAGermanFactory();
+    goToStep("germanCombatMove");
+    plan.setForCombatMove(data, germans, twoOfFirstRule);
+    plan.rememberTab(false);
+    goToStep("germanCombatPurchase");
+
+    // this client offered repairs in the purchase window; one that just loaded the game did not
+    assertThat(plan.offersRepairsAtPurchaseStep(data, germans)).isFalse();
+    assertThat(new CombatMovePurchasePlan().offersRepairsAtPurchaseStep(data, germans)).isTrue();
+  }
+
+  @Test
+  void repairsAreNotOfferedWithThePlannedUnitsWhenNothingIsDamaged() {
+    goToStep("germanCombatMove");
+    plan.setForCombatMove(data, germans, twoOfFirstRule);
+    goToStep("germanCombatPurchase");
+
+    assertThat(new CombatMovePurchasePlan().offersRepairsAtPurchaseStep(data, germans)).isFalse();
+  }
+
+  @Test
+  void withoutPlannedUnitsTheUsualRepairWindowIsLeftAlone() {
+    damageAGermanFactory();
+    goToStep("germanCombatPurchase");
+
+    assertThat(new CombatMovePurchasePlan().offersRepairsAtPurchaseStep(data, germans)).isFalse();
+  }
+
+  @Test
+  void repairsAreOfferedWithThePlannedUnitsOnlyInThePurchaseStepAfterCombatMove() {
+    damageAGermanFactory();
+    goToStep("germanCombatMove");
+    plan.setForCombatMove(data, germans, twoOfFirstRule);
+
+    assertThat(new CombatMovePurchasePlan().offersRepairsAtPurchaseStep(data, germans)).isFalse();
+  }
+
+  @Test
+  void aSaveLoadedInThePurchaseStepAfterCombatMoveOffersRepairsWithThePlannedUnits()
+      throws Exception {
+    damageAGermanFactory();
+    goToStep("germanCombatMove");
+    plan.setForCombatMove(data, germans, twoOfFirstRule);
+    plan.rememberTab(false);
+    goToStep("germanCombatPurchase");
+
+    final byte[] save = IoUtils.writeToMemory(os -> GameDataManager.saveGame(os, data));
+    final GameData loaded = GameDataManager.loadGame(new ByteArrayInputStream(save)).orElseThrow();
+    final GamePlayer loadedGermans = loaded.getPlayerList().getPlayerId("Germans");
+    final CombatMovePurchasePlan afterLoad = new CombatMovePurchasePlan();
+
+    assertThat(afterLoad.offersRepairsAtPurchaseStep(loaded, loadedGermans)).isTrue();
+    assertThat(loadedGermans.getResources().getResourcesCopy())
+        .isEqualTo(germans.getResources().getResourcesCopy());
+    assertThat(afterLoad.takeForPurchaseStep(loaded, loadedGermans))
+        .hasValueSatisfying(
+            kept -> assertThat(kept.totalValues()).isEqualTo(twoOfFirstRule.totalValues()));
+  }
+
+  private void planEveryPuOnInfantry() {
+    germans
+        .getResources()
+        .putResource(data.getResourceList().getResourceOrThrow(Constants.PUS), 30);
+    final IntegerMap<ProductionRule> allPus = new IntegerMap<>();
+    allPus.put(data.getProductionRuleList().getProductionRule("buyInfantry"), 10);
+    goToStep("germanCombatMove");
+    plan.setForCombatMove(data, germans, allPus);
+    plan.rememberTab(false);
+    goToStep("germanCombatPurchase");
+  }
+
+  @Test
+  void afterLoadingWithNothingLeftForARepairNoRepairWindowIsShownAndThePlanIsBought() {
+    damageAGermanFactory();
+    planEveryPuOnInfantry();
+    final CombatMovePurchasePlan afterLoad = new CombatMovePurchasePlan();
+
+    assertThat(afterLoad.offersRepairsAtPurchaseStep(data, germans)).isTrue();
+    assertThat(afterLoad.planLeavesMoneyForARepair(data, germans)).isFalse();
+
+    afterLoad.skipRepairsAtPurchaseStep(data, germans);
+
+    // the separate repair window is skipped like after the window was opened
+    assertThat(afterLoad.wasOpenedThisTurn(data, germans)).isTrue();
+    assertThat(afterLoad.offersRepairsAtPurchaseStep(data, germans)).isFalse();
+    assertThat(afterLoad.takeForPurchaseStep(data, germans))
+        .hasValueSatisfying(kept -> assertThat(kept.totalValues()).isEqualTo(10));
+  }
+
+  @Test
+  void afterLoadingWithMoneyLeftForOneRepairTheWindowIsShown() {
+    damageAGermanFactory();
+    planEveryPuOnInfantry();
+    final var pus = data.getResourceList().getResourceOrThrow(Constants.PUS);
+    germans.getResources().addResource(pus, 1);
+
+    assertThat(new CombatMovePurchasePlan().planLeavesMoneyForARepair(data, germans)).isTrue();
   }
 }
