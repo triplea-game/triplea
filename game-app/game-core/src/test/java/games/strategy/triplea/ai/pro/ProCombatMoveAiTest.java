@@ -1346,6 +1346,19 @@ class ProCombatMoveAiTest {
     assertThat(japaneseAttackersOf52SeaZone(PACIFIC, "battleship", "destroyer")).isNotEmpty();
   }
 
+  /// An even battle that would leave the carriers bare. Without the planes on their decks they
+  /// would look lost wherever they go.
+  @Test
+  void hardBetaKeepsCarriersHomeThatTheirPlanesCanDefend() {
+    assertThat(
+            japaneseAttackersOf52SeaZone(
+                PACIFIC,
+                1,
+                "carrier carrier carrier fighter fighter fighter fighter destroyer destroyer",
+                "carrier carrier fighter fighter fighter fighter"))
+        .isEmpty();
+  }
+
   private static final Set<String> HAWAII = Set.of("Hawaiian Islands");
   private static final Set<String> PACIFIC =
       Set.of(
@@ -1363,6 +1376,11 @@ class ProCombatMoveAiTest {
   /// not every zone the fleet can go to.
   private static List<String> japaneseAttackersOf52SeaZone(
       final Set<String> fightersOn, final String fleet, final String target) {
+    return japaneseAttackersOf52SeaZone(fightersOn, 6, fleet, target);
+  }
+
+  private static List<String> japaneseAttackersOf52SeaZone(
+      final Set<String> fightersOn, final int fighters, final String fleet, final String target) {
     final GameData ww2v3 = TestMapGameData.WW2V3_1941.getGameData();
     makeGameLowLuck(ww2v3);
     final GamePlayer japanese = japanese(ww2v3);
@@ -1375,7 +1393,7 @@ class ProCombatMoveAiTest {
     }
     for (final String base : fightersOn) {
       addTo(territory(base, ww2v3), infantry(ww2v3).create(5, americans));
-      addTo(territory(base, ww2v3), fighter(ww2v3).create(6, americans));
+      addTo(territory(base, ww2v3), fighter(ww2v3).create(fighters, americans));
     }
     addTo(territory("Japan", ww2v3), infantry(ww2v3).create(5, japanese));
     for (final String ship : fleet.split(" ")) {
