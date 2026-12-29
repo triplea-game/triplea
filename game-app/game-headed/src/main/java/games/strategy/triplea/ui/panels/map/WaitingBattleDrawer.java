@@ -57,12 +57,12 @@ final class WaitingBattleDrawer {
 
   void draw(
       final WaitingBattle battle, final Look look, final Rectangle bounds, final Point2D pointsAt) {
-    if (look.size() <= 0) {
+    if (look.scale() <= 0) {
       return;
     }
     final AffineTransform transform = g.getTransform();
     g.translate(bounds.getCenterX(), bounds.getCenterY());
-    g.scale(look.size(), look.size());
+    g.scale(look.scale(), look.scale());
     g.translate(-bounds.getCenterX(), -bounds.getCenterY());
 
     MapCardStyle.drawLeader(g, pointsAt, bounds);

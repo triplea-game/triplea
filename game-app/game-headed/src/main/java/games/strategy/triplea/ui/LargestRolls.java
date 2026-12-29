@@ -151,7 +151,7 @@ final class LargestRolls {
             .orElse(territory);
     return BattleQuestion.builder()
         .side(Side.OFFENSE)
-        .text(player.getName() + " retreat?")
+        .text(player.getName() + ' ' + I18n.text("actions.BattleDisplay.retreatQuestion"))
         .destinations(List.of(longestName, longestName))
         .destination(longestName)
         .answer(answer("calc.BattleCardDrawer.fightOn", AnswerKind.MAIN))

@@ -37,7 +37,7 @@ final class WaitingBattles {
    * @param next whether enter starts it
    * @param size grows to 1, and briefly a bit beyond, while the card pops up
    */
-  record Look(boolean canStart, boolean next, double size) {}
+  record Look(boolean canStart, boolean next, double scale) {}
 
   private final Consumer<Territory> moveMapTo;
   private final ToDoubleBiFunction<Territory, Territory> distance;

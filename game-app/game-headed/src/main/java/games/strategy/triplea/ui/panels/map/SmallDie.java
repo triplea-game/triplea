@@ -22,6 +22,7 @@ final class SmallDie {
   // as the dice of most maps with more than six sides
   private static final Color NUMBERED_DIE = new Color(52, 52, 220);
   private static final Color NUMBER = Color.WHITE;
+  private static final double WIDEST_NUMBER = 0.78;
 
   private SmallDie() {}
 
@@ -105,11 +106,13 @@ final class SmallDie {
             .createGlyphVector(g.getFontRenderContext(), String.valueOf(number))
             .getOutline();
     final Rectangle2D bounds = text.getBounds2D();
+    // the fonts of some systems are wider
+    final double scale = Math.min(1, WIDEST_NUMBER * size / bounds.getWidth());
+    final AffineTransform toMiddle = AffineTransform.getTranslateInstance(middle, middle);
+    toMiddle.scale(scale, scale);
+    toMiddle.translate(-bounds.getCenterX(), -bounds.getCenterY());
     g.setColor(color);
-    g.fill(
-        AffineTransform.getTranslateInstance(
-                middle - bounds.getCenterX(), middle - bounds.getCenterY())
-            .createTransformedShape(text));
+    g.fill(toMiddle.createTransformedShape(text));
   }
 
   private static Shape polygon(final int corners, final double middle, final double radius) {

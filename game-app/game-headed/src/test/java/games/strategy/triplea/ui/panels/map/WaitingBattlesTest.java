@@ -296,7 +296,7 @@ class WaitingBattlesTest {
     choose(false, ready(near), ready(far));
 
     assertThat(waiting.isPoppingUp()).isTrue();
-    assertThat(look(far).size()).isLessThan(1);
+    assertThat(look(far).scale()).isLessThan(1);
     waiting.clicked(far);
 
     assertThat(fought).containsExactly(far);
@@ -312,7 +312,7 @@ class WaitingBattlesTest {
     choose(false, ready(far));
 
     assertThat(waiting.isPoppingUp()).isFalse();
-    assertThat(look(far).size()).isEqualTo(1);
+    assertThat(look(far).scale()).isEqualTo(1);
   }
 
   @Test
