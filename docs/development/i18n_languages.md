@@ -1,7 +1,7 @@
 # Translating the UI (*i18n*)
 
 The player chooses the language in Settings > UI Theme > Language. English is the default; German,
-French and Italian are marked as beta until a native speaker has reviewed them. A text without a
+French, Italian and Simplified Chinese are marked as beta until a native speaker has reviewed them. A text without a
 translation is shown in English, so a language does not have to be complete.
 
 ## Where the texts are
@@ -44,53 +44,53 @@ happens before the language is set. Keep the key there and get the text when it 
 ## Terms
 
 Use these for the same thing everywhere. German addresses the player with *du*, French with *vous*,
-Italian with *tu*. Buttons and menu items use the infinitive in German and French and the imperative
-in Italian (*Speichern*, *Enregistrer*, *Salva*).
+Italian with *tu*, Simplified Chinese addresses the player with 你. Buttons and menu items use the infinitive in German and French and the imperative
+in Italian (*Speichern*, *Enregistrer*, *Salva*). Simplified Chinese uses plain verb phrases (*保存*).
 
-| English           | German               | French                     | Italian                   |
-|-------------------|----------------------|----------------------------|---------------------------|
-| game (being played) | Spiel              | partie                     | partita                   |
-| game (on a map)   | Spiel                | jeu                        | gioco                     |
-| map               | Karte                | carte                      | mappa                     |
-| save game         | Spielstand           | sauvegarde                 | salvataggio               |
-| player            | Spieler              | joueur                     | giocatore                 |
-| host              | Host                 | hôte                       | host                      |
-| lobby             | Lobby                | lobby                      | lobby                     |
-| turn              | Zug                  | tour                       | turno                     |
-| round             | Runde                | manche                     | round                     |
-| phase             | Phase                | phase                      | fase                      |
-| unit              | Einheit              | unité                      | unità                     |
-| territory         | Gebiet               | territoire                 | territorio                |
-| sea zone          | Seezone              | zone maritime              | zona di mare              |
-| capital           | Hauptstadt           | capitale                   | capitale                  |
-| victory city      | Siegstadt            | ville de victoire          | città della vittoria      |
-| production units (PUs) | Produktionseinheiten (PE) | unités de production (UP) | unità di produzione (UP) |
-| factory           | Fabrik               | usine                      | fabbrica                  |
-| purchase          | Einkauf              | achat                      | acquisto                  |
-| combat move       | Kampfbewegung        | mouvement de combat        | movimento di combattimento |
-| non-combat move   | Nichtkampfbewegung   | mouvement sans combat      | movimento non di combattimento |
-| battle            | Schlacht             | combat                     | battaglia                 |
-| battle calculator | Schlachtrechner      | calculateur de bataille    | calcolatore di battaglia  |
-| attacker, defender | Angreifer, Verteidiger | attaquant, défenseur    | attaccante, difensore     |
-| casualties        | Verluste             | pertes                     | perdite                   |
-| hit               | Treffer              | touche                     | colpo                     |
-| hit points        | Trefferpunkte        | points de vie              | punti ferita              |
-| retreat           | Rückzug              | retraite                   | ritirata                  |
-| submerge          | abtauchen            | plonger                    | immergersi                |
-| scramble          | Alarmstart           | décollage d'urgence        | decollo d'emergenza       |
-| bombard           | beschießen           | bombarder                  | bombardare                |
-| strategic bombing raid | strategischer Bombenangriff | bombardement stratégique | bombardamento strategico |
-| anti-aircraft (AA) | Flugabwehr (Flak)   | antiaérien (DCA)           | contraerea (AA)           |
-| transport         | Transporter          | transport                  | trasporto                 |
-| amphibious assault | amphibischer Angriff | assaut amphibie           | assalto anfibio           |
-| placement         | Platzierung          | placement                  | piazzamento               |
-| dice, roll        | Würfel, Wurf         | dés, jet                   | dadi, tiro                |
-| low luck          | Low Luck             | Low Luck                   | Low Luck                  |
-| technology        | Technologie          | technologie                | tecnologia                |
-| politics          | Politik              | politique                  | politica                  |
-| alliance          | Allianz              | alliance                   | alleanza                  |
-| neutral           | neutral              | neutre                     | neutrale                  |
-| skin (map)        | Skin                 | skin                       | skin                      |
-| AI                | KI                   | IA                         | IA                        |
-| Play by Forum (PBF) | Per Forum spielen  | Jouer par forum            | Gioca via forum           |
-| Play by Email (PBEM) | Per E-Mail spielen | Jouer par e-mail          | Gioca via e-mail          |
+| English           | German               | French                     | Italian                   | Simplified Chinese |
+|-------------------|----------------------|----------------------------|---------------------------|-------------------|
+| game (being played) | Spiel              | partie                     | partita                   | 对局 |
+| game (on a map)   | Spiel                | jeu                        | gioco                     | 游戏 |
+| map               | Karte                | carte                      | mappa                     | 地图 |
+| save game         | Spielstand           | sauvegarde                 | salvataggio               | 存档 |
+| player            | Spieler              | joueur                     | giocatore                 | 玩家 |
+| host              | Host                 | hôte                       | host                      | 主机 |
+| lobby             | Lobby                | lobby                      | lobby                     | 大厅 |
+| turn              | Zug                  | tour                       | turno                     | 回合 |
+| round             | Runde                | manche                     | round                     | 轮次 |
+| phase             | Phase                | phase                      | fase                      | 阶段 |
+| unit              | Einheit              | unité                      | unità                     | 单位 |
+| territory         | Gebiet               | territoire                 | territorio                | 领土 |
+| sea zone          | Seezone              | zone maritime              | zona di mare              | 海区 |
+| capital           | Hauptstadt           | capitale                   | capitale                  | 首都 |
+| victory city      | Siegstadt            | ville de victoire          | città della vittoria      | 胜利城市 |
+| production units (PUs) | Produktionseinheiten (PE) | unités de production (UP) | unità di produzione (UP) | 生产单位（PU） |
+| factory           | Fabrik               | usine                      | fabbrica                  | 工厂 |
+| purchase          | Einkauf              | achat                      | acquisto                  | 购买 |
+| combat move       | Kampfbewegung        | mouvement de combat        | movimento di combattimento | 战斗移动 |
+| non-combat move   | Nichtkampfbewegung   | mouvement sans combat      | movimento non di combattimento | 非战斗移动 |
+| battle            | Schlacht             | combat                     | battaglia                 | 战斗 |
+| battle calculator | Schlachtrechner      | calculateur de bataille    | calcolatore di battaglia  | 战斗计算器 |
+| attacker, defender | Angreifer, Verteidiger | attaquant, défenseur    | attaccante, difensore     | 进攻方、防守方 |
+| casualties        | Verluste             | pertes                     | perdite                   | 伤亡 |
+| hit               | Treffer              | touche                     | colpo                     | 命中 |
+| hit points        | Trefferpunkte        | points de vie              | punti ferita              | 生命值 |
+| retreat           | Rückzug              | retraite                   | ritirata                  | 撤退 |
+| submerge          | abtauchen            | plonger                    | immergersi                | 下潜 |
+| scramble          | Alarmstart           | décollage d'urgence        | decollo d'emergenza       | 紧急升空 |
+| bombard           | beschießen           | bombarder                  | bombardare                | 炮击 |
+| strategic bombing raid | strategischer Bombenangriff | bombardement stratégique | bombardamento strategico | 战略轰炸 |
+| anti-aircraft (AA) | Flugabwehr (Flak)   | antiaérien (DCA)           | contraerea (AA)           | 防空炮（AA） |
+| transport         | Transporter          | transport                  | trasporto                 | 运输船 |
+| amphibious assault | amphibischer Angriff | assaut amphibie           | assalto anfibio           | 两栖进攻 |
+| placement         | Platzierung          | placement                  | piazzamento               | 部署 |
+| dice, roll        | Würfel, Wurf         | dés, jet                   | dadi, tiro                | 骰子、掷骰 |
+| low luck          | Low Luck             | Low Luck                   | Low Luck                  | 低运气 |
+| technology        | Technologie          | technologie                | tecnologia                | 科技 |
+| politics          | Politik              | politique                  | politica                  | 政治 |
+| alliance          | Allianz              | alliance                   | alleanza                  | 联盟 |
+| neutral           | neutral              | neutre                     | neutrale                  | 中立 |
+| skin (map)        | Skin                 | skin                       | skin                      | 皮肤 |
+| AI                | KI                   | IA                         | IA                        | AI |
+| Play by Forum (PBF) | Per Forum spielen  | Jouer par forum            | Gioca via forum           | 论坛对局（PBF） |
+| Play by Email (PBEM) | Per E-Mail spielen | Jouer par e-mail          | Gioca via e-mail          | 邮件对局（PBEM） |

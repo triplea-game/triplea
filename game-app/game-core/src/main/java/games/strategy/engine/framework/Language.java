@@ -16,7 +16,8 @@ public enum Language {
   ENGLISH("English", Locale.ROOT, Locale.US),
   GERMAN("Deutsch (Beta)", Locale.GERMAN, Locale.GERMANY),
   FRENCH("Français (Beta)", Locale.FRENCH, Locale.FRANCE),
-  ITALIAN("Italiano (Beta)", Locale.ITALIAN, Locale.ITALY);
+  ITALIAN("Italiano (Beta)", Locale.ITALIAN, Locale.ITALY),
+  SIMPLIFIED_CHINESE("简体中文 (Beta)", Locale.SIMPLIFIED_CHINESE, Locale.SIMPLIFIED_CHINESE);
 
   @NonNls private final String displayName;
   private final Locale resourceLocale;
