@@ -185,6 +185,7 @@ public final class BattleCard {
   private long fadesAt;
   private boolean drawnAtRest;
   private boolean kept;
+  @Getter private boolean waitingToBeClosed;
   private boolean released;
   @Getter private boolean badge;
   @Getter private boolean openedAgain;
@@ -275,6 +276,23 @@ public final class BattleCard {
         .findFirst()
         .filter(retreat::equals)
         .isPresent();
+  }
+
+  /** Whether one side has nobody left, and nobody rolls again before the battle ends. */
+  public boolean isAboutToEnd() {
+    return isLastRollOfRound() && !(anyFighterLeft(Side.OFFENSE) && anyFighterLeft(Side.DEFENSE));
+  }
+
+  public boolean isLastRollOfRound() {
+    return steps.stream()
+        .skip(lastStep + 1L)
+        .allMatch(step -> isAboutCasualties(step) || isAboutLeaving(step));
+  }
+
+  private static boolean isAboutLeaving(final String step) {
+    return step.endsWith(BattleStepStrings.ATTACKER_WITHDRAW)
+        || step.endsWith(BattleStepStrings.SUBS_WITHDRAW)
+        || step.endsWith(BattleStepStrings.SUBS_SUBMERGE);
   }
 
   private static boolean isAboutCasualties(final String step) {
@@ -446,6 +464,28 @@ public final class BattleCard {
         });
   }
 
+  /** The result of a battle that is over stays until the player closes it. */
+  public void askToClose(final BattleQuestion question, final long now) {
+    whenLanded(
+        now,
+        () -> {
+          this.question = question;
+          waitingToBeClosed = true;
+        });
+  }
+
+  /** Folds the card of a battle that is over, unless the player looks back through it. */
+  public void foldOnceLanded(final long now) {
+    whenLanded(
+        now,
+        () -> {
+          if (!isHeld()) {
+            shrink();
+            released = !kept;
+          }
+        });
+  }
+
   private int stayMs() {
     if (isHeld()) {
       return STAY_OPEN_MS;
@@ -480,7 +520,7 @@ public final class BattleCard {
     if (over && hovered && !kept) {
       fadesAt = Math.max(fadesAt, now + STAY_MS);
     }
-    if (over && kept && !badge && !openedAgain && now >= fadesAt) {
+    if (over && kept && !badge && !openedAgain && !waitingToBeClosed && now >= fadesAt) {
       shrink();
       return true;
     }
@@ -495,7 +535,7 @@ public final class BattleCard {
   }
 
   private boolean isFading(final long now) {
-    return over && !badge && !openedAgain && now >= fadesAt;
+    return over && !badge && !openedAgain && !(waitingToBeClosed && kept) && now >= fadesAt;
   }
 
   /** The card becomes a badge when its battle is over, until {@link #release}. */
@@ -510,6 +550,8 @@ public final class BattleCard {
   public void release(final long now) {
     if (over && isHeld()) {
       openedAgain = true;
+      waitingToBeClosed = false;
+      question = null;
     } else if (kept) {
       // the last battle of the phase only just ended
       fadesAt = Math.max(fadesAt, now + STAY_MS);
@@ -521,6 +563,8 @@ public final class BattleCard {
   private void shrink() {
     badge = true;
     openedAgain = false;
+    waitingToBeClosed = false;
+    question = null;
     heldRoll = -1;
     drawnAtRest = false;
   }
@@ -535,8 +579,8 @@ public final class BattleCard {
     }
   }
 
-  public void closeAgain() {
-    if (openedAgain) {
+  public void close() {
+    if (openedAgain || waitingToBeClosed) {
       shrink();
       released = !kept;
     }

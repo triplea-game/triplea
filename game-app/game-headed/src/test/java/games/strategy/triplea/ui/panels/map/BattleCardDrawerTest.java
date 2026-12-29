@@ -776,7 +776,7 @@ class BattleCardDrawerTest extends AbstractClientSettingTestCase {
     }
 
     card.goBack(60_000);
-    card.closeAgain();
+    card.close();
     assertThat(newDrawer(viewport).drawBadge(card, fight, spot).bounds()).isEqualTo(row);
   }
 

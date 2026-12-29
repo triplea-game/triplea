@@ -164,6 +164,7 @@ class BattleCardsTest extends AbstractClientSettingTestCase {
     assertThat(shown).hasSize(2);
 
     cards.end("Germans win");
+    cards.closeFinished();
     now = 20_000;
     cards.showNextFrame();
     cards.stepStarted(null);
@@ -190,6 +191,7 @@ class BattleCardsTest extends AbstractClientSettingTestCase {
   void aBattlePhaseRightAfterAnotherClearsTheBattlesOfTheOne() {
     start(karelia);
     cards.end("Germans win");
+    cards.closeFinished();
     now = 10_000;
     cards.showNextFrame();
 
@@ -209,6 +211,7 @@ class BattleCardsTest extends AbstractClientSettingTestCase {
     cards.end("Russians win");
     now = 10_000;
     cards.showNextFrame();
+    cards.closeFinished();
 
     assertThat(shown).hasSize(2).allMatch(BattleCard::isBadge);
   }
@@ -234,13 +237,14 @@ class BattleCardsTest extends AbstractClientSettingTestCase {
   }
 
   @Test
-  void aBattleThePlayerDefendedDoesNotStayLonger() {
+  void aDefendedBattleThatNobodyClosesGoesAwayAfterThePhase() {
     start(karelia, Set.of(Side.DEFENSE));
     cards.end("Germans win");
     now = 10_000;
     cards.showNextFrame();
 
     cards.stepStarted(null);
+    now += 10_000;
     cards.showNextFrame();
     assertThat(shown).isEmpty();
   }
@@ -418,8 +422,9 @@ class BattleCardsTest extends AbstractClientSettingTestCase {
     final AtomicBoolean continued = new AtomicBoolean();
     cards.askToContinue(() -> continued.set(true));
     letTheDiceLand();
-    assertThat(continued).isFalse();
-    assertThat(labels()).as("nobody left to retreat").containsExactly("Continue");
+    now += BattleCards.SEEN_AFTER_MS;
+    cards.showNextFrame();
+    assertThat(continued).as("nobody left, so the card is closed next").isTrue();
 
     start(ukraine, Set.of(Side.DEFENSE));
     cards.setSteps(ROUND);
@@ -451,16 +456,104 @@ class BattleCardsTest extends AbstractClientSettingTestCase {
   }
 
   @Test
-  void everyBattleFoldsSoonAlsoWithTheMouseOnItAndTheNextOneOpen() {
+  void aPlayerClosesTheResultWithOneClick() {
     start(karelia);
+    cards.end("Germans win");
+    now = 60_000;
+    cards.showNextFrame();
+    assertThat(shown.getFirst().isBadge()).isFalse();
+    assertThat(shown).isNotEmpty();
+    assertThat(labels()).containsExactly("Close");
+
+    answer("Close");
+
+    assertThat(shown).singleElement().satisfies(card -> assertThat(card.isBadge()).isTrue());
+  }
+
+  @Test
+  void theNextBattleClosesTheOneBefore() {
+    start(karelia);
+    cards.end("Germans win");
+
+    start(ukraine);
+
+    assertThat(shown).extracting(BattleCard::isBadge).containsExactly(true, false);
+  }
+
+  @Test
+  void endingThePhaseLeavesNoCardBehind() {
+    start(karelia);
+    cards.end("Germans win");
+
+    cards.closeFinished();
+    cards.stepStarted(null);
+    cards.showNextFrame();
+
+    assertThat(shown).isEmpty();
+  }
+
+  @Test
+  void autoplayFoldsTheCardAtOnce() {
+    ClientSetting.playBattlesInARow.setValue(true);
+    start(karelia);
+
+    cards.end("Germans win");
+
+    assertThat(shown.getFirst().isBadge()).isTrue();
+  }
+
+  @Test
+  void autoplayDoesNotFoldACardThatThePlayerLooksBackThrough() {
+    ClientSetting.playBattlesInARow.setValue(true);
+    start(karelia);
+    cards.setSteps(ROUND);
+    cards.roll(oneHit("Germans"), GERMANS_FIRE);
     rollOfTheRussians(attackers);
     now = 5000;
     cards.showNextFrame();
-    cards.askToRetreat("Germans retreat?", List.of(ukraine), to -> {});
-    answer("Fight to the end");
+    shown.getFirst().goBack(now);
+
+    cards.end("Russians win");
+
+    assertThat(shown.getFirst().isBadge()).isFalse();
+  }
+
+  @Test
+  void autoplayStillStopsAtTheLastRoll() {
+    ClientSetting.playBattlesInARow.setValue(true);
+    start(karelia);
+    cards.setSteps(ROUND);
+    rollOfTheRussians(attackers);
+    cards.askToContinue(() -> {});
+    letTheDiceLand();
+
+    assertThat(labels()).containsExactly("Continue");
+  }
+
+  @Test
+  void aCardLeftOpenWhenTheEnemysPhaseEndsCanStillBeClosed() {
+    start(karelia, Set.of(Side.DEFENSE));
+    cards.end("Germans win");
+    now = 10_000;
+    cards.stepStarted(null);
+    cards.showNextFrame();
+    assertThat(shown).isNotEmpty();
+
+    answer("Close");
+    cards.showNextFrame();
+
+    assertThat(shown).isEmpty();
+  }
+
+  @Test
+  void battlesOfOthersFoldSoonAlsoWithTheMouseOnThem() {
+    start(karelia, Set.of());
+    rollOfTheRussians(attackers);
+    now = 5000;
+    cards.showNextFrame();
     cards.end("Russians win");
     shown.getFirst().setHovered(true, now);
-    start(ukraine);
+    start(ukraine, Set.of());
     cards.end("Germans win");
     cards.stepStarted(germans);
 

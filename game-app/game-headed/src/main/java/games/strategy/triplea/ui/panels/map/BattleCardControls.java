@@ -216,7 +216,7 @@ final class BattleCardControls {
       return buttonKeyPressed(e, isNew);
     }
     if (e.getKeyCode() == KeyEvent.VK_ESCAPE) {
-      return closeOpenedAgain();
+      return closeFinished();
     }
     final Optional<BattleCard> card = cardForKeys();
     if (e.isControlDown() || movingUnits.getAsBoolean() || card.isEmpty()) {
@@ -239,14 +239,17 @@ final class BattleCardControls {
     return true;
   }
 
-  private boolean closeOpenedAgain() {
-    final List<BattleCard> opened =
-        placed.stream().map(PlacedCard::card).filter(BattleCard::isOpenedAgain).toList();
-    opened.forEach(BattleCard::closeAgain);
-    if (!opened.isEmpty()) {
+  private boolean closeFinished() {
+    final List<BattleCard> finished =
+        placed.stream()
+            .map(PlacedCard::card)
+            .filter(card -> card.isOpenedAgain() || card.isWaitingToBeClosed())
+            .toList();
+    finished.forEach(BattleCard::close);
+    if (!finished.isEmpty()) {
       repaint.run();
     }
-    return !opened.isEmpty();
+    return !finished.isEmpty();
   }
 
   static boolean isButtonKey(final int keyCode) {

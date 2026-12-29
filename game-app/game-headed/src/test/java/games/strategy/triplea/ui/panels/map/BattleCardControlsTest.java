@@ -546,9 +546,7 @@ class BattleCardControlsTest extends AbstractClientSettingTestCase {
             withButtons(
                 List.of(
                     new CardButton(
-                        new Rectangle(100, 100, 10, 10),
-                        new CloseButton(card),
-                        card::closeAgain)))));
+                        new Rectangle(100, 100, 10, 10), new CloseButton(card), card::close)))));
     click(150, 0);
     assertThat(card.isOpenedAgain()).as("a click beside the arrow").isTrue();
     click(105, 105, 0);
@@ -558,6 +556,30 @@ class BattleCardControlsTest extends AbstractClientSettingTestCase {
     assertThat(press(KeyEvent.VK_ESCAPE, 0)).isTrue();
     assertThat(card.isBadge()).isTrue();
     assertThat(press(KeyEvent.VK_ESCAPE, 0)).as("cancels a move").isFalse();
+  }
+
+  @ParameterizedTest
+  @ValueSource(ints = {KeyEvent.VK_ENTER, KeyEvent.VK_SPACE, KeyEvent.VK_ESCAPE})
+  void keysCloseTheResultOfABattle(final int keyCode) {
+    card.keep();
+    card.end("Germans win", 0);
+    final BattleQuestion.Answer close =
+        new BattleQuestion.Answer("Close", AnswerKind.MAIN, card::close);
+    final BattleQuestion question = BattleQuestion.builder().answer(close).build();
+    card.askToClose(question, 0);
+    handler.setPlaced(
+        List.of(
+            withButtons(
+                List.of(
+                    new CardButton(
+                        new Rectangle(100, 100, 10, 10),
+                        new BattleCardDrawer.AnswerButton(close),
+                        () -> card.answer(question, close, now))))));
+    now = 60_000;
+
+    assertThat(press(keyCode, 0)).isTrue();
+
+    assertThat(card.isBadge()).isTrue();
   }
 
   @Test

@@ -297,6 +297,7 @@ public final class BattlePanel extends ActionPanel {
   public void performDone() {
     // there is no done button until all battles have been fought
     if (battleListing != null && battleListing.isEmpty()) {
+      battleCards.closeFinished();
       release();
     }
   }

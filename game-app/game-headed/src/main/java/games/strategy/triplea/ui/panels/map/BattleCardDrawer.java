@@ -347,7 +347,7 @@ final class BattleCardDrawer {
     if (card.isOpenedAgain()) {
       final boolean rowAtBottom = row.y > placed.bounds().y;
       final Rectangle arrow = drawRow(row, result, !rowAtBottom);
-      placed.buttons().add(new CardButton(arrow, new CloseButton(card), card::closeAgain));
+      placed.buttons().add(new CardButton(arrow, new CloseButton(card), card::close));
       g.setColor(POWER_DIVIDER);
       g.fillRect(firstPiece, rowAtBottom ? row.y : row.y + row.height, contentWidth(placed), 1);
       y += rowAtBottom ? 0 : row.height;
@@ -616,7 +616,7 @@ final class BattleCardDrawer {
 
   /** The center of the fight, or the edge of the view next to it for a card that stays in view. */
   private Point anchor(final BattleCard card, final Rectangle2D fight) {
-    final boolean staysInView = card.getOpenQuestion().isPresent();
+    final boolean staysInView = isAnswerNeeded(card);
     final double x = fight.getCenterX();
     final double y = fight.getCenterY();
     return new Point(
@@ -640,7 +640,7 @@ final class BattleCardDrawer {
       final int size,
       final int viewSize,
       final double fightCenter) {
-    if (card.getOpenQuestion().isPresent() && size > viewSize - 2 * VIEW_MARGIN) {
+    if (isAnswerNeeded(card) && size > viewSize - 2 * VIEW_MARGIN) {
       // the answers are at the bottom, and the battle can't go on without them
       return viewSize - size - VIEW_MARGIN;
     }
@@ -648,7 +648,7 @@ final class BattleCardDrawer {
         start,
         size,
         viewSize,
-        card.getOpenQuestion().isPresent() ? Math.clamp(fightCenter, 0, viewSize) : fightCenter);
+        isAnswerNeeded(card) ? Math.clamp(fightCenter, 0, viewSize) : fightCenter);
   }
 
   private void drawRetreatArrow(final Rectangle2D fight, final Point2D destination) {
@@ -838,8 +838,13 @@ final class BattleCardDrawer {
     return label;
   }
 
+  /** The battle doesn't wait for a card that only has to be closed. */
+  private static boolean isAnswerNeeded(final BattleCard card) {
+    return card.getOpenQuestion().isPresent() && !card.isOver();
+  }
+
   private static Color borderColor(final BattleCard card) {
-    if (card.getOpenQuestion().isPresent()) {
+    if (isAnswerNeeded(card)) {
       return RISKY;
     }
     final int swing = card.attackerTuvSwing();
@@ -939,7 +944,7 @@ final class BattleCardDrawer {
           card.shownRoll().filter(roll -> roll.phase().kind() != Kind.BOMBS).isPresent();
       return card.hasBombed() && !beforeTheBombs ? Optional.of(damageLine(card)) : Optional.empty();
     }
-    if (card.getOpenQuestion().isPresent()) {
+    if (isAnswerNeeded(card)) {
       // no room is kept for it then
       return Optional.empty();
     }
@@ -1689,7 +1694,8 @@ final class BattleCardDrawer {
             "calc.BattleCardDrawer.ok",
             "calc.BattleCardDrawer.fightOn",
             "calc.BattleCardDrawer.stay",
-            "calc.BattleCardDrawer.continue")
+            "calc.BattleCardDrawer.continue",
+            "calc.BattleCardDrawer.close")
         .mapToInt(key -> widthOf(I18n.text(key)) + 3 * LABEL_GAP)
         .reduce(LEAST_MAIN_ANSWER_WIDTH, Math::max);
   }

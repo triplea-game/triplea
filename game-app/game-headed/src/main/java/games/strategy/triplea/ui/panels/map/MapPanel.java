@@ -510,7 +510,7 @@ public class MapPanel extends ImageScrollerLargeView {
     if (!visible) {
       SwingUtilities.invokeLater(
           () -> {
-            battleCards.forEach(BattleCard::closeAgain);
+            battleCards.forEach(BattleCard::close);
             repaintBattleCards();
           });
     }

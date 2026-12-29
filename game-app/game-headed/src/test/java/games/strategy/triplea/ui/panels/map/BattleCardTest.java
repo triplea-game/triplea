@@ -305,7 +305,7 @@ class BattleCardTest extends AbstractClientSettingTestCase {
     assertThat(card.isGone(900_000)).isFalse();
     assertThat(card.canGoBack()).isTrue();
 
-    card.closeAgain();
+    card.close();
     assertThat(card.isBadge()).isTrue();
     assertThat(card.isHeld()).isFalse();
   }
@@ -415,7 +415,7 @@ class BattleCardTest extends AbstractClientSettingTestCase {
     card.advance(500_000);
     assertThat(card.isGone(500_000)).isFalse();
 
-    card.closeAgain();
+    card.close();
     assertThat(card.isGone(500_000)).isTrue();
   }
 
@@ -430,7 +430,7 @@ class BattleCardTest extends AbstractClientSettingTestCase {
     card.advance(500_000);
     assertThat(card.isGone(500_000)).isFalse();
 
-    card.closeAgain();
+    card.close();
     assertThat(card.isGone(500_000)).isTrue();
   }
 

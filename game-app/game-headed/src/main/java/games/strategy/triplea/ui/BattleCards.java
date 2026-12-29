@@ -14,6 +14,7 @@ import games.strategy.triplea.delegate.battle.IBattle.BattleType;
 import games.strategy.triplea.delegate.data.CasualtyDetails;
 import games.strategy.triplea.odds.calculator.BattleOddsOptions;
 import games.strategy.triplea.odds.calculator.PendingBattleSetup;
+import games.strategy.triplea.settings.ClientSetting;
 import games.strategy.triplea.ui.panels.map.BattleCard;
 import games.strategy.triplea.ui.panels.map.BattleQuestion;
 import games.strategy.triplea.ui.panels.map.BattleQuestion.Answer;
@@ -70,12 +71,12 @@ final class BattleCards {
     final GamePlayer attacker;
     final GamePlayer defender;
     final boolean bombingRaid;
-    final boolean attackerAsked;
+    final Set<Side> askedSides;
     boolean rollShown;
     boolean ended;
     boolean retreatQuestionExpected;
     // the losses that decide it show up when the dice land
-    @Nullable Runnable continueUnlessRetreatIsAsked;
+    @Nullable Runnable continueUnlessAskedSoon;
     @Nullable BattleQuestion answerForPlayer;
     final List<Runnable> whenSeen = new ArrayList<>();
     final PendingBattleSetup setup;
@@ -86,13 +87,13 @@ final class BattleCards {
         final GamePlayer attacker,
         final GamePlayer defender,
         final boolean bombingRaid,
-        final boolean attackerAsked) {
+        final Set<Side> askedSides) {
       this.card = card;
       this.setup = setup;
       this.attacker = attacker;
       this.defender = defender;
       this.bombingRaid = bombingRaid;
-      this.attackerAsked = attackerAsked;
+      this.askedSides = askedSides;
     }
   }
 
@@ -143,8 +144,7 @@ final class BattleCards {
             List.of(),
             List.of(),
             !territory.isWater() && attackingUnits.stream().anyMatch(Unit::getWasAmphibious));
-    battle =
-        new Battle(card, setup, attacker, defender, bombingRaid, askedSides.contains(Side.OFFENSE));
+    battle = new Battle(card, setup, attacker, defender, bombingRaid, Set.copyOf(askedSides));
     if (!askedSides.isEmpty()) {
       card.setFightOptions(
           new FightOptions(BattleOddsOptions.optionsFor(setup), () -> fightOptionsChanged(card)));
@@ -157,7 +157,7 @@ final class BattleCards {
     lose(Side.OFFENSE, attackersLost);
     lose(Side.DEFENSE, defendersLost);
     cards.removeIf(old -> old.getTerritory().equals(territory));
-    cards.forEach(BattleCard::closeAgain);
+    cards.forEach(BattleCard::close);
     card.keep();
     cards.add(card);
     display.setBattleCards(List.copyOf(cards));
@@ -310,9 +310,29 @@ final class BattleCards {
     // a battle that is over before it starts was never shown here
     if (battle != null && !battle.ended) {
       battle.ended = true;
-      battle.card.end(message, clock.getAsLong());
+      final long now = clock.getAsLong();
+      battle.card.end(message, now);
       battle.retreatQuestionExpected = false;
+      if (isPlayerAskedToClose(battle)) {
+        battle.card.askToClose(closeQuestion(battle.card), now);
+      } else if (!battle.askedSides.isEmpty()) {
+        battle.card.foldOnceLanded(now);
+      }
     }
+  }
+
+  private static boolean isPlayerAskedToClose(final Battle battle) {
+    return !battle.askedSides.isEmpty() && !ClientSetting.playBattlesInARow.getValueOrThrow();
+  }
+
+  private static BattleQuestion closeQuestion(final BattleCard card) {
+    return BattleQuestion.builder()
+        .answer(new Answer(I18n.text("calc.BattleCardDrawer.close"), AnswerKind.MAIN, card::close))
+        .build();
+  }
+
+  void closeFinished() {
+    cards.forEach(BattleCard::close);
   }
 
   /**
@@ -443,13 +463,14 @@ final class BattleCards {
             .build());
   }
 
-  /** Not when the question whether to retreat comes next, which stops at the same roll. */
+  /** Not when the player is asked to retreat or to close the card next, at the same roll. */
   void askToContinue(final Runnable answer) {
     if (battle == null) {
       return;
     }
-    if (battle.attackerAsked && battle.card.isAttackerAskedToRetreatNext()) {
-      battle.continueUnlessRetreatIsAsked = answer;
+    if (isRetreatAskedNext(battle)
+        || (isPlayerAskedToClose(battle) && battle.card.isLastRollOfRound())) {
+      battle.continueUnlessAskedSoon = answer;
       continueWhenSeen(answer);
     } else {
       askForContinue(answer);
@@ -499,18 +520,27 @@ final class BattleCards {
   }
 
   private void continueIfSeen(final long now) {
-    if (battle != null && now >= battle.card.getLandsAt() + SEEN_AFTER_MS) {
-      final Runnable answer = battle.continueUnlessRetreatIsAsked;
-      battle.continueUnlessRetreatIsAsked = null;
-      if (answer != null) {
-        battle.retreatQuestionExpected = battle.card.isAttackerAskedToRetreatNext();
-        if (!battle.retreatQuestionExpected) {
-          battle.whenSeen.remove(answer);
-          askForContinue(answer);
-        }
-      }
+    if (battle == null || now < battle.card.getLandsAt()) {
+      return;
+    }
+    final Runnable answer = battle.continueUnlessAskedSoon;
+    final boolean retreatAskedNext = answer != null && isRetreatAskedNext(battle);
+    if (answer != null
+        && !retreatAskedNext
+        && !(isPlayerAskedToClose(battle) && battle.card.isAboutToEnd())) {
+      battle.continueUnlessAskedSoon = null;
+      battle.whenSeen.remove(answer);
+      askForContinue(answer);
+    }
+    if (now >= battle.card.getLandsAt() + SEEN_AFTER_MS) {
+      battle.retreatQuestionExpected |= retreatAskedNext;
+      battle.continueUnlessAskedSoon = null;
       runWhenSeen();
     }
+  }
+
+  private static boolean isRetreatAskedNext(final Battle battle) {
+    return battle.askedSides.contains(Side.OFFENSE) && battle.card.isAttackerAskedToRetreatNext();
   }
 
   private void runWhenSeen() {

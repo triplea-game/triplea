@@ -25,8 +25,8 @@ import javax.annotation.Nullable;
 final class WaitingBattles {
   static final int POP_UP_MS = 220;
   // long enough to see where the map went
-  static final int STARTS_BY_ITSELF_MS = 1200;
-  static final int RESULT_SHOWN_MS = 1200;
+  static final int STARTS_BY_ITSELF_MS = 600;
+  static final int RESULT_SHOWN_MS = 600;
   private static final int NEXT_POPS_UP_MS = 35;
   private static final int LAST_POPS_UP_MS = 350;
 
@@ -195,6 +195,8 @@ final class WaitingBattles {
   void lastBattleGone() {
     if (lastGoneAt == null) {
       lastGoneAt = clock.getAsLong();
+      // enter closes the last battle too, and pressing it twice must not end the phase
+      doneSince = lastGoneAt;
     }
     if (fight != null && !nextShown && movesOnAt == null) {
       moveOn();
