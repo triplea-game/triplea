@@ -25,12 +25,13 @@ import javax.annotation.Nullable;
 /**
  * A left-click on a battle card answers its question, or goes back and forward a roll. So do the
  * left and right arrow keys, and up and down go by round, while the card asks something, the mouse
- * is on it or it is held on an earlier roll; else, or with Ctrl, they scroll the map. Enter and
- * space press the highlighted button of a card that asks something, which is its main button until
- * tab moves on to another. The mouse over a card keeps it from fading. A card can be dragged by any
- * part that is not a button. The wheel scrolls a list of units that is too long for the screen.
- * Other clicks on a card do nothing. While units are being moved, clicks and keys go to the map.
- * Methods return true when the event was for a card, so the map must not handle it too.
+ * is on it or it is held on an earlier roll; else, or with Ctrl, they scroll the map. Enter presses
+ * the highlighted button of a card that asks something, which is its main button until tab moves on
+ * to another. Space always presses the main button, but does nothing when the units can leave the
+ * battle. The mouse over a card keeps it from fading. A card can be dragged by any part that is not
+ * a button. The wheel scrolls a list of units that is too long for the screen. Other clicks on a
+ * card do nothing. While units are being moved, clicks and keys go to the map. Methods return true
+ * when the event was for a card, so the map must not handle it too.
  */
 final class BattleCardControls {
   // the second click of a double-click is not for a question that only just came up
@@ -253,14 +254,17 @@ final class BattleCardControls {
         || keyCode == KeyEvent.VK_TAB;
   }
 
+  static boolean isPlainButtonKey(final KeyEvent e) {
+    return isButtonKey(e.getKeyCode())
+        && !e.isControlDown()
+        && !e.isAltDown()
+        && !e.isMetaDown()
+        && (!e.isShiftDown() || e.getKeyCode() == KeyEvent.VK_TAB);
+  }
+
   private boolean buttonKeyPressed(final KeyEvent e, final boolean isNew) {
     final boolean tab = e.getKeyCode() == KeyEvent.VK_TAB;
-    if (e.isControlDown()
-        || e.isAltDown()
-        || e.isMetaDown()
-        || (e.isShiftDown() && !tab)
-        || movingUnits.getAsBoolean()
-        || askingCard().isEmpty()) {
+    if (!isPlainButtonKey(e) || movingUnits.getAsBoolean() || askingCard().isEmpty()) {
       return keysForCard.contains(e.getKeyCode());
     }
     keysForCard.add(e.getKeyCode());
@@ -268,7 +272,7 @@ final class BattleCardControls {
       moveHighlight(e.isShiftDown() ? -1 : 1);
     } else if (isNew) {
       // a key that is still down must not answer the next question too
-      getHighlighted()
+      (e.getKeyCode() == KeyEvent.VK_SPACE ? getButtonForSpace() : getHighlighted())
           .filter(button -> !isTooSoon(button.key()) && isPressedByKeys(button))
           .ifPresent(button -> button.action().run());
     }
@@ -301,6 +305,13 @@ final class BattleCardControls {
                     question == highlightedIn
                         ? highlightedButton
                         : new AnswerButton(question.getSuggestedAnswer())));
+  }
+
+  private Optional<CardButton> getButtonForSpace() {
+    return askingCard()
+        .flatMap(card -> card.card().getOpenQuestion())
+        .filter(question -> !question.canLeave())
+        .flatMap(question -> buttonForKeys(new AnswerButton(question.getSuggestedAnswer())));
   }
 
   private Optional<CardButton> buttonForKeys(final @Nullable Object key) {

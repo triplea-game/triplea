@@ -563,6 +563,12 @@ public class MapPanel extends ImageScrollerLargeView {
     repaint();
   }
 
+  /** Enter is for {@code done} once all battles have been fought. */
+  public void waitForBattlesDone(final Runnable done) {
+    waitingBattles.waitForDone(done);
+    takeFocusUnlessTyping();
+  }
+
   private void showNextPopUpFrame() {
     final boolean poppingUp = waitingBattles.isPoppingUp();
     if (!poppingUp && !waitingBattles.isGoingOnByItself()) {

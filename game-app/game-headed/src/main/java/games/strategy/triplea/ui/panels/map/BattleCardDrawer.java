@@ -409,8 +409,15 @@ final class BattleCardDrawer {
               space(LABEL_GAP / 2)),
           0);
     }
-    final List<Piece> pieces = new ArrayList<>();
     final Optional<Side> winner = card.getWinner();
+    final Side ahead =
+        winner.orElse(card.finalTuvSwing(Side.OFFENSE) > 0 ? Side.OFFENSE : Side.DEFENSE);
+    return resultLine(card, winner, ahead, card.finalTuvSwing(ahead));
+  }
+
+  private Line resultLine(
+      final BattleCard card, final Optional<Side> winner, final Side ahead, final int swing) {
+    final List<Piece> pieces = new ArrayList<>();
     winner.ifPresent(side -> addFlag(card, side, pieces));
     pieces.add(
         text(
@@ -421,9 +428,6 @@ final class BattleCardDrawer {
             TEXT));
     if (showTuv) {
       pieces.add(space(LABEL_GAP));
-      final Side ahead =
-          winner.orElse(card.finalTuvSwing(Side.OFFENSE) > 0 ? Side.OFFENSE : Side.DEFENSE);
-      final int swing = card.finalTuvSwing(ahead);
       if (winner.isEmpty() && swing != 0) {
         addFlag(card, ahead, pieces);
       }
@@ -529,6 +533,9 @@ final class BattleCardDrawer {
     for (final Side side : card.sides()) {
       final int swingWidth = swingLine(card.playerName(side) + " +" + mostTuv).width();
       width = Math.max(width, swingWidth + 2 * besideHeader());
+      if (!card.isBombingRaid()) {
+        width = Math.max(width, resultLine(card, Optional.of(side), side, mostTuv).width());
+      }
     }
     return new Dimension(
         2 * PADDING + width, Math.min(heightAboveRoll + height, viewport.height - 2 * VIEW_MARGIN));
@@ -940,9 +947,11 @@ final class BattleCardDrawer {
       // the totals are those of an earlier roll, so how it ended would not fit them
       return Optional.empty();
     }
-    final Font font = card.isOver() ? HEADLINE_FONT : COUNT_FONT;
+    if (card.isOver()) {
+      return Optional.of(new Line(resultLine(card).pieces(), ROW_GAP));
+    }
     return Optional.ofNullable(card.getMessage())
-        .map(message -> new Line(List.of(cutToFit(message, font, placed)), ROW_GAP));
+        .map(message -> new Line(List.of(cutToFit(message, COUNT_FONT, placed)), ROW_GAP));
   }
 
   /** Doesn't make the card wider. */

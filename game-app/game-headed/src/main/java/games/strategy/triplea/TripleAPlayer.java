@@ -570,13 +570,20 @@ public class TripleAPlayer extends AbstractBasePlayer {
     final IBattleDelegate battleDel = getRemoteDelegate(IBattleDelegate.class);
 
     final GamePlayer gamePlayer = this.getGamePlayer();
+    boolean fought = false;
     while (true) {
       if (getPlayerBridge().isGameOver()) {
         return;
       }
       final BattleListing battleListing = battleDel.getBattleListing();
       if (battleListing.isEmpty()) {
-        return;
+        if (!fought) {
+          return;
+        }
+        ui.waitForEndOfBattlesOffEdt(gamePlayer, battleListing);
+        // there can be new battles after edit mode
+        fought = false;
+        continue;
       }
       if (!soundPlayedAlreadyBattle) {
         playSound(SoundPath.CLIP_PHASE_BATTLE);
@@ -590,7 +597,9 @@ public class TripleAPlayer extends AbstractBasePlayer {
         final String error =
             battleDel.fightBattle(
                 details.getWhere(), details.isBombingRaid(), details.getBattleType());
-        if (error != null) {
+        if (error == null) {
+          fought = true;
+        } else {
           ui.notifyErrorOffEdt(error);
         }
       }

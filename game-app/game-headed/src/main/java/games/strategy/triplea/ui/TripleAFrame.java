@@ -968,6 +968,17 @@ public final class TripleAFrame extends JFrame implements QuitHandler {
     return actionButtonsPanel.waitForBattleSelection();
   }
 
+  /**
+   * With battles shown on the map, their results stay there until the player is done with them.
+   *
+   * @param noBattles the listing once all battles are fought
+   */
+  public void waitForEndOfBattlesOffEdt(final GamePlayer player, final BattleListing noBattles) {
+    if (ClientSetting.showBattlesOnMap.getValueOrThrow()) {
+      getBattleOffEdt(player, noBattles);
+    }
+  }
+
   /** We do NOT want to block the next player from beginning their turn. */
   public void notifyErrorOffEdt(final String message) {
     final String displayMessage =

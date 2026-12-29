@@ -48,6 +48,9 @@ final class WaitingBattles {
   private List<WaitingBattle> battles = List.of();
   // null while a battle is fought
   private @Nullable Consumer<WaitingBattle> fight;
+  // null until all battles are fought
+  private @Nullable Runnable done;
+  private long doneSince;
   private @Nullable WaitingBattle next;
   private boolean nextShown;
   private long nextShownSince;
@@ -80,6 +83,7 @@ final class WaitingBattles {
       final Consumer<WaitingBattle> fight) {
     this.battles = List.copyOf(battles);
     this.fight = fight;
+    done = null;
     next =
         ready().stream()
             .min(
@@ -102,6 +106,14 @@ final class WaitingBattles {
     if (!lastBattleShown) {
       moveOn();
     }
+  }
+
+  void waitForDone(final Runnable done) {
+    battles = List.of();
+    fight = null;
+    next = null;
+    this.done = done;
+    doneSince = clock.getAsLong();
   }
 
   /** Not at once, as the map can move away from the result of the last battle. */
@@ -212,6 +224,7 @@ final class WaitingBattles {
   void clear() {
     battles = List.of();
     fight = null;
+    done = null;
     next = null;
     lastStarted = null;
     lastGoneAt = null;
@@ -247,13 +260,15 @@ final class WaitingBattles {
   boolean keyPressed(final KeyEvent e) {
     final boolean isNew = keyPresses.isNew(e);
     final boolean tab = e.getKeyCode() == KeyEvent.VK_TAB;
-    if (fight == null
-        || next == null
-        || !BattleCardControls.isButtonKey(e.getKeyCode())
-        || e.isControlDown()
-        || e.isAltDown()
-        || e.isMetaDown()
-        || (e.isShiftDown() && !tab)) {
+    if (done != null && !tab && BattleCardControls.isPlainButtonKey(e)) {
+      if (e.getKeyCode() == KeyEvent.VK_ENTER
+          && isNew
+          && clock.getAsLong() >= doneSince + BattleCardControls.NEW_ANSWER_WAITS_MS) {
+        done.run();
+      }
+      return true;
+    }
+    if (fight == null || next == null || !BattleCardControls.isPlainButtonKey(e)) {
       return false;
     }
     if (tab) {

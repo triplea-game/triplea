@@ -29,6 +29,7 @@ import games.strategy.triplea.ui.panels.map.WaitingBattle;
 import games.strategy.ui.Util;
 import java.awt.BorderLayout;
 import java.awt.Dimension;
+import java.awt.event.KeyEvent;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.EnumSet;
@@ -51,6 +52,7 @@ import javax.swing.JButton;
 import javax.swing.JDialog;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
+import javax.swing.KeyStroke;
 import javax.swing.SwingUtilities;
 import javax.swing.WindowConstants;
 import lombok.extern.slf4j.Slf4j;
@@ -214,6 +216,13 @@ public final class BattlePanel extends ActionPanel {
           final JPanel panel = new JPanelBuilder().gridLayout(0, 1).add(actionLabel).build();
           battleListing.forEachBattle(
               (battleType, territory) -> addBattleActions(panel, territory, battleType));
+          if (battleListing.isEmpty()) {
+            panel.add(createButtonsPanel(createDoneButtonWithoutSpace()));
+            add(panel, BorderLayout.NORTH);
+            refresh.run();
+            getMap().waitForBattlesDone(this::performDone);
+            return;
+          }
           add(panel, BorderLayout.NORTH);
           refresh.run();
           getMap()
@@ -224,6 +233,13 @@ public final class BattlePanel extends ActionPanel {
                     fightBattleAction(battle.territory(), battle.type());
                   });
         });
+  }
+
+  /** Space goes on with a battle, so one press too many must not end the phase. */
+  private JButton createDoneButtonWithoutSpace() {
+    final JButton button = createDoneButton();
+    button.getInputMap().put(KeyStroke.getKeyStroke(KeyEvent.VK_SPACE, 0), "none");
+    return button;
   }
 
   private static boolean areWaitingBattlesOnMap() {
@@ -279,7 +295,10 @@ public final class BattlePanel extends ActionPanel {
 
   @Override
   public void performDone() {
-    // no-op; battles are done when they all have been fought, there is no done button.
+    // there is no done button until all battles have been fought
+    if (battleListing != null && battleListing.isEmpty()) {
+      release();
+    }
   }
 
   private void addBattleActions(

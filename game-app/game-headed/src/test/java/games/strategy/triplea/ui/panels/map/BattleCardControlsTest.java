@@ -177,10 +177,10 @@ class BattleCardControlsTest extends AbstractClientSettingTestCase {
   @ParameterizedTest
   @ValueSource(ints = {KeyEvent.VK_ENTER, KeyEvent.VK_SPACE})
   void enterAndSpacePressTheMainButtonOncePerPress(final int keyCode) {
-    ask("first");
+    askToGoOn("first");
     now += 1000;
     assertThat(press(keyCode, 0)).isTrue();
-    ask("second");
+    askToGoOn("second");
     now += 1000;
     assertThat(press(keyCode, 0)).isTrue();
     assertThat(answers).as("the key is still down").containsExactly("first");
@@ -188,6 +188,33 @@ class BattleCardControlsTest extends AbstractClientSettingTestCase {
     handler.keyReleased(key(keyCode, 0));
     press(keyCode, 0);
     assertThat(answers).containsExactly("first", "second");
+  }
+
+  @Test
+  void spacePressesTheMainButtonWhicheverIsHighlighted() {
+    askToGoOn("continue");
+    now += 1000;
+    tap(KeyEvent.VK_TAB, 0);
+    assertThat(handler.getHighlighted().orElseThrow().key())
+        .isNotEqualTo(
+            new BattleCardDrawer.AnswerButton(
+                card.getOpenQuestion().orElseThrow().getSuggestedAnswer()));
+
+    tap(KeyEvent.VK_SPACE, 0);
+
+    assertThat(answers).containsExactly("continue");
+  }
+
+  @Test
+  void spaceDoesNothingAtTheRetreatQuestionButIsKeptFromTheMap() {
+    ask("fight on");
+    now += 1000;
+
+    assertThat(press(KeyEvent.VK_SPACE, 0)).isTrue();
+    assertThat(answers).isEmpty();
+
+    tap(KeyEvent.VK_ENTER, 0);
+    assertThat(answers).containsExactly("fight on");
   }
 
   @Test
@@ -333,12 +360,18 @@ class BattleCardControlsTest extends AbstractClientSettingTestCase {
   private final List<String> answers = new ArrayList<>();
 
   private void ask(final String name) {
+    ask(name, AnswerKind.LEAVE, "retreat");
+  }
+
+  private void askToGoOn(final String name) {
+    ask(name, AnswerKind.FIGHT_TO_THE_END, "fight to the end");
+  }
+
+  private void ask(final String name, final AnswerKind otherKind, final String other) {
     final BattleQuestion question =
         BattleQuestion.builder()
             .side(Side.OFFENSE)
-            .answer(
-                new BattleQuestion.Answer(
-                    "Retreat", AnswerKind.LEAVE, () -> answers.add("retreat")))
+            .answer(new BattleQuestion.Answer("Other", otherKind, () -> answers.add(other)))
             .answer(new BattleQuestion.Answer("Fight on", AnswerKind.MAIN, () -> answers.add(name)))
             .build();
     card.ask(question, now);

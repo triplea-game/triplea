@@ -260,6 +260,23 @@ class WaitingBattlesTest {
   }
 
   @Test
+  void afterTheLastBattleOnlyEnterIsDoneAndNotTooSoon() {
+    final List<String> done = new ArrayList<>();
+    waiting.waitForDone(() -> done.add("done"));
+    assertThat(press(KeyEvent.VK_ENTER)).as("meant for the last battle").isTrue();
+    waiting.keyReleased(key(KeyEvent.VK_ENTER, 0));
+    now += 1000;
+    assertThat(press(KeyEvent.VK_SPACE)).isTrue();
+    assertThat(done).isEmpty();
+
+    press(KeyEvent.VK_ENTER);
+    assertThat(done).containsExactly("done");
+
+    waiting.clear();
+    assertThat(press(KeyEvent.VK_SPACE)).isFalse();
+  }
+
+  @Test
   void tabGoesThroughTheBattlesThatAreReady() {
     choose(false, ready(near), battle(landing, BattleType.NORMAL, sea), ready(sea));
 

@@ -60,6 +60,10 @@ public final class BattleQuestion {
     return losses == null || losses.isComplete();
   }
 
+  boolean canLeave() {
+    return answers.stream().anyMatch(answer -> answer.kind() == AnswerKind.LEAVE);
+  }
+
   public Answer getSuggestedAnswer() {
     return getAnswer(AnswerKind.MAIN);
   }
