@@ -420,8 +420,9 @@ class ProCombatMoveAiTest {
     assertThat(attackersIn("Yunnan", ww2v3)).filteredOn("infantry"::equals).hasSize(3);
   }
 
-  /// The planes in Kiangsu reach both battles. Russia's tanks retake Buryatia, whose lone infantry
-  /// the ones from Manchuria beat without planes, and nobody retakes Yunnan.
+  /// The plane in Kiangsu reaches both battles, the one in Burma only Yunnan. Russia's tanks retake
+  /// Buryatia, whose lone infantry the ones from Manchuria beat without planes, and nobody retakes
+  /// Yunnan.
   @Test
   void hardBetaSendsPlanesToTheBetterAttackBeforeOneItCantHold() {
     final GameData ww2v3 = emptyMapWithChinaIn("Yunnan");
@@ -435,7 +436,8 @@ class ProCombatMoveAiTest {
     addTo(territory("Burma", ww2v3), infantry(ww2v3).create(1, japanese(ww2v3)));
     addTo(
         territory("French Indo-China Thailand", ww2v3), infantry(ww2v3).create(3, japanese(ww2v3)));
-    addTo(territory("Kiangsu", ww2v3), fighter(ww2v3).create(2, japanese(ww2v3)));
+    addTo(territory("Kiangsu", ww2v3), fighter(ww2v3).create(1, japanese(ww2v3)));
+    addTo(territory("Burma", ww2v3), fighter(ww2v3).create(1, japanese(ww2v3)));
 
     moveInCombat(
         new ProAi("Japanese", "Hard Beta (AI)", true),
