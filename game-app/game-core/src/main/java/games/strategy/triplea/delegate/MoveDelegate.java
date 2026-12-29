@@ -203,6 +203,11 @@ public class MoveDelegate extends AbstractMoveDelegate {
 
   @Override
   public void end() {
+    // gains during combat move stay unspendable in the purchase step after it
+    CombatMovePurchase.findPurchaseDelegateForCurrentCombatMove(getData(), player)
+        .filter(d -> d.isPurchaseLeftForCombatMove(player))
+        .ifPresent(
+            d -> d.setGainedDuringCombatMove(CombatMovePlan.gainedDuring(player, movesToUndo)));
     super.end();
     final GameData data = getData();
     if (GameStepPropertiesHelper.isRemoveAirThatCanNotLand(data)) {
@@ -572,6 +577,10 @@ public class MoveDelegate extends AbstractMoveDelegate {
         .orElse(0);
   }
 
+  private static boolean isAccepted(final MoveValidationResult result) {
+    return !result.hasError() && !result.hasDisallowedUnits() && !result.hasUnresolvedUnits();
+  }
+
   @Override
   public Optional<String> performMove(final MoveDescription move) {
     final GameData data = getData();
@@ -626,6 +635,16 @@ public class MoveDelegate extends AbstractMoveDelegate {
     // do the move
     final Route route = move.getRoute();
     final UndoableMove currentMove = new UndoableMove(move.getUnits(), move.getRoute());
+    if (move.getUnits().stream().anyMatch(Matches.unitIsAir())) {
+      currentMove.setPlannedCarriersNeeded(
+          CombatMovePlan.plannedCarriersNeeded(
+              data,
+              player,
+              limit ->
+                  isAccepted(
+                      new MoveValidator(data, GameStepPropertiesHelper.isNonCombatMove(data, false))
+                          .validateMove(move, player, movesToUndo))));
+    }
     final String transcriptText =
         MyFormatter.unitsToTextNoOwner(move.getUnits())
             + " moved from "

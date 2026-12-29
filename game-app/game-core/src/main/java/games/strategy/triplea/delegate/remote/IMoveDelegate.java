@@ -2,6 +2,7 @@ package games.strategy.triplea.delegate.remote;
 
 import games.strategy.engine.data.GamePlayer;
 import games.strategy.engine.data.MoveDescription;
+import games.strategy.engine.data.ProductionRule;
 import games.strategy.engine.data.RepairRule;
 import games.strategy.engine.data.Territory;
 import games.strategy.engine.data.Unit;
@@ -41,6 +42,11 @@ public interface IMoveDelegate
   String setRepairsDuringCombatMove(Map<Unit, IntegerMap<RepairRule>> repairs);
 
   /** The repairs made so far in this combat move, or null if there are none. */
+  /** Sets the units planned during combat move. Returns an error, or null if accepted. */
+  @RemoteActionCode(23)
+  @Nullable
+  String setPurchaseDuringCombatMove(IntegerMap<ProductionRule> purchase);
+
   @RemoteActionCode(22)
   @Nullable
   CombatMoveRepair getRepairsDuringCombatMove();

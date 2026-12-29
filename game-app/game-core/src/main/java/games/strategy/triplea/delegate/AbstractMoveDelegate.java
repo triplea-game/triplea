@@ -3,6 +3,7 @@ package games.strategy.triplea.delegate;
 import games.strategy.engine.data.GameData;
 import games.strategy.engine.data.GamePlayer;
 import games.strategy.engine.data.MoveDescription;
+import games.strategy.engine.data.ProductionRule;
 import games.strategy.engine.data.RepairRule;
 import games.strategy.engine.data.Route;
 import games.strategy.engine.data.Territory;
@@ -124,6 +125,11 @@ public abstract class AbstractMoveDelegate extends BaseTripleADelegate implement
       repairs = result.repair();
     }
     return result.error();
+  }
+
+  @Override
+  public @Nullable String setPurchaseDuringCombatMove(final IntegerMap<ProductionRule> purchase) {
+    return CombatMovePlan.setPlan(getData(), player, purchase, movesToUndo);
   }
 
   @Override

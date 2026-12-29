@@ -125,7 +125,8 @@ public class CombatMoveRepair implements Serializable {
     final List<Change> tried = new ArrayList<>();
     try {
       apply(data, takeBack, tried);
-      if (!player.getResources().has(cost)) {
+      if (!CombatMovePlan.spendable(player, CombatMovePlan.gainedDuring(player, movesMade))
+          .greaterThanOrEqualTo(cost)) {
         return Result.refused(I18n.text("rules.PurchaseDelegate.notEnoughResources"));
       }
       final IntegerMap<Unit> newDamage =

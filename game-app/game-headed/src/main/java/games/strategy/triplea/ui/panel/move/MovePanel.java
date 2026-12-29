@@ -17,6 +17,7 @@ import games.strategy.engine.framework.I18n;
 import games.strategy.triplea.Constants;
 import games.strategy.triplea.Properties;
 import games.strategy.triplea.delegate.AbstractMoveDelegate.MoveType;
+import games.strategy.triplea.delegate.CombatMovePlan;
 import games.strategy.triplea.delegate.CombatMovePurchase;
 import games.strategy.triplea.delegate.CombatMoveRepair;
 import games.strategy.triplea.delegate.EditDelegate;
@@ -30,6 +31,7 @@ import games.strategy.triplea.delegate.move.validation.MoveValidator;
 import games.strategy.triplea.delegate.remote.IMoveDelegate;
 import games.strategy.triplea.settings.ClientSetting;
 import games.strategy.triplea.ui.AbstractMovePanel;
+import games.strategy.triplea.ui.CombatMovePurchasePlan;
 import games.strategy.triplea.ui.DefaultMapSelectionListener;
 import games.strategy.triplea.ui.MouseDetails;
 import games.strategy.triplea.ui.SimpleUnitPanel;
@@ -78,6 +80,7 @@ import javax.swing.JPanel;
 import javax.swing.SwingUtilities;
 import lombok.Getter;
 import lombok.Setter;
+import lombok.extern.slf4j.Slf4j;
 import org.triplea.java.ObjectUtils;
 import org.triplea.java.PredicateBuilder;
 import org.triplea.java.collections.CollectionUtils;
@@ -92,6 +95,7 @@ import org.triplea.swing.key.binding.SwingKeyBinding;
 import org.triplea.util.Tuple;
 
 /** The action panel displayed during the combat and non-combat move actions. */
+@Slf4j
 public class MovePanel extends AbstractMovePanel {
   @Serial private static final long serialVersionUID = 5004515340964828564L;
   private static final int DEFAULT_MIN_TRANSPORT_COST = 5;
@@ -1612,19 +1616,49 @@ public class MovePanel extends AbstractMovePanel {
     if (!getListening() || !isBuyUnitsAvailable() || !isActive()) {
       return;
     }
+    final CombatMovePurchasePlan plan = frame.getCombatMovePurchasePlan();
+    final GamePlayer player = getCurrentPlayer();
+    final IntegerMap<ProductionRule> before = plan.getForCombatMove(getData(), player);
     final Map<Unit, IntegerMap<RepairRule>> picked =
-        frame
-            .getCombatMovePurchasePlan()
-            .editDuringCombatMove(
-                frame, getData(), getCurrentPlayer(), frame.getUiContext(), repairs);
-    if (picked.equals(repairs == null ? Map.of() : repairs.getRules())) {
+        plan.editDuringCombatMove(
+            frame, getData(), player, frame.getUiContext(), repairs, gainedDuringCombatMove());
+    final IntegerMap<ProductionRule> after = plan.getForCombatMove(getData(), player);
+    final boolean repairsChanged = !picked.equals(repairs == null ? Map.of() : repairs.getRules());
+    if (!repairsChanged && after.equals(before)) {
       refreshPlannedPurchase();
       refresh.run();
       return;
     }
     // reopened when refused, so the units picked are fitted to the repairs that stay
     askHostAboutRepairs(
-        moveDelegate -> moveDelegate.setRepairsDuringCombatMove(picked), this::buyUnits);
+        moveDelegate -> {
+          final String repairError =
+              repairsChanged ? moveDelegate.setRepairsDuringCombatMove(picked) : null;
+          if (repairError != null) {
+            return repairError;
+          }
+          final String planError = tellHostAboutPlan(moveDelegate, after);
+          if (planError != null) {
+            plan.setForCombatMove(getData(), player, before);
+          }
+          return planError;
+        },
+        this::buyUnits);
+  }
+
+  private static @Nullable String tellHostAboutPlan(
+      final IMoveDelegate moveDelegate, final IntegerMap<ProductionRule> plan) {
+    try {
+      return moveDelegate.setPurchaseDuringCombatMove(plan);
+    } catch (final RuntimeException e) {
+      // An older host answers "Exception on remote"; it checks the plan when it is bought instead.
+      log.info("Host could not check the units planned during combat move", e);
+      return null;
+    }
+  }
+
+  private IntegerMap<Resource> gainedDuringCombatMove() {
+    return CombatMovePlan.gainedDuring(getCurrentPlayer(), getUndoableMoves());
   }
 
   private void loadRepairs() {
@@ -1680,11 +1714,12 @@ public class MovePanel extends AbstractMovePanel {
             .mapToInt(rule -> plan.getInt(rule) * puAmount(rule.getCosts()))
             .sum();
     final int repairCost = repairs == null ? 0 : puAmount(repairs.getCost());
+    final int captured = puAmount(gainedDuringCombatMove());
     final int pus;
     final List<String> repairLines;
     final Collection<Unit> alreadyBought;
     try (GameData.Unlocker ignored = getData().acquireReadLock()) {
-      pus = player.getResources().getQuantity(Constants.PUS);
+      pus = Math.max(0, player.getResources().getQuantity(Constants.PUS) - captured);
       repairLines = repairs == null ? List.of() : describeRepairs(repairs.getRepaired());
       alreadyBought = List.copyOf(player.getUnits());
     }
@@ -1707,8 +1742,11 @@ public class MovePanel extends AbstractMovePanel {
         .append(
             unitCount == 0
                 ? I18n.text("actions.MovePanel.pusLeft", pus - unitCost, pus)
-                : I18n.text("actions.MovePanel.pusLeftForUnits", pus - unitCost, pus))
-        .append("</html>");
+                : I18n.text("actions.MovePanel.pusLeftForUnits", pus - unitCost, pus));
+    if (captured > 0) {
+      text.append("<br>").append(I18n.text("actions.MovePanel.captured", captured));
+    }
+    text.append("</html>");
     plannedPurchaseLabel.setText(text.toString());
     plannedPurchaseUnits.setUnitsFromProductionRuleMap(plan, player);
     return !alreadyBought.isEmpty();

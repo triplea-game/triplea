@@ -8,6 +8,7 @@ import games.strategy.engine.data.Resource;
 import games.strategy.engine.data.Unit;
 import games.strategy.engine.delegate.IDelegate;
 import games.strategy.engine.framework.I18n;
+import games.strategy.triplea.delegate.CombatMovePlan;
 import games.strategy.triplea.delegate.CombatMovePurchase;
 import games.strategy.triplea.delegate.CombatMoveRepair;
 import games.strategy.triplea.delegate.GameStepPropertiesHelper;
@@ -54,17 +55,26 @@ public class CombatMovePurchasePlan {
   /**
    * Opens the purchase window, with a Repair tab if anything can be repaired, filled in with the
    * plan and the repairs {@code made} so far, and stores the units the player picks. Returns the
-   * repairs picked, which are made at once rather than planned. Call on the event dispatch thread.
+   * repairs picked, which are made at once rather than planned. Resources {@code gained} during
+   * combat move are shown but can't be spent. Call on the event dispatch thread.
    */
   public Map<Unit, IntegerMap<RepairRule>> editDuringCombatMove(
       final JFrame parent,
       final GameData data,
       final GamePlayer gamePlayer,
       final UiContext uiContext,
-      final @Nullable CombatMoveRepair made) {
+      final @Nullable CombatMoveRepair made,
+      final IntegerMap<Resource> gained) {
     return made == null
         ? editDuringCombatMove(
-            parent, data, gamePlayer, uiContext, Map.of(), new IntegerMap<>(), new IntegerMap<>())
+            parent,
+            data,
+            gamePlayer,
+            uiContext,
+            Map.of(),
+            new IntegerMap<>(),
+            new IntegerMap<>(),
+            gained)
         : editDuringCombatMove(
             parent,
             data,
@@ -72,7 +82,8 @@ public class CombatMovePurchasePlan {
             uiContext,
             made.getRules(),
             made.getRepaired(),
-            made.getCost());
+            made.getCost(),
+            gained);
   }
 
   private Map<Unit, IntegerMap<RepairRule>> editDuringCombatMove(
@@ -82,12 +93,14 @@ public class CombatMovePurchasePlan {
       final UiContext uiContext,
       final Map<Unit, IntegerMap<RepairRule>> initialRepairs,
       final IntegerMap<Unit> repaired,
-      final IntegerMap<Resource> refund) {
+      final IntegerMap<Resource> refund,
+      final IntegerMap<Resource> gained) {
     final boolean canRepair =
         CombatMovePurchase.hasUnitsToRepair(data, gamePlayer) || !repaired.isEmpty();
     // the repairs made so far are paid, and taken back if the player lowers them
-    final IntegerMap<Resource> resources = gamePlayer.getResources().getResourcesCopy();
-    resources.add(refund);
+    final IntegerMap<Resource> own = gamePlayer.getResources().getResourcesCopy();
+    own.add(refund);
+    final IntegerMap<Resource> resources = CombatMovePurchase.leftAfter(own, gained);
     final IntegerMap<Resource> leftForUnits = new IntegerMap<>(resources);
     leftForUnits.subtract(PurchaseDelegate.getRepairCosts(initialRepairs, gamePlayer, data));
     final IntegerMap<ProductionRule> planned = getForCombatMove(data, gamePlayer);
@@ -112,6 +125,7 @@ public class CombatMovePurchasePlan {
             initialRepairs,
             repaired,
             refund,
+            gained,
             canRepair && startOnRepairTab(data, gamePlayer),
             uiContext);
     final IntegerMap<Resource> leftAfterRepairs = new IntegerMap<>(resources);
@@ -133,7 +147,7 @@ public class CombatMovePurchasePlan {
             .orElse(true);
     if (!keep) {
       return editDuringCombatMove(
-          parent, data, gamePlayer, uiContext, picked.repairs(), repaired, refund);
+          parent, data, gamePlayer, uiContext, picked.repairs(), repaired, refund, gained);
     }
     return picked.repairs();
   }
@@ -163,7 +177,7 @@ public class CombatMovePurchasePlan {
     }
     final IntegerMap<Resource> left =
         CombatMovePurchase.leftAfter(
-            gamePlayer.getResources().getResourcesCopy(),
+            CombatMovePlan.spendable(gamePlayer, gainedDuringCombatMove(data)),
             CombatMovePurchase.costOf(planForPurchaseStep(data, gamePlayer)));
     try (GameData.Unlocker ignored = data.acquireReadLock()) {
       return data.getMap().getTerritories().stream()
@@ -219,13 +233,23 @@ public class CombatMovePurchasePlan {
             Map.of(),
             new IntegerMap<>(),
             new IntegerMap<>(),
+            gainedDuringCombatMove(data),
             true,
             uiContext);
-    final IntegerMap<Resource> leftAfterRepairs = gamePlayer.getResources().getResourcesCopy();
+    final IntegerMap<Resource> leftAfterRepairs =
+        CombatMovePlan.spendable(gamePlayer, gainedDuringCombatMove(data));
     leftAfterRepairs.subtract(PurchaseDelegate.getRepairCosts(picked.repairs(), gamePlayer, data));
     keepForPurchaseStep(
         data, gamePlayer, CombatMovePurchase.fitToResources(picked.purchase(), leftAfterRepairs));
     return picked.repairs();
+  }
+
+  private static IntegerMap<Resource> gainedDuringCombatMove(final GameData data) {
+    try (GameData.Unlocker ignored = data.acquireReadLock()) {
+      return data.getSequence().getStep().getDelegate() instanceof PurchaseDelegate delegate
+          ? delegate.getGainedDuringCombatMove()
+          : new IntegerMap<>();
+    }
   }
 
   public synchronized IntegerMap<ProductionRule> planForPurchaseStep(

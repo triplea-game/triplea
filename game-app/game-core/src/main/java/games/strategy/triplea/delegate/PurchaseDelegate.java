@@ -39,6 +39,7 @@ import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import javax.annotation.Nullable;
 import lombok.Getter;
+import lombok.Setter;
 import org.triplea.java.collections.CollectionUtils;
 import org.triplea.java.collections.IntegerMap;
 
@@ -58,6 +59,9 @@ public class PurchaseDelegate extends BaseTripleADelegate
   /** Players who left this turn's purchase for the step after their combat move. */
   private Set<GamePlayer> purchaseLeftForCombatMove = new HashSet<>();
 
+  /** Resources gained during the combat move before the added step, not spendable in it. */
+  @Setter private @Nullable IntegerMap<Resource> gainedDuringCombatMove;
+
   @Override
   public void start() {
     super.start();
@@ -66,6 +70,7 @@ public class PurchaseDelegate extends BaseTripleADelegate
         CombatMovePurchase.isCombatMovePurchaseStep(data.getSequence().getStep());
     if (!combatMovePurchaseStep) {
       purchaseLeftForCombatMove.remove(player);
+      gainedDuringCombatMove = null;
     }
     if (needToInitialize) {
       // The purchase step added after combat move shares this delegate with the normal purchase
@@ -116,6 +121,7 @@ public class PurchaseDelegate extends BaseTripleADelegate
     super.end();
     if (CombatMovePurchase.isCombatMovePurchaseStep(getData().getSequence().getStep())) {
       purchaseLeftForCombatMove.remove(player);
+      gainedDuringCombatMove = null;
     }
     pendingProductionRules = null;
     needToInitialize = true;
@@ -128,6 +134,7 @@ public class PurchaseDelegate extends BaseTripleADelegate
     state.needToInitialize = needToInitialize;
     state.pendingProductionRules = pendingProductionRules;
     state.purchaseLeftForCombatMove = new HashSet<>(purchaseLeftForCombatMove);
+    state.gainedDuringCombatMove = gainedDuringCombatMove;
     return state;
   }
 
@@ -141,6 +148,7 @@ public class PurchaseDelegate extends BaseTripleADelegate
         s.purchaseLeftForCombatMove == null
             ? new HashSet<>()
             : new HashSet<>(s.purchaseLeftForCombatMove);
+    gainedDuringCombatMove = s.gainedDuringCombatMove;
   }
 
   @Override
@@ -191,7 +199,17 @@ public class PurchaseDelegate extends BaseTripleADelegate
    * subclasses can over ride this method to use different restrictions as to what a player can buy.
    */
   protected boolean canAfford(final IntegerMap<Resource> costs, final GamePlayer player) {
+    if (gainedDuringCombatMove != null
+        && CombatMovePurchase.isCombatMovePurchaseStep(getData().getSequence().getStep())) {
+      return CombatMovePlan.spendable(player, gainedDuringCombatMove).greaterThanOrEqualTo(costs);
+    }
     return player.getResources().has(costs);
+  }
+
+  public IntegerMap<Resource> getGainedDuringCombatMove() {
+    return gainedDuringCombatMove == null
+        ? new IntegerMap<>()
+        : new IntegerMap<>(gainedDuringCombatMove);
   }
 
   @Override

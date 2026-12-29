@@ -84,9 +84,11 @@ class TabbedProductionPanel extends ProductionPanel {
       final Map<Unit, IntegerMap<RepairRule>> initialRepairs,
       final IntegerMap<Unit> repaired,
       final IntegerMap<Resource> refund,
+      final IntegerMap<Resource> unspendable,
       final boolean startOnRepairTab,
       final UiContext uiContext) {
     final TabbedProductionPanel panel = new TabbedProductionPanel(uiContext);
+    panel.unspendable(unspendable);
     panel.repairPlayers = repairPlayers;
     panel.initialRepairs = initialRepairs;
     panel.repaired = repaired;
@@ -132,6 +134,7 @@ class TabbedProductionPanel extends ProductionPanel {
                   initialRepairs,
                   repaired,
                   refund,
+                  unspendable,
                   this::spentOnUnits,
                   this::repairsChanged,
                   uiContext)

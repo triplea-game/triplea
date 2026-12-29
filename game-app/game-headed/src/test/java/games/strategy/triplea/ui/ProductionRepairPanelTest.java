@@ -28,6 +28,7 @@ final class ProductionRepairPanelTest {
                 Map.of(),
                 new IntegerMap<>(),
                 new IntegerMap<>(),
+                new IntegerMap<>(),
                 IntegerMap::new,
                 () -> {},
                 mock(UiContext.class)))

@@ -66,6 +66,7 @@ class ProductionRepairPanel extends JPanel {
   // repairs already made this combat move: shown as not done, and paid back if lowered
   private IntegerMap<Unit> repaired = new IntegerMap<>();
   private IntegerMap<Resource> refund = new IntegerMap<>();
+  private IntegerMap<Resource> unspendable = new IntegerMap<>();
   private @Nullable Runnable onChange;
 
   final Action doneAction =
@@ -128,6 +129,7 @@ class ProductionRepairPanel extends JPanel {
       final Map<Unit, IntegerMap<RepairRule>> initialRepair,
       final IntegerMap<Unit> repaired,
       final IntegerMap<Resource> refund,
+      final IntegerMap<Resource> unspendable,
       final Supplier<IntegerMap<Resource>> spentOnUnits,
       final Runnable onChange,
       final UiContext uiContext) {
@@ -140,6 +142,7 @@ class ProductionRepairPanel extends JPanel {
     panel.unitsHint = UnitsHint.BUY_FEWER_ON_BUY_TAB;
     panel.repaired = repaired;
     panel.refund = refund;
+    panel.unspendable = unspendable;
     panel.initRules(gamePlayer, allowedPlayersToRepair, data, initialRepair);
     if (panel.rules.isEmpty()) {
       return Optional.empty();
@@ -417,7 +420,7 @@ class ProductionRepairPanel extends JPanel {
   private ResourceCollection getOwnResources() {
     final IntegerMap<Resource> own = gamePlayer.getResources().getResourcesCopy();
     own.add(refund);
-    return new ResourceCollection(data, own);
+    return new ResourceCollection(data, CombatMovePurchase.leftAfter(own, unspendable));
   }
 
   private class Rule extends JPanel {

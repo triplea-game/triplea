@@ -2,6 +2,7 @@ package games.strategy.triplea.delegate;
 
 import games.strategy.engine.data.GamePlayer;
 import games.strategy.engine.data.ProductionRule;
+import games.strategy.engine.data.Resource;
 import java.io.Serializable;
 import java.util.Set;
 import org.triplea.java.collections.IntegerMap;
@@ -14,4 +15,5 @@ class PurchaseExtendedDelegateState implements Serializable {
   boolean needToInitialize;
   IntegerMap<ProductionRule> pendingProductionRules;
   Set<GamePlayer> purchaseLeftForCombatMove;
+  IntegerMap<Resource> gainedDuringCombatMove;
 }
