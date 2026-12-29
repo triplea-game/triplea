@@ -1504,7 +1504,15 @@ public class ProCombatMoveAi {
 
   private PricedAttack priceAttack(
       final ProTerritory attack, final List<Unit> attackers, final boolean countShips) {
-    final ProBattleResult result = simulateAttack(attack, attackers);
+    final ProBattleResult result =
+        countShips
+            ? calc.estimateAttackKeepingCarriers(
+                proData,
+                attack.getTerritory(),
+                attackers,
+                attack.getMaxEnemyDefenders(player),
+                List.of())
+            : simulateAttack(attack, attackers);
     final double loss =
         findLandingLoss(attack, attackers, result)
             + (countShips ? TRADE_COUNTER_WEIGHT * findCounterAttackGain(attack, result) : 0);

@@ -1129,6 +1129,19 @@ class ProCombatMoveAiTest {
         .doesNotContain("carrier");
   }
 
+  /// In the battle it would lose submarines and fighters first, and the enemy then sinks the
+  // carrier.
+  @Test
+  void hardBetaDoesNotSendACarrierAsAHitThatItWouldNotTake() {
+    assertThat(
+            japaneseAttackersOf52SeaZone(
+                HAWAII,
+                "carrier fighter fighter fighter fighter submarine submarine submarine",
+                "carrier battleship fighter fighter"))
+        .contains("fighter")
+        .doesNotContain("carrier");
+  }
+
   @Test
   void hardBetaSendsACarrierWhoseHitPointDecidesTheBattle() {
     assertThat(

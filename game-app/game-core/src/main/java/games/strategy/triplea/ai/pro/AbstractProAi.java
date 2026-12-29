@@ -621,20 +621,8 @@ public abstract class AbstractProAi extends AbstractAi {
           }
         }
 
-        // Use bubble sort to save expensive units
-        while (needToCheck) {
-          needToCheck = false;
-          for (int i = 0; i < selectFromSorted.size() - 1; i++) {
-            final Unit unit1 = selectFromSorted.get(i);
-            final Unit unit2 = selectFromSorted.get(i + 1);
-            final double unitCost1 = ProPurchaseUtils.getCost(proData, unit1);
-            final double unitCost2 = ProPurchaseUtils.getCost(proData, unit2);
-            if (unitCost1 > 1.5 * unitCost2) {
-              selectFromSorted.set(i, unit2);
-              selectFromSorted.set(i + 1, unit1);
-              needToCheck = true;
-            }
-          }
+        if (needToCheck) {
+          ProCasualtyUtils.moveDearUnitsBack(selectFromSorted, proData);
         }
       }
     }
