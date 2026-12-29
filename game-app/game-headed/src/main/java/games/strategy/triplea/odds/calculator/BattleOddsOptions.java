@@ -6,6 +6,7 @@ import games.strategy.engine.data.Unit;
 import games.strategy.engine.data.UnitType;
 import games.strategy.engine.framework.I18n;
 import games.strategy.triplea.delegate.Matches;
+import games.strategy.triplea.delegate.battle.BattleState.Side;
 import games.strategy.triplea.settings.ClientSetting;
 import games.strategy.triplea.util.TuvCostsCalculator;
 import java.util.ArrayList;
@@ -93,6 +94,37 @@ public record BattleOddsOptions(
         LossOrder.DEFAULT);
   }
 
+  /** Can be read again with {@link #fromText}. */
+  public String toText() {
+    return String.join(
+        ",",
+        String.valueOf(retreatWhenOnlyAirLeft),
+        String.valueOf(retreatAfterRound),
+        String.valueOf(retreatWhenUnitsLeft),
+        String.valueOf(keepOneAttackingLandUnit),
+        attackerLossOrder.name(),
+        defenderLossOrder.name());
+  }
+
+  public static Optional<BattleOddsOptions> fromText(final String text) {
+    final String[] values = text.split(",");
+    if (values.length != 6) {
+      return Optional.empty();
+    }
+    try {
+      return Optional.of(
+          new BattleOddsOptions(
+              Boolean.parseBoolean(values[0]),
+              Integer.parseInt(values[1]),
+              Integer.parseInt(values[2]),
+              Boolean.parseBoolean(values[3]),
+              LossOrder.fromSetting(values[4]),
+              LossOrder.fromSetting(values[5])));
+    } catch (final NumberFormatException e) {
+      return Optional.empty();
+    }
+  }
+
   /**
    * The options that change how a battle is fought, which are all a card shows. Troops that landed
    * from the sea can't retreat, which the calculators don't know. Planes on their own would retreat
@@ -134,6 +166,37 @@ public record BattleOddsOptions(
     calc.setAttackerOrderOfLosses(attackerOrderOfLosses(battle, data).orElse(null));
     calc.setDefenderOrderOfLosses(defenderOrderOfLosses(battle, data).orElse(null));
     return options;
+  }
+
+  /** The units a side loses with these options, as many as suggested. */
+  public List<Unit> chooseKilled(
+      final Side side,
+      final PendingBattleSetup battle,
+      final Collection<Unit> selectFrom,
+      final List<Unit> suggested,
+      final GameData data) {
+    final boolean attacks = side == Side.OFFENSE;
+    final Optional<String> order =
+        attacks ? attackerOrderOfLosses(battle, data) : defenderOrderOfLosses(battle, data);
+    try (GameData.Unlocker ignored = data.acquireReadLock()) {
+      return FightRules.chooseKilled(
+          selectFrom,
+          suggested,
+          attacks && forBattle(battle).keepOneAttackingLandUnit(),
+          OrderOfLoss.getUnitListByOrderOfLoss(order.orElse(null), selectFrom, data));
+    }
+  }
+
+  /** Whether the attacker retreats after that round. */
+  public boolean isRetreatDue(
+      final PendingBattleSetup battle, final int round, final Collection<Unit> unitsLeft) {
+    final BattleOddsOptions options = forBattle(battle);
+    return FightRules.isRetreatDue(
+        round,
+        unitsLeft,
+        options.retreatAfterRound,
+        options.retreatWhenUnitsLeft,
+        options.retreatWhenOnlyAirLeft);
   }
 
   Optional<String> attackerOrderOfLosses(final PendingBattleSetup battle, final GameData data) {

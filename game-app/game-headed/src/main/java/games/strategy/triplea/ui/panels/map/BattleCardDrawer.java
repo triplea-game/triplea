@@ -136,6 +136,8 @@ final class BattleCardDrawer {
 
   record FoldButton(BattleCard card) {}
 
+  record OptionsButton(BattleCard card) {}
+
   record NewestButton(BattleCard card) {}
 
   record ScrollButton(BattleQuestion question, boolean down) {}
@@ -183,6 +185,7 @@ final class BattleCardDrawer {
   static final int ANSWER_HEIGHT = 26;
   static final int ANSWER_GAP = 5;
   private static final int LEAST_MAIN_ANSWER_WIDTH = 100;
+  private static final int GEAR_WIDTH = 26;
   private static final int LEAVING_GAP = 16;
   // longer texts are cut off when the rest of the card doesn't need more room
   private static final int LEAST_LEAVING_WIDTH = 130;
@@ -196,16 +199,22 @@ final class BattleCardDrawer {
   private final boolean showTuv = ClientSetting.showBattleTuv.getValueOrThrow();
   private final boolean showDice = ClientSetting.showBattleCardDice.getValueOrThrow();
   private final BiConsumer<BattleQuestion, Rectangle> chooseDestination;
+  private final BiConsumer<BattleCard, Rectangle> chooseFightOptions;
 
-  /** {@code chooseDestination} opens the list of places to retreat to below the given button. */
+  /**
+   * @param chooseDestination opens the list of places to retreat to below the given button
+   * @param chooseFightOptions opens the options to fight to the end below the given button
+   */
   BattleCardDrawer(
       final Graphics2D g,
       final Pictures pictures,
       final int diceSides,
       final Dimension viewport,
       final long now,
-      final BiConsumer<BattleQuestion, Rectangle> chooseDestination) {
+      final BiConsumer<BattleQuestion, Rectangle> chooseDestination,
+      final BiConsumer<BattleCard, Rectangle> chooseFightOptions) {
     this.chooseDestination = chooseDestination;
+    this.chooseFightOptions = chooseFightOptions;
     this.g = g;
     this.pictures = pictures;
     this.diceSides = diceSides;
@@ -1429,7 +1438,7 @@ final class BattleCardDrawer {
       final BattleCard card, final BattleQuestion question, final PlacedCard placed) {
     final boolean enabled = !card.isHeld() && question.canAnswer();
     final int mainWidth = mainAnswerWidth();
-    final int widthWithoutLeaving = mainWidth + ANSWER_GAP + fightToTheEndWidth();
+    final int widthWithoutLeaving = mainWidth + ANSWER_GAP + fightingWidth(card);
     final List<Answer> answers =
         question.getAnswers().stream().sorted(Comparator.comparing(Answer::kind)).toList();
     final int leavingWidth =
@@ -1472,6 +1481,9 @@ final class BattleCardDrawer {
                                 bounds,
                                 new AnswerButton(answer),
                                 enabled ? () -> card.answer(question, answer, now) : () -> {}));
+                    if (answer.kind() == AnswerKind.FIGHT_TO_THE_END) {
+                      addGear(card, bounds, !card.isHeld(), placed);
+                    }
                   }
                 })),
         ANSWER_GAP);
@@ -1494,6 +1506,43 @@ final class BattleCardDrawer {
         .orElseThrow();
   }
 
+  private int fightingWidth(final BattleCard card) {
+    return fightToTheEndWidth() + (card.getFightOptions() == null ? 0 : ANSWER_GAP + GEAR_WIDTH);
+  }
+
+  /** Beside the button to fight to the end, in another color when its options were changed. */
+  private void addGear(
+      final BattleCard card,
+      final Rectangle fightToTheEnd,
+      final boolean enabled,
+      final PlacedCard placed) {
+    if (card.getFightOptions() == null) {
+      return;
+    }
+    final Rectangle bounds =
+        new Rectangle(
+            fightToTheEnd.x + fightToTheEnd.width + ANSWER_GAP,
+            fightToTheEnd.y,
+            GEAR_WIDTH,
+            ANSWER_HEIGHT);
+    drawControl(bounds, "", TEXT, enabled);
+    final Composite composite = g.getComposite();
+    if (!enabled) {
+      g.setComposite(opacity(((AlphaComposite) composite).getAlpha() * DISABLED_OPACITY));
+    }
+    g.setColor(card.getFightOptions().isChanged() ? RISKY : TEXT);
+    g.fill(CardGear.centeredAt(bounds.getCenterX(), bounds.getCenterY()));
+    g.setComposite(composite);
+    placed.hints().add(new Hint(bounds, () -> I18n.text("calc.BattleCardDrawer.fightOptions")));
+    placed
+        .buttons()
+        .add(
+            new CardButton(
+                bounds,
+                new OptionsButton(card),
+                enabled ? () -> chooseFightOptions.accept(card, bounds) : () -> {}));
+  }
+
   private Rectangle fightToTheEndBounds(final int left, final int top) {
     return new Rectangle(
         left + mainAnswerWidth() + ANSWER_GAP, top, fightToTheEndWidth(), ANSWER_HEIGHT);
@@ -1507,7 +1556,7 @@ final class BattleCardDrawer {
   private Line fightingToTheEndLine(final BattleCard card, final PlacedCard placed) {
     final Piece label =
         text(I18n.text("calc.BattleCardDrawer.fightingToTheEnd"), LABEL_FONT, LABEL);
-    final int buttonsWidth = mainAnswerWidth() + ANSWER_GAP + fightToTheEndWidth();
+    final int buttonsWidth = mainAnswerWidth() + ANSWER_GAP + fightingWidth(card);
     return new Line(
         List.of(
             new Piece(
@@ -1519,6 +1568,7 @@ final class BattleCardDrawer {
                   placed
                       .buttons()
                       .add(new CardButton(bounds, new AnswerButton(card), card::askAgain));
+                  addGear(card, bounds, true, placed);
                   label.painter().paint(left + buttonsWidth + LABEL_GAP, middle);
                 })),
         ANSWER_GAP);

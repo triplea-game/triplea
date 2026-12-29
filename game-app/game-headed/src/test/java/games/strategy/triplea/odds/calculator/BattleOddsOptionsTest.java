@@ -195,4 +195,11 @@ class BattleOddsOptionsTest extends AbstractClientSettingTestCase {
         List.of(),
         amphibious);
   }
+
+  @Test
+  void savedOptionsAreReadBack() {
+    assertThat(BattleOddsOptions.fromText(EVERY_OPTION.toText())).hasValue(EVERY_OPTION);
+    assertThat(BattleOddsOptions.fromText("something old")).isEmpty();
+    assertThat(BattleOddsOptions.fromText("true,x,3,true,DEFAULT,DEFAULT")).isEmpty();
+  }
 }

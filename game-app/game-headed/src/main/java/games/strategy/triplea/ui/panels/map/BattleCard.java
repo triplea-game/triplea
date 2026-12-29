@@ -166,6 +166,7 @@ public final class BattleCard {
   private final List<Roll> rolls = new ArrayList<>();
   private final List<Change> changes = new ArrayList<>();
   private final Map<Integer, BattleQuestion> answeredLosses = new HashMap<>();
+  @Getter @Setter private @Nullable FightOptions fightOptions;
   private final Set<Side> fightingToTheEnd = EnumSet.noneOf(Side.class);
   private final Queue<Runnable> afterLanding = new ArrayDeque<>();
 
@@ -304,7 +305,7 @@ public final class BattleCard {
     return latestRound() + (newRound ? 1 : 0);
   }
 
-  int latestRound() {
+  public int latestRound() {
     return rolls.isEmpty() ? 1 : rolls.getLast().round();
   }
 
@@ -389,6 +390,14 @@ public final class BattleCard {
     fightingToTheEnd.add(side);
   }
 
+  /** Whose options to fight to the end the card offers. */
+  Side getSideWithFightOptions() {
+    return getOpenQuestion()
+        .map(BattleQuestion::getSide)
+        .or(() -> fightingToTheEnd.stream().findFirst())
+        .orElse(Side.OFFENSE);
+  }
+
   public void askAgain() {
     fightingToTheEnd.clear();
     drawnAtRest = false;
@@ -399,6 +408,10 @@ public final class BattleCard {
         && (question.getSide() == null
             ? !fightingToTheEnd.isEmpty()
             : fightingToTheEnd.contains(question.getSide()));
+  }
+
+  public boolean isFightingToTheEnd(final Side side) {
+    return fightingToTheEnd.contains(side);
   }
 
   public boolean isAnyoneFightingToTheEnd() {
@@ -684,6 +697,11 @@ public final class BattleCard {
 
   public int unitsLeft(final Side side) {
     return getUnitsLeft(side).size();
+  }
+
+  /** After the last roll, whatever roll the card is held on. */
+  public Set<Unit> getUnitsLeftNow(final Side side) {
+    return getUnitsLeft(side, rolls.size() - 1);
   }
 
   private Set<Unit> getUnitsLeft(final Side side) {

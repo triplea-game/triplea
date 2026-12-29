@@ -12,6 +12,7 @@ import games.strategy.triplea.delegate.Die;
 import games.strategy.triplea.delegate.Die.DieType;
 import games.strategy.triplea.delegate.battle.BattleState.Side;
 import games.strategy.triplea.delegate.data.CasualtyList;
+import games.strategy.triplea.odds.calculator.BattleOddsOptions.Option;
 import games.strategy.triplea.settings.AbstractClientSettingTestCase;
 import games.strategy.triplea.settings.ClientSetting;
 import games.strategy.triplea.ui.panels.map.BattleCardDrawer.CardButton;
@@ -25,6 +26,7 @@ import java.awt.geom.Point2D;
 import java.awt.image.BufferedImage;
 import java.util.ArrayList;
 import java.util.EnumMap;
+import java.util.EnumSet;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -617,7 +619,8 @@ class BattleCardDrawerTest extends AbstractClientSettingTestCase {
         6,
         viewport,
         60_000,
-        (question, button) -> {});
+        (question, button) -> {},
+        (card, button) -> {});
   }
 
   private static PlacedCard draw(final BattleCard card, final Dimension viewport) {
@@ -656,5 +659,44 @@ class BattleCardDrawerTest extends AbstractClientSettingTestCase {
 
   private static Rectangle okButton(final PlacedCard placed) {
     return answerButtons(placed).get(AnswerKind.MAIN);
+  }
+
+  @Test
+  void theOptionsToFightToTheEndKeepTheirPlaceWhileFighting() {
+    final BattleCard card = askForLosses(allKindsOfUnits().subList(0, 6));
+    card.setFightOptions(fightOptions());
+    final BattleCardSpot spot = new BattleCardSpot();
+    final Dimension viewport = new Dimension(1200, 900);
+    final Rectangle fight = new Rectangle(200, 200, 50, 50);
+    final PlacedCard asked = draw(card, viewport, fight, spot);
+    final Rectangle gear = gearOn(asked);
+    assertThat(answerButtons(asked).values()).noneMatch(gear::intersects);
+    assertThat(asked.bounds().contains(gear)).isTrue();
+
+    final BattleQuestion question = card.getOpenQuestion().orElseThrow();
+    card.setFightingToTheEnd(Side.OFFENSE);
+    card.answer(question, question.getSuggestedAnswer(), 60_000);
+
+    assertThat(gearOn(draw(card, viewport, fight, spot))).isEqualTo(gear);
+  }
+
+  @Test
+  void aDefenderIsOfferedOnlyTheOrderOfLosses() {
+    assertThat(fightOptions().offeredTo(Side.DEFENSE)).containsExactly(Option.DEFENDER_LOSS_ORDER);
+    assertThat(fightOptions().offeredTo(Side.OFFENSE))
+        .doesNotContain(Option.DEFENDER_LOSS_ORDER)
+        .hasSize(Option.values().length - 1);
+  }
+
+  private static FightOptions fightOptions() {
+    return new FightOptions(EnumSet.allOf(Option.class), () -> {});
+  }
+
+  private static Rectangle gearOn(final PlacedCard placed) {
+    return placed.buttons().stream()
+        .filter(button -> button.key() instanceof BattleCardDrawer.OptionsButton)
+        .findFirst()
+        .orElseThrow()
+        .bounds();
   }
 }

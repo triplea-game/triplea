@@ -756,6 +756,25 @@ public class MapPanel extends ImageScrollerLargeView {
     menu.show(this, button.x, button.y + button.height);
   }
 
+  private void chooseFightOptions(final BattleCard card, final Rectangle button) {
+    final FightOptions options = card.getFightOptions();
+    final JPopupMenu menu =
+        BattleOddsOptionsMenu.forFight(
+            options.offeredTo(card.getSideWithFightOptions()),
+            options.getChosen(),
+            chosen -> {
+              options.choose(chosen);
+              repaintBattleCards();
+            },
+            () -> {
+              options.reset();
+              repaintBattleCards();
+            });
+    final int below = button.y + button.height;
+    final int height = menu.getPreferredSize().height;
+    menu.show(this, button.x, below + height > getHeight() ? button.y - height : below);
+  }
+
   /** The time that the battle cards run on, in milliseconds. */
   public static long currentTimeMillis() {
     return System.nanoTime() / 1_000_000;
@@ -1253,7 +1272,8 @@ public class MapPanel extends ImageScrollerLargeView {
         gameData.getDiceSides(),
         getMapSizeOnScreen(),
         currentTimeMillis(),
-        this::chooseRetreatDestination);
+        this::chooseRetreatDestination,
+        this::chooseFightOptions);
   }
 
   private void drawBattleCards(

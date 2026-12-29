@@ -136,4 +136,16 @@ class LossSelectionTest {
     }
     throw new AssertionError("no row");
   }
+
+  @Test
+  void otherLossesAreSuggestedUntilThePlayerPicksSome() {
+    final LossSelection losses = pick(1, List.of(fighters.get(0)), List.of());
+    losses.suggestKilled(killed -> List.of(fighters.get(1)));
+    assertThat(losses.getCasualties().getKilled()).hasSize(1);
+
+    losses.pickLess(rowOf(losses, fighters));
+    losses.suggestKilled(killed -> List.of(fighters.get(1)));
+
+    assertThat(losses.getHitsPicked()).isZero();
+  }
 }

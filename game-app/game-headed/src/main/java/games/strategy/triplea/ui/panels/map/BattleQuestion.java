@@ -44,7 +44,7 @@ public final class BattleQuestion {
     return Optional.ofNullable(text);
   }
 
-  Optional<LossSelection> getLosses() {
+  public Optional<LossSelection> getLosses() {
     return Optional.ofNullable(losses);
   }
 
@@ -61,9 +61,10 @@ public final class BattleQuestion {
   }
 
   public Answer getSuggestedAnswer() {
-    return answers.stream()
-        .filter(answer -> answer.kind() == AnswerKind.MAIN)
-        .findFirst()
-        .orElseThrow();
+    return getAnswer(AnswerKind.MAIN);
+  }
+
+  public Answer getAnswer(final AnswerKind kind) {
+    return answers.stream().filter(answer -> answer.kind() == kind).findFirst().orElseThrow();
   }
 }

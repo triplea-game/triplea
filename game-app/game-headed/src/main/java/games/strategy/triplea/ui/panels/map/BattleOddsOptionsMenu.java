@@ -1,14 +1,31 @@
 package games.strategy.triplea.ui.panels.map;
 
+import games.strategy.engine.framework.I18n;
 import games.strategy.triplea.odds.calculator.BattleOddsOptions;
 import games.strategy.triplea.odds.calculator.BattleOddsOptions.LossOrder;
 import games.strategy.triplea.odds.calculator.BattleOddsOptions.Option;
+import java.awt.Font;
+import java.awt.GridBagConstraints;
+import java.awt.GridBagLayout;
+import java.awt.Insets;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.IntConsumer;
+import java.util.function.UnaryOperator;
+import javax.annotation.Nullable;
+import javax.swing.BorderFactory;
+import javax.swing.ButtonGroup;
+import javax.swing.JButton;
+import javax.swing.JCheckBox;
+import javax.swing.JComponent;
+import javax.swing.JLabel;
+import javax.swing.JPanel;
 import javax.swing.JPopupMenu;
+import javax.swing.JRadioButton;
 import javax.swing.JRadioButtonMenuItem;
 import javax.swing.JTextField;
 import javax.swing.SwingUtilities;
@@ -48,10 +65,145 @@ final class BattleOddsOptionsMenu {
     };
   }
 
+  /** All the options at once. The menu stays open while they are changed. */
+  static JPopupMenu forFight(
+      final Set<Option> options,
+      final BattleOddsOptions current,
+      final Consumer<BattleOddsOptions> chosen,
+      final Runnable reset) {
+    final AtomicReference<BattleOddsOptions> latest = new AtomicReference<>(current);
+    final Consumer<UnaryOperator<BattleOddsOptions>> change =
+        changed -> chosen.accept(latest.updateAndGet(changed));
+    final JPopupMenu menu = new JPopupMenu();
+    final JPanel panel = new JPanel(new GridBagLayout());
+    panel.setBorder(BorderFactory.createEmptyBorder(4, 8, 6, 8));
+    String heading = "";
+    for (final Option option : options) {
+      if (!BattleOddsCardDrawer.groupHeading(option).equals(heading)) {
+        heading = BattleOddsCardDrawer.groupHeading(option);
+        final JLabel label = new JLabel(heading);
+        label.setFont(label.getFont().deriveFont(Font.BOLD));
+        addRow(panel, label, null);
+      }
+      final String text = BattleOddsCardDrawer.optionLabel(option);
+      switch (option) {
+        case ATTACKER_LOSS_ORDER ->
+            addLossOrders(
+                panel,
+                current.attackerLossOrder(),
+                order -> change.accept(o -> o.withAttackerLossOrder(order)));
+        case DEFENDER_LOSS_ORDER ->
+            addLossOrders(
+                panel,
+                current.defenderLossOrder(),
+                order -> change.accept(o -> o.withDefenderLossOrder(order)));
+        case RETREAT_AFTER_ROUND ->
+            addRow(
+                panel,
+                new JLabel(text),
+                thresholdField(
+                    menu,
+                    current.retreatAfterRound(),
+                    round -> change.accept(o -> o.withRetreatAfterRound(round))));
+        case RETREAT_WHEN_UNITS_LEFT ->
+            addRow(
+                panel,
+                new JLabel(text),
+                thresholdField(
+                    menu,
+                    current.retreatWhenUnitsLeft(),
+                    units -> change.accept(o -> o.withRetreatWhenUnitsLeft(units))));
+        case KEEP_ONE_ATTACKING_LAND_UNIT, RETREAT_WHEN_ONLY_AIR_LEFT -> {
+          final boolean checked =
+              option == Option.KEEP_ONE_ATTACKING_LAND_UNIT
+                  ? current.keepOneAttackingLandUnit()
+                  : current.retreatWhenOnlyAirLeft();
+          final JCheckBox box = new JCheckBox(text, checked);
+          box.addActionListener(e -> change.accept(o -> o.toggled(option)));
+          addRow(panel, box, null);
+        }
+      }
+    }
+    final JButton resetButton = new JButton(I18n.text("calc.BattleOddsCardDrawer.resetOptions"));
+    resetButton.addActionListener(
+        e -> {
+          // closing takes the numbers in the fields, so the reset comes after it
+          menu.setVisible(false);
+          reset.run();
+        });
+    addRow(panel, resetButton, null);
+    menu.add(panel);
+    return menu;
+  }
+
+  private static void addLossOrders(
+      final JPanel panel, final LossOrder current, final Consumer<LossOrder> chosen) {
+    final ButtonGroup group = new ButtonGroup();
+    for (final LossOrder lossOrder : LossOrder.values()) {
+      final JRadioButton button = new JRadioButton(lossOrder.text(), lossOrder == current);
+      button.addActionListener(e -> chosen.accept(lossOrder));
+      group.add(button);
+      addRow(panel, button, null);
+    }
+  }
+
+  /** Counts once the menu closes, as half a number could end the battle. */
+  private static JTextField thresholdField(
+      final JPopupMenu menu, final int current, final IntConsumer onChoice) {
+    final JTextField field = new JTextField(thresholdInField(current), 3);
+    field.addActionListener(e -> menu.setVisible(false));
+    onClose(
+        menu,
+        () ->
+            thresholdFrom(field.getText())
+                .filter(threshold -> threshold != current)
+                .ifPresent(onChoice::accept));
+    return field;
+  }
+
+  private static String thresholdInField(final int threshold) {
+    return threshold == BattleOddsOptions.NEVER ? "" : String.valueOf(threshold);
+  }
+
+  private static void onClose(final JPopupMenu menu, final Runnable action) {
+    menu.addPopupMenuListener(
+        new PopupMenuListener() {
+          @Override
+          public void popupMenuWillBecomeVisible(final PopupMenuEvent e) {
+            // only closing matters
+          }
+
+          @Override
+          public void popupMenuWillBecomeInvisible(final PopupMenuEvent e) {
+            action.run();
+          }
+
+          @Override
+          public void popupMenuCanceled(final PopupMenuEvent e) {
+            // closing calls popupMenuWillBecomeInvisible too
+          }
+        });
+  }
+
+  private static void addRow(
+      final JPanel panel, final JComponent component, final @Nullable JComponent field) {
+    final GridBagConstraints constraints = new GridBagConstraints();
+    constraints.gridx = 0;
+    constraints.anchor = GridBagConstraints.WEST;
+    constraints.weightx = 1;
+    constraints.gridwidth = field == null ? 2 : 1;
+    panel.add(component, constraints);
+    if (field != null) {
+      constraints.gridx = 1;
+      constraints.weightx = 0;
+      constraints.insets = new Insets(1, 12, 1, 0);
+      panel.add(field, constraints);
+    }
+  }
+
   /** A field to type the number into, as in the full calculator; empty means never. */
   private static JPopupMenu numberField(final int current, final IntConsumer onChoice) {
-    final JTextField field =
-        new JTextField(current == BattleOddsOptions.NEVER ? "" : String.valueOf(current), 4);
+    final JTextField field = new JTextField(thresholdInField(current), 4);
     final JPopupMenu menu = new JPopupMenu();
     menu.add(field);
     field.addActionListener(e -> menu.setVisible(false));

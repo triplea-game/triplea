@@ -12,10 +12,13 @@ import games.strategy.triplea.delegate.Die;
 import games.strategy.triplea.delegate.battle.BattleState.Side;
 import games.strategy.triplea.delegate.battle.IBattle.BattleType;
 import games.strategy.triplea.delegate.data.CasualtyDetails;
+import games.strategy.triplea.odds.calculator.BattleOddsOptions;
+import games.strategy.triplea.odds.calculator.PendingBattleSetup;
 import games.strategy.triplea.ui.panels.map.BattleCard;
 import games.strategy.triplea.ui.panels.map.BattleQuestion;
 import games.strategy.triplea.ui.panels.map.BattleQuestion.Answer;
 import games.strategy.triplea.ui.panels.map.BattleQuestion.AnswerKind;
+import games.strategy.triplea.ui.panels.map.FightOptions;
 import games.strategy.triplea.ui.panels.map.LossSelection;
 import games.strategy.triplea.util.TuvCostsCalculator;
 import games.strategy.triplea.util.TuvUtils;
@@ -75,14 +78,17 @@ final class BattleCards {
     @Nullable Runnable continueUnlessRetreatIsAsked;
     @Nullable BattleQuestion answerForPlayer;
     final List<Runnable> whenSeen = new ArrayList<>();
+    final PendingBattleSetup setup;
 
     Battle(
         final BattleCard card,
+        final PendingBattleSetup setup,
         final GamePlayer attacker,
         final GamePlayer defender,
         final boolean bombingRaid,
         final boolean attackerAsked) {
       this.card = card;
+      this.setup = setup;
       this.attacker = attacker;
       this.defender = defender;
       this.bombingRaid = bombingRaid;
@@ -127,7 +133,22 @@ final class BattleCards {
             bombingRaid,
             (side, units) ->
                 TuvUtils.getTuv(units, side == Side.OFFENSE ? attackerCosts : defenderCosts));
-    battle = new Battle(card, attacker, defender, bombingRaid, askedSides.contains(Side.OFFENSE));
+    final PendingBattleSetup setup =
+        new PendingBattleSetup(
+            territory,
+            attacker,
+            defender,
+            List.copyOf(attackingUnits),
+            List.copyOf(defendingUnits),
+            List.of(),
+            List.of(),
+            !territory.isWater() && attackingUnits.stream().anyMatch(Unit::getWasAmphibious));
+    battle =
+        new Battle(card, setup, attacker, defender, bombingRaid, askedSides.contains(Side.OFFENSE));
+    if (!askedSides.isEmpty()) {
+      card.setFightOptions(
+          new FightOptions(BattleOddsOptions.optionsFor(setup), () -> fightOptionsChanged(card)));
+    }
     final BattleStrengths strengths = new BattleStrengths(data, battleType, territory);
     card.setStrengths(strengths);
     card.setLargestRolls(
@@ -313,6 +334,9 @@ final class BattleCards {
       battle.rollShown = true;
       battle.card.roll(side.getOpposite(), step, dice, clock.getAsLong());
     }
+    if (battle.card.isFightingToTheEnd(side) || battle.card.getFightOptions().isChanged()) {
+      suggestLosses(battle, side, losses);
+    }
     final Runnable takeLosses = () -> answer.accept(losses.getCasualties());
     ask(
         BattleQuestion.builder()
@@ -321,6 +345,42 @@ final class BattleCards {
             .answer(new Answer(I18n.text("calc.BattleCardDrawer.ok"), AnswerKind.MAIN, takeLosses))
             .answer(fightToTheEnd(battle.card, side, takeLosses))
             .build());
+  }
+
+  /** The losses that the player sees are the ones that count, so they follow the options. */
+  private void fightOptionsChanged(final BattleCard card) {
+    if (battle != null && battle.card == card) {
+      card.getOpenQuestion()
+          .or(() -> Optional.ofNullable(battle.answerForPlayer))
+          .ifPresent(
+              question ->
+                  question
+                      .getLosses()
+                      .ifPresent(losses -> suggestLosses(battle, question.getSide(), losses)));
+    }
+  }
+
+  private void suggestLosses(final Battle battle, final Side side, final LossSelection losses) {
+    final Collection<Unit> selectFrom = losses.getSelectFrom();
+    final PendingBattleSetup setup = battle.setup;
+    // the order of losses is about the units that are still there
+    final PendingBattleSetup now =
+        new PendingBattleSetup(
+            setup.territory(),
+            setup.attacker(),
+            setup.defender(),
+            side == Side.OFFENSE ? List.copyOf(selectFrom) : setup.attackingUnits(),
+            side == Side.DEFENSE ? List.copyOf(selectFrom) : setup.defendingUnits(),
+            setup.bombardingUnits(),
+            setup.territoryEffects(),
+            setup.amphibious());
+    losses.suggestKilled(
+        killed ->
+            battle
+                .card
+                .getFightOptions()
+                .getChosen()
+                .chooseKilled(side, now, selectFrom, killed, data));
   }
 
   /** The answer is where to retreat to, or null to fight on. */
@@ -478,22 +538,48 @@ final class BattleCards {
       battle.card.ask(question, now);
     } else if (now >= battle.card.getLandsAt() + ANSWER_FOR_PLAYER_AFTER_MS) {
       battle.answerForPlayer = null;
-      battle.card.answer(question, question.getSuggestedAnswer(), now);
+      if (!isRetreatDue(battle, question)) {
+        battle.card.answer(question, question.getSuggestedAnswer(), now);
+      } else if (question.getDestinations().size() == 1) {
+        battle.card.answer(question, question.getAnswer(AnswerKind.LEAVE), now);
+      } else {
+        // only the player knows where to
+        battle.card.askAgain();
+        battle.card.ask(question, now);
+      }
     }
+  }
+
+  private static boolean isRetreatDue(final Battle battle, final BattleQuestion question) {
+    return question.getSide() == Side.OFFENSE
+        && !question.getDestinations().isEmpty()
+        && battle
+            .card
+            .getFightOptions()
+            .getChosen()
+            .isRetreatDue(
+                battle.setup, battle.card.latestRound(), battle.card.getUnitsLeftNow(Side.OFFENSE));
   }
 
   private static Side sideOf(final Battle battle, final GamePlayer player) {
     return player.equals(battle.defender) ? Side.DEFENSE : Side.OFFENSE;
   }
 
-  void showNextFrame() {
-    final long now = clock.getAsLong();
-    answerForPlayer(now);
+  private boolean advanceCards(final long now) {
     boolean repaint = false;
-    final long badges = cards.stream().filter(BattleCard::isBadge).count();
     for (final BattleCard card : cards) {
       repaint |= card.advance(now);
     }
+    return repaint;
+  }
+
+  void showNextFrame() {
+    final long now = clock.getAsLong();
+    final long badges = cards.stream().filter(BattleCard::isBadge).count();
+    // whether to retreat depends on the losses that show by now
+    boolean repaint = advanceCards(now);
+    answerForPlayer(now);
+    repaint |= advanceCards(now);
     continueIfSeen(now);
     final boolean anyGone = cards.removeIf(card -> card.isGone(now));
     if (anyGone || cards.stream().filter(BattleCard::isBadge).count() != badges) {

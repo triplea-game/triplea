@@ -14,6 +14,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.UnaryOperator;
 import java.util.stream.Stream;
 import lombok.AccessLevel;
 import lombok.Getter;
@@ -32,6 +33,9 @@ public final class LossSelection {
   @Getter private final List<Row> rows = new ArrayList<>();
   private final List<Integer> picked = new ArrayList<>();
   private final Map<Unit, Collection<Unit>> dependents;
+  @Getter private final Collection<Unit> selectFrom;
+  private final CasualtyList suggested;
+  private boolean pickedByHand;
 
   /** The first line in view of a list that is too long for the screen. */
   @Getter(AccessLevel.PACKAGE)
@@ -47,6 +51,8 @@ public final class LossSelection {
       final boolean allowMultipleHitsPerUnit) {
     this.hits = hits;
     this.dependents = dependents;
+    this.selectFrom = selectFrom;
+    this.suggested = suggested;
     final List<UnitCategory> categories =
         new ArrayList<>(
             UnitSeparator.categorize(
@@ -62,7 +68,31 @@ public final class LossSelection {
                     .build()));
     UnitSeparator.sortUnitCategories(categories, player.getData());
     for (final UnitCategory category : categories) {
-      addRows(category, countHits(suggested, category), allowMultipleHitsPerUnit);
+      addRows(category, allowMultipleHitsPerUnit);
+    }
+    pick(suggested);
+  }
+
+  /** Suggests other units to kill, unless the player already picked some. */
+  public void suggestKilled(final UnaryOperator<List<Unit>> change) {
+    if (pickedByHand) {
+      return;
+    }
+    pick(new CasualtyList(change.apply(suggested.getKilled()), suggested.getDamaged()));
+    if (!isComplete()) {
+      pick(suggested);
+    }
+  }
+
+  private void pick(final CasualtyList casualties) {
+    int hitsToPlace = 0;
+    for (int row = 0; row < rows.size(); row++) {
+      final UnitCategory category = rows.get(row).category();
+      if (rows.get(row).hit() == 0) {
+        hitsToPlace = countHits(casualties, category);
+      }
+      picked.set(row, Math.min(hitsToPlace, category.getUnits().size()));
+      hitsToPlace -= picked.get(row);
     }
   }
 
@@ -73,16 +103,12 @@ public final class LossSelection {
             .count();
   }
 
-  private void addRows(
-      final UnitCategory category, final int suggestedHits, final boolean allowMultipleHits) {
+  private void addRows(final UnitCategory category, final boolean allowMultipleHits) {
     final int hitPoints =
         allowMultipleHits ? Math.max(1, category.getHitPoints() - category.getDamaged()) : 1;
-    int hitsToPlace = suggestedHits;
     for (int hit = 0; hit < Math.min(hitPoints, hits); hit++) {
-      final int pick = Math.min(hitsToPlace, category.getUnits().size());
       rows.add(new Row(category, hit, hit == hitPoints - 1));
-      picked.add(pick);
-      hitsToPlace -= pick;
+      picked.add(0);
     }
   }
 
@@ -111,6 +137,7 @@ public final class LossSelection {
 
   void pickMore(final int row) {
     if (canPickMore(row)) {
+      pickedByHand = true;
       picked.set(row, picked.get(row) + 1);
     }
   }
@@ -119,6 +146,7 @@ public final class LossSelection {
     if (picked.get(row) == 0) {
       return;
     }
+    pickedByHand = true;
     picked.set(row, picked.get(row) - 1);
     for (int next = row + 1; next < rows.size() && rows.get(next).hit() > 0; next++) {
       picked.set(next, Math.min(picked.get(next), picked.get(next - 1)));

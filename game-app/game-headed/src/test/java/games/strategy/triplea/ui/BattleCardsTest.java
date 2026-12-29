@@ -1,6 +1,7 @@
 package games.strategy.triplea.ui;
 
 import static games.strategy.triplea.delegate.GameDataTestUtil.armour;
+import static games.strategy.triplea.delegate.GameDataTestUtil.fighter;
 import static games.strategy.triplea.delegate.GameDataTestUtil.germans;
 import static games.strategy.triplea.delegate.GameDataTestUtil.infantry;
 import static games.strategy.triplea.delegate.GameDataTestUtil.russians;
@@ -17,20 +18,27 @@ import games.strategy.triplea.delegate.battle.BattleState.Side;
 import games.strategy.triplea.delegate.battle.IBattle.BattleType;
 import games.strategy.triplea.delegate.data.CasualtyDetails;
 import games.strategy.triplea.delegate.data.CasualtyList;
+import games.strategy.triplea.odds.calculator.BattleOddsOptions;
+import games.strategy.triplea.odds.calculator.BattleOddsOptions.LossOrder;
+import games.strategy.triplea.settings.AbstractClientSettingTestCase;
+import games.strategy.triplea.settings.ClientSetting;
 import games.strategy.triplea.ui.panels.map.BattleCard;
 import games.strategy.triplea.ui.panels.map.BattleQuestion;
+import games.strategy.triplea.ui.panels.map.FightOptions;
 import games.strategy.triplea.ui.panels.map.LossSelection;
 import games.strategy.triplea.xml.TestMapGameData;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.UnaryOperator;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
-class BattleCardsTest {
+class BattleCardsTest extends AbstractClientSettingTestCase {
   private static final String GERMANS_FIRE = "Russians select casualties";
   private static final String GERMANS_HIT = "Russians notified of casualties";
 
@@ -539,5 +547,149 @@ class BattleCardsTest {
 
   private static DiceRoll oneHit(final String player) {
     return new DiceRoll(List.of(new Die(0, 3, DieType.HIT)), 1, 0.5, player);
+  }
+
+  @Test
+  void theLossesShownFollowTheChosenOrder() {
+    final List<Unit> fighters = fighter(gameData).create(1, germans);
+    final List<Unit> mixed = new ArrayList<>(fighters);
+    mixed.addAll(attackers);
+    startWith(mixed);
+    final AtomicReference<CasualtyDetails> answer = askGermansForLosses(mixed, attackers.get(0));
+
+    letTheDiceLand();
+    choose(options -> options.withAttackerLossOrder(LossOrder.TANKS_LAST));
+    answer("OK");
+
+    assertThat(answer.get().getKilled()).containsExactlyElementsOf(fighters);
+  }
+
+  @Test
+  void theChosenOrderHoldsWhileFightingToTheEnd() {
+    final List<Unit> fighters = fighter(gameData).create(1, germans);
+    final List<Unit> mixed = new ArrayList<>(fighters);
+    mixed.addAll(attackers);
+    startWith(mixed);
+    choose(options -> options.withAttackerLossOrder(LossOrder.TANKS_LAST));
+    shown.getFirst().setFightingToTheEnd(Side.OFFENSE);
+
+    final AtomicReference<CasualtyDetails> answer = askGermansForLosses(mixed, attackers.get(0));
+    letTheDiceLand();
+
+    assertThat(answer.get().getKilled()).containsExactlyElementsOf(fighters);
+  }
+
+  @Test
+  void fightingToTheEndRetreatsWhenChosen() {
+    start(karelia);
+    choose(options -> options.withRetreatWhenUnitsLeft(2));
+    shown.getFirst().setFightingToTheEnd(Side.OFFENSE);
+
+    final AtomicReference<Territory> answer = askToRetreat(List.of(ukraine));
+    letTheDiceLand();
+
+    assertThat(answer.get()).isEqualTo(ukraine);
+  }
+
+  @Test
+  void aRetreatIsDueByTheLossesOfTheRollEvenAfterAFreeze() {
+    start(karelia);
+    choose(options -> options.withRetreatWhenUnitsLeft(1));
+    shown.getFirst().setFightingToTheEnd(Side.OFFENSE);
+    rollOfTheRussians(attackers.subList(0, 1));
+
+    final AtomicReference<Territory> answer = askToRetreat(List.of(ukraine));
+    now += 60_000;
+    cards.showNextFrame();
+
+    assertThat(answer.get()).isEqualTo(ukraine);
+  }
+
+  @Test
+  void fightingToTheEndFightsOnWhileMoreUnitsAreLeft() {
+    start(karelia);
+    choose(options -> options.withRetreatWhenUnitsLeft(1));
+    shown.getFirst().setFightingToTheEnd(Side.OFFENSE);
+
+    final AtomicReference<Territory> answer = askToRetreat(List.of(ukraine));
+    letTheDiceLand();
+
+    assertThat(answer.get()).isNull();
+    assertThat(shown.getFirst().getOpenQuestion()).isEmpty();
+    assertThat(shown.getFirst().isAnyoneFightingToTheEnd()).isTrue();
+  }
+
+  @Test
+  void thePlayerIsAskedWhereToRetreatTo() {
+    start(karelia);
+    choose(options -> options.withRetreatWhenUnitsLeft(2));
+    shown.getFirst().setFightingToTheEnd(Side.OFFENSE);
+    final Territory baltic = gameData.getMap().getTerritoryOrThrow("Eastern Europe");
+
+    final AtomicReference<Territory> answer = askToRetreat(List.of(ukraine, baltic));
+    letTheDiceLand();
+
+    assertThat(answer.get()).isNull();
+    assertThat(shown.getFirst().isAnyoneFightingToTheEnd()).isFalse();
+    assertThat(shown.getFirst().getOpenQuestion())
+        .hasValueSatisfying(question -> assertThat(question.getDestinations()).hasSize(2));
+  }
+
+  private AtomicReference<Territory> askToRetreat(final List<Territory> destinations) {
+    final AtomicReference<Territory> answer = new AtomicReference<>();
+    cards.askToRetreat("Germans retreat?", destinations, answer::set);
+    return answer;
+  }
+
+  @Test
+  void theChosenOptionsAreKeptForTheNextBattleUntilTheyAreReset() {
+    start(karelia);
+    choose(options -> options.withRetreatWhenUnitsLeft(2));
+    final BattleOddsOptions chosen = shown.getFirst().getFightOptions().getChosen();
+    cards.clear();
+
+    start(ukraine);
+    assertThat(shown.getFirst().getFightOptions().getChosen()).isEqualTo(chosen);
+
+    choose(options -> BattleOddsOptions.defaults());
+    assertThat(ClientSetting.battleCardFightOptions.getValue()).isEmpty();
+  }
+
+  private void choose(final UnaryOperator<BattleOddsOptions> change) {
+    final FightOptions options = shown.getFirst().getFightOptions();
+    options.choose(change.apply(options.getChosen()));
+  }
+
+  private void startWith(final List<Unit> attackingUnits) {
+    cards.start(
+        karelia,
+        germans,
+        russians,
+        attackingUnits,
+        defenders,
+        List.of(),
+        List.of(),
+        Map.of(),
+        BattleType.NORMAL,
+        Set.of(Side.OFFENSE));
+    cards.setSteps(ROUND);
+  }
+
+  private AtomicReference<CasualtyDetails> askGermansForLosses(
+      final List<Unit> selectFrom, final Unit suggested) {
+    final AtomicReference<CasualtyDetails> answer = new AtomicReference<>();
+    cards.askForLosses(
+        germans,
+        oneHit("Russians"),
+        RUSSIANS_FIRE,
+        new LossSelection(
+            selectFrom,
+            Map.of(),
+            1,
+            germans,
+            new CasualtyList(List.of(suggested), List.of()),
+            true),
+        answer::set);
+    return answer;
   }
 }

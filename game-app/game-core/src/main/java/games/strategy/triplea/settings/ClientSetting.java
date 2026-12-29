@@ -65,6 +65,8 @@ public abstract class ClientSetting<T> implements GameSetting<T> {
       new BooleanClientSetting("POPUP_KEEP_ONE_ATTACKING_LAND_UNIT");
   public static final ClientSetting<String> popupAttackerLossOrder =
       new StringClientSetting("POPUP_ATTACKER_LOSS_ORDER", "DEFAULT");
+  public static final ClientSetting<String> battleCardFightOptions =
+      new StringClientSetting("BATTLE_CARD_FIGHT_OPTIONS");
 
   /**
    * Selects the engine-free bounded-context odds calculator at construction time: when on, {@code
