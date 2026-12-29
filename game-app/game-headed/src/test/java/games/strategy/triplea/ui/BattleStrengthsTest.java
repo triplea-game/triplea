@@ -34,7 +34,7 @@ class BattleStrengthsTest {
   @Test
   void defendersCountWithTheirDefense() {
     assertThat(strengths(Side.DEFENSE, true).values())
-        .containsOnly(new UnitStrength(2, 1, 2))
+        .containsOnly(new UnitStrength(2, 1, 2, Map.of(), Map.of()))
         .hasSize(2);
   }
 

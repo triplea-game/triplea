@@ -1,7 +1,9 @@
 package games.strategy.triplea.ui.panels.map;
 
+import com.google.common.collect.Sets;
 import games.strategy.engine.data.Territory;
 import games.strategy.engine.data.Unit;
+import games.strategy.engine.data.UnitType;
 import games.strategy.triplea.delegate.DiceRoll;
 import games.strategy.triplea.delegate.Die;
 import games.strategy.triplea.delegate.Matches;
@@ -12,6 +14,7 @@ import games.strategy.triplea.util.UnitOwner;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.EnumMap;
 import java.util.EnumSet;
 import java.util.HashMap;
@@ -23,6 +26,7 @@ import java.util.Optional;
 import java.util.Queue;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.function.Function;
 import java.util.function.ToIntBiFunction;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
@@ -124,8 +128,32 @@ public final class BattleCard {
    * How a unit rolls in the battle.
    *
    * @param hitsAt the highest number that hits, or 0 for a unit that can't hit
+   * @param boosts what it adds to the number that each unit of these types hits at; 0 for rolls
+   * @param boostedBy what units of these types add to the number that it hits at
    */
-  public record UnitStrength(int hitsAt, int rolls, int power) {}
+  public record UnitStrength(
+      int hitsAt,
+      int rolls,
+      int power,
+      Map<UnitType, Integer> boosts,
+      Map<UnitType, Integer> boostedBy) {
+    Support support() {
+      return new Support(
+          boostedBy.values().stream().mapToInt(Integer::intValue).sum(), !boosts.isEmpty());
+    }
+  }
+
+  /** What friends add to the number that a unit hits at, and whether it makes them stronger. */
+  record Support(int boost, boolean boosting) implements Comparable<Support> {
+    static final Support NONE = new Support(0, false);
+
+    @Override
+    public int compareTo(final Support other) {
+      return Comparator.comparingInt(Support::boost)
+          .thenComparing(Support::boosting)
+          .compare(this, other);
+    }
+  }
 
   public interface Strengths {
     /** Of those units that take part in the battle, with or without the support they get. */
@@ -168,7 +196,10 @@ public final class BattleCard {
   @Setter
   private List<LargestRoll> largestRolls = List.of();
 
-  @Setter private Strengths strengths = (side, units, enemies, supported) -> Map.of();
+  private Strengths strengths = (side, units, enemies, supported) -> Map.of();
+  private final Map<Side, Map<Unit, UnitStrength>> startingStrengths = new EnumMap<>(Side.class);
+  private final Map<Side, Map<Unit, UnitStrength>> startingStrengthsWithoutSupport =
+      new EnumMap<>(Side.class);
   private @Nullable StrengthsLeft strengthsLeft;
   private List<String> steps = List.of();
   private int lastStep = -1;
@@ -404,7 +435,23 @@ public final class BattleCard {
   }
 
   public void ask(final BattleQuestion question, final long now) {
-    whenLanded(now, () -> this.question = question);
+    whenLanded(
+        now,
+        () -> {
+          this.question = null;
+          question
+              .getLosses()
+              .ifPresent(losses -> losses.setStrengthsWithout(strengthsWithout(question)));
+          this.question = question;
+        });
+  }
+
+  private Function<Set<Unit>, Map<Unit, UnitStrength>> strengthsWithout(
+      final BattleQuestion question) {
+    final Side side = question.getSide();
+    final Set<Unit> units = getUnitsLeftNow(side);
+    final Set<Unit> enemies = getUnitsLeftNow(side.getOpposite());
+    return killed -> strengths.of(side, Sets.difference(units, killed), enemies, true);
   }
 
   public void answer(
@@ -847,6 +894,12 @@ public final class BattleCard {
     return powerOf(getStrengthsLeft(side));
   }
 
+  public void setStrengths(final Strengths strengths) {
+    this.strengths = strengths;
+    startingStrengths.clear();
+    startingStrengthsWithoutSupport.clear();
+  }
+
   int startingPower(final Side side) {
     return powerOf(getStartingStrengths(side, true));
   }
@@ -855,9 +908,17 @@ public final class BattleCard {
     return strengths.values().stream().mapToInt(UnitStrength::power).sum();
   }
 
+  /** Kept, as the card is drawn many times. */
   Map<Unit, UnitStrength> getStartingStrengths(final Side side, final boolean supported) {
-    return strengths.of(
-        side, startingUnits.get(side), startingUnits.get(side.getOpposite()), supported);
+    return (supported ? startingStrengths : startingStrengthsWithoutSupport)
+        .computeIfAbsent(
+            side,
+            key ->
+                strengths.of(
+                    side,
+                    startingUnits.get(side),
+                    startingUnits.get(side.getOpposite()),
+                    supported));
   }
 
   /** Kept until a unit is lost, as the card is drawn many times in between. */

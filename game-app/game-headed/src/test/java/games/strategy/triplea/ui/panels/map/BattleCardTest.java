@@ -320,7 +320,11 @@ class BattleCardTest extends AbstractClientSettingTestCase {
                         unit -> unit,
                         unit ->
                             new BattleCard.UnitStrength(
-                                unit == tank ? 3 : 1, 1, unit == tank ? 3 : 1))));
+                                unit == tank ? 3 : 1,
+                                1,
+                                unit == tank ? 3 : 1,
+                                Map.of(),
+                                Map.of()))));
     assertThat(card.powerLeft(Side.OFFENSE)).isEqualTo(4);
     final int startingTuv = card.tuvLeft(Side.OFFENSE);
 

@@ -32,10 +32,12 @@ import games.strategy.triplea.ui.panels.map.BattleCard.LargestRoll;
 import games.strategy.triplea.ui.panels.map.BattleCard.Phase;
 import games.strategy.triplea.ui.panels.map.BattleCard.Phase.Kind;
 import games.strategy.triplea.ui.panels.map.BattleCard.Roll;
+import games.strategy.triplea.ui.panels.map.BattleCard.Support;
 import games.strategy.triplea.ui.panels.map.BattleCard.UnitStrength;
 import games.strategy.triplea.ui.panels.map.BattleCardSpot.Fight;
 import games.strategy.triplea.ui.panels.map.BattleQuestion.Answer;
 import games.strategy.triplea.ui.panels.map.BattleQuestion.AnswerKind;
+import games.strategy.triplea.ui.panels.map.LossSelection.RowSupport;
 import games.strategy.triplea.util.UnitCategory;
 import games.strategy.triplea.util.UnitOwner;
 import java.awt.AlphaComposite;
@@ -59,16 +61,19 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.EnumMap;
 import java.util.HashMap;
+import java.util.IntSummaryStatistics;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.TreeMap;
 import java.util.function.BiConsumer;
 import java.util.function.BiFunction;
 import java.util.function.BiPredicate;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.function.ToIntFunction;
+import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import javax.swing.ImageIcon;
@@ -169,14 +174,12 @@ final class BattleCardDrawer {
   private static final double SIZE_AT_START = 0.35;
   private static final int BAR_WIDTH = 60;
   private static final int BAR_HEIGHT = 6;
-  private static final int UNIT_SIZE = 26;
-  private static final int BOX_DIE_SIZE = 12;
-  private static final int BOX_PADDING = 5;
-  private static final int BOX_TOP_PADDING = BOX_DIE_SIZE / 2;
-  private static final int BOX_GAP = 6;
-  private static final int BOX_LINE_GAP = 2;
-  static final int BOX_LINE_HEIGHT = BOX_DIE_SIZE / 2 + BOX_TOP_PADDING + UNIT_SIZE + 2;
-  private static final Color BOX_BORDER = new Color(150, 145, 140);
+  static final int UNIT_SIZE = 26;
+  static final int UNIT_LINE_GAP = 2;
+  private static final int NUMBER_DIE_SIZE = 16;
+  private static final int NUMBER_WIDTH = NUMBER_DIE_SIZE + 6;
+  private static final int SIDES_GAP = 14;
+  private static final int HINT_GAP = 6;
   static final int ROW_GAP = 3;
   private static final int DIVIDED_GAP = 11;
   private static final int DIVIDER_INSET = 14;
@@ -191,6 +194,10 @@ final class BattleCardDrawer {
   private static final int FOLD_BUTTON_HEIGHT = 16;
   private static final Color CONTROL = new Color(48, 48, 56);
   private static final Color UNIT_BACKGROUND = new Color(139, 153, 159);
+  private static final Color BOOST = new Color(110, 220, 110);
+  private static final Color BOOST_LOST = new Color(245, 195, 70);
+  private static final Font BOOST_FONT = COUNT_FONT.deriveFont(10f);
+  private static final int BOOST_ARROW = 8;
   private static final Color RETREAT_ARROW = new Color(245, 195, 70);
   private static final double DISABLED_OPACITY = 0.35;
   private static final int LOSS_ROW_HEIGHT = 27;
@@ -590,15 +597,7 @@ final class BattleCardDrawer {
                   });
           final List<Line> unitsLeft =
               unitsLeftLines(
-                  card,
-                  q,
-                  // units hit at another number once their support is lost
-                  side ->
-                      List.of(
-                          card.getStartingStrengths(side, true),
-                          card.getStartingStrengths(side, false)),
-                  Integer.MAX_VALUE,
-                  notPlaced);
+                  card, q, countUnits(card, atStart(card)), Integer.MAX_VALUE, notPlaced);
           if (!unitsLeft.isEmpty()) {
             lines.add(emptyLineAsLargeAs(unitsLeft, card, roomForUnitsLeft(heightLeft)));
           }
@@ -1065,7 +1064,7 @@ final class BattleCardDrawer {
         unitsLeftLines(
             card,
             question,
-            side -> List.of(card.getStrengthsLeft(side)),
+            countUnits(card, side -> List.of(card.getStrengthsLeft(side))),
             linesOfUnitsThatFit(roomForUnitsLeft(heightLeft)),
             placed);
     // the answers have to stay on the screen
@@ -1079,72 +1078,131 @@ final class BattleCardDrawer {
 
   /**
    * What each side has left, by the number the units hit at, for a player who decides on a retreat.
+   * The sides are next to each other when that is possible for the whole battle.
    */
   private List<Line> unitsLeftLines(
       final BattleCard card,
       final BattleQuestion question,
-      final Function<Side, List<Map<Unit, UnitStrength>>> strengths,
+      final Map<Side, List<CountedUnits>> units,
       final int linesThatFit,
       final PlacedCard placed) {
     if (question.getDestinations().isEmpty()) {
       return List.of();
     }
-    final Map<Side, List<CountedUnits>> unitsLeft = new EnumMap<>(Side.class);
-    for (final Side side : card.sides()) {
-      final Map<UnitsHittingAt, Integer> counts = new HashMap<>();
-      for (final Map<Unit, UnitStrength> strengthOfUnits : strengths.apply(side)) {
-        final Map<UnitsHittingAt, Integer> counted = new HashMap<>();
-        strengthOfUnits.forEach(
-            (unit, strength) ->
-                counted.merge(
-                    new UnitsHittingAt(strength.hitsAt(), new UnitOwner(unit)), 1, Integer::sum));
-        counted.forEach((units, count) -> counts.merge(units, count, Math::max));
-      }
-      unitsLeft.put(side, sortedByNumber(counts));
-    }
     final Side first = card.sides().getFirst();
     final Side second = first.getOpposite();
-    // each side gets half of the lines, and those that the other side doesn't need
-    final List<CountedUnits> ofSecond = unitsLeft.get(second);
-    final int neededBySecond = unitLines(second, ofSecond, ofSecond.size(), placed).size();
-    final int linesForFirst =
-        Math.max(linesThatFit - linesThatFit / 2, linesThatFit - neededBySecond);
-    final List<Line> lines =
-        new ArrayList<>(unitLinesThatFit(first, unitsLeft.get(first), linesForFirst, placed));
-    lines.addAll(unitLinesThatFit(second, ofSecond, linesThatFit - lines.size(), placed));
+    final List<Line> lines = new ArrayList<>();
+    final int widthOfFirst = widestAtStart(card, first, placed) + SIDES_GAP;
+    if (areSidesBesideEachOther(card, placed)) {
+      lines.addAll(
+          besideEachOther(
+              unitLinesThatFit(first, units.get(first), linesThatFit, placed),
+              unitLinesThatFit(second, units.get(second), linesThatFit, placed),
+              widthOfFirst));
+    } else {
+      // each side gets half of the lines, and those that the other side doesn't need
+      final int neededBySecond = allUnitLines(second, units, placed).size();
+      final int linesForFirst =
+          Math.max(linesThatFit - linesThatFit / 2, linesThatFit - neededBySecond);
+      lines.addAll(unitLinesThatFit(first, units.get(first), linesForFirst, placed));
+      lines.addAll(
+          unitLinesThatFit(second, units.get(second), linesThatFit - lines.size(), placed));
+    }
     lines.set(0, new Line(lines.getFirst().pieces(), DIVIDED_GAP, true));
     return lines;
   }
 
+  private boolean areSidesBesideEachOther(final BattleCard card, final PlacedCard placed) {
+    return card.sides().stream().mapToInt(side -> widestAtStart(card, side, placed)).sum()
+            + SIDES_GAP
+        <= MAX_LINE_WIDTH;
+  }
+
+  private int widestAtStart(final BattleCard card, final Side side, final PlacedCard placed) {
+    return widest(allUnitLines(side, countUnits(card, atStart(card)), placed));
+  }
+
+  /** Units hit at another number once their support is lost. */
+  private static Function<Side, List<Map<Unit, UnitStrength>>> atStart(final BattleCard card) {
+    return side ->
+        List.of(card.getStartingStrengths(side, true), card.getStartingStrengths(side, false));
+  }
+
+  private static Map<Side, List<CountedUnits>> countUnits(
+      final BattleCard card, final Function<Side, List<Map<Unit, UnitStrength>>> strengths) {
+    final Map<Side, List<CountedUnits>> unitsOfSides = new EnumMap<>(Side.class);
+    final Map<UnitsHittingAt, List<UnitStrength>> strengthsOfUnits = new HashMap<>();
+    for (final Side side : card.sides()) {
+      final Map<UnitsHittingAt, Map<Support, Integer>> counts = new HashMap<>();
+      for (final Map<Unit, UnitStrength> strengthOfUnits : strengths.apply(side)) {
+        final Map<UnitsHittingAt, Map<Support, Integer>> counted = new HashMap<>();
+        strengthOfUnits.forEach(
+            (unit, strength) -> {
+              final UnitsHittingAt units =
+                  new UnitsHittingAt(strength.hitsAt(), new UnitOwner(unit));
+              counted
+                  .computeIfAbsent(units, key -> new HashMap<>())
+                  .merge(strength.support(), 1, Integer::sum);
+              strengthsOfUnits.computeIfAbsent(units, key -> new ArrayList<>()).add(strength);
+            });
+        counted.forEach(
+            (units, bySupport) -> {
+              final Map<Support, Integer> most =
+                  counts.computeIfAbsent(units, key -> new TreeMap<>());
+              bySupport.forEach((support, count) -> most.merge(support, count, Math::max));
+            });
+      }
+      unitsOfSides.put(side, sortedByNumber(counts, strengthsOfUnits));
+    }
+    return unitsOfSides;
+  }
+
+  private List<Line> allUnitLines(
+      final Side side, final Map<Side, List<CountedUnits>> units, final PlacedCard placed) {
+    return unitLines(side, units.get(side), units.get(side).size(), placed);
+  }
+
   private static int linesOfUnitsThatFit(final int height) {
-    return (height - DIVIDED_GAP + BOX_LINE_GAP) / (BOX_LINE_HEIGHT + BOX_LINE_GAP);
+    return (height - DIVIDED_GAP + UNIT_LINE_GAP) / (UNIT_SIZE + UNIT_LINE_GAP);
   }
 
   private static int roomForUnitsLeft(final int heightLeft) {
     return Math.max(0, heightLeft - 2 * ANSWER_HEIGHT - DIVIDED_GAP - ANSWER_GAP - 2 * VIEW_MARGIN);
   }
 
-  /** Fewer units can fill a line better, and can fit where all of them did not. */
-  private static Line emptyLineAsLargeAs(
+  /** Fewer units can fill the lines of a number better, and can fit where all of them did not. */
+  private Line emptyLineAsLargeAs(
       final List<Line> unitLines, final BattleCard card, final int maxHeight) {
-    final int width =
-        unitLines.size() > card.sides().size()
-            ? MAX_LINE_WIDTH
-            : unitLines.stream().mapToInt(Line::width).max().orElse(0);
     return new Line(
-        List.of(new Piece(width, Math.min(heightOf(unitLines), maxHeight), (left, middle) -> {})),
+        List.of(
+            new Piece(
+                areSidesBesideEachOther(card, notPlacedYet(card))
+                    ? widest(unitLines)
+                    : MAX_LINE_WIDTH,
+                Math.min(heightOf(unitLines), maxHeight),
+                (left, middle) -> {})),
         0);
   }
 
-  private record CountedUnits(int number, UnitOwner unit, int count) {}
+  private record CountedUnits(
+      int number, UnitOwner unit, Map<Support, Integer> bySupport, List<UnitStrength> strengths) {
+    int count() {
+      return bySupport.values().stream().mapToInt(Integer::intValue).sum();
+    }
+  }
 
-  private static List<CountedUnits> sortedByNumber(final Map<UnitsHittingAt, Integer> counts) {
+  private static List<CountedUnits> sortedByNumber(
+      final Map<UnitsHittingAt, Map<Support, Integer>> counts,
+      final Map<UnitsHittingAt, List<UnitStrength>> strengths) {
     return counts.keySet().stream()
         .sorted(
             Comparator.comparingInt(UnitsHittingAt::number)
                 .thenComparing(units -> units.unit().getType().getName())
                 .thenComparing(units -> units.unit().getOwner().getName()))
-        .map(units -> new CountedUnits(units.number(), units.unit(), counts.get(units)))
+        .map(
+            units ->
+                new CountedUnits(
+                    units.number(), units.unit(), counts.get(units), strengths.get(units)))
         .toList();
   }
 
@@ -1163,78 +1221,68 @@ final class BattleCardDrawer {
     return lines;
   }
 
+  /** A line, or more if they don't fit, for each number that units hit at. */
   private List<Line> unitLines(
       final Side side, final List<CountedUnits> units, final int shown, final PlacedCard placed) {
-    final Piece label = besideBoxes(sideLabel(sideName(side)));
+    final Piece label = sideLabel(sideName(side));
     final List<Line> lines = new ArrayList<>();
     List<Piece> pieces = new ArrayList<>(List.of(label));
-    List<CountedUnits> box = new ArrayList<>();
+    int number = -1;
     for (final CountedUnits counted : units.subList(0, shown)) {
-      if (!box.isEmpty() && box.getFirst().number() != counted.number()) {
-        pieces.add(unitBox(box, placed));
-        pieces.add(space(BOX_GAP));
-        box = new ArrayList<>();
-      }
-      box.add(counted);
-      if (widthOf(pieces) + unitBox(box, placed).width() > MAX_LINE_WIDTH) {
-        box.removeLast();
-        if (!box.isEmpty()) {
-          pieces.add(unitBox(box, placed));
-        }
-        lines.add(new Line(pieces, BOX_LINE_GAP));
+      final Piece unit = unit(counted.unit(), counted.bySupport(), counted.strengths(), placed);
+      final boolean nextNumber = counted.number() != number;
+      if (number != -1 && (nextNumber || widthOf(pieces) + unit.width() > MAX_LINE_WIDTH)) {
+        lines.add(new Line(pieces, UNIT_LINE_GAP));
         pieces = new ArrayList<>(List.of(space(label.width())));
-        box = new ArrayList<>(List.of(counted));
       }
-    }
-    if (!box.isEmpty()) {
-      pieces.add(unitBox(box, placed));
-      pieces.add(space(BOX_GAP));
+      if (pieces.size() == 1) {
+        pieces.add(nextNumber ? numberDie(counted.number()) : space(NUMBER_WIDTH));
+      }
+      number = counted.number();
+      pieces.add(unit);
     }
     if (shown < units.size()) {
-      final Piece more = besideBoxes(moreUnits(side, units.subList(shown, units.size()), placed));
+      final Piece more = moreUnits(side, units.subList(shown, units.size()), placed);
       if (widthOf(pieces) + more.width() > MAX_LINE_WIDTH) {
-        lines.add(new Line(pieces, BOX_LINE_GAP));
+        lines.add(new Line(pieces, UNIT_LINE_GAP));
         pieces = new ArrayList<>(List.of(space(label.width())));
       }
       pieces.add(more);
     }
-    lines.add(new Line(pieces, BOX_LINE_GAP));
+    lines.add(new Line(pieces, UNIT_LINE_GAP));
     return lines;
   }
 
-  /** The units that hit at the same number, with a small die for it on the top edge. */
-  private Piece unitBox(final List<CountedUnits> units, final PlacedCard placed) {
-    final List<Piece> pictures =
-        units.stream().map(counted -> unit(counted.unit(), counted.count(), placed)).toList();
-    final int width = widthOf(pictures) - LABEL_GAP + 2 * BOX_PADDING;
+  private Piece numberDie(final int number) {
     return new Piece(
-        width,
-        BOX_LINE_HEIGHT,
-        (left, middle) -> {
-          final int top = middle - BOX_LINE_HEIGHT / 2 + BOX_DIE_SIZE / 2;
-          g.setColor(BOX_BORDER);
-          g.setStroke(new BasicStroke(1f));
-          g.drawRoundRect(left, top, width - 1, BOX_LINE_HEIGHT - BOX_DIE_SIZE / 2 - 1, 6, 6);
-          int x = left + BOX_PADDING;
-          for (final Piece picture : pictures) {
-            picture.painter().paint(x, top + BOX_TOP_PADDING + UNIT_SIZE / 2);
-            x += picture.width();
-          }
-          SmallDie.draw(
-              g,
-              units.getFirst().number(),
-              diceSides,
-              left + (width - BOX_DIE_SIZE) / 2,
-              top - BOX_DIE_SIZE / 2,
-              BOX_DIE_SIZE);
-        });
+        NUMBER_WIDTH,
+        NUMBER_DIE_SIZE,
+        (left, middle) ->
+            SmallDie.draw(
+                g, number, diceSides, left, middle - NUMBER_DIE_SIZE / 2, NUMBER_DIE_SIZE));
   }
 
-  private static Piece besideBoxes(final Piece piece) {
-    return new Piece(
-        piece.width(),
-        piece.height(),
-        (left, middle) -> piece.painter().paint(left, middle + BOX_DIE_SIZE / 4));
+  /** Both sides next to each other, with the second one always at the same place. */
+  private static List<Line> besideEachOther(
+      final List<Line> first, final List<Line> second, final int widthOfFirst) {
+    return IntStream.range(0, Math.max(first.size(), second.size()))
+        .mapToObj(
+            line -> {
+              final List<Piece> pieces = new ArrayList<>();
+              if (line < first.size()) {
+                pieces.addAll(first.get(line).pieces());
+              }
+              pieces.add(space(widthOfFirst - widthOf(pieces)));
+              if (line < second.size()) {
+                pieces.addAll(second.get(line).pieces());
+              }
+              return new Line(pieces, UNIT_LINE_GAP);
+            })
+        .toList();
+  }
+
+  private static int widest(final List<Line> lines) {
+    return lines.stream().mapToInt(Line::width).max().orElse(0);
   }
 
   private Piece moreUnits(
@@ -1264,19 +1312,19 @@ final class BattleCardDrawer {
       final List<CountedUnits> leftOut,
       final Rectangle text,
       final PlacedCard placed) {
-    final int maxHeight = text.y - BOX_DIE_SIZE / 2 - VIEW_MARGIN - 2 * PADDING;
+    final int maxHeight = text.y - HINT_GAP - VIEW_MARGIN - 2 * PADDING;
     final List<Line> lines =
         unitLinesThatFit(
             side,
             leftOut,
-            (maxHeight + BOX_LINE_GAP) / (BOX_LINE_HEIGHT + BOX_LINE_GAP),
+            (maxHeight + UNIT_LINE_GAP) / (UNIT_SIZE + UNIT_LINE_GAP),
             notPlacedYet(placed.card()));
     final int width = lines.stream().mapToInt(Line::width).max().orElse(0) + 2 * PADDING;
     final int height = heightOf(lines) + 2 * PADDING;
     final Rectangle bounds =
         new Rectangle(
             MapCardStyle.keepInView(placed.bounds().x, width, viewport.width, text.x),
-            text.y - BOX_DIE_SIZE / 2 - height,
+            text.y - HINT_GAP - height,
             width,
             height);
     // twice, as the units of the card would show through the background
@@ -1309,6 +1357,7 @@ final class BattleCardDrawer {
         lossColumns(
             Math.max(rows, mostLossRowsInBattle(card, question.getSide())), width, linesThatFit);
     final int lineCount = Math.ceilDiv(rows, columns);
+    final int columnGap = lossColumnGap(losses);
     final int linesShown = Math.min(lineCount, linesThatFit);
     final int firstLine = Math.min(losses.getFirstLine(), lineCount - linesShown);
     if (linesShown < lineCount) {
@@ -1321,11 +1370,11 @@ final class BattleCardDrawer {
           new Line(
               List.of(
                   new Piece(
-                      columns * width + (columns - 1) * COLUMN_GAP,
+                      lossLineWidth(losses, columns, lineCount, width),
                       LOSS_ROW_HEIGHT,
                       (left, middle) -> {
                         final int columnWidth =
-                            (contentWidth(placed) - (columns - 1) * COLUMN_GAP) / columns;
+                            (contentWidth(placed) - (columns - 1) * columnGap) / columns;
                         for (int column = 0; column < columns; column++) {
                           final int row = first + column * lineCount;
                           if (row < rows) {
@@ -1337,7 +1386,7 @@ final class BattleCardDrawer {
                                 placed,
                                 lossUnitsWidth(losses, column * lineCount, lineCount),
                                 new Rectangle(
-                                    left + column * (columnWidth + COLUMN_GAP),
+                                    left + column * (columnWidth + columnGap),
                                     middle - LOSS_ROW_HEIGHT / 2,
                                     columnWidth,
                                     LOSS_ROW_HEIGHT));
@@ -1379,6 +1428,21 @@ final class BattleCardDrawer {
     return Math.max(1, (heightLeft - 2 * DIVIDED_GAP - 20) / LOSS_ROW_HEIGHT);
   }
 
+  /** With room beside the buttons for how much of a boost is lost, where it can be. */
+  private int lossLineWidth(
+      final LossSelection losses, final int columns, final int lineCount, final int rowWidth) {
+    final int boostLost = LABEL_GAP / 2 + boostLost(10).width();
+    return columns * rowWidth
+        + (columns - 1) * lossColumnGap(losses)
+        + (losses.isAnyBoosting((columns - 1) * lineCount) ? boostLost : 0);
+  }
+
+  private int lossColumnGap(final LossSelection losses) {
+    return losses.isAnyBoosting(0)
+        ? Math.max(COLUMN_GAP, LABEL_GAP + boostLost(10).width() + LABEL_GAP / 2)
+        : COLUMN_GAP;
+  }
+
   private int lossColumns(final int rows, final int rowWidth, final int linesThatFit) {
     final boolean twoColumnsFit =
         2 * rowWidth + COLUMN_GAP <= viewport.width - 2 * (PADDING + VIEW_MARGIN);
@@ -1415,7 +1479,7 @@ final class BattleCardDrawer {
     return new Line(
         List.of(
             new Piece(
-                columns * width + (columns - 1) * COLUMN_GAP,
+                lossLineWidth(losses, columns, lines, width),
                 Math.min(lines, linesThatFit) * LOSS_ROW_HEIGHT,
                 (left, middle) -> {})),
         0);
@@ -1478,9 +1542,24 @@ final class BattleCardDrawer {
 
   private int lossUnitsWidth(final LossSelection losses, final int firstRow, final int rows) {
     return IntStream.range(firstRow, Math.min(firstRow + rows, losses.getRows().size()))
-        .map(row -> new Line(lossUnits(losses, row), 0).width())
+        .map(row -> new Line(lossUnits(losses, row), 0).width() + roomForSupport(losses, row))
         .max()
         .orElse(0);
+  }
+
+  /** So that the buttons stay where they are while the marks change with the picks. */
+  private int roomForSupport(final LossSelection losses, final int row) {
+    final Map<Support, Integer> most = losses.getMostSupport(row);
+    return most.isEmpty()
+        ? 0
+        : Math.max(
+            0,
+            widthOf(supportCounts(most, ""))
+                - widthOf(supportCounts(losses.getSupport(row).bySupport(), "")));
+  }
+
+  private Piece boostLost(final int power) {
+    return text(I18n.text("calc.BattleCardDrawer.boostLost", power), LABEL_FONT, BOOST_LOST);
   }
 
   /**
@@ -1506,7 +1585,11 @@ final class BattleCardDrawer {
               pieces.add(picture(pictures.unit().apply(ImageKey.of(cargo))));
             });
     pieces.add(space(LABEL_GAP / 2));
-    pieces.add(text(String.valueOf(losses.getAvailable(row)), COUNT_FONT, TEXT));
+    if (losses.getRows().get(row).hit() == 0 && !losses.getSupport(row).bySupport().isEmpty()) {
+      pieces.addAll(supportCounts(losses.getSupport(row).bySupport(), ""));
+    } else {
+      pieces.add(text(String.valueOf(losses.getAvailable(row)), COUNT_FONT, TEXT));
+    }
     if (category.getMovement().signum() >= 0) {
       pieces.add(space(LABEL_GAP / 2));
       pieces.add(
@@ -1541,7 +1624,13 @@ final class BattleCardDrawer {
         .add(
             new Hint(
                 new Rectangle(bounds.x, bounds.y, x - bounds.x, bounds.height),
-                () -> lossHint(losses.getRows().get(row))));
+                () -> {
+                  final RowSupport support = losses.getSupport(row);
+                  return withSupportHint(
+                      lossHint(losses.getRows().get(row)),
+                      support.bySupport(),
+                      support.strengths());
+                }));
 
     final boolean open = !card.isHeld();
     final int buttonTop = middle - LOSS_BUTTON_HEIGHT / 2;
@@ -1569,12 +1658,77 @@ final class BattleCardDrawer {
               new CardButton(
                   more, new LossButton(question, row, true), () -> losses.pickMore(row)));
     }
+    final int boostLost = losses.getSupport(row).boostLost();
     final Piece picked =
         text(
             String.valueOf(losses.getPicked(row)),
             COUNT_FONT,
-            losses.getPicked(row) > 0 ? BAD : LABEL);
+            boostLost > 0 ? BOOST_LOST : losses.getPicked(row) > 0 ? BAD : LABEL);
     picked.painter().paint(more.x - PICKED_WIDTH / 2 - picked.width() / 2, middle);
+    if (boostLost > 0) {
+      boostLost(boostLost).painter().paint(more.x + more.width + LABEL_GAP / 2, middle);
+    }
+  }
+
+  /** With how many of the units help others, and how many are helped. */
+  private static String withSupportHint(
+      final String hint,
+      final Map<Support, Integer> bySupport,
+      final List<UnitStrength> strengths) {
+    final List<String> lines = new ArrayList<>();
+    final int boosting =
+        bySupport.entrySet().stream()
+            .filter(entry -> entry.getKey().boosting())
+            .mapToInt(Map.Entry::getValue)
+            .sum();
+    if (boosting > 0) {
+      final IntSummaryStatistics bonus =
+          strengths.stream()
+              .flatMap(strength -> strength.boosts().values().stream())
+              .mapToInt(Integer::intValue)
+              .filter(value -> value > 0)
+              .summaryStatistics();
+      final String boosted = typeNames(strengths, UnitStrength::boosts);
+      lines.add(
+          bonus.getCount() == 0
+              ? I18n.text("calc.BattleCardDrawer.givesRolls", boosting, strengths.size(), boosted)
+              : I18n.text(
+                  "calc.BattleCardDrawer.gives",
+                  boosting,
+                  strengths.size(),
+                  bonus.getMin() == bonus.getMax()
+                      ? "+" + bonus.getMin()
+                      : "+" + bonus.getMin() + "–" + bonus.getMax(),
+                  boosted));
+    }
+    strengths.stream()
+        .filter(strength -> strength.support().boost() > 0)
+        .collect(
+            Collectors.groupingBy(
+                strength -> strength.support().boost(), TreeMap::new, Collectors.toList()))
+        .forEach(
+            (boost, boosted) ->
+                lines.add(
+                    I18n.text(
+                        "calc.BattleCardDrawer.gets",
+                        boosted.size(),
+                        strengths.size(),
+                        "+" + boost,
+                        typeNames(boosted, UnitStrength::boostedBy))));
+    return lines.isEmpty()
+        ? hint
+        : hint + (hint.endsWith("<br />") ? "" : "<br />") + String.join("<br />", lines);
+  }
+
+  private static String typeNames(
+      final List<UnitStrength> strengths,
+      final Function<UnitStrength, Map<UnitType, Integer>> types) {
+    return strengths.stream()
+        .flatMap(strength -> types.apply(strength).keySet().stream())
+        .map(UnitType::getName)
+        .distinct()
+        .sorted()
+        .collect(Collectors.joining(", "));
   }
 
   private String lossHint(final LossSelection.Row row) {
@@ -1798,7 +1952,8 @@ final class BattleCardDrawer {
     final Piece label = sideLabel(I18n.text("calc.BattleCardDrawer.lost"));
     List<Piece> pieces = new ArrayList<>(List.of(label));
     for (final Map.Entry<UnitOwner, Integer> entry : counts.entrySet()) {
-      final Piece unit = unit(entry.getKey(), entry.getValue(), placed);
+      final Piece unit =
+          unit(entry.getKey(), Map.of(Support.NONE, entry.getValue()), List.of(), placed);
       if (new Line(pieces, 0).width() + unit.width() > MAX_LINE_WIDTH) {
         lines.add(new Line(pieces, ROW_GAP));
         pieces = new ArrayList<>(List.of(space(label.width())));
@@ -1808,10 +1963,67 @@ final class BattleCardDrawer {
     lines.add(new Line(pieces, ROW_GAP));
   }
 
-  private Piece unit(final UnitOwner unit, final int count, final PlacedCard placed) {
+  /**
+   * How many units there are, how many of them get a boost, and how many give one. The latter two
+   * are only counted when it isn't all of them.
+   */
+  private List<Piece> supportCounts(final Map<Support, Integer> bySupport, final String prefix) {
+    final int all = bySupport.values().stream().mapToInt(Integer::intValue).sum();
+    final Map<Integer, Integer> byBoost = new TreeMap<>();
+    int boosting = 0;
+    for (final Map.Entry<Support, Integer> entry : bySupport.entrySet()) {
+      if (entry.getKey().boost() > 0) {
+        byBoost.merge(entry.getKey().boost(), entry.getValue(), Integer::sum);
+      }
+      if (entry.getKey().boosting()) {
+        boosting += entry.getValue();
+      }
+    }
+    final List<Piece> pieces = new ArrayList<>();
+    pieces.add(text(prefix + all, COUNT_FONT, TEXT));
+    byBoost.forEach(
+        (boost, count) -> {
+          addCountOfPart(count, all, pieces);
+          final Piece text = text("+" + boost, BOOST_FONT, BOOST);
+          pieces.add(
+              new Piece(
+                  text.width(),
+                  text.height(),
+                  (left, middle) -> text.painter().paint(left, middle - 5)));
+        });
+    if (boosting > 0) {
+      addCountOfPart(boosting, all, pieces);
+      pieces.add(space(1));
+      pieces.add(new Piece(BOOST_ARROW, BOOST_ARROW, this::drawBoostArrow));
+    }
+    return pieces;
+  }
+
+  private void addCountOfPart(final int count, final int all, final List<Piece> pieces) {
+    if (count < all) {
+      pieces.add(space(4));
+      pieces.add(text(String.valueOf(count), COUNT_FONT, BOOST));
+    }
+  }
+
+  private void drawBoostArrow(final int left, final int middle) {
+    final int bottom = middle + BOOST_ARROW / 2;
+    g.setColor(BOOST);
+    g.fillPolygon(
+        new int[] {left, left + BOOST_ARROW / 2, left + BOOST_ARROW},
+        new int[] {bottom, bottom - BOOST_ARROW, bottom},
+        3);
+  }
+
+  private Piece unit(
+      final UnitOwner unit,
+      final Map<Support, Integer> bySupport,
+      final List<UnitStrength> strengths,
+      final PlacedCard placed) {
+    final int count = bySupport.values().stream().mapToInt(Integer::intValue).sum();
     final Piece picture = picture(pictures.unit().apply(ImageKey.of(unit)));
-    final Piece number = text("×" + count, COUNT_FONT, TEXT);
-    final int width = picture.width() + 1 + number.width();
+    final List<Piece> counts = supportCounts(bySupport, "×");
+    final int width = picture.width() + 1 + widthOf(counts);
     return new Piece(
         width + LABEL_GAP,
         UNIT_SIZE,
@@ -1822,9 +2034,18 @@ final class BattleCardDrawer {
                   new Hint(
                       new Rectangle(left, middle - UNIT_SIZE / 2, width, UNIT_SIZE),
                       () ->
-                          pictures.unitTooltip().getText(unit.getType(), unit.getOwner(), count)));
+                          withSupportHint(
+                              pictures
+                                  .unitTooltip()
+                                  .getText(unit.getType(), unit.getOwner(), count),
+                              bySupport,
+                              strengths)));
           picture.painter().paint(left, middle);
-          number.painter().paint(left + picture.width() + 1, middle);
+          int x = left + picture.width() + 1;
+          for (final Piece piece : counts) {
+            piece.painter().paint(x, middle);
+            x += piece.width();
+          }
         });
   }
 

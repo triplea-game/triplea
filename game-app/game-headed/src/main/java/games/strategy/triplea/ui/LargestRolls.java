@@ -111,16 +111,18 @@ final class LargestRolls {
       final GamePlayer player,
       final List<Unit> units) {
     final int hits = Math.max(1, dice.values().stream().mapToInt(i -> i).sum());
+    final LossSelection losses =
+        new LossSelection(
+            units,
+            TransportTracker.getTransportingInTerritory(territory),
+            hits,
+            player,
+            new CasualtyList(),
+            true);
+    losses.setStrengthsWithout(killed -> strengths.of(side, units, List.of(), true));
     return BattleQuestion.builder()
         .side(side)
-        .losses(
-            new LossSelection(
-                units,
-                TransportTracker.getTransportingInTerritory(territory),
-                hits,
-                player,
-                new CasualtyList(),
-                true))
+        .losses(losses)
         .answer(answer("calc.BattleCardDrawer.ok", AnswerKind.MAIN))
         .answer(answer("calc.BattleCardDrawer.fightToTheEnd", AnswerKind.FIGHT_TO_THE_END))
         .build();

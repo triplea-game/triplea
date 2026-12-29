@@ -15,6 +15,7 @@ import games.strategy.triplea.delegate.data.CasualtyList;
 import games.strategy.triplea.odds.calculator.BattleOddsOptions.Option;
 import games.strategy.triplea.settings.AbstractClientSettingTestCase;
 import games.strategy.triplea.settings.ClientSetting;
+import games.strategy.triplea.ui.EngineStrengths;
 import games.strategy.triplea.ui.panels.map.BattleCardDrawer.CardButton;
 import games.strategy.triplea.ui.panels.map.BattleCardDrawer.CloseButton;
 import games.strategy.triplea.ui.panels.map.BattleCardDrawer.PlacedCard;
@@ -27,6 +28,7 @@ import java.awt.Rectangle;
 import java.awt.geom.Point2D;
 import java.awt.image.BufferedImage;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.EnumMap;
 import java.util.EnumSet;
 import java.util.HashSet;
@@ -201,6 +203,68 @@ class BattleCardDrawerTest extends AbstractClientSettingTestCase {
   }
 
   @Test
+  void hoveringTellsHowManyUnitsGiveOrGetABoost() {
+    final List<Unit> attackers =
+        Stream.of(create("artillery", 10), create("infantry", 5), create("fighter", 1))
+            .flatMap(List::stream)
+            .toList();
+    final BattleCard card = newCard(attackers);
+    card.setStrengths(EngineStrengths.in(territory("Karelia S.S.R.", gameData), gameData));
+    card.ask(retreatQuestion(), 0);
+
+    final List<String> hints =
+        draw(card, new Dimension(1200, 900)).hints().stream()
+            .map(hint -> hint.html().get())
+            .toList();
+
+    assertThat(hints).hasSize(3);
+    assertThat(hints).filteredOn(hint -> hint.contains("5 of 10 give +1 to infantry")).hasSize(1);
+    assertThat(hints).filteredOn(hint -> hint.contains("5 of 5 get +1 from artillery")).hasSize(1);
+  }
+
+  @Test
+  void smallSidesAreNextToEachOtherAndStayThereWhenUnitsAreLost() {
+    final List<Unit> units = create("infantry", 3);
+    final BattleCard card =
+        new BattleCard(
+            territory("1 Sea Zone", gameData),
+            "Germans",
+            "British",
+            Stream.of(units, create("fighter", 1), create("bomber", 1))
+                .flatMap(List::stream)
+                .toList(),
+            create("armour", 2),
+            Map.of(),
+            false,
+            (side, lost) -> 0);
+    card.setStrengths(EngineStrengths.in(territory("Karelia S.S.R.", gameData), gameData));
+    card.ask(retreatQuestion(), 0);
+    final PlacedCard before = draw(card, new Dimension(1200, 900));
+    final Rectangle defender = rightmostUnit(before);
+    assertThat(before.hints()).hasSize(4);
+    assertThat(defender.y)
+        .as("level with the first row of the attacker")
+        .isEqualTo(before.hints().stream().mapToInt(hint -> hint.bounds().y).min().orElseThrow());
+
+    card.lose(Side.OFFENSE, units, 0);
+
+    final PlacedCard after = draw(card, new Dimension(1200, 900));
+    assertThat(after.hints()).hasSize(3);
+    assertThat(rightmostUnit(after).x - after.bounds().x).isEqualTo(defender.x - before.bounds().x);
+  }
+
+  private static Rectangle rightmostUnit(final PlacedCard placed) {
+    return placed.hints().stream()
+        .map(BattleCardDrawer.Hint::bounds)
+        .max(Comparator.comparingInt(bounds -> bounds.x))
+        .orElseThrow();
+  }
+
+  private List<Unit> create(final String unitType, final int count) {
+    return gameData.getUnitTypeList().getUnitTypeOrThrow(unitType).create(count, germans(gameData));
+  }
+
+  @Test
   void asManyOfTheUnitsLeftAreShownAsFit() {
     final BattleCard card =
         new BattleCard(
@@ -217,7 +281,9 @@ class BattleCardDrawerTest extends AbstractClientSettingTestCase {
     final int all = unitsShown(draw(card, new Dimension(1200, 1400)));
 
     int before = 0;
-    for (int height = 230; before < all; height += BattleCardDrawer.BOX_LINE_HEIGHT + 2) {
+    for (int height = 230;
+        before < all;
+        height += BattleCardDrawer.UNIT_SIZE + BattleCardDrawer.UNIT_LINE_GAP) {
       final PlacedCard placed = draw(card, new Dimension(1200, height));
       assertThat(new Rectangle(0, 0, 1200, height).contains(placed.bounds())).isTrue();
       assertThat(okButton(placed)).isNotNull();
@@ -314,7 +380,7 @@ class BattleCardDrawerTest extends AbstractClientSettingTestCase {
                     unit -> {
                       final int hitsAt =
                           unit.getType().getName().length() % 4 + (supported ? 1 : 0);
-                      return new BattleCard.UnitStrength(hitsAt, 1, hitsAt);
+                      return new BattleCard.UnitStrength(hitsAt, 1, hitsAt, Map.of(), Map.of());
                     }));
   }
 
