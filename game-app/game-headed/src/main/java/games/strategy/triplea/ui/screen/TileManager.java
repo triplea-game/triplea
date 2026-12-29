@@ -171,7 +171,7 @@ public class TileManager {
     return Optional.empty();
   }
 
-  Collection<UnitsDrawer> getUnitDrawables() {
+  public Collection<UnitsDrawer> getUnitDrawables() {
     synchronized (mutex) {
       return new ArrayList<>(allUnitDrawables);
     }

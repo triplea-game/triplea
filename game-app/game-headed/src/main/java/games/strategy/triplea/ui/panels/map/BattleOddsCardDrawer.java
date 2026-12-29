@@ -29,7 +29,10 @@ import java.util.function.Function;
  * color. Below the headline, one short row per side gives the average units lost and surviving.
  */
 final class BattleOddsCardDrawer {
-  /** {@code pushedIntoView} is how far the card was moved to keep it on screen. */
+  /**
+   * {@code pushedIntoView} is how far the card was moved to keep it on screen, or to a spot where
+   * it hides no units.
+   */
   record PlacedCard(Territory territory, Rectangle bounds, Point pushedIntoView) {}
 
   private record Segment(String text, Font font, Color color) {}
@@ -50,13 +53,13 @@ final class BattleOddsCardDrawer {
   private static final String SEPARATOR = " · ";
   private static final String HEADLINE_GAP = "   ";
   private static final int ARROW_SIZE = 9;
-  private static final int VIEW_MARGIN = 4;
 
   private BattleOddsCardDrawer() {}
 
   static List<PlacedCard> draw(
       final Graphics2D g,
       final Collection<BattleOddsCard> cards,
+      final Function<Territory, BattleOddsCardPlacer.Site> siteOnMap,
       final Function<Territory, Point2D> territoryCenterOnScreen,
       final Function<Territory, Point> draggedOffset,
       final Dimension viewport) {
@@ -66,12 +69,15 @@ final class BattleOddsCardDrawer {
     g.setRenderingHint(
         RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
     final List<PlacedCard> placed = new ArrayList<>();
+    final List<Rectangle> cardsOnMap = new ArrayList<>();
     for (final BattleOddsCard card : cards) {
       placed.add(
           new CardPainter(g, card, viewport)
               .paint(
+                  siteOnMap.apply(card.territory()),
                   territoryCenterOnScreen.apply(card.territory()),
-                  draggedOffset.apply(card.territory())));
+                  draggedOffset.apply(card.territory()),
+                  cardsOnMap));
     }
     return placed;
   }
@@ -108,7 +114,11 @@ final class BattleOddsCardDrawer {
               labelMetrics.stringWidth(I18n.text("calc.BattleOddsCardDrawer.defender")));
     }
 
-    PlacedCard paint(final Point2D center, final Point offset) {
+    PlacedCard paint(
+        final BattleOddsCardPlacer.Site site,
+        final Point2D center,
+        final Point offset,
+        final List<Rectangle> cardsOnMap) {
       final List<Segment> headline = headline();
       int width = headline.stream().mapToInt(this::widthOf).sum();
       int height = headlineMetrics.getHeight();
@@ -118,12 +128,30 @@ final class BattleOddsCardDrawer {
       }
       width += 2 * PADDING;
       height += 2 * PADDING;
+      final Dimension size = new Dimension(width, height);
       final int wantedLeft = (int) center.getX() + GAP_FROM_CENTER + offset.x;
       final int wantedTop = (int) center.getY() - height / 2 + offset.y;
-      final int left = keepInView(wantedLeft, width, viewport.width, center.getX());
-      final int top = keepInView(wantedTop, height, viewport.height, center.getY());
-      if (offset.x != 0 || offset.y != 0 || left != wantedLeft || top != wantedTop) {
-        drawLeader(center, new Rectangle(left, top, width, height));
+      final boolean dragged = offset.x != 0 || offset.y != 0;
+      // from the map to the screen
+      final int dx = (int) Math.round(center.getX() - site.center().getX());
+      final int dy = (int) Math.round(center.getY() - site.center().getY());
+      final Rectangle view = new Rectangle(-dx, -dy, viewport.width, viewport.height);
+      final Rectangle onMap;
+      if (dragged) {
+        final Point wanted = new Point(wantedLeft - dx, wantedTop - dy);
+        onMap =
+            new Rectangle(BattleOddsCardPlacer.keepInView(wanted, size, view, site.center()), size);
+      } else {
+        onMap = new Rectangle(BattleOddsCardPlacer.place(size, site, cardsOnMap, view), size);
+        // not for a dragged card, or the others would dodge it
+        cardsOnMap.add(onMap);
+      }
+      final int left = onMap.x + dx;
+      final int top = onMap.y + dy;
+      if (dragged || !site.outline().contains(onMap)) {
+        final Rectangle battle = new Rectangle(site.battle());
+        battle.translate(dx, dy);
+        drawLeader(battle, new Rectangle(left, top, width, height));
       }
 
       final Color accent = card.hasResult() ? chanceColor(card.attackerWinChance()) : STALE_TEXT;
@@ -203,40 +231,34 @@ final class BattleOddsCardDrawer {
       return g.getFontMetrics(segment.font()).stringWidth(segment.text());
     }
 
-    /**
-     * Slides a card back inside the view when its territory is on screen; cards of off-screen
-     * territories stay off screen with them.
-     */
-    private static int keepInView(
-        final int start, final int size, final int viewSize, final double territoryCenter) {
-      if (territoryCenter < 0 || territoryCenter > viewSize) {
-        return start;
-      }
-      return Math.clamp(start, VIEW_MARGIN, Math.max(VIEW_MARGIN, viewSize - size - VIEW_MARGIN));
-    }
-
-    /** Points from a moved card back to the territory it belongs to. */
-    private void drawLeader(final Point2D center, final Rectangle cardBounds) {
-      final double fromX = Math.clamp(center.getX(), cardBounds.getMinX(), cardBounds.getMaxX());
-      final double fromY = Math.clamp(center.getY(), cardBounds.getMinY(), cardBounds.getMaxY());
-      final double length = Math.hypot(center.getX() - fromX, center.getY() - fromY);
+    /** Points from a card to the edge of the units it belongs to, unless it is right there. */
+    private void drawLeader(final Rectangle battle, final Rectangle cardBounds) {
+      final double fromX =
+          Math.clamp(battle.getCenterX(), cardBounds.getMinX(), cardBounds.getMaxX());
+      final double fromY =
+          Math.clamp(battle.getCenterY(), cardBounds.getMinY(), cardBounds.getMaxY());
+      final Point2D tip =
+          new Point2D.Double(
+              Math.clamp(fromX, battle.getMinX(), battle.getMaxX()),
+              Math.clamp(fromY, battle.getMinY(), battle.getMaxY()));
+      final double length = tip.distance(fromX, fromY);
       if (length < ARROW_SIZE) {
         return;
       }
-      final double ux = (center.getX() - fromX) / length;
-      final double uy = (center.getY() - fromY) / length;
+      final double ux = (tip.getX() - fromX) / length;
+      final double uy = (tip.getY() - fromY) / length;
       final Path2D arrowHead = new Path2D.Double();
-      arrowHead.moveTo(center.getX(), center.getY());
+      arrowHead.moveTo(tip.getX(), tip.getY());
       arrowHead.lineTo(
-          center.getX() - ARROW_SIZE * ux + ARROW_SIZE * 0.5 * uy,
-          center.getY() - ARROW_SIZE * uy - ARROW_SIZE * 0.5 * ux);
+          tip.getX() - ARROW_SIZE * ux + ARROW_SIZE * 0.5 * uy,
+          tip.getY() - ARROW_SIZE * uy - ARROW_SIZE * 0.5 * ux);
       arrowHead.lineTo(
-          center.getX() - ARROW_SIZE * ux - ARROW_SIZE * 0.5 * uy,
-          center.getY() - ARROW_SIZE * uy + ARROW_SIZE * 0.5 * ux);
+          tip.getX() - ARROW_SIZE * ux - ARROW_SIZE * 0.5 * uy,
+          tip.getY() - ARROW_SIZE * uy + ARROW_SIZE * 0.5 * ux);
       arrowHead.closePath();
       final var line =
           new Line2D.Double(
-              fromX, fromY, center.getX() - ARROW_SIZE * ux, center.getY() - ARROW_SIZE * uy);
+              fromX, fromY, tip.getX() - ARROW_SIZE * ux, tip.getY() - ARROW_SIZE * uy);
       // dark outline first so the leader shows on light and dark map colors
       g.setColor(BACKGROUND);
       g.setStroke(new BasicStroke(4f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
