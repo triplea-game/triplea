@@ -3489,7 +3489,12 @@ class ProPurchaseAi {
     for (final ProPurchaseTerritory ppt : purchaseTerritories.values()) {
       for (final ProPlaceTerritory placeTerritory : ppt.getCanPlaceTerritories()) {
         final Territory t = placeTerritory.getTerritory();
-        if (!t.isWater() && placeTerritory.isCanHold()) {
+        if (!t.isWater()
+            && placeTerritory.isCanHold()
+            // Where the units die anyway, the cheapest will do
+            && (!proData.isBeta()
+                || t.equals(proData.getMyCapital())
+                || holds(t, defendersIncludingBought(placeTerritory)))) {
           prioritizedLandTerritories.add(placeTerritory);
         }
       }

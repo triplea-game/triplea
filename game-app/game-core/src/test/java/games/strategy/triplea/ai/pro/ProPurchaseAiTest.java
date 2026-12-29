@@ -724,6 +724,30 @@ public class ProPurchaseAiTest {
     assertThat(russians(ww2v3).getUnits()).hasSize(6).containsAll(held);
   }
 
+  @Test
+  void infantryIsNotUpgradedWhereItFallsAnyway() {
+    assertThat(fightersBoughtForCaucasusAgainst(20)).isEmpty();
+  }
+
+  @Test
+  void infantryIsUpgradedWhereItHolds() {
+    assertThat(fightersBoughtForCaucasusAgainst(1)).isNotEmpty();
+  }
+
+  /// The Caucasus has the only factory, with 4 slots, and 30 PUs pay for more than infantry.
+  private static List<Unit> fightersBoughtForCaucasusAgainst(final int germanTanks) {
+    final GameData ww2v3 = TestMapGameData.WW2V3_1941.getGameData();
+    for (final Territory t : ww2v3.getMap().getTerritories()) {
+      removeFrom(t, t.getUnits());
+    }
+    addTo(territory("Caucasus", ww2v3), factory(ww2v3).create(1, russians(ww2v3)));
+    addTo(territory("Ukraine", ww2v3), armour(ww2v3).create(germanTanks, germans(ww2v3)));
+
+    buyForRussia(ww2v3, 30, List.of("buyInfantry", "buyFighter"), true);
+
+    return russians(ww2v3).getMatches(Matches.unitIsAir());
+  }
+
   /// Russia has one factory, with 6 slots, and there are no other units on the map.
   private static void purchaseForRussia(
       final GameData ww2v3,
@@ -736,6 +760,15 @@ public class ProPurchaseAiTest {
     }
     addTo(territory("Russia", ww2v3), factory(ww2v3).create(1, russians));
     ww2v3.performChange(ChangeFactory.addUnits(russians, held));
+    buyForRussia(ww2v3, pusToSpend, productionRules, false);
+  }
+
+  private static void buyForRussia(
+      final GameData ww2v3,
+      final int pusToSpend,
+      final List<String> productionRules,
+      final boolean beta) {
+    final GamePlayer russians = russians(ww2v3);
     setPus(russians, pusToSpend);
     final ProductionRuleList rules = ww2v3.getProductionRuleList();
     russians.setProductionFrontier(
@@ -746,7 +779,7 @@ public class ProPurchaseAiTest {
     final PurchaseDelegate purchase = (PurchaseDelegate) ww2v3.getDelegate("purchase");
     purchase.setDelegateBridgeAndPlayer(bridge);
     ClientSetting.setPreferences(new MemoryPreferences());
-    final ProAi ai = new ProAi("Test Name", "Test Player Label");
+    final ProAi ai = new ProAi("Test Name", "Test Player Label", beta);
     ai.prepareData(ww2v3);
     ai.getProData().initializeSimulation(ai, ww2v3, russians);
 
