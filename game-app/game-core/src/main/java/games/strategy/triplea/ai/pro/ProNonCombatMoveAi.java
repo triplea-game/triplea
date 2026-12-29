@@ -1768,7 +1768,7 @@ class ProNonCombatMoveAi {
         boardWhileDeckSpaceLasts(
             fleet, CollectionUtils.getMatches(idleUnits, u -> !planesAboard.contains(u)));
     planesAboard.addAll(boarded);
-    final double enemyGainAtSea = findEnemyGain(fleet, fleet.getAllDefenders());
+    final double enemyGainAtSea = findEnemySwing(fleet, fleet.getAllDefenders());
 
     final Map<ProTerritory, Double> tuvSwings = new HashMap<>();
     for (final ProTerritory land : territoryManager.getDefendOptions().getTerritoryMap().values()) {
@@ -1786,17 +1786,20 @@ class ProNonCombatMoveAi {
     for (final ProTerritory land : bestDefendedFirst) {
       final Collection<Unit> defenders = land.getAllDefenders();
       defenders.removeAll(planesAboard);
-      final double gainBefore = findEnemyGain(land, defenders);
+      final double gainBefore = findEnemySwing(land, defenders);
       final List<Unit> planes =
           boardWhileDeckSpaceLasts(
               fleet, CollectionUtils.getMatches(land.getUnits(), defenders::contains));
       defenders.removeAll(planes);
       enemyGainOnLand +=
-          Math.min(findEnemyGain(land, defenders), findEnemyGainWithoutPlanes(land, defenders))
+          Math.min(
+                  findEnemySwing(land, defenders),
+                  findEnemySwing(
+                      land, CollectionUtils.getMatches(defenders, Matches.unitIsNotAir())))
               - gainBefore;
       borrowed.addAll(planes);
     }
-    if (enemyGainAtSea - findEnemyGain(fleet, fleet.getAllDefenders()) > enemyGainOnLand) {
+    if (enemyGainAtSea - findEnemySwing(fleet, fleet.getAllDefenders()) > enemyGainOnLand) {
       planesAboard.addAll(borrowed);
       boarded.addAll(borrowed);
     } else {
@@ -1872,8 +1875,18 @@ class ProNonCombatMoveAi {
 
   private double findEnemyGain(final ProTerritory patd, final Collection<Unit> defenders) {
     final ProBattleResult result = calc.calculateBattleResults(proData, patd, defenders);
-    return Math.max(0, result.getTuvSwing())
-        + result.getWinPercentage() / 100 * TerritoryAttachment.getProduction(patd.getTerritory());
+    return Math.max(0, result.getTuvSwing()) + findExpectedProductionLoss(patd, result);
+  }
+
+  /** Like {@link #findEnemyGain}, but below 0 by what a bad attack costs the enemy. */
+  private double findEnemySwing(final ProTerritory patd, final Collection<Unit> defenders) {
+    final ProBattleResult result = calc.calculateBattleResults(proData, patd, defenders);
+    return result.getTuvSwing() + findExpectedProductionLoss(patd, result);
+  }
+
+  private static double findExpectedProductionLoss(
+      final ProTerritory patd, final ProBattleResult result) {
+    return result.getWinPercentage() / 100 * TerritoryAttachment.getProduction(patd.getTerritory());
   }
 
   /** Makes the moves planned in the temp units final and takes their units out of the options. */
@@ -2709,7 +2722,7 @@ class ProNonCombatMoveAi {
         final ProBattleResult resultWithoutPlanes =
             calc.calculateBattleResults(proData, proTerritory);
         final List<Unit> boardedPlanes =
-            proData.isBeta() && t.isWater() && resultWithoutPlanes.getTuvSwing() > 0
+            proData.isBeta() && t.isWater() && !proTerritory.getMaxEnemyUnits().isEmpty()
                 ? boardPlanes(proTerritory, currentUnitMoveMap.keySet(), planesAboard)
                 : List.of();
         final ProBattleResult result =
