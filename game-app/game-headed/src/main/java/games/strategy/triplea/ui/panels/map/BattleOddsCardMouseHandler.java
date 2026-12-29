@@ -26,7 +26,7 @@ final class BattleOddsCardMouseHandler {
   }
 
   // below this a press-release counts as a click, so a shaky hand still opens the calculator
-  private static final int DRAG_THRESHOLD = 4;
+  static final int DRAG_THRESHOLD = 4;
   private static final Point NOT_MOVED = new Point();
 
   private final Runnable repaint;
@@ -116,7 +116,7 @@ final class BattleOddsCardMouseHandler {
   }
 
   // another button joining in means the map is being panned (e.g. left+middle), not the card moved
-  private static boolean otherButtonDown(final MouseEvent e) {
+  static boolean otherButtonDown(final MouseEvent e) {
     return (e.getModifiersEx() & (MouseEvent.BUTTON2_DOWN_MASK | MouseEvent.BUTTON3_DOWN_MASK))
         != 0;
   }

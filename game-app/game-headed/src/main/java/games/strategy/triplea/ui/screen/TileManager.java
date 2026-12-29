@@ -48,6 +48,7 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import javax.annotation.Nonnull;
@@ -66,6 +67,7 @@ public class TileManager {
   private final Map<String, Set<IDrawable>> territoryDrawables = new HashMap<>();
   private final Map<String, Set<Tile>> territoryTiles = new HashMap<>();
   private final Collection<UnitsDrawer> allUnitDrawables = new ArrayList<>();
+  private volatile Map<Territory, Map<Unit, Integer>> earlierUnits = Map.of();
   private volatile UiContext uiContext;
 
   public TileManager(final UiContext uiContext) {
@@ -234,6 +236,22 @@ public class TileManager {
     }
   }
 
+  /**
+   * Draws the given units, each with the hits it had taken, in place of those that the territories
+   * have now. Territories left out show their units again.
+   *
+   * @return the territories to draw again
+   */
+  public Set<Territory> setEarlierUnits(final Map<Territory, Map<Unit, Integer>> earlierUnits) {
+    final Map<Territory, Map<Unit, Integer>> previous = this.earlierUnits;
+    this.earlierUnits = Map.copyOf(earlierUnits);
+    final Set<Territory> changed = new HashSet<>(previous.keySet());
+    changed.addAll(earlierUnits.keySet());
+    changed.removeIf(
+        territory -> Objects.equals(previous.get(territory), earlierUnits.get(territory)));
+    return changed;
+  }
+
   private void updateTerritory(
       @Nonnull final Territory territory, final GameData data, final MapData mapData) {
     try (GameData.Unlocker ignored = data.acquireReadLock()) {
@@ -341,7 +359,12 @@ public class TileManager {
     final var unitImageFactory = uiContext.getUnitImageFactory();
     Point lastPlace = null;
     UnitCategory previousCategory = null;
-    for (final UnitCategory category : UnitSeparator.getSortedUnitCategories(territory, mapData)) {
+    final @Nullable Map<Unit, Integer> earlier = earlierUnits.get(territory);
+    final List<UnitCategory> categories =
+        earlier == null
+            ? UnitSeparator.getSortedUnitCategories(territory, mapData)
+            : UnitSeparator.getSortedUnitCategories(earlier, territory, mapData);
+    for (final UnitCategory category : categories) {
       final boolean overflow;
       if (placementPoints.hasNext()) {
         lastPlace = new Point(placementPoints.next());
@@ -518,6 +541,16 @@ public class TileManager {
         }
         return null;
       }
+    }
+  }
+
+  /** Where the units of a territory are drawn on the map, one for each stack. */
+  public List<Rectangle> getUnitRects(final Territory territory) {
+    synchronized (mutex) {
+      return allUnitDrawables.stream()
+          .filter(drawer -> territory.equals(drawer.getTerritory()))
+          .map(UnitsDrawer::getPlacementRectangle)
+          .toList();
     }
   }
 

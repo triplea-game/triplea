@@ -22,6 +22,7 @@ import java.awt.Dimension;
 import java.awt.Point;
 import java.awt.Rectangle;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -75,6 +76,7 @@ class TileManagerTest {
       final Rectangle rect = tileManager.getUnitRect(battleships.subList(0, 1), gameData);
 
       assertThat(rect).isEqualTo(new Rectangle(FIRST_PLACEMENT, new Dimension(48, 48)));
+      assertThat(tileManager.getUnitRects(seaZone)).containsExactly(rect);
     }
 
     @Test
@@ -130,5 +132,21 @@ class TileManagerTest {
       verify(mapData, description("the fill color is looked up once per drawing"))
           .getPlayerColor("Germans");
     }
+  }
+
+  @Test
+  void onlyTerritoriesWithOtherEarlierUnitsAreDrawnAgain() {
+    final GameData gameData = TestMapGameData.REVISED.getGameData();
+    final Territory first = territory("1 Sea Zone", gameData);
+    final Territory second = territory("2 Sea Zone", gameData);
+    final Unit battleship = battleship(gameData).create(1, americans(gameData)).get(0);
+    final TileManager tileManager = new TileManager(null);
+
+    assertThat(tileManager.setEarlierUnits(Map.of(first, Map.of(battleship, 0))))
+        .containsExactly(first);
+    assertThat(tileManager.setEarlierUnits(Map.of(first, Map.of(battleship, 0)))).isEmpty();
+    assertThat(tileManager.setEarlierUnits(Map.of(first, Map.of(battleship, 1), second, Map.of())))
+        .containsExactlyInAnyOrder(first, second);
+    assertThat(tileManager.setEarlierUnits(Map.of())).containsExactlyInAnyOrder(first, second);
   }
 }

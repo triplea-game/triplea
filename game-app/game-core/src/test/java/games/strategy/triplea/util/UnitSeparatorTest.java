@@ -20,6 +20,7 @@ import games.strategy.triplea.xml.TestMapGameData;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -255,5 +256,23 @@ class UnitSeparatorTest {
     assertThat(categories.size() == 2)
         .as("Non-Air units with different movement points left should be in the same category")
         .isTrue();
+  }
+
+  @Test
+  void earlierUnitsAreSortedWithTheHitsTheyHadThen() {
+    final GameData data = TestMapGameData.REVISED.getGameData();
+    final GamePlayer americans = GameDataTestUtil.americans(data);
+    final List<Unit> battleships = GameDataTestUtil.battleship(data).create(2, americans);
+    battleships.get(0).setHits(1);
+    battleships.get(1).setHits(1);
+    when(mockMapData.shouldDrawUnit(ArgumentMatchers.anyString())).thenReturn(true);
+
+    final List<UnitCategory> categories =
+        UnitSeparator.getSortedUnitCategories(
+            Map.of(battleships.get(0), 0, battleships.get(1), 1),
+            territory("1 Sea Zone", data),
+            mockMapData);
+
+    assertThat(categories).extracting(UnitCategory::getDamaged).containsExactlyInAnyOrder(0, 1);
   }
 }

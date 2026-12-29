@@ -1,5 +1,23 @@
 package games.strategy.triplea.ui.panels.map;
 
+import static games.strategy.triplea.ui.panels.map.MapCardStyle.BAD;
+import static games.strategy.triplea.ui.panels.map.MapCardStyle.COUNT_FONT;
+import static games.strategy.triplea.ui.panels.map.MapCardStyle.GAP_FROM_CENTER;
+import static games.strategy.triplea.ui.panels.map.MapCardStyle.GOOD;
+import static games.strategy.triplea.ui.panels.map.MapCardStyle.HEADLINE_FONT;
+import static games.strategy.triplea.ui.panels.map.MapCardStyle.LABEL;
+import static games.strategy.triplea.ui.panels.map.MapCardStyle.LABEL_FONT;
+import static games.strategy.triplea.ui.panels.map.MapCardStyle.LABEL_GAP;
+import static games.strategy.triplea.ui.panels.map.MapCardStyle.PADDING;
+import static games.strategy.triplea.ui.panels.map.MapCardStyle.RISKY;
+import static games.strategy.triplea.ui.panels.map.MapCardStyle.SEPARATOR;
+import static games.strategy.triplea.ui.panels.map.MapCardStyle.STALE_TEXT;
+import static games.strategy.triplea.ui.panels.map.MapCardStyle.TEXT;
+import static games.strategy.triplea.ui.panels.map.MapCardStyle.drawBox;
+import static games.strategy.triplea.ui.panels.map.MapCardStyle.drawLeader;
+import static games.strategy.triplea.ui.panels.map.MapCardStyle.formatTuv;
+import static games.strategy.triplea.ui.panels.map.MapCardStyle.keepInView;
+
 import games.strategy.engine.data.Territory;
 import games.strategy.engine.framework.I18n;
 import games.strategy.triplea.odds.calculator.BattleOddsOptions;
@@ -13,11 +31,8 @@ import java.awt.FontMetrics;
 import java.awt.Graphics2D;
 import java.awt.Point;
 import java.awt.Rectangle;
-import java.awt.RenderingHints;
-import java.awt.geom.Line2D;
 import java.awt.geom.Path2D;
 import java.awt.geom.Point2D;
-import java.awt.geom.RoundRectangle2D;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
@@ -54,24 +69,8 @@ final class BattleOddsCardDrawer {
 
   private record Segment(String text, Font font, Color color) {}
 
-  private static final Font HEADLINE_FONT = new Font(Font.DIALOG, Font.BOLD, 13);
-  private static final Font LABEL_FONT = new Font(Font.DIALOG, Font.PLAIN, 10);
-  private static final Font COUNT_FONT = new Font(Font.DIALOG, Font.BOLD, 11);
   private static final Font GROUP_FONT = new Font(Font.DIALOG, Font.BOLD, 10);
-  private static final Color BACKGROUND = new Color(22, 22, 26, 225);
-  private static final Color TEXT = new Color(240, 240, 240);
-  private static final Color LABEL = new Color(175, 175, 175);
-  private static final Color STALE_TEXT = new Color(150, 150, 150);
-  private static final Color GOOD = new Color(110, 215, 110);
-  private static final Color RISKY = new Color(245, 195, 70);
-  private static final Color BAD = new Color(245, 105, 95);
-  private static final int PADDING = 6;
-  private static final int GAP_FROM_CENTER = 22;
-  private static final int LABEL_GAP = 8;
-  private static final String SEPARATOR = " · ";
   private static final String HEADLINE_GAP = "   ";
-  private static final int ARROW_SIZE = 9;
-  private static final int VIEW_MARGIN = 4;
   private static final int EXPAND_GAP = 8;
   // the gear is small, so the spot that expands the card is bigger than the gear
   private static final int GEAR_HIT_MARGIN = 4;
@@ -93,11 +92,7 @@ final class BattleOddsCardDrawer {
       final Function<Territory, Point> draggedOffset,
       final Predicate<Territory> expanded,
       final Dimension viewport) {
-    g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-    g.setRenderingHint(
-        RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
-    g.setRenderingHint(
-        RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+    MapCardStyle.setRenderingHints(g);
     final List<PlacedCard> placed = new ArrayList<>();
     // read once a paint: each read of a saved setting goes to the preferences store
     final BattleOddsOptions defaults = BattleOddsOptions.defaults();
@@ -181,16 +176,11 @@ final class BattleOddsCardDrawer {
       final int left = keepInView(wantedLeft, width, viewport.width, center.getX());
       final int top = keepInView(wantedTop, height, viewport.height, center.getY());
       if (offset.x != 0 || offset.y != 0 || left != wantedLeft || top != wantedTop) {
-        drawLeader(center, new Rectangle(left, top, width, height));
+        drawLeader(g, center, new Rectangle(left, top, width, height));
       }
 
       final Color accent = card.hasResult() ? chanceColor(card.attackerWinChance()) : STALE_TEXT;
-      final var shape = new RoundRectangle2D.Double(left, top, width, height, 10, 10);
-      g.setColor(BACKGROUND);
-      g.fill(shape);
-      g.setStroke(new BasicStroke(2f));
-      g.setColor(card.calculating() ? STALE_TEXT : accent);
-      g.draw(shape);
+      drawBox(g, new Rectangle(left, top, width, height), card.calculating() ? STALE_TEXT : accent);
 
       final int x = left + PADDING;
       int y = top + PADDING;
@@ -420,51 +410,6 @@ final class BattleOddsCardDrawer {
       return g.getFontMetrics(segment.font()).stringWidth(segment.text());
     }
 
-    /**
-     * Slides a card back inside the view when its territory is on screen; cards of off-screen
-     * territories stay off screen with them.
-     */
-    private static int keepInView(
-        final int start, final int size, final int viewSize, final double territoryCenter) {
-      if (territoryCenter < 0 || territoryCenter > viewSize) {
-        return start;
-      }
-      return Math.clamp(start, VIEW_MARGIN, Math.max(VIEW_MARGIN, viewSize - size - VIEW_MARGIN));
-    }
-
-    /** Points from a moved card back to the territory it belongs to. */
-    private void drawLeader(final Point2D center, final Rectangle cardBounds) {
-      final double fromX = Math.clamp(center.getX(), cardBounds.getMinX(), cardBounds.getMaxX());
-      final double fromY = Math.clamp(center.getY(), cardBounds.getMinY(), cardBounds.getMaxY());
-      final double length = Math.hypot(center.getX() - fromX, center.getY() - fromY);
-      if (length < ARROW_SIZE) {
-        return;
-      }
-      final double ux = (center.getX() - fromX) / length;
-      final double uy = (center.getY() - fromY) / length;
-      final Path2D arrowHead = new Path2D.Double();
-      arrowHead.moveTo(center.getX(), center.getY());
-      arrowHead.lineTo(
-          center.getX() - ARROW_SIZE * ux + ARROW_SIZE * 0.5 * uy,
-          center.getY() - ARROW_SIZE * uy - ARROW_SIZE * 0.5 * ux);
-      arrowHead.lineTo(
-          center.getX() - ARROW_SIZE * ux - ARROW_SIZE * 0.5 * uy,
-          center.getY() - ARROW_SIZE * uy + ARROW_SIZE * 0.5 * ux);
-      arrowHead.closePath();
-      final var line =
-          new Line2D.Double(
-              fromX, fromY, center.getX() - ARROW_SIZE * ux, center.getY() - ARROW_SIZE * uy);
-      // dark outline first so the leader shows on light and dark map colors
-      g.setColor(BACKGROUND);
-      g.setStroke(new BasicStroke(4f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
-      g.draw(line);
-      g.draw(arrowHead);
-      g.setColor(TEXT);
-      g.setStroke(new BasicStroke(2f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
-      g.draw(line);
-      g.fill(arrowHead);
-    }
-
     private int rowWidth(final Side side) {
       return sideLabelWidth
           + LABEL_GAP
@@ -529,7 +474,7 @@ final class BattleOddsCardDrawer {
     };
   }
 
-  private static String groupHeading(final Option option) {
+  static String groupHeading(final Option option) {
     return I18n.text(
         option.isRetreat()
             ? "calc.BattleOddsCardDrawer.retreatHeading"
@@ -552,10 +497,6 @@ final class BattleOddsCardDrawer {
 
   private static String formatPercent(final double chance) {
     return String.format(Locale.ROOT, "%.0f%%", chance * 100);
-  }
-
-  private static String formatTuv(final double swing) {
-    return String.format(Locale.ROOT, "%s %+.0f", swing >= 0 ? "▲" : "▼", swing);
   }
 
   private static Color chanceColor(final double chance) {
