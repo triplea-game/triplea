@@ -16,9 +16,9 @@ import javax.annotation.Nullable;
 
 /**
  * Left-drag moves a battle odds card out of the way; a left-click without dragging opens it, or on
- * its small arrow expands it, or on an option row of an expanded card changes that option. Each
- * method returns true when the event was on a card, so the map must not handle it too. While units
- * are being moved, the cards leave clicks to the map, so a click on a card can end the move.
+ * its gear expands it, or on an option row of an expanded card changes that option. Each method
+ * returns true when the event was on a card, so the map must not handle it too. While units are
+ * being moved, the cards leave clicks to the map, so a click on a card can end the move.
  */
 final class BattleOddsCardMouseHandler {
   interface OptionListener {
@@ -144,7 +144,7 @@ final class BattleOddsCardMouseHandler {
   private void clicked(final Territory territory) {
     final Optional<BattleOddsCardDrawer.PlacedCard> card =
         placed.stream().filter(c -> c.territory().equals(territory)).findFirst();
-    if (card.isPresent() && card.get().expandArrow().contains(pressPoint)) {
+    if (card.isPresent() && card.get().gear().contains(pressPoint)) {
       if (!expanded.remove(territory)) {
         expanded.add(territory);
       }

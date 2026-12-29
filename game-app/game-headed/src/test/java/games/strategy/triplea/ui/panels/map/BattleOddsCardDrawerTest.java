@@ -30,25 +30,25 @@ class BattleOddsCardDrawerTest extends AbstractClientSettingTestCase {
           LossOrder.DEFAULT);
 
   @Test
-  void aCollapsedCardHasTheArrowButNoOptionRows() {
+  void aCollapsedCardHasTheGearButNoOptionRows() {
     final BattleOddsCardDrawer.PlacedCard card = draw(territory(false), false);
 
     assertThat(card.optionRows()).isEmpty();
-    assertThat(card.bounds().contains(card.expandArrow().getLocation())).isTrue();
+    assertThat(card.bounds().contains(card.gear().getLocation())).isTrue();
   }
 
   @Test
-  void theArrowStaysAtTheEndOfTheDefenderRowOpenOrClosed() {
+  void theGearStaysAtTheEndOfTheDefenderRowOpenOrClosed() {
     final BattleOddsCardDrawer.PlacedCard closed = draw(territory(false), false);
     final BattleOddsCardDrawer.PlacedCard open = draw(territory(false), true);
 
-    assertThat(closed.bounds().contains(closed.expandArrow())).isTrue();
-    assertThat(closed.expandArrow().getMaxX()).isGreaterThan(closed.bounds().getMaxX() - 15);
-    assertThat(closed.expandArrow().getMaxY()).isGreaterThan(closed.bounds().getMaxY() - 15);
-    assertThat(open.expandArrow().getY() - open.bounds().getY())
-        .isEqualTo(closed.expandArrow().getY() - closed.bounds().getY());
+    assertThat(closed.bounds().contains(closed.gear())).isTrue();
+    assertThat(closed.gear().getMaxX()).isGreaterThan(closed.bounds().getMaxX() - 15);
+    assertThat(closed.gear().getMaxY()).isGreaterThan(closed.bounds().getMaxY() - 15);
+    assertThat(open.gear().getY() - open.bounds().getY())
+        .isEqualTo(closed.gear().getY() - closed.bounds().getY());
     assertThat(open.optionRows())
-        .allSatisfy(row -> assertThat(row.bounds().intersects(open.expandArrow())).isFalse());
+        .allSatisfy(row -> assertThat(row.bounds().intersects(open.gear())).isFalse());
   }
 
   @Test

@@ -31,8 +31,7 @@ import java.util.function.Predicate;
  * Draws the battle odds cards in screen pixels so they stay readable at any zoom. Win, capture and
  * TUV are spelled out, TUV with ▲/▼, as well as colored, so the card reads without relying on
  * color. Below the headline, one short row per side gives the average units lost and surviving. The
- * small arrow at the end of the defender's row expands the card to show the battle options it
- * fights with.
+ * gear at the end of the defender's row expands the card to show the battle options it fights with.
  */
 final class BattleOddsCardDrawer {
   /** {@code pushedIntoView} is how far the card was moved to keep it on screen. */
@@ -40,7 +39,7 @@ final class BattleOddsCardDrawer {
       Territory territory,
       Rectangle bounds,
       Point pushedIntoView,
-      Rectangle expandArrow,
+      Rectangle gear,
       List<OptionRow> optionRows) {
 
     Optional<Option> optionAt(final int x, final int y) {
@@ -75,9 +74,8 @@ final class BattleOddsCardDrawer {
   private static final int VIEW_MARGIN = 4;
   private static final int EXPAND_GAP = 8;
   private static final int EXPAND_ARROW_SIZE = 8;
-  private static final int CHEVRON_WIDTH = 10;
-  // the arrow is small, so the spot that expands the card is bigger than the arrow
-  private static final int EXPAND_HIT_MARGIN = 5;
+  // the gear is small, so the spot that expands the card is bigger than the gear
+  private static final int GEAR_HIT_MARGIN = 4;
   private static final int CHECK_BOX_SIZE = 9;
   private static final int CHECK_BOX_GAP = 5;
   private static final int OPTION_ROW_GAP = 3;
@@ -176,7 +174,7 @@ final class BattleOddsCardDrawer {
           width = Math.max(width, optionRowWidth(option));
         }
       }
-      width = Math.max(width, arrowLineWidth(headlineWidth) + EXPAND_GAP + CHEVRON_WIDTH);
+      width = Math.max(width, gearLineWidth(headlineWidth) + EXPAND_GAP + CardGear.SIZE);
       width += 2 * PADDING;
       height += 2 * PADDING;
       final int wantedLeft = (int) center.getX() + GAP_FROM_CENTER + offset.x;
@@ -239,57 +237,32 @@ final class BattleOddsCardDrawer {
           y += optionRowHeight();
         }
       }
-      final Rectangle expandArrow =
-          drawExpandArrow(left + width - PADDING - CHEVRON_WIDTH, top + PADDING);
+      final Rectangle gear = drawGear(left + width - PADDING - CardGear.SIZE, top + PADDING);
       return new PlacedCard(
           card.territory(),
           new Rectangle(left, top, width + 1, height + 1),
           new Point(left - wantedLeft, top - wantedTop),
-          expandArrow,
+          gear,
           List.copyOf(optionRows));
     }
 
     // the defender's row, or the headline while there is no result yet
-    private int arrowLineWidth(final int headlineWidth) {
+    private int gearLineWidth(final int headlineWidth) {
       return card.hasResult() ? rowWidth(card.defender()) : headlineWidth;
     }
 
     /** Amber while the card fights with options other than the defaults. */
-    private Rectangle drawExpandArrow(final int left, final int cardContentTop) {
+    private Rectangle drawGear(final int left, final int cardContentTop) {
       final int lineTop =
           card.hasResult()
               ? cardContentTop + headlineMetrics.getHeight() + 2 + countMetrics.getHeight()
               : cardContentTop;
       final int lineHeight =
           card.hasResult() ? countMetrics.getHeight() : headlineMetrics.getHeight();
-      final double half = CHEVRON_WIDTH / 2.0;
-      final double depth = half / 2;
-      final double x = left + half;
-      final double y = lineTop + lineHeight / 2.0;
-      final Path2D chevron = new Path2D.Double();
-      if (expanded) {
-        chevron(chevron, x - half, y + depth, x, y - depth, x + half, y + depth);
-      } else {
-        chevron(chevron, x - half, y - depth, x, y + depth, x + half, y - depth);
-      }
       g.setColor(card.options().equals(defaults) ? LABEL : RISKY);
-      g.setStroke(new BasicStroke(1.6f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
-      g.draw(chevron);
+      g.fill(CardGear.centeredAt(left + CardGear.SIZE / 2.0, lineTop + lineHeight / 2.0));
       return new Rectangle(
-          left - EXPAND_HIT_MARGIN, lineTop, CHEVRON_WIDTH + 2 * EXPAND_HIT_MARGIN, lineHeight);
-    }
-
-    private static void chevron(
-        final Path2D path,
-        final double x1,
-        final double y1,
-        final double tipX,
-        final double tipY,
-        final double x2,
-        final double y2) {
-      path.moveTo(x1, y1);
-      path.lineTo(tipX, tipY);
-      path.lineTo(x2, y2);
+          left - GEAR_HIT_MARGIN, lineTop, CardGear.SIZE + 2 * GEAR_HIT_MARGIN, lineHeight);
     }
 
     private List<Option> shownOptions() {
