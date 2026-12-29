@@ -168,7 +168,14 @@ public class ProCombatMoveAi {
         proData, player, territoryManager.getAttackOptions().getTerritoryMap(), true);
 
     // Determine max enemy counter-attack units and remove territories where transports are exposed
-    removeTerritoriesWhereTransportsAreExposed();
+    if (proData.isBeta()) {
+      // The options found so far miss the unload zones of landings that were planned later
+      refreshEnemyAttackOptions(attackOptions);
+    }
+    final Set<Territory> exposedLandings = removeTerritoriesWhereTransportsAreExposed();
+    if (proData.isBeta() && !exposedLandings.isEmpty()) {
+      attackWithoutLandingIn(exposedLandings, attackOptions, alreadyMovedUnits);
+    }
 
     // Fight some attacks I can't hold for a round or two, then retreat
     final Map<String, Integer> strafeRetreats = proData.isBeta() ? planStrafes() : Map.of();
@@ -1511,9 +1518,29 @@ public class ProCombatMoveAi {
     return irreplaceable;
   }
 
-  private void removeTerritoriesWhereTransportsAreExposed() {
+  /** Plans the attacks again with no transport sent to {@code exposedLandings}. */
+  private void attackWithoutLandingIn(
+      final Set<Territory> exposedLandings,
+      final List<ProTerritory> attackOptions,
+      final List<Unit> alreadyMovedUnits) {
+    territoryManager
+        .getAttackOptions()
+        .getTransportMoveMap()
+        .values()
+        .forEach(targets -> targets.removeAll(exposedLandings));
+    determineUnitsToAttackWith(attackOptions, alreadyMovedUnits);
+    ProMoveUtils.calculateAmphibRoutes(
+        proData, player, territoryManager.getAttackOptions().getTerritoryMap(), true);
+    refreshEnemyAttackOptions(attackOptions);
+    // shortcut: a landing that only the new plan exposes is dropped, not planned again
+    removeTerritoriesWhereTransportsAreExposed();
+  }
+
+  /** Returns the territories whose landing was removed. */
+  private Set<Territory> removeTerritoriesWhereTransportsAreExposed() {
 
     ProLogger.info("Remove territories where transports are exposed");
+    final Set<Territory> removed = new HashSet<>();
 
     final Map<Territory, ProTerritory> attackMap =
         territoryManager.getAttackOptions().getTerritoryMap();
@@ -1642,6 +1669,7 @@ public class ProCombatMoveAi {
                   + enemyTuvSwing
                   + ", attackValue="
                   + attackValue);
+          removed.add(t);
           patd.getUnits().clear();
           patd.getAmphibAttackMap().clear();
           patd.getBombardTerritoryMap().clear();
@@ -1656,6 +1684,7 @@ public class ProCombatMoveAi {
         }
       }
     }
+    return removed;
   }
 
   /**
