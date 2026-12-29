@@ -2379,11 +2379,15 @@ class ProPurchaseAi {
                 defendingUnits,
                 maxEnemyAttackTerritory.getMaxBombardUnits());
         final List<Unit> unitsToPlace = new ArrayList<>();
-        // No warships are no match, even if only planes threaten the zone: it still needs a fleet
+        // No warships are no match, even if only planes threaten the zone: it still needs a fleet.
+        // Neither are submarines, which dive and leave the transports to the enemy.
         final boolean warshipsMatch =
             proData.isBeta()
                 && defendingUnits.stream()
-                    .anyMatch(Matches.unitIsSea().and(Matches.unitIsNotSeaTransport()))
+                    .anyMatch(
+                        Matches.unitIsSea()
+                            .and(Matches.unitIsNotSeaTransport())
+                            .and(Matches.unitCanEvade().negate()))
                 && warshipsMatchEnemyWarships(defendingUnits, attackers);
         boolean skippedWarships = false;
         for (final ProPurchaseTerritory purchaseTerritory : selectedPurchaseTerritories) {

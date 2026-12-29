@@ -59,6 +59,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Random;
 import java.util.Set;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Assertions;
@@ -1345,6 +1346,38 @@ public class ProPurchaseAiTest {
 
     assertThat(british(ww2v3).getUnits())
         .anyMatch(Matches.unitIsSea().and(Matches.unitIsNotSeaTransport()));
+  }
+
+  /// A submarine dives when the bomber comes, so new transports next to it would be alone.
+  @Test
+  void betaBuysAnEscortForTransportsThatOnlyASubmarineGuards() {
+    final GameData ww2v3 = britainFacingOneGermanBomber();
+    addNextToBritain(ww2v3, GameDataTestUtil.submarine(ww2v3));
+
+    purchaseForBritain(ww2v3, true);
+
+    assertThat(british(ww2v3).getUnits()).anyMatch(IS_SURFACE_WARSHIP);
+  }
+
+  /// The battleship beats the bomber, so Britain can spend everything on transports and troops.
+  @Test
+  void betaBuysNoEscortForTransportsThatABattleshipGuards() {
+    final GameData ww2v3 = britainFacingOneGermanBomber();
+    addNextToBritain(ww2v3, battleship(ww2v3));
+
+    purchaseForBritain(ww2v3, true);
+
+    assertThat(british(ww2v3).getUnits()).isNotEmpty().noneMatch(IS_SURFACE_WARSHIP);
+  }
+
+  private static final Predicate<Unit> IS_SURFACE_WARSHIP =
+      Matches.unitIsSea().and(Matches.unitIsNotSeaTransport()).and(Matches.unitCanEvade().negate());
+
+  private static void addNextToBritain(final GameData ww2v3, final UnitType ship) {
+    ww2v3
+        .getMap()
+        .getNeighbors(territory("United Kingdom", ww2v3), Matches.territoryIsWater())
+        .forEach(zone -> addTo(zone, ship.create(1, british(ww2v3))));
   }
 
   /// No ships are left at sea, so a single German bomber is all that threatens a new British fleet.
