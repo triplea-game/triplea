@@ -308,6 +308,26 @@ class ProNonCombatMoveAiTest {
         .hasSize(1);
   }
 
+  /// The fighters could hold Manchuria, but the fleet is worth more and loses without them.
+  @Test
+  void planesLeaveCheapLandForACarrierWhoseFleetHoldsOnlyWithThem() {
+    final GamePlayer japanese = japanese(gameData);
+    final Territory manchuria = territory("Manchuria", gameData);
+    final List<Unit> planes = fighter(gameData).create(2, japanese);
+    addTo(manchuria, planes);
+    addTo(manchuria, infantry(gameData).create(1, japanese));
+    addTo(territory("Buryatia S.S.R.", gameData), armour(gameData).create(2, russians(gameData)));
+    addTo(japaneseFleetZone, battleship(gameData).create(2, japanese));
+    addTo(japaneseFleetZone, carrier(gameData).create(1, japanese));
+    addTo(territory("62 Sea Zone", gameData), battleship(gameData).create(4, americans(gameData)));
+
+    moveNonCombat(japanese);
+
+    final Set<Territory> fleetZones = zonesAfterTheMovesOf(Matches.unitIsSea());
+    assertThat(fleetZones).hasSize(1);
+    assertThat(unitsMovedTo(CollectionUtils.getAny(fleetZones))).containsAll(planes);
+  }
+
   /// The nearest zone next to the infantry holds an enemy unit, so nothing can load there.
   @Test
   void transportLoadsInAZoneWithoutEnemyUnits() {
