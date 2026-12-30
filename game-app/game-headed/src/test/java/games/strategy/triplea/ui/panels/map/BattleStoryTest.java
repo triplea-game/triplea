@@ -85,6 +85,22 @@ class BattleStoryTest extends AbstractClientSettingTestCase {
   }
 
   @Test
+  void otherBattlesOpenAtTheirStart() {
+    story.goToBattleBefore(playing, NOW);
+    assertThat(story.getLookedAt()).contains(second);
+    assertThat(second.isAtOpening()).isTrue();
+    story.goToBattleBefore(second, NOW);
+    story.goToBattleBefore(first, NOW);
+    assertThat(story.getLookedAt()).as("none before the first").contains(first);
+
+    story.goToBattleAfter(first, NOW);
+    story.goToBattleAfter(second, NOW);
+    story.goToBattleAfter(playing, NOW);
+    assertThat(playing.isAtOpening()).isTrue();
+    assertThat(second.isBadge()).isTrue();
+  }
+
+  @Test
   void aListedBattleOpensWhereItWasFought() {
     story.openOnMap(first, NOW);
 

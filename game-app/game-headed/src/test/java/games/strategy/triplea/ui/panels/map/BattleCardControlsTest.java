@@ -112,6 +112,28 @@ class BattleCardControlsTest extends AbstractClientSettingTestCase {
   }
 
   @Test
+  void leftAndRightWithCtrlGoToOtherBattles() {
+    final BattleCard finished = newCard();
+    roll(finished);
+    finished.keep();
+    finished.end("Germans win", 0);
+    finished.advance(60_000);
+    rollTwice();
+    story.setCards(List.of(finished, card));
+    assertThat(press(KeyEvent.VK_LEFT, InputEvent.CTRL_DOWN_MASK)).as("fast scroll").isFalse();
+
+    handler.mouseMoved(new Point(120, 110));
+    tap(KeyEvent.VK_LEFT, InputEvent.CTRL_DOWN_MASK);
+    assertThat(finished.isAtOpening()).isTrue();
+    assertThat(story.getLookedAt()).contains(finished);
+
+    tap(KeyEvent.VK_RIGHT, InputEvent.CTRL_DOWN_MASK);
+    assertThat(finished.isBadge()).isTrue();
+    assertThat(card.isAtOpening()).isTrue();
+    assertThat(press(KeyEvent.VK_UP, InputEvent.CTRL_DOWN_MASK)).as("fast scroll").isFalse();
+  }
+
+  @Test
   void theWheelOnTheCardScrollsItsUnitsInsteadOfTheMap() {
     assertThat(handler.mouseWheelMoved(wheel(50, 50, 0))).as("on the map").isFalse();
     assertThat(handler.mouseWheelMoved(wheel(120, 110, InputEvent.CTRL_DOWN_MASK)))

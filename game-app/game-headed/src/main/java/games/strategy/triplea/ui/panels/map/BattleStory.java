@@ -88,6 +88,25 @@ final class BattleStory {
     steppedTo = card;
   }
 
+  boolean hasSeveralBattles() {
+    return cards.size() > 1;
+  }
+
+  void goToBattleBefore(final BattleCard card, final long now) {
+    goToOtherBattle(cards.indexOf(card) - 1, now);
+  }
+
+  void goToBattleAfter(final BattleCard card, final long now) {
+    goToOtherBattle(cards.indexOf(card) + 1, now);
+  }
+
+  private void goToOtherBattle(final int index, final long now) {
+    if (index >= 0 && index < cards.size()) {
+      openAtOpening(cards.get(index), now);
+      showOnMap.accept(cards.get(index).getTerritory());
+    }
+  }
+
   /** To where this battle began. */
   void goToOldest(final BattleCard card, final long now) {
     if (card.canGoBack()) {
