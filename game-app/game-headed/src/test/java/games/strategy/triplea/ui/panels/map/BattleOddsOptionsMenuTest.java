@@ -92,6 +92,48 @@ class BattleOddsOptionsMenuTest extends AbstractClientSettingTestCase {
   }
 
   @Test
+  void theAiPausesCountOnceTheMenuCloses() {
+    ClientSetting.aiCombatStepPauseDuration.setValue(1000);
+    ClientSetting.aiMovePauseDuration.setValue(300);
+    final JPopupMenu menu = BattleOddsOptionsMenu.forWatching();
+    final List<JTextField> fields = all(menu, JTextField.class);
+    assertThat(fields).extracting(JTextField::getText).containsExactly("1000", "300");
+
+    fields.getFirst().setText("250");
+    fields.getLast().setText("");
+    assertThat(ClientSetting.aiCombatStepPauseDuration.getValueOrThrow()).isEqualTo(1000);
+    for (final PopupMenuListener listener : menu.getPopupMenuListeners()) {
+      listener.popupMenuWillBecomeInvisible(new PopupMenuEvent(menu));
+    }
+
+    assertThat(ClientSetting.aiCombatStepPauseDuration.getValueOrThrow()).isEqualTo(250);
+    assertThat(ClientSetting.aiMovePauseDuration.getValueOrThrow()).isEqualTo(300);
+  }
+
+  @Test
+  void anAiPauseStaysInTheRangeOfTheEngineSettings() {
+    assertThat(BattleOddsOptionsMenu.pauseFrom(" 0 ")).hasValue(0);
+    assertThat(BattleOddsOptionsMenu.pauseFrom("99999")).hasValue(3000);
+    assertThat(BattleOddsOptionsMenu.pauseFrom("-1")).isEmpty();
+    assertThat(BattleOddsOptionsMenu.pauseFrom("")).isEmpty();
+  }
+
+  @Test
+  void theSettingsForBattlesAreInBothMenus() {
+    for (final JPopupMenu menu :
+        List.of(
+            BattleOddsOptionsMenu.forWatching(),
+            BattleOddsOptionsMenu.forFight(
+                Set.of(), NOTHING_CHOSEN, chosen -> {}, () -> {}, false))) {
+      assertThat(all(menu, JTextField.class)).hasSize(2);
+      assertThat(all(menu, JCheckBox.class))
+          .extracting(JCheckBox::getText)
+          .contains(
+              "Confirm defensive rolls", "Confirm enemy casualties", "Show battles as observer");
+    }
+  }
+
+  @Test
   void playingInARowIsOffUntilItIsTicked() {
     final JPopupMenu menu =
         BattleOddsOptionsMenu.forFight(Set.of(), NOTHING_CHOSEN, chosen -> {}, () -> {}, true);

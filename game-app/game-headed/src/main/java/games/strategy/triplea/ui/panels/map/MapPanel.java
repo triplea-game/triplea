@@ -875,6 +875,10 @@ public class MapPanel extends ImageScrollerLargeView {
 
   private void chooseFightOptions(final BattleCard card, final Rectangle button) {
     final FightOptions options = card.getFightOptions();
+    if (options == null) {
+      showBeside(button, BattleOddsOptionsMenu.forWatching());
+      return;
+    }
     final JPopupMenu menu =
         BattleOddsOptionsMenu.forFight(
             options.offeredTo(card.getSideWithFightOptions()),
@@ -888,9 +892,14 @@ public class MapPanel extends ImageScrollerLargeView {
               repaintBattleCards();
             },
             card.getSideWithFightOptions() == Side.OFFENSE);
+    showBeside(button, menu);
+  }
+
+  private void showBeside(final Rectangle button, final JPopupMenu menu) {
     final int below = button.y + button.height;
     final int height = menu.getPreferredSize().height;
-    menu.show(this, button.x, below + height > getHeight() ? button.y - height : below);
+    menu.show(
+        this, button.x, below + height > getHeight() ? Math.max(0, button.y - height) : below);
   }
 
   @Override

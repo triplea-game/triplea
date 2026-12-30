@@ -749,6 +749,19 @@ final class BattleCardDrawer {
         .setBounds(bounds.x + bounds.width - PADDING - BUTTON_WIDTH, top, BUTTON_WIDTH, height);
     drawButton(placed.back(), Math.PI, card.canStepBack());
     drawButton(placed.forward(), 0, card.canStepForward());
+    if (card.isWatched()) {
+      addGear(
+          card,
+          new Rectangle(
+              placed.back().x + BUTTON_WIDTH + BUTTON_GAP,
+              top + (height - ANSWER_HEIGHT) / 2,
+              GEAR_WIDTH,
+              ANSWER_HEIGHT),
+          TEXT,
+          "calc.BattleCardDrawer.watchOptions",
+          true,
+          placed);
+    }
     if (card.isHeld()) {
       final int width = newestButtonWidth();
       final Rectangle newest =
@@ -1971,21 +1984,35 @@ final class BattleCardDrawer {
     if (card.getFightOptions() == null) {
       return;
     }
-    final Rectangle bounds =
+    addGear(
+        card,
         new Rectangle(
             fightToTheEnd.x + fightToTheEnd.width + ANSWER_GAP,
             fightToTheEnd.y,
             GEAR_WIDTH,
-            ANSWER_HEIGHT);
+            ANSWER_HEIGHT),
+        card.getFightOptions().isChanged() ? RISKY : TEXT,
+        "calc.BattleCardDrawer.fightOptions",
+        enabled,
+        placed);
+  }
+
+  private void addGear(
+      final BattleCard card,
+      final Rectangle bounds,
+      final Color color,
+      final String hintKey,
+      final boolean enabled,
+      final PlacedCard placed) {
     drawControl(bounds, "", TEXT, enabled);
     final Composite composite = g.getComposite();
     if (!enabled) {
       g.setComposite(opacity(((AlphaComposite) composite).getAlpha() * DISABLED_OPACITY));
     }
-    g.setColor(card.getFightOptions().isChanged() ? RISKY : TEXT);
+    g.setColor(color);
     g.fill(CardGear.centeredAt(bounds.getCenterX(), bounds.getCenterY()));
     g.setComposite(composite);
-    placed.hints().add(new Hint(bounds, () -> I18n.text("calc.BattleCardDrawer.fightOptions")));
+    placed.hints().add(new Hint(bounds, () -> I18n.text(hintKey)));
     placed
         .buttons()
         .add(

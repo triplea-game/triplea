@@ -634,6 +634,34 @@ class BattleCardDrawerTest extends AbstractClientSettingTestCase {
   }
 
   @Test
+  void aWatchedBattleHasAGearThatStaysInPlaceWhenLookingBack() {
+    final BattleCard card = newCard(allKindsOfUnits().subList(0, 1));
+    card.watch(() -> {});
+    rollFourDice(card);
+    rollFourDice(card);
+    final Dimension viewport = new Dimension(1000, 800);
+    final Rectangle fight = new Rectangle(200, 200, 50, 50);
+    final BattleCardSpot spot = new BattleCardSpot();
+    final PlacedCard playing = draw(card, viewport, fight, spot);
+    final Rectangle gear = gear(playing).orElseThrow();
+    assertThat(playing.bounds().contains(gear)).isTrue();
+    assertThat(gear.intersects(playing.back())).isFalse();
+
+    card.goBack(60_000);
+
+    final PlacedCard held = draw(card, viewport, fight, spot);
+    assertThat(gear(held)).hasValue(gear);
+    assertThat(gear.intersects(newestButton(held).orElseThrow().bounds())).isFalse();
+  }
+
+  private static Optional<Rectangle> gear(final PlacedCard placed) {
+    return placed.buttons().stream()
+        .filter(button -> button.key() instanceof BattleCardDrawer.OptionsButton)
+        .map(CardButton::bounds)
+        .findFirst();
+  }
+
+  @Test
   void diceThatDoNotSpinShowTheirResultFromTheStart() {
     ClientSetting.spinBattleDice.setValue(false);
     final BattleCard card = newCard(allKindsOfUnits().subList(0, 1));
