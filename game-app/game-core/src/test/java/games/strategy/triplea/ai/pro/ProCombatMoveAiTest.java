@@ -25,6 +25,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.google.common.base.Splitter;
 import games.strategy.engine.data.GameData;
 import games.strategy.engine.data.GamePlayer;
 import games.strategy.engine.data.MoveDescription;
@@ -1388,6 +1389,20 @@ class ProCombatMoveAiTest {
     assertThat(japaneseAttackersOf52SeaZone(PACIFIC, "battleship", "destroyer")).isNotEmpty();
   }
 
+  /// Alone it is lost wherever it goes, but not with the fleet that can meet it.
+  @Test
+  void hardBetaKeepsAShipThatIsSafeOnlyWithTheRestOfTheFleet() {
+    assertThat(japaneseAttackersOf52SeaZone(PACIFIC, 3, "battleship", "destroyer")).isNotEmpty();
+    assertThat(
+            japaneseAttackersOf52SeaZone(
+                PACIFIC,
+                3,
+                "battleship",
+                "destroyer",
+                "battleship battleship battleship destroyer destroyer destroyer"))
+        .isEmpty();
+  }
+
   /// An even battle that would leave the carriers bare. Without the planes on their decks they
   /// would look lost wherever they go.
   @Test
@@ -1423,6 +1438,16 @@ class ProCombatMoveAiTest {
 
   private static List<String> japaneseAttackersOf52SeaZone(
       final Set<String> fightersOn, final int fighters, final String fleet, final String target) {
+    return japaneseAttackersOf52SeaZone(fightersOn, fighters, fleet, target, "");
+  }
+
+  /// The rest of the fleet stands in 36 Sea Zone, too far away to attack.
+  private static List<String> japaneseAttackersOf52SeaZone(
+      final Set<String> fightersOn,
+      final int fighters,
+      final String fleet,
+      final String target,
+      final String restOfFleet) {
     final GameData ww2v3 = TestMapGameData.WW2V3_1941.getGameData();
     makeGameLowLuck(ww2v3);
     final GamePlayer japanese = japanese(ww2v3);
@@ -1440,6 +1465,9 @@ class ProCombatMoveAiTest {
     addTo(territory("Japan", ww2v3), infantry(ww2v3).create(5, japanese));
     for (final String ship : fleet.split(" ")) {
       addTo(territory("60 Sea Zone", ww2v3), unitType(ship, ww2v3).create(1, japanese));
+    }
+    for (final String ship : Splitter.on(' ').omitEmptyStrings().split(restOfFleet)) {
+      addTo(territory("36 Sea Zone", ww2v3), unitType(ship, ww2v3).create(1, japanese));
     }
     final Territory zone = territory("52 Sea Zone", ww2v3);
     for (final String ship : target.split(" ")) {

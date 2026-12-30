@@ -1485,19 +1485,18 @@ public class ProCombatMoveAi {
     }
     final PricedAttack best = findBestAttackers(attack, true, MIN_WIN_WITHOUT_SHIPS);
     final double netLoss =
-        TRADE_COUNTER_WEIGHT * findCounterAttackGain(attack, best.result())
-            - best.result().getTuvSwing();
+        findCounterAttackGain(attack, best.result()) - best.result().getTuvSwing();
     ProLogger.debug(
         String.format(
             "%s, tuvSwing=%s, netLoss=%s",
             attack.getTerritory(), best.result().getTuvSwing(), netLoss));
-    return netLoss > 0
-        && netLoss > TRADE_COUNTER_WEIGHT * findEnemyGainWithoutAttack(attack, best.attackers());
+    return netLoss > 0 && netLoss > findEnemyGainWithoutAttack(attack, best.attackers());
   }
 
   /**
    * What the enemy can gain from the ships among {@code attackers} if they don't attack and each
-   * fleet goes to the safest zone in its reach, with those of the {@code attackers} on its decks.
+   * fleet goes to the safest zone in its reach, with those of the {@code attackers} on its decks,
+   * alone or with all idle ships that can meet it there.
    */
   private double findEnemyGainWithoutAttack(final ProTerritory attack, final List<Unit> attackers) {
     final Map<Territory, List<Unit>> fleets =
@@ -1505,18 +1504,7 @@ public class ProCombatMoveAi {
             .filter(Matches.unitIsSea())
             .collect(Collectors.groupingBy(proData::getUnitTerritory));
     final Map<Territory, Set<Territory>> zonesInReach = new HashMap<>();
-    fleets.forEach(
-        (from, ships) -> {
-          final int moves =
-              ships.stream().mapToInt(ship -> ship.getMovementLeft().intValue()).min().orElse(0);
-          final Set<Territory> zones =
-              new HashSet<>(
-                  data.getMap()
-                      .getNeighbors(
-                          from, moves, ProMatches.territoryCanMoveSeaUnits(player, false)));
-          zones.add(from);
-          zonesInReach.put(from, zones);
-        });
+    fleets.forEach((from, ships) -> zonesInReach.put(from, findZonesInReach(from, ships)));
     final List<ProTerritory> otherAttacks =
         CollectionUtils.getMatches(
             territoryManager.getAttackOptions().getTerritoryMap().values(),
@@ -1526,17 +1514,66 @@ public class ProCombatMoveAi {
         getTerritories(otherAttacks),
         zonesInReach.values().stream().flatMap(Set::stream).collect(Collectors.toSet()));
     fleets.forEach((from, ships) -> ships.addAll(findPlanesOnDeck(from, ships, attackers)));
+    final Map<Territory, List<Unit>> idleFleets = findIdleFleets(attackers);
+    final Map<Territory, Set<Territory>> idleZonesInReach = new HashMap<>();
+    idleFleets.forEach((from, ships) -> idleZonesInReach.put(from, findZonesInReach(from, ships)));
     // The largest and not the sum, since the same enemy units can reach several fleets
     return fleets.entrySet().stream()
         .mapToDouble(
             fleet ->
                 zonesInReach.get(fleet.getKey()).stream()
-                    .map(manager.getEnemyAttackOptions()::getMax)
-                    .mapToDouble(enemyAttack -> findEnemyGain(enemyAttack, fleet.getValue()))
+                    .mapToDouble(
+                        zone -> {
+                          final ProTerritory enemyAttack =
+                              manager.getEnemyAttackOptions().getMax(zone);
+                          final List<Unit> joined = new ArrayList<>(fleet.getValue());
+                          idleFleets.forEach(
+                              (from, ships) -> {
+                                if (idleZonesInReach.get(from).contains(zone)) {
+                                  joined.addAll(ships);
+                                }
+                              });
+                          return Math.min(
+                              findEnemyGain(enemyAttack, fleet.getValue()),
+                              findEnemyGain(enemyAttack, joined));
+                        })
                     .min()
                     .orElse(0))
         .max()
         .orElse(0);
+  }
+
+  private Set<Territory> findZonesInReach(final Territory from, final List<Unit> ships) {
+    final int moves =
+        ships.stream()
+            .filter(Matches.unitIsSea())
+            .mapToInt(ship -> ship.getMovementLeft().intValue())
+            .min()
+            .orElse(0);
+    final Set<Territory> zones =
+        new HashSet<>(
+            data.getMap()
+                .getNeighbors(from, moves, ProMatches.territoryCanMoveSeaUnits(player, false)));
+    zones.add(from);
+    return zones;
+  }
+
+  /** The player's ships that no attack uses, by zone, with the idle planes on their decks. */
+  private Map<Territory, List<Unit>> findIdleFleets(final List<Unit> attackers) {
+    final Set<Unit> used =
+        findAttackingUnits(territoryManager.getAttackOptions().getTerritoryMap().values());
+    used.addAll(attackers);
+    final Map<Territory, List<Unit>> fleets = new HashMap<>();
+    for (final Territory zone : data.getMap().getTerritories()) {
+      final List<Unit> idle =
+          zone.getMatches(Matches.unitIsOwnedBy(player).and(unit -> !used.contains(unit)));
+      final List<Unit> ships = CollectionUtils.getMatches(idle, Matches.unitIsSea());
+      if (!ships.isEmpty()) {
+        ships.addAll(findPlanesOnDeck(zone, ships, idle));
+        fleets.put(zone, ships);
+      }
+    }
+    return fleets;
   }
 
   private List<Unit> findPlanesOnDeck(
@@ -1620,7 +1657,7 @@ public class ProCombatMoveAi {
             : simulateAttack(attack, attackers);
     final double loss =
         findLandingLoss(attack, attackers, result)
-            + (countShips ? TRADE_COUNTER_WEIGHT * findCounterAttackGain(attack, result) : 0);
+            + (countShips ? findCounterAttackGain(attack, result) : 0);
     return new PricedAttack(
         List.copyOf(attackers),
         result,
