@@ -4,7 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import games.strategy.engine.data.GameData;
 import games.strategy.engine.data.GamePlayer;
+import games.strategy.engine.data.Territory;
 import games.strategy.engine.data.Unit;
+import games.strategy.triplea.delegate.OriginalOwnerTracker;
 import games.strategy.triplea.xml.TestMapGameData;
 import java.util.ArrayList;
 import java.util.List;
@@ -92,29 +94,83 @@ class ProCasualtyUtilsTest {
 
   @Test
   void aTradedTwoPuTerritoryIsWorthLessThanAFighterOverAnInfantry() {
-    final double value = ProCasualtyUtils.captureValue(2, 0, false, 0, false, 30, false, false);
+    final double value =
+        ProCasualtyUtils.captureValue(2, 0, false, 0, false, 30, false, false, false);
 
     assertThat(value).isLessThan(10 - 3);
   }
 
   @Test
   void aTradedFactoryAnAllyCanRetakeIsWorthLessThanAFighterOverAnInfantry() {
-    final double value = ProCasualtyUtils.captureValue(2, 2, true, 0, false, 30, false, true);
+    final double value =
+        ProCasualtyUtils.captureValue(2, 2, true, 0, false, 30, false, true, false);
 
     assertThat(value).isLessThan(10 - 3);
   }
 
   @Test
   void aFactoryOnlyTheOwnerCanRetakeDeniesItsPlacement() {
-    final double value = ProCasualtyUtils.captureValue(16, 8, false, 0, false, 60, false, false);
+    final double value =
+        ProCasualtyUtils.captureValue(16, 8, false, 0, false, 60, false, false, false);
 
     assertThat(value).isEqualTo(16 + 8 + 0.2 * 16);
   }
 
   @Test
   void aCapitalIsWorthItsTreasuryEvenIfRetaken() {
-    final double value = ProCasualtyUtils.captureValue(10, 0, true, 80, true, 40, false, true);
+    final double value =
+        ProCasualtyUtils.captureValue(10, 0, true, 80, true, 40, false, true, false);
 
     assertThat(value).isEqualTo(10 + 80 + 0.2 * (10 + 5 + (40 - 10)));
+  }
+
+  @Test
+  void incomeAnAllyCollectsAfterAnEnemyMovesCountsOnlyIfHeld() {
+    final double value =
+        ProCasualtyUtils.captureValue(6, 0, false, 0, false, 30, false, false, true);
+
+    assertThat(value).isEqualTo(0.2 * 6 + 0.2 * 6);
+  }
+
+  @Test
+  void incomeTheCaptorCollectsCountsEvenIfRetaken() {
+    final double value =
+        ProCasualtyUtils.captureValue(6, 0, false, 0, false, 30, false, false, false);
+
+    assertThat(value).isEqualTo(6 + 0.2 * 6);
+  }
+
+  @Test
+  void tradedFranceThatGoesBackToGermanyIsWorthLessToItalyThanAFighterOverAnInfantry() {
+    final GameData ww2v3 = TestMapGameData.WW2V3_1942.getGameData();
+    final Territory france = britishHeldFrance(ww2v3, "Germans");
+
+    final double value =
+        ProCasualtyUtils.captureValue(france, player(ww2v3, "Italians"), false, ww2v3);
+
+    assertThat(value).isLessThan(10 - 3);
+  }
+
+  @Test
+  void tradedFranceThatItalyKeepsIsWorthMoreThanAFighterOverAnInfantry() {
+    final GameData ww2v3 = TestMapGameData.WW2V3_1942.getGameData();
+    final Territory france = britishHeldFrance(ww2v3, "British");
+
+    final double value =
+        ProCasualtyUtils.captureValue(france, player(ww2v3, "Italians"), false, ww2v3);
+
+    assertThat(value).isGreaterThan(10 - 3);
+  }
+
+  private static Territory britishHeldFrance(final GameData ww2v3, final String originalOwner) {
+    final Territory france = ww2v3.getMap().getTerritoryOrThrow("France");
+    ww2v3.performChange(
+        OriginalOwnerTracker.addOriginalOwnerChange(france, player(ww2v3, originalOwner)));
+    france.setOwner(player(ww2v3, "British"));
+    return france;
+  }
+
+  private static GamePlayer player(final GameData ww2v3, final String name) {
+    return ww2v3.getPlayerList().getPlayerId(name);
   }
 }

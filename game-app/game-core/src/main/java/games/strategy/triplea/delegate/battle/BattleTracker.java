@@ -706,7 +706,12 @@ public class BattleTracker implements Serializable {
     return playCaptureSound;
   }
 
-  private static GamePlayer getNewOwnerForTakeOver(
+  /**
+   * Who gets {@code territory} when {@code gamePlayer} takes it from an enemy and its original
+   * owner {@code terrOrigOwner} is an ally: the original owner if it holds a capital, if this is
+   * its capital, or if a neutral holds its capital, else {@code gamePlayer}.
+   */
+  public static GamePlayer getNewOwnerForTakeOver(
       Territory territory, GamePlayer gamePlayer, GamePlayer terrOrigOwner, GameData data) {
     GamePlayer newOwner = gamePlayer;
     final List<Territory> capitalsListOwned =
