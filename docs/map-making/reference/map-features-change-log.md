@@ -5,18 +5,20 @@ Caution, this list might not be complete, please let us know if there is anythin
 
 ## Proposed, not built yet
 
-### Merge Purchase + Non-Combat-Move
+### Merge Purchase and Move, for non-combat move too
 
-For games where a nation buys right after its non-combat move. Open for discussion, the name
-and rules may change.
+The same property as for combat move, for games where a nation buys right before or right after its
+non-combat move. Open for discussion.
 
 ```xml
-<property name="Merge Purchase + Non-Combat-Move" value="true" editable="true"/>
+<property name="Merge Purchase and Move" value="true" editable="true"/>
 ```
 
-- `value="true"`: players buy units during non-combat move, pay when it ends, then place.
-- `editable="true"`: the host can change it in Game Options. Without `editable`, the host
-  doesn't see it and the map's value is used.
+- The purchase step stays where it is. Players plan their units during the move and they are bought
+  in that step, so triggers fire when they do now.
+- On maps that buy after the move, planes can't land on carriers planned during it.
+- Starts off where something between the two phases can change what a player buys, such as in Total
+  World War.
 
 ## 2.6
 
