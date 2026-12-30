@@ -864,7 +864,7 @@ final class BattleCardDrawer {
               top,
               oldestButtonWidth(),
               height);
-      drawControl(oldest, I18n.text("calc.BattleCardDrawer.oldest"), GOOD, true);
+      drawControl(oldest, I18n.text("calc.BattleCardDrawer.oldest"), TEXT, true);
       placed
           .buttons()
           .add(new CardButton(oldest, new OldestButton(card), () -> card.goToOpening(now)));
