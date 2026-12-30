@@ -7,6 +7,7 @@ import games.strategy.engine.data.GameStep;
 import games.strategy.engine.data.Territory;
 import games.strategy.engine.data.Unit;
 import games.strategy.engine.framework.I18n;
+import games.strategy.engine.framework.ServerGame;
 import games.strategy.triplea.Properties;
 import games.strategy.triplea.ai.AiPause;
 import games.strategy.triplea.delegate.AbstractMoveDelegate;
@@ -110,6 +111,7 @@ public final class BattlePanel extends ActionPanel {
   private final BattleCards battleCards;
   private final BattlePhaseWatcher battlePhases = new BattlePhaseWatcher();
   private final OpeningOddsCalculator openingOdds;
+  private final boolean isHost;
 
   static BattleCards.Display displayOn(
       final Supplier<MapPanel> map, final Consumer<Boolean> lookingBackListener) {
@@ -133,6 +135,7 @@ public final class BattlePanel extends ActionPanel {
 
   BattlePanel(final TripleAFrame frame) {
     super(frame);
+    isHost = frame.getGame() instanceof ServerGame;
     battleCards =
         new BattleCards(
             getData(),
@@ -696,8 +699,14 @@ public final class BattlePanel extends ActionPanel {
     }
   }
 
-  /** Only the host's battle tracker knows the battles. */
+  /**
+   * Only the host's battle tracker is kept up to date. That of a joined player can still have the
+   * battles of a save the game was loaded from.
+   */
   private Optional<IBattle> getPendingBattle(final UUID battleId) {
+    if (!isHost) {
+      return Optional.empty();
+    }
     return Optional.ofNullable(
         AbstractMoveDelegate.getBattleTracker(getData()).getPendingBattle(battleId));
   }
