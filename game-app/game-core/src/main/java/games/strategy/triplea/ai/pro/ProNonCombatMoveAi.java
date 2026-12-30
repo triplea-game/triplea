@@ -515,8 +515,9 @@ class ProNonCombatMoveAi {
   }
 
   /**
-   * Keeps the cheapest land unit in each own territory with income that a landing could otherwise
-   * walk into, so that taking it costs the enemy more than one unit.
+   * Keeps the cheapest land unit in each own territory that a landing could otherwise walk into, so
+   * that taking it costs the enemy more than one unit. Only where a turn's income pays for the
+   * unit: it's likely lost, and elsewhere it does more with its army.
    */
   private void leaveOneDefenderOnCoastsInReachOfLandings() {
     final Map<Territory, ProTerritory> moveMap =
@@ -541,7 +542,7 @@ class ProNonCombatMoveAi {
       }
       unitMoveMap.keySet().stream()
           .filter(Matches.unitIsLand().and(t.getUnits()::contains))
-          .filter(u -> proData.getUnitValue(u.getType()) <= income + 3)
+          .filter(u -> proData.getUnitValue(u.getType()) <= income)
           .min(Comparator.comparingInt(u -> proData.getUnitValue(u.getType())))
           .ifPresent(
               u -> {
