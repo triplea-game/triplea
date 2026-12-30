@@ -8,6 +8,7 @@ import static org.mockito.Mockito.withSettings;
 
 import games.strategy.engine.framework.GameRunner;
 import games.strategy.net.nio.ServerQuarantineConversation;
+import java.io.IOException;
 import java.io.Serializable;
 import java.net.InetSocketAddress;
 import java.nio.channels.SocketChannel;
@@ -95,6 +96,18 @@ class ServerMessengerJoinOrderTest {
     assertThat(host.toggleMute("moderator")).isEmpty();
   }
 
+  /** The reader thread closes the channel while the decoder thread still finishes the login. */
+  @Test
+  void forgetsAPlayerWhoHangsUpWhileLoggingIn() throws Exception {
+    final SocketChannel channel = channelFrom(new InetSocketAddress("192.0.2.1", 1));
+    channel.close();
+    host.socketError(channel, new IOException("Socket closed"));
+
+    join("player", channel);
+
+    assertThat(host.getNodes()).containsExactly(host.getLocalNode());
+  }
+
   private void joinAndLeaveRepeatedly(final int player) {
     for (int round = 0; round < ROUNDS; round++) {
       host.removeConnection(join("player" + player, 1000 + player));
@@ -103,6 +116,17 @@ class ServerMessengerJoinOrderTest {
 
   private INode join(final String name, final int port) {
     final var address = new InetSocketAddress("192.0.2.1", port);
+    join(name, channelFrom(address));
+    return new Node(name, address);
+  }
+
+  private void join(final String name, final SocketChannel channel) {
+    final ServerQuarantineConversation login = mock(ServerQuarantineConversation.class);
+    when(login.getRemoteName()).thenReturn(name);
+    host.socketUnquarantined(channel, login);
+  }
+
+  private static SocketChannel channelFrom(final InetSocketAddress address) {
     final SocketChannel channel =
         mock(
             SocketChannel.class,
@@ -110,9 +134,6 @@ class ServerMessengerJoinOrderTest {
                 .useConstructor(SelectorProvider.provider())
                 .defaultAnswer(RETURNS_DEEP_STUBS));
     when(channel.socket().getRemoteSocketAddress()).thenReturn(address);
-    final ServerQuarantineConversation login = mock(ServerQuarantineConversation.class);
-    when(login.getRemoteName()).thenReturn(name);
-    host.socketUnquarantined(channel, login);
-    return new Node(name, address);
+    return channel;
   }
 }

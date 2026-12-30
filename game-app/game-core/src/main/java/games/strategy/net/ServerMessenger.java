@@ -414,5 +414,9 @@ public class ServerMessenger implements IServerMessenger, NioSocketListener {
     notifyConnectionsChanged(true, remote);
 
     log.info("Connection added to: {}", remote);
+    // 'socketError' does not find a client that hangs up before it is in 'channelToNode'.
+    if (!channel.isOpen() && channelToNode.containsKey(channel)) {
+      removeConnection(remote);
+    }
   }
 }
