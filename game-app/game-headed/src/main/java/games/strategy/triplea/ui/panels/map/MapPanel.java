@@ -577,6 +577,14 @@ public class MapPanel extends ImageScrollerLargeView {
     repaint();
   }
 
+  /** Shows a card for each of the battles, which somebody else starts. */
+  public void showBattlesOfOthers(final List<WaitingBattle> battles) {
+    waitingBattles.showOfOthers(battles);
+    waitingBattleMouse.forgetOffsetsExcept(waitingBattles.getTerritories());
+    popUpTimer.start();
+    repaint();
+  }
+
   /** Enter is for {@code done} once all battles have been fought. */
   public void waitForBattlesDone(final Runnable done) {
     waitingBattles.waitForDone(done);

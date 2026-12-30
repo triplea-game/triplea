@@ -99,13 +99,27 @@ final class WaitingBattles {
             .orElse(null);
     nextShown = false;
     movesOnAt = null;
+    popUp();
+    if (!lastBattleShown) {
+      moveOn();
+    }
+  }
+
+  /** Shows battles that nobody here can start. */
+  void showOfOthers(final List<WaitingBattle> battles) {
+    this.battles = List.copyOf(battles);
+    battles.forEach(WaitingBattle::askForOdds);
+    fight = null;
+    done = null;
+    next = null;
+    popUp();
+  }
+
+  private void popUp() {
     popsUpAt.keySet().retainAll(getTerritories());
     for (final Territory territory : getTerritories()) {
       final int delay = Math.min(LAST_POPS_UP_MS, NEXT_POPS_UP_MS * popsUpAt.size());
       popsUpAt.putIfAbsent(territory, clock.getAsLong() + delay);
-    }
-    if (!lastBattleShown) {
-      moveOn();
     }
   }
 

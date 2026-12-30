@@ -5,6 +5,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import games.strategy.engine.data.Territory;
+import games.strategy.triplea.delegate.battle.BattleState.Side;
 import games.strategy.triplea.delegate.battle.IBattle.BattleType;
 import games.strategy.triplea.settings.AbstractClientSettingTestCase;
 import java.awt.Dimension;
@@ -44,11 +45,19 @@ class WaitingBattleDrawerTest extends AbstractClientSettingTestCase {
   }
 
   @Test
+  void aBattleThatOthersStartHasNoRoomForTheFightButton() {
+    assertThat(
+            sizeOf(WaitingBattle.startedElsewhere(territory("Ukraine"), List.of(), List.of()))
+                .height)
+        .isLessThan(sizeOf("Ukraine", BattleType.NORMAL, null).height);
+  }
+
+  @Test
   void theFightButtonStaysInPlaceWhenTheOddsAreKnown() {
     final AtomicReference<Consumer<Optional<BattleOddsCard>>> result = new AtomicReference<>();
     final WaitingBattle battle =
         new WaitingBattle(territory("Ukraine"), BattleType.NORMAL, null, List.of(), List.of())
-            .withOdds(new OpeningOdds(result::set));
+            .withOdds(new OpeningOdds(result::set), Side.OFFENSE);
     battle.askForOdds();
     final Dimension calculating = sizeOf(battle);
     assertThat(calculating.height).isGreaterThan(sizeOf("Ukraine", BattleType.NORMAL, null).height);

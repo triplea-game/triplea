@@ -7,20 +7,76 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import games.strategy.engine.data.GamePlayer;
 import games.strategy.engine.data.Territory;
+import games.strategy.engine.data.Unit;
+import games.strategy.triplea.delegate.battle.BattleState.Side;
 import games.strategy.triplea.delegate.battle.IBattle;
 import games.strategy.triplea.delegate.battle.IBattle.BattleType;
 import games.strategy.triplea.delegate.data.BattleListing;
+import games.strategy.triplea.odds.calculator.PendingBattleSetup;
+import games.strategy.triplea.settings.AbstractClientSettingTestCase;
+import games.strategy.triplea.settings.ClientSetting;
 import games.strategy.triplea.ui.panels.map.MapPanel;
+import games.strategy.triplea.ui.panels.map.OpeningOdds;
 import games.strategy.triplea.ui.panels.map.WaitingBattle;
 import java.awt.Dimension;
 import java.util.Collection;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
+import javax.annotation.Nullable;
 import org.junit.jupiter.api.Test;
 
-final class BattlePanelTest {
+final class BattlePanelTest extends AbstractClientSettingTestCase {
+  private final GamePlayer germans = mock(GamePlayer.class);
+  private final GamePlayer british = mock(GamePlayer.class);
+  private final OpeningOdds odds = new OpeningOdds(result -> {});
+
+  @Test
+  void aBattleOfAnAiAgainstAPlayerHereWaitsWithItsOdds() {
+    final WaitingBattle battle = battleOfOthers(british).orElseThrow();
+
+    assertThat(battle.startedElsewhere()).isTrue();
+    assertThat(battle.attackers()).hasSize(1);
+    assertThat(battle.defenders()).hasSize(1);
+    assertThat(battle.odds()).isEqualTo(odds);
+    assertThat(battle.goodFor()).isEqualTo(Side.DEFENSE);
+  }
+
+  @Test
+  void aBattleBetweenAisWaitsOnlyForWhoWatchesThem() {
+    assertThat(battleOfOthers(null))
+        .hasValueSatisfying(battle -> assertThat(battle.odds()).isNull());
+
+    ClientSetting.showBattlesWhenObserving.setValue(false);
+
+    assertThat(battleOfOthers(null)).isEmpty();
+    assertThat(battleOfOthers(british)).isPresent();
+  }
+
+  private Optional<WaitingBattle> battleOfOthers(final @Nullable GamePlayer playsHere) {
+    return BattlePanel.battleOfOthers(
+        new PendingBattleSetup(
+            mock(Territory.class),
+            germans,
+            british,
+            List.of(unitOf(germans)),
+            List.of(unitOf(british)),
+            List.of(),
+            List.of(),
+            false),
+        player -> player == playsHere,
+        setup -> Optional.of(odds));
+  }
+
+  private static Unit unitOf(final GamePlayer owner) {
+    final Unit unit = mock(Unit.class);
+    when(unit.getOwner()).thenReturn(owner);
+    return unit;
+  }
+
   @Test
   void shouldAllowBattleWindowToShrinkBelowContentFitSize() {
     final Dimension contentFitSize = new Dimension(1508, 900);

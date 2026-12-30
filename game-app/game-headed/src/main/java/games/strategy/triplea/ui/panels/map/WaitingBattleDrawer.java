@@ -61,7 +61,9 @@ final class WaitingBattleDrawer {
     final int width = lines.stream().mapToInt(Line::width).reduce(LEAST_WIDTH, Math::max);
     return new Dimension(
         width + 2 * PADDING,
-        BattleCardDrawer.heightOf(lines) + ANSWER_GAP + ANSWER_HEIGHT + 2 * PADDING);
+        BattleCardDrawer.heightOf(lines)
+            + (battle.startedElsewhere() ? 0 : ANSWER_GAP + ANSWER_HEIGHT)
+            + 2 * PADDING);
   }
 
   void draw(
@@ -95,10 +97,10 @@ final class WaitingBattleDrawer {
             bounds.y + bounds.height - PADDING - ANSWER_HEIGHT,
             bounds.width - 2 * PADDING,
             ANSWER_HEIGHT);
-    if (battle.isReady()) {
+    if (battle.isReady() && !battle.startedElsewhere()) {
       cardDrawer.drawControl(
           button, I18n.text("calc.WaitingBattleDrawer.fight"), GOOD, look.canStart());
-    } else {
+    } else if (!battle.isReady()) {
       cardDrawer
           .text(waitsFor(battle), COUNT_FONT, RISKY)
           .painter()
@@ -128,7 +130,7 @@ final class WaitingBattleDrawer {
     if (battle.odds() != null) {
       final int width = cardDrawer.widestOdds(WIN);
       cardDrawer
-          .odds(battle.odds(), WIN, Side.OFFENSE)
+          .odds(battle.odds(), WIN, battle.goodFor())
           .ifPresent(
               odds -> {
                 lines.add(new Line(odds, 2 * ROW_GAP));

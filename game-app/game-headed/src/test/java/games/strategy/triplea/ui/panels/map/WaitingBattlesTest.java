@@ -67,6 +67,24 @@ class WaitingBattlesTest {
   }
 
   @Test
+  void nobodyHereStartsTheBattlesOfOthers() {
+    playsInARow = true;
+    waiting.showOfOthers(
+        List.of(
+            WaitingBattle.startedElsewhere(near, List.of(), List.of()),
+            WaitingBattle.startedElsewhere(far, List.of(), List.of())));
+    now += 5000;
+
+    waiting.clicked(near);
+    assertThat(press(KeyEvent.VK_ENTER)).isFalse();
+    startWhenDue();
+
+    assertThat(waiting.getTerritories()).containsExactly(near, far);
+    assertThat(fought).isEmpty();
+    assertThat(shown).as("the map stays where it is").isEmpty();
+  }
+
+  @Test
   void playedInARowEachBattleStartsAWhileAfterTheLastOne() {
     playsInARow = true;
     choose(false, ready(near), ready(far), ready(sea));

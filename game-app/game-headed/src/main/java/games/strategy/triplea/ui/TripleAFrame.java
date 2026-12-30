@@ -744,6 +744,8 @@ public final class TripleAFrame extends JFrame implements QuitHandler {
             battlePanel.stepStarted(player, stepName);
           }
         });
+    Optional.ofNullable(getBattlePanel())
+        .ifPresent(battlePanel -> battlePanel.showBattlesOfOthers(player, stepName));
     uiContext.setCurrentPlayer(player);
 
     SwingUtilities.invokeLater(

@@ -48,6 +48,7 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Predicate;
@@ -86,6 +87,9 @@ public final class BattlePanel extends ActionPanel {
   private FightBattleDetails fightBattleMessage;
   private volatile List<WaitingBattle> waitingBattles = List.of();
   private GamePlayer attacker;
+  // null unless somebody else attacks in this step
+  private volatile @Nullable GamePlayer attackerElsewhere;
+  private final Set<Territory> foughtElsewhere = ConcurrentHashMap.newKeySet();
   // where the player clicked on the map to fight, which must not move away from the mouse then
   private volatile @Nullable Territory centeredByPlayer;
   private volatile BattleDisplay battleDisplay;
@@ -261,7 +265,7 @@ public final class BattlePanel extends ActionPanel {
         .filter(setup -> battle.type() == BattleType.NORMAL)
         .findFirst()
         .flatMap(openingOdds::oddsOf)
-        .map(battle::withOdds)
+        .map(odds -> battle.withOdds(odds, Side.OFFENSE))
         .orElse(battle);
   }
 
@@ -342,6 +346,63 @@ public final class BattlePanel extends ActionPanel {
 
   private static Stream<Unit> attackers(final PendingBattleSetup battle) {
     return Stream.concat(battle.attackingUnits().stream(), battle.bombardingUnits().stream());
+  }
+
+  /**
+   * Shows the battles to come when an AI or a player elsewhere attacks, as only the attacker is
+   * asked which one to fight. Not for the event thread, as it waits for the game data.
+   */
+  void showBattlesOfOthers(final @Nullable GamePlayer player, final String stepName) {
+    foughtElsewhere.clear();
+    attackerElsewhere =
+        GameStep.isBattleStepName(stepName)
+                && player != null
+                && !getMap().getUiContext().getLocalPlayers().playing(player)
+                && areWaitingBattlesOnMap()
+            ? player
+            : null;
+    updateBattlesOfOthers(null);
+  }
+
+  private void updateBattlesOfOthers(final @Nullable Territory beingFought) {
+    final GamePlayer attackingNow = attackerElsewhere;
+    if (attackingNow == null || isEditMode()) {
+      return;
+    }
+    final List<WaitingBattle> battles;
+    try (GameData.Unlocker ignored = getData().acquireReadLock()) {
+      battles =
+          PendingBattleSetup.findAllForJoinedPlayer(getData(), attackingNow).stream()
+              .filter(setup -> !setup.territory().equals(beingFought))
+              .filter(setup -> !foughtElsewhere.contains(setup.territory()))
+              .flatMap(
+                  setup ->
+                      battleOfOthers(
+                          setup,
+                          getMap().getUiContext().getLocalPlayers()::playing,
+                          openingOdds::oddsOf)
+                          .stream())
+              .toList();
+    }
+    SwingUtilities.invokeLater(() -> getMap().showBattlesOfOthers(battles));
+  }
+
+  /** The odds are only for those who fight in it, as they take the game data for a moment. */
+  @VisibleForTesting
+  static Optional<WaitingBattle> battleOfOthers(
+      final PendingBattleSetup setup,
+      final Predicate<GamePlayer> playsHere,
+      final Function<PendingBattleSetup, Optional<OpeningOdds>> oddsOf) {
+    final WaitingBattle battle =
+        WaitingBattle.startedElsewhere(
+            setup.territory(), attackers(setup).toList(), setup.defendingUnits());
+    if (setup.defendingUnits().stream().map(Unit::getOwner).anyMatch(playsHere)) {
+      return Optional.of(
+          oddsOf.apply(setup).map(odds -> battle.withOdds(odds, Side.DEFENSE)).orElse(battle));
+    }
+    return ClientSetting.showBattlesWhenObserving.getValueOrThrow()
+        ? Optional.of(battle)
+        : Optional.empty();
   }
 
   /** Clears the cards of the battles that were never fought, and of those that were seen. */
@@ -556,6 +617,12 @@ public final class BattlePanel extends ActionPanel {
             ? getOpeningOdds(
                 battleId, location, attacker, defender, attackingUnitsCopy, defendingUnitsCopy)
             : Optional.empty();
+    if (attacker.equals(attackerElsewhere)) {
+      if (battleType == BattleType.NORMAL) {
+        foughtElsewhere.add(location);
+      }
+      updateBattlesOfOthers(location);
+    }
     // the AI can be done with its losses before the card is there
     AiPause.setBattleOfPlayer(onCard && !askedSides.isEmpty() ? battleId : null);
     AiPause.setWatchedBattle(onCard && askedSides.isEmpty() ? battleId : null);
