@@ -267,6 +267,22 @@ class ProMoveUtilsTest {
         .containsExactly("61 Sea Zone", "60 Sea Zone", "59 Sea Zone");
   }
 
+  /// Ships capture an enemy's convoy zone as they sail through it, and can't retreat to it.
+  @Test
+  void hardBetaShipKeepsItsRouteWhenZoneNextToItsFactoryIsEnemyConvoyZone() throws Exception {
+    final GameData ww2v3 = TestMapGameData.WW2V3_1942.getGameData();
+    addTo(territory("59 Sea Zone", ww2v3), List.of(destroyer(ww2v3).create(americans(ww2v3))));
+    final Territory sz62 = territory("62 Sea Zone", ww2v3);
+    sz62.setOwner(americans(ww2v3));
+    final var attachment =
+        new TerritoryAttachment(Constants.TERRITORY_ATTACHMENT_NAME, sz62, ww2v3);
+    attachment.getPropertyOrThrow("convoyRoute").setValue(true);
+    sz62.addAttachment(Constants.TERRITORY_ATTACHMENT_NAME, attachment);
+
+    assertThat(japaneseBattleshipRoute(new ProData(true), ww2v3, "61 Sea Zone", "59 Sea Zone"))
+        .containsExactly("61 Sea Zone", "60 Sea Zone", "59 Sea Zone");
+  }
+
   private static List<String> japaneseBattleshipRoute(
       final ProData proData, final GameData ww2v3, final String from, final String to) {
     final GamePlayer japanese = japanese(ww2v3);

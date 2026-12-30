@@ -166,8 +166,10 @@ public final class ProMoveUtils {
       final Predicate<Territory> canMoveThrough,
       final Unit unit,
       final GamePlayer player) {
+    // Ships can't retreat to a convoy zone they capture on the way, nor to one still the enemy's.
     final Predicate<Territory> nextToFactory =
-        ProMatches.territoryIsWaterAndAdjacentToOwnedFactory(player);
+        ProMatches.territoryIsWaterAndAdjacentToOwnedFactory(player)
+            .and(Matches.isTerritoryEnemyAndNotUnownedWater(player).negate());
     if (route.numberOfSteps() < 2 || nextToFactory.test(route.getTerritoryBeforeEnd())) {
       return route;
     }
