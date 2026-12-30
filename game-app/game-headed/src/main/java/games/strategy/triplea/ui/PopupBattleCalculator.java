@@ -228,8 +228,10 @@ final class PopupBattleCalculator {
 
   /** Hides the cards while the map shows history, where they would describe the wrong state. */
   synchronized void setHidden(final boolean hidden) {
-    this.hidden = hidden;
-    updateMap();
+    if (this.hidden != hidden) {
+      this.hidden = hidden;
+      updateMap();
+    }
   }
 
   /**

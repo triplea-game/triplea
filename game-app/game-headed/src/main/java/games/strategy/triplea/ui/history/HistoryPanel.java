@@ -58,12 +58,21 @@ public class HistoryPanel extends JPanel implements HistoryView {
   private boolean mouseWasOverPanel;
   // remember where to start collapsing
   private TreePath lastParent = null;
+  private final Runnable nodeShownListener;
+  @Getter private boolean pastShown;
 
+  /**
+   * @param nodeShownListener runs whenever the game went to the state of a node
+   */
   public HistoryPanel(
-      final GameData data, final HistoryDetailsPanel details, final UiContext uiContext) {
+      final GameData data,
+      final HistoryDetailsPanel details,
+      final UiContext uiContext,
+      final Runnable nodeShownListener) {
     Preconditions.checkState(data.areChangesOnlyInSwingEventThread());
     this.data = data;
     this.details = details;
+    this.nodeShownListener = nodeShownListener;
     final MouseListener mouseFocusListener =
         new MouseAdapter() {
           @Override
@@ -266,6 +275,14 @@ public class HistoryPanel extends JPanel implements HistoryView {
     if (details != null) {
       details.render(node);
     }
+    pastShown = node != getLastNode();
+    nodeShownListener.run();
+  }
+
+  private HistoryNode getLastNode() {
+    try (GameData.Unlocker ignored = data.acquireWriteLock()) {
+      return data.getHistory().getLastNode();
+    }
   }
 
   public HistoryNode getCurrentNode() {
@@ -338,10 +355,7 @@ public class HistoryPanel extends JPanel implements HistoryView {
   /** Selects the most recent history node, expanding the tree if necessary. */
   @Override
   public void goToEnd() {
-    final HistoryNode last;
-    try (GameData.Unlocker ignored = data.acquireWriteLock()) {
-      last = data.getHistory().getLastNode();
-    }
+    final HistoryNode last = getLastNode();
     final TreePath path = new TreePath(last.getPath());
     final TreePath parent = path.getParentPath();
     if (!mouseOverPanel) {

@@ -768,8 +768,7 @@ public final class TripleAFrame extends JFrame implements QuitHandler {
         if (!inHistory.get()) {
           showHistoryOffEdt();
         }
-        // the history follows the game here, so the results of its battles belong on the map
-        popupBattleCalculator.setHidden(false);
+        SwingUtilities.invokeLater(this::updateCardsInHistory);
       }
     }
   }
@@ -812,6 +811,15 @@ public final class TripleAFrame extends JFrame implements QuitHandler {
   /** They would describe another state than the one the player picks in the history. */
   private void hideCardsOnMap() {
     popupBattleCalculator.setHidden(true);
+  }
+
+  /** While others play, the history follows the game, so the cards belong to its latest state. */
+  private void updateCardsInHistory() {
+    final HistoryPanel shownHistory = historyPanel;
+    if (shownHistory != null) {
+      popupBattleCalculator.setHidden(
+          shownHistory.isPastShown() || !uiContext.isCurrentPlayerRemote());
+    }
   }
 
   private void showHistoryOffEdt() {
@@ -2131,7 +2139,7 @@ public final class TripleAFrame extends JFrame implements QuitHandler {
         new HistoryDetailsPanel(clonedGameData, mapPanel);
     // actions need to clear the history panel popup state when done
     final HistoryPanel popupHistoryPanel =
-        new HistoryPanel(clonedGameData, historyDetailPanel, uiContext);
+        new HistoryPanel(clonedGameData, historyDetailPanel, uiContext, this::updateCardsInHistory);
     final JPopupMenu popup =
         new HistoryPanelPopupMenuBuilder()
             .add(
