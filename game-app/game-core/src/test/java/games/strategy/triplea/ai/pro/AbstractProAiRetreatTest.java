@@ -15,6 +15,7 @@ import games.strategy.engine.data.GamePlayer;
 import games.strategy.engine.data.Territory;
 import games.strategy.engine.data.Unit;
 import games.strategy.engine.player.PlayerBridge;
+import games.strategy.triplea.Constants;
 import games.strategy.triplea.delegate.battle.BattleState;
 import games.strategy.triplea.delegate.battle.BattleTracker;
 import games.strategy.triplea.delegate.battle.IBattle;
@@ -32,12 +33,17 @@ class AbstractProAiRetreatTest {
   private final GamePlayer japanese = japanese(gameData);
   private final Territory buryatia = territory("Buryatia S.S.R.", gameData);
   private final List<Unit> landedInfantry = infantry(gameData).create(1, japanese);
+  private final List<Unit> overlandInfantry = infantry(gameData).create(1, japanese);
   private final List<Unit> fighters = fighter(gameData).create(1, japanese);
 
-  /** Japan lands 1 infantry with 1 fighter overhead on the 3 Russian infantry in Buryatia. */
-  private MustFightBattle landInBuryatia() {
+  /**
+   * Japan lands 1 infantry with 1 fighter overhead on the 3 Russian infantry in Buryatia, joined by
+   * the given troops coming over land.
+   */
+  private MustFightBattle landInBuryatia(final List<Unit> overlandTroops) {
     landedInfantry.forEach(unit -> unit.setWasAmphibious(true));
     final List<Unit> attackers = new ArrayList<>(landedInfantry);
+    attackers.addAll(overlandTroops);
     attackers.addAll(fighters);
     addTo(buryatia, attackers);
     final BattleTracker battleTracker = gameData.getBattleDelegate().getBattleTracker();
@@ -55,7 +61,7 @@ class AbstractProAiRetreatTest {
     return (MustFightBattle) battle;
   }
 
-  private Optional<Territory> askToRetreatPlanes(final IBattle battle, final boolean beta) {
+  private Optional<Territory> askToRetreat(final IBattle battle, final boolean beta) {
     final PlayerBridge playerBridge = mock(PlayerBridge.class);
     when(playerBridge.getGameData()).thenReturn(gameData);
     ClientSetting.setPreferences(new MemoryPreferences());
@@ -71,24 +77,41 @@ class AbstractProAiRetreatTest {
 
   @Test
   void hardBetaRetreatsThePlaneLeftAloneInALostAmphibiousBattle() {
-    final MustFightBattle battle = landInBuryatia();
+    final MustFightBattle battle = landInBuryatia(List.of());
     battle.markCasualties(landedInfantry, BattleState.Side.OFFENSE);
 
-    assertThat(askToRetreatPlanes(battle, true)).contains(buryatia);
+    assertThat(askToRetreat(battle, true)).contains(buryatia);
   }
 
   @Test
   void hardBetaFightsOnWhileAUnitThatLandedFromTheSeaIsAlive() {
-    final MustFightBattle battle = landInBuryatia();
+    final MustFightBattle battle = landInBuryatia(List.of());
 
-    assertThat(askToRetreatPlanes(battle, true)).isEmpty();
+    assertThat(askToRetreat(battle, true)).isEmpty();
   }
 
   @Test
   void stockHardFightsOnWithThePlaneLeftAloneInALostAmphibiousBattle() {
-    final MustFightBattle battle = landInBuryatia();
+    final MustFightBattle battle = landInBuryatia(List.of());
     battle.markCasualties(landedInfantry, BattleState.Side.OFFENSE);
 
-    assertThat(askToRetreatPlanes(battle, false)).isEmpty();
+    assertThat(askToRetreat(battle, false)).isEmpty();
+  }
+
+  @Test
+  void hardBetaRetreatsOverlandTroopsWithThePlaneOnceTheLandedUnitsAreDead() {
+    final MustFightBattle battle = landInBuryatia(overlandInfantry);
+    battle.markCasualties(landedInfantry, BattleState.Side.OFFENSE);
+
+    assertThat(askToRetreat(battle, true)).contains(buryatia);
+  }
+
+  @Test
+  void hardBetaFightsOnWhenTheRulesKeepOverlandTroopsInTheLanding() {
+    gameData.getProperties().set(Constants.PARTIAL_AMPHIBIOUS_RETREAT, false);
+    final MustFightBattle battle = landInBuryatia(overlandInfantry);
+    battle.markCasualties(landedInfantry, BattleState.Side.OFFENSE);
+
+    assertThat(askToRetreat(battle, true)).isEmpty();
   }
 }

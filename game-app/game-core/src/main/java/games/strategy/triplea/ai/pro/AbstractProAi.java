@@ -55,6 +55,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import javax.annotation.Nullable;
 import lombok.Getter;
@@ -407,10 +408,14 @@ public abstract class AbstractProAi extends AbstractAi {
     if (battle == null || battleTerritory == null) {
       return Optional.empty();
     }
-    // Units that landed from the sea can't retreat, and ProRetreatAi assumes every unit leaves.
+    // ProRetreatAi assumes every attacker leaves. Units that landed from the sea never do, and
+    // overland units only with partial amphibious retreat.
+    final Predicate<Unit> staysBehind =
+        Properties.getPartialAmphibiousRetreat(data.getProperties())
+            ? Matches.unitWasAmphibious()
+            : Matches.unitIsLand();
     if (battle.isAmphibious()
-        && (!proData.isBeta()
-            || battle.getAttackingUnits().stream().anyMatch(Matches.unitWasAmphibious()))) {
+        && (!proData.isBeta() || battle.getAttackingUnits().stream().anyMatch(staysBehind))) {
       return Optional.empty();
     }
 
