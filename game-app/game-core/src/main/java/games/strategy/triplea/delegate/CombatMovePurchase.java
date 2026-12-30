@@ -40,8 +40,6 @@ import org.triplea.java.collections.IntegerMap;
 public class CombatMovePurchase {
   private static final String STEP_NAME_SUFFIX = "CombatPurchase";
   private static final String STEP_DISPLAY_NAME = "Buy During Combat Move";
-  private static final String BEFORE = "before";
-  private static final String AFTER = "after";
   private static final int MAX_REASONS_SHOWN = 3;
 
   /** What matters most to a player who buys units comes first. */
@@ -68,11 +66,9 @@ public class CombatMovePurchase {
    */
   public static void addGameOption(final GameData data) {
     try (GameData.Unlocker ignored = data.acquireWriteLock()) {
-      final Serializable mapValue = data.getProperties().get(Constants.MERGE_PURCHASE_COMBAT_MOVE);
+      final Serializable mapValue = data.getProperties().get(Constants.MERGE_PURCHASE_AND_MOVE);
       final boolean isEditable =
-          data.getProperties()
-                  .getEditablePropertiesByName()
-                  .get(Constants.MERGE_PURCHASE_COMBAT_MOVE)
+          data.getProperties().getEditablePropertiesByName().get(Constants.MERGE_PURCHASE_AND_MOVE)
               instanceof BooleanProperty;
       if ((mapValue != null && !isEditable) || !hasPurchaseNextToCombatMove(data.getSequence())) {
         return;
@@ -84,15 +80,14 @@ public class CombatMovePurchase {
                   mapValue == null ? reasonsAgainst.isEmpty() : (Boolean) mapValue,
                   (Boolean) mapValue,
                   reasonsAgainst,
-                  CombatMovePurchaseCheck.showsMinorInformation(data),
-                  whenPlayersBuy(data.getSequence())));
+                  CombatMovePurchaseCheck.showsMinorInformation(data)));
     }
   }
 
   /** For a save made before the option existed: off, so that the game goes on as it was. */
   public static void addGameOptionToSave(final GameData data) {
     try (GameData.Unlocker ignored = data.acquireWriteLock()) {
-      if (data.getProperties().get(Constants.MERGE_PURCHASE_COMBAT_MOVE) == null
+      if (data.getProperties().get(Constants.MERGE_PURCHASE_AND_MOVE) == null
           && hasPurchaseNextToCombatMove(data.getSequence())) {
         data.getProperties()
             .addEditableProperty(
@@ -100,8 +95,7 @@ public class CombatMovePurchase {
                     false,
                     null,
                     CombatMovePurchaseCheck.findReasonsAgainst(data),
-                    CombatMovePurchaseCheck.showsMinorInformation(data),
-                    whenPlayersBuy(data.getSequence())));
+                    CombatMovePurchaseCheck.showsMinorInformation(data)));
       }
     }
   }
@@ -111,8 +105,7 @@ public class CombatMovePurchase {
       final boolean startsOn,
       final @Nullable Boolean mapValue,
       final Set<String> reasonsAgainst,
-      final boolean showsMinorInformation,
-      final String whenPlayersBuy) {
+      final boolean showsMinorInformation) {
     // which trigger, action or step it is would mean little to the host
     final List<String> plainReasons =
         reasonsAgainst.stream()
@@ -132,12 +125,10 @@ public class CombatMovePurchase {
     } else {
       note = "Recommended for this map";
       explanation =
-          !showsMinorInformation
-              ? "Nothing in this map's rules happens between the two phases."
-              : whenPlayersBuy.equals(AFTER)
-                  ? "Something can happen between the two phases, but this is deemed minor."
-                  : "Some extra information may be visible while buying (AA losses, etc.), but this is"
-                      + " deemed minor.";
+          showsMinorInformation
+              ? "Some extra information may be visible while buying (AA losses, etc.), but this is"
+                  + " deemed minor."
+              : "Nothing in this map's rules happens between the two phases.";
     }
     final String mapDefault =
         mapValue == null
@@ -145,23 +136,15 @@ public class CombatMovePurchase {
             : "<br>This map turns it " + (mapValue ? "on" : "off") + " by default.";
     final String hint = reasonsAgainst.isEmpty() || startsOn ? "" : " You can still turn it on.";
     return new BooleanProperty(
-        Constants.MERGE_PURCHASE_COMBAT_MOVE,
-        "<html><body style='width: 300px'>Buy units during combat move instead of "
-            + whenPlayersBuy
-            + " it.<br>"
+        Constants.MERGE_PURCHASE_AND_MOVE,
+        "<html><body style='width: 300px'>Buy units during your move instead of in a"
+            + " separate purchase phase.<br>"
             + explanation
             + hint
             + mapDefault,
         startsOn,
         note,
         !reasonsAgainst.isEmpty());
-  }
-
-  private static String whenPlayersBuy(final GameSequence sequence) {
-    if (!hasPurchaseBeforeCombatMove(sequence)) {
-      return AFTER;
-    }
-    return hasPurchaseAfterCombatMove(sequence) ? BEFORE + " or " + AFTER : BEFORE;
   }
 
   private static String joinReasons(final List<String> reasons) {

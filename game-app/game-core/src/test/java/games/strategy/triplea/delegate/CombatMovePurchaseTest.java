@@ -140,7 +140,7 @@ final class CombatMovePurchaseTest {
         GameProperties.writeEditableProperties(data.getProperties().getEditableProperties());
     final List<IEditableProperty<?>> edited = GameProperties.readEditableProperties(fromBot);
     edited.stream()
-        .filter(p -> p.getName().equals(Constants.MERGE_PURCHASE_COMBAT_MOVE))
+        .filter(p -> p.getName().equals(Constants.MERGE_PURCHASE_AND_MOVE))
         .map(p -> (IEditableProperty<Object>) p)
         .findFirst()
         .orElseThrow()
@@ -182,14 +182,14 @@ final class CombatMovePurchaseTest {
         (IEditableProperty<Boolean>)
             data.getProperties()
                 .getEditablePropertiesByName()
-                .get(Constants.MERGE_PURCHASE_COMBAT_MOVE);
+                .get(Constants.MERGE_PURCHASE_AND_MOVE);
     option.setValue(on);
   }
 
   private static IEditableProperty<?> gameOption(final GameData data) {
     return data.getProperties()
         .getEditablePropertiesByName()
-        .get(Constants.MERGE_PURCHASE_COMBAT_MOVE);
+        .get(Constants.MERGE_PURCHASE_AND_MOVE);
   }
 
   @Test
@@ -239,49 +239,39 @@ final class CombatMovePurchaseTest {
       final BooleanProperty option, final String note, final String explanation) {
     assertThat(option.getNote()).isEqualTo(note);
     assertThat(option.getDescription())
-        .endsWith("Buy units during combat move instead of before it.<br>" + explanation);
+        .endsWith(
+            "Buy units during your move instead of in a separate purchase phase.<br>"
+                + explanation);
   }
 
   @Test
   void textsWhenTheMapDoesNotSetTheOption() {
     assertTexts(
-        CombatMovePurchase.newGameOption(true, null, Set.of(), false, "before"),
+        CombatMovePurchase.newGameOption(true, null, Set.of(), false),
         "Recommended for this map",
         "Nothing in this map's rules happens between the two phases.");
     assertTexts(
-        CombatMovePurchase.newGameOption(true, null, Set.of(), true, "before"),
+        CombatMovePurchase.newGameOption(true, null, Set.of(), true),
         "Recommended for this map",
         "Some extra information may be visible while buying (AA losses, etc.), but this is deemed minor.");
     assertTexts(
-        CombatMovePurchase.newGameOption(false, null, Set.of(RISKY, UNCLEAR), true, "before"),
+        CombatMovePurchase.newGameOption(false, null, Set.of(RISKY, UNCLEAR), true),
         "Not recommended for this map",
         "Between the two phases, dice can be rolled. You can still turn it on.");
     assertTexts(
-        CombatMovePurchase.newGameOption(false, null, Set.of(UNCLEAR), true, "before"),
+        CombatMovePurchase.newGameOption(false, null, Set.of(UNCLEAR), true),
         "Unclear for this map",
         "This map's XML has complex features. You can still turn it on.");
   }
 
   @Test
-  void textsWhenTheMapBuysAfterCombatMove() {
-    assertThat(CombatMovePurchase.newGameOption(true, null, Set.of(), true, "after"))
-        .satisfies(
-            option ->
-                assertThat(option.getDescription())
-                    .endsWith(
-                        "Buy units during combat move instead of after it.<br>"
-                            + "Something can happen between the two phases, but this is deemed"
-                            + " minor."));
-  }
-
-  @Test
   void textsWhenTheMapSetsTheOption() {
     assertTexts(
-        CombatMovePurchase.newGameOption(true, true, Set.of(RISKY), false, "before"),
+        CombatMovePurchase.newGameOption(true, true, Set.of(RISKY), false),
         "Not recommended for this map",
         "Between the two phases, dice can be rolled.<br>This map turns it on by default.");
     assertTexts(
-        CombatMovePurchase.newGameOption(false, false, Set.of(), false, "before"),
+        CombatMovePurchase.newGameOption(false, false, Set.of(), false),
         "Recommended for this map",
         "Nothing in this map's rules happens between the two phases."
             + "<br>This map turns it off by default.");
@@ -296,9 +286,7 @@ final class CombatMovePurchaseTest {
             "c: territories can change owner",
             "d: units can be added or removed");
 
-    assertThat(
-            CombatMovePurchase.newGameOption(false, null, reasons, false, "before")
-                .getDescription())
+    assertThat(CombatMovePurchase.newGameOption(false, null, reasons, false).getDescription())
         .contains(
             "Between the two phases, units can be added or removed, territories can change owner,"
                 + " money can change and more.");
@@ -310,7 +298,7 @@ final class CombatMovePurchaseTest {
         GameProperties.writeEditableProperties(data.getProperties().getEditableProperties());
 
     assertThat(GameProperties.readEditableProperties(bytes))
-        .filteredOn(option -> option.getName().equals(Constants.MERGE_PURCHASE_COMBAT_MOVE))
+        .filteredOn(option -> option.getName().equals(Constants.MERGE_PURCHASE_AND_MOVE))
         .singleElement()
         .satisfies(option -> assertThat(option.getNote()).isEqualTo("Recommended for this map"));
   }
@@ -331,7 +319,7 @@ final class CombatMovePurchaseTest {
     final byte[] bytes = IoUtils.writeToMemory(os -> GameDataManager.saveGameText(os, data));
     final GameData loaded = GameDataManager.loadGame(new ByteArrayInputStream(bytes)).orElseThrow();
 
-    assertThat(Properties.getMergePurchaseCombatMove(loaded.getProperties())).isTrue();
+    assertThat(Properties.getMergePurchaseAndMove(loaded.getProperties())).isTrue();
   }
 
   @Test
@@ -341,9 +329,9 @@ final class CombatMovePurchaseTest {
     final byte[] bytes = IoUtils.writeToMemory(os -> GameDataManager.saveGame(os, data));
     final GameData loaded = GameDataManager.loadGame(new ByteArrayInputStream(bytes)).orElseThrow();
 
-    assertThat(Properties.getMergePurchaseCombatMove(loaded.getProperties())).isTrue();
+    assertThat(Properties.getMergePurchaseAndMove(loaded.getProperties())).isTrue();
     assertThat(loaded.getProperties().getEditableProperties())
-        .filteredOn(p -> p.getName().equals(Constants.MERGE_PURCHASE_COMBAT_MOVE))
+        .filteredOn(p -> p.getName().equals(Constants.MERGE_PURCHASE_AND_MOVE))
         .hasSize(1);
   }
 
@@ -697,13 +685,6 @@ final class CombatMovePurchaseTest {
         .containsSubsequence("russianPurchase", "russianCombatMove", "russianCombatPurchase")
         .containsSubsequence("germanCombatMove", "germanPurchase")
         .doesNotContain("germanCombatPurchase");
-    CombatMovePurchase.addGameOption(data);
-    assertThat(
-            data.getProperties()
-                .getEditablePropertiesByName()
-                .get(Constants.MERGE_PURCHASE_COMBAT_MOVE)
-                .getDescription())
-        .contains("instead of before or after it.");
   }
 
   @Test
@@ -774,9 +755,8 @@ final class CombatMovePurchaseTest {
     assertThat(
             data.getProperties()
                 .getEditablePropertiesByName()
-                .get(Constants.MERGE_PURCHASE_COMBAT_MOVE)
+                .get(Constants.MERGE_PURCHASE_AND_MOVE)
                 .getDescription())
-        .contains("Buy units during combat move instead of after it.")
         .contains("Nothing in this map's rules happens between the two phases.");
   }
 

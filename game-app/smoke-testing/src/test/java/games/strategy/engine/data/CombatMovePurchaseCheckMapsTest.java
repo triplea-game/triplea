@@ -40,12 +40,9 @@ class CombatMovePurchaseCheckMapsTest {
     final GameData data = GameTestUtils.loadGameData("World_At_War.xml");
 
     final var option =
-        data.getProperties()
-            .getEditablePropertiesByName()
-            .get(Constants.MERGE_PURCHASE_COMBAT_MOVE);
+        data.getProperties().getEditablePropertiesByName().get(Constants.MERGE_PURCHASE_AND_MOVE);
     assertThat(option.getValue()).isEqualTo(true);
     assertThat(option.getDescription())
-        .contains("instead of after it")
         .contains("Nothing in this map's rules happens between the two phases.");
   }
 
@@ -89,7 +86,7 @@ class CombatMovePurchaseCheckMapsTest {
         loadWithProperty(xmlName, value, "editable=\"true\"><boolean/></property>", folder);
 
     assertThat(data.getProperties().getEditableProperties())
-        .filteredOn(p -> p.getName().equals(Constants.MERGE_PURCHASE_COMBAT_MOVE))
+        .filteredOn(p -> p.getName().equals(Constants.MERGE_PURCHASE_AND_MOVE))
         .singleElement()
         .satisfies(
             option -> {
@@ -105,8 +102,8 @@ class CombatMovePurchaseCheckMapsTest {
     final GameData data = loadWithProperty("WW2v3-1941.xml", value, "/>", folder);
 
     assertThat(data.getProperties().getEditablePropertiesByName())
-        .doesNotContainKey(Constants.MERGE_PURCHASE_COMBAT_MOVE);
-    assertThat(Properties.getMergePurchaseCombatMove(data.getProperties())).isEqualTo(value);
+        .doesNotContainKey(Constants.MERGE_PURCHASE_AND_MOVE);
+    assertThat(Properties.getMergePurchaseAndMove(data.getProperties())).isEqualTo(value);
   }
 
   private static GameData loadWithProperty(
@@ -118,7 +115,7 @@ class CombatMovePurchaseCheckMapsTest {
         changed,
         xml.replaceFirst(
             "</propertyList>",
-            "<property name=\"Merge Purchase + Combat-Move\" value=\""
+            "<property name=\"Merge Purchase and Move\" value=\""
                 + value
                 + "\" "
                 + end
@@ -139,9 +136,7 @@ class CombatMovePurchaseCheckMapsTest {
       final GameData data = GameDataManager.loadGame(input).orElseThrow();
 
       final var option =
-          data.getProperties()
-              .getEditablePropertiesByName()
-              .get(Constants.MERGE_PURCHASE_COMBAT_MOVE);
+          data.getProperties().getEditablePropertiesByName().get(Constants.MERGE_PURCHASE_AND_MOVE);
       assertThat(option.getValue()).isEqualTo(false);
       assertThat(option.getDescription()).contains("units can be added or removed");
     }

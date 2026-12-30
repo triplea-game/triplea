@@ -15,7 +15,6 @@ and more when hovering over it:
 |---|---|---|
 | Recommended for this map | Nothing in this map's rules happens between the two phases. | On |
 | Recommended for this map | Some extra information may be visible while buying (AA losses, etc.), but this is deemed minor. | On |
-| Recommended for this map | Something can happen between the two phases, but this is deemed minor. | On |
 | Not recommended for this map | Between the two phases, *reasons*. You can still turn it on. | Off |
 | Unclear for this map | This map's XML has complex features. You can still turn it on. | Off |
 
@@ -32,7 +31,7 @@ later.
 To decide it yourself, add this line to the `<propertyList>`:
 
 ```xml
-<property name="Merge Purchase + Combat-Move" value="false" editable="false"/>
+<property name="Merge Purchase and Move" value="false" editable="false"/>
 ```
 
 - `value`: `true` to buy during combat move, `false` to buy in the purchase step only.
