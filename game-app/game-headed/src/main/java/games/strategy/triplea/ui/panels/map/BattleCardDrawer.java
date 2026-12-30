@@ -1129,9 +1129,28 @@ final class BattleCardDrawer {
     lines.addAll(unitLinesThatFit(second, units.get(second), linesThatFit - firstOfSecond, placed));
     if (unitsInRows) {
       lines.set(firstOfSecond, divided(lines.get(firstOfSecond)));
+      lines.addFirst(remainingLine(placed));
+    } else {
+      lines.set(0, divided(lines.getFirst()));
     }
-    lines.set(0, divided(lines.getFirst()));
     return lines;
+  }
+
+  /** Stands in the thin line above the units, so that it takes little room. */
+  private Line remainingLine(final PlacedCard placed) {
+    final Piece text = text(I18n.text("calc.BattleCardDrawer.remaining"), LABEL_FONT, LABEL);
+    return new Line(
+        List.of(
+            new Piece(
+                text.width(),
+                text.height(),
+                (left, middle) -> {
+                  text.painter().paint(left, middle);
+                  final int start = left + text.width() + LABEL_GAP;
+                  g.setColor(POWER_DIVIDER);
+                  g.fillRect(start, middle, left + contentWidth(placed) - DIVIDER_INSET - start, 1);
+                })),
+        UNIT_LINE_GAP);
   }
 
   private static Line divided(final Line line) {
@@ -1179,7 +1198,8 @@ final class BattleCardDrawer {
   }
 
   private int linesOfUnitsThatFit(final int height) {
-    final int gaps = unitsInRows ? 2 * DIVIDED_GAP - UNIT_LINE_GAP : DIVIDED_GAP;
+    final int heading = UNIT_LINE_GAP + g.getFontMetrics(LABEL_FONT).getHeight();
+    final int gaps = unitsInRows ? heading + DIVIDED_GAP : DIVIDED_GAP;
     return (height - gaps + UNIT_LINE_GAP) / (unitLineHeight() + UNIT_LINE_GAP);
   }
 
@@ -1194,6 +1214,7 @@ final class BattleCardDrawer {
   /** Fewer units can fill the lines of a number better, and can fit where all of them did not. */
   private Line emptyLineAsLargeAs(
       final List<Line> unitLines, final Map<Side, List<CountedUnits>> units, final int maxHeight) {
+    // besides the line that names them
     final int fewestLines =
         units.values().stream()
             .mapToInt(
@@ -1203,7 +1224,8 @@ final class BattleCardDrawer {
                         : 1)
             .sum();
     final boolean asWideAsNow =
-        unitLines.size() <= fewestLines && (!unitsInRows || heightOf(unitLines) <= maxHeight);
+        unitLines.size() <= fewestLines + (unitsInRows ? 1 : 0)
+            && (!unitsInRows || heightOf(unitLines) <= maxHeight);
     return new Line(
         List.of(
             new Piece(
