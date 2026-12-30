@@ -986,6 +986,8 @@ final class BattleCardDrawer {
         .setBounds(bounds.x + bounds.width - PADDING - BUTTON_WIDTH, top, BUTTON_WIDTH, height);
     drawButton(placed.back(), Math.PI, card.canGoBack());
     drawButton(placed.forward(), 0, card.canGoForward());
+    addHint(placed.back(), "calc.BattleCardDrawer.backHint", placed);
+    addHint(placed.forward(), "calc.BattleCardDrawer.forwardHint", placed);
     if (card.isWatched()) {
       addGear(
           card,
@@ -1007,6 +1009,7 @@ final class BattleCardDrawer {
               oldestButtonWidth(),
               height);
       drawControl(oldest, I18n.text("calc.BattleCardDrawer.oldest"), TEXT, true);
+      addHint(oldest, "calc.BattleCardDrawer.oldestHint", placed);
       placed
           .buttons()
           .add(new CardButton(oldest, new OldestButton(card), () -> card.goToOpening(now)));
@@ -1016,6 +1019,7 @@ final class BattleCardDrawer {
       final Rectangle newest =
           new Rectangle(placed.forward().x - BUTTON_GAP - width, top, width, height);
       drawControl(newest, I18n.text("calc.BattleCardDrawer.newest"), GOOD, true);
+      addHint(newest, "calc.BattleCardDrawer.newestHint", placed);
       placed
           .buttons()
           .add(new CardButton(newest, new NewestButton(card), () -> card.goToNewest(now)));
@@ -1028,6 +1032,11 @@ final class BattleCardDrawer {
       }
       y += line.height();
     }
+  }
+
+  private static void addHint(
+      final Rectangle bounds, final String textKey, final PlacedCard placed) {
+    placed.hints().add(new Hint(new Rectangle(bounds), () -> I18n.text(textKey)));
   }
 
   /** {@code angle} turns the arrow, which points to the right, clockwise. */
@@ -2391,7 +2400,7 @@ final class BattleCardDrawer {
     g.setColor(color);
     g.fill(CardGear.centeredAt(bounds.getCenterX(), bounds.getCenterY()));
     g.setComposite(composite);
-    placed.hints().add(new Hint(bounds, () -> I18n.text(hintKey)));
+    addHint(bounds, hintKey, placed);
     placed
         .buttons()
         .add(

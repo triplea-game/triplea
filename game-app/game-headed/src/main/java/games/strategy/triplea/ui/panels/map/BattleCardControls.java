@@ -240,6 +240,11 @@ final class BattleCardControls {
       return closeFinished();
     }
     final Optional<BattleCard> card = cardForKeys();
+    if (card.isEmpty() && isNew && opensLatestFinished(e)) {
+      keysForCard.add(e.getKeyCode());
+      repaint.run();
+      return true;
+    }
     if (e.isControlDown() || movingUnits.getAsBoolean() || card.isEmpty()) {
       // the card may let go of the keys while one is still down, which must not scroll the map
       return keysForCard.contains(e.getKeyCode());
@@ -261,6 +266,14 @@ final class BattleCardControls {
     keysForCard.add(e.getKeyCode());
     repaint.run();
     return true;
+  }
+
+  private boolean opensLatestFinished(final KeyEvent e) {
+    return e.getKeyCode() == KeyEvent.VK_PAGE_UP
+        && !e.isControlDown()
+        && !movingUnits.getAsBoolean()
+        && placed.stream().anyMatch(card -> card.card().isBadge())
+        && story.goToLatestFinished(clock.getAsLong());
   }
 
   private boolean closeFinished() {

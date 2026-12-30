@@ -90,7 +90,10 @@ class BattleCardDrawerTest extends AbstractClientSettingTestCase {
         draw(askForLosses(allKindsOfUnits().subList(0, 2)), new Dimension(1000, 900));
 
     final int endOfCounts =
-        placed.hints().stream().mapToInt(hint -> (int) hint.bounds().getMaxX()).max().orElseThrow();
+        unitHints(placed).stream()
+            .mapToInt(hint -> (int) hint.bounds().getMaxX())
+            .max()
+            .orElseThrow();
     final int firstButton =
         lossButtons(placed).stream().mapToInt(button -> button.bounds().x).min().orElseThrow();
     assertThat(firstButton - endOfCounts).isBetween(0, 12);
@@ -195,12 +198,12 @@ class BattleCardDrawerTest extends AbstractClientSettingTestCase {
     card.roll(
         Side.DEFENSE, null, new DiceRoll(List.of(new Die(5, 1, DieType.MISS)), 0, 0, "British"), 0);
     card.advance(60_000);
-    assertThat(draw(card, new Dimension(1200, 900)).hints()).isEmpty();
+    assertThat(unitHints(draw(card, new Dimension(1200, 900)))).isEmpty();
 
     card.ask(retreatQuestion(), 60_000);
 
-    assertThat(draw(card, new Dimension(1200, 900)).hints()).hasSize(4);
-    assertThat(draw(card, new Dimension(1200, 120)).hints())
+    assertThat(unitHints(draw(card, new Dimension(1200, 900)))).hasSize(4);
+    assertThat(unitHints(draw(card, new Dimension(1200, 120))))
         .as("the answers are more important")
         .isEmpty();
   }
@@ -218,7 +221,7 @@ class BattleCardDrawerTest extends AbstractClientSettingTestCase {
     final Dimension viewport = new Dimension(1200, 900);
     final Rectangle fight = new Rectangle(200, 200, 50, 50);
     final PlacedCard opening = draw(card, viewport, fight, spot);
-    assertThat(opening.hints()).as("the units").isNotEmpty();
+    assertThat(unitHints(opening)).as("the units").isNotEmpty();
 
     card.roll(
         Side.DEFENSE, null, new DiceRoll(List.of(new Die(5, 1, DieType.MISS)), 0, 0, "British"), 0);
@@ -261,7 +264,7 @@ class BattleCardDrawerTest extends AbstractClientSettingTestCase {
     card.ask(retreatQuestion(), 0);
 
     final List<String> hints =
-        draw(card, new Dimension(1200, 900)).hints().stream()
+        unitHints(draw(card, new Dimension(1200, 900))).stream()
             .map(hint -> hint.html().get())
             .toList();
 
@@ -281,7 +284,7 @@ class BattleCardDrawerTest extends AbstractClientSettingTestCase {
     card.setStrengths(EngineStrengths.in(territory("Karelia S.S.R.", gameData), gameData));
     card.ask(retreatQuestion(), 0);
 
-    assertThat(draw(card, new Dimension(1200, 900)).hints())
+    assertThat(unitHints(draw(card, new Dimension(1200, 900))))
         .hasSize(2)
         .noneMatch(hint -> hint.html().get().contains("to infantry"))
         .noneMatch(hint -> hint.html().get().contains("from artillery"));
@@ -305,24 +308,24 @@ class BattleCardDrawerTest extends AbstractClientSettingTestCase {
     card.setStrengths(EngineStrengths.in(territory("Karelia S.S.R.", gameData), gameData));
     card.ask(retreatQuestion(), 0);
     final PlacedCard before = draw(card, new Dimension(1200, 900));
-    assertThat(before.hints()).hasSize(4);
+    assertThat(unitHints(before)).hasSize(4);
     assertDefenderIsBelow(before);
 
     card.lose(Side.OFFENSE, units, 0);
 
     final PlacedCard after = draw(card, new Dimension(1200, 900));
-    assertThat(after.hints()).hasSize(3);
+    assertThat(unitHints(after)).hasSize(3);
     assertDefenderIsBelow(after);
   }
 
   private static void assertDefenderIsBelow(final PlacedCard placed) {
     final Rectangle defender =
-        placed.hints().stream()
+        unitHints(placed).stream()
             .filter(hint -> hint.html().get().contains("armour"))
             .map(BattleCardDrawer.Hint::bounds)
             .findFirst()
             .orElseThrow();
-    assertThat(placed.hints())
+    assertThat(unitHints(placed))
         .filteredOn(hint -> !hint.html().get().contains("armour"))
         .allSatisfy(hint -> assertThat(hint.bounds().getMaxY()).isLessThan(defender.y));
   }
@@ -364,8 +367,30 @@ class BattleCardDrawerTest extends AbstractClientSettingTestCase {
     assertThat(before).isEqualTo(all);
   }
 
+  /** Without those of the buttons at the top. */
+  private static List<BattleCardDrawer.Hint> unitHints(final PlacedCard placed) {
+    return placed.hints().stream()
+        .filter(hint -> hint.bounds().y > placed.back().getMaxY())
+        .toList();
+  }
+
+  @Test
+  void theButtonsAtTheTopTellTheirKeys() {
+    final BattleCard card = newCard(allKindsOfUnits());
+    card.roll(
+        Side.OFFENSE, null, new DiceRoll(List.of(new Die(5, 1, DieType.MISS)), 0, 0, "Germans"), 0);
+    card.advance(60_000);
+    card.goBack(0);
+
+    assertThat(draw(card, new Dimension(1200, 900)).hints())
+        .extracting(hint -> hint.html().get())
+        .anyMatch(text -> text.contains("Page Up"))
+        .anyMatch(text -> text.contains("Page Down"))
+        .anyMatch(text -> text.contains("(End)"));
+  }
+
   private static int unitsShown(final PlacedCard placed) {
-    return (int) placed.hints().stream().filter(hint -> hint.picture().isEmpty()).count();
+    return (int) unitHints(placed).stream().filter(hint -> hint.picture().isEmpty()).count();
   }
 
   @Test
@@ -385,7 +410,7 @@ class BattleCardDrawerTest extends AbstractClientSettingTestCase {
                 new BattleCardSpot(),
                 territory -> new Point2D.Double());
     final BattleCardDrawer.Hint more =
-        placed.hints().stream()
+        unitHints(placed).stream()
             .filter(hint -> hint.picture().isPresent())
             .findFirst()
             .orElseThrow();
@@ -597,7 +622,7 @@ class BattleCardDrawerTest extends AbstractClientSettingTestCase {
     final PlacedCard placed =
         draw(askForLosses(allKindsOfUnits().subList(0, 1)), new Dimension(1000, 900));
 
-    assertThat(placed.hints().getFirst().html().get()).startsWith("1 infantry of British");
+    assertThat(unitHints(placed).getFirst().html().get()).startsWith("1 infantry of British");
   }
 
   @Test
@@ -607,7 +632,7 @@ class BattleCardDrawerTest extends AbstractClientSettingTestCase {
 
     final PlacedCard placed = draw(askForLosses(battleships), new Dimension(1000, 900));
 
-    assertThat(placed.hints())
+    assertThat(unitHints(placed))
         .extracting(hint -> hint.html().get())
         .hasSize(2)
         .allMatch(text -> text.startsWith("3 battleship of British<br />"));
@@ -961,7 +986,7 @@ class BattleCardDrawerTest extends AbstractClientSettingTestCase {
 
     final PlacedCard placed = draw(card, new Dimension(1000, 800));
 
-    assertThat(placed.hints().stream().map(hint -> hint.html().get()))
+    assertThat(unitHints(placed).stream().map(hint -> hint.html().get()))
         .anyMatch(text -> text.startsWith("1 battleship") && !text.contains("Damaged"))
         .anyMatch(text -> text.startsWith("2 battleship") && text.contains("Damaged"));
   }

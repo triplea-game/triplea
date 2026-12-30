@@ -112,6 +112,48 @@ class BattleCardControlsTest extends AbstractClientSettingTestCase {
   }
 
   @Test
+  void pageUpOpensTheLatestResultWhenNoCardIsOpen() {
+    final BattleCard earlier = finishedCard();
+    final BattleCard later = finishedCard();
+    story.setCards(List.of(earlier, later));
+    handler.setPlaced(List.of());
+    assertThat(press(KeyEvent.VK_PAGE_UP, 0)).as("no result on the map").isFalse();
+    handler.keyReleased(key(KeyEvent.VK_PAGE_UP, 0));
+
+    handler.setPlaced(List.of(badge(earlier), badge(later)));
+    movingUnits = true;
+    assertThat(press(KeyEvent.VK_PAGE_UP, 0)).as("moving units").isFalse();
+    handler.keyReleased(key(KeyEvent.VK_PAGE_UP, 0));
+    movingUnits = false;
+
+    tap(KeyEvent.VK_PAGE_UP, 0);
+    assertThat(story.getLookedAt()).contains(later);
+
+    tap(KeyEvent.VK_PAGE_UP, 0);
+    assertThat(story.getLookedAt()).contains(earlier);
+  }
+
+  private static BattleCard finishedCard() {
+    final BattleCard finished = newCard();
+    roll(finished);
+    finished.keep();
+    finished.end("Germans win", 0);
+    finished.advance(60_000);
+    return finished;
+  }
+
+  private static PlacedCard badge(final BattleCard card) {
+    return new PlacedCard(
+        card,
+        new Rectangle(300, 100, 80, 20),
+        new Rectangle(),
+        new Rectangle(),
+        List.of(),
+        List.of(),
+        List.of());
+  }
+
+  @Test
   void pageUpAndDownGoToOtherBattles() {
     final BattleCard finished = newCard();
     roll(finished);

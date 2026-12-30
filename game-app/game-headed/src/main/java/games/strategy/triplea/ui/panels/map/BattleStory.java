@@ -3,7 +3,9 @@ package games.strategy.triplea.ui.panels.map;
 import games.strategy.engine.data.Territory;
 import java.util.List;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.function.Consumer;
+import java.util.stream.IntStream;
 import javax.annotation.Nullable;
 import lombok.RequiredArgsConstructor;
 
@@ -90,6 +92,14 @@ final class BattleStory {
 
   void goToBattleAfter(final BattleCard card, final long now) {
     goToOtherBattle(cards.indexOf(card) + 1, now);
+  }
+
+  /** Whether there was one, which then opens where it was fought. */
+  boolean goToLatestFinished(final long now) {
+    final OptionalInt latest =
+        IntStream.range(0, cards.size()).filter(i -> cards.get(i).isBadge()).max();
+    latest.ifPresent(index -> goToOtherBattle(index, now));
+    return latest.isPresent();
   }
 
   private void goToOtherBattle(final int index, final long now) {
