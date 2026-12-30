@@ -190,10 +190,14 @@ class BattleCardDrawerTest extends AbstractClientSettingTestCase {
     final List<Unit> units = allKindsOfUnits().subList(0, 6);
     final BattleCard card = newCard(units);
     card.setStrengths(strengthsByType());
+    assertThat(draw(card, new Dimension(1200, 900)).hints()).as("before the battle").hasSize(6);
     card.lose(Side.OFFENSE, units.subList(0, 2), 0);
+    card.roll(
+        Side.DEFENSE, null, new DiceRoll(List.of(new Die(5, 1, DieType.MISS)), 0, 0, "British"), 0);
+    card.advance(60_000);
     assertThat(draw(card, new Dimension(1200, 900)).hints()).isEmpty();
 
-    card.ask(retreatQuestion(), 0);
+    card.ask(retreatQuestion(), 60_000);
 
     assertThat(draw(card, new Dimension(1200, 900)).hints()).hasSize(4);
     assertThat(draw(card, new Dimension(1200, 120)).hints())
@@ -930,6 +934,21 @@ class BattleCardDrawerTest extends AbstractClientSettingTestCase {
     card.goBack(60_000);
     card.close();
     assertThat(newDrawer(viewport).drawBadge(card, fight, spot).bounds()).isEqualTo(row);
+  }
+
+  @Test
+  void theLatestBattlesThatFitAreListedInTheirOrder() {
+    final List<BattleCard> battles =
+        Stream.generate(() -> newCard(allKindsOfUnits().subList(0, 2))).limit(9).toList();
+
+    final List<PlacedCard> list = newDrawer(new Dimension(600, 150)).drawList(battles);
+
+    assertThat(list).hasSizeBetween(2, 8);
+    assertThat(list)
+        .extracting(PlacedCard::card)
+        .containsExactlyElementsOf(battles.subList(9 - list.size(), 9));
+    assertThat(list.getLast().bounds().getMaxY()).isLessThanOrEqualTo(150);
+    assertThat(list.get(1).bounds().y).isGreaterThan((int) list.get(0).bounds().getMaxY());
   }
 
   private BattleCardDrawer newDrawer(final Dimension viewport) {
