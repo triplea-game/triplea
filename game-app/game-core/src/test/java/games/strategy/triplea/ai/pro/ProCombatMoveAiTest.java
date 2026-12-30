@@ -500,6 +500,37 @@ class ProCombatMoveAiTest {
     assertThat(attackersIn("Yunnan", ww2v3)).filteredOn("infantry"::equals).hasSize(3);
   }
 
+  /// Taking Yunnan frees the guards. Sudan's fighter is worth more than West Africa, but it takes
+  /// all of French Equatorial Africa's infantry and Egypt's only one, and leaves Egypt's factory
+  /// to the British next door.
+  @Test
+  void hardBetaKeepsTheOnlyGuardOfAFactoryWhenItGivesUpACheapAttack() {
+    final GameData ww2v3 = emptyMapWithChinaIn("Yunnan");
+    final GamePlayer british = british(ww2v3);
+    final GamePlayer japanese = japanese(ww2v3);
+    addTo(territory("India", ww2v3), infantry(ww2v3).create(1, british));
+    addTo(territory("Burma", ww2v3), infantry(ww2v3).create(1, japanese));
+    addTo(territory("French Indo-China Thailand", ww2v3), infantry(ww2v3).create(2, japanese));
+    addTo(territory("Kwangtung", ww2v3), fighter(ww2v3).create(3, japanese));
+    final Territory egypt = territory("Egypt", ww2v3);
+    final Territory sudan = territory("Anglo-Egypt Sudan", ww2v3);
+    final Territory westAfrica = territory("French West Africa", ww2v3);
+    final Territory transJordan = territory("Trans-Jordan", ww2v3);
+    List.of(sudan, westAfrica, transJordan).forEach(t -> t.setOwner(british));
+    addTo(egypt, factory(ww2v3).create(1, japanese));
+    addTo(egypt, infantry(ww2v3).create(1, japanese));
+    addTo(territory("French Equatorial Africa", ww2v3), infantry(ww2v3).create(3, japanese));
+    addTo(transJordan, infantry(ww2v3).create(9, british));
+    addTo(sudan, fighter(ww2v3).create(1, british));
+    addTo(westAfrica, infantry(ww2v3).create(1, british));
+
+    moveInCombat(
+        new ProAi("Japanese", "Hard Beta (AI)", true), ww2v3, japanese, "japaneseCombatMove");
+
+    assertThat(attackersIn("Yunnan", ww2v3)).isNotEmpty();
+    assertThat(attackersIn("Egypt", ww2v3)).contains("infantry");
+  }
+
   /// The plane in Kiangsu reaches both battles, the one in Burma only Yunnan. Russia's tanks retake
   /// Buryatia, whose lone infantry the ones from Manchuria beat without planes, and nobody retakes
   /// Yunnan.
@@ -588,6 +619,36 @@ class ProCombatMoveAiTest {
     assertThat(norway.getMatches(Matches.unitIsOwnedBy(british)))
         .extracting(u -> u.getType().getName())
         .containsExactly("infantry");
+  }
+
+  /// The German cruisers reach every zone beside Norway, but not the one beside Morocco.
+  @Test
+  void hardBetaLandsElsewhereWhenTheEnemyFleetWouldSinkTheTransport() {
+    final GameData ww2v3 = TestMapGameData.WW2V3_1941.getGameData();
+    makeGameLowLuck(ww2v3);
+    final GamePlayer british = british(ww2v3);
+    final GamePlayer germans = germans(ww2v3);
+    for (final Territory t : ww2v3.getMap().getTerritories()) {
+      removeFrom(t, t.getUnits());
+      if (!t.isWater() && !t.getOwner().isNull()) {
+        t.setOwner(british);
+      }
+    }
+    final Territory norway = territory("Norway", ww2v3);
+    final Territory morocco = territory("Morocco Algeria", ww2v3);
+    norway.setOwner(germans);
+    morocco.setOwner(germans);
+    addTo(norway, infantry(ww2v3).create(1, germans));
+    addTo(territory("5 Sea Zone", ww2v3), unitType("cruiser", ww2v3).create(3, germans));
+    addTo(territory("United Kingdom", ww2v3), infantry(ww2v3).create(1, british));
+    addTo(territory("United Kingdom", ww2v3), armour(ww2v3).create(1, british));
+    addTo(territory("United Kingdom", ww2v3), bomber(ww2v3).create(1, british));
+    addTo(territory("8 Sea Zone", ww2v3), transport(ww2v3).create(1, british));
+
+    moveInCombat(new ProAi("British", "Hard Beta (AI)", true), ww2v3, british, "britishCombatMove");
+
+    assertThat(norway.getMatches(Matches.unitIsOwnedBy(british))).isEmpty();
+    assertThat(morocco.getMatches(Matches.unitIsOwnedBy(british))).isNotEmpty();
   }
 
   /// The landing and the fighter beat the lone German fighter in Morocco without the bomber. At sea
@@ -964,23 +1025,35 @@ class ProCombatMoveAiTest {
   /// Three defenders kill at most three of the four infantry before the fighters can retreat.
   @Test
   void idleFightersJoinADoubtfulBattleThatCannotCostThemInTheFirstRound() {
-    assertThat(fightersJoiningALandingOfFourAgainst(3, true)).isNotEmpty();
-    assertThat(fightersJoiningALandingOfFourAgainst(4, true)).isEmpty();
+    assertThat(fightersJoiningAnAttackByLandOfFourAgainst(3)).isNotEmpty();
+    assertThat(fightersJoiningAnAttackByLandOfFourAgainst(4)).isEmpty();
   }
 
+  /// The rules let the fighters retreat from a landing, but the AI stays while landed units fight.
   @Test
-  void idleFightersStayOutOfADoubtfulBattleTheyCannotRetreatFrom() {
-    assertThat(fightersJoiningALandingOfFourAgainst(3, false)).isEmpty();
+  void idleFightersStayOutOfADoubtfulLanding() {
+    assertThat(fightersJoiningTheLanding(landingOfFourAgainst(3))).isEmpty();
   }
 
-  private static List<Unit> fightersJoiningALandingOfFourAgainst(
-      final int defenders, final boolean canPlanesRetreat) {
+  private static List<Unit> fightersJoiningAnAttackByLandOfFourAgainst(final int defenders) {
+    final GameData ww2v3 = landingOfFourAgainst(defenders);
+    final List<Unit> fighters = territory("53 Sea Zone", ww2v3).getMatches(Matches.unitIsAir());
+    return planesJoiningTheLanding(
+        ww2v3,
+        (ai, attack) -> {
+          attack.getAmphibAttackMap().clear();
+          ai.joinSafeBattles(
+              List.of(attack), battle -> new ArrayList<>(fighters), ww2v3, japanese(ww2v3));
+        });
+  }
+
+  private static GameData landingOfFourAgainst(final int defenders) {
     final GameData ww2v3 = japaneseFleetBesideHawaii(4);
-    ww2v3.getProperties().set(Constants.PARTIAL_AMPHIBIOUS_RETREAT, canPlanesRetreat);
+    ww2v3.getProperties().set(Constants.PARTIAL_AMPHIBIOUS_RETREAT, true);
     addTo(
         territory("Hawaiian Islands", ww2v3),
         infantry(ww2v3).create(defenders - 1, americans(ww2v3)));
-    return fightersJoiningTheLanding(ww2v3);
+    return ww2v3;
   }
 
   @Test

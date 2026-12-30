@@ -428,13 +428,14 @@ public class ProCombatMoveAi {
     List<Unit> alreadyMovedUnits = moveOneDefenderToLandTerritoriesBorderingEnemy(attackOptions);
     final List<ProTerritory> beforeWorthCheck = new ArrayList<>(attackOptions);
     determineUnitsToAttackWith(attackOptions, alreadyMovedUnits);
+    final List<Unit> guards = List.copyOf(alreadyMovedUnits);
     if (proData.isBeta() && attackOptions.size() < beforeWorthCheck.size()) {
       alreadyMovedUnits =
           releaseGuardsThatCostAnAttack(
               attackOptions, beforeWorthCheck, alreadyMovedUnits, moveOptionsBeforeGuards);
     }
     if (proData.isBeta()) {
-      giveUpCheapAttacksForBetterOnes(attackOptions, beforeWorthCheck, alreadyMovedUnits);
+      giveUpCheapAttacksForBetterOnes(attackOptions, beforeWorthCheck, alreadyMovedUnits, guards);
       dropAttacksThatCostTheirPlanes(attackOptions, alreadyMovedUnits);
     }
     reAddRemovedAmphibAttacks(
@@ -451,7 +452,8 @@ public class ProCombatMoveAi {
     }
     final Set<Territory> exposedLandings = removeTerritoriesWhereTransportsAreExposed();
     if (proData.isBeta() && !exposedLandings.isEmpty()) {
-      attackWithoutLandingIn(exposedLandings, attackOptions, alreadyMovedUnits);
+      attackWithoutLandingIn(
+          exposedLandings, attackOptions, beforeWorthCheck, removedBySelection, alreadyMovedUnits);
     }
   }
 
@@ -531,6 +533,7 @@ public class ProCombatMoveAi {
   private record PlanningState(
       Map<Unit, Set<Territory>> moveOptions,
       ProOtherMoveOptions enemyAttackOptions,
+      Map<ProTransport, Map<Territory, Set<Territory>>> landings,
       Map<ProTerritory, BattleFacts> battles) {}
 
   /** What a choice or a plan records about one battle. */
@@ -553,9 +556,14 @@ public class ProCombatMoveAi {
               patd.getMaxEnemyUnits(),
               patd.getMaxEnemyBombardUnits()));
     }
+    final Map<ProTransport, Map<Territory, Set<Territory>>> landings = new HashMap<>();
+    for (final ProTransport transport : territoryManager.getAttackOptions().getTransportList()) {
+      landings.put(transport, new HashMap<>(transport.getTransportMap()));
+    }
     return new PlanningState(
         new HashMap<>(territoryManager.getAttackOptions().getUnitMoveMap()),
         territoryManager.getEnemyAttackOptions(),
+        landings,
         battles);
   }
 
@@ -565,6 +573,8 @@ public class ProCombatMoveAi {
     territoryManager.setEnemyAttackOptions(state.enemyAttackOptions());
     // A plan that releases guards can leave the planes choosing among all attacks
     planesMayFillHeldLandFirst = false;
+    // A plan takes the landings it calls off out of the transports' options
+    state.landings().forEach((transport, landings) -> transport.getTransportMap().putAll(landings));
     state
         .battles()
         .forEach(
@@ -1522,12 +1532,7 @@ public class ProCombatMoveAi {
         determineUnitsToAttackWith(trial, kept);
         final List<Unit> leavingOpen = findAttackingGuardsWithoutReplacement(guards);
         irreplaceable.addAll(leavingOpen);
-        final double worth =
-            totalWorth(trial)
-                - leavingOpen.stream()
-                    .map(proData::getUnitTerritory)
-                    .mapToDouble(this::costOfLeavingOpen)
-                    .sum();
+        final double worth = totalWorth(trial) - costOfLeavingOpen(leavingOpen);
         if (worth > bestWorth) {
           best = trial;
           bestWorth = worth;
@@ -1568,6 +1573,13 @@ public class ProCombatMoveAi {
     }
   }
 
+  private double costOfLeavingOpen(final List<Unit> guards) {
+    return guards.stream()
+        .map(proData::getUnitTerritory)
+        .mapToDouble(this::costOfLeavingOpen)
+        .sum();
+  }
+
   /** What the enemy gains by walking into {@code t}; a factory or capital always stays guarded. */
   private double costOfLeavingOpen(final Territory t) {
     return isCapitalOrFactory(t) ? Double.POSITIVE_INFINITY : tradedTerritoryWorth(t, data);
@@ -1575,16 +1587,19 @@ public class ProCombatMoveAi {
 
   /**
    * Plans again without the least valuable attacks while a more valuable one is dropped, and keeps
-   * the plan whose attacks are worth most together. eg: Russia gives up Norway when it needs those
-   * units to take an almost empty Berlin.
+   * the plan whose attacks are worth most together, less the territories that attacking {@code
+   * guards} leave open. eg: Russia gives up Norway when it needs those units to take an almost
+   * empty Berlin.
    */
   private void giveUpCheapAttacksForBetterOnes(
       final List<ProTerritory> attackOptions,
       final List<ProTerritory> beforeWorthCheck,
+      final List<Unit> kept,
       final List<Unit> guards) {
     final List<ProTerritory> candidates = new ArrayList<>(beforeWorthCheck);
     List<ProTerritory> best = List.copyOf(attackOptions);
-    double bestWorth = totalWorth(best);
+    double bestWorth =
+        totalWorth(best) - costOfLeavingOpen(findAttackingGuardsWithoutReplacement(guards));
     Optional<ProTerritory> cheapest = findCheapestAttackBelowADroppedOne(candidates, best);
     if (cheapest.isEmpty()) {
       return;
@@ -1592,8 +1607,9 @@ public class ProCombatMoveAi {
     while (cheapest.isPresent()) {
       candidates.remove(cheapest.get());
       final List<ProTerritory> trial = new ArrayList<>(candidates);
-      determineUnitsToAttackWith(trial, guards);
-      final double worth = totalWorth(trial);
+      determineUnitsToAttackWith(trial, kept);
+      final double worth =
+          totalWorth(trial) - costOfLeavingOpen(findAttackingGuardsWithoutReplacement(guards));
       if (worth > bestWorth) {
         ProLogger.debug("Better attacks without " + cheapest.get().getTerritory().getName());
         best = trial;
@@ -1603,7 +1619,7 @@ public class ProCombatMoveAi {
     }
     attackOptions.clear();
     attackOptions.addAll(best);
-    determineUnitsToAttackWith(attackOptions, guards);
+    determineUnitsToAttackWith(attackOptions, kept);
   }
 
   /**
@@ -1830,17 +1846,23 @@ public class ProCombatMoveAi {
     return irreplaceable;
   }
 
-  /** Plans the attacks again with no transport sent to {@code exposedLandings}. */
+  /**
+   * Plans the attacks again with no transport sent to {@code exposedLandings}, so that it can land
+   * its units elsewhere.
+   */
   private void attackWithoutLandingIn(
       final Set<Territory> exposedLandings,
       final List<ProTerritory> attackOptions,
+      final List<ProTerritory> beforeWorthCheck,
+      final List<ProTerritory> removedBySelection,
       final List<Unit> alreadyMovedUnits) {
     territoryManager
         .getAttackOptions()
-        .getTransportMoveMap()
-        .values()
-        .forEach(targets -> targets.removeAll(exposedLandings));
+        .getTransportList()
+        .forEach(transport -> transport.getTransportMap().keySet().removeAll(exposedLandings));
     determineUnitsToAttackWith(attackOptions, alreadyMovedUnits);
+    reAddRemovedAmphibAttacks(
+        attackOptions, beforeWorthCheck, removedBySelection, alreadyMovedUnits);
     ProMoveUtils.calculateAmphibRoutes(
         proData, player, territoryManager.getAttackOptions().getTerritoryMap(), true);
     refreshEnemyAttackOptions(attackOptions);
@@ -3927,8 +3949,9 @@ public class ProCombatMoveAi {
 
   /**
    * Whether land units cheaper than all of {@code planes}, sorted by value, take every hit of the
-   * first round, after which the planes can retreat, or of the whole battle if they can't. The AI
-   * loses a plane rather than its last land unit, so one has to be left.
+   * first round, after which the planes can retreat, or of the whole battle for a landing, which
+   * the AI doesn't leave while a landed unit fights. It loses a plane rather than its last land
+   * unit, so one has to be left.
    */
   private boolean isSafeForPlanes(final ProTerritory battle, final List<Unit> planes) {
     final int planeValue = proData.getUnitValue(planes.get(0).getType());
@@ -3938,7 +3961,7 @@ public class ProCombatMoveAi {
             unit ->
                 Matches.unitIsLand().test(unit)
                     && proData.getUnitValue(unit.getType()) < planeValue);
-    if (canPlanesRetreat(battle)) {
+    if (battle.getAmphibAttackMap().isEmpty()) {
       final int maxHits =
           battle.getMaxEnemyDefenders(player).stream()
               .mapToInt(unit -> unit.getUnitAttachment().getDefenseRolls(unit.getOwner()))
@@ -3949,13 +3972,6 @@ public class ProCombatMoveAi {
         with(cheaperLandUnits, CollectionUtils.getMatches(battle.getUnits(), Matches.unitIsAir()));
     return simulateAttack(battle, with(attackers, planes)).getCapturePercentage()
         >= MIN_SAFE_CAPTURE;
-  }
-
-  private boolean canPlanesRetreat(final ProTerritory battle) {
-    return battle.getAmphibAttackMap().isEmpty()
-        || Properties.getWW2V2(data.getProperties())
-        || Properties.getAttackerRetreatPlanes(data.getProperties())
-        || Properties.getPartialAmphibiousRetreat(data.getProperties());
   }
 
   private static List<Territory> getTerritories(final List<ProTerritory> attacks) {
