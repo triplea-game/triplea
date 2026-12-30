@@ -45,6 +45,7 @@ import java.awt.KeyboardFocusManager;
 import java.awt.MouseInfo;
 import java.awt.Point;
 import java.awt.PointerInfo;
+import java.awt.Polygon;
 import java.awt.Rectangle;
 import java.awt.RenderingHints;
 import java.awt.event.ComponentAdapter;
@@ -864,12 +865,22 @@ public class MapPanel extends ImageScrollerLargeView {
     }
   }
 
-  private BattleOddsCardPlacer.Site newCardSite(
+  @VisibleForTesting
+  BattleOddsCardPlacer.Site newCardSite(
       final Territory territory, final MapData mapData, final Collection<UnitsDrawer> drawnUnits) {
     final Point center = mapData.getCenter(territory);
     final AffineTransform zoom = AffineTransform.getScaleInstance(scale, scale);
     final Path2D outline = new Path2D.Double();
-    mapData.getPolygons(territory).forEach(polygon -> outline.append(polygon, false));
+    for (final Polygon polygon : mapData.getPolygons(territory)) {
+      final Rectangle piece = polygon.getBounds();
+      final int x = (int) piece.getCenterX();
+      final int y = (int) piece.getCenterY();
+      final int dx = mapData.scrollWrapX() ? nearestCopy(x, center.x, model.getMaxWidth()) - x : 0;
+      final int dy = mapData.scrollWrapY() ? nearestCopy(y, center.y, model.getMaxHeight()) - y : 0;
+      // moves a copy, as the polygons belong to the map data
+      outline.append(
+          AffineTransform.getTranslateInstance(dx, dy).createTransformedShape(polygon), false);
+    }
 
     final List<Rectangle> unitsHere = new ArrayList<>();
     final List<Rectangle> otherUnits = new ArrayList<>();
