@@ -2,6 +2,7 @@ package org.triplea.io;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.within;
 
 import java.io.IOException;
 import java.net.URISyntaxException;
@@ -9,6 +10,7 @@ import java.nio.file.AccessDeniedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.DisplayName;
@@ -161,13 +163,14 @@ final class FileUtilsTest {
     assertThat(FileUtils.getLastModified(doesNotExist)).isEmpty();
   }
 
-  @SuppressWarnings("OptionalGetWithoutIsPresent")
   @Test
   void getLastModified() throws IOException {
     final Path tempFile = Files.createTempFile("test", "txt");
 
-    assertThat(FileUtils.getLastModified(tempFile)).isPresent();
-    assertThat(FileUtils.getLastModified(tempFile).get().isBefore(Instant.now())).isTrue();
+    assertThat(FileUtils.getLastModified(tempFile))
+        .hasValueSatisfying(
+            lastModified ->
+                assertThat(lastModified).isCloseTo(Instant.now(), within(5, ChronoUnit.SECONDS)));
   }
 
   @Test
