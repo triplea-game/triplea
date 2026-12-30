@@ -764,6 +764,8 @@ public final class TripleAFrame extends JFrame implements QuitHandler {
         if (!inHistory.get()) {
           showHistoryOffEdt();
         }
+        // the history follows the game here, so the results of its battles belong on the map
+        popupBattleCalculator.setHidden(false);
       }
     }
   }

@@ -473,6 +473,18 @@ class BattleCardsTest extends AbstractClientSettingTestCase {
   }
 
   @Test
+  void theNextBattleClosesTheOneBeforeThoughItsLastDiceStillSpin() {
+    start(karelia, Set.of(Side.DEFENSE));
+    cards.roll(oneHit("Germans"), GERMANS_FIRE);
+    cards.end("Germans win");
+    startWithoutFightYet(ukraine, BattleType.NORMAL, Set.of(Side.DEFENSE));
+
+    letTheDiceLand();
+
+    assertThat(shown).extracting(BattleCard::isBadge).containsExactly(true, false);
+  }
+
+  @Test
   void endingThePhaseLeavesNoOpenCardBehind() {
     start(karelia);
     cards.end("Germans win");
