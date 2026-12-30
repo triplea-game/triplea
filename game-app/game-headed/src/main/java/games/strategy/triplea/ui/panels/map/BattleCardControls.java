@@ -6,7 +6,6 @@ import games.strategy.triplea.ui.panels.map.BattleCardDrawer.CardButton;
 import games.strategy.triplea.ui.panels.map.BattleCardDrawer.CloseButton;
 import games.strategy.triplea.ui.panels.map.BattleCardDrawer.Hint;
 import games.strategy.triplea.ui.panels.map.BattleCardDrawer.ListedBattle;
-import games.strategy.triplea.ui.panels.map.BattleCardDrawer.NewestButton;
 import games.strategy.triplea.ui.panels.map.BattleCardDrawer.OldestButton;
 import games.strategy.triplea.ui.panels.map.BattleCardDrawer.PlacedCard;
 import games.strategy.triplea.ui.panels.map.BattleCardDrawer.ScrollButton;
@@ -212,14 +211,7 @@ final class BattleCardControls {
                 // a question can come up under a mouse button that is already down
                 buttonAt(e.getPoint())
                     .filter(button -> button.key().equals(pressedButton))
-                    .ifPresent(
-                        button -> {
-                          if (button.key() instanceof NewestButton) {
-                            story.goToNewest(card, clock.getAsLong());
-                          } else {
-                            button.action().run();
-                          }
-                        });
+                    .ifPresent(button -> button.action().run());
               }
               repaint.run();
             });
@@ -259,7 +251,7 @@ final class BattleCardControls {
       case KeyEvent.VK_PAGE_UP -> story.goToBattleBefore(card.get(), now);
       case KeyEvent.VK_PAGE_DOWN -> story.goToBattleAfter(card.get(), now);
       case KeyEvent.VK_HOME -> story.goToOldest(card.get(), now);
-      case KeyEvent.VK_END -> story.goToNewest(card.get(), now);
+      case KeyEvent.VK_END -> card.get().goToNewest(now);
       case KeyEvent.VK_UP -> story.stepBackRound(card.get(), now);
       case KeyEvent.VK_DOWN -> story.stepForwardRound(card.get(), now);
       default -> {
@@ -308,7 +300,7 @@ final class BattleCardControls {
       keysForCard.add(e.getKeyCode());
       if (isNew) {
         if (e.getKeyCode() == KeyEvent.VK_ENTER) {
-          story.goToNewest(inStory.get(), clock.getAsLong());
+          inStory.get().goToNewest(clock.getAsLong());
         } else if (inStory.get().isWatched()) {
           story.skip(inStory.get(), clock.getAsLong());
         }
@@ -321,7 +313,7 @@ final class BattleCardControls {
       if (held.isPresent()) {
         keysForCard.add(e.getKeyCode());
         if (isNew && e.getKeyCode() == KeyEvent.VK_ENTER) {
-          story.goToNewest(held.get(), clock.getAsLong());
+          held.get().goToNewest(clock.getAsLong());
           repaint.run();
         }
         return true;

@@ -20,10 +20,6 @@ final class BattleStory {
   /** In the order in which they were fought. */
   void setCards(final List<BattleCard> cards) {
     this.cards = List.copyOf(cards);
-    final boolean goingOn = isBattleGoingOn();
-    for (final BattleCard card : cards) {
-      card.setOtherBattleGoingOn(goingOn && card != cards.getLast());
-    }
   }
 
   /** The battle that the player went back to, or opened again. */
@@ -110,12 +106,8 @@ final class BattleStory {
     }
   }
 
-  /** Back to the battle that is being fought, or else to how this one ended. */
-  void goToNewest(final BattleCard card, final long now) {
-    if (!card.isOpenedAgain() || !(card.isWatched() || isBattleGoingOn())) {
-      card.goToNewest(now);
-      return;
-    }
+  /** The battles between others wait while one is open. */
+  private void closeAndGoOn(final BattleCard card, final long now) {
     leaveOthers(null, now);
     if (isBattleGoingOn() && cards.getLast() != card) {
       showOnMap.accept(cards.getLast().getTerritory());
@@ -124,8 +116,10 @@ final class BattleStory {
 
   /** Finishes a battle that plays by itself at once, or returns to the present. */
   void skip(final BattleCard card, final long now) {
-    if (card.isOpenedAgain() || card.isHeld()) {
-      goToNewest(card, now);
+    if (card.isOpenedAgain()) {
+      closeAndGoOn(card, now);
+    } else if (card.isHeld()) {
+      card.goToNewest(now);
     } else {
       card.skip();
     }

@@ -1012,7 +1012,7 @@ final class BattleCardDrawer {
           .buttons()
           .add(new CardButton(oldest, new OldestButton(card), () -> card.goToOpening(now)));
     }
-    if (card.canGoToNewest()) {
+    if (card.canGoForward()) {
       final int width = newestButtonWidth();
       final Rectangle newest =
           new Rectangle(placed.forward().x - BUTTON_GAP - width, top, width, height);

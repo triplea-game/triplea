@@ -53,7 +53,6 @@ class BattleStoryTest extends AbstractClientSettingTestCase {
     }
     assertThat(story.getLookedAt()).contains(first);
     assertThat(first.canGoForward()).isFalse();
-    assertThat(first.canGoToNewest()).as("a way back to the present").isTrue();
     assertThat(shownOnMap).isEmpty();
   }
 
@@ -118,22 +117,23 @@ class BattleStoryTest extends AbstractClientSettingTestCase {
   }
 
   @Test
-  void newestLeavesTheEarlierBattle() {
+  void newestLeavesTheBattleOpenThoughAnotherOneIsFought() {
     story.open(first, NOW);
+    story.goToOldest(first, NOW);
 
-    story.goToNewest(first, NOW);
+    first.goToNewest(NOW);
 
-    assertThat(story.getLookedAt()).isEmpty();
-    assertThat(shownOnMap).containsExactly(playing.getTerritory());
+    assertThat(story.getLookedAt()).contains(first);
+    assertThat(first.isHeld()).isFalse();
+    assertThat(shownOnMap).isEmpty();
   }
 
   @Test
   void theLastBattleCanBeLeftWhenAllAreOver() {
     finish(playing);
     story.open(playing, NOW);
-    assertThat(playing.canGoToNewest()).isTrue();
 
-    story.goToNewest(playing, NOW);
+    story.skip(playing, NOW);
 
     assertThat(playing.isBadge()).isTrue();
     assertThat(shownOnMap).isEmpty();

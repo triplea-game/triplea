@@ -720,9 +720,12 @@ class BattleCardControlsTest extends AbstractClientSettingTestCase {
     assertThat(card.isHeld()).as("the keys go to the battle that was opened").isFalse();
 
     tap(KeyEvent.VK_ENTER, 0);
-    assertThat(finished.isBadge()).isTrue();
+    tap(KeyEvent.VK_ENTER, 0);
+    assertThat(finished.isHeld()).isFalse();
+    assertThat(finished.isOpenedAgain()).as("only closing folds it").isTrue();
     assertThat(answers).isEmpty();
 
+    finished.close();
     tap(KeyEvent.VK_ENTER, 0);
     assertThat(answers).containsExactly("fight on");
   }

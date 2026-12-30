@@ -265,9 +265,6 @@ public final class BattleCard {
   @Getter private boolean badge;
   @Getter private boolean openedAgain;
 
-  @Setter(AccessLevel.PACKAGE)
-  private boolean otherBattleGoingOn;
-
   private static final int BEFORE_FIRST_ROLL = -1;
   private static final int FOLLOWS_THE_BATTLE = -2;
   // or the index of a roll
@@ -799,11 +796,6 @@ public final class BattleCard {
         fadesAt = Math.max(fadesAt, now + STAY_MS);
       }
     }
-  }
-
-  /** Whether the card is not at the present, which others may wait for. */
-  boolean canGoToNewest() {
-    return isHeld() || (openedAgain && (isWatched() || otherBattleGoingOn));
   }
 
   boolean canGoBack() {
