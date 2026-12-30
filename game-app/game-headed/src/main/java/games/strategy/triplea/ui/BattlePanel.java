@@ -320,13 +320,13 @@ public final class BattlePanel extends ActionPanel {
     return Stream.concat(battle.attackingUnits().stream(), battle.bombardingUnits().stream());
   }
 
-  /** Clears the cards of the battles that were never fought, and of the finished ones. */
+  /** Clears the cards of the battles that were never fought, and of those of a round ago. */
   void stepStarted(final @Nullable GamePlayer player, final String stepName) {
     final boolean battlePhase = GameStep.isBattleStepName(stepName);
     if (!battlePhase) {
       getMap().clearWaitingBattles();
     }
-    battleCards.stepStarted(battlePhase ? player : null, getMap().getUiContext().getLocalPlayers());
+    battleCards.stepStarted(battlePhase ? player : null);
   }
 
   @Override

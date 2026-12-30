@@ -230,6 +230,7 @@ public final class BattleCard {
   private boolean kept;
   private @Nullable Runnable skip;
   @Getter private boolean waitingToBeClosed;
+  private boolean closesByItself;
   private boolean released;
   @Getter private boolean badge;
   @Getter private boolean openedAgain;
@@ -646,7 +647,12 @@ public final class BattleCard {
     if (over && hovered && !kept) {
       fadesAt = Math.max(fadesAt, now + STAY_MS);
     }
-    if (over && kept && !badge && !openedAgain && !waitingToBeClosed && now >= fadesAt) {
+    if (over
+        && kept
+        && !badge
+        && !openedAgain
+        && (!waitingToBeClosed || closesByItself)
+        && now >= fadesAt) {
       shrink();
       return true;
     }
@@ -674,16 +680,22 @@ public final class BattleCard {
    * called again while the card fades.
    */
   public void release(final long now) {
+    closeByItself(now);
+    kept = false;
+    released = badge;
+  }
+
+  /** The phase is over, so the card no longer waits for the player, except while they look back. */
+  public void closeByItself(final long now) {
     if (over && isHeld()) {
       openedAgain = true;
       waitingToBeClosed = false;
       question = null;
-    } else if (kept) {
+    } else if (kept && !closesByItself) {
       // the last battle of the phase only just ended
       fadesAt = Math.max(fadesAt, now + STAY_MS);
     }
-    kept = false;
-    released = badge;
+    closesByItself = true;
   }
 
   private void shrink() {

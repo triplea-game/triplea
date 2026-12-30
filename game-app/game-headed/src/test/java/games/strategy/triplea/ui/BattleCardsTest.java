@@ -6,15 +6,11 @@ import static games.strategy.triplea.delegate.GameDataTestUtil.germans;
 import static games.strategy.triplea.delegate.GameDataTestUtil.infantry;
 import static games.strategy.triplea.delegate.GameDataTestUtil.russians;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
 
 import games.strategy.engine.data.GameData;
 import games.strategy.engine.data.GamePlayer;
 import games.strategy.engine.data.Territory;
 import games.strategy.engine.data.Unit;
-import games.strategy.engine.framework.LocalPlayers;
-import games.strategy.engine.player.Player;
 import games.strategy.triplea.delegate.DiceRoll;
 import games.strategy.triplea.delegate.Die;
 import games.strategy.triplea.delegate.Die.DieType;
@@ -158,7 +154,7 @@ class BattleCardsTest extends AbstractClientSettingTestCase {
   }
 
   @Test
-  void aFinishedBattleStaysAsABadgeUntilTheBattlePhaseEnds() {
+  void aFinishedBattleStaysAsABadgeUntilItsAttackerFightsAgain() {
     start(karelia);
     cards.end("Germans win");
     start(ukraine);
@@ -169,17 +165,17 @@ class BattleCardsTest extends AbstractClientSettingTestCase {
 
     assertThat(shown).extracting(BattleCard::isBadge).containsExactly(true, false);
 
-    cards.stepStarted(germans, playedHere(germans));
-    cards.showNextFrame();
-    assertThat(shown).hasSize(2);
-
     cards.end("Germans win");
     cards.closeFinished();
     now = 20_000;
     cards.showNextFrame();
-    cards.stepStarted(null, playedHere(germans));
+    cards.stepStarted(null);
+    cards.stepStarted(russians);
     cards.showNextFrame();
+    assertThat(shown).hasSize(2).allMatch(BattleCard::isBadge);
 
+    cards.stepStarted(germans);
+    cards.showNextFrame();
     assertThat(shown).isEmpty();
   }
 
@@ -187,28 +183,14 @@ class BattleCardsTest extends AbstractClientSettingTestCase {
   void theResultOfTheLastBattleCanBeReadThoughThePhaseIsOver() {
     start(karelia);
     cards.end("Germans win");
-    cards.stepStarted(null, playedHere(germans));
+    cards.stepStarted(null);
     now = BattleCard.SHRINK_AFTER_MS + 1000;
     cards.showNextFrame();
     assertThat(shown).singleElement().satisfies(card -> assertThat(card.isBadge()).isFalse());
 
     now = 10_000;
     cards.showNextFrame();
-    assertThat(shown).isEmpty();
-  }
-
-  @Test
-  void aBattlePhaseRightAfterAnotherClearsTheBattlesOfTheOne() {
-    start(karelia);
-    cards.end("Germans win");
-    cards.closeFinished();
-    now = 10_000;
-    cards.showNextFrame();
-
-    cards.stepStarted(russians, playedHere(germans));
-    cards.showNextFrame();
-
-    assertThat(shown).isEmpty();
+    assertThat(shown).singleElement().satisfies(card -> assertThat(card.isBadge()).isTrue());
   }
 
   @Test
@@ -247,16 +229,16 @@ class BattleCardsTest extends AbstractClientSettingTestCase {
   }
 
   @Test
-  void aDefendedBattleThatNobodyClosesGoesAwayAfterThePhase() {
+  void aDefendedBattleThatNobodyClosesFoldsAfterThePhase() {
     start(karelia, Set.of(Side.DEFENSE));
     cards.end("Germans win");
     now = 10_000;
     cards.showNextFrame();
 
-    cards.stepStarted(null, playedHere(germans));
+    cards.stepStarted(null);
     now += 10_000;
     cards.showNextFrame();
-    assertThat(shown).isEmpty();
+    assertThat(shown).singleElement().satisfies(card -> assertThat(card.isBadge()).isTrue());
   }
 
   @Test
@@ -491,15 +473,15 @@ class BattleCardsTest extends AbstractClientSettingTestCase {
   }
 
   @Test
-  void endingThePhaseLeavesNoCardBehind() {
+  void endingThePhaseLeavesNoOpenCardBehind() {
     start(karelia);
     cards.end("Germans win");
 
     cards.closeFinished();
-    cards.stepStarted(null, playedHere(germans));
+    cards.stepStarted(null);
     cards.showNextFrame();
 
-    assertThat(shown).isEmpty();
+    assertThat(shown).singleElement().satisfies(card -> assertThat(card.isBadge()).isTrue());
   }
 
   @Test
@@ -545,14 +527,14 @@ class BattleCardsTest extends AbstractClientSettingTestCase {
     start(karelia, Set.of(Side.DEFENSE));
     cards.end("Germans win");
     now = 10_000;
-    cards.stepStarted(null, playedHere(germans));
+    cards.stepStarted(null);
     cards.showNextFrame();
     assertThat(shown).isNotEmpty();
 
     answer("Close");
     cards.showNextFrame();
 
-    assertThat(shown).isEmpty();
+    assertThat(shown).singleElement().satisfies(card -> assertThat(card.isBadge()).isTrue());
   }
 
   @Test
@@ -565,46 +547,12 @@ class BattleCardsTest extends AbstractClientSettingTestCase {
     shown.getFirst().setHovered(true, now);
     start(ukraine, Set.of());
     cards.end("Germans win");
-    cards.stepStarted(germans, playedHere(russians));
+    cards.stepStarted(null);
 
     now += BattleCard.SHRINK_AFTER_MS;
     cards.showNextFrame();
 
     assertThat(shown).hasSize(2).allMatch(BattleCard::isBadge);
-  }
-
-  @Test
-  void battlesBetweenOthersStayUntilSomeoneHereFights() {
-    final LocalPlayers germansPlayHere = playedHere(germans);
-    start(karelia, Set.of());
-    cards.end("Germans win");
-    letTheDiceLand();
-
-    cards.stepStarted(null, germansPlayHere);
-    cards.stepStarted(russians, germansPlayHere);
-    cards.showNextFrame();
-    assertThat(shown).singleElement().satisfies(card -> assertThat(card.isBadge()).isTrue());
-
-    cards.stepStarted(germans, germansPlayHere);
-    cards.showNextFrame();
-    assertThat(shown).isEmpty();
-  }
-
-  @Test
-  void whenNobodyPlaysHereBattlesStayUntilTheirAttackerFightsAgain() {
-    final LocalPlayers onlyAis = new LocalPlayers(Set.of(player(germans, true)));
-    start(karelia, Set.of());
-    cards.end("Germans win");
-    letTheDiceLand();
-
-    cards.stepStarted(null, onlyAis);
-    cards.stepStarted(russians, onlyAis);
-    cards.showNextFrame();
-    assertThat(shown).hasSize(1);
-
-    cards.stepStarted(germans, onlyAis);
-    cards.showNextFrame();
-    assertThat(shown).isEmpty();
   }
 
   @Test
@@ -628,17 +576,6 @@ class BattleCardsTest extends AbstractClientSettingTestCase {
     letTheDiceLand();
 
     assertThat(shown).hasSize(2).allMatch(BattleCard::isBadge);
-  }
-
-  private static LocalPlayers playedHere(final GamePlayer nation) {
-    return new LocalPlayers(Set.of(player(nation, false)));
-  }
-
-  private static Player player(final GamePlayer nation, final boolean ai) {
-    final Player player = mock(Player.class);
-    when(player.getGamePlayer()).thenReturn(nation);
-    when(player.isAi()).thenReturn(ai);
-    return player;
   }
 
   @Test

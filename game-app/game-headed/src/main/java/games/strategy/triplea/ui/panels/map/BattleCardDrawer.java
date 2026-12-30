@@ -156,6 +156,8 @@ final class BattleCardDrawer {
 
   record NewestButton(BattleCard card) {}
 
+  record OldestButton(BattleCard card) {}
+
   record ScrollButton(BattleQuestion question, boolean down) {}
 
   private static final String TUV_LEFT = "calc.BattleOddsCardDrawer.tuv";
@@ -313,7 +315,7 @@ final class BattleCardDrawer {
         card.isOpenedAgain() ? placeRow(result, fightOnScreen, spot) : new Rectangle();
     final int headerHeight = header.stream().mapToInt(Line::height).sum() + ROW_GAP;
     final int headerWidth =
-        header.stream().mapToInt(Line::width).max().orElseThrow() + 2 * besideHeader();
+        header.stream().mapToInt(Line::width).max().orElseThrow() + 2 * besideHeader(card);
     final List<Line> lines = new ArrayList<>(sideRows);
     card.shownRoll().ifPresent(roll -> addRoll(card, roll, placed, lines));
     message(card, placed).ifPresent(lines::add);
@@ -555,7 +557,7 @@ final class BattleCardDrawer {
       }
     }
     if (card.getOpeningOdds() != null && !card.isWatched()) {
-      width = Math.max(width, widestOdds(ATTACKER_WINS) + 2 * besideHeader());
+      width = Math.max(width, widestOdds(ATTACKER_WINS) + 2 * besideHeader(card));
     }
     final int mostTuv = widestOfSides(card, card::startingTuv);
     if (!card.isBombingRaid()) {
@@ -571,7 +573,7 @@ final class BattleCardDrawer {
     }
     for (final Side side : card.sides()) {
       final int swingWidth = swingLine(card.playerName(side) + " +" + mostTuv).width();
-      width = Math.max(width, swingWidth + 2 * besideHeader());
+      width = Math.max(width, swingWidth + 2 * besideHeader(card));
       if (!card.isBombingRaid()) {
         width = Math.max(width, resultLine(card, Optional.of(side), side, mostTuv).width());
       }
@@ -786,9 +788,20 @@ final class BattleCardDrawer {
     return widthOf(I18n.text("calc.BattleCardDrawer.newest")) + LABEL_GAP;
   }
 
+  private int oldestButtonWidth() {
+    return widthOf(I18n.text("calc.BattleCardDrawer.oldest")) + LABEL_GAP;
+  }
+
+  private static int gearInHeaderWidth(final BattleCard card) {
+    return card.isWatched() ? GEAR_WIDTH + BUTTON_GAP : 0;
+  }
+
   /** The room on each side of the header, which is the same as the title is in the middle. */
-  private int besideHeader() {
-    return BUTTON_WIDTH + BUTTON_GAP + newestButtonWidth() + LABEL_GAP;
+  private int besideHeader(final BattleCard card) {
+    return BUTTON_WIDTH
+        + BUTTON_GAP
+        + Math.max(newestButtonWidth(), gearInHeaderWidth(card) + oldestButtonWidth())
+        + LABEL_GAP;
   }
 
   private void drawHeader(
@@ -817,6 +830,18 @@ final class BattleCardDrawer {
           "calc.BattleCardDrawer.watchOptions",
           true,
           placed);
+    }
+    if (card.canStepBack()) {
+      final Rectangle oldest =
+          new Rectangle(
+              placed.back().x + BUTTON_WIDTH + BUTTON_GAP + gearInHeaderWidth(card),
+              top,
+              oldestButtonWidth(),
+              height);
+      drawControl(oldest, I18n.text("calc.BattleCardDrawer.oldest"), GOOD, true);
+      placed
+          .buttons()
+          .add(new CardButton(oldest, new OldestButton(card), () -> card.goToOpening(now)));
     }
     if (card.isHeld()) {
       final int width = newestButtonWidth();

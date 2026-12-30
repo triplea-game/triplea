@@ -7,7 +7,6 @@ import games.strategy.engine.data.Territory;
 import games.strategy.engine.data.Unit;
 import games.strategy.engine.data.UnitType;
 import games.strategy.engine.framework.I18n;
-import games.strategy.engine.framework.LocalPlayers;
 import games.strategy.triplea.delegate.DiceRoll;
 import games.strategy.triplea.delegate.Die;
 import games.strategy.triplea.delegate.battle.BattleState.Side;
@@ -183,7 +182,7 @@ final class BattleCards {
         .forEach(BattleCard::close);
     card.keep();
     cards.add(card);
-    if (battleType == BattleType.NORMAL && isStartedByPlayer(askedSides)) {
+    if (battleType == BattleType.NORMAL && isFightAwaited(askedSides)) {
       askToFight(battle);
     }
     display.setBattleCards(List.copyOf(cards));
@@ -191,7 +190,7 @@ final class BattleCards {
   }
 
   /** The attacker already chose to fight, on the map or in the list of battles. */
-  private static boolean isStartedByPlayer(final Set<Side> askedSides) {
+  private static boolean isFightAwaited(final Set<Side> askedSides) {
     return askedSides.equals(Set.of(Side.DEFENSE))
         && !ClientSetting.playBattlesInARow.getValueOrThrow();
   }
@@ -226,28 +225,21 @@ final class BattleCards {
   }
 
   /**
-   * The battles that players at this computer fought in stay on the map until the battle phase
-   * ends. Battles between others stay until someone here fights again, as they can be over before
-   * anyone has seen them. Nobody may play here, then they stay until their attacker fights again.
+   * Battles stay on the map until their attacker fights again, so that a full round can be looked
+   * at.
    *
    * @param fightingPlayer whose battle phase it is, or null in any other phase
    */
-  void stepStarted(final @Nullable GamePlayer fightingPlayer, final LocalPlayers localPlayers) {
-    final boolean anyoneHere =
-        localPlayers.getLocalPlayers().stream().anyMatch(player -> !player.isAi());
-    final boolean fightsHere = localPlayers.playing(fightingPlayer);
-    cards.stream()
-        .filter(
-            card -> {
-              final boolean attacksNow =
-                  fightingPlayer != null
-                      && card.playerName(Side.OFFENSE).equals(fightingPlayer.getName());
-              if (!card.isWatched()) {
-                return !attacksNow;
-              }
-              return anyoneHere ? fightsHere : attacksNow;
-            })
-        .forEach(card -> card.release(clock.getAsLong()));
+  void stepStarted(final @Nullable GamePlayer fightingPlayer) {
+    final long now = clock.getAsLong();
+    for (final BattleCard card : cards) {
+      if (fightingPlayer != null
+          && card.playerName(Side.OFFENSE).equals(fightingPlayer.getName())) {
+        card.release(now);
+      } else if (!card.isWatched()) {
+        card.closeByItself(now);
+      }
+    }
   }
 
   /** The battle goes on elsewhere, or is over without the game having said so. */

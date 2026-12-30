@@ -5,6 +5,7 @@ import games.strategy.triplea.ui.panels.map.BattleCardDrawer.AnswerButton;
 import games.strategy.triplea.ui.panels.map.BattleCardDrawer.CardButton;
 import games.strategy.triplea.ui.panels.map.BattleCardDrawer.Hint;
 import games.strategy.triplea.ui.panels.map.BattleCardDrawer.NewestButton;
+import games.strategy.triplea.ui.panels.map.BattleCardDrawer.OldestButton;
 import games.strategy.triplea.ui.panels.map.BattleCardDrawer.PlacedCard;
 import games.strategy.triplea.ui.panels.map.BattleCardDrawer.ScrollButton;
 import games.strategy.triplea.ui.panels.map.BattleCardDrawer.ScrolledLosses;
@@ -201,6 +202,8 @@ final class BattleCardControls {
                         button -> {
                           if (button.key() instanceof NewestButton) {
                             story.goToNewest(card, clock.getAsLong());
+                          } else if (button.key() instanceof OldestButton) {
+                            story.goToOldest(card, clock.getAsLong());
                           } else {
                             button.action().run();
                           }
@@ -241,6 +244,7 @@ final class BattleCardControls {
     switch (e.getKeyCode()) {
       case KeyEvent.VK_LEFT -> story.stepBack(card.get(), now);
       case KeyEvent.VK_RIGHT -> story.stepForward(card.get(), now);
+      case KeyEvent.VK_HOME -> story.goToOldest(card.get(), now);
       case KeyEvent.VK_END -> story.goToNewest(card.get(), now);
       case KeyEvent.VK_UP -> story.stepBackRound(card.get(), now);
       case KeyEvent.VK_DOWN -> story.stepForwardRound(card.get(), now);
@@ -372,7 +376,9 @@ final class BattleCardControls {
   private List<CardButton> buttonsForKeys() {
     return askingCard().stream()
         .flatMap(card -> card.buttons().stream())
-        .filter(button -> !(button.key() instanceof ScrollButton))
+        .filter(
+            button ->
+                !(button.key() instanceof ScrollButton || button.key() instanceof OldestButton))
         .toList();
   }
 

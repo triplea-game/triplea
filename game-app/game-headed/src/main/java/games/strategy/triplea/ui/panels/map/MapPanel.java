@@ -1441,10 +1441,12 @@ public class MapPanel extends ImageScrollerLargeView {
       g.setTransform(screenTransform);
       final Dimension viewport = getMapSizeOnScreen();
       final BattleCardDrawer drawer = newBattleCardDrawer(g);
+      final List<Territory> toFight = waitingBattles.getTerritories();
       setPlacedBattleCards(
           cards.stream()
               .filter(card -> !isFinishedForLong(card) || battleOddsCardsVisible)
               .filter(card -> !card.isBadge() || isNewestInItsTerritory(card, cards))
+              .filter(card -> !card.isBadge() || !toFight.contains(card.getTerritory()))
               .sorted(Comparator.comparing(BattleCard::isBadge).reversed())
               .map(
                   card -> {

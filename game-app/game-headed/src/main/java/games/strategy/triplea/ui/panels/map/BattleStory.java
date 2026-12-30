@@ -8,7 +8,7 @@ import javax.annotation.Nullable;
 import lombok.RequiredArgsConstructor;
 
 /**
- * Steps through the rolls of all battles of a phase, from one card to the next. At most one
+ * Steps through the rolls of all battles on the map, from one card to the next. At most one
  * finished battle is open at a time. Only used on the event dispatch thread.
  */
 @RequiredArgsConstructor
@@ -93,15 +93,29 @@ final class BattleStory {
       goToNewest(card, now);
       return;
     }
-    final BattleCard after = cards.get(next);
-    leaveOthers(after, now);
-    if (after.isBadge()) {
-      after.openAgainAtOpening();
+    openAtOpening(cards.get(next), now);
+    showOnMap.accept(steppedTo.getTerritory());
+  }
+
+  private void openAtOpening(final BattleCard card, final long now) {
+    leaveOthers(card, now);
+    if (card.isBadge()) {
+      card.openAgainAtOpening();
     } else {
-      after.goToOpening(now);
+      card.goToOpening(now);
     }
-    steppedTo = after;
-    showOnMap.accept(after.getTerritory());
+    steppedTo = card;
+  }
+
+  /** To where the first battle that is still on the map began. */
+  void goToOldest(final BattleCard card, final long now) {
+    if (!card.canStepBack()) {
+      return;
+    }
+    openAtOpening(cards.getFirst(), now);
+    if (steppedTo != card) {
+      showOnMap.accept(steppedTo.getTerritory());
+    }
   }
 
   /** Back to the battle that is being fought, or else to how this one ended. */
