@@ -88,10 +88,6 @@ final class BattleStory {
     steppedTo = card;
   }
 
-  boolean hasSeveralBattles() {
-    return cards.size() > 1;
-  }
-
   void goToBattleBefore(final BattleCard card, final long now) {
     goToOtherBattle(cards.indexOf(card) - 1, now);
   }

@@ -112,7 +112,7 @@ class BattleCardControlsTest extends AbstractClientSettingTestCase {
   }
 
   @Test
-  void leftAndRightWithCtrlGoToOtherBattles() {
+  void pageUpAndDownGoToOtherBattles() {
     final BattleCard finished = newCard();
     roll(finished);
     finished.keep();
@@ -120,17 +120,16 @@ class BattleCardControlsTest extends AbstractClientSettingTestCase {
     finished.advance(60_000);
     rollTwice();
     story.setCards(List.of(finished, card));
-    assertThat(press(KeyEvent.VK_LEFT, InputEvent.CTRL_DOWN_MASK)).as("fast scroll").isFalse();
 
     handler.mouseMoved(new Point(120, 110));
-    tap(KeyEvent.VK_LEFT, InputEvent.CTRL_DOWN_MASK);
+    assertThat(press(KeyEvent.VK_LEFT, InputEvent.CTRL_DOWN_MASK)).as("fast scroll").isFalse();
+    tap(KeyEvent.VK_PAGE_UP, 0);
     assertThat(finished.isAtOpening()).isTrue();
     assertThat(story.getLookedAt()).contains(finished);
 
-    tap(KeyEvent.VK_RIGHT, InputEvent.CTRL_DOWN_MASK);
+    tap(KeyEvent.VK_PAGE_DOWN, 0);
     assertThat(finished.isBadge()).isTrue();
     assertThat(card.isAtOpening()).isTrue();
-    assertThat(press(KeyEvent.VK_UP, InputEvent.CTRL_DOWN_MASK)).as("fast scroll").isFalse();
   }
 
   @Test

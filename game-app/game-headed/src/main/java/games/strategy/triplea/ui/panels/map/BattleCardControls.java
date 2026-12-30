@@ -27,16 +27,16 @@ import javax.annotation.Nullable;
 
 /**
  * A left-click on a battle card answers its question, or goes back and forward a roll. So do the
- * left and right arrow keys, and up and down go by round, while the card asks something, the mouse
- * is on it or it is held on an earlier roll, or a battle between others plays; else they scroll the
- * map. With Ctrl, left and right go to the battle before or after instead, if there are several.
- * Enter presses the highlighted button of a card that asks something, which is its main button
- * until tab moves on to another, or goes from an earlier roll to the newest. Space always presses
- * the main button, but does nothing when the units can leave the battle, and skips a battle between
- * others. The mouse over a card keeps it from fading. A card can be dragged by any part that is not
- * a button. The wheel scrolls a list of units that is too long for the screen. Other clicks on a
- * card do nothing. While units are being moved, clicks and keys go to the map. Methods return true
- * when the event was for a card, so the map must not handle it too.
+ * left and right arrow keys, up and down go by round, and page up and down by battle, while the
+ * card asks something, the mouse is on it or it is held on an earlier roll, or a battle between
+ * others plays; else, or with Ctrl, the arrows scroll the map. Enter presses the highlighted button
+ * of a card that asks something, which is its main button until tab moves on to another, or goes
+ * from an earlier roll to the newest. Space always presses the main button, but does nothing when
+ * the units can leave the battle, and skips a battle between others. The mouse over a card keeps it
+ * from fading. A card can be dragged by any part that is not a button. The wheel scrolls a list of
+ * units that is too long for the screen. Other clicks on a card do nothing. While units are being
+ * moved, clicks and keys go to the map. Methods return true when the event was for a card, so the
+ * map must not handle it too.
  */
 final class BattleCardControls {
   // the second click of a double-click is not for a question that only just came up
@@ -246,30 +246,16 @@ final class BattleCardControls {
       return closeFinished();
     }
     final Optional<BattleCard> card = cardForKeys();
-    final boolean toOtherBattle =
-        e.isControlDown()
-            && story.hasSeveralBattles()
-            && (e.getKeyCode() == KeyEvent.VK_LEFT || e.getKeyCode() == KeyEvent.VK_RIGHT);
-    if ((e.isControlDown() && !toOtherBattle) || movingUnits.getAsBoolean() || card.isEmpty()) {
+    if (e.isControlDown() || movingUnits.getAsBoolean() || card.isEmpty()) {
       // the card may let go of the keys while one is still down, which must not scroll the map
       return keysForCard.contains(e.getKeyCode());
     }
     final long now = clock.getAsLong();
     switch (e.getKeyCode()) {
-      case KeyEvent.VK_LEFT -> {
-        if (toOtherBattle) {
-          story.goToBattleBefore(card.get(), now);
-        } else {
-          story.stepBack(card.get(), now);
-        }
-      }
-      case KeyEvent.VK_RIGHT -> {
-        if (toOtherBattle) {
-          story.goToBattleAfter(card.get(), now);
-        } else {
-          story.stepForward(card.get(), now);
-        }
-      }
+      case KeyEvent.VK_LEFT -> story.stepBack(card.get(), now);
+      case KeyEvent.VK_RIGHT -> story.stepForward(card.get(), now);
+      case KeyEvent.VK_PAGE_UP -> story.goToBattleBefore(card.get(), now);
+      case KeyEvent.VK_PAGE_DOWN -> story.goToBattleAfter(card.get(), now);
       case KeyEvent.VK_HOME -> story.goToOldest(card.get(), now);
       case KeyEvent.VK_END -> story.goToNewest(card.get(), now);
       case KeyEvent.VK_UP -> story.stepBackRound(card.get(), now);
