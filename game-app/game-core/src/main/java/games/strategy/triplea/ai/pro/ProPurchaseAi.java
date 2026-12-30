@@ -41,6 +41,7 @@ import games.strategy.triplea.attachments.TerritoryAttachment;
 import games.strategy.triplea.attachments.UnitAttachment;
 import games.strategy.triplea.attachments.UnitSupportAttachment;
 import games.strategy.triplea.delegate.AbstractEndTurnDelegate;
+import games.strategy.triplea.delegate.EndTurnDelegate;
 import games.strategy.triplea.delegate.Matches;
 import games.strategy.triplea.delegate.data.PlaceableUnits;
 import games.strategy.triplea.delegate.move.validation.AirMovementValidator;
@@ -1986,6 +1987,21 @@ class ProPurchaseAi {
 
         // Find current battle result
         final List<Unit> defenders = t.getMatches(Matches.isUnitAllied(player));
+        if (isForSlots) {
+          // My army next door steps back to guard it, unless it has a factory of its own to guard
+          data
+              .getMap()
+              .getNeighbors(t, ProMatches.territoryCanMoveLandUnits(player, false))
+              .stream()
+              .filter(ProMatches.territoryHasInfraFactoryAndIsLand().negate())
+              .forEach(
+                  near ->
+                      defenders.addAll(
+                          near.getMatches(
+                              Matches.unitIsOwnedBy(player)
+                                  .and(Matches.unitIsLand())
+                                  .and(Matches.unitIsNotInfrastructure()))));
+        }
         final Set<Unit> enemyAttackingUnits =
             new HashSet<>(enemyAttackOptions.getMax(t).getMaxUnits());
         enemyAttackingUnits.addAll(enemyAttackOptions.getMax(t).getMaxAmphibUnits());
@@ -2165,9 +2181,14 @@ class ProPurchaseAi {
     final long nextTurnSlots =
         owned.stream()
             .filter(ProMatches.territoryHasFactoryAndIsOwnedLand(player))
+            .filter(t -> purchaseTerritories.containsKey(t) || !fallsBeforeItProduces(t))
             .mapToLong(t -> Math.max(0, ProPurchaseUtils.getUnitProduction(data, t, player)))
             .sum();
-    final long income = AbstractEndTurnDelegate.getProduction(owned, data);
+    final long income =
+        AbstractEndTurnDelegate.getProduction(owned, data)
+            + EndTurnDelegate.findNationalObjectiveAndTriggerResources(
+                    data.getPlayerList().getPlayerId(player.getName()), data)
+                .getInt(data.getResourceList().getResourceOrThrow(Constants.PUS));
     final int units = findBoughtUnits(placedUnits(purchaseTerritories)).size();
     final int spent = startingPus - resourceTracker.getRemainingPUs(data);
     ProLogger.debug(
@@ -2183,19 +2204,33 @@ class ProPurchaseAi {
         .toList();
   }
 
+  /** Whether the enemy can retake a factory taken this turn, where nothing can be placed yet. */
+  private boolean fallsBeforeItProduces(final Territory t) {
+    final ProTerritory enemyAttack = territoryManager.getEnemyAttackOptions().getMax(t);
+    if (enemyAttack == null) {
+      return false;
+    }
+    final Set<Unit> attackers = new HashSet<>(enemyAttack.getMaxUnits());
+    attackers.addAll(enemyAttack.getMaxAmphibUnits());
+    return calc.estimateDefendBattleResults(
+            proData,
+            t,
+            attackers,
+            t.getMatches(Matches.isUnitAllied(player)),
+            enemyAttack.getMaxBombardUnits())
+        .isHasLandUnitRemaining();
+  }
+
   /**
-   * Whether {@code t} borders an enemy, or is nearer to one by land than each of the full
-   * factories, and an army fights there that they can't replace soon. Without the army, a factory
-   * opens a new front, eg: the UK's in India, which the purchase before the ships decides on.
+   * Whether {@code t} borders an enemy, or has more slots than the full factories that are as near
+   * to its closest one, and an army fights there that they can't replace soon. Without the army, a
+   * factory opens a new front, eg: the UK's in India, which the purchase before the ships decides
+   * on.
    */
   private boolean isFrontThatNeedsSlots(
       final Territory t, final Map<Territory, ProPurchaseTerritory> fullFactories) {
     final int distance = ProUtils.getClosestEnemyLandTerritoryDistance(data, player, t);
-    final boolean isBehindAFactory =
-        fullFactories.keySet().stream()
-            .mapToInt(f -> ProUtils.getClosestEnemyLandTerritoryDistance(data, player, f))
-            .anyMatch(d -> d > 0 && d <= distance);
-    if (distance < 1 || (distance > 1 && isBehindAFactory)) {
+    if (distance < 1 || (distance > 1 && isBehindFactories(t, distance, fullFactories))) {
       return false;
     }
     final Predicate<Unit> isMyArmy =
@@ -2214,6 +2249,36 @@ class ProPurchaseAi {
         fullFactories.values().stream().mapToLong(ProPurchaseTerritory::getUnitProduction).sum();
     ProLogger.trace(t + ", distance=" + distance + ", army=" + army + ", slots=" + slots);
     return army >= TURNS_TO_REPLACE_AN_ARMY * slots;
+  }
+
+  /**
+   * Whether the factories that are as near to an enemy {@code distance} from {@code t} have as many
+   * slots together as one in {@code t} would, for each such enemy.
+   */
+  private boolean isBehindFactories(
+      final Territory t, final int distance, final Map<Territory, ProPurchaseTerritory> factories) {
+    final GameMap map = data.getMap();
+    final Predicate<Territory> canMove = ProMatches.territoryCanPotentiallyMoveLandUnits(player);
+    final int newSlots =
+        TerritoryAttachment.get(t).map(TerritoryAttachment::getProduction).orElse(0);
+    return map.getNeighbors(t, distance, canMove).stream()
+        .filter(Matches.isTerritoryOwnedByAnyOf(ProUtils.getPotentialEnemyPlayers(player)))
+        .allMatch(
+            enemy ->
+                factories.entrySet().stream()
+                        .filter(f -> isWithin(distance, f.getKey(), enemy, canMove))
+                        .mapToInt(f -> f.getValue().getUnitProduction())
+                        .sum()
+                    >= newSlots);
+  }
+
+  private boolean isWithin(
+      final int distance,
+      final Territory from,
+      final Territory to,
+      final Predicate<Territory> canMove) {
+    final int steps = data.getMap().getDistance(from, to, canMove);
+    return steps > 0 && steps <= distance;
   }
 
   private List<ProPlaceTerritory> prioritizeSeaTerritories(
