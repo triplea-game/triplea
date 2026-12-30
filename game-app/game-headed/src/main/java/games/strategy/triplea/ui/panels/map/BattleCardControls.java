@@ -3,6 +3,7 @@ package games.strategy.triplea.ui.panels.map;
 import games.strategy.triplea.settings.ClientSetting;
 import games.strategy.triplea.ui.panels.map.BattleCardDrawer.AnswerButton;
 import games.strategy.triplea.ui.panels.map.BattleCardDrawer.CardButton;
+import games.strategy.triplea.ui.panels.map.BattleCardDrawer.CloseButton;
 import games.strategy.triplea.ui.panels.map.BattleCardDrawer.Hint;
 import games.strategy.triplea.ui.panels.map.BattleCardDrawer.ListedBattle;
 import games.strategy.triplea.ui.panels.map.BattleCardDrawer.NewestButton;
@@ -124,7 +125,8 @@ final class BattleCardControls {
     letGo();
     final Optional<PlacedCard> card = cardAt(e.getPoint());
     pressedCard = card.map(PlacedCard::card).orElse(null);
-    if (pressed && pressedButton == null && !isOnHistoryButton(card.orElseThrow(), e.getPoint())) {
+    final boolean draggable = pressedButton == null || pressedButton instanceof CloseButton;
+    if (pressed && draggable && !isOnHistoryButton(card.orElseThrow(), e.getPoint())) {
       pressedSpot = spotOf(card.get().card());
       pressedSpot.holdRow();
       pressPoint = e.getPoint();

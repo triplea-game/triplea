@@ -16,6 +16,7 @@ import games.strategy.triplea.odds.calculator.BattleOddsOptions.Option;
 import games.strategy.triplea.settings.AbstractClientSettingTestCase;
 import games.strategy.triplea.settings.ClientSetting;
 import games.strategy.triplea.ui.EngineStrengths;
+import games.strategy.triplea.ui.panels.map.BattleCard.LargestRoll;
 import games.strategy.triplea.ui.panels.map.BattleCardDrawer.CardButton;
 import games.strategy.triplea.ui.panels.map.BattleCardDrawer.CloseButton;
 import games.strategy.triplea.ui.panels.map.BattleCardDrawer.PlacedCard;
@@ -190,7 +191,6 @@ class BattleCardDrawerTest extends AbstractClientSettingTestCase {
     final List<Unit> units = allKindsOfUnits().subList(0, 6);
     final BattleCard card = newCard(units);
     card.setStrengths(strengthsByType());
-    assertThat(draw(card, new Dimension(1200, 900)).hints()).as("before the battle").hasSize(6);
     card.lose(Side.OFFENSE, units.subList(0, 2), 0);
     card.roll(
         Side.DEFENSE, null, new DiceRoll(List.of(new Die(5, 1, DieType.MISS)), 0, 0, "British"), 0);
@@ -203,6 +203,30 @@ class BattleCardDrawerTest extends AbstractClientSettingTestCase {
     assertThat(draw(card, new Dimension(1200, 120)).hints())
         .as("the answers are more important")
         .isEmpty();
+  }
+
+  @Test
+  void theOpeningHasTheSizeOfTheRestOfTheBattle() {
+    final List<Unit> units = allKindsOfUnits().subList(0, 6);
+    final BattleCard card = newCard(units);
+    card.setStrengths(strengthsByType());
+    card.setLargestRolls(
+        List.of(new LargestRoll(Side.DEFENSE, Map.of(1, 6, 2, 6, 3, 6), units, List.of())));
+    card.setOpeningOdds(new OpeningOdds(result -> {}), Side.OFFENSE);
+    card.goToOpening(0);
+    final BattleCardSpot spot = new BattleCardSpot();
+    final Dimension viewport = new Dimension(1200, 900);
+    final Rectangle fight = new Rectangle(200, 200, 50, 50);
+    final PlacedCard opening = draw(card, viewport, fight, spot);
+    assertThat(opening.hints()).as("the units").isNotEmpty();
+
+    card.roll(
+        Side.DEFENSE, null, new DiceRoll(List.of(new Die(5, 1, DieType.MISS)), 0, 0, "British"), 0);
+    card.advance(60_000);
+    assertThat(draw(card, viewport, fight, spot).bounds()).isEqualTo(opening.bounds());
+
+    card.goToOpening(60_000);
+    assertThat(draw(card, viewport, fight, spot).bounds()).isEqualTo(opening.bounds());
   }
 
   @Test

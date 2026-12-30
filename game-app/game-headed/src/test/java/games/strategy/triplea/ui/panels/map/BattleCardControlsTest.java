@@ -555,7 +555,7 @@ class BattleCardControlsTest extends AbstractClientSettingTestCase {
   }
 
   @Test
-  void aClickOpensAFinishedBattleAndOnlyItsArrowOrEscapeClosesIt() {
+  void aClickOpensAFinishedBattleAndOnlyItsRowOrEscapeClosesIt() {
     card.roll(Side.OFFENSE, null, new DiceRoll(List.of(new Die(5, 1, DieType.MISS)), 0, 0, ""), 0);
     card.keep();
     card.end("Germans win", 0);
@@ -571,7 +571,9 @@ class BattleCardControlsTest extends AbstractClientSettingTestCase {
                     new CardButton(
                         new Rectangle(100, 100, 10, 10), new CloseButton(card), card::close)))));
     click(150, 0);
-    assertThat(card.isOpenedAgain()).as("a click beside the arrow").isTrue();
+    assertThat(card.isOpenedAgain()).as("a click beside the row").isTrue();
+    drag(105, 105, 125, 125);
+    assertThat(card.isOpenedAgain()).as("dragged by the row").isTrue();
     click(105, 105, 0);
     assertThat(card.isBadge()).isTrue();
 
