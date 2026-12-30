@@ -321,10 +321,7 @@ final class BattleCardDrawer {
     final Rectangle2D fight = fightOnScreen.bounds();
     final PlacedCard placed = notPlacedYet(card);
     final List<Line> sideRows = card.sides().stream().map(side -> sideRow(card, side)).toList();
-    final List<Line> header =
-        card.isBombingRaid() || !showTuv
-            ? List.of(titleLine(card))
-            : List.of(titleLine(card), swingLine(card));
+    final List<Line> header = header(card);
     final List<Line> result = resultLines(card);
     final Rectangle row =
         card.isOpenedAgain() ? placeRow(result, fightOnScreen, spot) : new Rectangle();
@@ -404,8 +401,8 @@ final class BattleCardDrawer {
       g.fillRect(firstPiece, rowAtBottom ? row.y : row.y + row.height, contentWidth(placed), 1);
       y += rowAtBottom ? 0 : row.height;
       // the row tells the TUV swing
-      drawHeader(
-          card, withTerritory(List.of(titleLine(card)), placed), placed, y, headerHeight - ROW_GAP);
+      final List<Line> shownHeader = card.isAtOpening() ? header : List.of(titleLine(card));
+      drawHeader(card, withTerritory(shownHeader, placed), placed, y, headerHeight - ROW_GAP);
     } else {
       drawHeader(card, withTerritory(header, placed), placed, y, headerHeight - ROW_GAP);
     }
@@ -629,7 +626,7 @@ final class BattleCardDrawer {
       }
     }
     if (card.getOpeningOdds() != null) {
-      width = Math.max(width, widestOdds(ATTACKER_WINS));
+      width = Math.max(width, widthOf(openingChances(WIDEST_ODDS, Side.OFFENSE)));
     }
     final int mostTuv = widestOfSides(card, card::startingTuv);
     if (!card.isBombingRaid()) {
@@ -641,7 +638,8 @@ final class BattleCardDrawer {
               width,
               row.width()
                   - widthOf(labeled(POWER_LEFT, card.powerLeft(Side.OFFENSE)))
-                  + powerWidth);
+                  + powerWidth
+                  + (card.isAtOpening() ? widthOf(tuvColumn(card, Side.OFFENSE)) : 0));
     }
     for (final Side side : card.sides()) {
       final int swingWidth = swingLine(card.playerName(side) + " +" + mostTuv).width();
@@ -825,19 +823,28 @@ final class BattleCardDrawer {
   private Optional<Line> openingOddsLine(final BattleCard card) {
     return Optional.ofNullable(card.getOpeningOdds())
         .filter(odds -> card.isAtOpening())
-        .flatMap(odds -> odds(odds.odds(), ATTACKER_WINS, odds.side()))
+        .flatMap(odds -> odds(odds.odds(), result -> openingChances(result, odds.side())))
         .map(odds -> new Line(odds, ROW_GAP));
+  }
+
+  private List<Piece> openingChances(final BattleOddsCard odds, final Side side) {
+    return pieces(BattleOddsCardDrawer.chances(odds, I18n.text(ATTACKER_WINS), side));
   }
 
   /** Worded as on the odds card of the combat move; empty if there are none. */
   Optional<List<Piece>> odds(final OpeningOdds odds, final String winKey, final Side side) {
+    return odds(
+        odds, result -> pieces(BattleOddsCardDrawer.headline(result, I18n.text(winKey), side)));
+  }
+
+  private Optional<List<Piece>> odds(
+      final OpeningOdds odds, final Function<BattleOddsCard, List<Piece>> wording) {
     if (odds.isCalculating()) {
       return Optional.of(
           List.of(
               text(I18n.text("calc.BattleOddsCardDrawer.calculating"), HEADLINE_FONT, STALE_TEXT)));
     }
-    return odds.getResult()
-        .map(card -> pieces(BattleOddsCardDrawer.headline(card, I18n.text(winKey), side)));
+    return odds.getResult().map(wording);
   }
 
   int widestOdds(final String winKey) {
@@ -849,6 +856,29 @@ final class BattleCardDrawer {
     return segments.stream()
         .map(segment -> text(segment.text(), segment.font(), segment.color()))
         .toList();
+  }
+
+  private List<Line> header(final BattleCard card) {
+    if (card.isBombingRaid()) {
+      return List.of(titleLine(card));
+    }
+    if (card.isAtOpening()) {
+      return List.of(titleLine(card), predictionLine(card));
+    }
+    return showTuv ? List.of(titleLine(card), swingLine(card)) : List.of(titleLine(card));
+  }
+
+  /** Tells that the losses and chances at the opening are not of the fight itself. */
+  private Line predictionLine(final BattleCard card) {
+    final String text =
+        openingResult(card).isPresent() ? I18n.text("calc.BattleCardDrawer.prediction") : " ";
+    return new Line(List.of(text(text, COUNT_FONT, LABEL)), 0);
+  }
+
+  private static Optional<BattleOddsCard> openingResult(final BattleCard card) {
+    return Optional.ofNullable(card.getOpeningOdds())
+        .filter(odds -> card.isAtOpening())
+        .flatMap(odds -> odds.odds().getResult());
   }
 
   /** The round and what the dice are for: "Rd 2 · Att". */
@@ -1080,16 +1110,21 @@ final class BattleCardDrawer {
     final List<Piece> pieces =
         new ArrayList<>(
             column(unitCounts(card, side), widestOfSides(card, s -> mostUnitCountsWidth(card, s))));
-    if (showTuv) {
-      pieces.addAll(
-          column(
-              labeled(TUV_LEFT, card.tuvLeft(side)),
-              widestOfSides(card, s -> widthOf(labeled(TUV_LEFT, card.startingTuv(s))))));
+    if (!card.isAtOpening() || card.isBombingRaid()) {
+      pieces.addAll(tuvColumn(card, side));
     }
     if (!card.isBombingRaid()) {
       pieces.addAll(labeled(POWER_LEFT, card.powerLeft(side)));
     }
     return new Line(pieces, 0);
+  }
+
+  private List<Piece> tuvColumn(final BattleCard card, final Side side) {
+    return showTuv
+        ? column(
+            labeled(TUV_LEFT, card.tuvLeft(side)),
+            widestOfSides(card, s -> widthOf(labeled(TUV_LEFT, card.startingTuv(s)))))
+        : List.of();
   }
 
   private static List<Piece> column(final List<Piece> pieces, final int width) {
@@ -1118,16 +1153,14 @@ final class BattleCardDrawer {
   }
 
   private List<Piece> unitCounts(final BattleCard card, final Side side) {
-    if (card.isAtOpening() && card.getOpeningOdds() != null) {
-      final Optional<BattleOddsCard> odds = card.getOpeningOdds().odds().getResult();
-      if (odds.isPresent()) {
-        final List<Piece> expected = new ArrayList<>(List.of(sideLabel(sideName(side), LABEL)));
-        expected.addAll(
-            pieces(
-                BattleOddsCardDrawer.expectedLosses(
-                    side == Side.OFFENSE ? odds.get().attacker() : odds.get().defender())));
-        return expected;
-      }
+    final Optional<BattleOddsCard> odds = openingResult(card);
+    if (odds.isPresent()) {
+      final List<Piece> expected = new ArrayList<>(List.of(sideLabel(sideName(side), LABEL)));
+      expected.addAll(
+          pieces(
+              BattleOddsCardDrawer.expectedLosses(
+                  side == Side.OFFENSE ? odds.get().attacker() : odds.get().defender())));
+      return expected;
     }
     final boolean asked =
         card.getShownQuestion().filter(question -> question.getSide() == side).isPresent();

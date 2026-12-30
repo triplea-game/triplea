@@ -426,6 +426,21 @@ final class BattleOddsCardDrawer {
           new Segment(
               I18n.text("calc.BattleOddsCardDrawer.calculating"), HEADLINE_FONT, STALE_TEXT));
     }
+    final List<Segment> segments = new ArrayList<>(chances(card, winLabel, side));
+    segments.add(
+        new Segment(
+            HEADLINE_GAP + I18n.text("calc.BattleOddsCardDrawer.tuv") + " ", LABEL_FONT, LABEL));
+    segments.add(
+        new Segment(
+            formatTuv(card.tuvSwing()),
+            HEADLINE_FONT,
+            card.tuvSwing() >= 0 == (side == BattleState.Side.OFFENSE) ? GOOD : BAD));
+    return segments;
+  }
+
+  /** The headline without the TUV swing. */
+  static List<Segment> chances(
+      final BattleOddsCard card, final String winLabel, final BattleState.Side side) {
     final List<Segment> segments = new ArrayList<>();
     segments.add(new Segment(winLabel + " ", LABEL_FONT, LABEL));
     segments.add(
@@ -445,14 +460,6 @@ final class BattleOddsCardDrawer {
               HEADLINE_FONT,
               chanceColor(card.captureChance(), side)));
     }
-    segments.add(
-        new Segment(
-            HEADLINE_GAP + I18n.text("calc.BattleOddsCardDrawer.tuv") + " ", LABEL_FONT, LABEL));
-    segments.add(
-        new Segment(
-            formatTuv(card.tuvSwing()),
-            HEADLINE_FONT,
-            card.tuvSwing() >= 0 == (side == BattleState.Side.OFFENSE) ? GOOD : BAD));
     return segments;
   }
 

@@ -230,6 +230,27 @@ class BattleCardDrawerTest extends AbstractClientSettingTestCase {
   }
 
   @Test
+  void theOpeningKeepsRoomForTheTuvOfTheFight() {
+    final List<Unit> units = allKindsOfUnits().subList(0, 1);
+    final BattleCard card = newCard(units);
+    card.setStrengths(strengthsByType());
+    card.setLargestRolls(List.of(new LargestRoll(Side.DEFENSE, Map.of(1, 1), units, List.of())));
+    card.setOpeningOdds(new OpeningOdds(result -> {}), Side.OFFENSE);
+    card.goToOpening(0);
+    final BattleCardSpot spot = new BattleCardSpot();
+    final Dimension viewport = new Dimension(1200, 900);
+    final Rectangle fight = new Rectangle(200, 200, 50, 50);
+    final PlacedCard opening = draw(card, viewport, fight, spot);
+
+    card.roll(
+        Side.DEFENSE, null, new DiceRoll(List.of(new Die(5, 1, DieType.MISS)), 0, 0, "British"), 0);
+    card.advance(60_000);
+    final PlacedCard drawnFirstInTheFight = draw(card, viewport, fight, new BattleCardSpot());
+
+    assertThat(opening.bounds().getSize()).isEqualTo(drawnFirstInTheFight.bounds().getSize());
+  }
+
+  @Test
   void hoveringTellsHowManyUnitsGiveOrGetABoost() {
     final List<Unit> attackers =
         Stream.of(create("artillery", 10), create("infantry", 5), create("fighter", 1))
