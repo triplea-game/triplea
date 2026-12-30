@@ -53,6 +53,7 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -1161,11 +1162,21 @@ class ProPurchaseAi {
       IAbstractPlaceDelegate placeDelegate,
       Map<Territory, ProPurchaseTerritory> purchaseTerritories,
       Predicate<Territory> territoryPredicate) {
+    // Factories that share a sea zone place there together, for the planes that wait for carriers
+    final Map<Territory, List<Unit>> plannedUnits = new LinkedHashMap<>();
     for (final ProPurchaseTerritory t : purchaseTerritories.values()) {
       for (final ProPlaceTerritory ppt : t.getCanPlaceTerritories()) {
         if (territoryPredicate.test(ppt.getTerritory())) {
+          plannedUnits
+              .computeIfAbsent(ppt.getTerritory(), key -> new ArrayList<>())
+              .addAll(ppt.getPlaceUnits());
+        }
+      }
+    }
+    plannedUnits.forEach(
+        (territory, planned) -> {
           final List<Unit> unitsToPlace = new ArrayList<>();
-          for (final Unit placeUnit : ppt.getPlaceUnits()) {
+          for (final Unit placeUnit : planned) {
             for (final Unit myUnit : player.getUnitCollection()) {
               if (myUnit.getType().equals(placeUnit.getType()) && !unitsToPlace.contains(myUnit)) {
                 unitsToPlace.add(myUnit);
@@ -1174,13 +1185,9 @@ class ProPurchaseAi {
             }
           }
           doPlace(
-              data.getMap().getTerritoryOrNull(ppt.getTerritory().getName()),
-              unitsToPlace,
-              placeDelegate);
-          ProLogger.debug(ppt.getTerritory() + " placed units: " + unitsToPlace);
-        }
-      }
-    }
+              data.getMap().getTerritoryOrNull(territory.getName()), unitsToPlace, placeDelegate);
+          ProLogger.debug(territory + " placed units: " + unitsToPlace);
+        });
   }
 
   private void findDefendersInPlaceTerritories(
