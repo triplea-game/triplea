@@ -130,7 +130,9 @@ public class CombatMoveRepair implements Serializable {
       if (!spendable.greaterThanOrEqualTo(cost)) {
         return Result.refused(I18n.text("rules.PurchaseDelegate.notEnoughResources"));
       }
-      final int carriers = CombatMovePlan.plannedCarriersNeeded(movesMade);
+      final int carriers =
+          CombatMovePlan.affordableCarriers(
+              player, CombatMovePlan.plannedCarriersNeeded(movesMade), spendable);
       final IntegerMap<Resource> withCarriers = new IntegerMap<>(cost);
       withCarriers.add(CombatMovePlan.costOfCarriers(player, carriers));
       if (!spendable.greaterThanOrEqualTo(withCarriers)) {

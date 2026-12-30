@@ -60,11 +60,12 @@ public class CombatMovePlan {
     if (delegate == null) {
       return I18n.text("rules.CombatMovePlan.notInMergedTurn");
     }
-    if (!spendable(player, gainedDuring(player, moves))
-        .greaterThanOrEqualTo(CombatMovePurchase.costOf(plan))) {
+    final IntegerMap<Resource> spendable = spendable(player, gainedDuring(player, moves));
+    if (!spendable.greaterThanOrEqualTo(CombatMovePurchase.costOf(plan))) {
       return I18n.text("rules.PurchaseDelegate.notEnoughResources");
     }
-    if (carriersIn(plan, player).size() < plannedCarriersNeeded(moves)) {
+    if (carriersIn(plan, player).size()
+        < affordableCarriers(player, plannedCarriersNeeded(moves), spendable)) {
       return I18n.text("rules.CombatMovePlan.carrierNeeded");
     }
     delegate.setPendingProductionRules(new IntegerMap<>(plan));
@@ -112,6 +113,19 @@ public class CombatMovePlan {
 
   public static int plannedCarriersNeeded(final Collection<UndoableMove> moves) {
     return moves.stream().mapToInt(UndoableMove::getPlannedCarriersNeeded).max().orElse(0);
+  }
+
+  /**
+   * Returns how many of the {@code needed} carriers {@code spendable} can buy. Money spent by moves
+   * made after the lock, such as on fuel, can leave too little, and the turn must still end.
+   */
+  public static int affordableCarriers(
+      final GamePlayer player, final int needed, final IntegerMap<Resource> spendable) {
+    int count = needed;
+    while (count > 0 && !spendable.greaterThanOrEqualTo(costOfCarriers(player, count))) {
+      count--;
+    }
+    return count;
   }
 
   /** The cost of buying {@code count} carriers the cheapest way the player can. */

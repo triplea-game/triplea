@@ -408,6 +408,37 @@ final class CombatMovePlanTest {
     }
 
     @Test
+    void moneySpentAfterTheLockLeavesTooLittleForTheCarrierAndTheTurnCanStillEnd() {
+      landFightersOnNewCarriers(true);
+      data.getProperties().set(Constants.USE_FUEL_COST, true);
+      final IntegerMap<Resource> fuel = new IntegerMap<>();
+      fuel.put(pus, 1);
+      data.performChange(
+          ChangeFactory.attachmentPropertyChange(
+              data.getUnitTypeList().getUnitTypeOrThrow("armour").getUnitAttachment(),
+              fuel,
+              "fuelCost"));
+      // a carrier costs 14
+      setPus(germans, 14);
+      final Unit tank = addUnit(germany, "armour", germans);
+      final Unit fighter = fighterWithOneMoveLeft();
+      final Territory land =
+          data.getMap().getNeighbors(germany).stream()
+              .filter(t -> !t.isWater() && t.isOwnedBy(germans))
+              .findFirst()
+              .orElseThrow();
+      startMergedCombatMove();
+      assertThat(moveDelegate.setPurchaseDuringCombatMove(buy("buyCarrier", 1))).isNull();
+      assertThat(move(fighter, germany, seaZoneByGermany())).isEmpty();
+      assertThat(move(tank, germany, land)).isEmpty();
+      assertThat(pus(germans)).isEqualTo(13);
+
+      startPurchaseStepAfterCombatMove();
+
+      assertThat(purchaseDelegate.purchase(new IntegerMap<>())).isNull();
+    }
+
+    @Test
     void outsideTheMergedTurnNoPlanCanBeSet() {
       landFightersOnNewCarriers(true);
       startCombatMove();

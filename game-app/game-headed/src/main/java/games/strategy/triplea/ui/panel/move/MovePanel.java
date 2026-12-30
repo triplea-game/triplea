@@ -1663,13 +1663,20 @@ public class MovePanel extends AbstractMovePanel {
   }
 
   private IntegerMap<Resource> gainedDuringCombatMove() {
-    final IntegerMap<Resource> gained =
-        CombatMovePlan.gainedDuring(getCurrentPlayer(), getUndoableMoves());
+    return CombatMovePlan.gainedDuring(getCurrentPlayer(), getUndoableMoves());
+  }
+
+  @Override
+  protected void movesShown() {
+    if (!isBuyUnitsAvailable()) {
+      return;
+    }
     // a joined player's screens in the purchase step after combat move read it from here
+    final IntegerMap<Resource> gained = gainedDuringCombatMove();
     CombatMovePurchase.findPurchaseDelegateForCurrentCombatMove(getData(), getCurrentPlayer())
         .filter(d -> d.isPurchaseLeftForCombatMove(getCurrentPlayer()))
         .ifPresent(d -> d.setGainedDuringCombatMove(gained));
-    return gained;
+    refreshPlannedPurchase();
   }
 
   private void loadRepairs() {

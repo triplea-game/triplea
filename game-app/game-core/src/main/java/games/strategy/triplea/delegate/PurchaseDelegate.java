@@ -215,7 +215,10 @@ public class PurchaseDelegate extends BaseTripleADelegate
 
   private int carriersNeededInThisStep() {
     return CombatMovePurchase.isCombatMovePurchaseStep(getData().getSequence().getStep())
-        ? carriersNeededDuringCombatMove
+        ? CombatMovePlan.affordableCarriers(
+            player,
+            carriersNeededDuringCombatMove,
+            CombatMovePlan.spendable(player, getGainedDuringCombatMove()))
         : 0;
   }
 
