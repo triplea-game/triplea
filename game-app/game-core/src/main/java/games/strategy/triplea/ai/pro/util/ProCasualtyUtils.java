@@ -2,6 +2,8 @@ package games.strategy.triplea.ai.pro.util;
 
 import games.strategy.engine.data.GameData;
 import games.strategy.engine.data.GamePlayer;
+import games.strategy.engine.data.GameSequence;
+import games.strategy.engine.data.GameStep;
 import games.strategy.engine.data.RelationshipTracker;
 import games.strategy.engine.data.Territory;
 import games.strategy.engine.data.Unit;
@@ -57,9 +59,7 @@ public class ProCasualtyUtils {
                 .filter(
                     newOwner ->
                         !newOwner.equals(captor)
-                            && nextPlayers.stream()
-                                .takeWhile(p -> !p.equals(newOwner))
-                                .anyMatch(p -> relationships.isAtWar(p, captor)))
+                            && enemyMovesBeforeEndTurnOf(newOwner, captor, data))
                 .isPresent();
     final int production = ta.get().getProduction();
     return captureValue(
@@ -72,6 +72,29 @@ public class ProCasualtyUtils {
         canHold,
         ownerAllyMovesFirst,
         allyCollectsAfterEnemyMoves);
+  }
+
+  /**
+   * Whether a player at war with {@code captor} has a combat move before {@code collector} next
+   * collects. Read from the steps: a player with no combat move of its own still ends its turn.
+   */
+  private static boolean enemyMovesBeforeEndTurnOf(
+      final GamePlayer collector, final GamePlayer captor, final GameData data) {
+    final GameSequence sequence = data.getSequence();
+    final RelationshipTracker relationships = data.getRelationshipTracker();
+    for (int i = 0; i < sequence.size(); i++) {
+      final GameStep step = sequence.getStep((sequence.getStepIndex() + i) % sequence.size());
+      final GamePlayer stepPlayer = step.getPlayerId();
+      if (collector.equals(stepPlayer) && GameStep.isEndTurnStepName(step.getName())) {
+        return false;
+      }
+      if (stepPlayer != null
+          && GameStep.isCombatMoveStepName(step.getName())
+          && relationships.isAtWar(stepPlayer, captor)) {
+        return true;
+      }
+    }
+    return false;
   }
 
   /**

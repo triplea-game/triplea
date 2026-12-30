@@ -176,6 +176,21 @@ class ProCasualtyUtilsTest {
     assertThat(value).isGreaterThan(10 - 3);
   }
 
+  @Test
+  void tradedKwangtungThatUkPacificCollectsBeforeAnEnemyMovesIsWorthMoreThanAFighterOverAnArmour() {
+    final GameData global = TestMapGameData.GLOBAL1940.getGameData();
+    final Territory kwangtung = global.getMap().getTerritoryOrThrow("Kwangtung");
+    global.performChange(
+        OriginalOwnerTracker.addOriginalOwnerChange(kwangtung, player(global, "UK_Pacific")));
+    kwangtung.setOwner(player(global, "Japanese"));
+    global.getSequence().setRoundAndStep(1, "britishBattle", "Combat", player(global, "British"));
+
+    final double value =
+        ProCasualtyUtils.captureValue(kwangtung, player(global, "British"), false, global);
+
+    assertThat(value).isGreaterThan(10 - 6);
+  }
+
   private static Territory britishHeldFrance(final GameData ww2v3, final String originalOwner) {
     final Territory france = ww2v3.getMap().getTerritoryOrThrow("France");
     ww2v3.performChange(
