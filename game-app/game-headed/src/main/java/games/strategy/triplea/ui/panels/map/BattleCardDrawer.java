@@ -231,6 +231,7 @@ final class BattleCardDrawer {
   static final int ANSWER_GAP = 5;
   private static final int LEAST_MAIN_ANSWER_WIDTH = 100;
   private static final int GEAR_WIDTH = 26;
+  private static final int LEAST_NAME_WIDTH = 30;
   private static final int LEAVING_GAP = 16;
   // longer texts are cut off when the rest of the card doesn't need more room
   private static final int LEAST_LEAVING_WIDTH = 130;
@@ -373,7 +374,7 @@ final class BattleCardDrawer {
           .filter(destination -> !destination.equals(card.getTerritory()))
           .ifPresent(destination -> drawRetreatArrow(fight, territoryOnScreen.apply(destination)));
     }
-    drawLeaderToFarFight(fightOnScreen, placed.bounds());
+    MapCardStyle.drawLeader(g, fightOnScreen.arrowTarget(), placed.bounds());
     MapCardStyle.drawBox(g, placed.bounds(), borderColor(card));
     final int firstPiece = placed.bounds().x + PADDING;
     int y = placed.bounds().y + PADDING;
@@ -387,12 +388,14 @@ final class BattleCardDrawer {
       // the row tells the TUV swing
       drawHeader(
           card,
-          openingOddsLine(card).isPresent() ? header : List.of(titleLine(card)),
+          openingOddsLine(card).isPresent()
+              ? withTerritory(header, placed)
+              : withTerritory(List.of(titleLine(card)), placed),
           placed,
           y,
           headerHeight - ROW_GAP);
     } else {
-      drawHeader(card, header, placed, y, headerHeight - ROW_GAP);
+      drawHeader(card, withTerritory(header, placed), placed, y, headerHeight - ROW_GAP);
     }
     y += headerHeight;
     paintLines(lines, firstPiece, y, contentWidth(placed));
@@ -769,6 +772,29 @@ final class BattleCardDrawer {
     return new Line(List.of(text(title, HEADLINE_FONT, TEXT)), 0);
   }
 
+  /** Puts the name before the title as far as there is room, so that it never widens the card. */
+  private List<Line> withTerritory(final List<Line> header, final PlacedCard placed) {
+    final Line title = header.getFirst();
+    final int room =
+        contentWidth(placed)
+            - 2 * besideHeader(placed.card())
+            - title.width()
+            - text(SEPARATOR, HEADLINE_FONT, TEXT).width();
+    if (room < LEAST_NAME_WIDTH) {
+      return header;
+    }
+    final String name =
+        shorten(placed.card().getTerritory().getName(), HEADLINE_FONT, room) + SEPARATOR;
+    final List<Line> named = new ArrayList<>(header);
+    named.set(
+        0,
+        new Line(
+            Stream.concat(Stream.of(text(name, HEADLINE_FONT, TEXT)), title.pieces().stream())
+                .toList(),
+            0));
+    return named;
+  }
+
   private static String phaseName(final BattleCard card, final Roll roll) {
     final String side = sideName(roll.side());
     return switch (roll.phase().kind()) {
@@ -883,7 +909,7 @@ final class BattleCardDrawer {
     g.draw(chevron);
   }
 
-  /** A card beside its fight needs no pointer, only one that had to go elsewhere. */
+  /** Lines to all badges would clutter the map, so only those away from their fight have one. */
   private void drawLeaderToFarFight(final Fight fight, final Rectangle bounds) {
     final List<Rectangle2D> units =
         fight.units().isEmpty() ? List.of(fight.bounds()) : fight.units();
