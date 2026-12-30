@@ -150,6 +150,7 @@ public final class BattlePanel extends ActionPanel {
             () -> {
               if (isBattleOnCard()) {
                 ClientSetting.showBattleWindowBesideCard.setValueAndFlush(false);
+                getMap().closeFightOptions();
               }
             }));
     final Consumer<GameSetting<Boolean>> windowBesideCardChanged =

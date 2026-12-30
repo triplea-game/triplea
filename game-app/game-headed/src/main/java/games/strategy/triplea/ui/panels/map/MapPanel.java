@@ -149,6 +149,9 @@ public class MapPanel extends ImageScrollerLargeView {
   private final Consumer<GameSetting<Boolean>> battleCardLookChanged = setting -> repaint();
   private final Consumer<GameSetting<Integer>> battleCardUnitSizeChanged = setting -> repaint();
   private volatile boolean waitingBattlesUsable = true;
+  private @Nullable JPopupMenu oddsOptionsMenu;
+  private @Nullable Territory oddsOptionsMenuOf;
+  private @Nullable JPopupMenu fightOptionsMenu;
   private volatile boolean farBattlesListed;
   private List<BattleCardDrawer.Hint> waitingBattleHints = List.of();
   private final WaitingBattles waitingBattles =
@@ -515,6 +518,7 @@ public class MapPanel extends ImageScrollerLargeView {
     battleOddsCards = List.copyOf(cards);
     battleOddsCardMouse.forgetOffsetsExcept(
         battleOddsCards.stream().map(BattleOddsCard::territory).toList());
+    SwingUtilities.invokeLater(this::closeMenuWithoutCard);
     SwingUtilities.invokeLater(this::repaint);
   }
 
@@ -524,6 +528,7 @@ public class MapPanel extends ImageScrollerLargeView {
         () -> {
           if (!visible) {
             battleCards.forEach(BattleCard::close);
+            closeMenuWithoutCard();
           }
           updateBattleStory();
           repaintBattleCards();
@@ -559,10 +564,30 @@ public class MapPanel extends ImageScrollerLargeView {
         .map(BattleOddsCardDrawer.OptionRow::bounds)
         .findFirst()
         .ifPresent(
-            row ->
-                BattleOddsOptionsMenu.forOption(
-                        option, current, chosen -> listener.accept(placed.territory(), chosen))
-                    .show(this, row.x, row.y + row.height));
+            row -> {
+              oddsOptionsMenu =
+                  BattleOddsOptionsMenu.forOption(
+                      option, current, chosen -> listener.accept(placed.territory(), chosen));
+              oddsOptionsMenuOf = placed.territory();
+              oddsOptionsMenu.show(this, row.x, row.y + row.height);
+            });
+  }
+
+  private void closeMenuWithoutCard() {
+    if (oddsOptionsMenu != null
+        && (!battleOddsCardsVisible
+            || battleOddsCards.stream()
+                .noneMatch(card -> card.territory().equals(oddsOptionsMenuOf)))) {
+      oddsOptionsMenu.setVisible(false);
+      oddsOptionsMenu = null;
+    }
+  }
+
+  public void closeFightOptions() {
+    if (fightOptionsMenu != null) {
+      fightOptionsMenu.setVisible(false);
+      fightOptionsMenu = null;
+    }
   }
 
   /** Shows a card for each of the battles, for the player to start one of them. */
@@ -927,6 +952,7 @@ public class MapPanel extends ImageScrollerLargeView {
   }
 
   private void showBeside(final Rectangle button, final JPopupMenu menu) {
+    fightOptionsMenu = menu;
     final int below = button.y + button.height;
     final int height = menu.getPreferredSize().height;
     menu.show(
