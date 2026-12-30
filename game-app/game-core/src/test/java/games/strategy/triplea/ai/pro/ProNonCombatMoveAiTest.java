@@ -32,6 +32,7 @@ import games.strategy.engine.data.MoveDescription;
 import games.strategy.engine.data.Route;
 import games.strategy.engine.data.Territory;
 import games.strategy.engine.data.Unit;
+import games.strategy.triplea.ai.pro.data.ProPurchaseTerritory;
 import games.strategy.triplea.ai.pro.data.ProTerritory;
 import games.strategy.triplea.attachments.TerritoryAttachment;
 import games.strategy.triplea.delegate.Matches;
@@ -87,10 +88,17 @@ class ProNonCombatMoveAiTest {
 
   private void moveNonCombat(
       final GamePlayer player, final @Nullable Map<Territory, ProTerritory> plannedFactoryMoves) {
+    moveNonCombat(player, plannedFactoryMoves, Map.of());
+  }
+
+  private void moveNonCombat(
+      final GamePlayer player,
+      final @Nullable Map<Territory, ProTerritory> plannedFactoryMoves,
+      final Map<Territory, ProPurchaseTerritory> purchases) {
     gameData.getSequence().setRoundAndStep(1, "Non Combat Move", player);
     ai.prepareData(gameData);
     ai.getProData().initializeSimulation(ai, gameData, player);
-    new ProNonCombatMoveAi(ai).doNonCombatMove(plannedFactoryMoves, Map.of(), moveDelegate);
+    new ProNonCombatMoveAi(ai).doNonCombatMove(plannedFactoryMoves, purchases, moveDelegate);
   }
 
   @Test
@@ -553,6 +561,73 @@ class ProNonCombatMoveAiTest {
 
     return CollectionUtils.getMatches(
         unitsMovedTo(territory("Western Canada", gameData)), Matches.unitIsLand());
+  }
+
+  @Test
+  void aFactoryBoughtThisTurnIsGuardedAgainstALanding() {
+    final Territory westernCanada = territory("Western Canada", gameData);
+    final ProPurchaseTerritory purchase =
+        new ProPurchaseTerritory(westernCanada, gameData, british(gameData), 0);
+    purchase
+        .getCanPlaceTerritories()
+        .get(0)
+        .getPlaceUnits()
+        .addAll(factory(gameData).create(1, british(gameData)));
+
+    assertThat(britishSentToWesternCanadaWith(Map.of(westernCanada, purchase)))
+        .hasSizeGreaterThan(2);
+  }
+
+  @Test
+  void fewGuardLandWithoutAFactoryAgainstALanding() {
+    assertThat(britishSentToWesternCanadaWith(Map.of())).hasSizeLessThanOrEqualTo(1);
+  }
+
+  /// Six British infantry stand in the Western United States. A Japanese factory in Mexico keeps
+  /// them there. Two Japanese transports can land in Western Canada.
+  private List<Unit> britishSentToWesternCanadaWith(
+      final Map<Territory, ProPurchaseTerritory> purchases) {
+    final GamePlayer japanese = japanese(gameData);
+    final Territory japan = territory("Japan", gameData);
+    addTo(
+        territory("Western United States", gameData),
+        infantry(gameData).create(6, british(gameData)));
+    territory("Mexico", gameData).setOwner(japanese);
+    addTo(territory("Mexico", gameData), factory(gameData).create(1, japanese));
+    addTo(japan, infantry(gameData).create(2, japanese));
+    addTo(japan, armour(gameData).create(2, japanese));
+    addTo(japaneseFleetZone, transport(gameData).create(2, japanese));
+
+    moveNonCombat(british(gameData), null, purchases);
+
+    return unitsMovedTo(territory("Western Canada", gameData));
+  }
+
+  /// One or two tanks more would hold both factories for sure.
+  @Test
+  void anotherFactoryGetsWhatTheCapitalDoesNotNeed() {
+    assertThat(tanksSentToEasternEurope(17, 3)).hasSizeGreaterThan(2);
+  }
+
+  /// The tanks stand in the Balkans, next to Germany and Eastern Europe, which both have a factory.
+  private List<Unit> tanksSentToEasternEurope(final int tanks, final int russians) {
+    final GamePlayer germans = germans(gameData);
+    final Territory easternEurope = territory("Eastern Europe", gameData);
+    final Territory westernEurope = territory("Western Europe", gameData);
+    final Territory karelia = territory("Karelia S.S.R.", gameData);
+    addTo(territory("Germany", gameData), factory(gameData).create(1, germans));
+    addTo(easternEurope, factory(gameData).create(1, germans));
+    addTo(territory("Balkans", gameData), armour(gameData).create(tanks, germans));
+    westernEurope.setOwner(british(gameData));
+    addTo(westernEurope, infantry(gameData).create(5, british(gameData)));
+    addTo(westernEurope, armour(gameData).create(5, british(gameData)));
+    territory("Belorussia", gameData).setOwner(russians(gameData));
+    addTo(karelia, infantry(gameData).create(russians, russians(gameData)));
+    addTo(karelia, armour(gameData).create(russians, russians(gameData)));
+
+    moveNonCombat(germans);
+
+    return unitsMovedTo(easternEurope);
   }
 
   @Test

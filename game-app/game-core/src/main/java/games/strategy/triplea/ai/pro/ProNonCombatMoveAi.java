@@ -1071,13 +1071,23 @@ class ProNonCombatMoveAi {
         patd.getCantMoveUnits(), Matches.unitIsAaForAnything().negate());
   }
 
+  /**
+   * The enemy's win percentage, or more than any for Hard Beta's capital: if that ends up short of
+   * defenders, the other territory is given up altogether.
+   */
+  private double findDanger(final ProTerritory patd) {
+    return proData.isBeta() && patd.getTerritory().equals(proData.getMyCapital())
+        ? Double.MAX_VALUE
+        : patd.getBattleResult().getWinPercentage();
+  }
+
   /** Whether the units assigned so far leave a territory that is worth defending to be taken. */
   private boolean needsMoreDefenders(final ProTerritory patd) {
     final Territory t = patd.getTerritory();
     final ProBattleResult result = patd.getBattleResult();
     return (t.equals(proData.getMyCapital())
             && result.getWinPercentage() > (100 - proData.getWinPercentage()))
-        || (ProMatches.territoryHasInfraFactoryAndIsLand().test(t)
+        || (hasOrGetsFactory(patd)
             && result.getWinPercentage() > (100 - proData.getMinWinPercentage()))
         || result.getTuvSwing() >= 0
         || fallsToCombinedAttack(patd, patd.getEligibleDefenders(player));
@@ -1104,6 +1114,13 @@ class ProNonCombatMoveAi {
         proData,
         t,
         chains.runAndLog(proData, calc, territoryManager.getEnemyAttackOptions(), t, defenders));
+  }
+
+  /** Whether a factory stands in {@code patd}, or Hard Beta bought one to place there. */
+  private boolean hasOrGetsFactory(final ProTerritory patd) {
+    return ProMatches.territoryHasInfraFactoryAndIsLand().test(patd.getTerritory())
+        || (proData.isBeta()
+            && patd.getCantMoveUnits().stream().anyMatch(Matches.unitCanProduceUnits()));
   }
 
   private List<ProTerritory> prioritizeDefendOptions(
@@ -1181,7 +1198,7 @@ class ProNonCombatMoveAi {
     for (final Iterator<ProTerritory> it = prioritizedTerritories.iterator(); it.hasNext(); ) {
       final ProTerritory patd = it.next();
       final Territory t = patd.getTerritory();
-      final boolean hasFactory = ProMatches.territoryHasInfraFactoryAndIsLand().test(t);
+      final boolean hasFactory = hasOrGetsFactory(patd);
       final ProBattleResult minResult = patd.getMinBattleResult();
       final int cantMoveUnitValue =
           TuvUtils.getTuv(patd.getCantMoveUnits(), proData.getUnitValueMap());
@@ -1396,10 +1413,10 @@ class ProNonCombatMoveAi {
               () ->
                   calc.estimateDefendBattleResults(
                       proData, proTerritory, proTerritory.getEligibleDefenders(player)));
-          final ProBattleResult result = proTerritory.getBattleResult();
-          if (result.getWinPercentage() > maxWinPercentage && needsMoreDefenders(proTerritory)) {
+          final double danger = findDanger(proTerritory);
+          if (danger > maxWinPercentage && needsMoreDefenders(proTerritory)) {
             maxWinTerritory = t;
-            maxWinPercentage = result.getWinPercentage();
+            maxWinPercentage = danger;
           }
         }
         if (maxWinTerritory != null) {
@@ -1435,10 +1452,10 @@ class ProNonCombatMoveAi {
               () ->
                   calc.estimateDefendBattleResults(
                       proData, proTerritory, proTerritory.getEligibleDefenders(player)));
-          final ProBattleResult result = proTerritory.getBattleResult();
-          if (result.getWinPercentage() > maxWinPercentage && needsMoreDefenders(proTerritory)) {
+          final double danger = findDanger(proTerritory);
+          if (danger > maxWinPercentage && needsMoreDefenders(proTerritory)) {
             maxWinTerritory = t;
-            maxWinPercentage = result.getWinPercentage();
+            maxWinPercentage = danger;
           }
         }
         if (maxWinTerritory != null) {
@@ -1520,7 +1537,7 @@ class ProNonCombatMoveAi {
                       proData, proTerritory, proTerritory.getAllDefenders()));
 
           final ProBattleResult result = proTerritory.getBattleResult();
-          final boolean hasFactory = ProMatches.territoryHasInfraFactoryAndIsLand().test(t);
+          final boolean hasFactory = hasOrGetsFactory(proTerritory);
           if ((t.equals(proData.getMyCapital())
                   && result.getWinPercentage() > (100 - proData.getWinPercentage()))
               || (hasFactory && result.getWinPercentage() > (100 - proData.getMinWinPercentage()))
@@ -1640,7 +1657,7 @@ class ProNonCombatMoveAi {
         final ProBattleResult result = calc.calculateBattleResults(proData, patd);
         patd.setBattleResult(result);
         int isFactory = 0;
-        if (ProMatches.territoryHasInfraFactoryAndIsLand().test(t)) {
+        if (hasOrGetsFactory(patd)) {
           isFactory = 1;
         }
         int isMyCapital = 0;
@@ -1665,9 +1682,7 @@ class ProNonCombatMoveAi {
 
         // Find strategic value
         boolean hasHigherStrategicValue = true;
-        if (!t.isWater()
-            && !t.equals(proData.getMyCapital())
-            && !ProMatches.territoryHasInfraFactoryAndIsLand().test(t)) {
+        if (!t.isWater() && !t.equals(proData.getMyCapital()) && !hasOrGetsFactory(patd)) {
           double totalValue = 0.0;
           final List<Unit> nonAirDefenders =
               CollectionUtils.getMatches(patd.getTempUnits(), Matches.unitIsNotAir());
@@ -1826,9 +1841,7 @@ class ProNonCombatMoveAi {
       final ProBattleResult resultWithFewer) {
     final Territory t = patd.getTerritory();
     final double lostPercentage =
-        ProMatches.territoryHasInfraFactoryAndIsLand().test(t)
-            ? proData.getWinPercentage()
-            : proData.getMinWinPercentage();
+        hasOrGetsFactory(patd) ? proData.getWinPercentage() : proData.getMinWinPercentage();
     return proData.isBeta()
         && !t.equals(proData.getMyCapital())
         && !ProUtils.getLiveAlliedCapitals(data, player).contains(t)
@@ -1905,7 +1918,7 @@ class ProNonCombatMoveAi {
     for (final ProTerritory land : territoryManager.getDefendOptions().getTerritoryMap().values()) {
       if (!land.getTerritory().isWater()
           && !land.getTerritory().equals(proData.getMyCapital())
-          && !ProMatches.territoryHasInfraFactoryAndIsLand().test(land.getTerritory())
+          && !hasOrGetsFactory(land)
           && land.getUnits().stream().anyMatch(fleet.getMaxUnits()::contains)) {
         tuvSwings.put(land, calc.calculateBattleResults(proData, land).getTuvSwing());
       }
