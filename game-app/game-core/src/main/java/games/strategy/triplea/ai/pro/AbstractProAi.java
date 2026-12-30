@@ -409,10 +409,11 @@ public abstract class AbstractProAi extends AbstractAi {
       return Optional.empty();
     }
     // ProRetreatAi assumes every attacker leaves. Units that landed from the sea never do, and
-    // overland units only with partial amphibious retreat.
+    // overland units only with partial amphibious retreat. Paratroopers need an overland way out.
+    // shortcut: paratroopers count as staying even with a way out, check it once that case matters.
     final Predicate<Unit> staysBehind =
         Properties.getPartialAmphibiousRetreat(data.getProperties())
-            ? Matches.unitWasAmphibious()
+            ? Matches.unitWasAmphibious().or(Matches.unitIsParatrooper())
             : Matches.unitIsLand();
     if (battle.isAmphibious()
         && (!proData.isBeta() || battle.getAttackingUnits().stream().anyMatch(staysBehind))) {
