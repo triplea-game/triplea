@@ -3,6 +3,21 @@
 A list of changes to map files that have occurred over time.
 Caution, this list might not be complete, please let us know if there is anything missing.
 
+## Proposed, not built yet
+
+### Merge Purchase + Non-Combat-Move
+
+For games where a nation buys right after its non-combat move. Open for discussion, the name
+and rules may change.
+
+```xml
+<property name="Merge Purchase + Non-Combat-Move" value="true" editable="true"/>
+```
+
+- `value="true"`: players buy units during non-combat move, pay when it ends, then place.
+- `editable="true"`: the host can change it in Game Options. Without `editable`, the host
+  doesn't see it and the map's value is used.
+
 ## 2.6
 
 XML stays the same so that maps can work with 2.5, there are additional files that
