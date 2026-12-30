@@ -857,7 +857,7 @@ final class BattleCardDrawer {
           true,
           placed);
     }
-    if (card.canStepBack()) {
+    if (card.canStepBack() && card.isWaitingForPlayer()) {
       final Rectangle oldest =
           new Rectangle(
               placed.back().x + BUTTON_WIDTH + BUTTON_GAP + gearInHeaderWidth(card),
