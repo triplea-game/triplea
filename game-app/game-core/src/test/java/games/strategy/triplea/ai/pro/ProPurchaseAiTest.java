@@ -33,6 +33,7 @@ import games.strategy.engine.data.Territory;
 import games.strategy.engine.data.Unit;
 import games.strategy.engine.data.UnitType;
 import games.strategy.engine.data.changefactory.ChangeFactory;
+import games.strategy.engine.data.properties.IEditableProperty;
 import games.strategy.engine.delegate.IDelegateBridge;
 import games.strategy.engine.player.PlayerBridge;
 import games.strategy.triplea.Constants;
@@ -706,16 +707,84 @@ public class ProPurchaseAiTest {
     ww2v3.getMap().getTerritoriesOwnedBy(russians).stream()
         .filter(t -> !Set.of("Russia", "Caucasus").contains(t.getName()))
         .forEach(t -> t.setOwner(americans(ww2v3)));
+    turnOffNationalObjectives(ww2v3);
 
     assertThat(factoriesBought(ww2v3, russians, 40, true)).isEmpty();
+  }
+
+  /// Russia's objectives pay 15 PUs a turn here, on top of the 8 its two territories produce.
+  @Test
+  void betaBuysAFactoryForPusThatNationalObjectivesRepeat() {
+    final GameData ww2v3 = russiaWithFourSlotsNextToTheCaucasusFront();
+    leaveTheAxisOnlyEasternUkraine(ww2v3);
+    final GamePlayer russians = russians(ww2v3);
+    ww2v3.getMap().getTerritoriesOwnedBy(russians).stream()
+        .filter(t -> !Set.of("Russia", "Caucasus").contains(t.getName()))
+        .forEach(t -> t.setOwner(americans(ww2v3)));
+
+    assertThat(factoriesBought(ww2v3, russians, 40, true))
+        .containsExactly(territory("Caucasus", ww2v3));
+  }
+
+  /// 8 tanks beat the 6 infantry in the Caucasus, but not together with the 20 next door.
+  @Test
+  void betaBuysAFactoryThatTheArmyNextDoorGuards() {
+    assertThat(factoriesBoughtWithTwentyInfantryIn("Kazakh S.S.R.")).containsExactly("Caucasus");
+  }
+
+  @Test
+  void betaBuysNoFactoryThatOnlyTheGarrisonOfAnotherOneCouldGuard() {
+    assertThat(factoriesBoughtWithTwentyInfantryIn("Russia")).isEmpty();
+  }
+
+  private static List<String> factoriesBoughtWithTwentyInfantryIn(final String territory) {
+    final GameData ww2v3 = russiaWithFourSlotsNextToTheCaucasusFront();
+    leaveTheAxisOnlyEasternUkraine(ww2v3);
+    addTo(territory("Eastern Ukraine", ww2v3), armour(ww2v3).create(8, germans(ww2v3)));
+    addTo(territory(territory, ww2v3), infantry(ww2v3).create(20, russians(ww2v3)));
+
+    return factoriesBought(ww2v3, russians(ww2v3), 40, true).stream()
+        .map(Territory::getName)
+        .toList();
   }
 
   @Test
   void betaBuysNoFactoryForSlotsBehindOneWithFreeSlots() {
     final GameData ww2v3 = russiaWithTenMoreSlotsNextTurn();
     leaveTheAxisOnlyEasternUkraine(ww2v3);
+    turnOffNationalObjectives(ww2v3);
 
     assertThat(factoriesBought(ww2v3, russians(ww2v3), 40, true)).isEmpty();
+  }
+
+  /// Karelia, taken this turn, stands empty, and the tank can drive into it.
+  @Test
+  void betaBuysAFactoryWhenTheFreeSlotsAreInOneTheEnemyRetakes() {
+    final GameData ww2v3 = russiaWithTenMoreSlotsNextTurn();
+    leaveTheAxisOnlyEasternUkraine(ww2v3);
+    turnOffNationalObjectives(ww2v3);
+    addTo(territory("Eastern Ukraine", ww2v3), armour(ww2v3).create(1, germans(ww2v3)));
+
+    assertThat(factoriesBought(ww2v3, russians(ww2v3), 40, true))
+        .containsExactly(territory("Caucasus", ww2v3));
+  }
+
+  /// East Poland is as near to the Germans in Romania as the Caucasus, but has fewer slots.
+  @Test
+  void betaBuysAFactoryWhenTheOneAtTheFrontHasFewSlots() {
+    final GameData ww2v3 = russiaWithFourSlotsNextToTheCaucasusFront();
+    leaveTheAxisOnlyEasternUkraine(ww2v3);
+    final GamePlayer russians = russians(ww2v3);
+    territory("Eastern Ukraine", ww2v3).setOwner(russians);
+    territory("Bulgaria Romania", ww2v3).setOwner(germans(ww2v3));
+    final Territory eastPoland = territory("East Poland", ww2v3);
+    eastPoland.setOwner(russians);
+    setProduction(eastPoland, 2);
+    addTo(eastPoland, factory(ww2v3).create(1, russians));
+    addTo(territory("Caucasus", ww2v3), infantry(ww2v3).create(10, russians));
+
+    assertThat(factoriesBought(ww2v3, russians, 40, true))
+        .containsExactly(territory("Caucasus", ww2v3));
   }
 
   /// With many enemy territories in reach by land, the free slots elsewhere don't matter.
@@ -789,6 +858,16 @@ public class ProPurchaseAiTest {
         t.setOwner(british(ww2v3));
       }
     }
+  }
+
+  @SuppressWarnings("unchecked")
+  private static void turnOffNationalObjectives(final GameData gameData) {
+    ((IEditableProperty<Boolean>)
+            gameData
+                .getProperties()
+                .getEditablePropertiesByName()
+                .get(Constants.NATIONAL_OBJECTIVES))
+        .setValue(false);
   }
 
   private static void setProduction(final Territory territory, final int production) {
