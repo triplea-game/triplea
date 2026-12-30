@@ -5,15 +5,17 @@ Caution, this list might not be complete, please let us know if there is anythin
 
 ## After 2.7
 
-The host can let players buy units during combat move instead of before it, with a game option. In a
-new game, a scan of the map's XML decides how it starts. It looks at everything from the end of a
-purchase to the end of the combat move after it. The host sees the result as a note under the option,
+The host can let players buy units during combat move instead of before or after it, with a game
+option. In a new game, a scan of the map's XML decides how it starts. It looks at everything from the
+end of a purchase to the end of the combat move after it, or on a map that buys after combat move,
+from the end of that move to the purchase. The host sees the result as a note under the option,
 and more when hovering over it:
 
 | Note under the option | Hover text | Starts |
 |---|---|---|
 | Recommended for this map | Nothing in this map's rules happens between the two phases. | On |
 | Recommended for this map | Some extra information may be visible while buying (AA losses, etc.), but this is deemed minor. | On |
+| Recommended for this map | Something can happen between the two phases, but this is deemed minor. | On |
 | Not recommended for this map | Between the two phases, *reasons*. You can still turn it on. | Off |
 | Unclear for this map | This map's XML has complex features. You can still turn it on. | Off |
 
@@ -33,12 +35,14 @@ To decide it yourself, add this line to the `<propertyList>`:
 <property name="Merge Purchase + Combat-Move" value="false" editable="false"/>
 ```
 
-- `value`: `true` to buy during combat move, `false` to buy before it.
+- `value`: `true` to buy during combat move, `false` to buy in the purchase step only.
 - `editable`: `true` if the host can change it, starting from your value. The hover text then adds
   "This map turns it on (or off) by default." With `false`, or without it, the host isn't asked.
 
-This only affects nations whose purchase comes right before their combat move. Computer players
-always buy before combat move.
+This only affects nations whose purchase comes right before or right after their combat move. Computer
+players always buy in the purchase step. Where the purchase comes after combat move, planes can't count
+on carriers planned during that move, and repairs and money captured in that move wait for the
+purchase step, all as without the option.
 
 ## 2.6
 

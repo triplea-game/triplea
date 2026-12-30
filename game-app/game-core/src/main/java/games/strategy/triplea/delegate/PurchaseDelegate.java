@@ -71,7 +71,7 @@ public class PurchaseDelegate extends BaseTripleADelegate
     final GameState data = getData();
     final boolean combatMovePurchaseStep =
         CombatMovePurchase.isCombatMovePurchaseStep(data.getSequence().getStep());
-    if (!combatMovePurchaseStep) {
+    if (!CombatMovePurchase.isPlannedPurchaseStep(data.getSequence().getStep())) {
       purchaseLeftForCombatMove.remove(player);
       gainedDuringCombatMove = null;
       carriersNeededDuringCombatMove = 0;
@@ -120,7 +120,7 @@ public class PurchaseDelegate extends BaseTripleADelegate
   @Override
   public void end() {
     super.end();
-    if (CombatMovePurchase.isCombatMovePurchaseStep(getData().getSequence().getStep())) {
+    if (CombatMovePurchase.isPlannedPurchaseStep(getData().getSequence().getStep())) {
       purchaseLeftForCombatMove.remove(player);
       gainedDuringCombatMove = null;
       carriersNeededDuringCombatMove = 0;
@@ -203,20 +203,23 @@ public class PurchaseDelegate extends BaseTripleADelegate
    * subclasses can over ride this method to use different restrictions as to what a player can buy.
    */
   protected boolean canAfford(final IntegerMap<Resource> costs, final GamePlayer player) {
-    if (gainedDuringCombatMove != null
-        && CombatMovePurchase.isCombatMovePurchaseStep(getData().getSequence().getStep())) {
-      return CombatMovePlan.spendable(player, gainedDuringCombatMove).greaterThanOrEqualTo(costs);
-    }
-    return player.getResources().has(costs);
+    return CombatMovePlan.spendable(player, getUnspendableInThisStep()).greaterThanOrEqualTo(costs);
   }
 
   private int carriersNeededInThisStep() {
-    return CombatMovePurchase.isCombatMovePurchaseStep(getData().getSequence().getStep())
+    return CombatMovePurchase.isPlannedPurchaseStep(getData().getSequence().getStep())
         ? CombatMovePlan.affordableCarriers(
             player,
             carriersNeededDuringCombatMove,
-            CombatMovePlan.spendable(player, getGainedDuringCombatMove()))
+            CombatMovePlan.spendable(player, getUnspendableInThisStep()))
         : 0;
+  }
+
+  /** Resources gained during combat move, if this is the step added after it. */
+  private IntegerMap<Resource> getUnspendableInThisStep() {
+    return CombatMovePurchase.isCombatMovePurchaseStep(getData().getSequence().getStep())
+        ? getGainedDuringCombatMove()
+        : new IntegerMap<>();
   }
 
   public IntegerMap<Resource> getGainedDuringCombatMove() {
@@ -497,10 +500,12 @@ public class PurchaseDelegate extends BaseTripleADelegate
 
   public void forgetPurchaseLeftForCombatMove(final GamePlayer gamePlayer) {
     purchaseLeftForCombatMove.remove(gamePlayer);
+    gainedDuringCombatMove = null;
   }
 
   public boolean isPurchaseLeftForCombatMove(final GamePlayer gamePlayer) {
-    return purchaseLeftForCombatMove.contains(gamePlayer);
+    return purchaseLeftForCombatMove.contains(gamePlayer)
+        || CombatMovePurchase.isBuyingAfterCombatMoveAnyway(gamePlayer.getData(), gamePlayer);
   }
 
   @Override

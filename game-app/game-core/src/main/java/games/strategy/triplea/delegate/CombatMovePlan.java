@@ -23,10 +23,12 @@ import org.triplea.java.collections.IntegerMap;
  * enforces.
  *
  * <p>Resources gained during combat move, as by taking an empty enemy capital, can't be spent until
- * it ends, as if the move happened all at once when it is done.
+ * it ends, as if the move happened all at once when it is done. A map's own purchase step after
+ * combat move can spend them, an added one can't.
  *
  * <p>Planned carriers count for landing like carriers bought in the normal purchase step, and a
- * carrier can't be taken off the plan while a plane's move needs it.
+ * carrier can't be taken off the plan while a plane's move needs it. They don't count on a map that
+ * has the purchase after combat move, where planes could never rely on them.
  */
 @UtilityClass
 public class CombatMovePlan {
@@ -78,7 +80,8 @@ public class CombatMovePlan {
    */
   public static List<Unit> plannedCarriers(final GameData data, final GamePlayer player) {
     if (!(Properties.getLhtrCarrierProductionRules(data.getProperties())
-        || Properties.getLandExistingFightersOnNewCarriers(data.getProperties()))) {
+            || Properties.getLandExistingFightersOnNewCarriers(data.getProperties()))
+        || CombatMovePurchase.isBuyingAfterCombatMoveAnyway(data, player)) {
       return List.of();
     }
     final List<Unit> carriers =

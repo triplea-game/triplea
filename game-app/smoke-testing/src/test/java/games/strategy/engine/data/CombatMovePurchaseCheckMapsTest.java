@@ -35,6 +35,20 @@ class CombatMovePurchaseCheckMapsTest {
     assertThat(CombatMovePurchaseCheck.findReasonsAgainst(data)).isEmpty();
   }
 
+  @Test
+  void aMapThatBuysRightAfterCombatMoveGetsTheOption() {
+    final GameData data = GameTestUtils.loadGameData("World_At_War.xml");
+
+    final var option =
+        data.getProperties()
+            .getEditablePropertiesByName()
+            .get(Constants.MERGE_PURCHASE_COMBAT_MOVE);
+    assertThat(option.getValue()).isEqualTo(true);
+    assertThat(option.getDescription())
+        .contains("instead of after it")
+        .contains("Nothing in this map's rules happens between the two phases.");
+  }
+
   @ParameterizedTest
   @CsvSource({
     "Elemental_Forces.xml, triggerAttachmentDruid: dice can be rolled",

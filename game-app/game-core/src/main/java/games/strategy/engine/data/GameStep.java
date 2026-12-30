@@ -68,6 +68,7 @@ public class GameStep extends GameDataComponent {
     String REPAIR_PLAYERS = "repairPlayers";
     String ONLY_REPAIR_IF_DISABLED = "onlyRepairIfDisabled";
     String BUY_DURING_COMBAT_MOVE = "buyDuringCombatMove";
+    String PLANNED_DURING_COMBAT_MOVE = "plannedDuringCombatMove";
   }
 
   /**

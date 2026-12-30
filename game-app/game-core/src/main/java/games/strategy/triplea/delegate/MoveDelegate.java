@@ -205,7 +205,8 @@ public class MoveDelegate extends AbstractMoveDelegate {
 
   @Override
   public void end() {
-    // gains stay unspendable, and carriers planes count on must be bought, in the step after it
+    // an added step can't spend the gains, and carriers planes count on must be bought, in the step
+    // after it
     CombatMovePurchase.findPurchaseDelegateForCurrentCombatMove(getData(), player)
         .filter(d -> d.isPurchaseLeftForCombatMove(player))
         .ifPresent(

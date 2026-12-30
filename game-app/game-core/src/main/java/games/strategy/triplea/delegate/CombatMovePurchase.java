@@ -6,6 +6,7 @@ import games.strategy.engine.data.GameData;
 import games.strategy.engine.data.GamePlayer;
 import games.strategy.engine.data.GameSequence;
 import games.strategy.engine.data.GameStep;
+import games.strategy.engine.data.ProductionFrontier;
 import games.strategy.engine.data.ProductionRule;
 import games.strategy.engine.data.Resource;
 import games.strategy.engine.data.Unit;
@@ -13,6 +14,7 @@ import games.strategy.engine.data.properties.BooleanProperty;
 import games.strategy.engine.delegate.IDelegate;
 import games.strategy.triplea.Constants;
 import games.strategy.triplea.Properties;
+import games.strategy.triplea.attachments.TerritoryAttachment;
 import java.io.Serializable;
 import java.util.Comparator;
 import java.util.HashSet;
@@ -21,6 +23,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Predicate;
+import java.util.stream.IntStream;
 import javax.annotation.Nullable;
 import lombok.experimental.UtilityClass;
 import org.triplea.java.collections.IntegerMap;
@@ -29,11 +32,16 @@ import org.triplea.java.collections.IntegerMap;
  * Buying units during combat move: when the game option is on, every player gets a second purchase
  * step right after their combat move. Human players skip the normal purchase and buy in the second
  * step; for AI players the second step passes by.
+ *
+ * <p>A map whose normal purchase step is already right after combat move gets no second step. Its
+ * players plan their purchase during combat move, and pay for it in the normal step.
  */
 @UtilityClass
 public class CombatMovePurchase {
   private static final String STEP_NAME_SUFFIX = "CombatPurchase";
   private static final String STEP_DISPLAY_NAME = "Buy During Combat Move";
+  private static final String BEFORE = "before";
+  private static final String AFTER = "after";
   private static final int MAX_REASONS_SHOWN = 3;
 
   /** What matters most to a player who buys units comes first. */
@@ -55,7 +63,7 @@ public class CombatMovePurchase {
 
   /**
    * Gives the host the game option to turn this on, unless the map locks it or has no purchase
-   * right before a combat move. It starts as the map says, or else on if {@link
+   * right before or after a combat move. It starts as the map says, or else on if {@link
    * CombatMovePurchaseCheck} finds no reason against it.
    */
   public static void addGameOption(final GameData data) {
@@ -66,7 +74,7 @@ public class CombatMovePurchase {
                   .getEditablePropertiesByName()
                   .get(Constants.MERGE_PURCHASE_COMBAT_MOVE)
               instanceof BooleanProperty;
-      if ((mapValue != null && !isEditable) || !hasPurchaseBeforeCombatMove(data.getSequence())) {
+      if ((mapValue != null && !isEditable) || !hasPurchaseNextToCombatMove(data.getSequence())) {
         return;
       }
       final Set<String> reasonsAgainst = CombatMovePurchaseCheck.findReasonsAgainst(data);
@@ -76,7 +84,8 @@ public class CombatMovePurchase {
                   mapValue == null ? reasonsAgainst.isEmpty() : (Boolean) mapValue,
                   (Boolean) mapValue,
                   reasonsAgainst,
-                  CombatMovePurchaseCheck.showsMinorInformation(data)));
+                  CombatMovePurchaseCheck.showsMinorInformation(data),
+                  whenPlayersBuy(data.getSequence())));
     }
   }
 
@@ -84,14 +93,15 @@ public class CombatMovePurchase {
   public static void addGameOptionToSave(final GameData data) {
     try (GameData.Unlocker ignored = data.acquireWriteLock()) {
       if (data.getProperties().get(Constants.MERGE_PURCHASE_COMBAT_MOVE) == null
-          && hasPurchaseBeforeCombatMove(data.getSequence())) {
+          && hasPurchaseNextToCombatMove(data.getSequence())) {
         data.getProperties()
             .addEditableProperty(
                 newGameOption(
                     false,
                     null,
                     CombatMovePurchaseCheck.findReasonsAgainst(data),
-                    CombatMovePurchaseCheck.showsMinorInformation(data)));
+                    CombatMovePurchaseCheck.showsMinorInformation(data),
+                    whenPlayersBuy(data.getSequence())));
       }
     }
   }
@@ -101,7 +111,8 @@ public class CombatMovePurchase {
       final boolean startsOn,
       final @Nullable Boolean mapValue,
       final Set<String> reasonsAgainst,
-      final boolean showsMinorInformation) {
+      final boolean showsMinorInformation,
+      final String whenPlayersBuy) {
     // which trigger, action or step it is would mean little to the host
     final List<String> plainReasons =
         reasonsAgainst.stream()
@@ -121,10 +132,12 @@ public class CombatMovePurchase {
     } else {
       note = "Recommended for this map";
       explanation =
-          showsMinorInformation
-              ? "Some extra information may be visible while buying (AA losses, etc.), but this is"
-                  + " deemed minor."
-              : "Nothing in this map's rules happens between the two phases.";
+          !showsMinorInformation
+              ? "Nothing in this map's rules happens between the two phases."
+              : whenPlayersBuy.equals(AFTER)
+                  ? "Something can happen between the two phases, but this is deemed minor."
+                  : "Some extra information may be visible while buying (AA losses, etc.), but this is"
+                      + " deemed minor.";
     }
     final String mapDefault =
         mapValue == null
@@ -133,13 +146,22 @@ public class CombatMovePurchase {
     final String hint = reasonsAgainst.isEmpty() || startsOn ? "" : " You can still turn it on.";
     return new BooleanProperty(
         Constants.MERGE_PURCHASE_COMBAT_MOVE,
-        "<html><body style='width: 300px'>Buy units during combat move instead of before it.<br>"
+        "<html><body style='width: 300px'>Buy units during combat move instead of "
+            + whenPlayersBuy
+            + " it.<br>"
             + explanation
             + hint
             + mapDefault,
         startsOn,
         note,
         !reasonsAgainst.isEmpty());
+  }
+
+  private static String whenPlayersBuy(final GameSequence sequence) {
+    if (!hasPurchaseBeforeCombatMove(sequence)) {
+      return AFTER;
+    }
+    return hasPurchaseAfterCombatMove(sequence) ? BEFORE + " or " + AFTER : BEFORE;
   }
 
   private static String joinReasons(final List<String> reasons) {
@@ -151,7 +173,16 @@ public class CombatMovePurchase {
         : String.join(", ", reasons.subList(0, reasons.size() - 1)) + " and " + reasons.getLast();
   }
 
-  private static boolean hasPurchaseBeforeCombatMove(final GameSequence sequence) {
+  private static boolean hasPurchaseNextToCombatMove(final GameSequence sequence) {
+    return hasPurchaseBeforeCombatMove(sequence) || hasPurchaseAfterCombatMove(sequence);
+  }
+
+  private static boolean hasPurchaseAfterCombatMove(final GameSequence sequence) {
+    return IntStream.range(0, sequence.size())
+        .anyMatch(index -> findCombatMoveBefore(sequence, index) != -1);
+  }
+
+  static boolean hasPurchaseBeforeCombatMove(final GameSequence sequence) {
     for (int index = 0; index < sequence.size(); index++) {
       if (isNormalPurchaseStep(sequence.getStep(index))
           && findCombatMoveAfter(sequence, index) != -1) {
@@ -177,9 +208,13 @@ public class CombatMovePurchase {
       final GameSequence sequence = data.getSequence();
       for (int index = sequence.size() - 1; index >= 0; index--) {
         final GameStep step = sequence.getStep(index);
-        if (isCombatMovePurchaseStep(step) && !isNeededThisTurn(sequence, index)) {
+        if (isNeededThisTurn(sequence, index)) {
+          continue;
+        }
+        if (isCombatMovePurchaseStep(step)) {
           sequence.removeStep(index);
         }
+        step.getProperties().remove(GameStep.PropertyKeys.PLANNED_DURING_COMBAT_MOVE);
       }
     }
   }
@@ -190,7 +225,8 @@ public class CombatMovePurchase {
     if (current == index) {
       return true;
     }
-    if (!(step.getDelegateOptional().orElse(null) instanceof PurchaseDelegate delegate)) {
+    if (!isPlannedPurchaseStep(step)
+        || !(step.getDelegateOptional().orElse(null) instanceof PurchaseDelegate delegate)) {
       return false;
     }
     return delegate.isPurchaseLeftForCombatMove(step.getPlayerId())
@@ -208,6 +244,14 @@ public class CombatMovePurchase {
         continue;
       }
       sequence.insertStepAfter(combatMoveIndex, newCombatMovePurchaseStep(data, purchase));
+    }
+    for (int index = 0; index < sequence.size(); index++) {
+      if (findCombatMoveBefore(sequence, index) != -1) {
+        sequence
+            .getStep(index)
+            .getProperties()
+            .setProperty(GameStep.PropertyKeys.PLANNED_DURING_COMBAT_MOVE, "true");
+      }
     }
   }
 
@@ -267,6 +311,46 @@ public class CombatMovePurchase {
         && isCombatMovePurchaseStep(sequence.getStep(combatMoveIndex + 1));
   }
 
+  /** -1 if {@code combatMoveIndex} has no step after it that pays for a planned purchase. */
+  private static int findPlannedPurchaseAfter(
+      final GameSequence sequence, final int combatMoveIndex) {
+    final GamePlayer player = sequence.getStep(combatMoveIndex).getPlayerId();
+    int index = combatMoveIndex + 1;
+    while (index < sequence.size() && isAirborneMoveOf(player, sequence.getStep(index))) {
+      index++;
+    }
+    return index < sequence.size()
+            && isPlannedPurchaseStep(sequence.getStep(index))
+            && Objects.equals(player, sequence.getStep(index).getPlayerId())
+        ? index
+        : -1;
+  }
+
+  /**
+   * The combat move that a map's own purchase step comes right after, or -1. Only the same player's
+   * airborne move may be in between.
+   */
+  static int findCombatMoveBefore(final GameSequence sequence, final int purchaseIndex) {
+    final GameStep purchase = sequence.getStep(purchaseIndex);
+    if (!isNormalPurchaseStep(purchase)) {
+      return -1;
+    }
+    int index = purchaseIndex - 1;
+    while (index >= 0 && isAirborneMoveOf(purchase.getPlayerId(), sequence.getStep(index))) {
+      index--;
+    }
+    return index >= 0
+            && isCombatMoveStep(sequence.getStep(index))
+            && Objects.equals(purchase.getPlayerId(), sequence.getStep(index).getPlayerId())
+        ? index
+        : -1;
+  }
+
+  private static boolean isAirborneMoveOf(final GamePlayer player, final GameStep step) {
+    return GameStep.isAirborneCombatMoveStepName(step.getName())
+        && Objects.equals(player, step.getPlayerId());
+  }
+
   /** -1 if anyone moves, fights, places or ends a turn first; a shared turn's purchases pass. */
   static int findCombatMoveAfter(final GameSequence sequence, final int purchaseIndex) {
     final GamePlayer player = sequence.getStep(purchaseIndex).getPlayerId();
@@ -293,6 +377,63 @@ public class CombatMovePurchase {
   public static boolean isCombatMovePurchaseStep(final GameStep step) {
     return Boolean.parseBoolean(
         step.getProperties().getProperty(GameStep.PropertyKeys.BUY_DURING_COMBAT_MOVE));
+  }
+
+  /** The map's own purchase step right after combat move, bought as planned during that move. */
+  private static boolean isNormalPlannedPurchaseStep(final GameStep step) {
+    return Boolean.parseBoolean(
+        step.getProperties().getProperty(GameStep.PropertyKeys.PLANNED_DURING_COMBAT_MOVE));
+  }
+
+  /** Whether a purchase planned during combat move is paid in {@code step}. */
+  public static boolean isPlannedPurchaseStep(final GameStep step) {
+    return isCombatMovePurchaseStep(step) || isNormalPlannedPurchaseStep(step);
+  }
+
+  /**
+   * Whether {@code player} may buy in the current step, or plan to, without having skipped a
+   * purchase before, because the map has it right after combat move.
+   */
+  public static boolean isBuyingAfterCombatMoveAnyway(
+      final GameData data, final GamePlayer player) {
+    try (GameData.Unlocker ignored = data.acquireReadLock()) {
+      final GameSequence sequence = data.getSequence();
+      final GameStep step = sequence.getStep();
+      if (!player.equals(step.getPlayerId())) {
+        return false;
+      }
+      final int purchaseIndex =
+          isCombatMoveStep(step)
+              ? findPlannedPurchaseAfter(sequence, sequence.getStepIndex())
+              : sequence.getStepIndex();
+      return purchaseIndex != -1
+          && isNormalPlannedPurchaseStep(sequence.getStep(purchaseIndex))
+          && TerritoryAttachment.doWeHaveEnoughCapitalsToProduce(player, data.getMap());
+    }
+  }
+
+  /**
+   * Whether the current step can spend resources gained during the combat move before it, which the
+   * plan made during that move could not.
+   */
+  public static boolean canSpendGainsOfCombatMove(final GameData data) {
+    try (GameData.Unlocker ignored = data.acquireReadLock()) {
+      final GameStep step = data.getSequence().getStep();
+      return isNormalPlannedPurchaseStep(step)
+          && step.getDelegate() instanceof PurchaseDelegate delegate
+          && !delegate.getGainedDuringCombatMove().allValuesEqual(0);
+    }
+  }
+
+  /** Leaves out what {@code player} can no longer buy, as after a trigger changed it. */
+  public static IntegerMap<ProductionRule> stillOffered(
+      final IntegerMap<ProductionRule> purchase, final GamePlayer player) {
+    final IntegerMap<ProductionRule> offered = new IntegerMap<>(purchase);
+    final ProductionFrontier frontier = player.getProductionFrontier();
+    purchase.keySet().stream()
+        .filter(rule -> frontier == null || !frontier.getRules().contains(rule))
+        .forEach(offered::removeKey);
+    return offered;
   }
 
   static boolean isNormalPurchaseStep(final GameStep step) {
@@ -323,9 +464,9 @@ public class CombatMovePurchase {
         && !step.isNonCombat();
   }
 
-  public static boolean isInCombatMovePurchaseStep(final GameData data) {
+  public static boolean isInPlannedPurchaseStep(final GameData data) {
     try (GameData.Unlocker ignored = data.acquireReadLock()) {
-      return isCombatMovePurchaseStep(data.getSequence().getStep());
+      return isPlannedPurchaseStep(data.getSequence().getStep());
     }
   }
 
@@ -394,12 +535,12 @@ public class CombatMovePurchase {
       final GameSequence sequence = data.getSequence();
       final int current = sequence.getStepIndex();
       final GameStep currentStep = sequence.getStep();
-      if (!player.equals(currentStep.getPlayerId())
-          || !isCombatMoveStep(currentStep)
-          || !hasCombatMovePurchaseAfter(sequence, current)) {
+      if (!player.equals(currentStep.getPlayerId()) || !isCombatMoveStep(currentStep)) {
         return Optional.empty();
       }
-      return sequence.getStep(current + 1).getDelegate() instanceof PurchaseDelegate delegate
+      final int purchaseIndex = findPlannedPurchaseAfter(sequence, current);
+      return purchaseIndex != -1
+              && sequence.getStep(purchaseIndex).getDelegate() instanceof PurchaseDelegate delegate
           ? Optional.of(delegate)
           : Optional.empty();
     }
@@ -426,8 +567,8 @@ public class CombatMovePurchase {
     players.add(player);
     try (GameData.Unlocker ignored = data.acquireReadLock()) {
       final GameSequence sequence = data.getSequence();
-      final int next = sequence.getStepIndex() + 1;
-      if (next >= sequence.size()) {
+      final int next = findPlannedPurchaseAfter(sequence, sequence.getStepIndex());
+      if (next == -1) {
         return players;
       }
       final String names =

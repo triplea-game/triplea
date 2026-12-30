@@ -36,6 +36,9 @@ import org.triplea.java.collections.IntegerMap;
  * that a repaired air or naval base gives its movement bonus during the same move, also to units
  * that have already moved. The player can change them until combat move ends, unless a unit would
  * then have moved further than it may.
+ *
+ * <p>A map that has the purchase after combat move keeps its repairs there, as a base repaired
+ * earlier would help units in moves it never could.
  */
 public class CombatMoveRepair implements Serializable {
   @Serial private static final long serialVersionUID = 4437210986230927634L;
@@ -190,8 +193,9 @@ public class CombatMoveRepair implements Serializable {
       final GamePlayer player,
       final Map<Unit, IntegerMap<RepairRule>> repairRules) {
     if (CombatMovePurchase.findPurchaseDelegateForCurrentCombatMove(data, player)
-        .filter(delegate -> delegate.isPurchaseLeftForCombatMove(player))
-        .isEmpty()) {
+            .filter(delegate -> delegate.isPurchaseLeftForCombatMove(player))
+            .isEmpty()
+        || CombatMovePurchase.isBuyingAfterCombatMoveAnyway(data, player)) {
       return Optional.of(I18n.text("rules.CombatMoveRepair.notInMergedTurn"));
     }
     if (!Properties.getDamageFromBombingDoneToUnitsInsteadOfTerritories(data.getProperties())

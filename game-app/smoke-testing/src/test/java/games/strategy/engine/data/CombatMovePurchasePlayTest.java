@@ -87,6 +87,35 @@ class CombatMovePurchasePlayTest {
     assertThat(boughtFirst).containsAll(passed);
   }
 
+  @Test
+  void anAiBuysInTheMapsOwnStepWhereThePurchaseIsRightAfterCombatMove() throws Exception {
+    final GameData data = GameTestUtils.loadGameData("World_At_War.xml");
+    final int steps = data.getSequence().size();
+    CombatMovePurchase.addCombatMovePurchaseSteps(data);
+    assertThat(data.getSequence().size()).isEqualTo(steps);
+
+    final ServerGame game = GameTestUtils.setUpGame(data, PlayerTypes.WEAK_AI);
+    game.setStopGameOnDelegateExecutionStop(true);
+    final Set<GamePlayer> bought = new HashSet<>();
+    while (data.getSequence().getRound() <= 1 && !game.isGameOver()) {
+      final GameStep step = data.getSequence().getStep();
+      final GamePlayer player = step.getPlayerId();
+      final IntegerMap<Resource> before =
+          player == null ? null : player.getResources().getResourcesCopy();
+
+      game.runNextStep();
+
+      if (CombatMovePurchase.isPlannedPurchaseStep(step)
+          && !player.getResources().getResourcesCopy().equals(before)) {
+        bought.add(player);
+      }
+    }
+    game.stopGame();
+
+    assertThat(bought).contains(data.getPlayerList().getPlayerId("Germans"));
+    assertThat(data.getSequence().size()).isEqualTo(steps);
+  }
+
   @ParameterizedTest
   @ValueSource(strings = {"Rise_of_the_Axis.xml", "oztea_1942.xml"})
   void aGameWithThingsHappeningInBetweenPlaysWithPurchasesAfterCombatMove(final String xmlName)

@@ -28,7 +28,8 @@ import org.triplea.util.Tuple;
 /**
  * Looks for reasons why buying units during combat move can be a different choice in a game:
  * something between a purchase and the end of the combat move after it that rolls dice, asks
- * another player, or changes what can be bought.
+ * another player, or changes what can be bought. If the purchase is right after the combat move
+ * instead, something between the end of the move and the purchase.
  */
 @UtilityClass
 public class CombatMovePurchaseCheck {
@@ -64,7 +65,7 @@ public class CombatMovePurchaseCheck {
           "production",
           "productionPerXTerritories");
 
-  /** Empty if buying during combat move is the same choice as buying before it. */
+  /** Empty if buying during combat move is the same choice as buying in the purchase step. */
   public static Set<String> findReasonsAgainst(final GameData data) {
     return findAll(data).stream()
         .filter(found -> !found.endsWith(MINOR))
@@ -76,8 +77,8 @@ public class CombatMovePurchaseCheck {
    * it, such as losing planes to AA fire, but too little to be a reason against it.
    */
   static boolean showsMinorInformation(final GameData data) {
-    return canAaFireDuringMoves(data)
-        || Properties.getUseFuelCost(data.getProperties())
+    return (CombatMovePurchase.hasPurchaseBeforeCombatMove(data.getSequence())
+            && (canAaFireDuringMoves(data) || Properties.getUseFuelCost(data.getProperties())))
         || findAll(data).stream().anyMatch(found -> found.endsWith(MINOR));
   }
 
@@ -99,8 +100,32 @@ public class CombatMovePurchaseCheck {
       if (combatMoveIndex != -1) {
         reasons.addAll(findReasonsBetween(data, index, combatMoveIndex));
       }
+      final int previousMoveIndex = CombatMovePurchase.findCombatMoveBefore(sequence, index);
+      if (previousMoveIndex != -1) {
+        reasons.addAll(findReasonsBeforePurchase(data, previousMoveIndex, index));
+      }
     }
     return reasons;
+  }
+
+  private static Set<String> findReasonsBeforePurchase(
+      final GameData data, final int combatMoveIndex, final int purchaseIndex) {
+    if (!Properties.getTriggers(data.getProperties())) {
+      return Set.of();
+    }
+    final Set<TriggerAttachment> triggers = new HashSet<>();
+    for (int index = combatMoveIndex; index <= purchaseIndex; index++) {
+      final GameStep step = data.getSequence().getStep(index);
+      if (index > combatMoveIndex) {
+        triggers.addAll(findTriggers(data, AbstractTriggerAttachment.BEFORE, step));
+        triggers.addAll(findDefaultTriggers(step));
+      }
+      if (index < purchaseIndex) {
+        triggers.addAll(findTriggers(data, AbstractTriggerAttachment.AFTER, step));
+      }
+    }
+    return findReasonsInTriggers(
+        data, triggers, data.getSequence().getStep(purchaseIndex).getPlayerId());
   }
 
   private static Set<String> findReasonsBetween(

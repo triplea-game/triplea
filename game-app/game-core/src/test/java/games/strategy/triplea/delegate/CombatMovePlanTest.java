@@ -6,6 +6,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import games.strategy.engine.data.GameData;
 import games.strategy.engine.data.GamePlayer;
+import games.strategy.engine.data.GameSequence;
+import games.strategy.engine.data.GameStep;
 import games.strategy.engine.data.MoveDescription;
 import games.strategy.engine.data.ProductionRule;
 import games.strategy.engine.data.RepairRule;
@@ -15,8 +17,11 @@ import games.strategy.engine.data.Territory;
 import games.strategy.engine.data.Unit;
 import games.strategy.engine.data.changefactory.ChangeFactory;
 import games.strategy.engine.delegate.IDelegateBridge;
+import games.strategy.engine.framework.GameDataManager;
+import games.strategy.engine.framework.GameDataUtils;
 import games.strategy.engine.framework.I18n;
 import games.strategy.triplea.Constants;
+import games.strategy.triplea.attachments.TriggerAttachment;
 import games.strategy.triplea.xml.TestMapGameData;
 import java.math.BigDecimal;
 import java.util.List;
@@ -447,5 +452,152 @@ final class CombatMovePlanTest {
           .isEqualTo(I18n.text("rules.CombatMovePlan.notInMergedTurn"));
       assertThat(CombatMovePlan.plannedCarriers(data, germans)).isEmpty();
     }
+  }
+
+  private void startCombatMoveWithThePurchaseRightAfterIt() {
+    final GameSequence sequence = data.getSequence();
+    final GameStep purchase = step("germanPurchase");
+    sequence.removeStep(sequence.getSteps().indexOf(purchase));
+    sequence.insertStepAfter(sequence.getSteps().indexOf(step("germanCombatMove")), purchase);
+    startCombatMove();
+  }
+
+  private GameStep step(final String name) {
+    return data.getSequence().getSteps().stream()
+        .filter(step -> step.getName().equals(name))
+        .findFirst()
+        .orElseThrow();
+  }
+
+  private void startThePurchaseRightAfterCombatMove() {
+    moveDelegate.end();
+    advanceToStep(bridge, "germanPurchase");
+    purchaseDelegate.setDelegateBridgeAndPlayer(bridge);
+    purchaseDelegate.start();
+  }
+
+  @Test
+  void aPurchaseRightAfterCombatMoveIsPlannedDuringItAndPaidAfterIt() {
+    setPus(germans, 10);
+    startCombatMoveWithThePurchaseRightAfterIt();
+
+    assertThat(moveDelegate.setPurchaseDuringCombatMove(buy("buyInfantry", 4))).isNotNull();
+    assertThat(moveDelegate.setPurchaseDuringCombatMove(buy("buyInfantry", 3))).isNull();
+    assertThat(pus(germans)).isEqualTo(10);
+
+    startThePurchaseRightAfterCombatMove();
+    assertThat(purchaseDelegate.getPendingProductionRules()).isEqualTo(buy("buyInfantry", 3));
+    assertThat(purchaseDelegate.purchase(buy("buyInfantry", 3))).isNull();
+    assertThat(pus(germans)).isEqualTo(1);
+  }
+
+  @Test
+  void capturedMoneyCanBeSpentInTheMapsOwnPurchaseStepAfterCombatMove() {
+    setPus(germans, 0);
+    setPus(russians, 30);
+    final Unit tank = tankNextToEmptyMoscow();
+    startCombatMoveWithThePurchaseRightAfterIt();
+    assertThat(move(tank, nextToMoscow(), russia)).isEmpty();
+
+    assertThat(moveDelegate.setPurchaseDuringCombatMove(buy("buyInfantry", 1)))
+        .isEqualTo(I18n.text("rules.PurchaseDelegate.notEnoughResources"));
+    startThePurchaseRightAfterCombatMove();
+
+    assertThat(CombatMovePurchase.canSpendGainsOfCombatMove(data)).isTrue();
+    assertThat(purchaseDelegate.purchase(buy("buyInfantry", 10))).isNull();
+    purchaseDelegate.end();
+    assertThat(CombatMovePurchase.canSpendGainsOfCombatMove(data)).isFalse();
+  }
+
+  @Test
+  void aCaptureThatWasUndoneLeavesNothingMoreToSpend() {
+    setPus(germans, 3);
+    setPus(russians, 30);
+    final Unit tank = tankNextToEmptyMoscow();
+    startCombatMoveWithThePurchaseRightAfterIt();
+    assertThat(move(tank, nextToMoscow(), russia)).isEmpty();
+    assertThat(moveDelegate.setPurchaseDuringCombatMove(buy("buyInfantry", 1))).isNull();
+    assertThat(moveDelegate.undoMove(0)).isNull();
+
+    startThePurchaseRightAfterCombatMove();
+
+    assertThat(CombatMovePurchase.canSpendGainsOfCombatMove(data)).isFalse();
+    assertThat(purchaseDelegate.purchase(buy("buyInfantry", 1))).isNull();
+    assertThat(pus(germans)).isZero();
+  }
+
+  @Test
+  void repairsWaitForThePurchaseRightAfterCombatMove() {
+    setPus(germans, 5);
+    final Unit factory = damagedFactoryInGermany();
+    startCombatMoveWithThePurchaseRightAfterIt();
+
+    assertThat(moveDelegate.setRepairsDuringCombatMove(Map.of(factory, oneRepair(2))))
+        .isEqualTo(I18n.text("rules.CombatMoveRepair.notInMergedTurn"));
+    startThePurchaseRightAfterCombatMove();
+
+    assertThat(purchaseDelegate.purchaseRepair(Map.of(factory, oneRepair(2)))).isNull();
+    assertThat(factory.getUnitDamage()).isZero();
+    assertThat(pus(germans)).isEqualTo(3);
+  }
+
+  @Test
+  void triggersOfThePurchaseRightAfterCombatMoveFireOnce() throws Exception {
+    final TriggerAttachment trigger = new TriggerAttachment("triggerTanks", germans, data);
+    germans.addAttachment(trigger.getName(), trigger);
+    trigger.getPropertyOrThrow("purchase").setValue("1:armour");
+    // without conditions a trigger is never met
+    trigger.getPropertyOrThrow("invert").setValue("true");
+    data.getProperties().set(Constants.USE_TRIGGERS, true);
+    final int before = germans.getUnitCollection().size();
+    startCombatMoveWithThePurchaseRightAfterIt();
+
+    startThePurchaseRightAfterCombatMove();
+    purchaseDelegate.start();
+    purchaseDelegate.end();
+
+    assertThat(germans.getUnitCollection().size()).isEqualTo(before + 1);
+  }
+
+  @Test
+  void withoutACapitalNothingIsPlannedBeforeThePurchaseRightAfterCombatMove() {
+    setPus(germans, 30);
+    data.performChange(ChangeFactory.changeOwner(germany, russians));
+    startCombatMoveWithThePurchaseRightAfterIt();
+
+    assertThat(moveDelegate.setPurchaseDuringCombatMove(buy("buyInfantry", 1)))
+        .isEqualTo(I18n.text("rules.CombatMovePlan.notInMergedTurn"));
+    startThePurchaseRightAfterCombatMove();
+    assertThat(purchaseDelegate.delegateCurrentlyRequiresUserInput()).isFalse();
+  }
+
+  @Test
+  void planesCannotCountOnACarrierPlannedForThePurchaseRightAfterCombatMove() {
+    data.getProperties().set(Constants.LAND_EXISTING_FIGHTERS_ON_NEW_CARRIERS, true);
+    setPus(germans, 40);
+    startCombatMoveWithThePurchaseRightAfterIt();
+
+    assertThat(moveDelegate.setPurchaseDuringCombatMove(buy("buyCarrier", 1))).isNull();
+
+    assertThat(CombatMovePlan.plannedCarriers(data, germans)).isEmpty();
+  }
+
+  @Test
+  void aSaveMadeDuringCombatMoveKeepsThePlanForThePurchaseRightAfterIt() {
+    setPus(germans, 10);
+    startCombatMoveWithThePurchaseRightAfterIt();
+    assertThat(moveDelegate.setPurchaseDuringCombatMove(buy("buyInfantry", 3))).isNull();
+
+    final GameData loaded =
+        GameDataUtils.cloneGameData(data, GameDataManager.Options.forSaveGame()).orElseThrow();
+
+    final GamePlayer loadedGermans = loaded.getPlayerList().getPlayerId("Germans");
+    assertThat(CombatMovePurchase.isPurchaseLeftForCombatMove(loaded, loadedGermans)).isTrue();
+    assertThat(
+            CombatMovePurchase.findPurchaseDelegateForCurrentCombatMove(loaded, loadedGermans)
+                .orElseThrow()
+                .getPendingProductionRules()
+                .totalValues())
+        .isEqualTo(3);
   }
 }

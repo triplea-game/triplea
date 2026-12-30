@@ -97,7 +97,8 @@ public class CombatMovePurchasePlan {
       final IntegerMap<Resource> refund,
       final IntegerMap<Resource> gained) {
     final boolean canRepair =
-        CombatMovePurchase.hasUnitsToRepair(data, gamePlayer) || !repaired.isEmpty();
+        !CombatMovePurchase.isBuyingAfterCombatMoveAnyway(data, gamePlayer)
+            && (CombatMovePurchase.hasUnitsToRepair(data, gamePlayer) || !repaired.isEmpty());
     // the repairs made so far are paid, and taken back if the player lowers them
     final IntegerMap<Resource> own = gamePlayer.getResources().getResourcesCopy();
     own.add(refund);
@@ -163,11 +164,13 @@ public class CombatMovePurchasePlan {
 
   /**
    * Whether the purchase step after combat move still has to settle repairs next to the planned
-   * units, because this client did not offer them during combat move, as after loading a game.
+   * units, because this client did not offer them during combat move, as after loading a game or on
+   * a map that has the purchase there anyway.
    */
   public boolean offersRepairsAtPurchaseStep(final GameData data, final GamePlayer gamePlayer) {
-    return CombatMovePurchase.isInCombatMovePurchaseStep(data)
-        && !wasOpenedThisTurn(data, gamePlayer)
+    return CombatMovePurchase.isInPlannedPurchaseStep(data)
+        && (!wasOpenedThisTurn(data, gamePlayer)
+            || CombatMovePurchase.isBuyingAfterCombatMoveAnyway(data, gamePlayer))
         && hasPlanForPurchaseStep(data, gamePlayer)
         && CombatMovePurchase.hasUnitsToRepair(data, gamePlayer);
   }
@@ -245,7 +248,7 @@ public class CombatMovePurchasePlan {
     return picked.repairs();
   }
 
-  /** Resources gained during combat move, which the purchase step after it can't spend. */
+  /** Resources gained during combat move, which a purchase step added after it can't spend. */
   public static IntegerMap<Resource> gainedDuringCombatMove(final GameData data) {
     try (GameData.Unlocker ignored = data.acquireReadLock()) {
       final GameStep step = data.getSequence().getStep();
@@ -322,7 +325,7 @@ public class CombatMovePurchasePlan {
 
   public synchronized Optional<IntegerMap<ProductionRule>> takeForPurchaseStep(
       final GameData data, final GamePlayer gamePlayer) {
-    if (!CombatMovePurchase.isInCombatMovePurchaseStep(data)) {
+    if (!CombatMovePurchase.isInPlannedPurchaseStep(data)) {
       return Optional.empty();
     }
     final IntegerMap<ProductionRule> plan =
@@ -335,7 +338,7 @@ public class CombatMovePurchasePlan {
   /** Includes a plan kept in a save game. Call during the purchase step after combat move. */
   public synchronized boolean hasPlanForPurchaseStep(
       final GameData data, final GamePlayer gamePlayer) {
-    if (!CombatMovePurchase.isInCombatMovePurchaseStep(data)) {
+    if (!CombatMovePurchase.isInPlannedPurchaseStep(data)) {
       return false;
     }
     if (isOwnPlan(data, gamePlayer) && purchase != null && purchase.totalValues() > 0) {
@@ -372,7 +375,7 @@ public class CombatMovePurchasePlan {
    * enough for them. In any other step the units are picked after repairs, so this is zero.
    */
   public static IntegerMap<Resource> costOfUnitsPlannedBeforeRepairs(final GameData data) {
-    if (!CombatMovePurchase.isInCombatMovePurchaseStep(data)) {
+    if (!CombatMovePurchase.isInPlannedPurchaseStep(data)) {
       return new IntegerMap<>();
     }
     return pendingOfCurrentStep(data).map(CombatMovePurchase::costOf).orElseGet(IntegerMap::new);

@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import games.strategy.engine.data.GameData;
 import games.strategy.engine.data.GamePlayer;
+import games.strategy.engine.data.GameSequence;
+import games.strategy.engine.data.GameStep;
 import games.strategy.engine.data.ProductionRule;
 import games.strategy.engine.data.Resource;
 import games.strategy.engine.framework.GameDataManager;
@@ -13,6 +15,7 @@ import games.strategy.triplea.delegate.Matches;
 import games.strategy.triplea.delegate.PurchaseDelegate;
 import games.strategy.triplea.xml.TestMapGameData;
 import java.io.ByteArrayInputStream;
+import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.triplea.io.IoUtils;
@@ -363,5 +366,27 @@ final class CombatMovePurchasePlanTest {
     germans.getResources().addResource(pus, 1);
 
     assertThat(new CombatMovePurchasePlan().planLeavesMoneyForARepair(data, germans)).isTrue();
+  }
+
+  @Test
+  void repairsAreOfferedInTheMapsOwnPurchaseStepAfterCombatMove() {
+    final GameSequence sequence = data.getSequence();
+    final List<String> names = sequence.getSteps().stream().map(GameStep::getName).toList();
+    final GameStep purchase = sequence.getStep(names.indexOf("germanPurchase"));
+    sequence.removeStep(names.indexOf("germanCombatPurchase"));
+    sequence.insertStepAfter(names.indexOf("germanCombatMove"), purchase);
+    sequence.removeStep(names.indexOf("germanPurchase"));
+    CombatMovePurchase.addCombatMovePurchaseSteps(data);
+    damageAGermanFactory();
+    goToStep("germanCombatMove");
+    plan.setForCombatMove(data, germans, twoOfFirstRule);
+    plan.rememberTab(false);
+    goToStep("germanPurchase");
+    final IntegerMap<Resource> captured = new IntegerMap<>();
+    captured.put(data.getResourceList().getResourceOrThrow(Constants.PUS), 30);
+    purchaseDelegate().setGainedDuringCombatMove(captured);
+
+    assertThat(plan.offersRepairsAtPurchaseStep(data, germans)).isTrue();
+    assertThat(CombatMovePurchasePlan.gainedDuringCombatMove(data).isEmpty()).isTrue();
   }
 }

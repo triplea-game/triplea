@@ -605,7 +605,7 @@ public abstract class AbstractAi extends AbstractBasePlayer {
       final int bidAmount = getGameData().getProperties().get(propertyName, 0);
       purchase(true, bidAmount, purchaseDelegate, getGameData(), gamePlayer);
     } else if (GameStep.isPurchaseStepName(name)) {
-      if (CombatMovePurchase.isInCombatMovePurchaseStep(getGameData())
+      if (CombatMovePurchase.isInPlannedPurchaseStep(getGameData())
           && !CombatMovePurchase.isPurchaseLeftForCombatMove(getGameData(), gamePlayer)) {
         // The AI buys in the normal purchase step, unless a person skipped it this turn.
         return;

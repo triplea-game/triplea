@@ -1762,7 +1762,11 @@ public class MovePanel extends AbstractMovePanel {
                 ? I18n.text("actions.MovePanel.pusLeft", pus - unitCost, pus)
                 : I18n.text("actions.MovePanel.pusLeftForUnits", pus - unitCost, pus));
     if (captured > 0) {
-      text.append("<br>").append(I18n.text("actions.MovePanel.captured", captured));
+      text.append("<br>")
+          .append(
+              CombatMovePurchase.isBuyingAfterCombatMoveAnyway(getData(), player)
+                  ? I18n.text("actions.MovePanel.capturedForPurchaseStep", captured)
+                  : I18n.text("actions.MovePanel.captured", captured));
     }
     text.append("</html>");
     plannedPurchaseLabel.setText(text.toString());
