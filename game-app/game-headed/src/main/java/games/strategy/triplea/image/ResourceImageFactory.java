@@ -1,7 +1,6 @@
 package games.strategy.triplea.image;
 
 import games.strategy.engine.data.GameData;
-import games.strategy.engine.data.GamePlayer;
 import games.strategy.engine.data.Resource;
 import games.strategy.engine.data.ResourceCollection;
 import java.awt.Color;
@@ -15,6 +14,7 @@ import java.awt.RenderingHints;
 import java.awt.image.BufferedImage;
 import java.util.Collection;
 import java.util.Optional;
+import java.util.function.Predicate;
 import javax.swing.BorderFactory;
 import javax.swing.ImageIcon;
 import javax.swing.JButton;
@@ -85,15 +85,12 @@ public class ResourceImageFactory extends AbstractImageFactory {
   }
 
   public JPanel getResourcesPanel(final ResourceCollection resources) {
-    return getResourcesPanel(resources, false, null);
+    return getResourcesPanel(resources, resource -> resources.getQuantity(resource) != 0);
   }
 
-  public JPanel getResourcesPanel(final ResourceCollection resources, final GamePlayer player) {
-    return getResourcesPanel(resources, true, player);
-  }
-
-  private JPanel getResourcesPanel(
-      final ResourceCollection resources, final boolean showEmpty, final GamePlayer player) {
+  /** Shows the amount of each resource that {@code isShown} accepts, also when it is zero. */
+  public JPanel getResourcesPanel(
+      final ResourceCollection resources, final Predicate<Resource> isShown) {
     final JPanel resourcePanel = new JPanel();
     final Collection<Resource> resourcesInOrder;
     final GameData data = resources.getData();
@@ -102,8 +99,7 @@ public class ResourceImageFactory extends AbstractImageFactory {
     }
     int count = 0;
     for (final Resource resource : resourcesInOrder) {
-      if ((player != null && !resource.isDisplayedFor(player))
-          || (!showEmpty && resources.getQuantity(resource) == 0)) {
+      if (!isShown.test(resource)) {
         continue;
       }
       final JLabel resourceLabel = getLabel(resource, resources);

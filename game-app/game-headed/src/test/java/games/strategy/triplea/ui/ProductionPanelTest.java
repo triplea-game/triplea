@@ -4,7 +4,6 @@ import static games.strategy.triplea.Constants.UNIT_ATTACHMENT_NAME;
 import static games.strategy.triplea.delegate.GameDataTestUtil.germans;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -22,8 +21,10 @@ import games.strategy.triplea.image.ResourceImageFactory;
 import games.strategy.triplea.xml.TestMapGameData;
 import games.strategy.ui.ScrollableTextField;
 import java.lang.reflect.Field;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Predicate;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import org.junit.jupiter.api.Nested;
@@ -40,7 +41,7 @@ final class ProductionPanelTest {
     final UiContext uiContext = mock(UiContext.class);
     final ResourceImageFactory resourceImageFactory = mock(ResourceImageFactory.class);
     when(uiContext.getResourceImageFactory()).thenReturn(resourceImageFactory);
-    when(resourceImageFactory.getResourcesPanel(any(ResourceCollection.class), eq(player)))
+    when(resourceImageFactory.getResourcesPanel(any(ResourceCollection.class), any()))
         .thenReturn(new JPanel());
 
     player.getResources().addResource(pus, 100);
@@ -116,6 +117,24 @@ final class ProductionPanelTest {
     panel.rules.add(purchase);
 
     assertThat(calculateMax(panel, purchase)).isEqualTo(100);
+  }
+
+  @Test
+  void shouldShowOnlyRemainingResourcesThatSomeRuleCosts() {
+    final Resource fuel = new Resource("fuel", gameData, List.of(player));
+    final Resource techTokens = new Resource("techTokens", gameData, List.of(player));
+    final ProductionPanel panel = givenProductionPanel();
+    final ProductionRule buyTank =
+        givenProductionRule("buyTank", givenLimitedUnitType("tank", 5), 1);
+    buyTank.addCost(fuel, 2);
+    panel.rules.add(panel.new Rule(buyTank, player));
+
+    panel.calculateLimits();
+
+    final ArgumentCaptor<Predicate<Resource>> isShown = ArgumentCaptor.captor();
+    verify(panel.uiContext.getResourceImageFactory())
+        .getResourcesPanel(any(ResourceCollection.class), isShown.capture());
+    assertThat(isShown.getValue()).accepts(fuel).rejects(techTokens);
   }
 
   @Nested
@@ -214,7 +233,7 @@ final class ProductionPanelTest {
       final UiContext uiContext = mock(UiContext.class);
       final ResourceImageFactory resourceImageFactory = mock(ResourceImageFactory.class);
       when(uiContext.getResourceImageFactory()).thenReturn(resourceImageFactory);
-      when(resourceImageFactory.getResourcesPanel(any(ResourceCollection.class), eq(germans)))
+      when(resourceImageFactory.getResourcesPanel(any(ResourceCollection.class), any()))
           .thenReturn(new JPanel());
       final ProductionPanel panel = new ProductionPanel(uiContext);
       panel.data = ww2v3;
