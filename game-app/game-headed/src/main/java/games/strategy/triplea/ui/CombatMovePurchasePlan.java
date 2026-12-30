@@ -36,6 +36,7 @@ public class CombatMovePurchasePlan {
   @Nullable private GamePlayer player;
   private int round;
   @Nullable private IntegerMap<ProductionRule> purchase;
+  @Nullable private Set<ProductionRule> offeredWhenPlanned;
   @Nullable private GamePlayer windowPlayer;
   private int windowRound;
   private boolean closedOnRepairTab;
@@ -301,6 +302,7 @@ public class CombatMovePurchasePlan {
     player = gamePlayer;
     round = data.getSequence().getRound();
     purchase = new IntegerMap<>(picked.get());
+    offeredWhenPlanned = null;
   }
 
   /** Copies the plan to the next purchase step so saves keep it. Call when combat move starts. */
@@ -319,8 +321,23 @@ public class CombatMovePurchasePlan {
     player = gamePlayer;
     round = data.getSequence().getRound();
     purchase = new IntegerMap<>(newPurchase);
+    offeredWhenPlanned = offeredTo(gamePlayer);
     CombatMovePurchase.findPurchaseDelegateForCurrentCombatMove(data, gamePlayer)
         .ifPresent(delegate -> delegate.setPendingProductionRules(new IntegerMap<>(newPurchase)));
+  }
+
+  /** Whether a trigger changed what the player can buy since the plan was last edited. */
+  public synchronized boolean isOfferChangedSincePlanned(
+      final GameData data, final GamePlayer gamePlayer) {
+    return isOwnPlan(data, gamePlayer)
+        && offeredWhenPlanned != null
+        && !offeredWhenPlanned.equals(offeredTo(gamePlayer));
+  }
+
+  private static Set<ProductionRule> offeredTo(final GamePlayer gamePlayer) {
+    return gamePlayer.getProductionFrontier() == null
+        ? Set.of()
+        : Set.copyOf(gamePlayer.getProductionFrontier().getRules());
   }
 
   public synchronized Optional<IntegerMap<ProductionRule>> takeForPurchaseStep(
@@ -350,6 +367,7 @@ public class CombatMovePurchasePlan {
   public synchronized void clear() {
     player = null;
     purchase = null;
+    offeredWhenPlanned = null;
   }
 
   private boolean isOwnPlan(final GameData data, final GamePlayer gamePlayer) {

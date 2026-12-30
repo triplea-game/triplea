@@ -70,6 +70,22 @@ final class CombatMovePurchasePlanTest {
   }
 
   @Test
+  void noticesWhenATriggerOffersOtherUnitsAfterThePlanWasMade() {
+    goToStep("germanCombatMove");
+    plan.setForCombatMove(data, germans, twoOfFirstRule);
+    assertThat(plan.isOfferChangedSincePlanned(data, germans)).isFalse();
+
+    final ProductionRule added =
+        new ProductionRule("added", data, new IntegerMap<>(), new IntegerMap<>());
+    germans.getProductionFrontier().addRule(added);
+    goToStep("germanCombatPurchase");
+    assertThat(plan.isOfferChangedSincePlanned(data, germans)).isTrue();
+
+    germans.getProductionFrontier().removeRule(added);
+    assertThat(plan.isOfferChangedSincePlanned(data, germans)).isFalse();
+  }
+
+  @Test
   void emptyPlanShowsThePurchaseScreenInstead() {
     goToStep("germanCombatMove");
     plan.setForCombatMove(data, germans, new IntegerMap<>());

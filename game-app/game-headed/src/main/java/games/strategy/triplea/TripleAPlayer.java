@@ -510,9 +510,11 @@ public class TripleAPlayer extends AbstractBasePlayer {
 
   /**
    * Returns false if the purchase screen should be shown instead: nothing was planned, or there is
-   * more to spend or less to buy than when it was. The screen then starts with the plan.
+   * more to spend or something else to buy than when it was. The screen then starts with the plan.
    */
   private boolean buyPlanFromCombatMove(final GamePlayer gamePlayer, final boolean hasMoreToSpend) {
+    final boolean offerChanged =
+        ui.getCombatMovePurchasePlan().isOfferChangedSincePlanned(getGameData(), gamePlayer);
     final Optional<IntegerMap<ProductionRule>> plan =
         ui.getCombatMovePurchasePlan().takeForPurchaseStep(getGameData(), gamePlayer);
     if (plan.isEmpty()) {
@@ -520,7 +522,7 @@ public class TripleAPlayer extends AbstractBasePlayer {
     }
     final IntegerMap<ProductionRule> offered =
         CombatMovePurchase.stillOffered(plan.get(), gamePlayer);
-    if (hasMoreToSpend || !offered.equals(plan.get())) {
+    if (hasMoreToSpend || offerChanged || !offered.equals(plan.get())) {
       CombatMovePurchasePlan.setPendingOfCurrentStep(getGameData(), offered);
       return false;
     }
