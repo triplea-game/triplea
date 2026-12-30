@@ -110,7 +110,9 @@ public class ProTerritoryManager {
         proData, player, proData.getMyUnitTerritories(), potentialAttackOptions);
   }
 
+  /** Finds the defend options anew, so that a second plan doesn't add to those of the first. */
   public void populateDefenseOptions(final List<Territory> clearedTerritories) {
+    defendOptions = new ProMyMoveOptions();
     findDefendOptions(
         proData, player, proData.getMyUnitTerritories(), defendOptions, clearedTerritories, false);
   }

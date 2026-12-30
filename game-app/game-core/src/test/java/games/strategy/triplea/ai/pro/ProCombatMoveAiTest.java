@@ -406,6 +406,16 @@ class ProCombatMoveAiTest {
     assertThat(poland.getMatches(Matches.unitIsOwnedBy(british))).isEmpty();
   }
 
+  @Test
+  void anAttackLeftWithoutUnitsAddsNoValueToItsPlan() {
+    final Unit tank = unitType("armour", gameData).create(1, russians(gameData)).get(0);
+    final ProTerritory made = attackInReachOf("Germany", 5, tank);
+    made.addUnit(tank);
+    final ProTerritory dropped = attackInReachOf("Norway", 3, tank);
+
+    assertThat(ProCombatMoveAi.totalValueOfAttacksMade(List.of(made, dropped))).isEqualTo(5);
+  }
+
   /// Like Germany's usual first turn, but with East Poland too strong to attack. The infantry in
   /// Karelia, Belorussia and Eastern Ukraine are all needed to win both battles, and Moscow,
   /// Archangel and the Caucasus can replace them.

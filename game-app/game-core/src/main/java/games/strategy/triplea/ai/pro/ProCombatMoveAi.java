@@ -157,13 +157,6 @@ public class ProCombatMoveAi {
       planAttacks(attackOptions, removedBySelection);
     }
 
-    // Get all transport final territories
-    ProMoveUtils.calculateAmphibRoutes(
-        proData, player, territoryManager.getAttackOptions().getTerritoryMap(), true);
-
-    // Determine max enemy counter-attack units and remove territories where transports are exposed
-    removeTerritoriesWhereTransportsAreExposed();
-
     // Fight some attacks I can't hold for a round or two, then retreat
     final Map<String, Integer> strafeRetreats = proData.isBeta() ? planStrafes() : Map.of();
 
@@ -407,7 +400,8 @@ public class ProCombatMoveAi {
 
   /**
    * Plans the attacks on the territories chosen in {@code attackOptions}: which of them are worth
-   * it, and with which units. Leaves the attacks that remain in {@code attackOptions}.
+   * it, and with which units. Leaves the attacks that remain in {@code attackOptions}; a landing
+   * whose transports would be lost stays in it without units.
    *
    * @param removedBySelection the candidates that weren't chosen; a landing among them can return
    */
@@ -438,13 +432,21 @@ public class ProCombatMoveAi {
     }
     reAddRemovedAmphibAttacks(
         attackOptions, beforeWorthCheck, removedBySelection, alreadyMovedUnits);
+
+    // Get all transport final territories
+    ProMoveUtils.calculateAmphibRoutes(
+        proData, player, territoryManager.getAttackOptions().getTerritoryMap(), true);
+
+    // Determine max enemy counter-attack units and remove territories where transports are exposed
+    removeTerritoriesWhereTransportsAreExposed();
   }
 
   /**
    * Chooses the battles as a set. {@link #keepAttacksThatFit} never gives up a battle it has kept,
    * so one battle can crowd out several that are worth more together. This looks for battles to
    * give up, plans the attacks with and without them in full, and keeps the plan whose attacks are
-   * worth more: a battle that the worth checks drop again adds nothing.
+   * worth more: a battle that the worth checks drop again adds nothing, nor does a landing whose
+   * transports would be lost. The steps after the plan can still drop attacks from either.
    *
    * <p>Every choice starts from the same planning state. So unless giving battles up wins, the
    * attacks are planned as by the rules alone.
@@ -469,11 +471,11 @@ public class ProCombatMoveAi {
       return;
     }
     final long planStart = System.nanoTime();
-    final double rulesWorth = totalValue(attackOptions);
+    final double rulesWorth = totalValueOfAttacksMade(attackOptions);
     chooseWithout(givenUp, start, candidates, attackOptions, removedBySelection);
     final List<Territory> otherChoice = getTerritories(attackOptions);
     planAttacks(attackOptions, removedBySelection);
-    final double otherWorth = totalValue(attackOptions);
+    final double otherWorth = totalValueOfAttacksMade(attackOptions);
     if (otherWorth <= rulesWorth) {
       chooseWithout(Set.of(), start, candidates, attackOptions, removedBySelection);
       planAttacks(attackOptions, removedBySelection);
@@ -1722,6 +1724,12 @@ public class ProCombatMoveAi {
 
   private static double totalValue(final List<ProTerritory> attacks) {
     return attacks.stream().mapToDouble(ProTerritory::getValue).sum();
+  }
+
+  /** The value of {@code attacks} without those a planning step left no units for. */
+  @VisibleForTesting
+  static double totalValueOfAttacksMade(final List<ProTerritory> attacks) {
+    return totalValue(attacks.stream().filter(attack -> !attack.getUnits().isEmpty()).toList());
   }
 
   /** The guards whose attack leaves their territory empty with no idle land unit to refill it. */
