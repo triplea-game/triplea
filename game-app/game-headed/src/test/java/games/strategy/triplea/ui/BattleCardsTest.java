@@ -4,6 +4,7 @@ import static games.strategy.triplea.delegate.GameDataTestUtil.armour;
 import static games.strategy.triplea.delegate.GameDataTestUtil.fighter;
 import static games.strategy.triplea.delegate.GameDataTestUtil.germans;
 import static games.strategy.triplea.delegate.GameDataTestUtil.infantry;
+import static games.strategy.triplea.delegate.GameDataTestUtil.japanese;
 import static games.strategy.triplea.delegate.GameDataTestUtil.russians;
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -166,7 +167,7 @@ class BattleCardsTest extends AbstractClientSettingTestCase {
     assertThat(shown).extracting(BattleCard::isBadge).containsExactly(true, false);
 
     cards.end("Germans win");
-    cards.closeFinished();
+    shown.getLast().close();
     now = 20_000;
     cards.showNextFrame();
     cards.stepStarted(null);
@@ -203,7 +204,7 @@ class BattleCardsTest extends AbstractClientSettingTestCase {
     cards.end("Russians win");
     now = 10_000;
     cards.showNextFrame();
-    cards.closeFinished();
+    shown.getLast().close();
 
     assertThat(shown).hasSize(2).allMatch(BattleCard::isBadge);
   }
@@ -485,15 +486,84 @@ class BattleCardsTest extends AbstractClientSettingTestCase {
   }
 
   @Test
-  void endingThePhaseLeavesNoOpenCardBehind() {
+  void endingThePhaseLeavesNoCardBehind() {
     start(karelia);
     cards.end("Germans win");
+    start(ukraine, Set.of());
+    cards.end("Germans win");
+    shown.getLast().goBack(now);
+    letTheDiceLand();
+    assertThat(shown).extracting(BattleCard::isBadge).containsExactly(true, false);
+    assertThat(aisWait).isTrue();
 
-    cards.closeFinished();
+    cards.clearFinished();
     cards.stepStarted(null);
+
+    assertThat(shown).isEmpty();
+    assertThat(aisWait).isFalse();
+  }
+
+  @Test
+  void theResultsOfSeveralAiTurnsStayUntilAPlayerIsDoneWithTheirPhase() {
+    fightOfAis(karelia, germans, russians);
+    fightOfAis(ukraine, germans, russians);
+    cards.stepStarted(null);
+    cards.stepStarted(russians);
+    fightOfAis(karelia, russians, germans);
+    cards.stepStarted(null);
+    cards.stepStarted(japanese(gameData));
+    fightOfAis(ukraine, japanese(gameData), russians);
+    cards.stepStarted(null);
+    letTheDiceLand();
+    assertThat(shown)
+        .allMatch(BattleCard::isBadge)
+        .extracting(BattleCard::getTerritory)
+        .containsExactly(karelia, ukraine, karelia, ukraine);
+
+    cards.releaseFinished();
+    cards.showNextFrame();
+
+    assertThat(shown).isEmpty();
+  }
+
+  @Test
+  void theResultOfAnAiBattleIsThereSoonAfterIt() {
+    fightOfAis(karelia, germans, russians);
+
+    now += BattleCard.SHRINK_AFTER_MS;
     cards.showNextFrame();
 
     assertThat(shown).singleElement().satisfies(card -> assertThat(card.isBadge()).isTrue());
+  }
+
+  @Test
+  void aBattleThatGoesOnIsNotClearedWithTheFinishedOnes() {
+    fightOfAis(karelia, germans, russians);
+    start(ukraine, Set.of());
+
+    cards.clearFinished();
+    cards.releaseFinished();
+    cards.showNextFrame();
+
+    assertThat(shown).extracting(BattleCard::getTerritory).containsExactly(ukraine);
+  }
+
+  private void fightOfAis(
+      final Territory territory, final GamePlayer attacker, final GamePlayer defender) {
+    cards.start(
+        territory,
+        attacker,
+        defender,
+        attackers,
+        defenders,
+        List.of(),
+        List.of(),
+        Map.of(),
+        BattleType.NORMAL,
+        Set.of(),
+        null,
+        () -> {});
+    cards.end(attacker.getName() + " win");
   }
 
   @Test

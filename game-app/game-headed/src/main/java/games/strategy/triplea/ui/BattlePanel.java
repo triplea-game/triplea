@@ -103,6 +103,7 @@ public final class BattlePanel extends ActionPanel {
 
   private BattleListing battleListing;
   private final BattleCards battleCards;
+  private final BattlePhaseWatcher battlePhases = new BattlePhaseWatcher();
   private final OpeningOddsCalculator openingOdds;
 
   static BattleCards.Display displayOn(
@@ -343,7 +344,7 @@ public final class BattlePanel extends ActionPanel {
     return Stream.concat(battle.attackingUnits().stream(), battle.bombardingUnits().stream());
   }
 
-  /** Clears the cards of the battles that were never fought, and of those of a round ago. */
+  /** Clears the cards of the battles that were never fought, and of those that were seen. */
   void stepStarted(final @Nullable GamePlayer player, final String stepName) {
     final boolean battlePhase = GameStep.isBattleStepName(stepName);
     if (!battlePhase) {
@@ -357,6 +358,12 @@ public final class BattlePanel extends ActionPanel {
     } else if (getMap().getUiContext().getLocalPlayers().playing(player)) {
       getMap().setFarBattlesListed(false);
     }
+    try (GameData.Unlocker ignored = getData().acquireReadLock()) {
+      if (battlePhases.isAnyOver(
+          getData().getSequence(), getMap().getUiContext().getLocalPlayers()::playing)) {
+        battleCards.releaseFinished();
+      }
+    }
     battleCards.stepStarted(battlePhase ? player : null);
   }
 
@@ -364,7 +371,7 @@ public final class BattlePanel extends ActionPanel {
   public void performDone() {
     // there is no done button until all battles have been fought
     if (battleListing != null && battleListing.isEmpty()) {
-      battleCards.closeFinished();
+      battleCards.clearFinished();
       release();
     }
   }

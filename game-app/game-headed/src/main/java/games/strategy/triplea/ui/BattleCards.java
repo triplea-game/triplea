@@ -229,8 +229,9 @@ final class BattleCards {
   }
 
   /**
-   * Battles stay on the map until their attacker fights again, so that a full round can be looked
-   * at.
+   * Battles stay on the map until a player at this computer is done with their battle phase, see
+   * {@link #clearFinished} and {@link #releaseFinished}. Nobody may play here, then they stay until
+   * their attacker fights again.
    *
    * @param fightingPlayer whose battle phase it is, or null in any other phase
    */
@@ -244,6 +245,24 @@ final class BattleCards {
         card.closeByItself(now);
       }
     }
+  }
+
+  /** The player ended their battle phase, so also what they still look at goes. */
+  void clearFinished() {
+    if (cards.removeIf(card -> !isGoingOn(card))) {
+      display.setBattleCards(List.copyOf(cards));
+      updateLookingBack();
+    }
+  }
+
+  /** Like {@link #clearFinished}, but without a click, so what the player looks at stays. */
+  void releaseFinished() {
+    final long now = clock.getAsLong();
+    cards.stream().filter(card -> !isGoingOn(card)).forEach(card -> card.release(now));
+  }
+
+  private boolean isGoingOn(final BattleCard card) {
+    return battle != null && battle.card == card && !battle.ended;
   }
 
   /** The battle goes on elsewhere, or is over without the game having said so. */
@@ -400,10 +419,6 @@ final class BattleCards {
     return BattleQuestion.builder()
         .answer(new Answer(I18n.text("calc.BattleCardDrawer.close"), AnswerKind.MAIN, card::close))
         .build();
-  }
-
-  void closeFinished() {
-    cards.forEach(BattleCard::close);
   }
 
   /**

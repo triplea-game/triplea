@@ -260,6 +260,7 @@ public final class TripleAFrame extends JFrame implements QuitHandler {
           I18n.text("game.TripleAFrame.showHistory"),
           e -> {
             if (!inHistory.get()) {
+              hideCardsOnMap();
               showHistoryOffEdt();
               dataChangeListener.gameDataChanged(ChangeFactory.EMPTY_CHANGE);
             }
@@ -805,8 +806,12 @@ public final class TripleAFrame extends JFrame implements QuitHandler {
     mapPanel.setRoute(null);
   }
 
-  private void showHistoryOffEdt() {
+  /** They would describe another state than the one the player picks in the history. */
+  private void hideCardsOnMap() {
     popupBattleCalculator.setHidden(true);
+  }
+
+  private void showHistoryOffEdt() {
     inHistory.set(true);
     inGame.set(false);
     setWidgetActivationOffEdt();
