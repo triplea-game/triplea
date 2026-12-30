@@ -148,6 +148,9 @@ final class BattleOddsOptionsMenu {
   }
 
   private static JPopupMenu finish(final JPopupMenu menu, final JPanel panel) {
+    addHeading(panel, I18n.text("calc.BattleCardDrawer.experimental"));
+    addSetting(
+        panel, "calc.BattleCardDrawer.classicWindow", ClientSetting.showBattleWindowBesideCard);
     panel.setBorder(BorderFactory.createEmptyBorder(4, 8, 6, 8));
     menu.add(panel);
     MapMenuStyle.apply(menu);

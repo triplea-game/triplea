@@ -25,6 +25,7 @@ import games.strategy.triplea.delegate.data.FightBattleDetails;
 import games.strategy.triplea.image.UnitImageFactory;
 import games.strategy.triplea.odds.calculator.PendingBattleSetup;
 import games.strategy.triplea.settings.ClientSetting;
+import games.strategy.triplea.settings.GameSetting;
 import games.strategy.triplea.ui.panels.map.BattleCard;
 import games.strategy.triplea.ui.panels.map.LossSelection;
 import games.strategy.triplea.ui.panels.map.MapPanel;
@@ -33,6 +34,8 @@ import games.strategy.triplea.ui.panels.map.WaitingBattle;
 import games.strategy.ui.Util;
 import java.awt.BorderLayout;
 import java.awt.Dimension;
+import java.awt.Point;
+import java.awt.Rectangle;
 import java.awt.event.KeyEvent;
 import java.util.Collection;
 import java.util.Comparator;
@@ -137,6 +140,26 @@ public final class BattlePanel extends ActionPanel {
     battleWindow.addWindowListener(
         WindowAdapterFactory.activatedAndClosed(
             () -> Optional.ofNullable(battleDisplay).ifPresent(BattleDisplay::takeFocus), null));
+    battleWindow.addWindowListener(
+        WindowAdapterFactory.closing(
+            () -> {
+              if (isBattleOnCard()) {
+                ClientSetting.showBattleWindowBesideCard.setValueAndFlush(false);
+              }
+            }));
+    final Consumer<GameSetting<Boolean>> windowBesideCardChanged =
+        setting ->
+            SwingUtilities.invokeLater(
+                () -> {
+                  if (battleDisplay != null && isBattleOnCard()) {
+                    updateWindowBesideCard();
+                  }
+                });
+    ClientSetting.showBattleWindowBesideCard.addListener(windowBesideCardChanged);
+    getMap()
+        .getUiContext()
+        .addShutdownHook(
+            () -> ClientSetting.showBattleWindowBesideCard.removeListener(windowBesideCardChanged));
   }
 
   private static void holdAis(final TripleAFrame frame, final boolean lookingBack) {
@@ -324,6 +347,9 @@ public final class BattlePanel extends ActionPanel {
   void stepStarted(final @Nullable GamePlayer player, final String stepName) {
     final boolean battlePhase = GameStep.isBattleStepName(stepName);
     if (!battlePhase) {
+      if (isBattleOnCard()) {
+        battleWindow.setVisible(false);
+      }
       getMap().clearWaitingBattles();
     }
     if (battlePhase) {
@@ -465,7 +491,7 @@ public final class BattlePanel extends ActionPanel {
   }
 
   boolean isBattleShowing() {
-    return battleWindow.isVisible();
+    return battleWindow.isVisible() && !isBattleOnCard();
   }
 
   public void listBattle(final List<String> steps) {
@@ -549,7 +575,7 @@ public final class BattlePanel extends ActionPanel {
           resizeBattleWindowToFitContent();
 
           if (onCard) {
-            battleWindow.setVisible(false);
+            updateWindowBesideCard();
             battleCards.start(
                 location,
                 attacker,
@@ -621,8 +647,28 @@ public final class BattlePanel extends ActionPanel {
     }
   }
 
+  /** The window only shows the battle there, as the card asks the questions and has the keys. */
+  private void updateWindowBesideCard() {
+    if (!ClientSetting.showBattleWindowBesideCard.getValueOrThrow()) {
+      battleWindow.setVisible(false);
+    } else if (!battleWindow.isVisible() || battleWindow.getFocusableWindowState()) {
+      battleWindow.setVisible(false);
+      battleWindow.setFocusableWindowState(false);
+      if (battleWindow.getLocation().equals(new Point())) {
+        final Rectangle frame = battleWindow.getOwner().getBounds();
+        battleWindow.setLocation(frame.x + frame.width - battleWindow.getWidth(), frame.y);
+      }
+      battleWindow.setVisible(true);
+    }
+    SwingComponents.redraw(battleWindow);
+  }
+
   private void showBattleWindow() {
     battleCards.leaveBattle();
+    if (!battleWindow.getFocusableWindowState()) {
+      battleWindow.setVisible(false);
+      battleWindow.setFocusableWindowState(true);
+    }
     battleWindow.setLocationRelativeTo(battleWindow);
     battleWindow.setVisible(true);
     SwingComponents.redraw(battleWindow);

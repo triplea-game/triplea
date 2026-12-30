@@ -175,9 +175,10 @@ class BattleOddsOptionsMenuTest extends AbstractClientSettingTestCase {
 
   static List<Arguments> theLookOfTheUnitsCanBeChanged() {
     return List.of(
-        Arguments.of("Show boosts", ClientSetting.showBattleBoosts),
+        Arguments.of("Show support", ClientSetting.showBattleBoosts),
         Arguments.of("Show expected hits", ClientSetting.showExpectedHits),
-        Arguments.of("One row per power", ClientSetting.battleUnitsInRows));
+        Arguments.of("One row per power", ClientSetting.battleUnitsInRows),
+        Arguments.of("Classic battle window", ClientSetting.showBattleWindowBesideCard));
   }
 
   @ParameterizedTest

@@ -184,6 +184,8 @@ public abstract class ClientSetting<T> implements GameSetting<T> {
       new BooleanClientSetting("BATTLE_UNITS_IN_ROWS", true);
   public static final ClientSetting<Boolean> showBattleCardDice =
       new BooleanClientSetting("SHOW_BATTLE_CARD_DICE", true);
+  public static final ClientSetting<Boolean> showBattleWindowBesideCard =
+      new BooleanClientSetting("SHOW_BATTLE_WINDOW_BESIDE_CARD", false);
   public static final ClientSetting<Boolean> showBattleTuv =
       new BooleanClientSetting("SHOW_BATTLE_TUV", true);
   public static final ClientSetting<Boolean> showBetaFeatures =
