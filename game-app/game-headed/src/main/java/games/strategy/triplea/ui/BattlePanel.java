@@ -169,7 +169,7 @@ public final class BattlePanel extends ActionPanel {
   }
 
   private static void holdAis(final TripleAFrame frame, final boolean lookingBack) {
-    AiPause.setLookingBack(lookingBack);
+    AiPause.setLookingBack(lookingBack && frame.canPauseAi());
     frame.getBottomBar().setAiPaused(AiPause.isPaused());
   }
 

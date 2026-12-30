@@ -41,6 +41,7 @@ import games.strategy.engine.framework.startup.ui.panels.main.game.selector.Game
 import games.strategy.engine.history.HistoryNode;
 import games.strategy.engine.history.Round;
 import games.strategy.engine.history.Step;
+import games.strategy.engine.player.Player;
 import games.strategy.engine.player.PlayerBridge;
 import games.strategy.engine.random.PbemDiceRoller;
 import games.strategy.triplea.EngineImageLoader;
@@ -969,6 +970,12 @@ public final class TripleAFrame extends JFrame implements QuitHandler {
   public void waitForEndTurnOffEdt(final GamePlayer player, final PlayerBridge bridge) {
     actionButtonsPanel.changeToEndTurn(player);
     actionButtonsPanel.waitForEndTurn(this, bridge);
+  }
+
+  /** In a network game a pause would hold up the other players. */
+  public boolean canPauseAi() {
+    return !game.getMessengers().isConnected()
+        && localPlayers.getLocalPlayers().stream().anyMatch(Player::isAi);
   }
 
   public FightBattleDetails getBattleOffEdt(final GamePlayer player, final BattleListing battles) {
