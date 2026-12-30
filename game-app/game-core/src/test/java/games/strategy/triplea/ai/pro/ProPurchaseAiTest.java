@@ -133,6 +133,31 @@ public class ProPurchaseAiTest {
     assertThat(territory("59 Sea Zone", pos2GameData).getUnits()).containsAll(transports);
   }
 
+  /// Issue 14457: a factory left in the player's pool can only go to land without a factory.
+  @Test
+  void placePutsUnplacedFactoryInTerritoryWithoutFactory() throws Exception {
+    final GameData ww2v3 = TestMapGameData.WW2V3_1941.getGameData();
+    final GamePlayer germans = germans(ww2v3);
+    final List<Unit> factories = factory(ww2v3).create(1, germans);
+    ww2v3.performChange(ChangeFactory.addUnits(germans, factories));
+    final IDelegateBridge bridge = newDelegateBridge(germans);
+    advanceToStep(bridge, "germanPlace");
+    final PlaceDelegate placeDelegate = new PlaceDelegate();
+    placeDelegate.initialize("place");
+    placeDelegate.setDelegateBridgeAndPlayer(bridge);
+    placeDelegate.start();
+    final PlayerBridge playerBridgeMock = Mockito.mock(PlayerBridge.class);
+    when(playerBridgeMock.getGameData()).thenReturn(ww2v3);
+    ClientSetting.setPreferences(new MemoryPreferences());
+    ClientSetting.aiMovePauseDuration.setValue(0);
+    final ProAi germanAi = new ProAi("Test Name", "Test Player Label");
+    germanAi.initialize(playerBridgeMock, germans);
+
+    germanAi.place(false, placeDelegate, ww2v3, germans);
+
+    assertThat(germans.getUnits()).doesNotContainAnyElementsOf(factories);
+  }
+
   @Test
   void mostHitPointsPerPuPicksInfantryOverArmourAndFighters() {
     final List<ProPurchaseOption> options = germanLandAndAirOptions();
