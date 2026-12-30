@@ -404,8 +404,13 @@ public abstract class AbstractProAi extends AbstractAi {
     final BattleDelegate delegate = data.getBattleDelegate();
     final IBattle battle = delegate.getBattleTracker().getPendingBattle(battleId);
 
-    // If battle is null or amphibious then don't retreat
-    if (battle == null || battleTerritory == null || battle.isAmphibious()) {
+    if (battle == null || battleTerritory == null) {
+      return Optional.empty();
+    }
+    // Units that landed from the sea can't retreat, and ProRetreatAi assumes every unit leaves.
+    if (battle.isAmphibious()
+        && (!proData.isBeta()
+            || battle.getAttackingUnits().stream().anyMatch(Matches.unitWasAmphibious()))) {
       return Optional.empty();
     }
 

@@ -1,0 +1,94 @@
+package games.strategy.triplea.ai.pro;
+
+import static games.strategy.triplea.delegate.GameDataTestUtil.addTo;
+import static games.strategy.triplea.delegate.GameDataTestUtil.fighter;
+import static games.strategy.triplea.delegate.GameDataTestUtil.infantry;
+import static games.strategy.triplea.delegate.GameDataTestUtil.japanese;
+import static games.strategy.triplea.delegate.GameDataTestUtil.territory;
+import static games.strategy.triplea.delegate.MockDelegateBridge.newDelegateBridge;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+import games.strategy.engine.data.GameData;
+import games.strategy.engine.data.GamePlayer;
+import games.strategy.engine.data.Territory;
+import games.strategy.engine.data.Unit;
+import games.strategy.engine.player.PlayerBridge;
+import games.strategy.triplea.delegate.battle.BattleState;
+import games.strategy.triplea.delegate.battle.BattleTracker;
+import games.strategy.triplea.delegate.battle.IBattle;
+import games.strategy.triplea.delegate.battle.MustFightBattle;
+import games.strategy.triplea.settings.ClientSetting;
+import games.strategy.triplea.xml.TestMapGameData;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+import org.junit.jupiter.api.Test;
+import org.sonatype.goodies.prefs.memory.MemoryPreferences;
+
+class AbstractProAiRetreatTest {
+  private final GameData gameData = TestMapGameData.WW2V3_1942.getGameData();
+  private final GamePlayer japanese = japanese(gameData);
+  private final Territory buryatia = territory("Buryatia S.S.R.", gameData);
+  private final List<Unit> landedInfantry = infantry(gameData).create(1, japanese);
+  private final List<Unit> fighters = fighter(gameData).create(1, japanese);
+
+  /** Japan lands 1 infantry with 1 fighter overhead on the 3 Russian infantry in Buryatia. */
+  private MustFightBattle landInBuryatia() {
+    landedInfantry.forEach(unit -> unit.setWasAmphibious(true));
+    final List<Unit> attackers = new ArrayList<>(landedInfantry);
+    attackers.addAll(fighters);
+    addTo(buryatia, attackers);
+    final BattleTracker battleTracker = gameData.getBattleDelegate().getBattleTracker();
+    battleTracker.addBattle(
+        gameData
+            .getMap()
+            .getRouteOrElseThrow(territory("62 Sea Zone", gameData), buryatia, t -> true),
+        attackers,
+        japanese,
+        newDelegateBridge(japanese),
+        null,
+        List.of());
+    final IBattle battle = battleTracker.getPendingNonBombingBattle(buryatia);
+    assertThat(battle.isAmphibious()).isTrue();
+    return (MustFightBattle) battle;
+  }
+
+  private Optional<Territory> askToRetreatPlanes(final IBattle battle, final boolean beta) {
+    final PlayerBridge playerBridge = mock(PlayerBridge.class);
+    when(playerBridge.getGameData()).thenReturn(gameData);
+    ClientSetting.setPreferences(new MemoryPreferences());
+    final ProAi ai = new ProAi("Test Name", "Test Player Label", beta);
+    ai.initialize(playerBridge, japanese);
+    try {
+      return ai.retreatQuery(
+          battle.getBattleId(), false, buryatia, List.of(buryatia), "Japanese retreat planes?");
+    } finally {
+      ai.stopGame();
+    }
+  }
+
+  @Test
+  void hardBetaRetreatsThePlaneLeftAloneInALostAmphibiousBattle() {
+    final MustFightBattle battle = landInBuryatia();
+    battle.markCasualties(landedInfantry, BattleState.Side.OFFENSE);
+
+    assertThat(askToRetreatPlanes(battle, true)).contains(buryatia);
+  }
+
+  @Test
+  void hardBetaFightsOnWhileAUnitThatLandedFromTheSeaIsAlive() {
+    final MustFightBattle battle = landInBuryatia();
+
+    assertThat(askToRetreatPlanes(battle, true)).isEmpty();
+  }
+
+  @Test
+  void stockHardFightsOnWithThePlaneLeftAloneInALostAmphibiousBattle() {
+    final MustFightBattle battle = landInBuryatia();
+    battle.markCasualties(landedInfantry, BattleState.Side.OFFENSE);
+
+    assertThat(askToRetreatPlanes(battle, false)).isEmpty();
+  }
+}
