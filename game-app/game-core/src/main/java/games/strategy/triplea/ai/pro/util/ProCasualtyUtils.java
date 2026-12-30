@@ -48,17 +48,19 @@ public class ProCasualtyUtils {
       }
       ownerAllyMovesFirst |= relationships.isAllied(p, owner);
     }
+    // An ally's capital keeps its full income: freeing it is worth more than that, uncounted here.
     final boolean allyCollectsAfterEnemyMoves =
-        OriginalOwnerTracker.getOriginalOwner(site)
-            .filter(o -> !o.equals(owner) && relationships.isAllied(o, captor))
-            .map(o -> BattleTracker.getNewOwnerForTakeOver(site, captor, o, data))
-            .filter(
-                newOwner ->
-                    !newOwner.equals(captor)
-                        && nextPlayers.stream()
-                            .takeWhile(p -> !p.equals(newOwner))
-                            .anyMatch(p -> relationships.isAtWar(p, captor)))
-            .isPresent();
+        ProUtils.liberatedCapitalOwner(site, captor, data).isEmpty()
+            && OriginalOwnerTracker.getOriginalOwner(site)
+                .filter(o -> !o.equals(owner) && relationships.isAllied(o, captor))
+                .map(o -> BattleTracker.getNewOwnerForTakeOver(site, captor, o, data))
+                .filter(
+                    newOwner ->
+                        !newOwner.equals(captor)
+                            && nextPlayers.stream()
+                                .takeWhile(p -> !p.equals(newOwner))
+                                .anyMatch(p -> relationships.isAtWar(p, captor)))
+                .isPresent();
     final int production = ta.get().getProduction();
     return captureValue(
         production * Properties.getPuMultiplier(data.getProperties()),

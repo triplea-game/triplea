@@ -162,6 +162,20 @@ class ProCasualtyUtilsTest {
     assertThat(value).isGreaterThan(10 - 3);
   }
 
+  @Test
+  void tradedCapitalFreedForAnAllyStillCountsItsIncomeInFull() {
+    final GameData ww2v3 = TestMapGameData.WW2V3_1942.getGameData();
+    final Territory moscow = ww2v3.getMap().getTerritoryOrThrow("Russia");
+    ww2v3.performChange(
+        OriginalOwnerTracker.addOriginalOwnerChange(moscow, player(ww2v3, "Russians")));
+    moscow.setOwner(player(ww2v3, "Germans"));
+
+    final double value =
+        ProCasualtyUtils.captureValue(moscow, player(ww2v3, "British"), false, ww2v3);
+
+    assertThat(value).isGreaterThan(10 - 3);
+  }
+
   private static Territory britishHeldFrance(final GameData ww2v3, final String originalOwner) {
     final Territory france = ww2v3.getMap().getTerritoryOrThrow("France");
     ww2v3.performChange(
