@@ -14,6 +14,7 @@ import games.strategy.engine.data.Territory;
 import games.strategy.engine.data.Unit;
 import games.strategy.engine.data.UnitType;
 import games.strategy.engine.framework.I18n;
+import games.strategy.engine.message.RemoteMethodCallResults;
 import games.strategy.triplea.Constants;
 import games.strategy.triplea.Properties;
 import games.strategy.triplea.delegate.AbstractMoveDelegate.MoveType;
@@ -1635,6 +1636,7 @@ public class MovePanel extends AbstractMovePanel {
           final String repairError =
               repairsChanged ? moveDelegate.setRepairsDuringCombatMove(picked) : null;
           if (repairError != null) {
+            plan.setForCombatMove(getData(), player, before);
             return repairError;
           }
           final String planError = tellHostAboutPlan(moveDelegate, after);
@@ -1651,14 +1653,23 @@ public class MovePanel extends AbstractMovePanel {
     try {
       return moveDelegate.setPurchaseDuringCombatMove(plan);
     } catch (final RuntimeException e) {
-      // An older host answers "Exception on remote"; it checks the plan when it is bought instead.
+      if (!RemoteMethodCallResults.EXCEPTION_ON_REMOTE.equals(e.getMessage())) {
+        throw e;
+      }
+      // An older host doesn't know the method; it checks the plan when it is bought instead.
       log.info("Host could not check the units planned during combat move", e);
       return null;
     }
   }
 
   private IntegerMap<Resource> gainedDuringCombatMove() {
-    return CombatMovePlan.gainedDuring(getCurrentPlayer(), getUndoableMoves());
+    final IntegerMap<Resource> gained =
+        CombatMovePlan.gainedDuring(getCurrentPlayer(), getUndoableMoves());
+    // a joined player's screens in the purchase step after combat move read it from here
+    CombatMovePurchase.findPurchaseDelegateForCurrentCombatMove(getData(), getCurrentPlayer())
+        .filter(d -> d.isPurchaseLeftForCombatMove(getCurrentPlayer()))
+        .ifPresent(d -> d.setGainedDuringCombatMove(gained));
+    return gained;
   }
 
   private void loadRepairs() {

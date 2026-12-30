@@ -11,6 +11,7 @@ import games.strategy.engine.framework.I18n;
 import games.strategy.triplea.Properties;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.List;
 import java.util.function.IntPredicate;
 import javax.annotation.Nullable;
@@ -113,8 +114,35 @@ public class CombatMovePlan {
     return moves.stream().mapToInt(UndoableMove::getPlannedCarriersNeeded).max().orElse(0);
   }
 
-  private static List<Unit> carriersIn(
-      final IntegerMap<ProductionRule> plan, final GamePlayer player) {
+  /** The cost of buying {@code count} carriers the cheapest way the player can. */
+  public static IntegerMap<Resource> costOfCarriers(final GamePlayer player, final int count) {
+    if (count <= 0 || player.getProductionFrontier() == null) {
+      return new IntegerMap<>();
+    }
+    return player.getProductionFrontier().getRules().stream()
+        .filter(rule -> !carriersIn(single(rule), player).isEmpty())
+        .min(
+            Comparator.comparingDouble(
+                rule ->
+                    (double) rule.getCosts().totalValues()
+                        / carriersIn(single(rule), player).size()))
+        .map(
+            rule -> {
+              final int perRule = carriersIn(single(rule), player).size();
+              final IntegerMap<Resource> cost = new IntegerMap<>(rule.getCosts());
+              cost.multiplyAllValuesBy((count + perRule - 1) / perRule);
+              return cost;
+            })
+        .orElseGet(IntegerMap::new);
+  }
+
+  private static IntegerMap<ProductionRule> single(final ProductionRule rule) {
+    final IntegerMap<ProductionRule> one = new IntegerMap<>();
+    one.put(rule, 1);
+    return one;
+  }
+
+  static List<Unit> carriersIn(final IntegerMap<ProductionRule> plan, final GamePlayer player) {
     final List<Unit> carriers = new ArrayList<>();
     for (final ProductionRule rule : plan.keySet()) {
       for (final NamedAttachable result : rule.getResults().keySet()) {

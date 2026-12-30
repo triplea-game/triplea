@@ -62,6 +62,9 @@ public class PurchaseDelegate extends BaseTripleADelegate
   /** Resources gained during the combat move before the added step, not spendable in it. */
   @Setter private @Nullable IntegerMap<Resource> gainedDuringCombatMove;
 
+  /** Planned carriers that planes moved during that combat move need to land. */
+  @Setter private int carriersNeededDuringCombatMove;
+
   @Override
   public void start() {
     super.start();
@@ -71,6 +74,7 @@ public class PurchaseDelegate extends BaseTripleADelegate
     if (!combatMovePurchaseStep) {
       purchaseLeftForCombatMove.remove(player);
       gainedDuringCombatMove = null;
+      carriersNeededDuringCombatMove = 0;
     }
     if (needToInitialize) {
       // The purchase step added after combat move shares this delegate with the normal purchase
@@ -122,6 +126,7 @@ public class PurchaseDelegate extends BaseTripleADelegate
     if (CombatMovePurchase.isCombatMovePurchaseStep(getData().getSequence().getStep())) {
       purchaseLeftForCombatMove.remove(player);
       gainedDuringCombatMove = null;
+      carriersNeededDuringCombatMove = 0;
     }
     pendingProductionRules = null;
     needToInitialize = true;
@@ -135,6 +140,7 @@ public class PurchaseDelegate extends BaseTripleADelegate
     state.pendingProductionRules = pendingProductionRules;
     state.purchaseLeftForCombatMove = new HashSet<>(purchaseLeftForCombatMove);
     state.gainedDuringCombatMove = gainedDuringCombatMove;
+    state.carriersNeededDuringCombatMove = carriersNeededDuringCombatMove;
     return state;
   }
 
@@ -149,6 +155,7 @@ public class PurchaseDelegate extends BaseTripleADelegate
             ? new HashSet<>()
             : new HashSet<>(s.purchaseLeftForCombatMove);
     gainedDuringCombatMove = s.gainedDuringCombatMove;
+    carriersNeededDuringCombatMove = s.carriersNeededDuringCombatMove;
   }
 
   @Override
@@ -206,6 +213,12 @@ public class PurchaseDelegate extends BaseTripleADelegate
     return player.getResources().has(costs);
   }
 
+  private int carriersNeededInThisStep() {
+    return CombatMovePurchase.isCombatMovePurchaseStep(getData().getSequence().getStep())
+        ? carriersNeededDuringCombatMove
+        : 0;
+  }
+
   public IntegerMap<Resource> getGainedDuringCombatMove() {
     return gainedDuringCombatMove == null
         ? new IntegerMap<>()
@@ -224,6 +237,9 @@ public class PurchaseDelegate extends BaseTripleADelegate
     final IntegerMap<NamedAttachable> results = getResults(productionRules);
     if (!canAfford(costs, player)) {
       return I18n.text("rules.PurchaseDelegate.notEnoughResources");
+    }
+    if (CombatMovePlan.carriersIn(productionRules, player).size() < carriersNeededInThisStep()) {
+      return I18n.text("rules.CombatMovePlan.carriersToBuy", carriersNeededInThisStep());
     }
     // check to see if player has too many of any building with a building limit
     for (final NamedAttachable next : results.keySet()) {
@@ -317,6 +333,11 @@ public class PurchaseDelegate extends BaseTripleADelegate
     final IntegerMap<Resource> costs = getRepairCosts(repairRules, player, getData());
     if (!canAfford(costs, player)) {
       return I18n.text("rules.PurchaseDelegate.notEnoughResources");
+    }
+    final IntegerMap<Resource> withCarriers = new IntegerMap<>(costs);
+    withCarriers.add(CombatMovePlan.costOfCarriers(player, carriersNeededInThisStep()));
+    if (!canAfford(withCarriers, player)) {
+      return I18n.text("rules.CombatMovePlan.carriersToBuy", carriersNeededInThisStep());
     }
     if (!Properties.getDamageFromBombingDoneToUnitsInsteadOfTerritories(
         getData().getProperties())) {

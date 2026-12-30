@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import games.strategy.engine.data.GameData;
 import games.strategy.engine.data.GamePlayer;
 import games.strategy.engine.data.ProductionRule;
+import games.strategy.engine.data.Resource;
 import games.strategy.engine.framework.GameDataManager;
 import games.strategy.triplea.Constants;
 import games.strategy.triplea.delegate.CombatMovePurchase;
@@ -37,6 +38,19 @@ final class CombatMovePurchasePlanTest {
 
   private PurchaseDelegate purchaseDelegate() {
     return (PurchaseDelegate) data.getDelegate("purchase");
+  }
+
+  @Test
+  void capturedMoneyIsHeldBackOnlyInThePurchaseStepAfterCombatMove() {
+    final IntegerMap<Resource> captured = new IntegerMap<>();
+    captured.put(data.getResourceList().getResourceOrThrow(Constants.PUS), 30);
+    purchaseDelegate().setGainedDuringCombatMove(captured);
+
+    goToStep("germanPurchase");
+    assertThat(CombatMovePurchasePlan.gainedDuringCombatMove(data).isEmpty()).isTrue();
+
+    goToStep("germanCombatPurchase");
+    assertThat(CombatMovePurchasePlan.gainedDuringCombatMove(data)).isEqualTo(captured);
   }
 
   @Test

@@ -115,6 +115,9 @@ class ProductionRepairPanel extends JPanel {
     final ProductionRepairPanel panel = new ProductionRepairPanel(uiContext);
     final IntegerMap<Resource> units = new IntegerMap<>(spentOnUnits);
     panel.spentOnUnits = () -> units;
+    if (!bid) {
+      panel.unspendable = CombatMovePurchasePlan.gainedDuringCombatMove(data);
+    }
     return panel.show(gamePlayer, allowedPlayersToRepair, parent, data, bid, initialPurchase);
   }
 

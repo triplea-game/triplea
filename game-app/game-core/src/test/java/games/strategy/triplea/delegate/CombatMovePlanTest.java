@@ -98,6 +98,27 @@ final class CombatMovePlanTest {
     return addUnit(next, "armour", germans);
   }
 
+  private Unit damagedFactoryInGermany() {
+    final Unit factory =
+        germany.getUnitCollection().stream()
+            .filter(Matches.unitCanProduceUnits())
+            .findFirst()
+            .orElseThrow();
+    factory.setUnitDamage(2);
+    return factory;
+  }
+
+  private IntegerMap<RepairRule> oneRepair(final int count) {
+    final IntegerMap<RepairRule> repair = new IntegerMap<>();
+    repair.put(
+        germans.getRepairFrontier().getRules().stream()
+            .filter(rule -> rule.getName().equals("repairFactory"))
+            .findFirst()
+            .orElseThrow(),
+        count);
+    return repair;
+  }
+
   private Optional<String> move(final Unit unit, final Territory from, final Territory to) {
     return moveDelegate.performMove(new MoveDescription(List.of(unit), new Route(from, to)));
   }
@@ -198,18 +219,11 @@ final class CombatMovePlanTest {
       setPus(germans, 0);
       setPus(russians, 30);
       final Unit tank = tankNextToEmptyMoscow();
-      final Unit factory =
-          germany.getUnitCollection().stream()
-              .filter(Matches.unitCanProduceUnits())
-              .findFirst()
-              .orElseThrow();
-      factory.setUnitDamage(2);
+      final Unit factory = damagedFactoryInGermany();
       startMergedCombatMove();
       assertThat(move(tank, nextToMoscow(), russia)).isEmpty();
-      final IntegerMap<RepairRule> one = new IntegerMap<>();
-      one.put(germans.getRepairFrontier().getRules().get(0), 1);
 
-      assertThat(moveDelegate.setRepairsDuringCombatMove(Map.of(factory, one)))
+      assertThat(moveDelegate.setRepairsDuringCombatMove(Map.of(factory, oneRepair(1))))
           .isEqualTo(I18n.text("rules.PurchaseDelegate.notEnoughResources"));
     }
 
@@ -221,7 +235,8 @@ final class CombatMovePlanTest {
     void freeingTheCapitalAfterTakingAnotherCannotSpendTheCapturedMoney() {
       emptyOut(germany);
       data.performChange(ChangeFactory.changeOwner(germany, russians));
-      setPus(germans, 0);
+      // money from earlier turns, so only the lost capital keeps the purchase step from asking
+      setPus(germans, 30);
       setPus(russians, 30);
       final Unit tank = tankNextToEmptyMoscow();
       final Territory nextToGermany =
@@ -243,7 +258,7 @@ final class CombatMovePlanTest {
       assertThat(move(liberator, nextToGermany, germany)).isEmpty();
 
       assertThat(germany.isOwnedBy(germans)).isTrue();
-      assertThat(pus(germans)).isEqualTo(30);
+      assertThat(pus(germans)).isEqualTo(60);
       assertThat(moveDelegate.setPurchaseDuringCombatMove(buy("buyInfantry", 1)))
           .isEqualTo(I18n.text("rules.CombatMovePlan.notInMergedTurn"));
       startPurchaseStepAfterCombatMove();
@@ -355,6 +370,41 @@ final class CombatMovePlanTest {
       assertThat(moveDelegate.setPurchaseDuringCombatMove(buy("buyCarrier", 1))).isNull();
 
       assertThat(move(fighter, germany, seaZoneByGermany())).isEmpty();
+    }
+
+    @Test
+    void thePurchaseStepAfterCombatMoveMustBuyTheCarrierAPlaneNeeds() {
+      landFightersOnNewCarriers(true);
+      setPus(germans, 40);
+      final Unit fighter = fighterWithOneMoveLeft();
+      startMergedCombatMove();
+      assertThat(moveDelegate.setPurchaseDuringCombatMove(buy("buyCarrier", 1))).isNull();
+      assertThat(move(fighter, germany, seaZoneByGermany())).isEmpty();
+
+      startPurchaseStepAfterCombatMove();
+
+      assertThat(purchaseDelegate.purchase(buy("buyInfantry", 1)))
+          .isEqualTo(I18n.text("rules.CombatMovePlan.carriersToBuy", 1));
+      assertThat(purchaseDelegate.purchase(buy("buyCarrier", 1))).isNull();
+    }
+
+    @Test
+    void repairsCannotUseTheMoneyForACarrierAPlaneNeeds() {
+      landFightersOnNewCarriers(true);
+      // a carrier costs 14, so 2 repairs would leave too little
+      setPus(germans, 15);
+      final Unit factory = damagedFactoryInGermany();
+      final Unit fighter = fighterWithOneMoveLeft();
+      startMergedCombatMove();
+      assertThat(moveDelegate.setPurchaseDuringCombatMove(buy("buyCarrier", 1))).isNull();
+      assertThat(move(fighter, germany, seaZoneByGermany())).isEmpty();
+
+      assertThat(moveDelegate.setRepairsDuringCombatMove(Map.of(factory, oneRepair(2))))
+          .isEqualTo(I18n.text("rules.CombatMovePlan.carriersToBuy", 1));
+      assertThat(moveDelegate.setRepairsDuringCombatMove(Map.of(factory, oneRepair(1)))).isNull();
+
+      startPurchaseStepAfterCombatMove();
+      assertThat(purchaseDelegate.purchase(buy("buyCarrier", 1))).isNull();
     }
 
     @Test

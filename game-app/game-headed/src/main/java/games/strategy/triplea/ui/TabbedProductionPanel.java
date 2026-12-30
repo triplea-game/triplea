@@ -60,8 +60,11 @@ class TabbedProductionPanel extends ProductionPanel {
       final boolean bid,
       final IntegerMap<ProductionRule> initialPurchase,
       final UiContext uiContext) {
-    return new TabbedProductionPanel(uiContext)
-        .show(gamePlayer, parent, data, bid, initialPurchase);
+    final TabbedProductionPanel panel = new TabbedProductionPanel(uiContext);
+    if (!bid) {
+      panel.unspendable(CombatMovePurchasePlan.gainedDuringCombatMove(data));
+    }
+    return panel.show(gamePlayer, parent, data, bid, initialPurchase);
   }
 
   /** Units and repairs picked together in the purchase window. */

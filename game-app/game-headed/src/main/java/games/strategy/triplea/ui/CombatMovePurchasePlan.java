@@ -2,6 +2,7 @@ package games.strategy.triplea.ui;
 
 import games.strategy.engine.data.GameData;
 import games.strategy.engine.data.GamePlayer;
+import games.strategy.engine.data.GameStep;
 import games.strategy.engine.data.ProductionRule;
 import games.strategy.engine.data.RepairRule;
 import games.strategy.engine.data.Resource;
@@ -244,12 +245,20 @@ public class CombatMovePurchasePlan {
     return picked.repairs();
   }
 
-  private static IntegerMap<Resource> gainedDuringCombatMove(final GameData data) {
+  /** Resources gained during combat move, which the purchase step after it can't spend. */
+  public static IntegerMap<Resource> gainedDuringCombatMove(final GameData data) {
     try (GameData.Unlocker ignored = data.acquireReadLock()) {
-      return data.getSequence().getStep().getDelegate() instanceof PurchaseDelegate delegate
+      final GameStep step = data.getSequence().getStep();
+      return CombatMovePurchase.isCombatMovePurchaseStep(step)
+              && step.getDelegate() instanceof PurchaseDelegate delegate
           ? delegate.getGainedDuringCombatMove()
           : new IntegerMap<>();
     }
+  }
+
+  private static IntegerMap<Resource> spendableAtPurchaseStep(
+      final GameData data, final GamePlayer gamePlayer) {
+    return CombatMovePlan.spendable(gamePlayer, gainedDuringCombatMove(data));
   }
 
   public synchronized IntegerMap<ProductionRule> planForPurchaseStep(
@@ -378,7 +387,7 @@ public class CombatMovePurchasePlan {
                 setPendingOfCurrentStep(
                     data,
                     CombatMovePurchase.fitToResources(
-                        pending, gamePlayer.getResources().getResourcesCopy())));
+                        pending, spendableAtPurchaseStep(data, gamePlayer))));
   }
 
   static Optional<IntegerMap<ProductionRule>> pendingOfCurrentStep(final GameData data) {

@@ -41,12 +41,12 @@ public interface IMoveDelegate
   @Nullable
   String setRepairsDuringCombatMove(Map<Unit, IntegerMap<RepairRule>> repairs);
 
-  /** The repairs made so far in this combat move, or null if there are none. */
   /** Sets the units planned during combat move. Returns an error, or null if accepted. */
   @RemoteActionCode(23)
   @Nullable
   String setPurchaseDuringCombatMove(IntegerMap<ProductionRule> purchase);
 
+  /** The repairs made so far in this combat move, or null if there are none. */
   @RemoteActionCode(22)
   @Nullable
   CombatMoveRepair getRepairsDuringCombatMove();

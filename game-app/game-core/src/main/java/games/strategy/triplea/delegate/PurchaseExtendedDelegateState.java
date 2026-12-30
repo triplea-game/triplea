@@ -16,4 +16,5 @@ class PurchaseExtendedDelegateState implements Serializable {
   IntegerMap<ProductionRule> pendingProductionRules;
   Set<GamePlayer> purchaseLeftForCombatMove;
   IntegerMap<Resource> gainedDuringCombatMove;
+  int carriersNeededDuringCombatMove;
 }

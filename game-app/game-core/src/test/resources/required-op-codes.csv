@@ -174,6 +174,7 @@
 20,games.strategy.triplea.delegate.remote.IMoveDelegate,recordTurnSummary,java.util.List
 21,games.strategy.triplea.delegate.remote.IMoveDelegate,setRepairsDuringCombatMove,java.util.Map
 22,games.strategy.triplea.delegate.remote.IMoveDelegate,getRepairsDuringCombatMove
+23,games.strategy.triplea.delegate.remote.IMoveDelegate,setPurchaseDuringCombatMove,org.triplea.java.collections.IntegerMap
 7,games.strategy.triplea.delegate.remote.IPoliticsDelegate,getValidActions
 0,games.strategy.triplea.delegate.remote.IPoliticsDelegate,attemptAction,games.strategy.triplea.attachments.PoliticalActionAttachment
 5,games.strategy.triplea.delegate.remote.IPoliticsDelegate,getName

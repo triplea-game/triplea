@@ -15,6 +15,7 @@ import games.strategy.triplea.attachments.PlayerAttachment;
 import games.strategy.triplea.attachments.PoliticalActionAttachment;
 import games.strategy.triplea.attachments.TerritoryAttachment;
 import games.strategy.triplea.attachments.UserActionAttachment;
+import games.strategy.triplea.delegate.CombatMovePlan;
 import games.strategy.triplea.delegate.CombatMovePurchase;
 import games.strategy.triplea.delegate.DiceRoll;
 import games.strategy.triplea.delegate.GameStepPropertiesHelper;
@@ -516,7 +517,9 @@ public class TripleAPlayer extends AbstractBasePlayer {
       CombatMovePurchasePlan.setPendingOfCurrentStep(
           getGameData(),
           CombatMovePurchase.fitToResources(
-              plan.get(), gamePlayer.getResources().getResourcesCopy()));
+              plan.get(),
+              CombatMovePlan.spendable(
+                  gamePlayer, CombatMovePurchasePlan.gainedDuringCombatMove(getGameData()))));
       ui.notifyErrorOffEdt(error);
       purchase(false, true);
     }

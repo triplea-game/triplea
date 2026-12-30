@@ -203,11 +203,15 @@ public class MoveDelegate extends AbstractMoveDelegate {
 
   @Override
   public void end() {
-    // gains during combat move stay unspendable in the purchase step after it
+    // gains stay unspendable, and carriers planes count on must be bought, in the step after it
     CombatMovePurchase.findPurchaseDelegateForCurrentCombatMove(getData(), player)
         .filter(d -> d.isPurchaseLeftForCombatMove(player))
         .ifPresent(
-            d -> d.setGainedDuringCombatMove(CombatMovePlan.gainedDuring(player, movesToUndo)));
+            d -> {
+              d.setGainedDuringCombatMove(CombatMovePlan.gainedDuring(player, movesToUndo));
+              d.setCarriersNeededDuringCombatMove(
+                  CombatMovePlan.plannedCarriersNeeded(movesToUndo));
+            });
     super.end();
     final GameData data = getData();
     if (GameStepPropertiesHelper.isRemoveAirThatCanNotLand(data)) {
@@ -577,10 +581,6 @@ public class MoveDelegate extends AbstractMoveDelegate {
         .orElse(0);
   }
 
-  private static boolean isAccepted(final MoveValidationResult result) {
-    return !result.hasError() && !result.hasDisallowedUnits() && !result.hasUnresolvedUnits();
-  }
-
   @Override
   public Optional<String> performMove(final MoveDescription move) {
     final GameData data = getData();
@@ -640,10 +640,15 @@ public class MoveDelegate extends AbstractMoveDelegate {
           CombatMovePlan.plannedCarriersNeeded(
               data,
               player,
-              limit ->
-                  isAccepted(
-                      new MoveValidator(data, GameStepPropertiesHelper.isNonCombatMove(data, false))
-                          .validateMove(move, player, movesToUndo))));
+              limit -> {
+                final MoveValidationResult withFewer =
+                    new MoveValidator(data, GameStepPropertiesHelper.isNonCombatMove(data, false))
+                        .validateMove(move, player, movesToUndo);
+                // kamikaze planes confirmed by the player stay unresolved with any number
+                return !withFewer.hasError()
+                    && !withFewer.hasDisallowedUnits()
+                    && withFewer.getUnresolvedUnitCount() <= result.getUnresolvedUnitCount();
+              }));
     }
     final String transcriptText =
         MyFormatter.unitsToTextNoOwner(move.getUnits())
