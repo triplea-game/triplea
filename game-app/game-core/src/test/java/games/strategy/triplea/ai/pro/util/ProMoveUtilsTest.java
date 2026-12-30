@@ -19,6 +19,7 @@ import games.strategy.engine.data.GamePlayer;
 import games.strategy.engine.data.MoveDescription;
 import games.strategy.engine.data.Route;
 import games.strategy.engine.data.Territory;
+import games.strategy.engine.data.TerritoryEffect;
 import games.strategy.engine.data.Unit;
 import games.strategy.triplea.Constants;
 import games.strategy.triplea.ai.pro.ProData;
@@ -224,6 +225,43 @@ class ProMoveUtilsTest {
   @Test
   void hardBetaShipKeepsItsRouteIntoSeaZoneWithoutEnemy() {
     final GameData ww2v3 = TestMapGameData.WW2V3_1942.getGameData();
+
+    assertThat(japaneseBattleshipRoute(new ProData(true), ww2v3, "61 Sea Zone", "59 Sea Zone"))
+        .containsExactly("61 Sea Zone", "60 Sea Zone", "59 Sea Zone");
+  }
+
+  @Test
+  void hardBetaShipKeepsItsRouteWhenZoneNextToItsFactoryBarsItsType() throws Exception {
+    final GameData ww2v3 = TestMapGameData.WW2V3_1942.getGameData();
+    addTo(territory("59 Sea Zone", ww2v3), List.of(destroyer(ww2v3).create(americans(ww2v3))));
+    final Territory sz62 = territory("62 Sea Zone", ww2v3);
+    final TerritoryEffect noBattleships = new TerritoryEffect("noBattleships", ww2v3);
+    final var effectAttachment =
+        new TerritoryEffectAttachment(
+            Constants.TERRITORYEFFECT_ATTACHMENT_NAME, noBattleships, ww2v3);
+    noBattleships.addAttachment(Constants.TERRITORYEFFECT_ATTACHMENT_NAME, effectAttachment);
+    effectAttachment.getPropertyOrThrow("unitsNotAllowed").setValue(List.of(battleship(ww2v3)));
+    final var attachment =
+        new TerritoryAttachment(Constants.TERRITORY_ATTACHMENT_NAME, sz62, ww2v3);
+    attachment.getPropertyOrThrow("territoryEffect").setValue(List.of(noBattleships));
+    sz62.addAttachment(Constants.TERRITORY_ATTACHMENT_NAME, attachment);
+
+    assertThat(japaneseBattleshipRoute(new ProData(true), ww2v3, "61 Sea Zone", "59 Sea Zone"))
+        .containsExactly("61 Sea Zone", "60 Sea Zone", "59 Sea Zone");
+  }
+
+  /// The battleship needs a destroyer in every zone of its route; sz 62 has none.
+  @Test
+  void hardBetaShipKeepsItsRouteWhenZoneNextToItsFactoryLacksUnitsItNeedsToMove() throws Exception {
+    final GameData ww2v3 = TestMapGameData.WW2V3_1942.getGameData();
+    addTo(territory("59 Sea Zone", ww2v3), List.of(destroyer(ww2v3).create(americans(ww2v3))));
+    battleship(ww2v3)
+        .getUnitAttachment()
+        .getPropertyOrThrow("requiresUnitsToMove")
+        .setValue("destroyer");
+    for (final String zone : List.of("61 Sea Zone", "60 Sea Zone", "59 Sea Zone")) {
+      addTo(territory(zone, ww2v3), List.of(destroyer(ww2v3).create(japanese(ww2v3))));
+    }
 
     assertThat(japaneseBattleshipRoute(new ProData(true), ww2v3, "61 Sea Zone", "59 Sea Zone"))
         .containsExactly("61 Sea Zone", "60 Sea Zone", "59 Sea Zone");

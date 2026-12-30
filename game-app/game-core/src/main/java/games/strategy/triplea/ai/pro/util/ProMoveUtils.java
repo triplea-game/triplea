@@ -177,6 +177,9 @@ public final class ProMoveUtils {
         canMoveThrough.and(t -> nextToFactory.test(t) || !map.getNeighbors(battle).contains(t));
     return map.getRouteForUnit(route.getStart(), battle, entersNextToFactory, unit, player)
         .filter(r -> r.getMovementCost(unit).compareTo(route.getMovementCost(unit)) <= 0)
+        // 'ProTerritoryManager' checks these on its own route; 'canMoveThrough' checks neither.
+        .filter(r -> ProMatches.routeAllowsUnit(r, unit))
+        .filter(r -> ProMatches.routeHasRequiredUnitsToMove(r, unit))
         .orElse(route);
   }
 
