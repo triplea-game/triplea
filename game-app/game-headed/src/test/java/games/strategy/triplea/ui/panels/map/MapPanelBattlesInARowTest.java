@@ -133,6 +133,21 @@ class MapPanelBattlesInARowTest extends AbstractClientSettingTestCase {
   }
 
   @Test
+  void theMapStaysWhereItIsForABattleWellInView() throws Exception {
+    SwingAction.invokeAndWait(
+        () -> {
+          mapPanel.setTopLeft(300, 300);
+          mapPanel.centerUnlessWellInView(first);
+          assertThat(mapPanel.getXOffset()).isEqualTo(300);
+
+          mapPanel.setTopLeft(900, 300);
+          assertThat(mapPanel.isShowing(first)).as("at the edge").isTrue();
+          mapPanel.centerUnlessWellInView(first);
+          assertThat(mapPanel.getXOffset() + 1000).isEqualTo(1000);
+        });
+  }
+
+  @Test
   void theMapKeepsItsZoomForBattlesInTheWindow() throws Exception {
     ClientSetting.showBattlesOnMap.setValue(false);
 

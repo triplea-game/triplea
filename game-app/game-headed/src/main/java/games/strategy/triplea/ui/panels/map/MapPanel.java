@@ -106,6 +106,7 @@ import org.triplea.util.Tuple;
 /** Responsible for drawing the large map and keeping it updated. */
 @Slf4j
 public class MapPanel extends ImageScrollerLargeView {
+  private static final double VIEW_PARTS_AT_EDGE = 6;
   private static final int POP_UP_FRAME_MS = 16;
   private static final int ZOOM_MS = 350;
   private static final long serialVersionUID = -3571551538356292556L;
@@ -506,6 +507,22 @@ public class MapPanel extends ImageScrollerLargeView {
             super.getScaledWidth(),
             super.getScaledHeight());
     return screenBounds.contains(territoryCenter);
+  }
+
+  /** Spares the player a jump of the map when there is room for a battle card already. */
+  public void centerUnlessWellInView(final Territory territory) {
+    final Point center = uiContext.getMapData().getCenter(territory);
+    final double marginX = getScaledWidth() / VIEW_PARTS_AT_EDGE;
+    final double marginY = getScaledHeight() / VIEW_PARTS_AT_EDGE;
+    final Rectangle2D wellInView =
+        new Rectangle2D.Double(
+            getXOffset() + marginX,
+            getYOffset() + marginY,
+            getScaledWidth() - 2 * marginX,
+            getScaledHeight() - 2 * marginY);
+    if (!wellInView.contains(center)) {
+      centerOn(territory);
+    }
   }
 
   /** the units must all be in the same stack on the map, and exist in the given territory. */

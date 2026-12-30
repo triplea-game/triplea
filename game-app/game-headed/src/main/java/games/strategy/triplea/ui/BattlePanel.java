@@ -570,8 +570,10 @@ public final class BattlePanel extends ActionPanel {
           if (battleDisplay != null) {
             // the card stays under the mouse in later rounds, also when the player moved the map
             final Territory location = battleDisplay.getBattleLocation();
-            if (!isBattleOnCard() || (!battleListed && !location.equals(centeredByPlayer))) {
+            if (!isBattleOnCard()) {
               getMap().centerOn(location);
+            } else if (!battleListed && !location.equals(centeredByPlayer)) {
+              getMap().centerUnlessWellInView(location);
             }
             centeredByPlayer = null;
             battleListed = true;
