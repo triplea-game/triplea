@@ -180,6 +180,10 @@ final class BattleCards {
         // the player may still look back while others play on
         .filter(old -> !askedSides.isEmpty() || !old.isOpenedAgain())
         .forEach(BattleCard::close);
+    // battles between AIs without pauses follow each other before their cards fold by themselves
+    cards.stream()
+        .filter(old -> old.isWatched() && old.isOver() && !old.isOpenedAgain())
+        .forEach(old -> old.foldOnceLanded(clock.getAsLong()));
     card.keep();
     cards.add(card);
     if (battleType == BattleType.NORMAL && isFightAwaited(askedSides)) {

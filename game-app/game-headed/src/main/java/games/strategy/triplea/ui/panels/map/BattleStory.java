@@ -45,6 +45,13 @@ final class BattleStory {
     steppedTo = card;
   }
 
+  void openOnMap(final BattleCard card, final long now) {
+    if (card.isBadge() && cards.contains(card)) {
+      open(card, now);
+      showOnMap.accept(card.getTerritory());
+    }
+  }
+
   void stepBack(final BattleCard card, final long now) {
     if (card.canGoBack()) {
       card.goBack(now);
@@ -107,14 +114,10 @@ final class BattleStory {
     steppedTo = card;
   }
 
-  /** To where the first battle that is still on the map began. */
+  /** To where this battle began. */
   void goToOldest(final BattleCard card, final long now) {
-    if (!card.canStepBack()) {
-      return;
-    }
-    openAtOpening(cards.getFirst(), now);
-    if (steppedTo != card) {
-      showOnMap.accept(steppedTo.getTerritory());
+    if (card.canGoBack()) {
+      openAtOpening(card, now);
     }
   }
 

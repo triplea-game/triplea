@@ -148,6 +148,8 @@ public class MapPanel extends ImageScrollerLargeView {
           MapPanel::currentTimeMillis);
   private final Consumer<GameSetting<Boolean>> battleCardLookChanged = setting -> repaint();
   private volatile boolean waitingBattlesUsable = true;
+  private volatile boolean farBattlesListed;
+  private List<BattleCardDrawer.Hint> waitingBattleHints = List.of();
   private final WaitingBattles waitingBattles =
       new WaitingBattles(
           this::moveToNextBattle,
@@ -357,7 +359,11 @@ public class MapPanel extends ImageScrollerLargeView {
         new MouseMotionAdapter() {
           @Override
           public void mouseMoved(final MouseEvent e) {
+            final Optional<BattleCardDrawer.Hint> hint = getWaitingBattleHint();
             battleCardControls.mouseMoved(e.getPoint());
+            if (hint.isPresent() || getWaitingBattleHint().isPresent()) {
+              repaint();
+            }
             updateMouseHoverState(convert(e), e.getX(), e.getY());
           }
 
@@ -697,6 +703,12 @@ public class MapPanel extends ImageScrollerLargeView {
     if (isPlayingBattlesInARow()) {
       zoomInOnBattle(territory);
     }
+    repaint();
+  }
+
+  /** While battles go on, the map moves from one to the next, away from those before. */
+  public void setFarBattlesListed(final boolean listed) {
+    farBattlesListed = listed;
     repaint();
   }
 
@@ -1357,6 +1369,7 @@ public class MapPanel extends ImageScrollerLargeView {
         battleOddsCardsVisible && waitingBattlesUsable ? waitingBattles.getBattles() : List.of();
     if (battles.isEmpty()) {
       waitingBattleMouse.setPlaced(List.of());
+      waitingBattleHints = List.of();
       return;
     }
     final Graphics2D g = (Graphics2D) mapGraphics.create();
@@ -1393,9 +1406,26 @@ public class MapPanel extends ImageScrollerLargeView {
                 territory, bounds, new Point(), new Rectangle(), List.of()));
       }
       waitingBattleMouse.setPlaced(placed);
+      waitingBattleHints = drawer.getHints();
+      getWaitingBattleHint()
+          .ifPresent(
+              hint ->
+                  BattleCardDrawer.drawHint(
+                      g, hint, battleCardControls.getMouse(), getMapSizeOnScreen()));
     } finally {
       g.dispose();
     }
+  }
+
+  private Optional<BattleCardDrawer.Hint> getWaitingBattleHint() {
+    final Point mouse = battleCardControls.getMouse();
+    if (battleCardControls.isOnCard(mouse)) {
+      return Optional.empty();
+    }
+    // last drawn is on top
+    return waitingBattleHints.reversed().stream()
+        .filter(hint -> hint.bounds().contains(mouse))
+        .findFirst();
   }
 
   private Dimension scaled(final Dimension size) {
@@ -1442,25 +1472,41 @@ public class MapPanel extends ImageScrollerLargeView {
       final Dimension viewport = getMapSizeOnScreen();
       final BattleCardDrawer drawer = newBattleCardDrawer(g);
       final List<Territory> toFight = waitingBattles.getTerritories();
-      setPlacedBattleCards(
+      final List<BattleCard> shown =
           cards.stream()
               .filter(card -> !isFinishedForLong(card) || battleOddsCardsVisible)
               .filter(card -> !card.isBadge() || isNewestInItsTerritory(card, cards))
               .filter(card -> !card.isBadge() || !toFight.contains(card.getTerritory()))
-              .sorted(Comparator.comparing(BattleCard::isBadge).reversed())
-              .map(
-                  card -> {
-                    final BattleCardSpot spot = battleCardControls.spotOf(card);
-                    if (card.isBadge()) {
-                      return drawer.drawBadge(card, getFightOnScreen(card, spot, mapData), spot);
-                    }
-                    return drawer.draw(
-                        card,
-                        getFightOnScreen(card, spot, mapData),
-                        spot,
-                        territory -> getNearestOnScreen(territory, card.getTerritory(), mapData));
-                  })
-              .toList());
+              .toList();
+      final List<BattleCard> far =
+          farBattlesListed
+              ? shown.stream()
+                  .filter(BattleCard::isBadge)
+                  .filter(
+                      card ->
+                          !getFightOnScreen(card, battleCardControls.spotOf(card), mapData)
+                              .bounds()
+                              .intersects(new Rectangle(viewport)))
+                  .toList()
+              : List.of();
+      final List<BattleCardDrawer.PlacedCard> placed = new ArrayList<>(drawer.drawList(far));
+      shown.stream()
+          .filter(card -> !far.contains(card))
+          .sorted(Comparator.comparing(BattleCard::isBadge).reversed())
+          .map(
+              card -> {
+                final BattleCardSpot spot = battleCardControls.spotOf(card);
+                if (card.isBadge()) {
+                  return drawer.drawBadge(card, getFightOnScreen(card, spot, mapData), spot);
+                }
+                return drawer.draw(
+                    card,
+                    getFightOnScreen(card, spot, mapData),
+                    spot,
+                    territory -> getNearestOnScreen(territory, card.getTerritory(), mapData));
+              })
+          .forEach(placed::add);
+      setPlacedBattleCards(placed);
       if (isFocusOwner()) {
         battleCardControls
             .getHighlighted()

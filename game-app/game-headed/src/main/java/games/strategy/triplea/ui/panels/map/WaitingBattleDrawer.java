@@ -18,6 +18,7 @@ import games.strategy.engine.framework.I18n;
 import games.strategy.triplea.delegate.battle.BattleState.Side;
 import games.strategy.triplea.delegate.battle.IBattle.BattleType;
 import games.strategy.triplea.image.UnitImageFactory.ImageKey;
+import games.strategy.triplea.ui.panels.map.BattleCardDrawer.Hint;
 import games.strategy.triplea.ui.panels.map.BattleCardDrawer.Line;
 import games.strategy.triplea.ui.panels.map.BattleCardDrawer.Piece;
 import games.strategy.triplea.ui.panels.map.WaitingBattles.Look;
@@ -43,10 +44,16 @@ final class WaitingBattleDrawer {
 
   private final Graphics2D g;
   private final BattleCardDrawer cardDrawer;
+  private final List<Hint> hints = new ArrayList<>();
 
   WaitingBattleDrawer(final Graphics2D g, final BattleCardDrawer cardDrawer) {
     this.g = g;
     this.cardDrawer = cardDrawer;
+  }
+
+  /** About the units of the cards drawn so far. */
+  List<Hint> getHints() {
+    return List.copyOf(hints);
   }
 
   Dimension sizeOf(final WaitingBattle battle) {
@@ -147,7 +154,12 @@ final class WaitingBattleDrawer {
     List<Piece> row = new ArrayList<>(List.of(label));
     int rows = 1;
     for (final Map.Entry<UnitOwner, Integer> entry : counts.entrySet()) {
-      final Piece picture = cardDrawer.framedUnit(ImageKey.of(entry.getKey()));
+      final Piece picture =
+          cardDrawer.withHint(
+              cardDrawer.framedUnit(ImageKey.of(entry.getKey())),
+              entry.getKey(),
+              entry.getValue(),
+              hints);
       final Piece count = cardDrawer.text("×" + entry.getValue(), COUNT_FONT, TEXT);
       final int width = picture.width() + 2 + count.width() + LABEL_GAP;
       if (new Line(row, 0).width() + width > MOST_UNITS_WIDTH) {

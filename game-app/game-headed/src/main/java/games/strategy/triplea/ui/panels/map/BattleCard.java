@@ -791,11 +791,6 @@ public final class BattleCard {
     return isHeld();
   }
 
-  /** Other cards play by themselves, and can be gone before a click on them is done. */
-  boolean isWaitingForPlayer() {
-    return isHeld() || openedAgain || getOpenQuestion().isPresent();
-  }
-
   /** Whether the card shows both sides as they were before the first roll. */
   boolean isAtOpening() {
     if (isHeld()) {

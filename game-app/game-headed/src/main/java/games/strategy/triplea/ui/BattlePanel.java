@@ -326,6 +326,11 @@ public final class BattlePanel extends ActionPanel {
     if (!battlePhase) {
       getMap().clearWaitingBattles();
     }
+    if (battlePhase) {
+      getMap().setFarBattlesListed(true);
+    } else if (getMap().getUiContext().getLocalPlayers().playing(player)) {
+      getMap().setFarBattlesListed(false);
+    }
     battleCards.stepStarted(battlePhase ? player : null);
   }
 

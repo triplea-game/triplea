@@ -103,17 +103,25 @@ class BattleStoryTest extends AbstractClientSettingTestCase {
   }
 
   @Test
-  void oldestGoesToTheStartOfTheFirstBattleAndRightFromThereThroughAll() {
+  void oldestGoesToTheStartOfTheSameBattle() {
     story.goToOldest(playing, NOW);
+    assertThat(playing.isAtOpening()).isTrue();
+
+    story.open(second, NOW);
+    story.goToOldest(second, NOW);
+    assertThat(second.isAtOpening()).isTrue();
+    assertThat(story.getLookedAt()).contains(second);
+
+    story.stepBack(second, NOW);
+    assertThat(story.getLookedAt()).as("left goes on from there").contains(first);
+  }
+
+  @Test
+  void aListedBattleOpensWhereItWasFought() {
+    story.openOnMap(first, NOW);
 
     assertThat(story.getLookedAt()).contains(first);
-    assertThat(first.isAtOpening()).isTrue();
     assertThat(shownOnMap).containsExactly(first.getTerritory());
-    for (int step = 0; step < 4; step++) {
-      story.stepForward(first, NOW);
-    }
-    assertThat(story.getLookedAt()).contains(second);
-    assertThat(second.isAtOpening()).isTrue();
   }
 
   @Test

@@ -158,6 +158,8 @@ final class BattleCardDrawer {
 
   record OldestButton(BattleCard card) {}
 
+  record ListedBattle(BattleCard card) {}
+
   record ScrollButton(BattleQuestion question, boolean down) {}
 
   private static final String TUV_LEFT = "calc.BattleOddsCardDrawer.tuv";
@@ -232,6 +234,7 @@ final class BattleCardDrawer {
   private static final int LEAST_MAIN_ANSWER_WIDTH = 100;
   private static final int GEAR_WIDTH = 26;
   private static final int LEAST_NAME_WIDTH = 30;
+  private static final int LISTED_NAME_WIDTH = 130;
   private static final int LEAVING_GAP = 16;
   // longer texts are cut off when the rest of the card doesn't need more room
   private static final int LEAST_LEAVING_WIDTH = 130;
@@ -436,6 +439,41 @@ final class BattleCardDrawer {
     drawRow(placed.bounds(), result, opensUp);
     g.setComposite(composite);
     return placed;
+  }
+
+  /** The finished battles away from the view, the latest that fit, in the order of the fights. */
+  List<PlacedCard> drawList(final List<BattleCard> battles) {
+    final int height = FOLD_BUTTON_HEIGHT + 2 * BADGE_PADDING;
+    final int step = height + VIEW_MARGIN;
+    final int most = Math.max(0, (viewport.height - VIEW_MARGIN) / step);
+    final Composite composite = g.getComposite();
+    g.setComposite(opacity(BADGE_OPACITY));
+    final List<PlacedCard> list = new ArrayList<>();
+    for (final BattleCard card :
+        battles.subList(Math.max(0, battles.size() - most), battles.size())) {
+      final Line result = resultLine(card);
+      final String name =
+          shorten(card.getTerritory().getName(), HEADLINE_FONT, LISTED_NAME_WIDTH) + SEPARATOR;
+      final Line named =
+          new Line(
+              Stream.concat(Stream.of(text(name, HEADLINE_FONT, TEXT)), result.pieces().stream())
+                  .toList(),
+              0);
+      final PlacedCard placed = notPlacedYet(card);
+      placed
+          .bounds()
+          .setBounds(
+              VIEW_MARGIN,
+              VIEW_MARGIN + list.size() * step,
+              BUTTON_WIDTH + LABEL_GAP / 2 + named.width() + 2 * BADGE_PADDING,
+              height);
+      MapCardStyle.drawBox(g, placed.bounds(), BAR_BACKGROUND);
+      drawRow(placed.bounds(), named, false);
+      placed.buttons().add(new CardButton(placed.bounds(), new ListedBattle(card), () -> {}));
+      list.add(placed);
+    }
+    g.setComposite(composite);
+    return list;
   }
 
   /** Who won, and the TUV swing for them, or for the side that is ahead when nobody won. */
@@ -857,7 +895,7 @@ final class BattleCardDrawer {
           true,
           placed);
     }
-    if (card.canStepBack() && card.isWaitingForPlayer()) {
+    if (card.canGoBack()) {
       final Rectangle oldest =
           new Rectangle(
               placed.back().x + BUTTON_WIDTH + BUTTON_GAP + gearInHeaderWidth(card),
@@ -2320,19 +2358,33 @@ final class BattleCardDrawer {
               .add(
                   new Hint(
                       new Rectangle(left, middle - UNIT_SIZE / 2, width, UNIT_SIZE),
-                      () ->
-                          withSupportHint(
-                              pictures
-                                  .unitTooltip()
-                                  .getText(unit.getType(), unit.getOwner(), count),
-                              bySupport,
-                              strengths)));
+                      () -> withSupportHint(unitText(unit, count), bySupport, strengths)));
           picture.painter().paint(left, middle);
           int x = left + picture.width() + 1;
           for (final Piece piece : counts) {
             piece.painter().paint(x, middle);
             x += piece.width();
           }
+        });
+  }
+
+  private String unitText(final UnitOwner unit, final int count) {
+    return pictures.unitTooltip().getText(unit.getType(), unit.getOwner(), count);
+  }
+
+  /** Adds the text about these units to {@code hints} once their picture has its place. */
+  Piece withHint(
+      final Piece picture, final UnitOwner unit, final int count, final List<Hint> hints) {
+    return new Piece(
+        picture.width(),
+        picture.height(),
+        (left, middle) -> {
+          hints.add(
+              new Hint(
+                  new Rectangle(
+                      left, middle - picture.height() / 2, picture.width(), picture.height()),
+                  () -> unitText(unit, count)));
+          picture.painter().paint(left, middle);
         });
   }
 

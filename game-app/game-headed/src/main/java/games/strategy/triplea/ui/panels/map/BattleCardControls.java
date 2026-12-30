@@ -4,6 +4,7 @@ import games.strategy.triplea.settings.ClientSetting;
 import games.strategy.triplea.ui.panels.map.BattleCardDrawer.AnswerButton;
 import games.strategy.triplea.ui.panels.map.BattleCardDrawer.CardButton;
 import games.strategy.triplea.ui.panels.map.BattleCardDrawer.Hint;
+import games.strategy.triplea.ui.panels.map.BattleCardDrawer.ListedBattle;
 import games.strategy.triplea.ui.panels.map.BattleCardDrawer.NewestButton;
 import games.strategy.triplea.ui.panels.map.BattleCardDrawer.OldestButton;
 import games.strategy.triplea.ui.panels.map.BattleCardDrawer.PlacedCard;
@@ -182,6 +183,17 @@ final class BattleCardControls {
     if (dragged) {
       return true;
     }
+    // battles that play by themselves can move or replace what is under the mouse during a click
+    if (pressedButton instanceof final ListedBattle listed) {
+      story.openOnMap(listed.card(), clock.getAsLong());
+      repaint.run();
+      return true;
+    }
+    if (pressedButton instanceof final OldestButton oldest) {
+      story.goToOldest(oldest.card(), clock.getAsLong());
+      repaint.run();
+      return true;
+    }
     cardAt(e.getPoint())
         .ifPresent(
             placedCard -> {
@@ -202,8 +214,6 @@ final class BattleCardControls {
                         button -> {
                           if (button.key() instanceof NewestButton) {
                             story.goToNewest(card, clock.getAsLong());
-                          } else if (button.key() instanceof OldestButton) {
-                            story.goToOldest(card, clock.getAsLong());
                           } else {
                             button.action().run();
                           }
