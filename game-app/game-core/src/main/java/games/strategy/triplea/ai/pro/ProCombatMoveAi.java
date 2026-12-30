@@ -176,7 +176,8 @@ public class ProCombatMoveAi {
       final List<ProTerritory> dropped =
           dropAttacksThatCostTooMuch(attackOptions, alreadyMovedUnits);
       if (leftSomeOut && !dropped.isEmpty()) {
-        planAgainWithoutDroppedOnes(attackOptions, beforeLeavingOut, dropped, alreadyMovedUnits);
+        planAgainWithoutDroppedOnes(
+            attackOptions, beforeLeavingOut, dropped, alreadyMovedUnits, guards);
       }
     }
     reAddRemovedAmphibAttacks(
@@ -1323,6 +1324,13 @@ public class ProCombatMoveAi {
     }
   }
 
+  /**
+   * What the planned {@code attacks} gain, less the land that {@code guards} in them leave open.
+   */
+  private double worthLessOpenLand(final List<ProTerritory> attacks, final List<Unit> guards) {
+    return totalWorth(attacks) - costOfLeavingOpen(findAttackingGuardsWithoutReplacement(guards));
+  }
+
   private double costOfLeavingOpen(final List<Unit> guards) {
     return guards.stream()
         .map(proData::getUnitTerritory)
@@ -1337,9 +1345,9 @@ public class ProCombatMoveAi {
 
   /**
    * Plans again without the least valuable attacks while a more valuable one is dropped, then
-   * without each land attack in turn, and keeps the plan whose attacks are worth most together, less
-   * the territories that attacking {@code guards} leave open. eg: Russia gives up Norway when it
-   * needs those units to take an almost empty Berlin, or to win its other attacks for sure.
+   * without each land attack in turn, and keeps the plan whose attacks are worth most together,
+   * less the territories that attacking {@code guards} leave open. eg: Russia gives up Norway when
+   * it needs those units to take an almost empty Berlin, or to win its other attacks for sure.
    */
   private void giveUpCheapAttacksForBetterOnes(
       final List<ProTerritory> attackOptions,
@@ -1349,13 +1357,11 @@ public class ProCombatMoveAi {
     final ToDoubleFunction<List<ProTerritory>> planUnits =
         trial -> {
           determineUnitsToAttackWith(trial, kept);
-          return totalWorth(trial)
-              - costOfLeavingOpen(findAttackingGuardsWithoutReplacement(guards));
+          return worthLessOpenLand(trial, guards);
         };
     final List<ProTerritory> candidates = new ArrayList<>(beforeWorthCheck);
     List<ProTerritory> best = List.copyOf(attackOptions);
-    double bestWorth =
-        totalWorth(best) - costOfLeavingOpen(findAttackingGuardsWithoutReplacement(guards));
+    double bestWorth = worthLessOpenLand(best, guards);
     Optional<ProTerritory> cheapest = findCheapestAttackBelowADroppedOne(candidates, best);
     while (cheapest.isPresent()) {
       candidates.remove(cheapest.get());
@@ -1432,18 +1438,19 @@ public class ProCombatMoveAi {
       final List<ProTerritory> attackOptions,
       final List<ProTerritory> beforeLeavingOut,
       final List<ProTerritory> dropped,
+      final List<Unit> kept,
       final List<Unit> guards) {
-    final double worth = totalWorth(attackOptions);
+    final double worth = worthLessOpenLand(attackOptions, guards);
     final List<ProTerritory> trial = new ArrayList<>(beforeLeavingOut);
     trial.removeAll(dropped);
-    determineUnitsToAttackWith(trial, guards);
-    dropAttacksThatCostTooMuch(trial, guards);
-    if (totalWorth(trial) > worth) {
+    determineUnitsToAttackWith(trial, kept);
+    dropAttacksThatCostTooMuch(trial, kept);
+    if (worthLessOpenLand(trial, guards) > worth) {
       ProLogger.debug("Better attacks with those left out for a dropped one: " + trial);
       attackOptions.clear();
       attackOptions.addAll(trial);
     } else {
-      determineUnitsToAttackWith(attackOptions, guards);
+      determineUnitsToAttackWith(attackOptions, kept);
     }
   }
 
