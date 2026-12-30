@@ -11,6 +11,7 @@ import games.strategy.engine.data.ProductionRule;
 import games.strategy.engine.data.RepairRule;
 import games.strategy.engine.data.Resource;
 import games.strategy.engine.data.Unit;
+import games.strategy.engine.data.properties.GameProperties;
 import games.strategy.engine.data.properties.IEditableProperty;
 import games.strategy.engine.delegate.IDelegateBridge;
 import games.strategy.engine.framework.GameDataManager;
@@ -18,14 +19,13 @@ import games.strategy.engine.framework.I18n;
 import games.strategy.engine.framework.message.PlayerListing;
 import games.strategy.triplea.Constants;
 import games.strategy.triplea.Properties;
-import games.strategy.triplea.settings.ClientSetting;
 import games.strategy.triplea.xml.TestMapGameData;
 import java.io.ByteArrayInputStream;
+import java.io.IOException;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
-import org.sonatype.goodies.prefs.memory.MemoryPreferences;
 import org.triplea.io.IoUtils;
 import org.triplea.java.collections.IntegerMap;
 
@@ -98,8 +98,6 @@ final class CombatMovePurchaseTest {
 
   @Test
   void stepsAreAddedOnlyWhenTheHostTurnsTheGameOptionOn() {
-    ClientSetting.setPreferences(new MemoryPreferences());
-    ClientSetting.buyUnitsDuringCombatMove.setValue(true);
     final List<String> before = stepNames();
     final PlayerListing listing =
         new PlayerListing(
@@ -119,6 +117,36 @@ final class CombatMovePurchaseTest {
     setGameOption(false);
     listing.doPreGameStartDataModifications(data);
     assertThat(stepNames()).isEqualTo(before);
+  }
+
+  /** As a player in a game hosted by a bot changes the game options before it starts. */
+  @Test
+  @SuppressWarnings("unchecked")
+  void optionTurnedOnThroughABotReachesEveryPlayer() throws IOException {
+    final byte[] fromBot =
+        GameProperties.writeEditableProperties(data.getProperties().getEditableProperties());
+    final List<IEditableProperty<?>> edited = GameProperties.readEditableProperties(fromBot);
+    edited.stream()
+        .filter(p -> p.getName().equals(Constants.ALLOW_MERGED_PURCHASE_AND_COMBAT_MOVE))
+        .map(p -> (IEditableProperty<Object>) p)
+        .findFirst()
+        .orElseThrow()
+        .setValue(true);
+
+    GameProperties.applyByteMapToChangeProperties(
+        GameProperties.writeEditableProperties(edited), data.getProperties());
+    new PlayerListing(
+            data.getPlayerList().getPlayers().stream()
+                .collect(Collectors.toMap(GamePlayer::getName, p -> true)),
+            Map.of(),
+            "game",
+            "1")
+        .doPreGameStartDataModifications(data);
+    final GameData sentToPlayers =
+        GameDataManager.loadGame(new ByteArrayInputStream(data.toBytes())).orElseThrow();
+
+    assertThat(sentToPlayers.getSequence().getSteps().stream().map(GameStep::getName))
+        .containsSubsequence("germanCombatMove", "germanCombatPurchase");
   }
 
   private void setGameOption(final boolean on) {

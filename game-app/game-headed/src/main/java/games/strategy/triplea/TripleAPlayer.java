@@ -446,21 +446,17 @@ public class TripleAPlayer extends AbstractBasePlayer {
     }
   }
 
-  /**
-   * True if this player buys in the turn's other purchase step (see the "Merge purchase-units and
-   * combat-move" setting).
-   */
+  /** True if this player buys in the step after their combat move instead (see the game option). */
   private boolean skipPurchaseForCombatMoveChoice(final GamePlayer gamePlayer) {
     final GameData data = getGameData();
     if (CombatMovePurchase.isInCombatMovePurchaseStep(data)) {
-      // Played exactly when the normal purchase was skipped, whatever the setting is now, so the
+      // Played exactly when the normal purchase was skipped, whatever the option is now, so the
       // nation neither loses its purchase nor buys twice.
       return !CombatMovePurchase.isPurchaseLeftForCombatMove(data, gamePlayer)
           && !ui.getCombatMovePurchasePlan().hasPlanForPurchaseStep(data, gamePlayer);
     }
-    final boolean buyDuringCombatMove =
-        ClientSetting.buyUnitsDuringCombatMove.getValue().orElse(false);
-    return buyDuringCombatMove && CombatMovePurchase.canDeferCurrentPurchase(data, gamePlayer);
+    // the steps after combat move are there only when the host turned the game option on
+    return CombatMovePurchase.canDeferCurrentPurchase(data, gamePlayer);
   }
 
   /** The host keeps the note in its saves; this client keeps its own copy for its own screens. */

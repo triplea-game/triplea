@@ -208,7 +208,7 @@ final class CombatMovePurchasePlanTest {
     plan.setForCombatMove(data, germans, twoOfFirstRule);
     goToStep("germanCombatPurchase");
 
-    // a client that just loaded the game, maybe with the setting turned off
+    // a client that just loaded the game, maybe with the option turned off
     assertThat(new CombatMovePurchasePlan().hasPlanForPurchaseStep(data, germans)).isTrue();
     assertThat(plan.hasPlanForPurchaseStep(data, germans)).isTrue();
   }

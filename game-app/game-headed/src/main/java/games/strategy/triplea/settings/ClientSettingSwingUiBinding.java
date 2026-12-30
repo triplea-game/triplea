@@ -255,16 +255,6 @@ enum ClientSettingSwingUiBinding implements GameSettingUiBinding<JComponent> {
     }
   },
 
-  BUY_UNITS_DURING_COMBAT_MOVE_BINDING(
-      "settings.ClientSettingSwingUiBinding.buyUnitsDuringCombatMove.title",
-      SettingType.GAME,
-      "settings.ClientSettingSwingUiBinding.buyUnitsDuringCombatMove.description") {
-    @Override
-    public SelectionComponent<JComponent> newSelectionComponent() {
-      return booleanRadioButtons(ClientSetting.buyUnitsDuringCombatMove);
-    }
-  },
-
   NOTIFY_ALL_UNITS_MOVED(
       "settings.ClientSettingSwingUiBinding.notifyAllUnitsMoved.title",
       SettingType.GAME,

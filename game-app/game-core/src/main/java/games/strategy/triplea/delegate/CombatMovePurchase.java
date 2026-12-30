@@ -24,9 +24,8 @@ import org.triplea.java.collections.IntegerMap;
 
 /**
  * Buying units during combat move: when the game option is on, every player gets a second purchase
- * step right after their combat move. A player with the "Merge purchase-units and combat-move"
- * setting on skips the normal purchase and buys in the second step; for everyone else the second
- * step passes by.
+ * step right after their combat move. Human players skip the normal purchase and buy in the second
+ * step; for AI players the second step passes by.
  */
 @UtilityClass
 public class CombatMovePurchase {
@@ -45,7 +44,11 @@ public class CombatMovePurchase {
         return;
       }
       properties.addEditableProperty(
-          new BooleanProperty(Constants.ALLOW_MERGED_PURCHASE_AND_COMBAT_MOVE, null, false));
+          new BooleanProperty(
+              Constants.ALLOW_MERGED_PURCHASE_AND_COMBAT_MOVE,
+              "Human players buy units and repair during combat move (Buy Units button or"
+                  + " Ctrl+U) and pay when it ends. AI players still buy first.",
+              false));
     }
   }
 
@@ -67,7 +70,7 @@ public class CombatMovePurchase {
   }
 
   /**
-   * Takes the added steps out again, so a game without the setting plays as before. A step that a
+   * Takes the added steps out again, so a game without the option plays as before. A step that a
    * turn in progress still needs is kept until the next load.
    */
   public static void removeUnusedCombatMovePurchaseSteps(final GameData data) {
@@ -257,7 +260,7 @@ public class CombatMovePurchase {
 
   /**
    * Records that {@code player} skips the current purchase step, so the step after their combat
-   * move is played even if the setting is turned off or someone else takes over the nation.
+   * move is played even if the option is turned off or someone else takes over the nation.
    */
   public static void leaveCurrentPurchaseForCombatMove(
       final GameData data, final GamePlayer player) {
