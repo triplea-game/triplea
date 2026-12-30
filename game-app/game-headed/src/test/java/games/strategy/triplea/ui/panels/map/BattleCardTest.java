@@ -192,7 +192,6 @@ class BattleCardTest extends AbstractClientSettingTestCase {
     card.goBack(6000);
     assertThat(card.shownRoll()).map(Roll::side).contains(Side.OFFENSE);
     assertThat(card.attackerTuvSwing()).isZero();
-    assertThat(card.canGoBack()).isFalse();
   }
 
   @Test
@@ -226,14 +225,48 @@ class BattleCardTest extends AbstractClientSettingTestCase {
   }
 
   @Test
+  void theStepBeforeTheFirstRollHasAllUnits() {
+    fightTwoRounds();
+    card.end("Germans win", 5000);
+    card.advance(5000);
+    assertThat(card.unitsLeft(Side.OFFENSE)).isEqualTo(1);
+
+    for (int i = 0; i < 4; i++) {
+      card.goBack(5000);
+    }
+
+    assertThat(card.isAtOpening()).isTrue();
+    assertThat(card.canGoBack()).isFalse();
+    assertThat(card.unitsLeft(Side.OFFENSE)).isEqualTo(2);
+    assertThat(card.getEarlierUnitsOnMap().orElseThrow()).containsKey(infantry);
+  }
+
+  @Test
+  void aBattleWithoutARollCanBeSeenAsItBegan() {
+    card.end("Germans win", 0);
+    card.advance(0);
+    assertThat(card.isAtOpening()).isFalse();
+
+    card.goBack(0);
+    assertThat(card.isAtOpening()).isTrue();
+    card.goForward(0);
+    assertThat(card.isHeld()).isFalse();
+  }
+
+  @Test
   void aRoundAtATimeGoesToItsFirstRoll() {
     fightTwoRounds();
     card.roll(Side.DEFENSE, DEFENDER_FIRES, roll(die(2, false)), 5000);
 
     card.goBackRound(6000);
     assertThat(card.shownRound()).isEqualTo(1);
+    assertThat(card.shownRoll()).isPresent();
+    card.goBackRound(6000);
+    assertThat(card.isAtOpening()).isTrue();
     assertThat(card.canGoBack()).isFalse();
 
+    card.goForwardRound(6000);
+    assertThat(card.shownRound()).isEqualTo(1);
     card.goForwardRound(6000);
     assertThat(card.shownRound()).isEqualTo(2);
     assertThat(card.shownRoll()).map(Roll::side).contains(Side.OFFENSE);
@@ -337,7 +370,9 @@ class BattleCardTest extends AbstractClientSettingTestCase {
 
     strengthNow.set(5);
     when(defendingInfantry.getOwner()).thenReturn(mock(GamePlayer.class));
-    card.openAgainAtFirstRoll();
+    card.openAgainAtOpening();
+    assertThat(card.powerLeft(Side.OFFENSE)).isEqualTo(2);
+    card.goForward(60_000);
 
     assertThat(card.startingPower(Side.OFFENSE)).isEqualTo(2);
     assertThat(card.powerLeft(Side.OFFENSE)).isEqualTo(1);
@@ -503,9 +538,10 @@ class BattleCardTest extends AbstractClientSettingTestCase {
     raid.advance(2000);
 
     assertThat(raid.shownRoll()).isPresent();
-    assertThat(raid.canGoBack()).isFalse();
     assertThat(raid.getBombingDamage()).isEqualTo(6);
     assertThat(raid.sides()).containsExactly(Side.OFFENSE);
+    raid.goBack(2000);
+    assertThat(raid.isAtOpening()).as("all dice were one roll").isTrue();
   }
 
   private static Die die(final int rolledAt, final boolean hit) {

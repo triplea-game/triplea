@@ -22,6 +22,7 @@ import games.strategy.triplea.ui.panels.map.BattleQuestion.Answer;
 import games.strategy.triplea.ui.panels.map.BattleQuestion.AnswerKind;
 import games.strategy.triplea.ui.panels.map.FightOptions;
 import games.strategy.triplea.ui.panels.map.LossSelection;
+import games.strategy.triplea.ui.panels.map.OpeningOdds;
 import games.strategy.triplea.util.TuvCostsCalculator;
 import games.strategy.triplea.util.TuvUtils;
 import java.util.ArrayList;
@@ -82,6 +83,8 @@ final class BattleCards {
     // the losses that decide it show up when the dice land
     @Nullable Runnable continueUnlessAskedSoon;
     @Nullable BattleQuestion answerForPlayer;
+    // null once the player started it
+    @Nullable List<Runnable> eventsBeforeFight;
     final List<Runnable> whenSeen = new ArrayList<>();
     final PendingBattleSetup setup;
 
@@ -118,6 +121,7 @@ final class BattleCards {
       final Map<Unit, Integer> hitsOfUnitsOnMap,
       final BattleType battleType,
       final Set<Side> askedSides,
+      final @Nullable OpeningOdds odds,
       final Runnable skip) {
     leaveBattle();
     final boolean bombingRaid = battleType == BattleType.BOMBING_RAID;
@@ -161,6 +165,12 @@ final class BattleCards {
     card.setLargestRolls(
         new LargestRolls(data, battleType, territory, askedSides, strengths)
             .of(attacker, attackingUnits, defender, defendingUnits));
+    if (odds != null) {
+      card.setOpeningOdds(odds, askedSides.contains(Side.OFFENSE) ? Side.OFFENSE : Side.DEFENSE);
+      if (!askedSides.isEmpty()) {
+        odds.askFor();
+      }
+    }
     lose(Side.OFFENSE, attackersLost);
     lose(Side.DEFENSE, defendersLost);
     cards.removeIf(
@@ -173,8 +183,46 @@ final class BattleCards {
         .forEach(BattleCard::close);
     card.keep();
     cards.add(card);
+    if (battleType == BattleType.NORMAL && isStartedByPlayer(askedSides)) {
+      askToFight(battle);
+    }
     display.setBattleCards(List.copyOf(cards));
     timer.start();
+  }
+
+  /** The attacker already chose to fight, on the map or in the list of battles. */
+  private static boolean isStartedByPlayer(final Set<Side> askedSides) {
+    return askedSides.equals(Set.of(Side.DEFENSE))
+        && !ClientSetting.playBattlesInARow.getValueOrThrow();
+  }
+
+  private void askToFight(final Battle battle) {
+    battle.eventsBeforeFight = new ArrayList<>();
+    battle.card.ask(
+        BattleQuestion.builder()
+            .alwaysAsked(true)
+            .answer(
+                new Answer(
+                    I18n.text("calc.WaitingBattleDrawer.fight"), AnswerKind.MAIN, this::startFight))
+            .build(),
+        clock.getAsLong());
+  }
+
+  /** What happens in the battle is only shown once the player starts it. */
+  void onceFighting(final Runnable event) {
+    if (battle != null && battle.eventsBeforeFight != null) {
+      battle.eventsBeforeFight.add(event);
+    } else {
+      event.run();
+    }
+  }
+
+  void startFight() {
+    if (battle != null && battle.eventsBeforeFight != null) {
+      final List<Runnable> events = battle.eventsBeforeFight;
+      battle.eventsBeforeFight = null;
+      events.forEach(Runnable::run);
+    }
   }
 
   /**
@@ -204,6 +252,7 @@ final class BattleCards {
 
   /** The battle goes on elsewhere, or is over without the game having said so. */
   void leaveBattle() {
+    startFight();
     if (battle != null) {
       runWhenSeen();
       if (!battle.card.isOver()) {
@@ -214,6 +263,7 @@ final class BattleCards {
   }
 
   void clear() {
+    startFight();
     if (battle != null) {
       runWhenSeen();
     }

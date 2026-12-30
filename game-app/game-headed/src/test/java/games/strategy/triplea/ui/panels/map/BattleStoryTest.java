@@ -12,6 +12,7 @@ import games.strategy.triplea.settings.AbstractClientSettingTestCase;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -39,13 +40,15 @@ class BattleStoryTest extends AbstractClientSettingTestCase {
   void leftGoesThroughEveryRollAndOnToTheBattlesBefore() {
     story.stepBack(playing, NOW);
     assertThat(playing.isHeld()).isTrue();
+    story.stepBack(playing, NOW);
+    assertThat(playing.isAtOpening()).isTrue();
 
     story.stepBack(playing, NOW);
     assertThat(playing.isHeld()).as("follows its battle again").isFalse();
     assertThat(story.getLookedAt()).contains(second);
     assertThat(shownOnMap).containsExactly(second.getTerritory());
 
-    for (int roll = 0; roll < 3; roll++) {
+    for (int step = 0; step < 4; step++) {
       assertThat(story.getLookedAt()).contains(second);
       story.stepBack(second, NOW);
     }
@@ -54,7 +57,7 @@ class BattleStoryTest extends AbstractClientSettingTestCase {
   }
 
   @Test
-  void leftStopsAtTheFirstRollOfTheFirstBattle() {
+  void leftStopsBeforeTheFirstRollOfTheFirstBattle() {
     story.open(first, NOW);
 
     for (int i = 0; i < 5; i++) {
@@ -62,11 +65,12 @@ class BattleStoryTest extends AbstractClientSettingTestCase {
     }
 
     assertThat(story.getLookedAt()).contains(first);
+    assertThat(first.isAtOpening()).isTrue();
     assertThat(first.canStepBack()).isFalse();
   }
 
   @Test
-  void rightReturnsToTheBattleThatPlaysAtItsFirstRoll() {
+  void rightReturnsToTheOpeningOfTheBattleThatPlays() {
     story.open(second, NOW);
     story.stepForward(second, NOW);
     assertThat(second.isHeld()).as("shows how it ended").isFalse();
@@ -74,9 +78,28 @@ class BattleStoryTest extends AbstractClientSettingTestCase {
     story.stepForward(second, NOW);
 
     assertThat(second.isBadge()).isTrue();
+    assertThat(playing.isAtOpening()).isTrue();
+    story.stepForward(playing, NOW);
     assertThat(playing.isHeld()).isTrue();
+    assertThat(playing.shownRoll()).isPresent();
     story.stepForward(playing, NOW);
     assertThat(playing.isHeld()).isFalse();
+  }
+
+  @Test
+  void oddsOfABattleBetweenOthersAreOnlyWorkedOutForALookAtItsOpening() {
+    final AtomicInteger calculations = new AtomicInteger();
+    first.setOpeningOdds(new OpeningOdds(result -> calculations.incrementAndGet()), Side.OFFENSE);
+
+    story.open(first, NOW);
+    story.stepBack(first, NOW);
+    assertThat(calculations).hasValue(0);
+
+    story.stepBack(first, NOW);
+    assertThat(calculations).hasValue(1);
+    story.stepForward(first, NOW);
+    story.stepBack(first, NOW);
+    assertThat(calculations).as("kept").hasValue(1);
   }
 
   @Test

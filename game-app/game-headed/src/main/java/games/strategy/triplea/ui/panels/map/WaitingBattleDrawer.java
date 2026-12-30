@@ -36,6 +36,7 @@ import java.util.Map;
  * Draws the card of a battle that waits to be fought: who fights in it, and the way to start it.
  */
 final class WaitingBattleDrawer {
+  private static final String WIN = "calc.BattleOddsCardDrawer.win";
   private static final int MOST_UNITS_WIDTH = 230;
   private static final int MOST_UNIT_ROWS = 3;
   private static final int LEAST_WIDTH = 110;
@@ -117,6 +118,17 @@ final class WaitingBattleDrawer {
     }
     addUnits(Side.OFFENSE, battle.attackers(), lines);
     addUnits(Side.DEFENSE, battle.defenders(), lines);
+    if (battle.odds() != null) {
+      final int width = cardDrawer.widestOdds(WIN);
+      cardDrawer
+          .odds(battle.odds(), WIN, Side.OFFENSE)
+          .ifPresent(
+              odds -> {
+                lines.add(new Line(odds, 2 * ROW_GAP));
+                // the button stays where it is when the odds are known
+                lines.add(new Line(List.of(BattleCardDrawer.space(width)), 0));
+              });
+    }
     if (!battle.isReady()) {
       // the name of a territory can be wider than the units
       final int width = cardDrawer.text(waitsFor(battle), COUNT_FONT, RISKY).width();

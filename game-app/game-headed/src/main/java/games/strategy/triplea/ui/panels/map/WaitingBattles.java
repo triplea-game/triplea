@@ -82,6 +82,7 @@ final class WaitingBattles {
       final boolean lastBattleShown,
       final Consumer<WaitingBattle> fight) {
     this.battles = List.copyOf(battles);
+    battles.forEach(WaitingBattle::askForOdds);
     this.fight = fight;
     done = null;
     next =
@@ -178,6 +179,7 @@ final class WaitingBattles {
                         .findFirst()
                         .orElse(battle))
             .toList();
+    battles.forEach(WaitingBattle::askForOdds);
     if (next != null) {
       next = battles.stream().filter(battle -> isSame(battle, next)).findFirst().orElse(null);
     }

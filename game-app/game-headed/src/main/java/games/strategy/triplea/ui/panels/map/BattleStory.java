@@ -96,9 +96,9 @@ final class BattleStory {
     final BattleCard after = cards.get(next);
     leaveOthers(after, now);
     if (after.isBadge()) {
-      after.openAgainAtFirstRoll();
+      after.openAgainAtOpening();
     } else {
-      after.goToFirst(now);
+      after.goToOpening(now);
     }
     steppedTo = after;
     showOnMap.accept(after.getTerritory());

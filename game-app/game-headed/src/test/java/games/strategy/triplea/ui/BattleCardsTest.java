@@ -622,6 +622,7 @@ class BattleCardsTest extends AbstractClientSettingTestCase {
         Map.of(),
         BattleType.NORMAL,
         Set.of(),
+        null,
         () -> {});
     cards.end("Russians win");
     letTheDiceLand();
@@ -761,6 +762,16 @@ class BattleCardsTest extends AbstractClientSettingTestCase {
   }
 
   private void start(final Territory territory, final Set<Side> askedSides) {
+    startWithoutFightYet(territory, BattleType.NORMAL, askedSides);
+    shown
+        .getLast()
+        .getOpenQuestion()
+        .ifPresent(fight -> shown.getLast().answer(fight, fight.getSuggestedAnswer(), now));
+    cards.setSteps(List.of(GERMANS_FIRE, GERMANS_HIT));
+  }
+
+  private void startWithoutFightYet(
+      final Territory territory, final BattleType type, final Set<Side> askedSides) {
     cards.start(
         territory,
         germans,
@@ -770,10 +781,55 @@ class BattleCardsTest extends AbstractClientSettingTestCase {
         List.of(),
         List.of(),
         Map.of(),
-        BattleType.NORMAL,
+        type,
         askedSides,
+        null,
         () -> {});
-    cards.setSteps(List.of(GERMANS_FIRE, GERMANS_HIT));
+  }
+
+  @Test
+  void anAttackedPlayerStartsTheFight() {
+    startWithoutFightYet(karelia, BattleType.NORMAL, Set.of(Side.DEFENSE));
+    final AtomicBoolean fighting = new AtomicBoolean();
+    cards.onceFighting(() -> cards.roll(oneHit("Germans"), GERMANS_FIRE));
+    cards.onceFighting(() -> fighting.set(true));
+    now = 60_000;
+    cards.showNextFrame();
+    assertThat(fighting).isFalse();
+    assertThat(shown.getFirst().isSpinning(now)).isFalse();
+
+    answer("Fight");
+
+    assertThat(fighting).isTrue();
+    assertThat(shown.getFirst().isSpinning(now)).isTrue();
+    assertThat(shown.getFirst().getOpenQuestion()).isEmpty();
+  }
+
+  @Test
+  void nobodyIsAskedToStartAFightThatTheyChoseOrThatPlaysByItself() {
+    startWithoutFightYet(karelia, BattleType.NORMAL, Set.of(Side.OFFENSE));
+    assertThat(shown.getLast().getOpenQuestion()).as("chosen on the map").isEmpty();
+
+    startWithoutFightYet(karelia, BattleType.BOMBING_RAID, Set.of(Side.DEFENSE));
+    assertThat(shown.getLast().getOpenQuestion()).as("a raid").isEmpty();
+
+    startWithoutFightYet(karelia, BattleType.NORMAL, Set.of());
+    assertThat(shown.getLast().getOpenQuestion()).as("a battle of others").isEmpty();
+
+    ClientSetting.playBattlesInARow.setValue(true);
+    startWithoutFightYet(karelia, BattleType.NORMAL, Set.of(Side.DEFENSE));
+    assertThat(shown.getLast().getOpenQuestion()).as("autoplay").isEmpty();
+  }
+
+  @Test
+  void whatWaitsForTheFightGoesOnWhenAnotherBattleStarts() {
+    startWithoutFightYet(karelia, BattleType.NORMAL, Set.of(Side.DEFENSE));
+    final AtomicBoolean fighting = new AtomicBoolean();
+    cards.onceFighting(() -> fighting.set(true));
+
+    start(ukraine);
+
+    assertThat(fighting).isTrue();
   }
 
   private static DiceRoll oneHit(final String player) {
@@ -903,6 +959,7 @@ class BattleCardsTest extends AbstractClientSettingTestCase {
         Map.of(),
         BattleType.NORMAL,
         Set.of(Side.OFFENSE),
+        null,
         () -> {});
     cards.setSteps(ROUND);
   }

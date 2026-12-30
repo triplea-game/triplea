@@ -9,11 +9,14 @@ import games.strategy.engine.data.Unit;
 import games.strategy.engine.framework.I18n;
 import games.strategy.triplea.Properties;
 import games.strategy.triplea.ai.AiPause;
+import games.strategy.triplea.delegate.AbstractMoveDelegate;
 import games.strategy.triplea.delegate.DiceRoll;
 import games.strategy.triplea.delegate.Die;
 import games.strategy.triplea.delegate.EditDelegate;
 import games.strategy.triplea.delegate.Matches;
+import games.strategy.triplea.delegate.TerritoryEffectHelper;
 import games.strategy.triplea.delegate.battle.BattleState.Side;
+import games.strategy.triplea.delegate.battle.IBattle;
 import games.strategy.triplea.delegate.battle.IBattle.BattleType;
 import games.strategy.triplea.delegate.data.BattleListing;
 import games.strategy.triplea.delegate.data.CasualtyDetails;
@@ -25,6 +28,7 @@ import games.strategy.triplea.settings.ClientSetting;
 import games.strategy.triplea.ui.panels.map.BattleCard;
 import games.strategy.triplea.ui.panels.map.LossSelection;
 import games.strategy.triplea.ui.panels.map.MapPanel;
+import games.strategy.triplea.ui.panels.map.OpeningOdds;
 import games.strategy.triplea.ui.panels.map.WaitingBattle;
 import games.strategy.ui.Util;
 import java.awt.BorderLayout;
@@ -96,6 +100,7 @@ public final class BattlePanel extends ActionPanel {
 
   private BattleListing battleListing;
   private final BattleCards battleCards;
+  private final OpeningOddsCalculator openingOdds;
 
   static BattleCards.Display displayOn(
       final Supplier<MapPanel> map, final Consumer<Boolean> lookingBackListener) {
@@ -124,7 +129,9 @@ public final class BattlePanel extends ActionPanel {
             getData(),
             displayOn(this::getMap, lookingBack -> holdAis(frame, lookingBack)),
             MapPanel::currentTimeMillis);
+    openingOdds = new OpeningOddsCalculator(getData(), () -> getMap().repaintBattleCards());
     getMap().getUiContext().addShutdownHook(() -> SwingUtilities.invokeLater(battleCards::clear));
+    getMap().getUiContext().addShutdownHook(openingOdds::shutDown);
     battleWindow = new JDialog(frame);
     battleWindow.setDefaultCloseOperation(WindowConstants.DO_NOTHING_ON_CLOSE);
     battleWindow.addWindowListener(
@@ -213,11 +220,25 @@ public final class BattlePanel extends ActionPanel {
     final Predicate<Unit> raids =
         Matches.unitIsOwnedBy(attacker).and(PendingBattleSetup.isRaider());
     try (GameData.Unlocker ignored = getData().acquireReadLock()) {
+      final List<PendingBattleSetup> setups =
+          PendingBattleSetup.findWaiting(getData(), attacker, bombardingUnits);
       return getWaitingBattles(
-          battles,
-          PendingBattleSetup.findWaiting(getData(), attacker, bombardingUnits),
-          territory -> territory.getUnitCollection().getMatches(raids));
+              battles, setups, territory -> territory.getUnitCollection().getMatches(raids))
+          .stream()
+          .map(battle -> withOdds(battle, setups))
+          .toList();
     }
+  }
+
+  private WaitingBattle withOdds(
+      final WaitingBattle battle, final Collection<PendingBattleSetup> setups) {
+    return setups.stream()
+        .filter(setup -> setup.territory().equals(battle.territory()))
+        .filter(setup -> battle.type() == BattleType.NORMAL)
+        .findFirst()
+        .flatMap(openingOdds::oddsOf)
+        .map(battle::withOdds)
+        .orElse(battle);
   }
 
   @Override
@@ -364,7 +385,7 @@ public final class BattlePanel extends ActionPanel {
     SwingUtilities.invokeLater(
         () -> {
           if (battleDisplay != null) {
-            update.run();
+            battleCards.onceFighting(update);
           }
         });
   }
@@ -474,8 +495,8 @@ public final class BattlePanel extends ActionPanel {
       final BattleType battleType) {
     // Copy all collection params so that they don't change underneath us while we execute async
     // code.
-    final Collection<Unit> attackingUnitsCopy = List.copyOf(attackingUnits);
-    final Collection<Unit> defendingUnitsCopy = List.copyOf(defendingUnits);
+    final List<Unit> attackingUnitsCopy = List.copyOf(attackingUnits);
+    final List<Unit> defendingUnitsCopy = List.copyOf(defendingUnits);
     final Collection<Unit> killedUnitsCopy = List.copyOf(killedUnits);
     final Collection<Unit> attackingWaitingToDieCopy = List.copyOf(attackingWaitingToDie);
     final Collection<Unit> defendingWaitingToDieCopy = List.copyOf(defendingWaitingToDie);
@@ -492,11 +513,17 @@ public final class BattlePanel extends ActionPanel {
         ClientSetting.showBattlesWhenObserving.getValueOrThrow() || !askedSides.isEmpty();
     final boolean onCard =
         showBattle && ClientSetting.showBattlesOnMap.getValueOrThrow() && !isEditMode();
+    final Optional<OpeningOdds> odds =
+        onCard && battleType == BattleType.NORMAL
+            ? getOpeningOdds(
+                battleId, location, attacker, defender, attackingUnitsCopy, defendingUnitsCopy)
+            : Optional.empty();
     // the AI can be done with its losses before the card is there
     AiPause.setBattleOfPlayer(onCard && !askedSides.isEmpty() ? battleId : null);
     AiPause.setWatchedBattle(onCard && askedSides.isEmpty() ? battleId : null);
     SwingUtilities.invokeLater(
         () -> {
+          battleCards.startFight();
           cleanUpBattleWindow();
           battleListed = false;
           battleDisplay =
@@ -533,6 +560,7 @@ public final class BattlePanel extends ActionPanel {
                 hitsOfUnitsOnMap,
                 battleType,
                 askedSides,
+                odds.orElse(null),
                 () -> AiPause.skipBattle(battleId));
           } else if (showBattle) {
             showBattleWindow();
@@ -546,6 +574,46 @@ public final class BattlePanel extends ActionPanel {
             battleDisplayedLock.notifyAll();
           }
         });
+    if (onCard && !askedSides.isEmpty() && getPendingBattle(battleId).isPresent()) {
+      // the host's game waits here for the player to start the fight
+      this.<Boolean>askOnCard(answer -> answer.complete(Boolean.TRUE));
+    }
+  }
+
+  /** Only the host's battle tracker knows the battles. */
+  private Optional<IBattle> getPendingBattle(final UUID battleId) {
+    return Optional.ofNullable(
+        AbstractMoveDelegate.getBattleTracker(getData()).getPendingBattle(battleId));
+  }
+
+  private Optional<OpeningOdds> getOpeningOdds(
+      final UUID battleId,
+      final Territory location,
+      final GamePlayer attacker,
+      final GamePlayer defender,
+      final List<Unit> attackingUnits,
+      final List<Unit> defendingUnits) {
+    try (GameData.Unlocker ignored = getData().acquireReadLock()) {
+      final List<Unit> bombardingUnits =
+          getPendingBattle(battleId)
+              .map(battle -> List.copyOf(battle.getBombardingUnits()))
+              .orElseGet(
+                  () ->
+                      PendingBattleSetup.findAllForJoinedPlayer(getData(), attacker).stream()
+                          .filter(battle -> battle.territory().equals(location))
+                          .flatMap(battle -> battle.bombardingUnits().stream())
+                          .toList());
+      return openingOdds.oddsOf(
+          new PendingBattleSetup(
+              location,
+              attacker,
+              defender,
+              attackingUnits,
+              defendingUnits,
+              bombardingUnits,
+              TerritoryEffectHelper.getEffects(location),
+              !location.isWater() && attackingUnits.stream().anyMatch(Unit::getWasAmphibious)));
+    }
   }
 
   private void showBattleWindow() {
@@ -813,7 +881,7 @@ public final class BattlePanel extends ActionPanel {
   private <T> Optional<T> askOnCard(final Consumer<CompletableFuture<T>> question) {
     EventThreadChecks.ensureNotOnEventDispatchThread();
     final CompletableFuture<T> answer = new CompletableFuture<>();
-    SwingUtilities.invokeLater(() -> question.accept(answer));
+    SwingUtilities.invokeLater(() -> battleCards.onceFighting(() -> question.accept(answer)));
     return getMap().getUiContext().awaitUserInput(answer);
   }
 

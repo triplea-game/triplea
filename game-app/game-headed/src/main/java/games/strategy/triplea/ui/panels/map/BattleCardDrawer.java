@@ -66,6 +66,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.function.BiConsumer;
 import java.util.function.BiFunction;
@@ -159,6 +160,18 @@ final class BattleCardDrawer {
 
   private static final String TUV_LEFT = "calc.BattleOddsCardDrawer.tuv";
   private static final String POWER_LEFT = "calc.BattleCardDrawer.power";
+  private static final String ATTACKER_WINS = "calc.BattleCardDrawer.attackerWins";
+  private static final BattleOddsCard WIDEST_ODDS =
+      new BattleOddsCard(
+          null,
+          1,
+          1,
+          new BattleOddsCard.Side(0, 0),
+          new BattleOddsCard.Side(0, 0),
+          -100,
+          false,
+          null,
+          Set.of());
   private static final Font HINT_FONT = COUNT_FONT.deriveFont(Font.PLAIN);
   private static final Color DIE_BACKGROUND = new Color(240, 240, 240);
   private static final Color BAR_BACKGROUND = new Color(70, 70, 78);
@@ -294,7 +307,7 @@ final class BattleCardDrawer {
     final List<Line> header =
         card.isBombingRaid() || !showTuv
             ? List.of(titleLine(card))
-            : List.of(titleLine(card), swingLine(card));
+            : List.of(titleLine(card), openingOddsLine(card).orElseGet(() -> swingLine(card)));
     final Line result = resultLine(card);
     final Rectangle row =
         card.isOpenedAgain() ? placeRow(result, fightOnScreen, spot) : new Rectangle();
@@ -304,6 +317,9 @@ final class BattleCardDrawer {
     final List<Line> lines = new ArrayList<>(sideRows);
     card.shownRoll().ifPresent(roll -> addRoll(card, roll, placed, lines));
     message(card, placed).ifPresent(lines::add);
+    if (card.isAtOpening() && !card.isBombingRaid()) {
+      addUnitsAtOpening(card, placed, headerHeight, lines);
+    }
     final int heightWithoutQuestion = 2 * PADDING + headerHeight + heightOf(lines);
     card.getShownQuestion()
         .ifPresent(
@@ -367,7 +383,12 @@ final class BattleCardDrawer {
       g.fillRect(firstPiece, rowAtBottom ? row.y : row.y + row.height, contentWidth(placed), 1);
       y += rowAtBottom ? 0 : row.height;
       // the row tells the TUV swing
-      drawHeader(card, List.of(titleLine(card)), placed, y, headerHeight - ROW_GAP);
+      drawHeader(
+          card,
+          openingOddsLine(card).isPresent() ? header : List.of(titleLine(card)),
+          placed,
+          y,
+          headerHeight - ROW_GAP);
     } else {
       drawHeader(card, header, placed, y, headerHeight - ROW_GAP);
     }
@@ -532,6 +553,9 @@ final class BattleCardDrawer {
         width = Math.max(width, lines.getLast().width());
         height = Math.max(height, heightOf(lines));
       }
+    }
+    if (card.getOpeningOdds() != null && !card.isWatched()) {
+      width = Math.max(width, widestOdds(ATTACKER_WINS) + 2 * besideHeader());
     }
     final int mostTuv = widestOfSides(card, card::startingTuv);
     if (!card.isBombingRaid()) {
@@ -699,8 +723,41 @@ final class BattleCardDrawer {
     g.fill(arrowHead);
   }
 
+  private Optional<Line> openingOddsLine(final BattleCard card) {
+    return Optional.ofNullable(card.getOpeningOdds())
+        .filter(odds -> card.isAtOpening())
+        .flatMap(odds -> odds(odds.odds(), ATTACKER_WINS, odds.side()))
+        .map(odds -> new Line(odds, 0));
+  }
+
+  /** Worded as on the odds card of the combat move; empty if there are none. */
+  Optional<List<Piece>> odds(final OpeningOdds odds, final String winKey, final Side side) {
+    if (odds.isCalculating()) {
+      return Optional.of(
+          List.of(
+              text(I18n.text("calc.BattleOddsCardDrawer.calculating"), HEADLINE_FONT, STALE_TEXT)));
+    }
+    return odds.getResult()
+        .map(card -> pieces(BattleOddsCardDrawer.headline(card, I18n.text(winKey), side)));
+  }
+
+  int widestOdds(final String winKey) {
+    return widthOf(
+        pieces(BattleOddsCardDrawer.headline(WIDEST_ODDS, I18n.text(winKey), Side.OFFENSE)));
+  }
+
+  private List<Piece> pieces(final List<BattleOddsCardDrawer.Segment> segments) {
+    return segments.stream()
+        .map(segment -> text(segment.text(), segment.font(), segment.color()))
+        .toList();
+  }
+
   /** The round and what the dice are for: "Rd 2 · Att". */
   private Line titleLine(final BattleCard card) {
+    if (card.isAtOpening()) {
+      return new Line(
+          List.of(text(I18n.text("calc.BattleCardDrawer.opening"), HEADLINE_FONT, TEXT)), 0);
+    }
     final String round =
         card.isBombingRaid()
             ? I18n.text("calc.BattleCardDrawer.raid")
@@ -916,6 +973,17 @@ final class BattleCardDrawer {
   }
 
   private List<Piece> unitCounts(final BattleCard card, final Side side) {
+    if (card.isAtOpening() && card.getOpeningOdds() != null) {
+      final Optional<BattleOddsCard> odds = card.getOpeningOdds().odds().getResult();
+      if (odds.isPresent()) {
+        final List<Piece> expected = new ArrayList<>(List.of(sideLabel(sideName(side), LABEL)));
+        expected.addAll(
+            pieces(
+                BattleOddsCardDrawer.expectedLosses(
+                    side == Side.OFFENSE ? odds.get().attacker() : odds.get().defender())));
+        return expected;
+      }
+    }
     final boolean asked =
         card.getShownQuestion().filter(question -> question.getSide() == side).isPresent();
     return unitCounts(side, card.unitsLost(side), card.unitsLeft(side), asked ? TEXT : LABEL);
@@ -1117,6 +1185,39 @@ final class BattleCardDrawer {
     if (question.getDestinations().isEmpty()) {
       return List.of();
     }
+    final List<Line> lines = unitsOfBothSides(card, units, linesThatFit, placed);
+    if (unitsInRows) {
+      lines.addFirst(remainingLine(placed));
+    } else {
+      lines.set(0, divided(lines.getFirst()));
+    }
+    return lines;
+  }
+
+  private void addUnitsAtOpening(
+      final BattleCard card,
+      final PlacedCard placed,
+      final int headerHeight,
+      final List<Line> lines) {
+    final int room =
+        roomForUnitsLeft(viewport.height - 2 * PADDING - headerHeight - heightOf(lines));
+    final List<Line> units =
+        unitsOfBothSides(
+            card,
+            countUnits(card, side -> List.of(card.getStrengthsLeft(side))),
+            linesOfUnitsThatFit(room),
+            placed);
+    units.set(0, divided(units.getFirst()));
+    if (heightOf(units) <= room) {
+      lines.addAll(units);
+    }
+  }
+
+  private List<Line> unitsOfBothSides(
+      final BattleCard card,
+      final Map<Side, List<CountedUnits>> units,
+      final int linesThatFit,
+      final PlacedCard placed) {
     final Side first = card.sides().getFirst();
     final Side second = first.getOpposite();
     final List<Line> lines = new ArrayList<>();
@@ -1129,9 +1230,6 @@ final class BattleCardDrawer {
     lines.addAll(unitLinesThatFit(second, units.get(second), linesThatFit - firstOfSecond, placed));
     if (unitsInRows) {
       lines.set(firstOfSecond, divided(lines.get(firstOfSecond)));
-      lines.addFirst(remainingLine(placed));
-    } else {
-      lines.set(0, divided(lines.getFirst()));
     }
     return lines;
   }
@@ -1969,7 +2067,8 @@ final class BattleCardDrawer {
             "calc.BattleCardDrawer.fightOn",
             "calc.BattleCardDrawer.stay",
             "calc.BattleCardDrawer.continue",
-            "calc.BattleCardDrawer.close")
+            "calc.BattleCardDrawer.close",
+            "calc.WaitingBattleDrawer.fight")
         .mapToInt(key -> widthOf(I18n.text(key)) + 3 * LABEL_GAP)
         .reduce(LEAST_MAIN_ANSWER_WIDTH, Math::max);
   }

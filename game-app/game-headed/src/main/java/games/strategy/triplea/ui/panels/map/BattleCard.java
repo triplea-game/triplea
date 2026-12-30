@@ -170,6 +170,11 @@ public final class BattleCard {
 
   private record UnitsLeft(Set<Unit> attackers, Set<Unit> defenders) {}
 
+  /**
+   * @param side the player's, to color the odds for
+   */
+  record OddsOnCard(OpeningOdds odds, Side side) {}
+
   private enum ChangeKind {
     LOST,
     DAMAGED,
@@ -236,8 +241,13 @@ public final class BattleCard {
   @Setter(AccessLevel.PACKAGE)
   private boolean battleAfter;
 
-  // index of a roll, or -1 while the card follows the battle
-  private int heldRoll = -1;
+  private static final int BEFORE_FIRST_ROLL = -1;
+  private static final int FOLLOWS_THE_BATTLE = -2;
+  // or the index of a roll
+  private int heldRoll = FOLLOWS_THE_BATTLE;
+
+  @Getter(AccessLevel.PACKAGE)
+  private @Nullable OddsOnCard openingOdds;
 
   /**
    * @param hitsOfUnitsOnMap the units that stand in the territory when the battle begins, each with
@@ -271,6 +281,10 @@ public final class BattleCard {
   /** As it was in the battle, as units can be captured later. */
   UnitOwner ownerOf(final Unit unit) {
     return owners.computeIfAbsent(unit, UnitOwner::new);
+  }
+
+  public void setOpeningOdds(final OpeningOdds odds, final Side side) {
+    openingOdds = new OddsOnCard(odds, side);
   }
 
   /** Nobody at this computer fights in the battle; {@code skip} makes the AIs finish it at once. */
@@ -677,25 +691,24 @@ public final class BattleCard {
     openedAgain = false;
     waitingToBeClosed = false;
     question = null;
-    heldRoll = -1;
+    heldRoll = FOLLOWS_THE_BATTLE;
     drawnAtRest = false;
   }
 
   /** Shows the whole card of a finished battle again, from its last roll. */
   void openAgain() {
-    openAgainAt(rolls.size() - 1);
+    openAgainAt(rolls.isEmpty() ? FOLLOWS_THE_BATTLE : rolls.size() - 1);
   }
 
-  void openAgainAtFirstRoll() {
-    openAgainAt(rolls.isEmpty() ? -1 : 0);
+  void openAgainAtOpening() {
+    openAgainAt(BEFORE_FIRST_ROLL);
   }
 
   private void openAgainAt(final int roll) {
     if (badge) {
       badge = false;
       openedAgain = true;
-      heldRoll = roll;
-      drawnAtRest = false;
+      holdAt(roll);
     }
   }
 
@@ -759,11 +772,21 @@ public final class BattleCard {
   }
 
   boolean canGoBack() {
-    return !isHeld() && over ? !rolls.isEmpty() : shownIndex() > 0;
+    return (!isHeld() && over) || shownIndex() > BEFORE_FIRST_ROLL;
   }
 
   boolean canGoForward() {
     return isHeld();
+  }
+
+  /** Whether the card shows both sides as they were before the first roll. */
+  boolean isAtOpening() {
+    if (isHeld()) {
+      return heldRoll == BEFORE_FIRST_ROLL;
+    }
+    final boolean anyoneDecides = getOpenQuestion().map(BattleQuestion::getSide).isPresent();
+    // others start fighting at once, and their card only grows if the player looks back that far
+    return rolls.isEmpty() && !over && !anyoneDecides && !isWatched();
   }
 
   /** Holds the card on the roll before, or on the last one when the battle is over. */
@@ -777,34 +800,35 @@ public final class BattleCard {
   void goForward(final long now) {
     if (canGoForward()) {
       final int lastToHold = rolls.size() - (over ? 1 : 2);
-      hold(heldRoll < lastToHold ? heldRoll + 1 : -1, now);
+      hold(heldRoll < lastToHold ? heldRoll + 1 : FOLLOWS_THE_BATTLE, now);
     }
   }
 
   /** The card follows the battle again, or shows how it ended. */
   void goToNewest(final long now) {
     if (canGoForward()) {
-      hold(-1, now);
+      hold(FOLLOWS_THE_BATTLE, now);
     }
   }
 
-  /** Holds the card on the first roll of the round before. */
+  /** Holds the card on the first roll of the round before, or before the first round. */
   void goBackRound(final long now) {
     if (canGoBack()) {
-      hold(firstRollFrom(!isHeld() && over ? shownRound() : shownRound() - 1), now);
+      final int round = !isHeld() && over ? shownRound() : shownRound() - 1;
+      hold(round == 0 || rolls.isEmpty() ? BEFORE_FIRST_ROLL : firstRollFrom(round), now);
     }
   }
 
-  void goToFirst(final long now) {
-    if (rolls.size() > 1) {
-      hold(0, now);
+  void goToOpening(final long now) {
+    if (over || !rolls.isEmpty()) {
+      hold(BEFORE_FIRST_ROLL, now);
     }
   }
 
   void goForwardRound(final long now) {
     if (canGoForward()) {
       final int next = firstRollFrom(shownRound() + 1);
-      hold(next == rolls.size() - 1 && !over ? -1 : next, now);
+      hold(next == rolls.size() - 1 && !over ? FOLLOWS_THE_BATTLE : next, now);
     }
   }
 
@@ -812,12 +836,19 @@ public final class BattleCard {
     return IntStream.range(0, rolls.size())
         .filter(i -> rolls.get(i).round() >= round)
         .findFirst()
-        .orElse(-1);
+        .orElse(FOLLOWS_THE_BATTLE);
+  }
+
+  private void holdAt(final int roll) {
+    heldRoll = roll;
+    drawnAtRest = false;
+    if (roll == BEFORE_FIRST_ROLL && openingOdds != null) {
+      openingOdds.odds().askFor();
+    }
   }
 
   private void hold(final int roll, final long now) {
-    heldRoll = roll;
-    drawnAtRest = false;
+    holdAt(roll);
     if (over) {
       fadesAt = Math.max(fadesAt, now + STAY_OPEN_MS);
       stayOpenWhileLookedAt();
@@ -831,9 +862,9 @@ public final class BattleCard {
     }
   }
 
-  /** Whether the card stays on an earlier roll instead of following the battle. */
+  /** Whether the card stays on an earlier moment instead of following the battle. */
   public boolean isHeld() {
-    return heldRoll >= 0;
+    return heldRoll != FOLLOWS_THE_BATTLE;
   }
 
   private int shownIndex() {
@@ -841,12 +872,15 @@ public final class BattleCard {
   }
 
   int shownRound() {
+    if (heldRoll == BEFORE_FIRST_ROLL) {
+      return 0;
+    }
     return isHeld() ? rolls.get(heldRoll).round() : latestRound();
   }
 
   /** The roll the card is held on, else the dice on the table until the battle is over. */
   Optional<Roll> shownRoll() {
-    return rolls.isEmpty() || (over && !isHeld())
+    return shownIndex() == BEFORE_FIRST_ROLL || (over && !isHeld())
         ? Optional.empty()
         : Optional.of(rolls.get(shownIndex()));
   }

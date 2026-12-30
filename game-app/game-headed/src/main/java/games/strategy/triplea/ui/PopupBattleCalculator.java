@@ -395,12 +395,20 @@ final class PopupBattleCalculator {
     }
   }
 
+  static IBattleCalculator newCalculatorFor(final BattleOddsOptions fought) {
+    return needsStandardCalculator(fought)
+        ? new ConcurrentBattleCalculator()
+        : BattleCalculatorFactory.newBattleCalculator();
+  }
+
+  private static boolean needsStandardCalculator(final BattleOddsOptions fought) {
+    // any other order of losses already names the land unit to keep, which the beta honours
+    return fought.keepOneAttackingLandUnit() && fought.attackerLossOrder() == LossOrder.DEFAULT;
+  }
+
   private IBattleCalculator calculatorFor(
       final IBattleCalculator calc, final BattleOddsOptions fought, final Set<Unit> landed) {
-    // any other order of losses already names the land unit to keep, which the beta honours
-    if (!fought.keepOneAttackingLandUnit()
-        || fought.attackerLossOrder() != LossOrder.DEFAULT
-        || calc instanceof ConcurrentBattleCalculator) {
+    if (!needsStandardCalculator(fought) || calc instanceof ConcurrentBattleCalculator) {
       return calc;
     }
     if (standardCalculator == null) {
@@ -433,7 +441,7 @@ final class PopupBattleCalculator {
       simulatingWith = calc;
     }
     try {
-      return simulateOrEmpty(calc, battle, battleOptions, runCount);
+      return simulate(calc, battle, battleOptions, runCount, data);
     } finally {
       synchronized (this) {
         simulatingWith = null;
@@ -441,11 +449,13 @@ final class PopupBattleCalculator {
     }
   }
 
-  private Optional<BattleOddsCard> simulateOrEmpty(
+  /** Empty when the calculator is cancelled before its first run. */
+  static Optional<BattleOddsCard> simulate(
       final IBattleCalculator calc,
       final PendingBattleSetup battle,
       final BattleOddsOptions battleOptions,
-      final int runCount) {
+      final int runCount,
+      final GameData data) {
     final BattleOddsOptions fought = battleOptions.applyTo(calc, battle, data);
     // each unit keeps its own landed-from-sea flag, so marines that walked in get no bonus
     calc.setAmphibious(false);
