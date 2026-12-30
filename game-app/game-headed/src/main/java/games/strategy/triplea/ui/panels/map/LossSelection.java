@@ -43,7 +43,7 @@ public final class LossSelection {
    * How the units of a row and the others that are left help each other.
    *
    * @param bySupport how many units there are of each kind; those that boost others are the ones
-   *     that can't be lost for free
+   *     that can't be lost for free, and the ones in use where another row could replace them
    * @param boostLost the power that other units lose through the losses picked in the row
    */
   record RowSupport(Map<Support, Integer> bySupport, int boostLost, List<UnitStrength> strengths) {
@@ -240,7 +240,9 @@ public final class LossSelection {
         most = middle - 1;
       }
     }
-    final int firstBoosting = free;
+    final int inUse =
+        (int) strengthsOfRow.stream().map(UnitStrength::support).filter(Support::boosting).count();
+    final int firstBoosting = Math.min(free, strengthsOfRow.size() - inUse);
     final List<Integer> boosts =
         strengthsOfRow.stream().map(strength -> strength.support().boost()).sorted().toList();
     final Map<Support, Integer> bySupport = new TreeMap<>();

@@ -1,6 +1,7 @@
 package games.strategy.triplea.ui.panels.map;
 
 import static games.strategy.triplea.delegate.GameDataTestUtil.germans;
+import static games.strategy.triplea.delegate.GameDataTestUtil.japanese;
 import static games.strategy.triplea.delegate.GameDataTestUtil.territory;
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -71,6 +72,25 @@ class LossSupportTest extends AbstractClientSettingTestCase {
 
     assertThat(losses.getSupport(row).boostLost()).isZero();
     assertThat(support(losses, artillery)).isEqualTo(Map.of(Support.NONE, 6, BOOSTING, 4));
+  }
+
+  @Test
+  void ofTwoRowsThatCouldGiveTheSameBoostOneIsMarked() {
+    final List<Unit> allied =
+        gameData.getUnitTypeList().getUnitTypeOrThrow("artillery").create(1, japanese(gameData));
+    final LossSelection losses =
+        select(
+            Side.OFFENSE,
+            Stream.concat(artillery.stream().limit(1), allied.stream()).toList(),
+            infantry.subList(0, 1));
+
+    assertThat(List.of(support(losses, artillery), support(losses, allied)))
+        .containsExactlyInAnyOrder(Map.of(BOOSTING, 1), Map.of());
+    losses.pickMore(rowOf(losses, artillery));
+    assertThat(losses.getSupport(rowOf(losses, artillery)).boostLost())
+        .as("the other one takes over")
+        .isZero();
+    assertThat(support(losses, allied)).isEqualTo(Map.of(BOOSTING, 1));
   }
 
   @Test
