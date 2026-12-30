@@ -80,22 +80,9 @@ public class PurchaseDelegate extends BaseTripleADelegate
       // The purchase step added after combat move shares this delegate with the normal purchase
       // step of the same turn, whose start already fired these triggers.
       if (Properties.getTriggers(data.getProperties()) && !combatMovePurchaseStep) {
-        // First set up a match for what we want to have fire as a default in this delegate. List
-        // out as a composite
-        // match OR.
-        // use 'null, null' because this is the Default firing location for any trigger that does
-        // NOT have 'when' set.
-        final Predicate<TriggerAttachment> purchaseDelegateTriggerMatch =
-            AbstractTriggerAttachment.availableUses
-                .and(AbstractTriggerAttachment.whenOrDefaultMatch(null, null))
-                .and(
-                    TriggerAttachment.prodMatch()
-                        .or(TriggerAttachment.prodFrontierEditMatch())
-                        .or(TriggerAttachment.purchaseMatch()));
         // get all possible triggers based on this match.
         final Set<TriggerAttachment> toFirePossible =
-            TriggerAttachment.collectForAllTriggersMatching(
-                Set.of(player), purchaseDelegateTriggerMatch);
+            TriggerAttachment.collectForAllTriggersMatching(Set.of(player), defaultTriggerMatch());
         if (!toFirePossible.isEmpty()) {
           // get all conditions possibly needed by these triggers, and then test them.
           final Map<ICondition, Boolean> testedConditions =
@@ -118,6 +105,16 @@ public class PurchaseDelegate extends BaseTripleADelegate
       }
       needToInitialize = false;
     }
+  }
+
+  /** The triggers without a 'when' that this delegate fires. */
+  static Predicate<TriggerAttachment> defaultTriggerMatch() {
+    return AbstractTriggerAttachment.availableUses
+        .and(AbstractTriggerAttachment.whenOrDefaultMatch(null, null))
+        .and(
+            TriggerAttachment.prodMatch()
+                .or(TriggerAttachment.prodFrontierEditMatch())
+                .or(TriggerAttachment.purchaseMatch()));
   }
 
   @Override

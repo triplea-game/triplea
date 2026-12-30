@@ -68,33 +68,11 @@ public class MoveDelegate extends AbstractMoveDelegate {
 
       // territory property changes triggered at beginning of combat move
       // TODO create new delegate called "start of turn" and move them there.
-      // First set up a match for what we want to have fire as a default in this delegate. List out
-      // as a composite match
-      // OR. use 'null, null' because this is the Default firing location for any trigger that does
-      // NOT have 'when' set.
       Map<ICondition, Boolean> testedConditions = null;
-      final Predicate<TriggerAttachment> moveCombatDelegateBeforeBonusTriggerMatch =
-          AbstractTriggerAttachment.availableUses
-              .and(AbstractTriggerAttachment.whenOrDefaultMatch(null, null))
-              .and(
-                  AbstractTriggerAttachment.notificationMatch()
-                      .or(TriggerAttachment.playerPropertyMatch())
-                      .or(TriggerAttachment.relationshipTypePropertyMatch())
-                      .or(TriggerAttachment.territoryPropertyMatch())
-                      .or(TriggerAttachment.territoryEffectPropertyMatch())
-                      .or(TriggerAttachment.removeUnitsMatch())
-                      .or(TriggerAttachment.changeOwnershipMatch()));
-      final Predicate<TriggerAttachment> moveCombatDelegateAfterBonusTriggerMatch =
-          AbstractTriggerAttachment.availableUses
-              .and(AbstractTriggerAttachment.whenOrDefaultMatch(null, null))
-              .and(TriggerAttachment.placeMatch());
-      final Predicate<TriggerAttachment> moveCombatDelegateAllTriggerMatch =
-          moveCombatDelegateBeforeBonusTriggerMatch.or(moveCombatDelegateAfterBonusTriggerMatch);
       if (GameStepPropertiesHelper.isCombatMove(data)
           && Properties.getTriggers(data.getProperties())) {
         final Set<TriggerAttachment> toFirePossible =
-            TriggerAttachment.collectForAllTriggersMatching(
-                Set.of(player), moveCombatDelegateAllTriggerMatch);
+            TriggerAttachment.collectForAllTriggersMatching(Set.of(player), defaultTriggerMatch());
         if (!toFirePossible.isEmpty()) {
 
           // collect conditions and test them for ALL triggers, both those that we will fire before
@@ -103,7 +81,7 @@ public class MoveDelegate extends AbstractMoveDelegate {
           testedConditions = TriggerAttachment.collectTestsForAllTriggers(toFirePossible, bridge);
           final Set<TriggerAttachment> toFireBeforeBonus =
               TriggerAttachment.collectForAllTriggersMatching(
-                  Set.of(player), moveCombatDelegateBeforeBonusTriggerMatch);
+                  Set.of(player), beforeBonusTriggerMatch());
           if (!toFireBeforeBonus.isEmpty()) {
 
             // get all triggers that are satisfied based on the tested conditions.
@@ -157,7 +135,7 @@ public class MoveDelegate extends AbstractMoveDelegate {
           && Properties.getTriggers(data.getProperties())) {
         final Set<TriggerAttachment> toFireAfterBonus =
             TriggerAttachment.collectForAllTriggersMatching(
-                Set.of(player), moveCombatDelegateAfterBonusTriggerMatch);
+                Set.of(player), afterBonusTriggerMatch());
         if (!toFireAfterBonus.isEmpty()) {
 
           // get all triggers that are satisfied based on the tested conditions.
@@ -179,6 +157,30 @@ public class MoveDelegate extends AbstractMoveDelegate {
       }
       needToInitialize = false;
     }
+  }
+
+  /** The triggers without a 'when' that this delegate fires in a combat move. */
+  static Predicate<TriggerAttachment> defaultTriggerMatch() {
+    return beforeBonusTriggerMatch().or(afterBonusTriggerMatch());
+  }
+
+  private static Predicate<TriggerAttachment> beforeBonusTriggerMatch() {
+    return AbstractTriggerAttachment.availableUses
+        .and(AbstractTriggerAttachment.whenOrDefaultMatch(null, null))
+        .and(
+            AbstractTriggerAttachment.notificationMatch()
+                .or(TriggerAttachment.playerPropertyMatch())
+                .or(TriggerAttachment.relationshipTypePropertyMatch())
+                .or(TriggerAttachment.territoryPropertyMatch())
+                .or(TriggerAttachment.territoryEffectPropertyMatch())
+                .or(TriggerAttachment.removeUnitsMatch())
+                .or(TriggerAttachment.changeOwnershipMatch()));
+  }
+
+  private static Predicate<TriggerAttachment> afterBonusTriggerMatch() {
+    return AbstractTriggerAttachment.availableUses
+        .and(AbstractTriggerAttachment.whenOrDefaultMatch(null, null))
+        .and(TriggerAttachment.placeMatch());
   }
 
   private void resetAndGiveBonusMovement() {

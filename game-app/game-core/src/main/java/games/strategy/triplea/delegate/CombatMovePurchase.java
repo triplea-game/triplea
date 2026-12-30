@@ -1,5 +1,6 @@
 package games.strategy.triplea.delegate;
 
+import com.google.common.annotations.VisibleForTesting;
 import com.google.common.base.Splitter;
 import games.strategy.engine.data.GameData;
 import games.strategy.engine.data.GamePlayer;
@@ -12,8 +13,10 @@ import games.strategy.engine.data.properties.BooleanProperty;
 import games.strategy.engine.delegate.IDelegate;
 import games.strategy.triplea.Constants;
 import games.strategy.triplea.Properties;
+import java.io.Serializable;
 import java.util.Comparator;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -31,25 +34,121 @@ import org.triplea.java.collections.IntegerMap;
 public class CombatMovePurchase {
   private static final String STEP_NAME_SUFFIX = "CombatPurchase";
   private static final String STEP_DISPLAY_NAME = "Buy During Combat Move";
+  private static final int MAX_REASONS_SHOWN = 3;
+
+  /** What matters most to a player who buys units comes first. */
+  private static final Comparator<String> BY_IMPORTANCE =
+      Comparator.comparingInt(
+          reason -> {
+            final int index =
+                List.of(
+                        "units can be added or removed",
+                        "dice can be rolled",
+                        "territories can change owner",
+                        "money can change",
+                        "resources can be spent",
+                        "what you can buy can change",
+                        "production can change")
+                    .indexOf(reason);
+            return index == -1 ? Integer.MAX_VALUE : index;
+          });
 
   /**
-   * Adds the game option that lets the host turn this on, unless the game has it already or has no
-   * purchase right before a combat move. Off by default, so games play as before.
+   * Gives the host the game option to turn this on, unless the map locks it or has no purchase
+   * right before a combat move. It starts as the map says, or else on if {@link
+   * CombatMovePurchaseCheck} finds no reason against it.
    */
   public static void addGameOption(final GameData data) {
     try (GameData.Unlocker ignored = data.acquireWriteLock()) {
-      final var properties = data.getProperties();
-      if (properties.get(Constants.MERGE_PURCHASE_COMBAT_MOVE) != null
-          || !hasPurchaseBeforeCombatMove(data.getSequence())) {
+      final Serializable mapValue = data.getProperties().get(Constants.MERGE_PURCHASE_COMBAT_MOVE);
+      final boolean isEditable =
+          data.getProperties()
+                  .getEditablePropertiesByName()
+                  .get(Constants.MERGE_PURCHASE_COMBAT_MOVE)
+              instanceof BooleanProperty;
+      if ((mapValue != null && !isEditable) || !hasPurchaseBeforeCombatMove(data.getSequence())) {
         return;
       }
-      properties.addEditableProperty(
-          new BooleanProperty(
-              Constants.MERGE_PURCHASE_COMBAT_MOVE,
-              "Human players buy units and repair during combat move (Buy Units button or"
-                  + " Ctrl+U) and pay when it ends. AI players still buy first.",
-              false));
+      final Set<String> reasonsAgainst = CombatMovePurchaseCheck.findReasonsAgainst(data);
+      data.getProperties()
+          .addEditableProperty(
+              newGameOption(
+                  mapValue == null ? reasonsAgainst.isEmpty() : (Boolean) mapValue,
+                  (Boolean) mapValue,
+                  reasonsAgainst,
+                  CombatMovePurchaseCheck.showsMinorInformation(data)));
     }
+  }
+
+  /** For a save made before the option existed: off, so that the game goes on as it was. */
+  public static void addGameOptionToSave(final GameData data) {
+    try (GameData.Unlocker ignored = data.acquireWriteLock()) {
+      if (data.getProperties().get(Constants.MERGE_PURCHASE_COMBAT_MOVE) == null
+          && hasPurchaseBeforeCombatMove(data.getSequence())) {
+        data.getProperties()
+            .addEditableProperty(
+                newGameOption(
+                    false,
+                    null,
+                    CombatMovePurchaseCheck.findReasonsAgainst(data),
+                    CombatMovePurchaseCheck.showsMinorInformation(data)));
+      }
+    }
+  }
+
+  @VisibleForTesting
+  static BooleanProperty newGameOption(
+      final boolean startsOn,
+      final @Nullable Boolean mapValue,
+      final Set<String> reasonsAgainst,
+      final boolean showsMinorInformation) {
+    // which trigger, action or step it is would mean little to the host
+    final List<String> plainReasons =
+        reasonsAgainst.stream()
+            .map(reason -> reason.substring(reason.lastIndexOf(": ") + 2))
+            .filter(reason -> !reason.equals(CombatMovePurchaseCheck.UNKNOWN_STEP))
+            .distinct()
+            .sorted(BY_IMPORTANCE.thenComparing(Comparator.naturalOrder()))
+            .toList();
+    final String note;
+    final String explanation;
+    if (!plainReasons.isEmpty()) {
+      note = "Not recommended for this map";
+      explanation = "Between the two phases, " + joinReasons(plainReasons) + ".";
+    } else if (!reasonsAgainst.isEmpty()) {
+      note = "Unclear for this map";
+      explanation = "This map's XML has complex features.";
+    } else {
+      note = "Recommended for this map";
+      explanation =
+          showsMinorInformation
+              ? "Some extra information may be visible while buying (AA losses, etc.), but this is"
+                  + " deemed minor."
+              : "Nothing in this map's rules happens between the two phases.";
+    }
+    final String mapDefault =
+        mapValue == null
+            ? ""
+            : "<br>This map turns it " + (mapValue ? "on" : "off") + " by default.";
+    final String hint = reasonsAgainst.isEmpty() || startsOn ? "" : " You can still turn it on.";
+    return new BooleanProperty(
+        Constants.MERGE_PURCHASE_COMBAT_MOVE,
+        "<html><body style='width: 300px'>Buy units during combat move instead of before it.<br>"
+            + explanation
+            + hint
+            + mapDefault,
+        startsOn,
+        note,
+        !reasonsAgainst.isEmpty());
+  }
+
+  private static String joinReasons(final List<String> reasons) {
+    if (reasons.size() > MAX_REASONS_SHOWN) {
+      return String.join(", ", reasons.subList(0, MAX_REASONS_SHOWN)) + " and more";
+    }
+    return reasons.size() == 1
+        ? reasons.getFirst()
+        : String.join(", ", reasons.subList(0, reasons.size() - 1)) + " and " + reasons.getLast();
   }
 
   private static boolean hasPurchaseBeforeCombatMove(final GameSequence sequence) {
@@ -169,7 +268,7 @@ public class CombatMovePurchase {
   }
 
   /** -1 if anyone moves, fights, places or ends a turn first; a shared turn's purchases pass. */
-  private static int findCombatMoveAfter(final GameSequence sequence, final int purchaseIndex) {
+  static int findCombatMoveAfter(final GameSequence sequence, final int purchaseIndex) {
     final GamePlayer player = sequence.getStep(purchaseIndex).getPlayerId();
     for (int i = purchaseIndex + 1; i < sequence.size(); i++) {
       final GameStep step = sequence.getStep(i);
@@ -196,7 +295,7 @@ public class CombatMovePurchase {
         step.getProperties().getProperty(GameStep.PropertyKeys.BUY_DURING_COMBAT_MOVE));
   }
 
-  private static boolean isNormalPurchaseStep(final GameStep step) {
+  static boolean isNormalPurchaseStep(final GameStep step) {
     if (step.getPlayerId() == null
         || !GameStep.isPurchaseStepName(step.getName())
         || isCombatMovePurchaseStep(step)) {

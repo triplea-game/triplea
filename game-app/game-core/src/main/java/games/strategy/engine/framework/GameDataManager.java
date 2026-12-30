@@ -114,7 +114,7 @@ public final class GameDataManager {
       loadDelegates(input, data);
       data.fixUpNullPlayersInDelegates();
       // Saves made before the option existed get it too, so their host can turn it on.
-      CombatMovePurchase.addGameOption(data);
+      CombatMovePurchase.addGameOptionToSave(data);
       return Optional.of(data);
     } catch (final EOFException e) {
       // The data is cut off, so its version is not what's wrong.

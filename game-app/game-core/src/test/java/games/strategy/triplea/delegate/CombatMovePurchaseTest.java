@@ -12,12 +12,14 @@ import games.strategy.engine.data.RepairRule;
 import games.strategy.engine.data.Resource;
 import games.strategy.engine.data.Unit;
 import games.strategy.engine.data.export.GameDataExporter;
+import games.strategy.engine.data.properties.BooleanProperty;
 import games.strategy.engine.data.properties.GameProperties;
 import games.strategy.engine.data.properties.IEditableProperty;
 import games.strategy.engine.delegate.IDelegateBridge;
 import games.strategy.engine.framework.GameDataManager;
 import games.strategy.engine.framework.I18n;
 import games.strategy.engine.framework.message.PlayerListing;
+import games.strategy.engine.framework.startup.ui.FileBackedGamePropertiesCache;
 import games.strategy.triplea.Constants;
 import games.strategy.triplea.Properties;
 import games.strategy.triplea.xml.TestMapGameData;
@@ -28,9 +30,12 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.triplea.io.IoUtils;
 import org.triplea.java.collections.IntegerMap;
 import org.triplea.map.data.elements.GamePlay;
@@ -113,6 +118,7 @@ final class CombatMovePurchaseTest {
             "game",
             "1");
 
+    setGameOption(false);
     listing.doPreGameStartDataModifications(data);
     assertThat(stepNames()).isEqualTo(before);
 
@@ -129,6 +135,7 @@ final class CombatMovePurchaseTest {
   @Test
   @SuppressWarnings("unchecked")
   void optionTurnedOnThroughABotReachesEveryPlayer() throws IOException {
+    setGameOption(false);
     final byte[] fromBot =
         GameProperties.writeEditableProperties(data.getProperties().getEditableProperties());
     final List<IEditableProperty<?>> edited = GameProperties.readEditableProperties(fromBot);
@@ -179,15 +186,119 @@ final class CombatMovePurchaseTest {
     option.setValue(on);
   }
 
+  private static IEditableProperty<?> gameOption(final GameData data) {
+    return data.getProperties()
+        .getEditablePropertiesByName()
+        .get(Constants.MERGE_PURCHASE_COMBAT_MOVE);
+  }
+
   @Test
-  void gameOptionIsOfferedOffOnAGameThatBuysBeforeCombatMove() {
-    assertThat(
-            data.getProperties()
-                .getEditablePropertiesByName()
-                .get(Constants.MERGE_PURCHASE_COMBAT_MOVE)
-                .getValue())
-        .isEqualTo(false);
-    assertThat(Properties.getMergePurchaseCombatMove(data.getProperties())).isFalse();
+  void gameOptionStartsOnWhenTheScanFindsNothing() {
+    assertThat(gameOption(data).getValue()).isEqualTo(true);
+    assertThat(gameOption(data).getNote()).isEqualTo("Recommended for this map");
+  }
+
+  @Test
+  void gameOptionStartsOffAndSaysWhyWhenTheScanFindsReasons() {
+    final GameData pactOfSteel = TestMapGameData.PACT_OF_STEEL_2.getGameData();
+
+    assertThat(gameOption(pactOfSteel).getValue()).isEqualTo(false);
+    assertThat(gameOption(pactOfSteel).getNote()).isEqualTo("Not recommended for this map");
+    assertThat(gameOption(pactOfSteel).getDescription())
+        .contains("dice can be rolled")
+        .contains(" and ");
+  }
+
+  @ParameterizedTest
+  @EnumSource(
+      value = TestMapGameData.class,
+      names = {"WW2V3_1941", "PACT_OF_STEEL_2"})
+  void theHostsSavedDefaultWinsOverTheScan(
+      final TestMapGameData map, @TempDir final Path userFolder) throws Exception {
+    final GameData hosted = map.getGameData();
+    final boolean hostsChoice = !(Boolean) gameOption(hosted).getValue();
+    gameOption(hosted).validateAndSet(hostsChoice);
+
+    final GameData openedAgain = map.getGameData();
+    final String userHome = System.setProperty("user.home", userFolder.toString());
+    try {
+      final var savedDefaults = new FileBackedGamePropertiesCache();
+      savedDefaults.cacheGameProperties(hosted);
+      savedDefaults.loadCachedGamePropertiesInto(openedAgain);
+    } finally {
+      System.setProperty("user.home", userHome);
+    }
+
+    assertThat(gameOption(openedAgain).getValue()).isEqualTo(hostsChoice);
+  }
+
+  private static final String RISKY = "trigger: dice can be rolled";
+  private static final String UNCLEAR = "step: " + CombatMovePurchaseCheck.UNKNOWN_STEP;
+
+  private static void assertTexts(
+      final BooleanProperty option, final String note, final String explanation) {
+    assertThat(option.getNote()).isEqualTo(note);
+    assertThat(option.getDescription())
+        .endsWith("Buy units during combat move instead of before it.<br>" + explanation);
+  }
+
+  @Test
+  void textsWhenTheMapDoesNotSetTheOption() {
+    assertTexts(
+        CombatMovePurchase.newGameOption(true, null, Set.of(), false),
+        "Recommended for this map",
+        "Nothing in this map's rules happens between the two phases.");
+    assertTexts(
+        CombatMovePurchase.newGameOption(true, null, Set.of(), true),
+        "Recommended for this map",
+        "Some extra information may be visible while buying (AA losses, etc.), but this is deemed minor.");
+    assertTexts(
+        CombatMovePurchase.newGameOption(false, null, Set.of(RISKY, UNCLEAR), true),
+        "Not recommended for this map",
+        "Between the two phases, dice can be rolled. You can still turn it on.");
+    assertTexts(
+        CombatMovePurchase.newGameOption(false, null, Set.of(UNCLEAR), true),
+        "Unclear for this map",
+        "This map's XML has complex features. You can still turn it on.");
+  }
+
+  @Test
+  void textsWhenTheMapSetsTheOption() {
+    assertTexts(
+        CombatMovePurchase.newGameOption(true, true, Set.of(RISKY), false),
+        "Not recommended for this map",
+        "Between the two phases, dice can be rolled.<br>This map turns it on by default.");
+    assertTexts(
+        CombatMovePurchase.newGameOption(false, false, Set.of(), false),
+        "Recommended for this map",
+        "Nothing in this map's rules happens between the two phases."
+            + "<br>This map turns it off by default.");
+  }
+
+  @Test
+  void onlyTheThreeMostImportantReasonsAreShown() {
+    final Set<String> reasons =
+        Set.of(
+            "a: another player can be asked to agree",
+            "b: money can change",
+            "c: territories can change owner",
+            "d: units can be added or removed");
+
+    assertThat(CombatMovePurchase.newGameOption(false, null, reasons, false).getDescription())
+        .contains(
+            "Between the two phases, units can be added or removed, territories can change owner,"
+                + " money can change and more.");
+  }
+
+  @Test
+  void theNoteIsSentWithTheOptions() throws Exception {
+    final byte[] bytes =
+        GameProperties.writeEditableProperties(data.getProperties().getEditableProperties());
+
+    assertThat(GameProperties.readEditableProperties(bytes))
+        .filteredOn(option -> option.getName().equals(Constants.MERGE_PURCHASE_COMBAT_MOVE))
+        .singleElement()
+        .satisfies(option -> assertThat(option.getNote()).isEqualTo("Recommended for this map"));
   }
 
   @Test

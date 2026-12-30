@@ -74,7 +74,7 @@ final class TextGameDataReader {
       throw new EOFException("Text save has no end section, so delegates may be missing");
     }
     data.fixUpNullPlayersInDelegates();
-    CombatMovePurchase.addGameOption(data);
+    CombatMovePurchase.addGameOptionToSave(data);
     return data;
   }
 
