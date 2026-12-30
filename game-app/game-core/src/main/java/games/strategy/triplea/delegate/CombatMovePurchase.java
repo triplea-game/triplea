@@ -39,13 +39,13 @@ public class CombatMovePurchase {
   public static void addGameOption(final GameData data) {
     try (GameData.Unlocker ignored = data.acquireWriteLock()) {
       final var properties = data.getProperties();
-      if (properties.get(Constants.ALLOW_MERGED_PURCHASE_AND_COMBAT_MOVE) != null
+      if (properties.get(Constants.MERGE_PURCHASE_COMBAT_MOVE) != null
           || !hasPurchaseBeforeCombatMove(data.getSequence())) {
         return;
       }
       properties.addEditableProperty(
           new BooleanProperty(
-              Constants.ALLOW_MERGED_PURCHASE_AND_COMBAT_MOVE,
+              Constants.MERGE_PURCHASE_COMBAT_MOVE,
               "Human players buy units and repair during combat move (Buy Units button or"
                   + " Ctrl+U) and pay when it ends. AI players still buy first.",
               false));

@@ -118,7 +118,7 @@ public class PlayerListing implements Serializable {
   public void doPreGameStartDataModifications(final GameData gameData) {
     gameData.preGameDisablePlayers(p -> !playersEnabledListing.get(p.getName()));
     // Only with the game option on, so an unused step never reaches older clients or saves.
-    if (Properties.getAllowMergedPurchaseAndCombatMove(gameData.getProperties())) {
+    if (Properties.getMergePurchaseCombatMove(gameData.getProperties())) {
       CombatMovePurchase.addCombatMovePurchaseSteps(gameData);
     } else {
       CombatMovePurchase.removeUnusedCombatMovePurchaseSteps(gameData);

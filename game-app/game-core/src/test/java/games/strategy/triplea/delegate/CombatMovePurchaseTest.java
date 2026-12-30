@@ -133,7 +133,7 @@ final class CombatMovePurchaseTest {
         GameProperties.writeEditableProperties(data.getProperties().getEditableProperties());
     final List<IEditableProperty<?>> edited = GameProperties.readEditableProperties(fromBot);
     edited.stream()
-        .filter(p -> p.getName().equals(Constants.ALLOW_MERGED_PURCHASE_AND_COMBAT_MOVE))
+        .filter(p -> p.getName().equals(Constants.MERGE_PURCHASE_COMBAT_MOVE))
         .map(p -> (IEditableProperty<Object>) p)
         .findFirst()
         .orElseThrow()
@@ -175,7 +175,7 @@ final class CombatMovePurchaseTest {
         (IEditableProperty<Boolean>)
             data.getProperties()
                 .getEditablePropertiesByName()
-                .get(Constants.ALLOW_MERGED_PURCHASE_AND_COMBAT_MOVE);
+                .get(Constants.MERGE_PURCHASE_COMBAT_MOVE);
     option.setValue(on);
   }
 
@@ -184,10 +184,10 @@ final class CombatMovePurchaseTest {
     assertThat(
             data.getProperties()
                 .getEditablePropertiesByName()
-                .get(Constants.ALLOW_MERGED_PURCHASE_AND_COMBAT_MOVE)
+                .get(Constants.MERGE_PURCHASE_COMBAT_MOVE)
                 .getValue())
         .isEqualTo(false);
-    assertThat(Properties.getAllowMergedPurchaseAndCombatMove(data.getProperties())).isFalse();
+    assertThat(Properties.getMergePurchaseCombatMove(data.getProperties())).isFalse();
   }
 
   @Test
@@ -206,7 +206,7 @@ final class CombatMovePurchaseTest {
     final byte[] bytes = IoUtils.writeToMemory(os -> GameDataManager.saveGameText(os, data));
     final GameData loaded = GameDataManager.loadGame(new ByteArrayInputStream(bytes)).orElseThrow();
 
-    assertThat(Properties.getAllowMergedPurchaseAndCombatMove(loaded.getProperties())).isTrue();
+    assertThat(Properties.getMergePurchaseCombatMove(loaded.getProperties())).isTrue();
   }
 
   @Test
@@ -216,9 +216,9 @@ final class CombatMovePurchaseTest {
     final byte[] bytes = IoUtils.writeToMemory(os -> GameDataManager.saveGame(os, data));
     final GameData loaded = GameDataManager.loadGame(new ByteArrayInputStream(bytes)).orElseThrow();
 
-    assertThat(Properties.getAllowMergedPurchaseAndCombatMove(loaded.getProperties())).isTrue();
+    assertThat(Properties.getMergePurchaseCombatMove(loaded.getProperties())).isTrue();
     assertThat(loaded.getProperties().getEditableProperties())
-        .filteredOn(p -> p.getName().equals(Constants.ALLOW_MERGED_PURCHASE_AND_COMBAT_MOVE))
+        .filteredOn(p -> p.getName().equals(Constants.MERGE_PURCHASE_COMBAT_MOVE))
         .hasSize(1);
   }
 
