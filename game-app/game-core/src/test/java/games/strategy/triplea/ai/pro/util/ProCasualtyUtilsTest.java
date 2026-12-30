@@ -191,6 +191,20 @@ class ProCasualtyUtilsTest {
     assertThat(value).isGreaterThan(10 - 6);
   }
 
+  @Test
+  void incomeOfTradedWestRussiaThatAMapRuleHandsFromBritainToRussiaCountsOnlyIfHeld() {
+    final GameData pactOfSteel = TestMapGameData.PACT_OF_STEEL_2.getGameData();
+    final GamePlayer captor = player(pactOfSteel, "British");
+    final Territory westRussia = pactOfSteel.getMap().getTerritoryOrThrow("West Russia");
+    pactOfSteel.performChange(
+        OriginalOwnerTracker.addOriginalOwnerChange(westRussia, player(pactOfSteel, "Germans")));
+    pactOfSteel.getSequence().setRoundAndStep(1, "britishBattle", "Combat", captor);
+
+    final double value = ProCasualtyUtils.captureValue(westRussia, captor, false, pactOfSteel);
+
+    assertThat(value).isEqualTo(0.2 * 2 + 0.2 * 2);
+  }
+
   private static Territory britishHeldFrance(final GameData ww2v3, final String originalOwner) {
     final Territory france = ww2v3.getMap().getTerritoryOrThrow("France");
     ww2v3.performChange(

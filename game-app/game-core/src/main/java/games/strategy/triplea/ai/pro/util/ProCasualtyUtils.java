@@ -56,10 +56,16 @@ public class ProCasualtyUtils {
             && OriginalOwnerTracker.getOriginalOwner(site)
                 .filter(o -> !o.equals(owner) && relationships.isAllied(o, captor))
                 .map(o -> BattleTracker.getNewOwnerForTakeOver(site, captor, o, data))
-                .filter(
-                    newOwner ->
-                        !newOwner.equals(captor)
-                            && enemyMovesBeforeEndTurnOf(newOwner, captor, data))
+                .filter(newOwner -> !newOwner.equals(captor))
+                // As in 'BattleTracker#takeOverBeforeSound': only for what the captor would keep.
+                .or(
+                    () ->
+                        ta.get().getCaptureOwnershipChanges().stream()
+                            .filter(change -> change.capturingPlayer.equals(captor))
+                            .map(change -> change.receivingPlayer)
+                            .filter(receiver -> !receiver.equals(captor))
+                            .findFirst())
+                .filter(newOwner -> enemyMovesBeforeEndTurnOf(newOwner, captor, data))
                 .isPresent();
     final int production = ta.get().getProduction();
     return captureValue(
@@ -99,11 +105,11 @@ public class ProCasualtyUtils {
 
   /**
    * What capturing a land territory is worth in PUs to the captor. Certain even if it's retaken:
-   * any treasury taken and its income (collected once), unless it goes back to an ally that
-   * collects only after an enemy has moved, so then weighted by the chance of holding it. A factory
-   * denies the owner its next placement there, worth up to its capacity, unless an ally of the
-   * owner moving first can retake it, so then weighted by the chance of holding it. Weighted by
-   * that chance too: a turn of the territory's income denied to the owner, a victory city, and the
+   * any treasury taken and its income (collected once), unless it goes to an ally that collects
+   * only after an enemy has moved, so then weighted by the chance of holding it. A factory denies
+   * the owner its next placement there, worth up to its capacity, unless an ally of the owner
+   * moving first can retake it, so then weighted by the chance of holding it. Weighted by that
+   * chance too: a turn of the territory's income denied to the owner, a victory city, and the
    * owner's whole income if losing this capital stops it collecting.
    *
    * @param factoryCapacity the units the owner could place here, 0 without a factory
@@ -111,7 +117,8 @@ public class ProCasualtyUtils {
    *     at the factory
    * @param ownerAllyMovesFirst whether an ally of the owner moves before the owner's next turn
    * @param allyCollectsAfterEnemyMoves whether the territory goes to an ally of the captor, as its
-   *     original owner, and an enemy moves before that ally's next turn
+   *     original owner or by {@code whenCapturedByGoesTo}, and an enemy moves before that ally's
+   *     next turn
    */
   static double captureValue(
       final double income,
