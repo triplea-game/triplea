@@ -100,6 +100,45 @@ class BattleStoryTest extends AbstractClientSettingTestCase {
   }
 
   @Test
+  void steppingAcrossBattlesPassesEveryStepOfEach() {
+    story.goToBattleBefore(second, NOW);
+    assertThat(first.isAtOpening()).isTrue();
+    for (int i = 0; i < 2; i++) {
+      story.stepForwardAcrossBattles(first, NOW);
+      assertThat(story.getLookedAt()).contains(first);
+    }
+
+    while (first.canGoForward()) {
+      story.stepForwardAcrossBattles(first, NOW);
+    }
+    assertThat(story.getLookedAt()).as("its end is a step too").contains(first);
+    story.stepForwardAcrossBattles(first, NOW);
+    assertThat(story.getLookedAt()).contains(second);
+    assertThat(second.isAtOpening()).isTrue();
+    assertThat(first.isBadge()).isTrue();
+
+    story.stepBackAcrossBattles(second, NOW);
+    assertThat(story.getLookedAt()).contains(first);
+    assertThat(first.isHeld()).as("how it ended").isFalse();
+    assertThat(second.isBadge()).isTrue();
+  }
+
+  @Test
+  void steppingAcrossBattlesStopsAtTheFirstAndAtTheOneBeingFought() {
+    story.goToBattleBefore(second, NOW);
+    story.stepBackAcrossBattles(first, NOW);
+    assertThat(story.getLookedAt()).contains(first);
+    assertThat(first.isAtOpening()).isTrue();
+
+    story.goToBattleAfter(second, NOW);
+    for (int i = 0; i < 5; i++) {
+      story.stepForwardAcrossBattles(playing, NOW);
+    }
+    assertThat(playing.isHeld()).isFalse();
+    assertThat(story.getLookedAt()).isEmpty();
+  }
+
+  @Test
   void aListedBattleOpensWhereItWasFought() {
     story.openOnMap(first, NOW);
 

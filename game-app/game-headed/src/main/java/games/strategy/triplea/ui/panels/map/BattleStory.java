@@ -76,6 +76,31 @@ final class BattleStory {
     }
   }
 
+  /** Goes on to the end of the battle before at the start of this one. */
+  void stepBackAcrossBattles(final BattleCard card, final long now) {
+    final int before = cards.indexOf(card) - 1;
+    if (card.canGoBack()) {
+      stepBack(card, now);
+    } else if (before >= 0) {
+      openAtEnd(cards.get(before), now);
+    }
+  }
+
+  /** Goes on to the start of the battle after at the end of this one. */
+  void stepForwardAcrossBattles(final BattleCard card, final long now) {
+    if (card.canGoForward()) {
+      stepForward(card, now);
+    } else if (card.isOver()) {
+      goToBattleAfter(card, now);
+    }
+  }
+
+  private void openAtEnd(final BattleCard card, final long now) {
+    open(card, now);
+    card.goToNewest(now);
+    showOnMap.accept(card.getTerritory());
+  }
+
   private void openAtOpening(final BattleCard card, final long now) {
     leaveOthers(card, now);
     if (card.isBadge()) {

@@ -13,6 +13,7 @@ import games.strategy.triplea.delegate.Die;
 import games.strategy.triplea.delegate.Die.DieType;
 import games.strategy.triplea.delegate.battle.BattleState.Side;
 import games.strategy.triplea.settings.AbstractClientSettingTestCase;
+import games.strategy.triplea.settings.ClientSetting;
 import games.strategy.triplea.ui.panels.map.BattleCardDrawer.CardButton;
 import games.strategy.triplea.ui.panels.map.BattleCardDrawer.CloseButton;
 import games.strategy.triplea.ui.panels.map.BattleCardDrawer.PlacedCard;
@@ -151,6 +152,22 @@ class BattleCardControlsTest extends AbstractClientSettingTestCase {
         List.of(),
         List.of(),
         List.of());
+  }
+
+  @ParameterizedTest
+  @ValueSource(booleans = {true, false})
+  void shiftAndAnArrowGoOnToTheNextBattleOnlyWhenChosen(final boolean chosen) {
+    ClientSetting.stepAcrossBattles.setValue(chosen);
+    final BattleCard earlier = finishedCard();
+    final BattleCard later = finishedCard();
+    story.setCards(List.of(earlier, later));
+    story.open(earlier, now);
+
+    tap(KeyEvent.VK_RIGHT, 0);
+    assertThat(story.getLookedAt()).as("without shift").contains(earlier);
+    tap(KeyEvent.VK_RIGHT, InputEvent.SHIFT_DOWN_MASK);
+
+    assertThat(story.getLookedAt()).contains(chosen ? later : earlier);
   }
 
   @Test

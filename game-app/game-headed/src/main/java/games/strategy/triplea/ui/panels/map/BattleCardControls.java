@@ -250,9 +250,23 @@ final class BattleCardControls {
       return keysForCard.contains(e.getKeyCode());
     }
     final long now = clock.getAsLong();
+    final boolean acrossBattles =
+        e.isShiftDown() && ClientSetting.stepAcrossBattles.getValueOrThrow();
     switch (e.getKeyCode()) {
-      case KeyEvent.VK_LEFT -> story.stepBack(card.get(), now);
-      case KeyEvent.VK_RIGHT -> story.stepForward(card.get(), now);
+      case KeyEvent.VK_LEFT -> {
+        if (acrossBattles) {
+          story.stepBackAcrossBattles(card.get(), now);
+        } else {
+          story.stepBack(card.get(), now);
+        }
+      }
+      case KeyEvent.VK_RIGHT -> {
+        if (acrossBattles) {
+          story.stepForwardAcrossBattles(card.get(), now);
+        } else {
+          story.stepForward(card.get(), now);
+        }
+      }
       case KeyEvent.VK_PAGE_UP -> story.goToBattleBefore(card.get(), now);
       case KeyEvent.VK_PAGE_DOWN -> story.goToBattleAfter(card.get(), now);
       case KeyEvent.VK_HOME -> story.goToOldest(card.get(), now);

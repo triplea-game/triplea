@@ -195,7 +195,8 @@ class BattleOddsOptionsMenuTest extends AbstractClientSettingTestCase {
         Arguments.of("Show support", ClientSetting.showBattleBoosts),
         Arguments.of("Show expected hits", ClientSetting.showExpectedHits),
         Arguments.of("One row per power", ClientSetting.battleUnitsInRows),
-        Arguments.of("Classic battle window", ClientSetting.showBattleWindowBesideCard));
+        Arguments.of("Classic battle window", ClientSetting.showBattleWindowBesideCard),
+        Arguments.of("Shift+arrows move across battles", ClientSetting.stepAcrossBattles));
   }
 
   @ParameterizedTest

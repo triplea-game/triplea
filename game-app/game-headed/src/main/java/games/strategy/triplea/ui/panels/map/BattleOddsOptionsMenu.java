@@ -152,6 +152,7 @@ final class BattleOddsOptionsMenu {
     addHeading(panel, I18n.text("calc.BattleCardDrawer.experimental"));
     addSetting(
         panel, "calc.BattleCardDrawer.classicWindow", ClientSetting.showBattleWindowBesideCard);
+    addSetting(panel, "calc.BattleCardDrawer.stepAcrossBattles", ClientSetting.stepAcrossBattles);
     panel.setBorder(BorderFactory.createEmptyBorder(4, 8, 6, 8));
     menu.add(panel);
     MapMenuStyle.apply(menu);
