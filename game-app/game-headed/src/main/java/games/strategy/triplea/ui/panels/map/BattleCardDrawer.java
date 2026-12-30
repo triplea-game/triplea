@@ -591,7 +591,7 @@ final class BattleCardDrawer {
               new Roll(largest.side(), 1, new Phase(Kind.GENERAL, ""), List.of(), dice, 0),
               notPlaced));
       if (!largest.targets().isEmpty()) {
-        addLostUnits(List.copyOf(largest.targets()), notPlaced, lines);
+        addLostUnits(card, List.copyOf(largest.targets()), notPlaced, lines);
       }
     }
     question.ifPresent(
@@ -1161,7 +1161,7 @@ final class BattleCardDrawer {
         strengthOfUnits.forEach(
             (unit, strength) -> {
               final UnitsHittingAt units =
-                  new UnitsHittingAt(strength.hitsAt(), new UnitOwner(unit));
+                  new UnitsHittingAt(strength.hitsAt(), card.ownerOf(unit));
               counted
                   .computeIfAbsent(units, key -> new HashMap<>())
                   .merge(showBoosts ? strength.support() : Support.NONE, 1, Integer::sum);
@@ -2070,9 +2070,12 @@ final class BattleCardDrawer {
   }
 
   private void addLostUnits(
-      final List<Unit> lost, final PlacedCard placed, final List<Line> lines) {
+      final BattleCard card,
+      final List<Unit> lost,
+      final PlacedCard placed,
+      final List<Line> lines) {
     final Map<UnitOwner, Integer> counts = new LinkedHashMap<>();
-    lost.forEach(unit -> counts.merge(new UnitOwner(unit), 1, Integer::sum));
+    lost.forEach(unit -> counts.merge(card.ownerOf(unit), 1, Integer::sum));
     final Piece label = sideLabel(I18n.text("calc.BattleCardDrawer.lost"));
     List<Piece> pieces = new ArrayList<>(List.of(label));
     for (final Map.Entry<UnitOwner, Integer> entry : counts.entrySet()) {
@@ -2225,7 +2228,7 @@ final class BattleCardDrawer {
     }
     final List<Unit> lost = card.lostToShownRoll();
     if (!lost.isEmpty()) {
-      addLostUnits(lost, placed, lines);
+      addLostUnits(card, lost, placed, lines);
     }
   }
 

@@ -677,6 +677,16 @@ public class MapPanel extends ImageScrollerLargeView {
     return card.isBadge() || card.isOpenedAgain();
   }
 
+  /** The badges of earlier battles would lie below; the arrows of the card still lead to them. */
+  @VisibleForTesting
+  static boolean isNewestInItsTerritory(final BattleCard card, final List<BattleCard> cards) {
+    return cards.stream()
+        .filter(other -> other.getTerritory().equals(card.getTerritory()))
+        .reduce((before, after) -> after.isBadge() && !before.isBadge() ? before : after)
+        .filter(newest -> newest == card)
+        .isPresent();
+  }
+
   public boolean hasWaitingOrFinishedBattles() {
     return !waitingBattles.getTerritories().isEmpty()
         || battleCards.stream().anyMatch(MapPanel::isFinishedForLong);
@@ -1432,6 +1442,7 @@ public class MapPanel extends ImageScrollerLargeView {
       setPlacedBattleCards(
           cards.stream()
               .filter(card -> !isFinishedForLong(card) || battleOddsCardsVisible)
+              .filter(card -> !card.isBadge() || isNewestInItsTerritory(card, cards))
               .sorted(Comparator.comparing(BattleCard::isBadge).reversed())
               .map(
                   card -> {

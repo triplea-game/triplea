@@ -9,6 +9,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import games.strategy.engine.data.GameData;
+import games.strategy.engine.data.GamePlayer;
 import games.strategy.engine.data.Territory;
 import games.strategy.engine.data.Unit;
 import games.strategy.triplea.delegate.DiceRoll;
@@ -25,6 +26,7 @@ import games.strategy.triplea.xml.TestMapGameData;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
@@ -308,6 +310,39 @@ class BattleCardTest extends AbstractClientSettingTestCase {
     card.close();
     assertThat(card.isBadge()).isTrue();
     assertThat(card.isHeld()).isFalse();
+  }
+
+  @Test
+  void laterChangesInTheGameDoNotChangeABattleThatIsOver() {
+    final GamePlayer russians = mock(GamePlayer.class);
+    when(defendingInfantry.getOwner()).thenReturn(russians);
+    final BattleCard card = newCard(false);
+    card.keep();
+    final AtomicInteger strengthNow = new AtomicInteger(1);
+    card.setStrengths(
+        (side, units, enemies, supported) ->
+            units.stream()
+                .collect(
+                    Collectors.toMap(
+                        unit -> unit,
+                        unit ->
+                            new BattleCard.UnitStrength(
+                                strengthNow.get(), 1, strengthNow.get(), Map.of(), Map.of()))));
+    card.roll(Side.DEFENSE, DEFENDER_FIRES, roll(die(2, true)), 0);
+    card.lose(Side.OFFENSE, List.of(tank), 1000);
+    card.roll(Side.OFFENSE, ATTACKER_FIRES, roll(die(1, true)), 1000);
+    card.lose(Side.DEFENSE, List.of(defendingInfantry), 2000);
+    card.end("Germans win", 3000);
+    card.advance(60_000);
+
+    strengthNow.set(5);
+    when(defendingInfantry.getOwner()).thenReturn(mock(GamePlayer.class));
+    card.openAgainAtFirstRoll();
+
+    assertThat(card.startingPower(Side.OFFENSE)).isEqualTo(2);
+    assertThat(card.powerLeft(Side.OFFENSE)).isEqualTo(1);
+    assertThat(card.powerLeft(Side.DEFENSE)).isEqualTo(1);
+    assertThat(card.ownerOf(defendingInfantry).getOwner()).isEqualTo(russians);
   }
 
   @Test

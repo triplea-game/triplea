@@ -305,7 +305,7 @@ public final class BattlePanel extends ActionPanel {
     if (!battlePhase) {
       getMap().clearWaitingBattles();
     }
-    battleCards.stepStarted(battlePhase ? player : null);
+    battleCards.stepStarted(battlePhase ? player : null, getMap().getUiContext().getLocalPlayers());
   }
 
   @Override

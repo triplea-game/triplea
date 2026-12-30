@@ -161,8 +161,7 @@ public final class BattleCard {
         Side side, Collection<Unit> units, Collection<Unit> enemies, boolean supported);
   }
 
-  private record StrengthsLeft(
-      Set<Unit> attackers, Set<Unit> defenders, Map<Side, Map<Unit, UnitStrength>> bySide) {}
+  private record UnitsLeft(Set<Unit> attackers, Set<Unit> defenders) {}
 
   private enum ChangeKind {
     LOST,
@@ -200,7 +199,8 @@ public final class BattleCard {
   private final Map<Side, Map<Unit, UnitStrength>> startingStrengths = new EnumMap<>(Side.class);
   private final Map<Side, Map<Unit, UnitStrength>> startingStrengthsWithoutSupport =
       new EnumMap<>(Side.class);
-  private @Nullable StrengthsLeft strengthsLeft;
+  private final Map<UnitsLeft, Map<Side, Map<Unit, UnitStrength>>> strengthsLeft = new HashMap<>();
+  private final Map<Unit, UnitOwner> owners = new HashMap<>();
   private List<String> steps = List.of();
   private int lastStep = -1;
   private boolean bombsRolled;
@@ -248,11 +248,22 @@ public final class BattleCard {
     this.territory = territory;
     startingUnits.put(Side.OFFENSE, List.copyOf(attackingUnits));
     startingUnits.put(Side.DEFENSE, List.copyOf(defendingUnits));
+    rememberOwners(attackingUnits);
+    rememberOwners(defendingUnits);
     this.hitsOfUnitsOnMap = Map.copyOf(hitsOfUnitsOnMap);
     playerNames.put(Side.OFFENSE, attacker);
     playerNames.put(Side.DEFENSE, defender);
     this.bombingRaid = bombingRaid;
     this.tuvOfUnits = tuvOfUnits;
+  }
+
+  private void rememberOwners(final Collection<Unit> units) {
+    units.forEach(unit -> owners.put(unit, new UnitOwner(unit)));
+  }
+
+  /** As it was in the battle, as units can be captured later. */
+  UnitOwner ownerOf(final Unit unit) {
+    return owners.computeIfAbsent(unit, UnitOwner::new);
   }
 
   /** Nobody at this computer fights in the battle; {@code skip} makes the AIs finish it at once. */
@@ -418,6 +429,7 @@ public final class BattleCard {
             kind,
             List.copyOf(removed),
             added.stream().collect(Collectors.toMap(unit -> unit, Unit::getHits)));
+    rememberOwners(added);
     whenLanded(now, () -> changes.add(change));
   }
 
@@ -533,7 +545,19 @@ public final class BattleCard {
           }
           fadesAt = Math.max(now, landsAt) + stayMs();
           stayOpenWhileLookedAt();
+          keepStrengths();
         });
+  }
+
+  /** The units and the territory may change before the player looks back at the battle. */
+  private void keepStrengths() {
+    for (final Side side : Side.values()) {
+      getStartingStrengths(side, true);
+      getStartingStrengths(side, false);
+    }
+    for (int roll = -1; roll < rolls.size(); roll++) {
+      getStrengthsLeft(getUnitsLeftAfter(roll));
+    }
   }
 
   /** The result of a battle that is over stays until the player closes it. */
@@ -898,6 +922,7 @@ public final class BattleCard {
     this.strengths = strengths;
     startingStrengths.clear();
     startingStrengthsWithoutSupport.clear();
+    strengthsLeft.clear();
   }
 
   int startingPower(final Side side) {
@@ -921,22 +946,24 @@ public final class BattleCard {
                     supported));
   }
 
-  /** Kept until a unit is lost, as the card is drawn many times in between. */
   Map<Unit, UnitStrength> getStrengthsLeft(final Side side) {
-    final Set<Unit> attackers = getUnitsLeft(Side.OFFENSE);
-    final Set<Unit> defenders = getUnitsLeft(Side.DEFENSE);
-    if (strengthsLeft == null
-        || !strengthsLeft.attackers().equals(attackers)
-        || !strengthsLeft.defenders().equals(defenders)) {
-      strengthsLeft =
-          new StrengthsLeft(
-              attackers,
-              defenders,
-              Map.of(
-                  Side.OFFENSE, strengths.of(Side.OFFENSE, attackers, defenders, true),
-                  Side.DEFENSE, strengths.of(Side.DEFENSE, defenders, attackers, true)));
-    }
-    return strengthsLeft.bySide().get(side);
+    return getStrengthsLeft(getUnitsLeftAfter(shownIndex())).get(side);
+  }
+
+  private UnitsLeft getUnitsLeftAfter(final int roll) {
+    return new UnitsLeft(getUnitsLeft(Side.OFFENSE, roll), getUnitsLeft(Side.DEFENSE, roll));
+  }
+
+  /** Kept, as the card is drawn many times. */
+  private Map<Side, Map<Unit, UnitStrength>> getStrengthsLeft(final UnitsLeft units) {
+    return strengthsLeft.computeIfAbsent(
+        units,
+        key ->
+            Map.of(
+                Side.OFFENSE,
+                strengths.of(Side.OFFENSE, units.attackers(), units.defenders(), true),
+                Side.DEFENSE,
+                strengths.of(Side.DEFENSE, units.defenders(), units.attackers(), true)));
   }
 
   int attackerTuvSwing() {

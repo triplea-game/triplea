@@ -123,10 +123,31 @@ class BattleStoryTest extends AbstractClientSettingTestCase {
     assertThat(skipped).isOne();
   }
 
+  @Test
+  void ofSeveralBattlesInATerritoryOnlyTheNewestHasABadge() {
+    final BattleCard later = watchedCard(1, first.getTerritory());
+    finish(later);
+    final List<BattleCard> cards = List.of(first, second, later);
+    assertThat(cards)
+        .filteredOn(card -> MapPanel.isNewestInItsTerritory(card, cards))
+        .containsExactly(second, later);
+
+    story.open(first, NOW);
+
+    assertThat(cards)
+        .as("the badge would lie under the open card")
+        .filteredOn(card -> MapPanel.isNewestInItsTerritory(card, cards))
+        .containsExactly(first, second);
+  }
+
   private BattleCard watchedCard(final int rolls) {
+    return watchedCard(rolls, mock(Territory.class));
+  }
+
+  private BattleCard watchedCard(final int rolls, final Territory territory) {
     final BattleCard card =
         new BattleCard(
-            mock(Territory.class),
+            territory,
             "Germans",
             "Russians",
             List.of(),
