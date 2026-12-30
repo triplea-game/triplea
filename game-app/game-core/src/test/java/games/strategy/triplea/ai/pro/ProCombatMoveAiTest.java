@@ -11,6 +11,7 @@ import static games.strategy.triplea.delegate.GameDataTestUtil.factory;
 import static games.strategy.triplea.delegate.GameDataTestUtil.fighter;
 import static games.strategy.triplea.delegate.GameDataTestUtil.germans;
 import static games.strategy.triplea.delegate.GameDataTestUtil.infantry;
+import static games.strategy.triplea.delegate.GameDataTestUtil.italians;
 import static games.strategy.triplea.delegate.GameDataTestUtil.japanese;
 import static games.strategy.triplea.delegate.GameDataTestUtil.makeGameLowLuck;
 import static games.strategy.triplea.delegate.GameDataTestUtil.removeFrom;
@@ -1600,6 +1601,46 @@ class ProCombatMoveAiTest {
     moveInCombat(new ProAi("Germans", "Hard Beta (AI)", true), ww2v3, germans, "germanCombatMove");
 
     return target.getMatches(Matches.unitIsOwnedBy(germans));
+  }
+
+  @Test
+  void hardBetaOpensAnAttackOnACapitalThatAnAllyCanFinish() {
+    assertThat(italianTanksAttackingRussia(4)).hasSize(5);
+  }
+
+  @Test
+  void hardBetaDoesNotOpenAnAttackOnACapitalThatNoAllyCanFinish() {
+    assertThat(italianTanksAttackingRussia(0)).isEmpty();
+  }
+
+  @Test
+  void hardBetaDoesNotOpenAnAttackOnACapitalThatAnAllyTakesAnyway() {
+    assertThat(italianTanksAttackingRussia(20)).isEmpty();
+  }
+
+  /// Eight Russian infantry in Russia, and five Italian tanks beside it, next to the German ones.
+  private static List<Unit> italianTanksAttackingRussia(final int germanTanks) {
+    final GameData ww2v3 = TestMapGameData.WW2V3_1941.getGameData();
+    makeGameLowLuck(ww2v3);
+    final GamePlayer italians = italians(ww2v3);
+    final GamePlayer germans = germans(ww2v3);
+    final Territory russia = territory("Russia", ww2v3);
+    for (final Territory t : ww2v3.getMap().getTerritories()) {
+      removeFrom(t, t.getUnits());
+      if (!t.isWater() && !t.getOwner().isNull() && !t.equals(russia)) {
+        t.setOwner(germans);
+      }
+    }
+    addTo(russia, factory(ww2v3).create(1, russians(ww2v3)));
+    addTo(russia, infantry(ww2v3).create(8, russians(ww2v3)));
+    final Territory belorussia = territory("Belorussia", ww2v3);
+    addTo(belorussia, armour(ww2v3).create(5, italians));
+    addTo(belorussia, armour(ww2v3).create(germanTanks, germans));
+
+    moveInCombat(
+        new ProAi("Italians", "Hard Beta (AI)", true), ww2v3, italians, "italianCombatMove");
+
+    return russia.getMatches(Matches.unitIsOwnedBy(italians));
   }
 
   /** One American infantry on Hawaii; a carrier with two fighters and a landing force beside it. */

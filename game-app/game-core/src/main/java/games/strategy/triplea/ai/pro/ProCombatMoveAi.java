@@ -66,6 +66,9 @@ public class ProCombatMoveAi {
   /** TUV a strafe must gain over taking the territory. */
   private static final double STRAFE_MARGIN = 2;
 
+  /** Chance in percent that I or an ally takes a capital, from which I attack it at bad odds. */
+  private static final double MIN_ALLIED_CAPTURE_PERCENTAGE = 60;
+
   /** Most rounds a strafe fights before retreating. */
   private static final int STRAFE_MAX_ROUNDS = 2;
 
@@ -169,6 +172,10 @@ public class ProCombatMoveAi {
       planAttacks(attackOptions, removedBySelection);
     }
 
+    if (proData.isBeta()) {
+      openAlliedAttackOnCapital(attackOptions);
+    }
+
     // Fight some attacks I can't hold for a round or two, then retreat
     final Map<String, Integer> strafeRetreats = proData.isBeta() ? planStrafes() : Map.of();
 
@@ -178,6 +185,7 @@ public class ProCombatMoveAi {
           attackOptions, proData.getPurchaseOptions().getLandOptions());
       if (proData.isBeta()) {
         attackOptions.stream()
+            .filter(attack -> !attack.isStrafing())
             .filter(attack -> !strafeRetreats.containsKey(attack.getTerritory().getName()))
             .forEach(this::spareExposedAttackers);
       }
@@ -2903,6 +2911,101 @@ public class ProCombatMoveAi {
       }
     }
     return strafes;
+  }
+
+  /**
+   * Sends everything in reach at an enemy capital that I and the allies who move before its owner
+   * are likely to take together, if my part is worth what I lose. The attack must not retreat: what
+   * it kills is what lets them through.
+   */
+  private void openAlliedAttackOnCapital(final List<ProTerritory> attackOptions) {
+    final Map<Territory, ProTerritory> attackMap =
+        territoryManager.getAttackOptions().getTerritoryMap();
+    final Set<Unit> landing = new HashSet<>();
+    attackMap.values().forEach(a -> a.getAmphibAttackMap().values().forEach(landing::addAll));
+    for (final Territory capital : ProUtils.getLiveEnemyCapitals(data, player)) {
+      final ProTerritory attack = attackMap.get(capital);
+      if (attack == null
+          || !attack.getUnits().isEmpty()
+          || !ProUtils.captureStopsIncome(capital, data.getMap())) {
+        continue;
+      }
+      final List<Unit> mine = new ArrayList<>(attack.getMaxUnits());
+      mine.removeAll(landing);
+      final List<ProCaptureChainUtils.Army> armies = new ArrayList<>();
+      armies.add(new ProCaptureChainUtils.Army(mine, List.of()));
+      armies.addAll(findAlliedArmiesBeforeOwnerMoves(capital));
+      if (mine.stream().noneMatch(Matches.unitIsLand()) || armies.size() < 2) {
+        continue;
+      }
+      final Collection<Unit> defenders = attack.getMaxEnemyDefenders(player);
+      ProLogger.debug("Armies that can attack " + capital.getName() + " in turn: " + armies);
+      final double chance =
+          ProCaptureChainUtils.simulateCapture(proData, calc, capital, defenders, armies);
+      if (chance < MIN_ALLIED_CAPTURE_PERCENTAGE) {
+        continue;
+      }
+      final double chanceWithoutMe =
+          ProCaptureChainUtils.simulateCapture(
+              proData, calc, capital, defenders, armies.subList(1, armies.size()));
+      final double gain =
+          (chance - chanceWithoutMe) / 100 * ProCaptureChainUtils.lossValue(proData, capital);
+      final double cost =
+          -calc.callBattleCalc(proData, capital, mine, defenders, List.of()).getTuvSwing();
+      ProLogger.info(
+          String.format(
+              "Attack on %s with allies: %.0f%% to take it, %.0f%% without me, gains %.0f PUs for %.0f",
+              capital.getName(), chance, chanceWithoutMe, gain, cost));
+      if (gain <= cost) {
+        continue;
+      }
+      for (final ProTerritory other : attackMap.values()) {
+        if (other.getUnits().removeAll(mine)) {
+          other.setBattleResult(null);
+          if (capturesTooRarely(getOrEstimateBattleResult(other))) {
+            other.getUnits().clear();
+            other.getAmphibAttackMap().clear();
+            other.getBombardTerritoryMap().clear();
+            other.setBattleResult(null);
+          }
+        }
+      }
+      attack.addUnits(mine);
+      attack.setStrafing(true);
+      attack.setBattleResult(null);
+      attack.estimateBattleResult(calc, player);
+      if (!attackOptions.contains(attack)) {
+        attackOptions.add(attack);
+      }
+      return;
+    }
+  }
+
+  /**
+   * What each ally who moves before the owner of {@code capital} can send there by land and air.
+   */
+  private List<ProCaptureChainUtils.Army> findAlliedArmiesBeforeOwnerMoves(
+      final Territory capital) {
+    final GamePlayer owner = capital.getOwner();
+    final ProData ownerData = new ProData();
+    ownerData.initializeSimulation(null, data, owner);
+    final ProTerritoryManager ownerManager = new ProTerritoryManager(calc, ownerData);
+    ownerManager.populateEnemyAttackOptions(List.of(), List.of(capital));
+    final List<ProCaptureChainUtils.Army> armies = new ArrayList<>();
+    for (final GamePlayer next : ProUtils.getOtherPlayersInTurnOrder(player)) {
+      if (next.equals(owner)) {
+        break;
+      }
+      if (!next.isAllied(player)) {
+        continue;
+      }
+      ownerManager.getEnemyAttackOptions().getAll(capital).stream()
+          .map(ProTerritory::getMaxUnits)
+          .filter(units -> units.stream().anyMatch(Matches.unitIsOwnedBy(next)))
+          .filter(units -> units.stream().anyMatch(Matches.unitIsLand()))
+          .forEach(units -> armies.add(new ProCaptureChainUtils.Army(units, List.of())));
+    }
+    return armies;
   }
 
   /** The best number of rounds to fight before retreating, and its value. */

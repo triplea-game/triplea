@@ -39,6 +39,9 @@ public class ProCaptureChainUtils {
   /** Capture chance times loss value, in PUs, a territory must risk to be worth defending. */
   public static final double MIN_EXPECTED_LOSS = 10;
 
+  /** Times {@link #simulateCapture} plays the attacks out. */
+  private static final int SIMULATED_CHAINS = 100;
+
   /** One enemy player's attack on a territory. */
   public record Army(Collection<Unit> units, Collection<Unit> bombardUnits) {}
 
@@ -116,6 +119,39 @@ public class ProCaptureChainUtils {
       }
     }
     return new Chain(capturePercentage, armyCaptures, remaining, Math.min(100, strongestAlone));
+  }
+
+  /**
+   * Chance in percent that one of the armies takes {@code t}, playing the attacks out one after
+   * another. {@link #run} is quicker, but passes one typical battle's survivors on to the next
+   * army: its estimate for the same armies can be off by half.
+   */
+  public static double simulateCapture(
+      final ProData proData,
+      final ProOddsCalculator calc,
+      final Territory t,
+      final Collection<Unit> defenders,
+      final List<Army> armies) {
+    int captures = 0;
+    for (int i = 0; i < SIMULATED_CHAINS; i++) {
+      Collection<Unit> remaining = defenders;
+      for (final Army army : armies) {
+        final boolean isTaken;
+        if (remaining.stream().allMatch(Matches.unitIsInfrastructure())) {
+          isTaken = army.units().stream().anyMatch(Matches.unitIsLand());
+        } else {
+          final ProBattleResult result =
+              calc.fightOnce(proData, t, army.units(), remaining, army.bombardUnits());
+          isTaken = result.getWinPercentage() > 0 && result.isHasLandUnitRemaining();
+          remaining = result.getAverageDefendersRemaining();
+        }
+        if (isTaken) {
+          captures++;
+          break;
+        }
+      }
+    }
+    return 100.0 * captures / SIMULATED_CHAINS;
   }
 
   /**
