@@ -30,7 +30,7 @@ import javax.swing.JToggleButton;
 import javax.swing.SwingUtilities;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.MockMakers;
 import org.triplea.sound.ClipPlayer;
 
@@ -62,8 +62,9 @@ class TripleAPlayerTest {
   }
 
   @ParameterizedTest
-  @ValueSource(ints = {0, 1, 3})
-  void theBattlePhaseWaitsForThePlayerOnlyAfterItsLastBattle(final int battles) {
+  @CsvSource({"0,false,0", "0,true,1", "2,false,1", "3,true,1"})
+  void theBattlePhaseWaitsForThePlayerOnlyAfterItsLastBattle(
+      final int battles, final boolean foughtAsThePhaseBegan, final int waits) {
     final BattleListing noBattles = new BattleListing(Set.of(), battle -> List.of());
     final AtomicInteger left = new AtomicInteger(battles);
     final IBattleDelegate delegate = mock(IBattleDelegate.class);
@@ -83,6 +84,7 @@ class TripleAPlayerTest {
     final UiContext uiContext = mock(UiContext.class);
     when(uiContext.getClipPlayer()).thenReturn(mock(ClipPlayer.class));
     when(frame.getUiContext()).thenReturn(uiContext);
+    when(frame.isBattleOnCardOf(any())).thenReturn(foughtAsThePhaseBegan);
     when(frame.getBattleOffEdt(any(), any()))
         .thenReturn(
             FightBattleDetails.builder()
@@ -96,7 +98,7 @@ class TripleAPlayerTest {
 
     player.start("germansBattle");
 
-    verify(frame, times(battles == 0 ? 0 : 1)).waitForEndOfBattlesOffEdt(germans, noBattles);
+    verify(frame, times(waits)).waitForEndOfBattlesOffEdt(germans, noBattles);
     assertThat(left).hasValue(0);
   }
 

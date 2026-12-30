@@ -984,6 +984,13 @@ public final class TripleAFrame extends JFrame implements QuitHandler {
     return actionButtonsPanel.waitForBattleSelection();
   }
 
+  /** Whether the player attacked in the last battle of this step, and it was shown on the map. */
+  public boolean isBattleOnCardOf(final GamePlayer player) {
+    return Optional.ofNullable(getBattlePanel())
+        .filter(battlePanel -> battlePanel.isBattleOnCardOf(player))
+        .isPresent();
+  }
+
   /**
    * With battles shown on the map, their results stay there until the player is done with them.
    *

@@ -570,7 +570,8 @@ public class TripleAPlayer extends AbstractBasePlayer {
     final IBattleDelegate battleDel = getRemoteDelegate(IBattleDelegate.class);
 
     final GamePlayer gamePlayer = this.getGamePlayer();
-    boolean fought = false;
+    // the phase starts with the battles that leave no choice, such as the only one there is
+    boolean fought = ui.isBattleOnCardOf(gamePlayer);
     while (true) {
       if (getPlayerBridge().isGameOver()) {
         return;

@@ -701,6 +701,8 @@ public abstract class AbstractAi extends AbstractBasePlayer {
    * @param battleDelegate the battle delegate to query for battles not fought and the
    */
   protected void battle(final IBattleDelegate battleDelegate) {
+    // an only battle was already fought as the phase began
+    AiPause.pauseAfterBattle();
     // generally all AI's will follow the same logic.
     // loop until all battles are fought.
     // rather than try to analyze battles to figure out which must be fought before others

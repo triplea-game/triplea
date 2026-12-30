@@ -2,13 +2,18 @@ package games.strategy.triplea.ai;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import games.strategy.engine.data.GamePlayer;
 import games.strategy.engine.player.PlayerBridge;
 import games.strategy.triplea.ai.weak.WeakAi;
+import games.strategy.triplea.delegate.data.BattleListing;
+import games.strategy.triplea.delegate.remote.IBattleDelegate;
 import games.strategy.triplea.settings.AbstractClientSettingTestCase;
 import games.strategy.triplea.settings.ClientSetting;
 import java.time.Duration;
+import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -93,6 +98,19 @@ class AiPauseTest extends AbstractClientSettingTestCase {
 
     assertThat(Duration.ofNanos(shown - start)).isGreaterThan(Duration.ofSeconds(1));
     assertThat(Duration.ofNanos(nothingToShow - shown)).isLessThan(Duration.ofSeconds(1));
+  }
+
+  @Test
+  void theResultOfABattleFoughtAsThePhaseBeganIsShownToo() {
+    ClientSetting.aiCombatStepPauseDuration.setValue(1);
+    AiPause.setWatchedBattle(UUID.randomUUID());
+    final IBattleDelegate delegate = mock(IBattleDelegate.class);
+    when(delegate.getBattleListing()).thenReturn(new BattleListing(Set.of(), battle -> List.of()));
+
+    final long start = System.nanoTime();
+    newAi().battle(delegate);
+
+    assertThat(Duration.ofNanos(System.nanoTime() - start)).isGreaterThan(Duration.ofSeconds(1));
   }
 
   @Test

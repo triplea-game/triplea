@@ -89,6 +89,7 @@ public final class BattlePanel extends ActionPanel {
   private GamePlayer attacker;
   // null unless somebody else attacks in this step
   private volatile @Nullable GamePlayer attackerElsewhere;
+  private volatile @Nullable GamePlayer attackerOnCard;
   private final Set<Territory> foughtElsewhere = ConcurrentHashMap.newKeySet();
   // where the player clicked on the map to fight, which must not move away from the mouse then
   private volatile @Nullable Territory centeredByPlayer;
@@ -354,6 +355,8 @@ public final class BattlePanel extends ActionPanel {
    * asked which one to fight. Not for the event thread, as it waits for the game data.
    */
   void showBattlesOfOthers(final @Nullable GamePlayer player, final String stepName) {
+    attackerOnCard = null;
+    AiPause.setWatchedBattle(null);
     foughtElsewhere.clear();
     attackerElsewhere =
         GameStep.isBattleStepName(stepName)
@@ -363,6 +366,10 @@ public final class BattlePanel extends ActionPanel {
             ? player
             : null;
     updateBattlesOfOthers(null);
+  }
+
+  boolean isBattleOnCardOf(final GamePlayer player) {
+    return player.equals(attackerOnCard);
   }
 
   private void updateBattlesOfOthers(final @Nullable Territory beingFought) {
@@ -628,6 +635,7 @@ public final class BattlePanel extends ActionPanel {
     }
     // the AI can be done with its losses before the card is there
     AiPause.setBattleOfPlayer(onCard && !askedSides.isEmpty() ? battleId : null);
+    attackerOnCard = onCard ? attacker : null;
     AiPause.setWatchedBattle(onCard && askedSides.isEmpty() ? battleId : null);
     SwingUtilities.invokeLater(
         () -> {
