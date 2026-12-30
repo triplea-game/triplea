@@ -230,6 +230,7 @@ final class BattleCardDrawer {
   private final boolean showTuv = ClientSetting.showBattleTuv.getValueOrThrow();
   private final boolean showDice = ClientSetting.showBattleCardDice.getValueOrThrow();
   private final boolean showBoosts = ClientSetting.showBattleBoosts.getValueOrThrow();
+  private final boolean showExpectedHits = ClientSetting.showExpectedHits.getValueOrThrow();
   private final boolean unitsInRows = ClientSetting.battleUnitsInRows.getValueOrThrow();
   private final BiConsumer<BattleQuestion, Rectangle> chooseDestination;
   private final BiConsumer<BattleCard, Rectangle> chooseFightOptions;
@@ -323,7 +324,7 @@ final class BattleCardDrawer {
         spot.keepSize(
             new Dimension(neededWidth, neededHeight),
             viewport,
-            List.of(showDice, unitsInRows),
+            List.of(showDice, unitsInRows, showExpectedHits),
             () -> largestInBattle(card, 2 * PADDING + headerHeight + sideRowsHeight));
     final Dimension size =
         card.isOpenedAgain()
@@ -581,14 +582,14 @@ final class BattleCardDrawer {
                           List.of(sideLabel(String.valueOf(power)), roomForDice(dice)),
                           lines.isEmpty() ? ROW_GAP : DIVIDED_GAP)));
     }
+    final int dice = largest.diceByPower().values().stream().mapToInt(i -> i).sum();
     if (bombs) {
       lines.add(damageLine(card));
     } else if (question.flatMap(BattleQuestion::getLosses).isEmpty()) {
-      final int dice = largest.diceByPower().values().stream().mapToInt(i -> i).sum();
       lines.add(
           hitsLine(
               card,
-              new Roll(largest.side(), 1, new Phase(Kind.GENERAL, ""), List.of(), dice, 0),
+              new Roll(largest.side(), 1, new Phase(Kind.GENERAL, ""), List.of(), dice, dice, 0),
               notPlaced));
       if (!largest.targets().isEmpty()) {
         addLostUnits(card, List.copyOf(largest.targets()), notPlaced, lines);
@@ -600,7 +601,7 @@ final class BattleCardDrawer {
           q.getLosses()
               .ifPresent(
                   losses -> {
-                    lines.add(lossesTitle(card, q, losses, notPlaced));
+                    lines.add(lossesTitle(card, q, losses, dice, notPlaced));
                     lines.add(roomForLosses(losses, heightLeft - ANSWER_HEIGHT - ANSWER_GAP));
                   });
           final List<Line> unitsLeft =
@@ -1011,13 +1012,16 @@ final class BattleCardDrawer {
   /** Names the side that takes the hits: "Germans take 8 hits". */
   private Line hitsLine(final BattleCard card, final Roll roll, final PlacedCard placed) {
     final String hits = hitsText(roll.hits());
+    final String expected = expectedText(roll.expectedHits());
+    final boolean landed = !showDice || now >= roll.landsAt();
     // takes its room while the dice spin, so the card doesn't grow when they land
     return new Line(
         List.of(
             text(
-                takeText(card, roll.side().getOpposite(), hits) + hits,
+                takeText(card, roll.side().getOpposite(), hits + expected) + hits,
                 COUNT_FONT,
-                !showDice || now >= roll.landsAt() ? TEXT : HIDDEN),
+                landed ? TEXT : HIDDEN),
+            text(expected, LABEL_FONT, landed ? LABEL : HIDDEN),
             foldButton(card, placed)),
         ROW_GAP);
   }
@@ -1055,6 +1059,12 @@ final class BattleCardDrawer {
             .stringWidth(I18n.text("calc.BattleCardDrawer.take", "") + " " + hits);
     final String name = shorten(card.playerName(side), COUNT_FONT, MAX_LINE_WIDTH - width);
     return I18n.text("calc.BattleCardDrawer.take", name) + " ";
+  }
+
+  private String expectedText(final double hits) {
+    return showExpectedHits
+        ? "  " + I18n.text("calc.BattleCardDrawer.expected", String.format("%.1f", hits))
+        : "";
   }
 
   private static String hitsText(final int hits) {
@@ -1456,7 +1466,9 @@ final class BattleCardDrawer {
       final PlacedCard placed,
       final int heightLeft,
       final List<Line> lines) {
-    lines.add(lossesTitle(card, question, losses, placed));
+    lines.add(
+        lossesTitle(
+            card, question, losses, card.shownRoll().map(Roll::expectedHits).orElse(0.0), placed));
     final int rows = losses.getRows().size();
     final int width = lossRowWidth(losses);
     final int linesThatFit = lossLinesThatFit(heightLeft);
@@ -1508,7 +1520,9 @@ final class BattleCardDrawer {
       final BattleCard card,
       final BattleQuestion question,
       final LossSelection losses,
+      final double expectedHits,
       final PlacedCard placed) {
+    final String expected = expectedText(expectedHits);
     final int picked = losses.getHitsPicked();
     final String allHits = hitsText(losses.getHits());
     final String hits =
@@ -1517,8 +1531,9 @@ final class BattleCardDrawer {
             : I18n.text("calc.BattleCardDrawer.hitsOfDice", picked, allHits);
     return new Line(
         List.of(
-            text(takeText(card, question.getSide(), hits), COUNT_FONT, TEXT),
+            text(takeText(card, question.getSide(), hits + expected), COUNT_FONT, TEXT),
             text(hits, COUNT_FONT, losses.isComplete() ? TEXT : BAD),
+            text(expected, LABEL_FONT, LABEL),
             foldButton(card, placed)),
         DIVIDED_GAP,
         true);

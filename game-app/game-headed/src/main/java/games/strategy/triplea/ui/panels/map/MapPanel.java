@@ -916,12 +916,14 @@ public class MapPanel extends ImageScrollerLargeView {
   public void addNotify() {
     super.addNotify();
     ClientSetting.showBattleBoosts.addListener(battleCardLookChanged);
+    ClientSetting.showExpectedHits.addListener(battleCardLookChanged);
     ClientSetting.battleUnitsInRows.addListener(battleCardLookChanged);
   }
 
   @Override
   public void removeNotify() {
     ClientSetting.showBattleBoosts.removeListener(battleCardLookChanged);
+    ClientSetting.showExpectedHits.removeListener(battleCardLookChanged);
     ClientSetting.battleUnitsInRows.removeListener(battleCardLookChanged);
     super.removeNotify();
   }

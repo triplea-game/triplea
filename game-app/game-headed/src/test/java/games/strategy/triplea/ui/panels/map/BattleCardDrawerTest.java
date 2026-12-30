@@ -634,6 +634,24 @@ class BattleCardDrawerTest extends AbstractClientSettingTestCase {
   }
 
   @Test
+  void expectedHitsStandBesideTheHitsWhenWanted() {
+    final BattleCard card = newCard(allKindsOfUnits().subList(0, 1));
+    rollFourDice(card);
+    final Dimension viewport = new Dimension(1000, 800);
+    final Rectangle fight = new Rectangle(200, 200, 50, 50);
+    final BattleCardSpot spot = new BattleCardSpot();
+    final PlacedCard without = draw(card, viewport, fight, spot);
+
+    ClientSetting.showExpectedHits.setValue(true);
+
+    final PlacedCard with = draw(card, viewport, fight, spot);
+    assertThat(foldButton(with).bounds().x - with.bounds().x)
+        .as("the number moves the button after the hits")
+        .isGreaterThan(foldButton(without).bounds().x - without.bounds().x + 20);
+    assertThat(with.bounds().contains(foldButton(with).bounds())).isTrue();
+  }
+
+  @Test
   void aWatchedBattleHasAGearThatStaysInPlaceWhenLookingBack() {
     final BattleCard card = newCard(allKindsOfUnits().subList(0, 1));
     card.watch(() -> {});

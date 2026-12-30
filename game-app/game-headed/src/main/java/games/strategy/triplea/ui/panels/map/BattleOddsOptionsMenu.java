@@ -161,6 +161,7 @@ final class BattleOddsOptionsMenu {
     }
     addSetting(panel, "calc.BattleCardDrawer.spinDice", ClientSetting.spinBattleDice);
     addSetting(panel, "calc.BattleCardDrawer.showBoosts", ClientSetting.showBattleBoosts);
+    addSetting(panel, "calc.BattleCardDrawer.showExpectedHits", ClientSetting.showExpectedHits);
     addSetting(panel, "calc.BattleCardDrawer.unitsInRows", ClientSetting.battleUnitsInRows);
     addSetting(
         panel,

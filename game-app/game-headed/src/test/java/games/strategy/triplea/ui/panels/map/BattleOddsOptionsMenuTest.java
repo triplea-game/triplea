@@ -165,16 +165,18 @@ class BattleOddsOptionsMenuTest extends AbstractClientSettingTestCase {
             .filter(checkBox -> checkBox.getText().equals(text))
             .findFirst()
             .orElseThrow();
-    assertThat(box.isSelected()).isTrue();
+    final boolean before = setting.getValueOrThrow();
+    assertThat(box.isSelected()).isEqualTo(before);
 
     box.doClick();
 
-    assertThat(setting.getValueOrThrow()).isFalse();
+    assertThat(setting.getValueOrThrow()).isEqualTo(!before);
   }
 
   static List<Arguments> theLookOfTheUnitsCanBeChanged() {
     return List.of(
         Arguments.of("Show boosts", ClientSetting.showBattleBoosts),
+        Arguments.of("Show expected hits", ClientSetting.showExpectedHits),
         Arguments.of("One row per power", ClientSetting.battleUnitsInRows));
   }
 

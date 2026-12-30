@@ -105,7 +105,14 @@ public final class BattleCard {
   }
 
   /** {@code hits} can be more than the dice show, as low luck gives sure hits without a die. */
-  record Roll(Side side, int round, Phase phase, List<DiceRow> rows, int hits, long start) {
+  record Roll(
+      Side side,
+      int round,
+      Phase phase,
+      List<DiceRow> rows,
+      int hits,
+      double expectedHits,
+      long start) {
     long landsAt() {
       return rows.isEmpty() ? start : start + DICE_LAND_MS;
     }
@@ -309,7 +316,15 @@ public final class BattleCard {
         byPower.entrySet().stream().map(e -> new DiceRow(e.getKey(), e.getValue())).toList();
     // sure hits without a die land at once anyway
     final long start = rows.isEmpty() ? now : startOfRoll(now);
-    add(new Roll(side, nextRound(step), Phase.of(step), rows, dice.getHits(), start));
+    add(
+        new Roll(
+            side,
+            nextRound(step),
+            Phase.of(step),
+            rows,
+            dice.getHits(),
+            dice.getExpectedHits(),
+            start));
     return true;
   }
 
@@ -324,6 +339,7 @@ public final class BattleCard {
               latestRound(),
               new Phase(Phase.Kind.BOMBS, ""),
               List.of(new DiceRow(-1, dice)),
+              0,
               0,
               startOfRoll(now)));
     }
