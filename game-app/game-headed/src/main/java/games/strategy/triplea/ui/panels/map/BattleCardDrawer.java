@@ -103,13 +103,24 @@ final class BattleCardDrawer {
           (value, type) ->
               ((ImageIcon) uiContext.getDiceImageFactory().getDieIcon(value, type)).getImage(),
           (value, type) -> uiContext.getDiceImageFactory().isDrawnAsLines(value, type),
-          unit -> uiContext.getUnitImageFactory().getImage(unit),
+          unit -> uiContext.getUnitImageFactory().getImage(orUndamaged(unit, uiContext)),
           player ->
               uiContext
                   .getFlagImageFactory()
                   .getSmallFlag(data.getPlayerList().getPlayerId(player)),
           (type, owner, count) ->
               MapUnitTooltipManager.getTooltipTextForUnit(type, owner, count, uiContext));
+    }
+
+    /** Not every map has pictures of damaged units. */
+    private static ImageKey orUndamaged(final ImageKey unit, final UiContext uiContext) {
+      return uiContext.getUnitImageFactory().hasImage(unit)
+          ? unit
+          : ImageKey.builder()
+              .type(unit.getType())
+              .player(unit.getPlayer())
+              .disabled(unit.isDisabled())
+              .build();
     }
   }
 
@@ -639,8 +650,27 @@ final class BattleCardDrawer {
         width = Math.max(width, resultLine(card, Optional.of(side), side, mostTuv).width());
       }
     }
+    if (card.getOpeningOdds() != null
+        && card.getLargestRolls().stream().anyMatch(roll -> !roll.questions().isEmpty())) {
+      height = Math.max(height, heightOfOpening(card, width));
+    }
     return new Dimension(
         2 * PADDING + width, Math.min(heightAboveRoll + height, viewport.height - 2 * VIEW_MARGIN));
+  }
+
+  private int heightOfOpening(final BattleCard card, final int width) {
+    final List<Line> units =
+        unitsOfBothSides(
+            card,
+            countUnits(
+                card,
+                side -> List.of(card.getStartingStrengths(side, true)),
+                List.of(card.getDamagedUnits())),
+            new UnitRoom(Integer.MAX_VALUE, width),
+            notPlacedYet(card));
+    units.set(0, divided(units.getFirst()));
+    final int odds = g.getFontMetrics(HEADLINE_FONT).getHeight() + ROW_GAP;
+    return odds + heightOf(units) + ANSWER_HEIGHT + ANSWER_GAP;
   }
 
   private static boolean canFightToTheEnd(final BattleCard card) {
@@ -678,7 +708,13 @@ final class BattleCardDrawer {
               new Roll(largest.side(), 1, new Phase(Kind.GENERAL, ""), List.of(), dice, dice, 0),
               notPlaced));
       if (!largest.targets().isEmpty()) {
-        addLostUnits(card, List.copyOf(largest.targets()), notPlaced, lines);
+        final List<Unit> targets = List.copyOf(largest.targets());
+        addLostUnits(
+            card,
+            targets,
+            targets.stream().filter(BattleCard::survivesHit).toList(),
+            notPlaced,
+            lines);
       }
     }
     question.ifPresent(
@@ -690,10 +726,10 @@ final class BattleCardDrawer {
                     lines.add(lossesTitle(card, q, losses, dice, notPlaced));
                     lines.add(roomForLosses(losses, heightLeft - ANSWER_HEIGHT - ANSWER_GAP));
                   });
-          final Map<Side, List<CountedUnits>> units = countUnits(card, atStart(card));
+          final Map<Side, List<CountedUnits>> units = countUnitsForMostRoom(card);
           final List<Line> unitsLeft = unitsLeftLines(card, q, units, Integer.MAX_VALUE, notPlaced);
           if (!unitsLeft.isEmpty()) {
-            lines.add(emptyLineAsLargeAs(unitsLeft, units, roomForUnitsLeft(heightLeft)));
+            lines.add(emptyLineAsLargeAs(card, unitsLeft, units, roomForUnitsLeft(heightLeft)));
           }
           addLinesAtBottom(card, q, notPlaced, lines);
         });
@@ -1270,7 +1306,7 @@ final class BattleCardDrawer {
         unitsLeftLines(
             card,
             question,
-            countUnits(card, side -> List.of(card.getStrengthsLeft(side))),
+            countUnitsLeft(card),
             linesOfUnitsThatFit(roomForUnitsLeft(heightLeft)),
             placed);
     // the answers have to stay on the screen
@@ -1282,7 +1318,7 @@ final class BattleCardDrawer {
 
   private record UnitRoom(int lines, int width) {}
 
-  private record UnitsHittingAt(int number, UnitOwner unit) {}
+  private record UnitsHittingAt(int number, UnitOwner unit, boolean damaged) {}
 
   /**
    * What each side has left, by the number the units hit at, for a player who decides on a retreat.
@@ -1313,11 +1349,7 @@ final class BattleCardDrawer {
     final int linesThatFit =
         (height - dividers * (DIVIDED_GAP - UNIT_LINE_GAP)) / (unitLineHeight() + UNIT_LINE_GAP);
     final List<Line> units =
-        unitsOfBothSides(
-            card,
-            countUnits(card, side -> List.of(card.getStrengthsLeft(side))),
-            new UnitRoom(linesThatFit, width),
-            placed);
+        unitsOfBothSides(card, countUnitsLeft(card), new UnitRoom(linesThatFit, width), placed);
     units.set(0, divided(units.getFirst()));
     return heightOf(units) <= height ? units : List.of();
   }
@@ -1370,35 +1402,49 @@ final class BattleCardDrawer {
     return new Line(line.pieces(), DIVIDED_GAP, true);
   }
 
-  /** Units hit at another number once their support is lost. */
-  private static Function<Side, List<Map<Unit, UnitStrength>>> atStart(final BattleCard card) {
-    return side ->
-        List.of(card.getStartingStrengths(side, true), card.getStartingStrengths(side, false));
+  private Map<Side, List<CountedUnits>> countUnitsLeft(final BattleCard card) {
+    return countUnits(
+        card, side -> List.of(card.getStrengthsLeft(side)), List.of(card.getDamagedUnits()));
   }
 
+  /** Units hit at another number once their support is lost. */
+  private Map<Side, List<CountedUnits>> countUnitsForMostRoom(final BattleCard card) {
+    return countUnits(
+        card,
+        side ->
+            List.of(card.getStartingStrengths(side, true), card.getStartingStrengths(side, false)),
+        List.of(Set.of(), card.getDamagedUnitsBesideOthers()));
+  }
+
+  /** The most that there are of each in any of the {@code strengths} and {@code damaged}. */
   private Map<Side, List<CountedUnits>> countUnits(
-      final BattleCard card, final Function<Side, List<Map<Unit, UnitStrength>>> strengths) {
+      final BattleCard card,
+      final Function<Side, List<Map<Unit, UnitStrength>>> strengths,
+      final List<Set<Unit>> damaged) {
     final Map<Side, List<CountedUnits>> unitsOfSides = new EnumMap<>(Side.class);
     final Map<UnitsHittingAt, List<UnitStrength>> strengthsOfUnits = new HashMap<>();
     for (final Side side : card.sides()) {
       final Map<UnitsHittingAt, Map<Support, Integer>> counts = new HashMap<>();
       for (final Map<Unit, UnitStrength> strengthOfUnits : strengths.apply(side)) {
-        final Map<UnitsHittingAt, Map<Support, Integer>> counted = new HashMap<>();
-        strengthOfUnits.forEach(
-            (unit, strength) -> {
-              final UnitsHittingAt units =
-                  new UnitsHittingAt(strength.hitsAt(), card.ownerOf(unit));
-              counted
-                  .computeIfAbsent(units, key -> new HashMap<>())
-                  .merge(showBoosts ? strength.support() : Support.NONE, 1, Integer::sum);
-              strengthsOfUnits.computeIfAbsent(units, key -> new ArrayList<>()).add(strength);
-            });
-        counted.forEach(
-            (units, bySupport) -> {
-              final Map<Support, Integer> most =
-                  counts.computeIfAbsent(units, key -> new TreeMap<>());
-              bySupport.forEach((support, count) -> most.merge(support, count, Math::max));
-            });
+        for (final Set<Unit> damagedUnits : damaged) {
+          final Map<UnitsHittingAt, Map<Support, Integer>> counted = new HashMap<>();
+          strengthOfUnits.forEach(
+              (unit, strength) -> {
+                final UnitsHittingAt units =
+                    new UnitsHittingAt(
+                        strength.hitsAt(), card.ownerOf(unit), damagedUnits.contains(unit));
+                counted
+                    .computeIfAbsent(units, key -> new HashMap<>())
+                    .merge(showBoosts ? strength.support() : Support.NONE, 1, Integer::sum);
+                strengthsOfUnits.computeIfAbsent(units, key -> new ArrayList<>()).add(strength);
+              });
+          counted.forEach(
+              (units, bySupport) -> {
+                final Map<Support, Integer> most =
+                    counts.computeIfAbsent(units, key -> new TreeMap<>());
+                bySupport.forEach((support, count) -> most.merge(support, count, Math::max));
+              });
+        }
       }
       unitsOfSides.put(side, sortedByNumber(counts, strengthsOfUnits));
     }
@@ -1421,16 +1467,20 @@ final class BattleCardDrawer {
 
   /** Fewer units can fill the lines of a number better, and can fit where all of them did not. */
   private Line emptyLineAsLargeAs(
-      final List<Line> unitLines, final Map<Side, List<CountedUnits>> units, final int maxHeight) {
+      final BattleCard card,
+      final List<Line> unitLines,
+      final Map<Side, List<CountedUnits>> units,
+      final int maxHeight) {
     // besides the line that names them
-    final int fewestLines =
-        units.values().stream()
-            .mapToInt(
-                side ->
-                    unitsInRows
-                        ? (int) side.stream().mapToInt(CountedUnits::number).distinct().count()
-                        : 1)
-            .sum();
+    int fewestLines = 0;
+    int neverAtOnce = 0;
+    for (final Side side : card.sides()) {
+      final int numbers =
+          (int) units.get(side).stream().mapToInt(CountedUnits::number).distinct().count();
+      fewestLines += unitsInRows ? numbers : 1;
+      neverAtOnce += unitsInRows ? Math.max(0, numbers - card.mostNumbersAtOnce(side)) : 0;
+    }
+    final int height = heightOf(unitLines) - neverAtOnce * (UNIT_SIZE + UNIT_LINE_GAP);
     final boolean asWideAsNow =
         unitLines.size() <= fewestLines + (unitsInRows ? 1 : 0)
             && (!unitsInRows || heightOf(unitLines) <= maxHeight);
@@ -1438,13 +1488,17 @@ final class BattleCardDrawer {
         List.of(
             new Piece(
                 asWideAsNow ? widest(unitLines) : MAX_LINE_WIDTH,
-                Math.min(heightOf(unitLines), maxHeight),
+                Math.min(height, maxHeight),
                 (left, middle) -> {})),
         0);
   }
 
   private record CountedUnits(
-      int number, UnitOwner unit, Map<Support, Integer> bySupport, List<UnitStrength> strengths) {
+      int number,
+      UnitOwner unit,
+      boolean damaged,
+      Map<Support, Integer> bySupport,
+      List<UnitStrength> strengths) {
     int count() {
       return bySupport.values().stream().mapToInt(Integer::intValue).sum();
     }
@@ -1457,11 +1511,16 @@ final class BattleCardDrawer {
         .sorted(
             Comparator.comparingInt(UnitsHittingAt::number)
                 .thenComparing(units -> units.unit().getType().getName())
-                .thenComparing(units -> units.unit().getOwner().getName()))
+                .thenComparing(units -> units.unit().getOwner().getName())
+                .thenComparing(UnitsHittingAt::damaged))
         .map(
             units ->
                 new CountedUnits(
-                    units.number(), units.unit(), counts.get(units), strengths.get(units)))
+                    units.number(),
+                    units.unit(),
+                    units.damaged(),
+                    counts.get(units),
+                    strengths.get(units)))
         .toList();
   }
 
@@ -1495,7 +1554,7 @@ final class BattleCardDrawer {
     List<Piece> pieces = new ArrayList<>(List.of(label));
     int number = -1;
     for (final CountedUnits counted : units.subList(0, shown)) {
-      final Piece unit = unit(counted.unit(), counted.bySupport(), counted.strengths(), placed);
+      final Piece unit = unit(counted, placed);
       final boolean nextNumber = counted.number() != number;
       if (number != -1 && (nextNumber || widthOf(pieces) + unit.width() > maxWidth)) {
         lines.add(new Line(pieces, UNIT_LINE_GAP));
@@ -1565,10 +1624,7 @@ final class BattleCardDrawer {
 
   /** The units that hit at the same number, with a small die for it on the top edge. */
   private Piece unitBox(final List<CountedUnits> units, final PlacedCard placed) {
-    final List<Piece> pictures =
-        units.stream()
-            .map(counted -> unit(counted.unit(), counted.bySupport(), counted.strengths(), placed))
-            .toList();
+    final List<Piece> pictures = units.stream().map(counted -> unit(counted, placed)).toList();
     final int width = widthOf(pictures) - LABEL_GAP + 2 * BOX_PADDING;
     return new Piece(
         width,
@@ -1806,14 +1862,21 @@ final class BattleCardDrawer {
   /** Room for the losses at any time in the battle, not only for those of all units. */
   private Line roomForLosses(final LossSelection losses, final int heightLeft) {
     final int rows = mostLossRows(losses);
-    final int width = lossRowWidth(losses);
+    final int width =
+        lossRowWidth(losses)
+            + IntStream.range(0, losses.getRows().size())
+                .map(row -> roomForUnevenSupport(losses.getSupport(row).bySupport()))
+                .max()
+                .orElse(0);
     final int linesThatFit = lossLinesThatFit(heightLeft);
     final int columns = lossColumns(rows, width, linesThatFit);
     final int lines = Math.ceilDiv(rows, columns);
+    // units that help others can move to the last column
+    final int anyRow = 0;
     return new Line(
         List.of(
             new Piece(
-                lossLineWidth(losses, columns, lines, width),
+                lossLineWidth(losses, columns, anyRow, width),
                 Math.min(lines, linesThatFit) * LOSS_ROW_HEIGHT,
                 (left, middle) -> {})),
         0);
@@ -1890,6 +1953,20 @@ final class BattleCardDrawer {
             0,
             widthOf(supportCounts(most, ""))
                 - widthOf(supportCounts(losses.getSupport(row).bySupport(), "")));
+  }
+
+  /** For when only some of the units get a boost, and one gets less of it than the others. */
+  private int roomForUnevenSupport(final Map<Support, Integer> bySupport) {
+    final int count = bySupport.values().stream().mapToInt(Integer::intValue).sum();
+    final int boost = bySupport.keySet().stream().mapToInt(Support::boost).max().orElse(0);
+    if (count < 2 || boost == 0) {
+      return 0;
+    }
+    final Map<Support, Integer> uneven =
+        boost == 1
+            ? Map.of(new Support(boost, false), count - 1, Support.NONE, 1)
+            : Map.of(new Support(boost, false), count - 1, new Support(boost - 1, false), 1);
+    return Math.max(0, widthOf(supportCounts(uneven, "")) - widthOf(supportCounts(bySupport, "")));
   }
 
   private Piece boostLost(final int power) {
@@ -2052,9 +2129,7 @@ final class BattleCardDrawer {
                         strengths.size(),
                         "+" + boost,
                         typeNames(boosted, UnitStrength::boostedBy))));
-    return lines.isEmpty()
-        ? hint
-        : hint + (hint.endsWith("<br />") ? "" : "<br />") + String.join("<br />", lines);
+    return lines.isEmpty() ? hint : hint + lineBreakAfter(hint) + String.join("<br />", lines);
   }
 
   private static String typeNames(
@@ -2077,7 +2152,7 @@ final class BattleCardDrawer {
       return hint;
     }
     return hint
-        + (hint.endsWith("<br />") ? "" : "<br />")
+        + lineBreakAfter(hint)
         + I18n.text(
             row.kills() ? "calc.BattleCardDrawer.lastHit" : "calc.BattleCardDrawer.damagingHit",
             unit.getName());
@@ -2300,18 +2375,49 @@ final class BattleCardDrawer {
   private void addLostUnits(
       final BattleCard card,
       final List<Unit> lost,
+      final List<Unit> damaged,
       final PlacedCard placed,
       final List<Line> lines) {
+    final Piece lostLabel = sideLabel(I18n.text("calc.BattleCardDrawer.lost"));
+    final Piece damagedLabel = sideLabel(I18n.text("actions.BattleDisplay.damaged"));
+    final int labelWidth =
+        damaged.isEmpty() ? lostLabel.width() : Math.max(lostLabel.width(), damagedLabel.width());
+    addUnits(
+        card,
+        lost,
+        false,
+        List.of(lostLabel, space(labelWidth - lostLabel.width())),
+        placed,
+        lines);
+    addUnits(
+        card,
+        damaged,
+        true,
+        List.of(damagedLabel, space(labelWidth - damagedLabel.width())),
+        placed,
+        lines);
+  }
+
+  private void addUnits(
+      final BattleCard card,
+      final List<Unit> units,
+      final boolean damaged,
+      final List<Piece> label,
+      final PlacedCard placed,
+      final List<Line> lines) {
+    if (units.isEmpty()) {
+      return;
+    }
     final Map<UnitOwner, Integer> counts = new LinkedHashMap<>();
-    lost.forEach(unit -> counts.merge(card.ownerOf(unit), 1, Integer::sum));
-    final Piece label = sideLabel(I18n.text("calc.BattleCardDrawer.lost"));
-    List<Piece> pieces = new ArrayList<>(List.of(label));
+    units.forEach(unit -> counts.merge(card.ownerOf(unit), 1, Integer::sum));
+    List<Piece> pieces = new ArrayList<>(label);
     for (final Map.Entry<UnitOwner, Integer> entry : counts.entrySet()) {
+      final Map<Support, Integer> count = Map.of(Support.NONE, entry.getValue());
       final Piece unit =
-          unit(entry.getKey(), Map.of(Support.NONE, entry.getValue()), List.of(), placed);
-      if (new Line(pieces, 0).width() + unit.width() > MAX_LINE_WIDTH) {
+          unit(new CountedUnits(0, entry.getKey(), damaged, count, List.of()), placed);
+      if (widthOf(pieces) + unit.width() > MAX_LINE_WIDTH) {
         lines.add(new Line(pieces, ROW_GAP));
-        pieces = new ArrayList<>(List.of(space(label.width())));
+        pieces = new ArrayList<>(List.of(space(widthOf(label))));
       }
       pieces.add(unit);
     }
@@ -2370,14 +2476,19 @@ final class BattleCardDrawer {
         3);
   }
 
-  private Piece unit(
-      final UnitOwner unit,
-      final Map<Support, Integer> bySupport,
-      final List<UnitStrength> strengths,
-      final PlacedCard placed) {
-    final int count = bySupport.values().stream().mapToInt(Integer::intValue).sum();
-    final Piece picture = picture(pictures.unit().apply(ImageKey.of(unit)));
-    final List<Piece> counts = supportCounts(bySupport, "×");
+  private Piece unit(final CountedUnits units, final PlacedCard placed) {
+    final UnitOwner unit = units.unit();
+    final Piece picture =
+        picture(
+            pictures
+                .unit()
+                .apply(
+                    ImageKey.builder()
+                        .type(unit.getType())
+                        .player(unit.getOwner())
+                        .damaged(units.damaged())
+                        .build()));
+    final List<Piece> counts = supportCounts(units.bySupport(), "×");
     final int width = picture.width() + 1 + widthOf(counts);
     return new Piece(
         width + LABEL_GAP,
@@ -2388,7 +2499,7 @@ final class BattleCardDrawer {
               .add(
                   new Hint(
                       new Rectangle(left, middle - UNIT_SIZE / 2, width, UNIT_SIZE),
-                      () -> withSupportHint(unitText(unit, count), bySupport, strengths)));
+                      () -> unitHint(units)));
           picture.painter().paint(left, middle);
           int x = left + picture.width() + 1;
           for (final Piece piece : counts) {
@@ -2396,6 +2507,20 @@ final class BattleCardDrawer {
             x += piece.width();
           }
         });
+  }
+
+  private String unitHint(final CountedUnits units) {
+    final String text = unitText(units.unit(), units.count());
+    return withSupportHint(
+        units.damaged()
+            ? text + lineBreakAfter(text) + I18n.text("actions.BattleDisplay.damaged")
+            : text,
+        units.bySupport(),
+        units.strengths());
+  }
+
+  private static String lineBreakAfter(final String hint) {
+    return hint.endsWith("<br />") ? "" : "<br />";
   }
 
   private String unitText(final UnitOwner unit, final int count) {
@@ -2468,10 +2593,7 @@ final class BattleCardDrawer {
     if (roll.phase().kind() != Kind.BOMBS) {
       lines.add(hitsLine(card, roll, placed));
     }
-    final List<Unit> lost = card.lostToShownRoll();
-    if (!lost.isEmpty()) {
-      addLostUnits(card, lost, placed, lines);
-    }
+    addLostUnits(card, card.lostToShownRoll(), card.damagedInShownRoll(), placed, lines);
   }
 
   private void addCountedDice(final Roll roll, final DiceRow row, final List<Piece> pieces) {

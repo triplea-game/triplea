@@ -23,6 +23,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.stream.Collectors;
 import lombok.AllArgsConstructor;
 
 /** Works out from the units in a battle how much its card may have to show at once. */
@@ -176,7 +177,17 @@ final class LargestRolls {
     final Map<Integer, Integer> dice = dice(strengths.of(side, units, enemies, true));
     dice(strengths.of(side, units, enemies, false))
         .forEach((power, count) -> dice.merge(power, count, Math::max));
-    return dice;
+    final int mostAtOnce =
+        strengths.withFewerBoosts(side, units, enemies).stream()
+            .mapToInt(left -> dice(left).size())
+            .max()
+            .orElse(0);
+    return dice.entrySet().stream()
+        .sorted(Map.Entry.<Integer, Integer>comparingByValue().reversed())
+        .limit(mostAtOnce)
+        .collect(
+            Collectors.toMap(
+                Map.Entry::getKey, Map.Entry::getValue, (first, second) -> first, TreeMap::new));
   }
 
   private static Map<Integer, Integer> dice(final Map<Unit, UnitStrength> strengths) {

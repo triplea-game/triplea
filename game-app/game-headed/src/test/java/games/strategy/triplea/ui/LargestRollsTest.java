@@ -38,6 +38,17 @@ class LargestRollsTest {
   }
 
   @Test
+  void aUnitDoesNotNeedRoomForDiceWithAndWithoutSupportAtOnce() {
+    final List<Unit> attackers = units(germans, "infantry", 1);
+    attackers.addAll(units(germans, "artillery", 1));
+
+    final LargestRoll attack =
+        largestRolls("Karelia S.S.R.", attackers, units(russians, "infantry", 2), Set.of()).get(1);
+
+    assertThat(attack.diceByPower()).isEqualTo(Map.of(2, 2));
+  }
+
+  @Test
   void onlySidesThatThePlayerDecidesForNeedRoomForQuestions() {
     final List<Unit> attackers = units(germans, "infantry", 3);
     final List<Unit> defenders = units(russians, "infantry", 2);

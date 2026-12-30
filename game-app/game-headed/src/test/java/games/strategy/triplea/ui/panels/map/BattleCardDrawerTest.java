@@ -927,6 +927,23 @@ class BattleCardDrawerTest extends AbstractClientSettingTestCase {
   }
 
   @Test
+  void unitsThatSurviveTheirHitsAreShownBesideTheLostOnes() {
+    final List<Unit> battleships =
+        gameData.getUnitTypeList().getUnitTypeOrThrow("battleship").create(3, germans(gameData));
+    final BattleCard card = newCard(battleships);
+    rollFourDice(card);
+    card.damage(Side.OFFENSE, battleships, 0);
+    card.lose(Side.OFFENSE, battleships.subList(0, 1), 0);
+    card.advance(60_000);
+
+    final PlacedCard placed = draw(card, new Dimension(1000, 800));
+
+    assertThat(placed.hints().stream().map(hint -> hint.html().get()))
+        .anyMatch(text -> text.startsWith("1 battleship") && !text.contains("Damaged"))
+        .anyMatch(text -> text.startsWith("2 battleship") && text.contains("Damaged"));
+  }
+
+  @Test
   void theRowOfAFinishedBattleTellsAboutBothSidesWhenNobodyWon() {
     final Rectangle fight = new Rectangle(200, 200, 40, 40);
     final List<Integer> heights =

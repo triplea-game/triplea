@@ -549,6 +549,18 @@ class BattleCardTest extends AbstractClientSettingTestCase {
   }
 
   @Test
+  void unitsThatTheSameHitsDestroyAreNotDamaged() {
+    card.roll(Side.OFFENSE, ATTACKER_FIRES, roll(die(3, true)), 0);
+    card.damage(Side.DEFENSE, List.of(defendingInfantry), 1000);
+    card.advance(1000);
+    assertThat(card.damagedInShownRoll()).containsExactly(defendingInfantry);
+
+    card.lose(Side.DEFENSE, List.of(defendingInfantry), 1000);
+    card.advance(1000);
+    assertThat(card.damagedInShownRoll()).isEmpty();
+  }
+
+  @Test
   void lookingBackShowsTheUnitsOfThatMoment() {
     card.roll(Side.OFFENSE, ATTACKER_FIRES, roll(die(3, true)), 0);
     card.damage(Side.DEFENSE, List.of(defendingInfantry), 1000);

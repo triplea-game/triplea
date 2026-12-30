@@ -166,6 +166,35 @@ public final class BattleCard {
     /** Of those units that take part in the battle, with or without the support they get. */
     Map<Unit, UnitStrength> of(
         Side side, Collection<Unit> units, Collection<Unit> enemies, boolean supported);
+
+    /**
+     * At first, and after losses that change how strong the others are: of one of the units that
+     * help others, or all of them, for each type and for all types together.
+     */
+    default List<Map<Unit, UnitStrength>> withFewerBoosts(
+        final Side side, final Collection<Unit> units, final Collection<Unit> enemies) {
+      final Map<Unit, UnitStrength> first = of(side, units, enemies, true);
+      final Collection<List<Unit>> boosting =
+          first.entrySet().stream()
+              .filter(entry -> entry.getValue().support().boosting())
+              .map(Map.Entry::getKey)
+              .collect(Collectors.groupingBy(Unit::getType))
+              .values();
+      final Set<Set<Unit>> losses = new HashSet<>();
+      boosting.forEach(
+          ofType -> {
+            losses.add(Set.of(ofType.getFirst()));
+            losses.add(Set.copyOf(ofType));
+          });
+      losses.add(boosting.stream().map(List::getFirst).collect(Collectors.toSet()));
+      losses.add(boosting.stream().flatMap(List::stream).collect(Collectors.toSet()));
+      final List<Map<Unit, UnitStrength>> strengths = new ArrayList<>(List.of(first));
+      for (final Set<Unit> lost : losses) {
+        final List<Unit> left = units.stream().filter(unit -> !lost.contains(unit)).toList();
+        strengths.add(of(side, left, enemies, true));
+      }
+      return strengths;
+    }
   }
 
   private record UnitsLeft(Set<Unit> attackers, Set<Unit> defenders) {}
@@ -191,6 +220,7 @@ public final class BattleCard {
       Side side, int roll, ChangeKind kind, Collection<Unit> units, Map<Unit, Integer> added) {}
 
   @Getter private final Territory territory;
+  private final Map<Side, Integer> mostNumbersAtOnce = new EnumMap<>(Side.class);
   private final Map<Side, List<Unit>> startingUnits = new EnumMap<>(Side.class);
   private final Map<Unit, Integer> hitsOfUnitsOnMap;
   private final Map<Side, String> playerNames = new EnumMap<>(Side.class);
@@ -977,6 +1007,7 @@ public final class BattleCard {
     this.strengths = strengths;
     startingStrengths.clear();
     startingStrengthsWithoutSupport.clear();
+    mostNumbersAtOnce.clear();
     strengthsLeft.clear();
   }
 
@@ -999,6 +1030,22 @@ public final class BattleCard {
                     startingUnits.get(side),
                     startingUnits.get(side.getOpposite()),
                     supported));
+  }
+
+  /** How many different numbers the units of a side can hit at, at any one time in the battle. */
+  int mostNumbersAtOnce(final Side side) {
+    return mostNumbersAtOnce.computeIfAbsent(
+        side,
+        key ->
+            strengths
+                .withFewerBoosts(
+                    side, startingUnits.get(side), startingUnits.get(side.getOpposite()))
+                .stream()
+                .mapToInt(
+                    units ->
+                        (int) units.values().stream().map(UnitStrength::hitsAt).distinct().count())
+                .max()
+                .orElse(0));
   }
 
   Map<Unit, UnitStrength> getStrengthsLeft(final Side side) {
@@ -1068,6 +1115,38 @@ public final class BattleCard {
         .toList();
   }
 
+  /** By the hits of the roll that the card shows, without the units that these destroyed. */
+  List<Unit> damagedInShownRoll() {
+    final List<Unit> lost = lostToShownRoll();
+    return changes.stream()
+        .filter(change -> change.roll() == shownIndex() && change.kind() == ChangeKind.DAMAGED)
+        .flatMap(change -> change.units().stream())
+        .distinct()
+        .filter(unit -> !lost.contains(unit))
+        .toList();
+  }
+
+  Set<Unit> getDamagedUnits() {
+    return hitsOfUnitsAfter(shownIndex()).entrySet().stream()
+        .filter(entry -> entry.getValue() > 0)
+        .map(Map.Entry::getKey)
+        .collect(Collectors.toSet());
+  }
+
+  /** All that a hit only damages, but one of each kind, so that both can need room. */
+  Set<Unit> getDamagedUnitsBesideOthers() {
+    final Set<UnitOwner> undamaged = new HashSet<>();
+    return startingUnits.values().stream()
+        .flatMap(Collection::stream)
+        .filter(BattleCard::survivesHit)
+        .filter(unit -> !undamaged.add(ownerOf(unit)))
+        .collect(Collectors.toSet());
+  }
+
+  static boolean survivesHit(final Unit unit) {
+    return unit.getUnitAttachment().getHitPoints() > 1;
+  }
+
   private Stream<Change> changesUntil(final int roll) {
     return changes.stream().filter(change -> change.roll() <= roll);
   }
@@ -1093,8 +1172,12 @@ public final class BattleCard {
     if (!isHeld()) {
       return Optional.empty();
     }
+    return Optional.of(hitsOfUnitsAfter(heldRoll));
+  }
+
+  private Map<Unit, Integer> hitsOfUnitsAfter(final int roll) {
     final Map<Unit, Integer> units = new HashMap<>(hitsOfUnitsOnMap);
-    changesUntil(heldRoll)
+    changesUntil(roll)
         .forEach(
             change -> {
               switch (change.kind()) {
@@ -1110,6 +1193,6 @@ public final class BattleCard {
                 case LEFT_THE_BATTLE -> {}
               }
             });
-    return Optional.of(units);
+    return units;
   }
 }
