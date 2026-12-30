@@ -29,14 +29,13 @@ import javax.annotation.Nullable;
  * A left-click on a battle card answers its question, or goes back and forward a roll. So do the
  * left and right arrow keys, and up and down go by round, while the card asks something, the mouse
  * is on it or it is held on an earlier roll, or a battle between others plays; else, or with Ctrl,
- * they scroll the map. From the first or last roll they go on to the battle before or after. Enter
- * presses the highlighted button of a card that asks something, which is its main button until tab
- * moves on to another, or goes from an earlier roll to the newest. Space always presses the main
- * button, but does nothing when the units can leave the battle, and skips a battle between others.
- * The mouse over a card keeps it from fading. A card can be dragged by any part that is not a
- * button. The wheel scrolls a list of units that is too long for the screen. Other clicks on a card
- * do nothing. While units are being moved, clicks and keys go to the map. Methods return true when
- * the event was for a card, so the map must not handle it too.
+ * they scroll the map. Enter presses the highlighted button of a card that asks something, which is
+ * its main button until tab moves on to another, or goes from an earlier roll to the newest. Space
+ * always presses the main button, but does nothing when the units can leave the battle, and skips a
+ * battle between others. The mouse over a card keeps it from fading. A card can be dragged by any
+ * part that is not a button. The wheel scrolls a list of units that is too long for the screen.
+ * Other clicks on a card do nothing. While units are being moved, clicks and keys go to the map.
+ * Methods return true when the event was for a card, so the map must not handle it too.
  */
 final class BattleCardControls {
   // the second click of a double-click is not for a question that only just came up

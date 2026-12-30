@@ -880,8 +880,8 @@ final class BattleCardDrawer {
     placed
         .forward()
         .setBounds(bounds.x + bounds.width - PADDING - BUTTON_WIDTH, top, BUTTON_WIDTH, height);
-    drawButton(placed.back(), Math.PI, card.canStepBack());
-    drawButton(placed.forward(), 0, card.canStepForward());
+    drawButton(placed.back(), Math.PI, card.canGoBack());
+    drawButton(placed.forward(), 0, card.canGoForward());
     if (card.isWatched()) {
       addGear(
           card,
@@ -907,7 +907,7 @@ final class BattleCardDrawer {
           .buttons()
           .add(new CardButton(oldest, new OldestButton(card), () -> card.goToOpening(now)));
     }
-    if (card.isHeld()) {
+    if (card.canGoToNewest()) {
       final int width = newestButtonWidth();
       final Rectangle newest =
           new Rectangle(placed.forward().x - BUTTON_GAP - width, top, width, height);

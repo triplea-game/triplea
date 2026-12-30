@@ -235,12 +235,8 @@ public final class BattleCard {
   @Getter private boolean badge;
   @Getter private boolean openedAgain;
 
-  /** Whether the player can step on to the battle before or after this one. */
   @Setter(AccessLevel.PACKAGE)
-  private boolean battleBefore;
-
-  @Setter(AccessLevel.PACKAGE)
-  private boolean battleAfter;
+  private boolean otherBattleGoingOn;
 
   private static final int BEFORE_FIRST_ROLL = -1;
   private static final int FOLLOWS_THE_BATTLE = -2;
@@ -775,12 +771,9 @@ public final class BattleCard {
     }
   }
 
-  boolean canStepBack() {
-    return canGoBack() || battleBefore;
-  }
-
-  boolean canStepForward() {
-    return canGoForward() || (openedAgain && (battleAfter || isWatched()));
+  /** Whether the card is not at the present, which others may wait for. */
+  boolean canGoToNewest() {
+    return isHeld() || (openedAgain && (isWatched() || otherBattleGoingOn));
   }
 
   boolean canGoBack() {
