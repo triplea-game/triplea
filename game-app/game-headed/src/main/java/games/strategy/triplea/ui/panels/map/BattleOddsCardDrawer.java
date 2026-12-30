@@ -2,6 +2,7 @@ package games.strategy.triplea.ui.panels.map;
 
 import static games.strategy.triplea.ui.panels.map.MapCardStyle.BAD;
 import static games.strategy.triplea.ui.panels.map.MapCardStyle.COUNT_FONT;
+import static games.strategy.triplea.ui.panels.map.MapCardStyle.DIVIDER;
 import static games.strategy.triplea.ui.panels.map.MapCardStyle.GAP_FROM_CENTER;
 import static games.strategy.triplea.ui.panels.map.MapCardStyle.GOOD;
 import static games.strategy.triplea.ui.panels.map.MapCardStyle.HEADLINE_FONT;
@@ -46,8 +47,9 @@ import java.util.function.Predicate;
 /**
  * Draws the battle odds cards in screen pixels so they stay readable at any zoom. Win, capture and
  * TUV are spelled out, TUV with ▲/▼, as well as colored, so the card reads without relying on
- * color. Below the headline, one short row per side gives the average units lost and surviving. The
- * gear at the end of the defender's row expands the card to show the battle options it fights with.
+ * color. Above that, one short row per side gives its TUV and power, and the average units lost and
+ * surviving. A thin line keeps what is expected apart from what the sides have now. The gear at the
+ * end of the defender's row expands the card to show the battle options it fights with.
  */
 final class BattleOddsCardDrawer {
   /** {@code pushedIntoView} is how far the card was moved to keep it on screen. */
@@ -153,12 +155,13 @@ final class BattleOddsCardDrawer {
     PlacedCard paint(final Point2D center, final Point offset) {
       final List<Segment> headline =
           headline(card, I18n.text("calc.BattleOddsCardDrawer.win"), BattleState.Side.OFFENSE);
-      final int headlineWidth = headline.stream().mapToInt(this::widthOf).sum();
-      int width = headlineWidth;
+      final int headlineWidth = widthOf(headline);
+      final int factsWidth = card.hasResult() ? factsWidth() : 0;
+      int width = factsWidth + headlineWidth;
       int height = headlineMetrics.getHeight();
       if (card.hasResult()) {
         width = Math.max(width, Math.max(rowWidth(card.attacker()), rowWidth(card.defender())));
-        height += 2 + 2 * countMetrics.getHeight();
+        height += 2 + 3 * countMetrics.getHeight();
       }
       final List<Option> options = expanded ? shownOptions() : List.of();
       if (!options.isEmpty()) {
@@ -186,8 +189,33 @@ final class BattleOddsCardDrawer {
 
       final int x = left + PADDING;
       int y = top + PADDING;
+      if (card.hasResult()) {
+        drawDivider(
+            x + factsWidth - LABEL_GAP,
+            y,
+            3 * countMetrics.getHeight() + 2 + headlineMetrics.getHeight());
+        g.setFont(COUNT_FONT);
+        g.setColor(card.calculating() ? STALE_TEXT : LABEL);
+        g.drawString(
+            I18n.text("calc.BattleOddsCardDrawer.expected"),
+            x + factsWidth,
+            y + countMetrics.getAscent());
+        y += countMetrics.getHeight();
+        drawRow(
+            I18n.text("calc.BattleOddsCardDrawer.attacker"),
+            card.attacker(),
+            x,
+            y + countMetrics.getAscent());
+        y += countMetrics.getHeight();
+        drawRow(
+            I18n.text("calc.BattleOddsCardDrawer.defender"),
+            card.defender(),
+            x,
+            y + countMetrics.getAscent());
+        y += countMetrics.getHeight() + 2;
+      }
       final int baseline = y + headlineMetrics.getAscent();
-      int segmentX = x;
+      int segmentX = x + factsWidth;
       for (final Segment segment : headline) {
         g.setFont(segment.font());
         g.setColor(card.calculating() ? STALE_TEXT : segment.color());
@@ -195,20 +223,6 @@ final class BattleOddsCardDrawer {
         segmentX += widthOf(segment);
       }
       y += headlineMetrics.getHeight();
-      if (card.hasResult()) {
-        y += 2;
-        drawRow(
-            I18n.text("calc.BattleOddsCardDrawer.attacker"),
-            card.attacker(),
-            x,
-            y + countMetrics.getAscent());
-        drawRow(
-            I18n.text("calc.BattleOddsCardDrawer.defender"),
-            card.defender(),
-            x,
-            y + countMetrics.getHeight() + countMetrics.getAscent());
-        y += 2 * countMetrics.getHeight();
-      }
       final List<OptionRow> optionRows = new ArrayList<>();
       if (!options.isEmpty()) {
         y += OPTION_ROW_GAP;
@@ -245,9 +259,7 @@ final class BattleOddsCardDrawer {
     /** Amber while the card fights with options other than the defaults. */
     private Rectangle drawGear(final int left, final int cardContentTop) {
       final int lineTop =
-          card.hasResult()
-              ? cardContentTop + headlineMetrics.getHeight() + 2 + countMetrics.getHeight()
-              : cardContentTop;
+          card.hasResult() ? cardContentTop + 2 * countMetrics.getHeight() : cardContentTop;
       final int lineHeight =
           card.hasResult() ? countMetrics.getHeight() : headlineMetrics.getHeight();
       g.setColor(card.options().equals(defaults) ? LABEL : RISKY);
@@ -378,24 +390,66 @@ final class BattleOddsCardDrawer {
     }
 
     private int rowWidth(final Side side) {
+      return factsWidth() + widthOf(expectedLosses(side));
+    }
+
+    private int widthOf(final List<Segment> segments) {
+      return segments.stream().mapToInt(this::widthOf).sum();
+    }
+
+    /** Up to where the expected numbers start. */
+    private int factsWidth() {
       return sideLabelWidth
           + LABEL_GAP
-          + expectedLosses(side).stream().mapToInt(this::widthOf).sum();
+          + columnWidth(BattleOddsCardDrawer::tuv)
+          + columnWidth(BattleOddsCardDrawer::power)
+          + LABEL_GAP;
+    }
+
+    private int columnWidth(final Function<Side, List<Segment>> column) {
+      return Math.max(
+              widthOf(column.apply(card.attacker())), widthOf(column.apply(card.defender())))
+          + LABEL_GAP;
+    }
+
+    private void drawDivider(final int x, final int top, final int height) {
+      g.setColor(DIVIDER);
+      g.fillRect(x, top, 1, height);
     }
 
     private void drawRow(final String label, final Side side, final int left, final int baseline) {
-      int x = left;
       g.setFont(LABEL_FONT);
       g.setColor(card.calculating() ? STALE_TEXT : LABEL);
-      g.drawString(label, x, baseline);
-      x += sideLabelWidth + LABEL_GAP;
-      for (final Segment segment : expectedLosses(side)) {
+      g.drawString(label, left, baseline);
+      final int tuvLeft = left + sideLabelWidth + LABEL_GAP;
+      drawSegments(tuv(side), tuvLeft, baseline);
+      drawSegments(power(side), tuvLeft + columnWidth(BattleOddsCardDrawer::tuv), baseline);
+      drawSegments(expectedLosses(side), left + factsWidth(), baseline);
+    }
+
+    private void drawSegments(final List<Segment> segments, final int left, final int baseline) {
+      int x = left;
+      for (final Segment segment : segments) {
         g.setFont(segment.font());
         g.setColor(card.calculating() ? STALE_TEXT : segment.color());
         g.drawString(segment.text(), x, baseline);
         x += widthOf(segment);
       }
     }
+  }
+
+  private static List<Segment> tuv(final Side side) {
+    return labeled("calc.BattleOddsCardDrawer.tuv", side.tuv());
+  }
+
+  private static List<Segment> power(final Side side) {
+    return labeled("calc.BattleCardDrawer.power", side.power());
+  }
+
+  private static List<Segment> labeled(final String label, final int number) {
+    return List.of(
+        new Segment(I18n.text(label) + " ", LABEL_FONT, LABEL),
+        new Segment(String.valueOf(number), COUNT_FONT, TEXT));
   }
 
   /** How many units a side loses and keeps on average. */
@@ -429,7 +483,7 @@ final class BattleOddsCardDrawer {
     final List<Segment> segments = new ArrayList<>(chances(card, winLabel, side));
     segments.add(
         new Segment(
-            HEADLINE_GAP + I18n.text("calc.BattleOddsCardDrawer.tuv") + " ", LABEL_FONT, LABEL));
+            HEADLINE_GAP + I18n.text("actions.BattleDisplay.tuvSwing") + " ", LABEL_FONT, LABEL));
     segments.add(
         new Segment(
             formatTuv(card.tuvSwing()),

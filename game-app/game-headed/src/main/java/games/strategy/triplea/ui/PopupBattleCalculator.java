@@ -7,6 +7,8 @@ import games.strategy.engine.data.GameStep;
 import games.strategy.engine.data.Territory;
 import games.strategy.engine.data.Unit;
 import games.strategy.engine.data.events.TerritoryListener;
+import games.strategy.triplea.delegate.battle.BattleState;
+import games.strategy.triplea.delegate.battle.IBattle.BattleType;
 import games.strategy.triplea.odds.calculator.AggregateResults;
 import games.strategy.triplea.odds.calculator.BattleCalculatorFactory;
 import games.strategy.triplea.odds.calculator.BattleOddsOptions;
@@ -16,8 +18,11 @@ import games.strategy.triplea.odds.calculator.IBattleCalculator;
 import games.strategy.triplea.odds.calculator.PendingBattleSetup;
 import games.strategy.triplea.settings.ClientSetting;
 import games.strategy.triplea.settings.GameSetting;
+import games.strategy.triplea.ui.panels.map.BattleCard;
 import games.strategy.triplea.ui.panels.map.BattleOddsCard;
 import games.strategy.triplea.ui.panels.map.BattleOddsCard.Side;
+import games.strategy.triplea.util.TuvCostsCalculator;
+import games.strategy.triplea.util.TuvUtils;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -478,6 +483,8 @@ final class PopupBattleCalculator {
             ? Double.NaN
             : (double) results.getAttackerCaptureCount() / results.getRollCount();
     final double tuvSwing;
+    final Side attacker;
+    final Side defender;
     try (GameData.Unlocker ignored = data.acquireReadLock()) {
       tuvSwing =
           results.getAverageTuvSwing(
@@ -486,18 +493,43 @@ final class PopupBattleCalculator {
               battle.defender(),
               battle.defendingUnits(),
               data);
+      attacker =
+          side(battle, BattleState.Side.OFFENSE, results.getAverageAttackingUnitsLeft(), data);
+      defender =
+          side(battle, BattleState.Side.DEFENSE, results.getAverageDefendingUnitsLeft(), data);
     }
     return Optional.of(
         new BattleOddsCard(
             battle.territory(),
             results.getAttackerWinPercent(),
             captureChance,
-            new Side(battle.attackingUnits().size(), results.getAverageAttackingUnitsLeft()),
-            new Side(battle.defendingUnits().size(), results.getAverageDefendingUnitsLeft()),
+            attacker,
+            defender,
             tuvSwing,
             false,
             battleOptions,
             BattleOddsOptions.optionsFor(battle)));
+  }
+
+  private static Side side(
+      final PendingBattleSetup battle,
+      final BattleState.Side side,
+      final double surviving,
+      final GameData data) {
+    final boolean attacks = side == BattleState.Side.OFFENSE;
+    final List<Unit> units = attacks ? battle.attackingUnits() : battle.defendingUnits();
+    final List<Unit> enemies = attacks ? battle.defendingUnits() : battle.attackingUnits();
+    final GamePlayer player = attacks ? battle.attacker() : battle.defender();
+    final int power =
+        new BattleStrengths(data, BattleType.NORMAL, battle.territory())
+            .of(side, units, enemies, true).values().stream()
+                .mapToInt(BattleCard.UnitStrength::power)
+                .sum();
+    return new Side(
+        units.size(),
+        surviving,
+        TuvUtils.getTuv(units, new TuvCostsCalculator().getCostsForTuv(player)),
+        power);
   }
 
   private synchronized void publish(final int refreshGeneration) {

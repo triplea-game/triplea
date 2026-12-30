@@ -44,7 +44,6 @@ class BattleOddsCardDrawerTest extends AbstractClientSettingTestCase {
 
     assertThat(closed.bounds().contains(closed.gear())).isTrue();
     assertThat(closed.gear().getMaxX()).isGreaterThan(closed.bounds().getMaxX() - 15);
-    assertThat(closed.gear().getMaxY()).isGreaterThan(closed.bounds().getMaxY() - 15);
     assertThat(open.gear().getY() - open.bounds().getY())
         .isEqualTo(closed.gear().getY() - closed.bounds().getY());
     assertThat(open.optionRows())
@@ -91,8 +90,8 @@ class BattleOddsCardDrawerTest extends AbstractClientSettingTestCase {
             territory,
             0.7,
             0.5,
-            new Side(6, 3.1),
-            new Side(5, 0.9),
+            new Side(6, 3.1, 18, 9),
+            new Side(5, 0.9, 15, 10),
             6,
             false,
             OPTIONS,

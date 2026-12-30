@@ -28,6 +28,7 @@ final class MapCardStyle {
   static final Color GOOD = new Color(110, 215, 110);
   static final Color RISKY = new Color(245, 195, 70);
   static final Color BAD = new Color(245, 105, 95);
+  static final Color DIVIDER = new Color(255, 255, 255, 51);
   static final int PADDING = 6;
   static final int GAP_FROM_CENTER = 22;
   static final int LABEL_GAP = 8;

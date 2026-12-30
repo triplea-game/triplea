@@ -2,6 +2,7 @@ package games.strategy.triplea.ui.panels.map;
 
 import static games.strategy.triplea.ui.panels.map.MapCardStyle.BAD;
 import static games.strategy.triplea.ui.panels.map.MapCardStyle.COUNT_FONT;
+import static games.strategy.triplea.ui.panels.map.MapCardStyle.DIVIDER;
 import static games.strategy.triplea.ui.panels.map.MapCardStyle.GOOD;
 import static games.strategy.triplea.ui.panels.map.MapCardStyle.HEADLINE_FONT;
 import static games.strategy.triplea.ui.panels.map.MapCardStyle.LABEL;
@@ -175,14 +176,14 @@ final class BattleCardDrawer {
 
   private static final String TUV_LEFT = "calc.BattleOddsCardDrawer.tuv";
   private static final String POWER_LEFT = "calc.BattleCardDrawer.power";
-  private static final String ATTACKER_WINS = "calc.BattleCardDrawer.attackerWins";
+  private static final String ATTACKER_WINS = "calc.BattleOddsCardDrawer.win";
   private static final BattleOddsCard WIDEST_ODDS =
       new BattleOddsCard(
           null,
           1,
           1,
-          new BattleOddsCard.Side(0, 0),
-          new BattleOddsCard.Side(0, 0),
+          new BattleOddsCard.Side(0, 0, 0, 0),
+          new BattleOddsCard.Side(0, 0, 0, 0),
           -100,
           false,
           null,
@@ -191,7 +192,6 @@ final class BattleCardDrawer {
   private static final Color DIE_BACKGROUND = new Color(240, 240, 240);
   private static final Color BAR_BACKGROUND = new Color(70, 70, 78);
   private static final Color HIDDEN = new Color(0, true);
-  private static final Color POWER_DIVIDER = new Color(255, 255, 255, 51);
   private static final Color BUTTON = new Color(84, 84, 96);
   private static final int FEW_DICE = 8;
   private static final int DIE_SIZE = 25;
@@ -397,7 +397,7 @@ final class BattleCardDrawer {
       final boolean rowAtBottom = row.y > placed.bounds().y;
       drawRow(row, result, !rowAtBottom);
       placed.buttons().add(new CardButton(row, new CloseButton(card), card::close));
-      g.setColor(POWER_DIVIDER);
+      g.setColor(DIVIDER);
       g.fillRect(firstPiece, rowAtBottom ? row.y : row.y + row.height, contentWidth(placed), 1);
       y += rowAtBottom ? 0 : row.height;
       // the row tells the TUV swing
@@ -417,7 +417,7 @@ final class BattleCardDrawer {
     int y = top;
     for (final Line line : lines) {
       if (line.divided()) {
-        g.setColor(POWER_DIVIDER);
+        g.setColor(DIVIDER);
         g.fillRect(
             firstPiece + DIVIDER_INSET, y + line.gapAbove() / 2, width - 2 * DIVIDER_INSET, 1);
       }
@@ -871,7 +871,7 @@ final class BattleCardDrawer {
   /** Tells that the losses and chances at the opening are not of the fight itself. */
   private Line predictionLine(final BattleCard card) {
     final String text =
-        openingResult(card).isPresent() ? I18n.text("calc.BattleCardDrawer.prediction") : " ";
+        openingResult(card).isPresent() ? I18n.text("calc.BattleOddsCardDrawer.expected") : " ";
     return new Line(List.of(text(text, COUNT_FONT, LABEL)), 0);
   }
 
@@ -1425,7 +1425,7 @@ final class BattleCardDrawer {
                 (left, middle) -> {
                   text.painter().paint(left, middle);
                   final int start = left + text.width() + LABEL_GAP;
-                  g.setColor(POWER_DIVIDER);
+                  g.setColor(DIVIDER);
                   g.fillRect(start, middle, left + contentWidth(placed) - DIVIDER_INSET - start, 1);
                 })),
         UNIT_LINE_GAP);
