@@ -28,7 +28,6 @@ import java.awt.Rectangle;
 import java.awt.geom.Point2D;
 import java.awt.image.BufferedImage;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.EnumMap;
 import java.util.EnumSet;
 import java.util.HashSet;
@@ -240,7 +239,7 @@ class BattleCardDrawerTest extends AbstractClientSettingTestCase {
   }
 
   @Test
-  void smallSidesAreNextToEachOtherAndStayThereWhenUnitsAreLost() {
+  void theDefenderIsAlwaysBelowTheAttacker() {
     final List<Unit> units = create("infantry", 3);
     final BattleCard card =
         new BattleCard(
@@ -257,24 +256,26 @@ class BattleCardDrawerTest extends AbstractClientSettingTestCase {
     card.setStrengths(EngineStrengths.in(territory("Karelia S.S.R.", gameData), gameData));
     card.ask(retreatQuestion(), 0);
     final PlacedCard before = draw(card, new Dimension(1200, 900));
-    final Rectangle defender = rightmostUnit(before);
     assertThat(before.hints()).hasSize(4);
-    assertThat(defender.y)
-        .as("level with the first row of the attacker")
-        .isEqualTo(before.hints().stream().mapToInt(hint -> hint.bounds().y).min().orElseThrow());
+    assertDefenderIsBelow(before);
 
     card.lose(Side.OFFENSE, units, 0);
 
     final PlacedCard after = draw(card, new Dimension(1200, 900));
     assertThat(after.hints()).hasSize(3);
-    assertThat(rightmostUnit(after).x - after.bounds().x).isEqualTo(defender.x - before.bounds().x);
+    assertDefenderIsBelow(after);
   }
 
-  private static Rectangle rightmostUnit(final PlacedCard placed) {
-    return placed.hints().stream()
-        .map(BattleCardDrawer.Hint::bounds)
-        .max(Comparator.comparingInt(bounds -> bounds.x))
-        .orElseThrow();
+  private static void assertDefenderIsBelow(final PlacedCard placed) {
+    final Rectangle defender =
+        placed.hints().stream()
+            .filter(hint -> hint.html().get().contains("armour"))
+            .map(BattleCardDrawer.Hint::bounds)
+            .findFirst()
+            .orElseThrow();
+    assertThat(placed.hints())
+        .filteredOn(hint -> !hint.html().get().contains("armour"))
+        .allSatisfy(hint -> assertThat(hint.bounds().getMaxY()).isLessThan(defender.y));
   }
 
   private List<Unit> create(final String unitType, final int count) {

@@ -178,7 +178,6 @@ final class BattleCardDrawer {
   static final int UNIT_LINE_GAP = 2;
   private static final int NUMBER_DIE_SIZE = 16;
   private static final int NUMBER_WIDTH = NUMBER_DIE_SIZE + 6;
-  private static final int SIDES_GAP = 14;
   private static final int BOX_DIE_SIZE = 12;
   private static final int BOX_PADDING = 5;
   private static final int BOX_TOP_PADDING = BOX_DIE_SIZE / 2;
@@ -604,11 +603,10 @@ final class BattleCardDrawer {
                     lines.add(lossesTitle(card, q, losses, dice, notPlaced));
                     lines.add(roomForLosses(losses, heightLeft - ANSWER_HEIGHT - ANSWER_GAP));
                   });
-          final List<Line> unitsLeft =
-              unitsLeftLines(
-                  card, q, countUnits(card, atStart(card)), Integer.MAX_VALUE, notPlaced);
+          final Map<Side, List<CountedUnits>> units = countUnits(card, atStart(card));
+          final List<Line> unitsLeft = unitsLeftLines(card, q, units, Integer.MAX_VALUE, notPlaced);
           if (!unitsLeft.isEmpty()) {
-            lines.add(emptyLineAsLargeAs(unitsLeft, card, roomForUnitsLeft(heightLeft)));
+            lines.add(emptyLineAsLargeAs(unitsLeft, units, roomForUnitsLeft(heightLeft)));
           }
           addLinesAtBottom(card, q, notPlaced, lines);
         });
@@ -1109,7 +1107,6 @@ final class BattleCardDrawer {
 
   /**
    * What each side has left, by the number the units hit at, for a player who decides on a retreat.
-   * The sides are next to each other when that is possible for the whole battle.
    */
   private List<Line> unitsLeftLines(
       final BattleCard card,
@@ -1123,35 +1120,22 @@ final class BattleCardDrawer {
     final Side first = card.sides().getFirst();
     final Side second = first.getOpposite();
     final List<Line> lines = new ArrayList<>();
-    final int widthOfFirst = widestAtStart(card, first, placed) + SIDES_GAP;
-    if (areSidesBesideEachOther(card, placed)) {
-      lines.addAll(
-          besideEachOther(
-              unitLinesThatFit(first, units.get(first), linesThatFit, placed),
-              unitLinesThatFit(second, units.get(second), linesThatFit, placed),
-              widthOfFirst));
-    } else {
-      // each side gets half of the lines, and those that the other side doesn't need
-      final int neededBySecond = allUnitLines(second, units, placed).size();
-      final int linesForFirst =
-          Math.max(linesThatFit - linesThatFit / 2, linesThatFit - neededBySecond);
-      lines.addAll(unitLinesThatFit(first, units.get(first), linesForFirst, placed));
-      lines.addAll(
-          unitLinesThatFit(second, units.get(second), linesThatFit - lines.size(), placed));
+    // each side gets half of the lines, and those that the other side doesn't need
+    final int neededBySecond = allUnitLines(second, units, placed).size();
+    final int linesForFirst =
+        Math.max(linesThatFit - linesThatFit / 2, linesThatFit - neededBySecond);
+    lines.addAll(unitLinesThatFit(first, units.get(first), linesForFirst, placed));
+    final int firstOfSecond = lines.size();
+    lines.addAll(unitLinesThatFit(second, units.get(second), linesThatFit - firstOfSecond, placed));
+    if (unitsInRows) {
+      lines.set(firstOfSecond, divided(lines.get(firstOfSecond)));
     }
-    lines.set(0, new Line(lines.getFirst().pieces(), DIVIDED_GAP, true));
+    lines.set(0, divided(lines.getFirst()));
     return lines;
   }
 
-  private boolean areSidesBesideEachOther(final BattleCard card, final PlacedCard placed) {
-    return unitsInRows
-        && card.sides().stream().mapToInt(side -> widestAtStart(card, side, placed)).sum()
-                + SIDES_GAP
-            <= MAX_LINE_WIDTH;
-  }
-
-  private int widestAtStart(final BattleCard card, final Side side, final PlacedCard placed) {
-    return widest(allUnitLines(side, countUnits(card, atStart(card)), placed));
+  private static Line divided(final Line line) {
+    return new Line(line.pieces(), DIVIDED_GAP, true);
   }
 
   /** Units hit at another number once their support is lost. */
@@ -1195,7 +1179,8 @@ final class BattleCardDrawer {
   }
 
   private int linesOfUnitsThatFit(final int height) {
-    return (height - DIVIDED_GAP + UNIT_LINE_GAP) / (unitLineHeight() + UNIT_LINE_GAP);
+    final int gaps = unitsInRows ? 2 * DIVIDED_GAP - UNIT_LINE_GAP : DIVIDED_GAP;
+    return (height - gaps + UNIT_LINE_GAP) / (unitLineHeight() + UNIT_LINE_GAP);
   }
 
   private int unitLineHeight() {
@@ -1208,10 +1193,17 @@ final class BattleCardDrawer {
 
   /** Fewer units can fill the lines of a number better, and can fit where all of them did not. */
   private Line emptyLineAsLargeAs(
-      final List<Line> unitLines, final BattleCard card, final int maxHeight) {
+      final List<Line> unitLines, final Map<Side, List<CountedUnits>> units, final int maxHeight) {
+    final int fewestLines =
+        units.values().stream()
+            .mapToInt(
+                side ->
+                    unitsInRows
+                        ? (int) side.stream().mapToInt(CountedUnits::number).distinct().count()
+                        : 1)
+            .sum();
     final boolean asWideAsNow =
-        areSidesBesideEachOther(card, notPlacedYet(card))
-            || (!unitsInRows && unitLines.size() == card.sides().size());
+        unitLines.size() <= fewestLines && (!unitsInRows || heightOf(unitLines) <= maxHeight);
     return new Line(
         List.of(
             new Piece(
@@ -1377,25 +1369,6 @@ final class BattleCardDrawer {
         (left, middle) ->
             SmallDie.draw(
                 g, number, diceSides, left, middle - NUMBER_DIE_SIZE / 2, NUMBER_DIE_SIZE));
-  }
-
-  /** Both sides next to each other, with the second one always at the same place. */
-  private static List<Line> besideEachOther(
-      final List<Line> first, final List<Line> second, final int widthOfFirst) {
-    return IntStream.range(0, Math.max(first.size(), second.size()))
-        .mapToObj(
-            line -> {
-              final List<Piece> pieces = new ArrayList<>();
-              if (line < first.size()) {
-                pieces.addAll(first.get(line).pieces());
-              }
-              pieces.add(space(widthOfFirst - widthOf(pieces)));
-              if (line < second.size()) {
-                pieces.addAll(second.get(line).pieces());
-              }
-              return new Line(pieces, UNIT_LINE_GAP);
-            })
-        .toList();
   }
 
   private static int widest(final List<Line> lines) {
