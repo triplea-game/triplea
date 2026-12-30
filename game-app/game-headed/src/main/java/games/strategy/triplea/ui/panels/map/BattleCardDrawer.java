@@ -442,6 +442,10 @@ final class BattleCardDrawer {
     drawLeaderToFarFight(fightOnScreen, placed.bounds());
     MapCardStyle.drawBox(g, placed.bounds(), BAR_BACKGROUND);
     drawRow(placed.bounds(), result, opensUp);
+    final String territory = card.getTerritory().getName();
+    if (!shorten(territory, HEADLINE_FONT, LISTED_NAME_WIDTH).equals(territory)) {
+      placed.hints().add(new Hint(placed.bounds(), () -> territory));
+    }
     g.setComposite(composite);
     return placed;
   }
@@ -493,10 +497,29 @@ final class BattleCardDrawer {
               space(LABEL_GAP / 2)),
           0);
     }
-    final Optional<Side> winner = card.getWinner();
-    final Side ahead =
-        winner.orElse(card.finalTuvSwing(Side.OFFENSE) > 0 ? Side.OFFENSE : Side.DEFENSE);
-    return resultLine(card, winner, ahead, card.finalTuvSwing(ahead));
+    final Side ahead = sideAhead(card);
+    return resultLine(card, card.getWinner(), ahead, card.finalTuvSwing(ahead));
+  }
+
+  private static Side sideAhead(final BattleCard card) {
+    return card.getWinner()
+        .orElse(card.finalTuvSwing(Side.OFFENSE) > 0 ? Side.OFFENSE : Side.DEFENSE);
+  }
+
+  private static String winnerText(final BattleCard card) {
+    return card.getWinner()
+        .map(side -> winsText(card, side))
+        .orElseGet(() -> I18n.text("calc.BattleCardDrawer.stalemate"));
+  }
+
+  private static String winsText(final BattleCard card, final Side side) {
+    return I18n.text("calc.BattleCardDrawer.wins", card.playerName(side));
+  }
+
+  private List<Piece> tuvSwing(final int swing) {
+    return List.of(
+        text(I18n.text("calc.BattleOddsCardDrawer.tuv") + " ", LABEL_FONT, LABEL),
+        text(swing == 0 ? "0" : (swing > 0 ? "+" : "−") + Math.abs(swing), COUNT_FONT, TEXT));
   }
 
   private Line resultLine(
@@ -506,7 +529,7 @@ final class BattleCardDrawer {
     pieces.add(
         text(
             winner
-                .map(side -> I18n.text("calc.BattleCardDrawer.wins", card.playerName(side)))
+                .map(side -> winsText(card, side))
                 .orElseGet(() -> I18n.text("calc.BattleCardDrawer.stalemate")),
             HEADLINE_FONT,
             TEXT));
@@ -515,9 +538,7 @@ final class BattleCardDrawer {
       if (winner.isEmpty() && swing != 0) {
         addFlag(card, ahead, pieces);
       }
-      pieces.add(text(I18n.text("calc.BattleOddsCardDrawer.tuv") + " ", LABEL_FONT, LABEL));
-      pieces.add(
-          text(swing == 0 ? "0" : (swing > 0 ? "+" : "−") + Math.abs(swing), COUNT_FONT, TEXT));
+      pieces.addAll(tuvSwing(swing));
     }
     pieces.add(space(LABEL_GAP / 2));
     return new Line(pieces, 0);
@@ -528,12 +549,28 @@ final class BattleCardDrawer {
     pieces.add(space(LABEL_GAP / 2));
   }
 
+  /** Where the battle was and who won, and below it how the sides did. */
   private List<Line> resultLines(final BattleCard card) {
-    final List<Line> lines = new ArrayList<>(List.of(resultLine(card)));
-    if (!card.isBombingRaid()) {
-      lines.addAll(unitChangeLines(card));
+    final Piece name =
+        text(
+            shorten(card.getTerritory().getName(), HEADLINE_FONT, LISTED_NAME_WIDTH) + SEPARATOR,
+            HEADLINE_FONT,
+            TEXT);
+    if (card.isBombingRaid()) {
+      return List.of(startingWith(name, resultLine(card)));
     }
+    final List<Piece> first = new ArrayList<>();
+    card.getWinner().ifPresent(side -> addFlag(card, side, first));
+    first.add(name);
+    first.add(text(winnerText(card), HEADLINE_FONT, TEXT));
+    first.add(space(LABEL_GAP / 2));
+    final List<Line> lines = new ArrayList<>(List.of(new Line(first, 0)));
+    lines.addAll(unitChangeLines(card));
     return lines;
+  }
+
+  private static Line startingWith(final Piece piece, final Line line) {
+    return new Line(Stream.concat(Stream.of(piece), line.pieces().stream()).toList(), 0);
   }
 
   /** What the winner lost and has left, and the other side too when it still has units. */
@@ -541,6 +578,14 @@ final class BattleCardDrawer {
     final Optional<Side> winner = card.getWinner();
     final boolean onlyWinner =
         winner.filter(side -> card.getUnitsLeftNow(side.getOpposite()).isEmpty()).isPresent();
+    final Side ahead = sideAhead(card);
+    final List<Piece> swing = new ArrayList<>();
+    if (showTuv) {
+      if (winner.isEmpty() && card.finalTuvSwing(ahead) != 0) {
+        addFlag(card, ahead, swing);
+      }
+      swing.addAll(tuvSwing(card.finalTuvSwing(ahead)));
+    }
     return card.sides().stream()
         .filter(side -> !onlyWinner || side == winner.orElseThrow())
         .map(
@@ -548,7 +593,16 @@ final class BattleCardDrawer {
               final List<Piece> counts =
                   unitCounts(
                       side, card.finalUnitsLost(side), card.getUnitsLeftNow(side).size(), LABEL);
-              return new Line(onlyWinner ? counts.subList(1, counts.size()) : counts, 0);
+              final List<Piece> pieces = new ArrayList<>();
+              if (!onlyWinner) {
+                pieces.add(counts.getFirst());
+              }
+              if (showTuv) {
+                pieces.addAll(side == ahead ? swing : List.of(space(widthOf(swing))));
+                pieces.add(space(LABEL_GAP));
+              }
+              pieces.addAll(counts.subList(1, counts.size()));
+              return new Line(pieces, 0);
             })
         .toList();
   }

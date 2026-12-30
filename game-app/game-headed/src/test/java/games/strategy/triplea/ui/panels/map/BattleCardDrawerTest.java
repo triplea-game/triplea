@@ -4,8 +4,11 @@ import static games.strategy.triplea.delegate.GameDataTestUtil.british;
 import static games.strategy.triplea.delegate.GameDataTestUtil.germans;
 import static games.strategy.triplea.delegate.GameDataTestUtil.territory;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import games.strategy.engine.data.GameData;
+import games.strategy.engine.data.Territory;
 import games.strategy.engine.data.Unit;
 import games.strategy.triplea.delegate.DiceRoll;
 import games.strategy.triplea.delegate.Die;
@@ -989,6 +992,39 @@ class BattleCardDrawerTest extends AbstractClientSettingTestCase {
     assertThat(unitHints(placed).stream().map(hint -> hint.html().get()))
         .anyMatch(text -> text.startsWith("1 battleship") && !text.contains("Damaged"))
         .anyMatch(text -> text.startsWith("2 battleship") && text.contains("Damaged"));
+  }
+
+  @Test
+  void aLongNameOnTheRowOfAFinishedBattleCanBeReadWithTheMouse() {
+    final Rectangle fight = new Rectangle(200, 200, 40, 40);
+    final List<Integer> hints =
+        Stream.of("Karelia", "The Territory With An Exceptionally Long Name")
+            .map(
+                name -> {
+                  final Territory territory = mock(Territory.class);
+                  when(territory.getName()).thenReturn(name);
+                  final BattleCard card =
+                      new BattleCard(
+                          territory,
+                          "Germans",
+                          "Russians",
+                          List.of(),
+                          List.of(),
+                          Map.of(),
+                          false,
+                          (side, lost) -> 0);
+                  card.end("Germans win", 0);
+                  return newDrawer(new Dimension(1000, 800))
+                      .drawBadge(
+                          card,
+                          new BattleCardSpot.Fight(fight, List.of(fight), new Point()),
+                          new BattleCardSpot())
+                      .hints()
+                      .size();
+                })
+            .toList();
+
+    assertThat(hints).containsExactly(0, 1);
   }
 
   @Test
