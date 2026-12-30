@@ -333,12 +333,27 @@ public class ProOddsCalculator {
             defendingUnits,
             bombardingUnits,
             checkSubmerge,
-            retreatWhenOnlyAirLeft);
+            retreatWhenOnlyAirLeft,
+            false);
     // NaN if the calculator has no data yet
     if (!Double.isNaN(result.getWinPercentage())) {
       proData.getBattleResults().put(battle, result);
     }
     return result;
+  }
+
+  /**
+   * Fights a battle a single time: the units remaining are those of that one battle. Planes leave
+   * once no land unit is left to take the territory.
+   */
+  ProBattleResult fightOnce(
+      final ProData proData,
+      final Territory t,
+      final Collection<Unit> attackingUnits,
+      final Collection<Unit> defendingUnits,
+      final Collection<Unit> bombardingUnits) {
+    return simulateBattle(
+        proData, t, attackingUnits, defendingUnits, bombardingUnits, false, true, true);
   }
 
   private ProBattleResult simulateBattle(
@@ -348,7 +363,8 @@ public class ProOddsCalculator {
       final Collection<Unit> defendingUnits,
       final Collection<Unit> bombardingUnits,
       final boolean checkSubmerge,
-      final boolean retreatWhenOnlyAirLeft) {
+      final boolean retreatWhenOnlyAirLeft,
+      final boolean once) {
     final GameData data = t.getData();
 
     final GamePlayer attacker = CollectionUtils.getAny(attackingUnits).getOwner();
@@ -376,7 +392,7 @@ public class ProOddsCalculator {
     }
 
     final int minArmySize = Math.min(mainBattleAttackers.size(), mainBattleDefenders.size());
-    final int runCount = Math.max(16, 100 - minArmySize);
+    final int runCount = once ? 1 : Math.max(16, 100 - minArmySize);
     AggregateResults results =
         calc.calculate(
             attacker,
@@ -392,6 +408,7 @@ public class ProOddsCalculator {
     // Hard Beta's capture floor sits inside the sampling noise of a small run, so a borderline
     // capture gets more runs before the AI commits to or drops the attack
     if (proData.isBeta()
+        && !once
         && !t.isWater()
         && Math.abs(capturePercentage(results) - proData.getMinWinPercentage())
             < BORDERLINE_CAPTURE_PERCENTAGE) {

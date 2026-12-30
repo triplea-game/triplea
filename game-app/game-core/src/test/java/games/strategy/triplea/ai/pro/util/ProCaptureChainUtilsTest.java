@@ -2,6 +2,7 @@ package games.strategy.triplea.ai.pro.util;
 
 import static games.strategy.triplea.delegate.GameDataTestUtil.addTo;
 import static games.strategy.triplea.delegate.GameDataTestUtil.armour;
+import static games.strategy.triplea.delegate.GameDataTestUtil.fighter;
 import static games.strategy.triplea.delegate.GameDataTestUtil.germans;
 import static games.strategy.triplea.delegate.GameDataTestUtil.infantry;
 import static games.strategy.triplea.delegate.GameDataTestUtil.makeGameLowLuck;
@@ -22,6 +23,7 @@ import games.strategy.triplea.delegate.Matches;
 import games.strategy.triplea.odds.calculator.ConcurrentBattleCalculator;
 import games.strategy.triplea.settings.ClientSetting;
 import games.strategy.triplea.xml.TestMapGameData;
+import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.sonatype.goodies.prefs.memory.MemoryPreferences;
@@ -64,6 +66,36 @@ class ProCaptureChainUtilsTest {
     assertThat(chain.armyCapturePercentages().get(0)).isLessThan(5);
     assertThat(chain.armyCapturePercentages().get(1)).isGreaterThan(90);
     assertThat(chain.capturePercentage()).isGreaterThan(90);
+  }
+
+  @Test
+  void simulatedNextArmyFacesWhatEachBattleLeaves() {
+    final List<Unit> defenders = garrison(germany, 8);
+
+    assertThat(
+            ProCaptureChainUtils.simulateCapture(
+                proData, calc, germany, defenders, List.of(russianArmour(5), russianArmour(4))))
+        .isBetween(50.0, 85.0);
+    assertThat(
+            ProCaptureChainUtils.simulateCapture(
+                proData, calc, germany, defenders, List.of(russianArmour(5))))
+        .isLessThan(5);
+  }
+
+  @Test
+  void simulatedPlanesLeaveWhenNoLandUnitIsLeftToTakeTheTerritory() {
+    final List<Unit> defenders = garrison(germany, 8);
+    final List<Unit> planes = new ArrayList<>(fighter(gameData).create(8, russians(gameData)));
+    planes.addAll(infantry(gameData).create(1, russians(gameData)));
+
+    assertThat(
+            ProCaptureChainUtils.simulateCapture(
+                proData,
+                calc,
+                germany,
+                defenders,
+                List.of(new Army(planes, List.of()), russianArmour(1))))
+        .isLessThan(5);
   }
 
   @Test
