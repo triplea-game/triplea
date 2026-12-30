@@ -37,53 +37,24 @@ class BattleStoryTest extends AbstractClientSettingTestCase {
   }
 
   @Test
-  void leftGoesThroughEveryRollAndOnToTheBattlesBefore() {
-    story.stepBack(playing, NOW);
-    assertThat(playing.isHeld()).isTrue();
-    story.stepBack(playing, NOW);
-    assertThat(playing.isAtOpening()).isTrue();
-
-    story.stepBack(playing, NOW);
-    assertThat(playing.isHeld()).as("follows its battle again").isFalse();
-    assertThat(story.getLookedAt()).contains(second);
-    assertThat(shownOnMap).containsExactly(second.getTerritory());
-
-    for (int step = 0; step < 4; step++) {
-      assertThat(story.getLookedAt()).contains(second);
-      story.stepBack(second, NOW);
-    }
-    assertThat(second.isBadge()).isTrue();
-    assertThat(story.getLookedAt()).contains(first);
-  }
-
-  @Test
-  void leftStopsBeforeTheFirstRollOfTheFirstBattle() {
-    story.open(first, NOW);
-
+  void theArrowsStayInTheBattle() {
     for (int i = 0; i < 5; i++) {
-      story.stepBack(first, NOW);
+      story.stepBack(playing, NOW);
+      story.stepBackRound(playing, NOW);
     }
-
-    assertThat(story.getLookedAt()).contains(first);
-    assertThat(first.isAtOpening()).isTrue();
-    assertThat(first.canStepBack()).isFalse();
-  }
-
-  @Test
-  void rightReturnsToTheOpeningOfTheBattleThatPlays() {
-    story.open(second, NOW);
-    story.stepForward(second, NOW);
-    assertThat(second.isHeld()).as("shows how it ended").isFalse();
-
-    story.stepForward(second, NOW);
-
-    assertThat(second.isBadge()).isTrue();
     assertThat(playing.isAtOpening()).isTrue();
-    story.stepForward(playing, NOW);
-    assertThat(playing.isHeld()).isTrue();
-    assertThat(playing.shownRoll()).isPresent();
-    story.stepForward(playing, NOW);
-    assertThat(playing.isHeld()).isFalse();
+    assertThat(playing.canGoBack()).isFalse();
+    assertThat(story.getLookedAt()).isEmpty();
+
+    story.open(first, NOW);
+    for (int i = 0; i < 5; i++) {
+      story.stepForward(first, NOW);
+      story.stepForwardRound(first, NOW);
+    }
+    assertThat(story.getLookedAt()).contains(first);
+    assertThat(first.canGoForward()).isFalse();
+    assertThat(first.canGoToNewest()).as("a way back to the present").isTrue();
+    assertThat(shownOnMap).isEmpty();
   }
 
   @Test
@@ -111,9 +82,6 @@ class BattleStoryTest extends AbstractClientSettingTestCase {
     story.goToOldest(second, NOW);
     assertThat(second.isAtOpening()).isTrue();
     assertThat(story.getLookedAt()).contains(second);
-
-    story.stepBack(second, NOW);
-    assertThat(story.getLookedAt()).as("left goes on from there").contains(first);
   }
 
   @Test
@@ -147,23 +115,25 @@ class BattleStoryTest extends AbstractClientSettingTestCase {
   void theLastBattleCanBeLeftWhenAllAreOver() {
     finish(playing);
     story.open(playing, NOW);
-    story.stepForward(playing, NOW);
+    assertThat(playing.canGoToNewest()).isTrue();
 
-    story.stepForward(playing, NOW);
+    story.goToNewest(playing, NOW);
 
     assertThat(playing.isBadge()).isTrue();
+    assertThat(shownOnMap).isEmpty();
   }
 
   @Test
-  void skippingGoesToTheNextBattleAndEndsTheOneThatPlays() {
+  void skippingReturnsToTheBattleThatPlaysBeforeItEndsIt() {
     story.open(first, NOW);
 
     story.skip(first, NOW);
-    assertThat(story.getLookedAt()).contains(second);
-    story.skip(second, NOW);
-    assertThat(skipped).as("still looking back").isZero();
+    assertThat(story.getLookedAt()).isEmpty();
+    assertThat(shownOnMap).containsExactly(playing.getTerritory());
+    story.stepBack(playing, NOW);
     story.skip(playing, NOW);
-    assertThat(skipped).as("back at its newest roll").isZero();
+    assertThat(playing.isHeld()).isFalse();
+    assertThat(skipped).as("only back at its newest roll").isZero();
     story.skip(playing, NOW);
     assertThat(skipped).isOne();
   }

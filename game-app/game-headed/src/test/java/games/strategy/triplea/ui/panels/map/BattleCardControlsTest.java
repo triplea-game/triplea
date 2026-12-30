@@ -691,10 +691,10 @@ class BattleCardControlsTest extends AbstractClientSettingTestCase {
     now += 1000;
     story.setCards(List.of(finished, card));
 
+    story.open(finished, now);
     tap(KeyEvent.VK_LEFT, 0);
-    assertThat(card.isHeld()).isTrue();
-    tap(KeyEvent.VK_LEFT, 0);
-    assertThat(finished.isOpenedAgain()).isTrue();
+    assertThat(finished.isHeld()).isTrue();
+    assertThat(card.isHeld()).as("the keys go to the battle that was opened").isFalse();
 
     tap(KeyEvent.VK_ENTER, 0);
     assertThat(finished.isBadge()).isTrue();
