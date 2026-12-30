@@ -32,6 +32,7 @@ import games.strategy.engine.data.Route;
 import games.strategy.engine.data.Territory;
 import games.strategy.engine.data.Unit;
 import games.strategy.triplea.ai.pro.data.ProTerritory;
+import games.strategy.triplea.attachments.TerritoryAttachment;
 import games.strategy.triplea.delegate.Matches;
 import games.strategy.triplea.delegate.remote.IMoveDelegate;
 import games.strategy.triplea.settings.ClientSetting;
@@ -49,7 +50,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
 import org.sonatype.goodies.prefs.memory.MemoryPreferences;
 import org.triplea.java.collections.CollectionUtils;
@@ -135,9 +136,11 @@ class ProNonCombatMoveAiTest {
 
   /// The Russian factory next to Eastern Europe draws all Germans east.
   @ParameterizedTest
-  @ValueSource(booleans = {true, false})
-  void oneUnitStaysOnACoastOnlyIfALandingCanReachIt(final boolean britishCanLand) {
+  @CsvSource({"true, 6, 1", "true, 2, 0", "false, 6, 0"})
+  void oneUnitStaysOnACoastOnlyIfALandingCanReachItAndItsIncomePaysForTheUnit(
+      final boolean britishCanLand, final int income, final int staying) throws Exception {
     final Territory westernEurope = territory("Western Europe", gameData);
+    TerritoryAttachment.getOrThrow(westernEurope).getPropertyOrThrow("production").setValue(income);
     final List<Unit> garrison = new ArrayList<>(infantry(gameData).create(4, germans(gameData)));
     addTo(westernEurope, garrison);
     addTo(territory("Belorussia", gameData), factory(gameData).create(1, russians(gameData)));
@@ -151,7 +154,7 @@ class ProNonCombatMoveAiTest {
     final ArgumentCaptor<MoveDescription> moves = ArgumentCaptor.forClass(MoveDescription.class);
     verify(moveDelegate, atLeast(0)).performMove(moves.capture());
     moves.getAllValues().forEach(move -> garrison.removeAll(move.getUnits()));
-    assertThat(garrison).hasSize(britishCanLand ? 1 : 0);
+    assertThat(garrison).hasSize(staying);
   }
 
   /// Only the fighter can reach Eastern Europe, so no land unit stops the tanks there.
