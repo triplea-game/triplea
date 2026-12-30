@@ -1033,6 +1033,10 @@ public final class BattleCard {
         - tuvOfUnits.applyAsInt(side, lostUntil(side, lastRoll));
   }
 
+  int finalUnitsLost(final Side side) {
+    return lostUntil(side, rolls.size() - 1).size();
+  }
+
   private Collection<Unit> shownLosses(final Side side) {
     final Set<Unit> lost = new LinkedHashSet<>(lostUntil(side, shownIndex()));
     lost.addAll(aboutToBeLost(side));

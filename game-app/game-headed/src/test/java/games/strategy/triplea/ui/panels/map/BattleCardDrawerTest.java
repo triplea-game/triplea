@@ -926,6 +926,31 @@ class BattleCardDrawerTest extends AbstractClientSettingTestCase {
     assertThat(widths.get(1) - widths.get(0)).isGreaterThan(80);
   }
 
+  @Test
+  void theRowOfAFinishedBattleTellsAboutBothSidesWhenNobodyWon() {
+    final Rectangle fight = new Rectangle(200, 200, 40, 40);
+    final List<Integer> heights =
+        Stream.of(true, false)
+            .map(
+                won -> {
+                  final List<Unit> units = allKindsOfUnits().subList(0, 4);
+                  final BattleCard card = newCard(units);
+                  if (!won) {
+                    card.lose(Side.OFFENSE, units, 0);
+                  }
+                  card.end("", 0);
+                  return newDrawer(new Dimension(1000, 800))
+                      .drawBadge(
+                          card,
+                          new BattleCardSpot.Fight(fight, List.of(fight), new Point()),
+                          new BattleCardSpot());
+                })
+            .map(badge -> badge.bounds().height)
+            .toList();
+
+    assertThat(heights.get(1)).isGreaterThan(heights.get(0));
+  }
+
   @ParameterizedTest
   @ValueSource(ints = {5, 300, 700})
   void aFinishedCardOpensAroundItsRowWithoutHidingTheUnitsBelow(final int fightY) {

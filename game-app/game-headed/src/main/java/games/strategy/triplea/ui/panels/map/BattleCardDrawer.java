@@ -314,7 +314,7 @@ final class BattleCardDrawer {
         card.isBombingRaid() || !showTuv
             ? List.of(titleLine(card))
             : List.of(titleLine(card), swingLine(card));
-    final Line result = resultLine(card);
+    final List<Line> result = resultLines(card);
     final Rectangle row =
         card.isOpenedAgain() ? placeRow(result, fightOnScreen, spot) : new Rectangle();
     final int headerHeight = header.stream().mapToInt(Line::height).sum() + ROW_GAP;
@@ -427,7 +427,7 @@ final class BattleCardDrawer {
   PlacedCard drawBadge(
       final BattleCard card, final Fight fightOnScreen, final BattleCardSpot spot) {
     final PlacedCard placed = notPlacedYet(card);
-    final Line result = resultLine(card);
+    final List<Line> result = resultLines(card);
     placed.bounds().setBounds(placeRow(result, fightOnScreen, spot));
     final boolean opensUp = spot.chooseWayToOpen(placed.bounds(), viewport);
     final Composite composite = g.getComposite();
@@ -466,7 +466,7 @@ final class BattleCardDrawer {
               BUTTON_WIDTH + LABEL_GAP / 2 + named.width() + 2 * BADGE_PADDING,
               height);
       MapCardStyle.drawBox(g, placed.bounds(), BAR_BACKGROUND);
-      drawRow(placed.bounds(), named, false);
+      drawRow(placed.bounds(), List.of(named), false);
       placed.buttons().add(new CardButton(placed.bounds(), new ListedBattle(card), () -> {}));
       list.add(placed);
     }
@@ -521,17 +521,43 @@ final class BattleCardDrawer {
     pieces.add(space(LABEL_GAP / 2));
   }
 
-  private Rectangle placeRow(final Line result, final Fight fight, final BattleCardSpot spot) {
+  private List<Line> resultLines(final BattleCard card) {
+    final List<Line> lines = new ArrayList<>(List.of(resultLine(card)));
+    if (!card.isBombingRaid()) {
+      lines.addAll(unitChangeLines(card));
+    }
+    return lines;
+  }
+
+  /** What the winner lost and has left, and the other side too when it still has units. */
+  private List<Line> unitChangeLines(final BattleCard card) {
+    final Optional<Side> winner = card.getWinner();
+    final boolean onlyWinner =
+        winner.filter(side -> card.getUnitsLeftNow(side.getOpposite()).isEmpty()).isPresent();
+    return card.sides().stream()
+        .filter(side -> !onlyWinner || side == winner.orElseThrow())
+        .map(
+            side -> {
+              final List<Piece> counts =
+                  unitCounts(
+                      side, card.finalUnitsLost(side), card.getUnitsLeftNow(side).size(), LABEL);
+              return new Line(onlyWinner ? counts.subList(1, counts.size()) : counts, 0);
+            })
+        .toList();
+  }
+
+  private Rectangle placeRow(
+      final List<Line> result, final Fight fight, final BattleCardSpot spot) {
     return spot.placeRow(
         new Dimension(
-            BUTTON_WIDTH + LABEL_GAP / 2 + result.width() + 2 * BADGE_PADDING,
-            Math.max(FOLD_BUTTON_HEIGHT, result.height()) + 2 * BADGE_PADDING),
+            BUTTON_WIDTH + LABEL_GAP / 2 + widest(result) + 2 * BADGE_PADDING,
+            Math.max(FOLD_BUTTON_HEIGHT, heightOf(result)) + 2 * BADGE_PADDING),
         fight.bounds(),
         viewport);
   }
 
   /** The same in both forms of the card, so that its arrow stays under the mouse. */
-  private void drawRow(final Rectangle row, final Line result, final boolean arrowUp) {
+  private void drawRow(final Rectangle row, final List<Line> result, final boolean arrowUp) {
     final int middle = (int) row.getCenterY();
     final Rectangle arrow =
         new Rectangle(
@@ -540,11 +566,8 @@ final class BattleCardDrawer {
             BUTTON_WIDTH,
             FOLD_BUTTON_HEIGHT);
     drawButton(arrow, arrowUp ? -Math.PI / 2 : Math.PI / 2, true);
-    int x = arrow.x + arrow.width + LABEL_GAP / 2;
-    for (final Piece piece : result.pieces()) {
-      piece.painter().paint(x, middle);
-      x += piece.width();
-    }
+    paintLines(
+        result, arrow.x + arrow.width + LABEL_GAP / 2, middle - heightOf(result) / 2, row.width);
   }
 
   private static PlacedCard notPlacedYet(final BattleCard card) {
