@@ -69,7 +69,7 @@ final class BattleOddsCardDrawer {
     g.setRenderingHint(
         RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
     final List<PlacedCard> placed = new ArrayList<>();
-    final List<Rectangle> cardsOnMap = new ArrayList<>();
+    final List<Rectangle> cardsOnScreen = new ArrayList<>();
     for (final BattleOddsCard card : cards) {
       placed.add(
           new CardPainter(g, card, viewport)
@@ -77,7 +77,7 @@ final class BattleOddsCardDrawer {
                   siteOnMap.apply(card.territory()),
                   territoryCenterOnScreen.apply(card.territory()),
                   draggedOffset.apply(card.territory()),
-                  cardsOnMap));
+                  cardsOnScreen));
     }
     return placed;
   }
@@ -118,7 +118,7 @@ final class BattleOddsCardDrawer {
         final BattleOddsCardPlacer.Site site,
         final Point2D center,
         final Point offset,
-        final List<Rectangle> cardsOnMap) {
+        final List<Rectangle> cardsOnScreen) {
       final List<Segment> headline = headline();
       int width = headline.stream().mapToInt(this::widthOf).sum();
       int height = headlineMetrics.getHeight();
@@ -142,9 +142,14 @@ final class BattleOddsCardDrawer {
         onMap =
             new Rectangle(BattleOddsCardPlacer.keepInView(wanted, size, view, site.center()), size);
       } else {
-        onMap = new Rectangle(BattleOddsCardPlacer.place(size, site, cardsOnMap, view), size);
+        // on a map that repeats, cards side by side on screen can be a whole map apart
+        final List<Rectangle> otherCards =
+            cardsOnScreen.stream()
+                .map(other -> new Rectangle(other.x - dx, other.y - dy, other.width, other.height))
+                .toList();
+        onMap = new Rectangle(BattleOddsCardPlacer.place(size, site, otherCards, view), size);
         // not for a dragged card, or the others would dodge it
-        cardsOnMap.add(onMap);
+        cardsOnScreen.add(new Rectangle(onMap.x + dx, onMap.y + dy, width, height));
       }
       final int left = onMap.x + dx;
       final int top = onMap.y + dy;
