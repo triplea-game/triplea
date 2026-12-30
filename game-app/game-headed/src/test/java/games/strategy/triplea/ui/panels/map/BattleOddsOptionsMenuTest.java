@@ -73,7 +73,7 @@ class BattleOddsOptionsMenuTest extends AbstractClientSettingTestCase {
     final JPopupMenu menu =
         menu(EnumSet.of(Option.ATTACKER_LOSS_ORDER, Option.RETREAT_WHEN_ONLY_AIR_LEFT), chosen);
 
-    all(menu, JRadioButton.class).getLast().doClick();
+    radioButton(menu, LossOrder.TANKS_LAST.text()).doClick();
     find(menu, JCheckBox.class).doClick();
 
     assertThat(chosen.get().attackerLossOrder()).isEqualTo(LossOrder.TANKS_LAST);
@@ -153,6 +153,23 @@ class BattleOddsOptionsMenuTest extends AbstractClientSettingTestCase {
     find(menu, JCheckBox.class).doClick();
 
     assertThat(ClientSetting.spinBattleDice.getValueOrThrow()).isFalse();
+  }
+
+  @Test
+  void theUnitSizeStartsAtMediumAndCanBeChanged() {
+    final JPopupMenu menu = BattleOddsOptionsMenu.forWatching();
+    assertThat(radioButton(menu, "Medium").isSelected()).isTrue();
+
+    radioButton(menu, "Large").doClick();
+
+    assertThat(ClientSetting.battleCardUnitSize.getValueOrThrow()).isEqualTo(48);
+  }
+
+  private static JRadioButton radioButton(final JPopupMenu menu, final String text) {
+    return all(menu, JRadioButton.class).stream()
+        .filter(button -> button.getText().equals(text))
+        .findFirst()
+        .orElseThrow();
   }
 
   @ParameterizedTest

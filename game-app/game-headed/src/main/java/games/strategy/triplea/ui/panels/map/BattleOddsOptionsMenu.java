@@ -5,6 +5,7 @@ import games.strategy.triplea.odds.calculator.BattleOddsOptions;
 import games.strategy.triplea.odds.calculator.BattleOddsOptions.LossOrder;
 import games.strategy.triplea.odds.calculator.BattleOddsOptions.Option;
 import games.strategy.triplea.settings.ClientSetting;
+import java.awt.FlowLayout;
 import java.awt.Font;
 import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
@@ -166,6 +167,7 @@ final class BattleOddsOptionsMenu {
     addSetting(panel, "calc.BattleCardDrawer.showBoosts", ClientSetting.showBattleBoosts);
     addSetting(panel, "calc.BattleCardDrawer.showExpectedHits", ClientSetting.showExpectedHits);
     addSetting(panel, "calc.BattleCardDrawer.unitsInRows", ClientSetting.battleUnitsInRows);
+    addRow(panel, new JLabel(I18n.text("calc.BattleCardDrawer.unitSize")), unitSizes());
     addSetting(
         panel,
         "settings.ClientSettingSwingUiBinding.confirmDefensiveRolls.title",
@@ -174,6 +176,25 @@ final class BattleOddsOptionsMenu {
         panel,
         "settings.ClientSettingSwingUiBinding.confirmEnemyCasualties.title",
         ClientSetting.confirmEnemyCasualties);
+  }
+
+  private static JPanel unitSizes() {
+    final JPanel sizes = new JPanel(new FlowLayout(FlowLayout.TRAILING, 0, 0));
+    final ButtonGroup group = new ButtonGroup();
+    addUnitSize(sizes, group, "calc.BattleCardDrawer.unitSize.small", 26);
+    addUnitSize(sizes, group, "calc.BattleCardDrawer.unitSize.medium", 36);
+    addUnitSize(sizes, group, "calc.BattleCardDrawer.unitSize.large", 48);
+    return sizes;
+  }
+
+  private static void addUnitSize(
+      final JPanel sizes, final ButtonGroup group, final String textKey, final int size) {
+    final JRadioButton button =
+        new JRadioButton(
+            I18n.text(textKey), size == ClientSetting.battleCardUnitSize.getValueOrThrow());
+    button.addActionListener(e -> ClientSetting.battleCardUnitSize.setValueAndFlush(size));
+    group.add(button);
+    sizes.add(button);
   }
 
   private static void addAiTurns(final JPanel panel, final JPopupMenu menu) {

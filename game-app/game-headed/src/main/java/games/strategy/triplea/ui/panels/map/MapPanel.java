@@ -147,6 +147,7 @@ public class MapPanel extends ImageScrollerLargeView {
           battleStory,
           MapPanel::currentTimeMillis);
   private final Consumer<GameSetting<Boolean>> battleCardLookChanged = setting -> repaint();
+  private final Consumer<GameSetting<Integer>> battleCardUnitSizeChanged = setting -> repaint();
   private volatile boolean waitingBattlesUsable = true;
   private volatile boolean farBattlesListed;
   private List<BattleCardDrawer.Hint> waitingBattleHints = List.of();
@@ -930,6 +931,7 @@ public class MapPanel extends ImageScrollerLargeView {
     ClientSetting.showBattleBoosts.addListener(battleCardLookChanged);
     ClientSetting.showExpectedHits.addListener(battleCardLookChanged);
     ClientSetting.battleUnitsInRows.addListener(battleCardLookChanged);
+    ClientSetting.battleCardUnitSize.addListener(battleCardUnitSizeChanged);
   }
 
   @Override
@@ -937,6 +939,7 @@ public class MapPanel extends ImageScrollerLargeView {
     ClientSetting.showBattleBoosts.removeListener(battleCardLookChanged);
     ClientSetting.showExpectedHits.removeListener(battleCardLookChanged);
     ClientSetting.battleUnitsInRows.removeListener(battleCardLookChanged);
+    ClientSetting.battleCardUnitSize.removeListener(battleCardUnitSizeChanged);
     super.removeNotify();
   }
 

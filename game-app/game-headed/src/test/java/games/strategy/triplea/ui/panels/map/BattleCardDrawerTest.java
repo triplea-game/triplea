@@ -335,7 +335,9 @@ class BattleCardDrawerTest extends AbstractClientSettingTestCase {
   @ValueSource(booleans = {true, false})
   void asManyOfTheUnitsLeftAreShownAsFit(final boolean inRows) {
     ClientSetting.battleUnitsInRows.setValue(inRows);
-    final int lineHeight = inRows ? BattleCardDrawer.UNIT_SIZE : BattleCardDrawer.BOX_HEIGHT;
+    final int unitSize = 26;
+    ClientSetting.battleCardUnitSize.setValue(unitSize);
+    final int lineHeight = inRows ? unitSize : BattleCardDrawer.boxHeight(unitSize);
     final BattleCard card =
         new BattleCard(
             territory("1 Sea Zone", gameData),

@@ -202,7 +202,7 @@ final class BattleCardDrawer {
   private static final double SIZE_AT_START = 0.35;
   private static final int BAR_WIDTH = 60;
   private static final int BAR_HEIGHT = 6;
-  static final int UNIT_SIZE = 26;
+  private static final int WIDEST_FLAG = 26;
   static final int UNIT_LINE_GAP = 2;
   private static final int NUMBER_DIE_SIZE = 16;
   private static final int NUMBER_WIDTH = NUMBER_DIE_SIZE + 6;
@@ -210,7 +210,6 @@ final class BattleCardDrawer {
   private static final int BOX_PADDING = 5;
   private static final int BOX_TOP_PADDING = BOX_DIE_SIZE / 2;
   private static final int BOX_GAP = 6;
-  static final int BOX_HEIGHT = BOX_DIE_SIZE / 2 + BOX_TOP_PADDING + UNIT_SIZE + 2;
   private static final Color BOX_BORDER = new Color(150, 145, 140);
   private static final int HINT_GAP = 6;
   static final int ROW_GAP = 3;
@@ -233,7 +232,6 @@ final class BattleCardDrawer {
   private static final int BOOST_ARROW = 8;
   private static final Color RETREAT_ARROW = new Color(245, 195, 70);
   private static final double DISABLED_OPACITY = 0.35;
-  private static final int LOSS_ROW_HEIGHT = 27;
   private static final int LOSS_BUTTON_WIDTH = 28;
   private static final int LOSS_BUTTON_HEIGHT = 21;
   private static final int PICKED_WIDTH = 28;
@@ -261,6 +259,7 @@ final class BattleCardDrawer {
   private final boolean showBoosts = ClientSetting.showBattleBoosts.getValueOrThrow();
   private final boolean showExpectedHits = ClientSetting.showExpectedHits.getValueOrThrow();
   private final boolean unitsInRows = ClientSetting.battleUnitsInRows.getValueOrThrow();
+  private final int unitSize = ClientSetting.battleCardUnitSize.getValueOrThrow();
   private final BiConsumer<BattleQuestion, Rectangle> chooseDestination;
   private final BiConsumer<BattleCard, Rectangle> chooseFightOptions;
 
@@ -351,7 +350,7 @@ final class BattleCardDrawer {
         spot.keepSize(
             new Dimension(neededWidth, neededHeight),
             viewport,
-            List.of(showDice, unitsInRows, showExpectedHits),
+            List.of(showDice, unitsInRows, showExpectedHits, unitSize),
             () -> largestInBattle(card, 2 * PADDING + headerHeight + sideRowsHeight));
     final Dimension size =
         card.isOpenedAgain()
@@ -525,7 +524,7 @@ final class BattleCardDrawer {
   }
 
   private void addFlag(final BattleCard card, final Side side, final List<Piece> pieces) {
-    pieces.add(picture(pictures.flag().apply(card.playerName(side))));
+    pieces.add(picture(pictures.flag().apply(card.playerName(side)), WIDEST_FLAG));
     pieces.add(space(LABEL_GAP / 2));
   }
 
@@ -1531,7 +1530,11 @@ final class BattleCardDrawer {
   }
 
   private int unitLineHeight() {
-    return unitsInRows ? UNIT_SIZE : BOX_HEIGHT;
+    return unitsInRows ? unitSize : boxHeight(unitSize);
+  }
+
+  static int boxHeight(final int unitSize) {
+    return BOX_DIE_SIZE / 2 + BOX_TOP_PADDING + unitSize + 2;
   }
 
   private static int roomForUnitsLeft(final int heightLeft) {
@@ -1553,7 +1556,7 @@ final class BattleCardDrawer {
       fewestLines += unitsInRows ? numbers : 1;
       neverAtOnce += unitsInRows ? Math.max(0, numbers - card.mostNumbersAtOnce(side)) : 0;
     }
-    final int height = heightOf(unitLines) - neverAtOnce * (UNIT_SIZE + UNIT_LINE_GAP);
+    final int height = heightOf(unitLines) - neverAtOnce * (unitSize + UNIT_LINE_GAP);
     final boolean asWideAsNow =
         unitLines.size() <= fewestLines + (unitsInRows ? 1 : 0)
             && (!unitsInRows || heightOf(unitLines) <= maxHeight);
@@ -1701,15 +1704,15 @@ final class BattleCardDrawer {
     final int width = widthOf(pictures) - LABEL_GAP + 2 * BOX_PADDING;
     return new Piece(
         width,
-        BOX_HEIGHT,
+        boxHeight(unitSize),
         (left, middle) -> {
-          final int top = middle - BOX_HEIGHT / 2 + BOX_DIE_SIZE / 2;
+          final int top = middle - boxHeight(unitSize) / 2 + BOX_DIE_SIZE / 2;
           g.setColor(BOX_BORDER);
           g.setStroke(new BasicStroke(1f));
-          g.drawRoundRect(left, top, width - 1, BOX_HEIGHT - BOX_DIE_SIZE / 2 - 1, 6, 6);
+          g.drawRoundRect(left, top, width - 1, boxHeight(unitSize) - BOX_DIE_SIZE / 2 - 1, 6, 6);
           int x = left + BOX_PADDING;
           for (final Piece picture : pictures) {
-            picture.painter().paint(x, top + BOX_TOP_PADDING + UNIT_SIZE / 2);
+            picture.painter().paint(x, top + BOX_TOP_PADDING + unitSize / 2);
             x += picture.width();
           }
           SmallDie.draw(
@@ -1752,7 +1755,7 @@ final class BattleCardDrawer {
         (left, middle) -> {
           text.painter().paint(left, middle);
           final Rectangle bounds =
-              new Rectangle(left, middle - UNIT_SIZE / 2, text.width(), UNIT_SIZE);
+              new Rectangle(left, middle - unitSize / 2, text.width(), unitSize);
           placed
               .hints()
               .add(
@@ -1831,7 +1834,7 @@ final class BattleCardDrawer {
               List.of(
                   new Piece(
                       lossLineWidth(losses, columns, lineCount, width),
-                      LOSS_ROW_HEIGHT,
+                      unitSize + 1,
                       (left, middle) -> {
                         final int columnWidth =
                             (contentWidth(placed) - (columns - 1) * columnGap) / columns;
@@ -1847,9 +1850,9 @@ final class BattleCardDrawer {
                                 lossUnitsWidth(losses, column * lineCount, lineCount),
                                 new Rectangle(
                                     left + column * (columnWidth + columnGap),
-                                    middle - LOSS_ROW_HEIGHT / 2,
+                                    middle - (unitSize + 1) / 2,
                                     columnWidth,
-                                    LOSS_ROW_HEIGHT));
+                                    unitSize + 1));
                           }
                         }
                       })),
@@ -1887,8 +1890,8 @@ final class BattleCardDrawer {
         + PICKED_WIDTH;
   }
 
-  private static int lossLinesThatFit(final int heightLeft) {
-    return Math.max(1, (heightLeft - 2 * DIVIDED_GAP - 20) / LOSS_ROW_HEIGHT);
+  private int lossLinesThatFit(final int heightLeft) {
+    return Math.max(1, (heightLeft - 2 * DIVIDED_GAP - 20) / (unitSize + 1));
   }
 
   /** With room beside the buttons for how much of a boost is lost, where it can be. */
@@ -1950,7 +1953,7 @@ final class BattleCardDrawer {
         List.of(
             new Piece(
                 lossLineWidth(losses, columns, anyRow, width),
-                Math.min(lines, linesThatFit) * LOSS_ROW_HEIGHT,
+                Math.min(lines, linesThatFit) * (unitSize + 1),
                 (left, middle) -> {})),
         0);
   }
@@ -1968,7 +1971,7 @@ final class BattleCardDrawer {
                 0,
                 0,
                 (left, top) -> {
-                  final int height = linesShown * LOSS_ROW_HEIGHT;
+                  final int height = linesShown * (unitSize + 1);
                   final int x = left + contentWidth(placed) + (PADDING - SCROLL_BAR_WIDTH) / 2;
                   final int thumbTop = top + height * firstLine / lineCount;
                   final int thumbHeight = height * linesShown / lineCount;
@@ -2565,13 +2568,13 @@ final class BattleCardDrawer {
     final int width = picture.width() + 1 + widthOf(counts);
     return new Piece(
         width + LABEL_GAP,
-        UNIT_SIZE,
+        unitSize,
         (left, middle) -> {
           placed
               .hints()
               .add(
                   new Hint(
-                      new Rectangle(left, middle - UNIT_SIZE / 2, width, UNIT_SIZE),
+                      new Rectangle(left, middle - unitSize / 2, width, unitSize),
                       () -> unitHint(units)));
           picture.painter().paint(left, middle);
           int x = left + picture.width() + 1;
@@ -2617,8 +2620,12 @@ final class BattleCardDrawer {
   }
 
   private Piece picture(final Image image) {
+    return picture(image, unitSize);
+  }
+
+  private Piece picture(final Image image, final int size) {
     final double scale =
-        Math.min(1, UNIT_SIZE / (double) Math.max(image.getWidth(null), image.getHeight(null)));
+        Math.min(1, size / (double) Math.max(image.getWidth(null), image.getHeight(null)));
     final int width = (int) Math.round(image.getWidth(null) * scale);
     final int height = (int) Math.round(image.getHeight(null) * scale);
     return new Piece(
@@ -2630,13 +2637,13 @@ final class BattleCardDrawer {
   /** Dark ships and tanks would be hard to see on the card. */
   Piece framedUnit(final ImageKey unit) {
     final Piece picture = picture(pictures.unit().apply(unit));
-    final int width = UNIT_SIZE + 4;
+    final int width = unitSize + 4;
     return new Piece(
         width,
-        UNIT_SIZE,
+        unitSize,
         (left, middle) -> {
           g.setColor(UNIT_BACKGROUND);
-          g.fillRoundRect(left, middle - UNIT_SIZE / 2, width, UNIT_SIZE, 5, 5);
+          g.fillRoundRect(left, middle - unitSize / 2, width, unitSize, 5, 5);
           picture.painter().paint(left + (width - picture.width()) / 2, middle);
         });
   }
