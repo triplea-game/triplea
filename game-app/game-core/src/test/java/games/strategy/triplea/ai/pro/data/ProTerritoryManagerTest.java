@@ -2,6 +2,7 @@ package games.strategy.triplea.ai.pro.data;
 
 import static games.strategy.triplea.delegate.GameDataTestUtil.aaGun;
 import static games.strategy.triplea.delegate.GameDataTestUtil.addTo;
+import static games.strategy.triplea.delegate.GameDataTestUtil.armour;
 import static games.strategy.triplea.delegate.GameDataTestUtil.british;
 import static games.strategy.triplea.delegate.GameDataTestUtil.factory;
 import static games.strategy.triplea.delegate.GameDataTestUtil.fighter;
@@ -147,6 +148,33 @@ class ProTerritoryManagerTest {
     manager.populateEnemyAttackOptions(List.of(), List.of(france));
 
     assertThat(manager.getEnemyAttackOptions().getMax(france).getMaxAmphibUnits()).contains(cargo);
+  }
+
+  /// The empty transport has to sail home for the infantry. The tank is next to it on its way back.
+  @Test
+  void enemyTransportFetchesUnitsAshoreRatherThanAnotherTransportsCargo() {
+    final GamePlayer british = british(transportData);
+    final Territory europe = territory("Northwestern Europe", transportData);
+    final Territory britain = territory("United Kingdom", transportData);
+    removeFrom(britain, britain.getUnits());
+    final List<Unit> ashore = infantry(transportData).create(2, british);
+    addTo(britain, ashore);
+    final List<Unit> transports = transport(transportData).create(2, british);
+    final Unit cargo = armour(transportData).create(british);
+    cargo.setTransportedBy(transports.get(0));
+    final Territory zone = territory("5 Sea Zone", transportData);
+    removeFrom(zone, zone.getUnits());
+    addTo(zone, transports);
+    addTo(zone, List.of(cargo));
+
+    final ProData proData = new ProData();
+    proData.initializeSimulation(null, transportData, germans(transportData));
+    final ProTerritoryManager manager = new ProTerritoryManager(null, proData);
+    manager.populateEnemyAttackOptions(List.of(), List.of(europe));
+
+    assertThat(manager.getEnemyAttackOptions().getMax(europe).getMaxAmphibUnits())
+        .contains(cargo, ashore.get(0), ashore.get(1))
+        .doesNotHaveDuplicates();
   }
 
   private static void barTransportsFrom(final Territory seaZone, final GameData data)
