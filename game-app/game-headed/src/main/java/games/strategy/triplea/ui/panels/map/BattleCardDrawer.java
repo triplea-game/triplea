@@ -320,7 +320,7 @@ final class BattleCardDrawer {
       final Function<Territory, Point2D> territoryOnScreen) {
     final Rectangle2D fight = fightOnScreen.bounds();
     final PlacedCard placed = notPlacedYet(card);
-    final List<Line> sideRows = card.sides().stream().map(side -> sideRow(card, side)).toList();
+    final List<Line> sideRows = sideRows(card);
     final List<Line> header = header(card);
     final List<Line> result = resultLines(card);
     final Rectangle row =
@@ -626,20 +626,14 @@ final class BattleCardDrawer {
       }
     }
     if (card.getOpeningOdds() != null) {
-      width = Math.max(width, widthOf(openingChances(WIDEST_ODDS, Side.OFFENSE)));
+      width = Math.max(width, widthOf(openingChances(card, WIDEST_ODDS, Side.OFFENSE)));
     }
     final int mostTuv = widestOfSides(card, card::startingTuv);
     if (!card.isBombingRaid()) {
-      final int powerWidth =
-          widestOfSides(card, side -> widthOf(labeled(POWER_LEFT, card.startingPower(side))));
-      final Line row = sideRow(card, Side.OFFENSE);
       width =
           Math.max(
               width,
-              row.width()
-                  - widthOf(labeled(POWER_LEFT, card.powerLeft(Side.OFFENSE)))
-                  + powerWidth
-                  + (card.isAtOpening() ? widthOf(tuvColumn(card, Side.OFFENSE)) : 0));
+              factsWidth(card) + widestOfSides(card, side -> mostUnitCountsWidth(card, side)));
     }
     for (final Side side : card.sides()) {
       final int swingWidth = swingLine(card.playerName(side) + " +" + mostTuv).width();
@@ -823,12 +817,15 @@ final class BattleCardDrawer {
   private Optional<Line> openingOddsLine(final BattleCard card) {
     return Optional.ofNullable(card.getOpeningOdds())
         .filter(odds -> card.isAtOpening())
-        .flatMap(odds -> odds(odds.odds(), result -> openingChances(result, odds.side())))
+        .flatMap(odds -> odds(odds.odds(), result -> openingChances(card, result, odds.side())))
         .map(odds -> new Line(odds, ROW_GAP));
   }
 
-  private List<Piece> openingChances(final BattleOddsCard odds, final Side side) {
-    return pieces(BattleOddsCardDrawer.chances(odds, I18n.text(ATTACKER_WINS), side));
+  private List<Piece> openingChances(
+      final BattleCard card, final BattleOddsCard odds, final Side side) {
+    final List<Piece> chances = new ArrayList<>(List.of(space(factsWidth(card))));
+    chances.addAll(pieces(BattleOddsCardDrawer.chances(odds, I18n.text(ATTACKER_WINS), side)));
+    return chances;
   }
 
   /** Worded as on the odds card of the combat move; empty if there are none. */
@@ -863,16 +860,38 @@ final class BattleCardDrawer {
       return List.of(titleLine(card));
     }
     if (card.isAtOpening()) {
-      return List.of(titleLine(card), predictionLine(card));
+      return List.of(titleLine(card));
     }
     return showTuv ? List.of(titleLine(card), swingLine(card)) : List.of(titleLine(card));
   }
 
   /** Tells that the losses and chances at the opening are not of the fight itself. */
-  private Line predictionLine(final BattleCard card) {
-    final String text =
-        openingResult(card).isPresent() ? I18n.text("calc.BattleOddsCardDrawer.expected") : " ";
-    return new Line(List.of(text(text, COUNT_FONT, LABEL)), 0);
+  private Line expectedLine(final BattleCard card) {
+    final boolean isKnown = openingResult(card).isPresent();
+    final Piece text =
+        text(isKnown ? I18n.text("calc.BattleOddsCardDrawer.expected") : " ", COUNT_FONT, LABEL);
+    return new Line(
+        List.of(
+            space(factsWidth(card) - LABEL_GAP),
+            isKnown ? dividerBesideExpected(text.height()) : space(LABEL_GAP),
+            text),
+        0);
+  }
+
+  /** From the word to the odds, three lines below it. */
+  private Piece dividerBesideExpected(final int lineHeight) {
+    final int height =
+        lineHeight
+            + 2 * g.getFontMetrics(COUNT_FONT).getHeight()
+            + ROW_GAP
+            + g.getFontMetrics(HEADLINE_FONT).getHeight();
+    return new Piece(
+        LABEL_GAP,
+        lineHeight,
+        (left, middle) -> {
+          g.setColor(DIVIDER);
+          g.fillRect(left, middle - lineHeight / 2, 1, height);
+        });
   }
 
   private static Optional<BattleOddsCard> openingResult(final BattleCard card) {
@@ -1105,18 +1124,30 @@ final class BattleCardDrawer {
     return swing > 0 ? GOOD : BAD;
   }
 
-  /** The units lost, and what is left. The columns stay in place as the numbers get smaller. */
+  /** The lines about both sides, at the opening below a line that sets apart what is expected. */
+  private List<Line> sideRows(final BattleCard card) {
+    final List<Line> rows = new ArrayList<>();
+    if (card.isAtOpening() && !card.isBombingRaid()) {
+      rows.add(expectedLine(card));
+    }
+    card.sides().forEach(side -> rows.add(sideRow(card, side)));
+    return rows;
+  }
+
+  /** The TUV, the power and the units, in the same places from the opening to the last round. */
   private Line sideRow(final BattleCard card, final Side side) {
-    final List<Piece> pieces =
-        new ArrayList<>(
-            column(unitCounts(card, side), widestOfSides(card, s -> mostUnitCountsWidth(card, s))));
-    if (!card.isAtOpening() || card.isBombingRaid()) {
-      pieces.addAll(tuvColumn(card, side));
-    }
-    if (!card.isBombingRaid()) {
-      pieces.addAll(labeled(POWER_LEFT, card.powerLeft(side)));
-    }
+    final List<Piece> counts = unitCounts(card, side);
+    final List<Piece> pieces = new ArrayList<>(List.of(counts.getFirst()));
+    pieces.addAll(tuvColumn(card, side));
+    pieces.addAll(powerColumn(card, side));
+    pieces.addAll(counts.subList(1, counts.size()));
     return new Line(pieces, 0);
+  }
+
+  private int factsWidth(final BattleCard card) {
+    return sideLabel("").width()
+        + widthOf(tuvColumn(card, Side.OFFENSE))
+        + widthOf(powerColumn(card, Side.OFFENSE));
   }
 
   private List<Piece> tuvColumn(final BattleCard card, final Side side) {
@@ -1125,6 +1156,14 @@ final class BattleCardDrawer {
             labeled(TUV_LEFT, card.tuvLeft(side)),
             widestOfSides(card, s -> widthOf(labeled(TUV_LEFT, card.startingTuv(s)))))
         : List.of();
+  }
+
+  private List<Piece> powerColumn(final BattleCard card, final Side side) {
+    return card.isBombingRaid()
+        ? List.of()
+        : column(
+            labeled(POWER_LEFT, card.powerLeft(side)),
+            widestOfSides(card, s -> widthOf(labeled(POWER_LEFT, card.startingPower(s)))));
   }
 
   private static List<Piece> column(final List<Piece> pieces, final int width) {
@@ -1149,7 +1188,8 @@ final class BattleCardDrawer {
 
   private int mostUnitCountsWidth(final BattleCard card, final Side side) {
     final int units = card.startingUnitCount(side);
-    return Math.max(widthOf(unitCounts(card, side)), widthOf(unitCounts(side, units, units, TEXT)));
+    return Math.max(widthOf(unitCounts(card, side)), widthOf(unitCounts(side, units, units, TEXT)))
+        - sideLabel("").width();
   }
 
   private List<Piece> unitCounts(final BattleCard card, final Side side) {
