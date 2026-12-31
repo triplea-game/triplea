@@ -44,8 +44,8 @@ final class LargestRolls {
       final GamePlayer defender,
       final Collection<Unit> defendingUnits) {
     try (GameData.Unlocker ignored = data.acquireReadLock()) {
-      final List<Unit> attackers = strengths.withoutBystanders(attackingUnits);
-      final List<Unit> defenders = strengths.withoutBystanders(defendingUnits);
+      final List<Unit> attackers = strengths.withoutBystanders(Side.OFFENSE, attackingUnits);
+      final List<Unit> defenders = strengths.withoutBystanders(Side.DEFENSE, defendingUnits);
       if (battleType == BattleType.BOMBING_RAID) {
         return List.of(
             roll(Side.DEFENSE, Map.of(1, attackers.size()), attacker, attackers, List.of()),

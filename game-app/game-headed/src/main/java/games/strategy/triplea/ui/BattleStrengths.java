@@ -42,14 +42,14 @@ final class BattleStrengths implements Strengths {
       final Collection<Unit> enemies,
       final boolean supported) {
     try (GameData.Unlocker ignored = data.acquireReadLock()) {
-      final List<Unit> fighters = withoutBystanders(units);
+      final List<Unit> fighters = withoutBystanders(side, units);
       final PowerStrengthAndRolls strengths =
           PowerStrengthAndRolls.build(
               fighters,
               combatValue(
                   side,
                   fighters,
-                  withoutBystanders(enemies),
+                  withoutBystanders(side.getOpposite(), enemies),
                   supported ? data.getUnitTypeList().getSupportRules() : Set.of()));
       final Map<Unit, Map<UnitType, Integer>> boosts = new HashMap<>();
       final Map<Unit, Map<UnitType, Integer>> boostedBy = new HashMap<>();
@@ -105,11 +105,13 @@ final class BattleStrengths implements Strengths {
     boosts.computeIfAbsent(unit, key -> new HashMap<>()).merge(type, bonus, merge);
   }
 
-  List<Unit> withoutBystanders(final Collection<Unit> units) {
+  List<Unit> withoutBystanders(final Side side, final Collection<Unit> units) {
     return CollectionUtils.getMatches(
         units,
         unit ->
-            !Matches.unitIsInfrastructure().test(unit)
+            // the game keeps forts and the like that fight or change how strong others are
+            (!Matches.unitIsInfrastructure().test(unit)
+                    || Matches.unitIsSupporterOrHasCombatAbility(side == Side.OFFENSE).test(unit))
                 && !(territory.isWater() && Matches.unitIsLand().test(unit)));
   }
 
