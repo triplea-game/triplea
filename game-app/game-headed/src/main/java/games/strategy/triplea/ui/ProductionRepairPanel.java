@@ -68,6 +68,7 @@ class ProductionRepairPanel extends JPanel {
   private IntegerMap<Resource> refund = new IntegerMap<>();
   private IntegerMap<Resource> unspendable = new IntegerMap<>();
   private @Nullable Runnable onChange;
+  private @Nullable String note;
 
   final Action doneAction =
       SwingAction.of(I18n.text("actions.ActionPanel.done"), e -> dialog.setVisible(false));
@@ -99,10 +100,14 @@ class ProductionRepairPanel extends JPanel {
         bid,
         initialPurchase,
         new IntegerMap<>(),
+        null,
         uiContext);
   }
 
-  /** {@code spentOnUnits} is left out of what repairs can use. */
+  /**
+   * {@code spentOnUnits} is left out of what repairs can use, and {@code note}, if any, is shown
+   * above the units.
+   */
   static Map<Unit, IntegerMap<RepairRule>> getProduction(
       final GamePlayer gamePlayer,
       final Collection<GamePlayer> allowedPlayersToRepair,
@@ -111,8 +116,10 @@ class ProductionRepairPanel extends JPanel {
       final boolean bid,
       final Map<Unit, IntegerMap<RepairRule>> initialPurchase,
       final IntegerMap<Resource> spentOnUnits,
+      final @Nullable String note,
       final UiContext uiContext) {
     final ProductionRepairPanel panel = new ProductionRepairPanel(uiContext);
+    panel.note = note;
     final IntegerMap<Resource> units = new IntegerMap<>(spentOnUnits);
     panel.spentOnUnits = () -> units;
     if (!bid) {
@@ -241,6 +248,9 @@ class ProductionRepairPanel extends JPanel {
       if (GameStepPropertiesHelper.isOnlyRepairIfDisabled(data)) {
         myDamagedUnits = myDamagedUnits.and(Matches.unitIsDisabled());
       }
+      if (GameStepPropertiesHelper.isCombatMove(data)) {
+        myDamagedUnits = myDamagedUnits.and(CombatMovePurchase.repairableDuringCombatMove());
+      }
       myDamagedUnits =
           myDamagedUnits.or(
               Matches.unitIsOwnedByAnyOf(this.allowedPlayersToRepair)
@@ -270,7 +280,8 @@ class ProductionRepairPanel extends JPanel {
   }
 
   private void initLayout() {
-    initRulesLayout(I18n.text("actions.ProductionRepairPanel.legend"));
+    final String legend = I18n.text("actions.ProductionRepairPanel.legend");
+    initRulesLayout(note == null ? legend : "<html>" + legend + "<br><br>" + note + "</html>");
     add(
         left,
         new GridBagConstraints(

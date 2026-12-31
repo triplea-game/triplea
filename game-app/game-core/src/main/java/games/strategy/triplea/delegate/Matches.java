@@ -1581,7 +1581,7 @@ public final class Matches {
     return Stream.concat(inTerritory, inNeighbors);
   }
 
-  private static Predicate<Unit> unitCanGiveBonusMovement() {
+  static Predicate<Unit> unitCanGiveBonusMovement() {
     return unit ->
         !unit.getUnitAttachment().getGivesMovement().isEmpty()
             && unitIsBeingTransported().negate().test(unit);

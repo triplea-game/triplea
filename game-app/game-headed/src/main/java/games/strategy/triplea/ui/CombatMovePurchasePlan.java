@@ -99,10 +99,7 @@ public class CombatMovePurchasePlan {
       final IntegerMap<Resource> gained) {
     final boolean canRepair =
         !CombatMovePurchase.isBuyingAfterCombatMoveAnyway(data, gamePlayer)
-            && (CombatMovePurchase.hasUnitsToRepair(
-                    data,
-                    gamePlayer,
-                    CombatMovePurchase.getRepairPlayersForCurrentCombatMove(data, gamePlayer))
+            && (CombatMovePurchase.hasUnitsToRepairDuringCombatMove(data, gamePlayer)
                 || !repaired.isEmpty());
     // the repairs made so far are paid, and taken back if the player lowers them
     final IntegerMap<Resource> own = gamePlayer.getResources().getResourcesCopy();

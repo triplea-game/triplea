@@ -722,6 +722,14 @@ public final class TripleAFrame extends JFrame implements QuitHandler {
     return actionButtonsPanel.waitForRepair(bid, allowedPlayersToRepair);
   }
 
+  /** The repair window of the purchase step that leaves buying units for combat move. */
+  public Map<Unit, IntegerMap<RepairRule>> getRepairBeforeMoving(
+      final GamePlayer player, final Collection<GamePlayer> allowedPlayersToRepair) {
+    messageAndDialogThreadPool.waitForAll();
+    actionButtonsPanel.changeToRepair(player);
+    return actionButtonsPanel.waitForRepairBeforeMoving(allowedPlayersToRepair);
+  }
+
   private void updateStepOffEdt() {
     Preconditions.checkState(
         !SwingUtilities.isEventDispatchThread(), "This method must not be invoked on the EDT!");

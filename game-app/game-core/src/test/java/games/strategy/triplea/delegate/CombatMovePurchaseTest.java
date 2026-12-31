@@ -10,7 +10,9 @@ import games.strategy.engine.data.GameStep;
 import games.strategy.engine.data.ProductionRule;
 import games.strategy.engine.data.RepairRule;
 import games.strategy.engine.data.Resource;
+import games.strategy.engine.data.Territory;
 import games.strategy.engine.data.Unit;
+import games.strategy.engine.data.changefactory.ChangeFactory;
 import games.strategy.engine.data.export.GameDataExporter;
 import games.strategy.engine.data.properties.BooleanProperty;
 import games.strategy.engine.data.properties.GameProperties;
@@ -438,6 +440,30 @@ final class CombatMovePurchaseTest {
     factory.setUnitDamage(2);
 
     assertThat(CombatMovePurchase.hasUnitsToRepair(data, germans, Set.of(germans))).isTrue();
+  }
+
+  @Test
+  void onlyADamagedBaseIsRepairedBeforeMoving() {
+    final GameData g40 = TestMapGameData.GLOBAL1940.getGameData();
+    final GamePlayer g40Germans = g40.getPlayerList().getPlayerId("Germans");
+    final Territory westernGermany = g40.getMap().getTerritoryOrThrow("Western Germany");
+    final IntegerMap<Unit> damage = new IntegerMap<>();
+    damage.put(firstOfType(westernGermany, "factory_major"), 4);
+    g40.performChange(ChangeFactory.bombingUnitDamage(damage, List.of(westernGermany)));
+
+    assertThat(CombatMovePurchase.hasBasesToRepair(g40, g40Germans, Set.of(g40Germans))).isFalse();
+
+    damage.put(firstOfType(westernGermany, "harbour"), 2);
+    g40.performChange(ChangeFactory.bombingUnitDamage(damage, List.of(westernGermany)));
+
+    assertThat(CombatMovePurchase.hasBasesToRepair(g40, g40Germans, Set.of(g40Germans))).isTrue();
+  }
+
+  private static Unit firstOfType(final Territory territory, final String type) {
+    return territory.getUnitCollection().stream()
+        .filter(unit -> unit.getType().getName().equals(type))
+        .findFirst()
+        .orElseThrow();
   }
 
   @Test

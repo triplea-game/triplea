@@ -11,6 +11,7 @@ import java.awt.event.ActionListener;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.Map;
+import javax.annotation.Nullable;
 import javax.swing.Box;
 import javax.swing.JButton;
 import javax.swing.JFrame;
@@ -25,6 +26,7 @@ class RepairPanel extends ActionPanel {
   private Map<Unit, IntegerMap<RepairRule>> repair;
   private boolean bid;
   private Collection<GamePlayer> allowedPlayersToRepair;
+  private @Nullable String note;
   private final SimpleUnitPanel unitsPanel;
   private final JLabel repairedSoFar = createIndentedLabel();
   private final JButton buyButton;
@@ -44,6 +46,7 @@ class RepairPanel extends ActionPanel {
                   bid,
                   repair,
                   CombatMovePurchasePlan.costOfUnitsPlannedBeforeRepairs(data),
+                  note,
                   getMap().getUiContext());
           unitsPanel.setUnitsFromRepairRuleMap(repair, player, data);
           final int totalValues = getTotalValues(repair);
@@ -112,7 +115,20 @@ class RepairPanel extends ActionPanel {
       final boolean bid, final Collection<GamePlayer> allowedPlayersToRepair) {
     this.bid = bid;
     this.allowedPlayersToRepair = allowedPlayersToRepair;
+    this.note = null;
+    return waitForRepair();
+  }
 
+  /** Shows {@code note} above the units to repair. */
+  Map<Unit, IntegerMap<RepairRule>> waitForRepair(
+      final Collection<GamePlayer> allowedPlayersToRepair, final String note) {
+    this.bid = false;
+    this.allowedPlayersToRepair = allowedPlayersToRepair;
+    this.note = note;
+    return waitForRepair();
+  }
+
+  private Map<Unit, IntegerMap<RepairRule>> waitForRepair() {
     // automatically "click" the buy button for us!
     SwingUtilities.invokeLater(
         () -> {

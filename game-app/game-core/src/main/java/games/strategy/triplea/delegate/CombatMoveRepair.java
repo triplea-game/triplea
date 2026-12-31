@@ -6,8 +6,6 @@ import games.strategy.engine.data.GameData;
 import games.strategy.engine.data.GamePlayer;
 import games.strategy.engine.data.RepairRule;
 import games.strategy.engine.data.Resource;
-import games.strategy.engine.data.Route;
-import games.strategy.engine.data.Territory;
 import games.strategy.engine.data.Unit;
 import games.strategy.engine.data.changefactory.ChangeFactory;
 import games.strategy.engine.delegate.IDelegateBridge;
@@ -16,29 +14,23 @@ import games.strategy.triplea.Properties;
 import games.strategy.triplea.formatter.MyFormatter;
 import java.io.Serial;
 import java.io.Serializable;
-import java.math.BigDecimal;
-import java.util.ArrayList;
-import java.util.Collection;
-import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import java.util.function.Consumer;
 import javax.annotation.Nullable;
 import lombok.Getter;
 import org.triplea.java.collections.IntegerMap;
 
 /**
- * The repairs bought so far in a combat move of the merged turn. They are paid and done at once, so
- * that a repaired air or naval base gives its movement bonus during the same move, also to units
- * that have already moved. The player can change them until combat move ends, unless a unit would
- * then have moved further than it may.
+ * The repairs bought so far in a combat move of the merged turn. They are paid and done at once,
+ * and the player can change them until combat move ends. Units that give movement, such as air and
+ * naval bases, are repaired in the purchase step before instead, as their bonus is worked out when
+ * combat move starts.
  *
- * <p>A map that has the purchase after combat move keeps its repairs there, as a base repaired
- * earlier would help units in moves it never could.
+ * <p>A map that has the purchase after combat move keeps its repairs there.
  */
 public class CombatMoveRepair implements Serializable {
   @Serial private static final long serialVersionUID = 4437210986230927634L;
@@ -73,36 +65,11 @@ public class CombatMoveRepair implements Serializable {
     if (wanted.equals(made == null ? Map.of() : made.rules)) {
       return Result.made(made);
     }
-    return replace(
-        bridge,
-        player,
-        made,
-        wanted,
-        movesMade,
-        repaired ->
-            bridge
-                .getHistoryWriter()
-                .startEvent(
-                    player.getName()
-                        + (wanted.isEmpty()
-                            ? " takes back the repairs of this combat move"
-                            : " repairs damage of "
-                                + MyFormatter.integerUnitMapToString(repaired, ", ", "x ", true)
-                                + " during combat move"),
-                    changedUnits(made, wanted)));
-  }
-
-  /**
-   * Makes {@code made} again after a move was undone, so that a unit that may move again gets the
-   * bonus it was left out of. The change is recorded with the undo.
-   */
-  static CombatMoveRepair redo(
-      final IDelegateBridge bridge,
-      final GamePlayer player,
-      final CombatMoveRepair made,
-      final List<UndoableMove> movesMade) {
-    final Result result = replace(bridge, player, made, made.rules, movesMade, repaired -> {});
-    return result.error() == null ? result.repair() : made;
+    final Optional<String> refused = whyRefused(bridge.getData(), player, wanted);
+    if (refused.isPresent()) {
+      return Result.refused(refused.get());
+    }
+    return replace(bridge, player, made, wanted, movesMade);
   }
 
   private static Result replace(
@@ -110,24 +77,16 @@ public class CombatMoveRepair implements Serializable {
       final GamePlayer player,
       final @Nullable CombatMoveRepair made,
       final Map<Unit, IntegerMap<RepairRule>> wanted,
-      final List<UndoableMove> movesMade,
-      final Consumer<IntegerMap<Unit>> writeHistory) {
+      final List<UndoableMove> movesMade) {
     final GameData data = bridge.getData();
-    final Optional<String> refused = whyRefused(data, player, wanted);
-    if (refused.isPresent()) {
-      return Result.refused(refused.get());
-    }
-    final Map<Unit, Integer> maxBefore = maxMovement(data, player);
     final Change takeBack = made == null ? new CompositeChange() : made.change.invert();
     final IntegerMap<Resource> cost = PurchaseDelegate.getRepairCosts(wanted, player, data);
     final IntegerMap<Unit> repaired = new IntegerMap<>();
     final Change repairChange;
-    final Change bonusChange;
     // Tried on the host's own data first, and put back, so that nothing is sent unless it is
-    // allowed; working out which unit a repair helped would get confusing.
-    final List<Change> tried = new ArrayList<>();
+    // allowed.
+    data.performChange(takeBack);
     try {
-      apply(data, takeBack, tried);
       final IntegerMap<Resource> spendable =
           CombatMovePlan.spendable(player, CombatMovePlan.gainedDuring(player, movesMade));
       if (!spendable.greaterThanOrEqualTo(cost)) {
@@ -150,26 +109,24 @@ public class CombatMoveRepair implements Serializable {
           .keySet()
           .forEach(unit -> repaired.put(unit, unit.getUnitDamage() - newDamage.getInt(unit)));
       repairChange = repairChange(data, player, newDamage, cost);
-      apply(data, repairChange, tried);
-      bonusChange = bonusChange(data, player, newDamage.keySet(), movesMade, maxBefore);
-      apply(data, bonusChange, tried);
-      final Optional<Unit> movedTooFar = movedTooFar(data, player, maxBefore);
-      if (movedTooFar.isPresent()) {
-        return Result.refused(
-            I18n.text("rules.CombatMoveRepair.bonusUsed", movedTooFar.get().getType().getName()));
-      }
     } finally {
-      Collections.reverse(tried);
-      tried.forEach(change -> data.performChange(change.invert()));
+      data.performChange(takeBack.invert());
     }
-    writeHistory.accept(repaired);
-    final CompositeChange all = new CompositeChange(takeBack, repairChange, bonusChange);
-    bridge.addChange(all);
+    bridge
+        .getHistoryWriter()
+        .startEvent(
+            player.getName()
+                + (wanted.isEmpty()
+                    ? " takes back the repairs of this combat move"
+                    : " repairs damage of "
+                        + MyFormatter.integerUnitMapToString(repaired, ", ", "x ", true)
+                        + " during combat move"),
+            changedUnits(made, wanted));
+    bridge.addChange(new CompositeChange(takeBack, repairChange));
     return Result.made(
         wanted.isEmpty()
             ? null
-            : new CombatMoveRepair(
-                new CompositeChange(repairChange, bonusChange), wanted, repaired, cost));
+            : new CombatMoveRepair(new CompositeChange(repairChange), wanted, repaired, cost));
   }
 
   private static Map<Unit, IntegerMap<RepairRule>> withoutZeros(
@@ -209,18 +166,18 @@ public class CombatMoveRepair implements Serializable {
         CombatMovePurchase.getRepairPlayersForCurrentCombatMove(data, player);
     final List<RepairRule> allowedRules = player.getRepairFrontier().getRules();
     for (final Map.Entry<Unit, IntegerMap<RepairRule>> entry : repairRules.entrySet()) {
-      if (!repairPlayers.contains(entry.getKey().getOwner())
+      final Unit unit = entry.getKey();
+      if (!CombatMovePurchase.repairableDuringCombatMove().test(unit)) {
+        return Optional.of(
+            I18n.text("rules.CombatMoveRepair.baseBeforeMoving", unit.getType().getName()));
+      }
+      if (!repairPlayers.contains(unit.getOwner())
           || !allowedRules.containsAll(entry.getValue().keySet())) {
         return Optional.of(
-            I18n.text("rules.CombatMoveRepair.mayNotRepair", entry.getKey().getType().getName()));
+            I18n.text("rules.CombatMoveRepair.mayNotRepair", unit.getType().getName()));
       }
     }
     return Optional.empty();
-  }
-
-  private static void apply(final GameData data, final Change change, final List<Change> tried) {
-    data.performChange(change);
-    tried.add(change);
   }
 
   private static Change repairChange(
@@ -236,88 +193,6 @@ public class CombatMoveRepair implements Serializable {
       change.add(ChangeFactory.changeResourcesChange(player, entry.getKey(), -entry.getValue()));
     }
     return change;
-  }
-
-  /**
-   * Raises the bonus of units that started the turn where a repaired unit now gives more, the way
-   * the bonus is worked out when combat move starts. A unit already out of movement before the
-   * change gets nothing, so that it stays out.
-   */
-  private static Change bonusChange(
-      final GameData data,
-      final GamePlayer player,
-      final Collection<Unit> repairedUnits,
-      final List<UndoableMove> movesMade,
-      final Map<Unit, Integer> maxBefore) {
-    final CompositeChange change = new CompositeChange();
-    if (repairedUnits.isEmpty()
-        || !Properties.getUnitsMayGiveBonusMovement(data.getProperties())
-        || !GameStepPropertiesHelper.isGiveBonusMovement(data)) {
-      return change;
-    }
-    final Set<Territory> near = new HashSet<>();
-    for (final Territory territory : data.getMap().getTerritories()) {
-      if (!Collections.disjoint(territory.getUnits(), repairedUnits)) {
-        near.add(territory);
-        near.addAll(data.getMap().getNeighbors(territory));
-      }
-    }
-    for (final Territory territory : data.getMap().getTerritories()) {
-      for (final Unit unit : territory.getUnits()) {
-        if (!unit.isOwnedBy(player) || isOutOfMovement(unit, maxBefore.get(unit))) {
-          continue;
-        }
-        final Territory start = startOfTurn(unit, territory, movesMade);
-        if (!near.contains(start)) {
-          continue;
-        }
-        final int bonus = MoveDelegate.bonusMovementAt(player, data, start, unit).orElse(0);
-        if (bonus > unit.getBonusMovement()) {
-          change.add(
-              ChangeFactory.unitPropertyChange(unit, bonus, Unit.PropertyName.BONUS_MOVEMENT));
-        }
-      }
-    }
-    return change;
-  }
-
-  private static Territory startOfTurn(
-      final Unit unit, final Territory now, final List<UndoableMove> movesMade) {
-    return movesMade.stream()
-        .filter(move -> move.getUnits().contains(unit))
-        .findFirst()
-        .map(UndoableMove::getRoute)
-        .map(Route::getStart)
-        .orElse(now);
-  }
-
-  private static Map<Unit, Integer> maxMovement(final GameData data, final GamePlayer player) {
-    final Map<Unit, Integer> max = new HashMap<>();
-    for (final Territory territory : data.getMap().getTerritories()) {
-      for (final Unit unit : territory.getUnits()) {
-        if (unit.isOwnedBy(player)) {
-          max.put(unit, unit.getMaxMovementAllowed());
-        }
-      }
-    }
-    return max;
-  }
-
-  /**
-   * A unit moved too far if it is now beyond its movement but wasn't before the change. One marked
-   * as out of movement, such as after unloading, was already beyond it.
-   */
-  private static Optional<Unit> movedTooFar(
-      final GameData data, final GamePlayer player, final Map<Unit, Integer> maxBefore) {
-    return maxMovement(data, player).entrySet().stream()
-        .filter(entry -> isOutOfMovement(entry.getKey(), entry.getValue()))
-        .map(Map.Entry::getKey)
-        .filter(unit -> !isOutOfMovement(unit, maxBefore.get(unit)))
-        .findAny();
-  }
-
-  private static boolean isOutOfMovement(final Unit unit, final @Nullable Integer max) {
-    return max != null && unit.getAlreadyMoved().compareTo(BigDecimal.valueOf(max)) > 0;
   }
 
   private static Set<Unit> changedUnits(

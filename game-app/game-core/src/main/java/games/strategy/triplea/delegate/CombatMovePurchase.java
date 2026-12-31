@@ -533,6 +533,38 @@ public class CombatMovePurchase {
   /** Whether any unit of {@code repairPlayers} is damaged and {@code player} can repair. */
   public static boolean hasUnitsToRepair(
       final GameData data, final GamePlayer player, final Collection<GamePlayer> repairPlayers) {
+    return hasDamaged(data, player, repairPlayers, unit -> true);
+  }
+
+  /**
+   * Whether a damaged unit of {@code repairPlayers} gives movement, as air and naval bases do. Its
+   * bonus is worked out when combat move starts, so it is repaired in the purchase step before.
+   */
+  public static boolean hasBasesToRepair(
+      final GameData data, final GamePlayer player, final Collection<GamePlayer> repairPlayers) {
+    return hasDamaged(data, player, repairPlayers, Matches.unitCanGiveBonusMovement());
+  }
+
+  /** Whether something can be repaired during combat move: damaged units that give no movement. */
+  public static boolean hasUnitsToRepairDuringCombatMove(
+      final GameData data, final GamePlayer player) {
+    return hasDamaged(
+        data,
+        player,
+        getRepairPlayersForCurrentCombatMove(data, player),
+        repairableDuringCombatMove());
+  }
+
+  /** Units that give movement are left to the purchase step before combat move. */
+  public static Predicate<Unit> repairableDuringCombatMove() {
+    return Matches.unitCanGiveBonusMovement().negate();
+  }
+
+  private static boolean hasDamaged(
+      final GameData data,
+      final GamePlayer player,
+      final Collection<GamePlayer> repairPlayers,
+      final Predicate<Unit> kind) {
     try (GameData.Unlocker ignored = data.acquireReadLock()) {
       if (player.getRepairFrontier() == null
           || player.getRepairFrontier().getRules().isEmpty()
@@ -542,7 +574,9 @@ public class CombatMovePurchase {
       }
       final Predicate<Unit> damaged =
           Matches.unitIsOwnedByAnyOf(repairPlayers)
-              .and(Matches.unitHasTakenSomeBombingUnitDamage());
+              .and(Matches.unitHasTakenSomeBombingUnitDamage())
+              .and(Matches.unitHasRepairRuleIn(player.getRepairFrontier()))
+              .and(kind);
       return data.getMap().getTerritories().stream()
           .anyMatch(territory -> territory.anyUnitsMatch(damaged));
     }

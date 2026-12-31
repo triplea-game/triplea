@@ -33,7 +33,7 @@ public interface IMoveDelegate
 
   /**
    * Replaces the repairs made so far in this combat move of the merged turn with {@code repairs},
-   * paid and done at once, so repaired bases give their movement bonus at once.
+   * paid and done at once. Units that give movement are left to the purchase step before.
    *
    * @return an error message if the change is refused, null otherwise
    */

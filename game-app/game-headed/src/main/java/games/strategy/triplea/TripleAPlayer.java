@@ -209,6 +209,7 @@ public class TripleAPlayer extends AbstractBasePlayer {
       final boolean bid = GameStepPropertiesHelper.isBid(getGameData());
       if (!bid && skipPurchaseForCombatMoveChoice(getGamePlayer())) {
         if (!CombatMovePurchase.isInPlannedPurchaseStep(getGameData())) {
+          repairBasesBeforeMoving(getGamePlayer());
           leavePurchaseForCombatMove();
           // keep units already picked in this purchase step for buying during combat move
           ui.getCombatMovePurchasePlan()
@@ -466,6 +467,26 @@ public class TripleAPlayer extends AbstractBasePlayer {
     }
     // the steps after combat move are there only when the host turned the game option on
     return CombatMovePurchase.canDeferCurrentPurchase(data, gamePlayer);
+  }
+
+  // Bases give their bonus when combat move starts, so they can only be repaired before it.
+  private void repairBasesBeforeMoving(final GamePlayer gamePlayer) {
+    final GameData data = getGameData();
+    final Collection<GamePlayer> repairPlayers =
+        GameStepPropertiesHelper.getRepairPlayers(data, gamePlayer);
+    if (!CombatMovePurchase.hasBasesToRepair(data, gamePlayer, repairPlayers)) {
+      return;
+    }
+    final Map<Unit, IntegerMap<RepairRule>> repair =
+        ui.getRepairBeforeMoving(gamePlayer, repairPlayers);
+    if (repair == null || repair.isEmpty()) {
+      return;
+    }
+    final String error = getRemoteDelegate(IPurchaseDelegate.class).purchaseRepair(repair);
+    if (error != null) {
+      ui.notifyErrorOffEdt(error);
+      repairBasesBeforeMoving(gamePlayer);
+    }
   }
 
   /** The host keeps the note in its saves; this client keeps its own copy for its own screens. */
