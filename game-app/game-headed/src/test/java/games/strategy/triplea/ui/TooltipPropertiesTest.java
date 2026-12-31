@@ -21,26 +21,27 @@ class TooltipPropertiesTest {
   private final UnitType carrier = gameData.getUnitTypeList().getUnitTypeOrThrow("carrier");
 
   @Test
-  void unitHoverShowsTuvBelowTheName() {
+  void unitHoverShowsValueBelowTheName() {
     final UiContext uiContext = givenUiContext(new Properties());
 
     assertThat(MapUnitTooltipManager.getTooltipTextForUnit(carrier, germans, 2, uiContext))
-        .startsWith("<b>2 Carrier (Germans)</b><br />TUV: <b>16</b><br />Type: <b>Sea</b>");
+        .startsWith("<b>2 Carrier (Germans)</b><br />Value: <b>16 PUs</b><br />Type: <b>Sea</b>");
   }
 
   @Test
-  void tuvIsShownWithTheMapsOwnText() {
+  void valueIsShownWithTheMapsOwnText() {
     final Properties mapTexts = new Properties();
     mapTexts.setProperty("tooltip.unit.carrier", "Carries two planes");
 
-    assertThat(givenUiContext(mapTexts).getTooltipProperties().getTooltipWithTuv(carrier, germans))
-        .isEqualTo("TUV: <b>16</b><br />Carries two planes");
+    assertThat(
+            givenUiContext(mapTexts).getTooltipProperties().getTooltipWithValue(carrier, germans))
+        .isEqualTo("Value: <b>16 PUs</b><br />Carries two planes");
   }
 
   @Test
-  void tuvFollowsThePlayersPrices() {
+  void valueFollowsThePlayersPrices() {
     final TooltipProperties tooltips = givenUiContext(new Properties()).getTooltipProperties();
-    assertThat(tooltips.getTooltipWithTuv(carrier, germans)).startsWith("TUV: <b>16</b>");
+    assertThat(tooltips.getTooltipWithValue(carrier, germans)).startsWith("Value: <b>16 PUs</b>");
 
     final ProductionRule normal = productionRule("buyCarrier");
     final ProductionRule cheaper = productionRule("buyCarrierShipyards");
@@ -49,28 +50,28 @@ class TooltipPropertiesTest {
     gameData.performChange(
         ChangeFactory.addProductionRule(cheaper, germans.getProductionFrontier()));
 
-    assertThat(tooltips.getTooltipWithTuv(carrier, germans)).startsWith("TUV: <b>13</b>");
+    assertThat(tooltips.getTooltipWithValue(carrier, germans)).startsWith("Value: <b>13 PUs</b>");
   }
 
   @Test
-  void unitWithoutTuvShowsNone() {
+  void unitWithoutValueShowsNone() {
     final GameData delegateTest = TestMapGameData.DELEGATE_TEST.getGameData();
     final GamePlayer british = delegateTest.getPlayerList().getPlayerId("British");
     final TooltipProperties tooltips = givenUiContext(new Properties()).getTooltipProperties();
     final UnitType unpriced = delegateTest.getUnitTypeList().getUnitTypeOrThrow("factory2");
 
-    assertThat(tooltips.getTooltipWithTuv(unpriced, british))
+    assertThat(tooltips.getTooltipWithValue(unpriced, british))
         .isEqualTo(tooltips.getTooltip(unpriced, british));
   }
 
   @Test
-  void mapWithoutPusShowsNoTuv() {
+  void mapWithoutPusShowsNoValue() {
     final GameData noPus = TestMapGameData.GAME_EXAMPLE.getGameData();
     final GamePlayer player = noPus.getPlayerList().getPlayers().getFirst();
     final UnitType unitType = noPus.getUnitTypeList().iterator().next();
     final TooltipProperties tooltips = givenUiContext(new Properties()).getTooltipProperties();
 
-    assertThat(tooltips.getTooltipWithTuv(unitType, player))
+    assertThat(tooltips.getTooltipWithValue(unitType, player))
         .isEqualTo(tooltips.getTooltip(unitType, player));
   }
 

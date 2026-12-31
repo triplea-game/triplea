@@ -23,17 +23,22 @@ public final class TooltipProperties {
     this.uiContext = uiContext;
   }
 
-  /** Like {@link #getTooltip}, with the TUV first. For places that show no cost of their own. */
-  public String getTooltipWithTuv(final UnitType unitType, final GamePlayer gamePlayer) {
-    final int tuv = getTuv(unitType, gamePlayer);
+  /**
+   * Like {@link #getTooltip}, with the value (TUV) first. For places that show no cost of their
+   * own.
+   */
+  public String getTooltipWithValue(final UnitType unitType, final GamePlayer gamePlayer) {
+    final int value = getValue(unitType, gamePlayer);
     final String tooltip = getTooltip(unitType, gamePlayer);
-    return tuv > 0 ? I18n.text("calc.TooltipProperties.tuv", tuv) + "<br />" + tooltip : tooltip;
+    return value > 0
+        ? I18n.text("calc.TooltipProperties.value", value) + "<br />" + tooltip
+        : tooltip;
   }
 
-  private static int getTuv(final UnitType unitType, final GamePlayer gamePlayer) {
+  private static int getValue(final UnitType unitType, final GamePlayer gamePlayer) {
     final GameData data = gamePlayer.getData();
     try (GameData.Unlocker ignored = data.acquireReadLock()) {
-      // TUV is counted in PUs, which not every map has.
+      // The value is counted in PUs, which not every map has.
       return data.getResourceList().getResourceOptional(Constants.PUS).isPresent()
           ? new TuvCostsCalculator().getCostsForTuv(gamePlayer).getInt(unitType)
           : 0;
