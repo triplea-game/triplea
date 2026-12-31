@@ -5,6 +5,7 @@ import com.google.gson.JsonNull;
 import com.google.gson.JsonObject;
 import games.strategy.engine.data.GamePlayer;
 import games.strategy.engine.data.ProductionRule;
+import games.strategy.engine.data.Resource;
 import games.strategy.engine.data.serializer.GameRefResolver;
 import games.strategy.engine.data.serializer.SaverSupport;
 import games.strategy.engine.data.serializer.TextSaver;
@@ -41,6 +42,12 @@ public final class PurchaseStateSaver implements TextSaver<PurchaseExtendedDeleg
     json.add(
         "purchaseLeftForCombatMove",
         SaverSupport.writeRefList(state.purchaseLeftForCombatMove, refs));
+    json.add(
+        "gainedDuringCombatMove",
+        state.gainedDuringCombatMove == null
+            ? JsonNull.INSTANCE
+            : SaverSupport.writeEntityIntegerMap(state.gainedDuringCombatMove, refs));
+    json.addProperty("carriersNeededDuringCombatMove", state.carriersNeededDuringCombatMove);
     return json;
   }
 
@@ -61,6 +68,13 @@ public final class PurchaseStateSaver implements TextSaver<PurchaseExtendedDeleg
             : new HashSet<>(
                 SaverSupport.readRefList(
                     leftForCombatMove.getAsJsonArray(), refs, GamePlayer.class));
+    final JsonElement gained = json.get("gainedDuringCombatMove");
+    state.gainedDuringCombatMove =
+        gained == null || gained.isJsonNull()
+            ? null
+            : SaverSupport.readEntityIntegerMap(gained.getAsJsonArray(), refs, Resource.class);
+    final JsonElement carriers = json.get("carriersNeededDuringCombatMove");
+    state.carriersNeededDuringCombatMove = carriers == null ? 0 : carriers.getAsInt();
     return state;
   }
 

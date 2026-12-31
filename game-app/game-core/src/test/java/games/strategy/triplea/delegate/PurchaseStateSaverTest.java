@@ -5,9 +5,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 import games.strategy.engine.data.GameData;
 import games.strategy.engine.data.GamePlayer;
 import games.strategy.engine.data.ProductionRule;
+import games.strategy.engine.data.Resource;
 import games.strategy.engine.data.serializer.GameDataOracle;
 import games.strategy.engine.data.serializer.GameRefResolver;
+import games.strategy.triplea.Constants;
 import games.strategy.triplea.xml.TestMapGameData;
+import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.triplea.java.collections.IntegerMap;
@@ -56,6 +59,23 @@ class PurchaseStateSaverTest {
     final GameRefResolver refs = new GameRefResolver(ww2v3);
     final PurchaseExtendedDelegateState read = saver.read(saver.write(state, refs), refs);
     assertThat(read.purchaseLeftForCombatMove).containsExactly(germans);
+  }
+
+  @Test
+  void saverKeepsWhatCombatMoveGainedAndTheCarriersItNeeds() {
+    final GameData ww2v3 = TestMapGameData.WW2V3_1941.getGameData();
+    final Resource pus = ww2v3.getResourceList().getResourceOrThrow(Constants.PUS);
+    final PurchaseExtendedDelegateState state = new PurchaseExtendedDelegateState();
+    state.superState = new BaseDelegateState();
+    state.gainedDuringCombatMove = IntegerMap.of(Map.of(pus, 12));
+    state.carriersNeededDuringCombatMove = 2;
+
+    final PurchaseStateSaver saver = new PurchaseStateSaver();
+    final GameRefResolver refs = new GameRefResolver(ww2v3);
+    final PurchaseExtendedDelegateState read = saver.read(saver.write(state, refs), refs);
+
+    assertThat(read.gainedDuringCombatMove).isEqualTo(IntegerMap.of(Map.of(pus, 12)));
+    assertThat(read.carriersNeededDuringCombatMove).isEqualTo(2);
   }
 
   @Test
