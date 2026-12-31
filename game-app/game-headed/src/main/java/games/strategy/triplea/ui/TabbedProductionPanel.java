@@ -4,19 +4,24 @@ import games.strategy.engine.data.GameData;
 import games.strategy.engine.data.GamePlayer;
 import games.strategy.engine.data.NamedAttachable;
 import games.strategy.engine.data.ProductionRule;
+import games.strategy.engine.data.RepairRule;
 import games.strategy.engine.data.Resource;
+import games.strategy.engine.data.Unit;
 import games.strategy.engine.data.UnitType;
 import games.strategy.engine.framework.I18n;
 import games.strategy.triplea.attachments.UnitAttachment;
+import games.strategy.triplea.delegate.PurchaseDelegate;
 import games.strategy.ui.Util;
 import java.awt.BorderLayout;
 import java.awt.Component;
 import java.awt.Dimension;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
+import javax.annotation.Nullable;
 import javax.swing.BorderFactory;
 import javax.swing.Box;
 import javax.swing.BoxLayout;
@@ -36,6 +41,13 @@ class TabbedProductionPanel extends ProductionPanel {
   private int columns;
   private final Map<Rule, JPanel> rulesComponents = new HashMap<>();
   private Dimension cellSize;
+  private @Nullable Collection<GamePlayer> repairPlayers;
+  private Map<Unit, IntegerMap<RepairRule>> initialRepairs = Map.of();
+  private IntegerMap<Unit> repaired = new IntegerMap<>();
+  private boolean startOnRepairTab;
+  private @Nullable ProductionRepairPanel repairPanel;
+  private @Nullable JTabbedPane tabs;
+  private final JLabel statsLegend = new JLabel(I18n.text("actions.ProductionPanel.legend"));
 
   protected TabbedProductionPanel(final UiContext uiContext) {
     super(uiContext);
@@ -48,16 +60,95 @@ class TabbedProductionPanel extends ProductionPanel {
       final boolean bid,
       final IntegerMap<ProductionRule> initialPurchase,
       final UiContext uiContext) {
-    return new TabbedProductionPanel(uiContext)
-        .show(gamePlayer, parent, data, bid, initialPurchase);
+    final TabbedProductionPanel panel = new TabbedProductionPanel(uiContext);
+    if (!bid) {
+      panel.unspendable(CombatMovePurchasePlan.gainedDuringCombatMove(data));
+    }
+    return panel.show(gamePlayer, parent, data, bid, initialPurchase);
+  }
+
+  /** Units and repairs picked together in the purchase window. */
+  record PurchaseAndRepairs(
+      IntegerMap<ProductionRule> purchase,
+      Map<Unit, IntegerMap<RepairRule>> repairs,
+      boolean closedOnRepairTab) {}
+
+  /**
+   * Shows the purchase window with a Repair tab first, if any unit of {@code repairPlayers} can be
+   * repaired. Repairs and units share the player's resources and {@code refund}, the cost of the
+   * repairs already made, which are counted in {@code repaired} and shown as not done yet.
+   */
+  static PurchaseAndRepairs getProductionAndRepairs(
+      final GamePlayer gamePlayer,
+      final JFrame parent,
+      final GameData data,
+      final IntegerMap<ProductionRule> initialPurchase,
+      final Collection<GamePlayer> repairPlayers,
+      final Map<Unit, IntegerMap<RepairRule>> initialRepairs,
+      final IntegerMap<Unit> repaired,
+      final IntegerMap<Resource> refund,
+      final IntegerMap<Resource> unspendable,
+      final boolean startOnRepairTab,
+      final UiContext uiContext) {
+    final TabbedProductionPanel panel = new TabbedProductionPanel(uiContext);
+    panel.unspendable(unspendable);
+    panel.repairPlayers = repairPlayers;
+    panel.initialRepairs = initialRepairs;
+    panel.repaired = repaired;
+    panel.refund(refund);
+    panel.startOnRepairTab = startOnRepairTab;
+    panel.reserve(PurchaseDelegate.getRepairCosts(initialRepairs, gamePlayer, data));
+    final IntegerMap<ProductionRule> purchase =
+        panel.show(gamePlayer, parent, data, false, initialPurchase);
+    return panel.repairPanel == null
+        ? new PurchaseAndRepairs(purchase, Map.of(), false)
+        : new PurchaseAndRepairs(purchase, panel.repairPanel.getProduction(), panel.onRepairTab());
+  }
+
+  @Override
+  protected void calculateLimits() {
+    super.calculateLimits();
+    if (repairPanel != null) {
+      repairPanel.calculateLimits();
+    }
+  }
+
+  private void repairsChanged() {
+    reserve(PurchaseDelegate.getRepairCosts(repairPanel.getProduction(), gamePlayer, data));
+    super.calculateLimits();
+  }
+
+  private boolean onRepairTab() {
+    return tabs != null && tabs.getSelectedIndex() == 0;
   }
 
   @Override
   protected void initLayout() {
     this.removeAll();
     this.setLayout(new BorderLayout());
-    final JTabbedPane tabs = new JTabbedPane();
+    tabs = new JTabbedPane();
     add(tabs, BorderLayout.CENTER);
+    if (repairPlayers != null) {
+      repairPanel =
+          ProductionRepairPanel.forPurchaseTab(
+                  gamePlayer,
+                  repairPlayers,
+                  data,
+                  initialRepairs,
+                  repaired,
+                  refund,
+                  unspendable,
+                  this::spentOnUnits,
+                  this::repairsChanged,
+                  uiContext)
+              .orElse(null);
+    }
+    if (repairPanel != null) {
+      final JScrollPane repairScroll = new JScrollPane(repairPanel);
+      repairScroll.setBorder(BorderFactory.createEmptyBorder());
+      tabs.addTab(I18n.text("actions.TabbedProductionPanel.repair"), repairScroll);
+      dialog.setTitle(I18n.text("actions.TabbedProductionPanel.title"));
+    }
     final ProductionTabsProperties properties =
         new ProductionTabsProperties(gamePlayer, rules, uiContext.getResourceLoader());
     final List<Tuple<String, List<Rule>>> ruleLists = getRuleLists(properties);
@@ -77,7 +168,15 @@ class TabbedProductionPanel extends ProductionPanel {
       scrollPane.setVerticalScrollBarPolicy(ScrollPaneConstants.VERTICAL_SCROLLBAR_ALWAYS);
       tabs.addTab(ruleList.getFirst(), scrollPane);
     }
+    if (repairPanel != null && tabs.getTabCount() > 1) {
+      // fill a units tab even when starting on repairs, so the window is sized for units
+      tabs.setSelectedIndex(1);
+    }
     updateTabContent(tabs, ruleLists);
+    if (repairPanel != null && startOnRepairTab) {
+      tabs.setSelectedIndex(0);
+      updateTabContent(tabs, ruleLists);
+    }
     tabs.addChangeListener(e -> updateTabContent(tabs, ruleLists));
 
     final JPanel totals = new JPanel();
@@ -88,7 +187,7 @@ class TabbedProductionPanel extends ProductionPanel {
     bottom.setBorder(BorderFactory.createEmptyBorder(0, 12, 0, 12));
     bottom.setLayout(new BorderLayout());
     bottom.add(totals, BorderLayout.WEST);
-    bottom.add(new JLabel(I18n.text("actions.ProductionPanel.legend")), BorderLayout.EAST);
+    bottom.add(statsLegend, BorderLayout.EAST);
     JPanel donePanel = new JPanel();
     donePanel.setLayout(new BoxLayout(donePanel, BoxLayout.Y_AXIS));
     donePanel.add(Box.createVerticalGlue());
@@ -227,7 +326,12 @@ class TabbedProductionPanel extends ProductionPanel {
   }
 
   private void updateTabContent(JTabbedPane tabs, List<Tuple<String, List<Rule>>> ruleLists) {
-    final List<Rule> rules = ruleLists.get(tabs.getSelectedIndex()).getSecond();
+    final int ruleTab = tabs.getSelectedIndex() - (repairPanel == null ? 0 : 1);
+    statsLegend.setVisible(ruleTab >= 0);
+    if (ruleTab < 0) {
+      return;
+    }
+    final List<Rule> rules = ruleLists.get(ruleTab).getSecond();
     final JScrollPane scrollPane = (JScrollPane) tabs.getSelectedComponent();
     scrollPane.setViewportView(createRulesGrid(rules));
   }

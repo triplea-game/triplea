@@ -15,6 +15,8 @@ import games.strategy.triplea.attachments.PlayerAttachment;
 import games.strategy.triplea.attachments.PoliticalActionAttachment;
 import games.strategy.triplea.attachments.TerritoryAttachment;
 import games.strategy.triplea.attachments.UserActionAttachment;
+import games.strategy.triplea.delegate.CombatMovePlan;
+import games.strategy.triplea.delegate.CombatMovePurchase;
 import games.strategy.triplea.delegate.DiceRoll;
 import games.strategy.triplea.delegate.GameStepPropertiesHelper;
 import games.strategy.triplea.delegate.Matches;
@@ -38,6 +40,7 @@ import games.strategy.triplea.formatter.MyFormatter;
 import games.strategy.triplea.player.AbstractBasePlayer;
 import games.strategy.triplea.settings.ClientSetting;
 import games.strategy.triplea.ui.BombardmentPlan;
+import games.strategy.triplea.ui.CombatMovePurchasePlan;
 import games.strategy.triplea.ui.PlaceData;
 import games.strategy.triplea.ui.TripleAFrame;
 import java.awt.event.ActionListener;
@@ -203,8 +206,21 @@ public class TripleAPlayer extends AbstractBasePlayer {
     if (GameStep.isTechStepName(name)) {
       tech();
     } else if (GameStep.isPurchaseOrBidStepName(name)) {
-      purchase(GameStepPropertiesHelper.isBid(getGameData()), false);
-      if (!GameStepPropertiesHelper.isBid(getGameData())) {
+      final boolean bid = GameStepPropertiesHelper.isBid(getGameData());
+      if (!bid && skipPurchaseForCombatMoveChoice(getGamePlayer())) {
+        if (!CombatMovePurchase.isInPlannedPurchaseStep(getGameData())) {
+          leavePurchaseForCombatMove();
+          // keep units already picked in this purchase step for buying during combat move
+          ui.getCombatMovePurchasePlan()
+              .carryOverFromNormalPurchaseStep(getGameData(), getGamePlayer());
+        }
+        disableEditModeMenuOffEdt();
+        return;
+      }
+      purchase(bid, false);
+      if (!bid) {
+        // only now, so a game saved while the purchase screen is open still offers it on loading
+        CombatMovePurchase.forgetPurchaseLeftForCombatMove(getGameData(), getGamePlayer());
         ui.waitForMoveForumPosterOffEdt(this.getGamePlayer(), getPlayerBridge());
         // TODO only do forum post if there is a combat
       }
@@ -301,6 +317,9 @@ public class TripleAPlayer extends AbstractBasePlayer {
     final IMoveDelegate moveDel = getRemoteDelegate(IMoveDelegate.class);
 
     final GamePlayer gamePlayer = this.getGamePlayer();
+    if (!nonCombat) {
+      ui.getCombatMovePurchasePlan().keepInSaveGame(getGameData(), gamePlayer);
+    }
 
     if (nonCombat && !soundPlayedAlreadyNonCombatMove) {
       playSound(SoundPath.CLIP_PHASE_MOVE_NONCOMBAT);
@@ -358,7 +377,30 @@ public class TripleAPlayer extends AbstractBasePlayer {
     // Check if any factories need to be repaired
     final GameData data = getGameData();
     final boolean isOnlyRepairIfDisabled = GameStepPropertiesHelper.isOnlyRepairIfDisabled(data);
-    if (gamePlayer.getRepairFrontier() != null
+    // a map that has the purchase after combat move keeps its repairs there
+    final boolean repairsWaited =
+        !bid && CombatMovePurchase.isBuyingAfterCombatMoveAnyway(data, gamePlayer);
+    boolean repairsSettledWithPlan = false;
+    if (!bid
+        && !keepCurrentPurchase
+        && ui.getCombatMovePurchasePlan().offersRepairsAtPurchaseStep(data, gamePlayer)) {
+      if (repairsWaited
+          || ui.getCombatMovePurchasePlan().planLeavesMoneyForARepair(data, gamePlayer)) {
+        repairWithPlannedUnits(gamePlayer);
+        repairsSettledWithPlan = true;
+      } else {
+        ui.getCombatMovePurchasePlan().skipRepairsAtPurchaseStep(data, gamePlayer);
+      }
+    }
+    // repairs offered, or skipped, with the planned units were settled there and then
+    final boolean repairsOfferedDuringCombatMove =
+        !bid
+            && !keepCurrentPurchase
+            && CombatMovePurchase.isInPlannedPurchaseStep(data)
+            && ui.getCombatMovePurchasePlan().wasOpenedThisTurn(data, gamePlayer)
+            && (repairsSettledWithPlan || !repairsWaited);
+    if (!repairsOfferedDuringCombatMove
+        && gamePlayer.getRepairFrontier() != null
         && gamePlayer.getRepairFrontier().getRules() != null
         && !gamePlayer.getRepairFrontier().getRules().isEmpty()
         && Properties.getDamageFromBombingDoneToUnitsInsteadOfTerritories(data.getProperties())) {
@@ -384,11 +426,21 @@ public class TripleAPlayer extends AbstractBasePlayer {
             ui.notifyErrorOffEdt(error);
             // don't give up, keep going
             purchase(bid, true);
+          } else {
+            CombatMovePurchasePlan.fitPendingOfCurrentStepToResources(data, gamePlayer);
           }
         }
       }
     }
     if (isOnlyRepairIfDisabled) {
+      return;
+    }
+    if (!bid
+        && !keepCurrentPurchase
+        && CombatMovePurchase.isInPlannedPurchaseStep(getGameData())
+        && buyPlanFromCombatMove(
+            gamePlayer,
+            !repairsSettledWithPlan && CombatMovePurchase.canSpendGainsOfCombatMove(data))) {
       return;
     }
     final IntegerMap<ProductionRule> prod = ui.getProduction(gamePlayer, bid, keepCurrentPurchase);
@@ -401,6 +453,93 @@ public class TripleAPlayer extends AbstractBasePlayer {
       // don't give up, keep going
       purchase(bid, true);
     }
+  }
+
+  /** True if this player buys in the step after their combat move instead (see the game option). */
+  private boolean skipPurchaseForCombatMoveChoice(final GamePlayer gamePlayer) {
+    final GameData data = getGameData();
+    if (CombatMovePurchase.isInPlannedPurchaseStep(data)) {
+      // Played exactly when the normal purchase was skipped, whatever the option is now, so the
+      // nation neither loses its purchase nor buys twice.
+      return !CombatMovePurchase.isPurchaseLeftForCombatMove(data, gamePlayer)
+          && !ui.getCombatMovePurchasePlan().hasPlanForPurchaseStep(data, gamePlayer);
+    }
+    // the steps after combat move are there only when the host turned the game option on
+    return CombatMovePurchase.canDeferCurrentPurchase(data, gamePlayer);
+  }
+
+  /** The host keeps the note in its saves; this client keeps its own copy for its own screens. */
+  private void leavePurchaseForCombatMove() {
+    try {
+      final String error =
+          ((IPurchaseDelegate) getPlayerBridge().getRemoteDelegate()).leavePurchaseForCombatMove();
+      if (error != null) {
+        log.info("Host did not record the purchase left for combat move: {}", error);
+      }
+    } catch (final GameOverException e) {
+      throw e;
+    } catch (final RuntimeException e) {
+      // An older host playing a save made with the added steps answers "Exception on remote".
+      // Not worth an error window each turn: this client still keeps its own note.
+      log.info("Host could not record the purchase left for combat move", e);
+    }
+    CombatMovePurchase.leaveCurrentPurchaseForCombatMove(getGameData(), getGamePlayer());
+  }
+
+  // Repairs are offered with the planned units, so the player can buy fewer to repair more.
+  private void repairWithPlannedUnits(final GamePlayer gamePlayer) {
+    final GameData data = getGameData();
+    final IntegerMap<ProductionRule> planBefore =
+        ui.getCombatMovePurchasePlan().planForPurchaseStep(data, gamePlayer);
+    final Map<Unit, IntegerMap<RepairRule>> repairs =
+        ui.getRepairsAndPlanAtPurchaseStep(
+            gamePlayer, GameStepPropertiesHelper.getRepairPlayers(data, gamePlayer));
+    if (repairs.isEmpty()) {
+      return;
+    }
+    final String error = getRemoteDelegate(IPurchaseDelegate.class).purchaseRepair(repairs);
+    if (error != null) {
+      // the units given up for the refused repair come back, and the player can try again
+      ui.notifyErrorOffEdt(error);
+      CombatMovePurchasePlan.setPendingOfCurrentStep(data, planBefore);
+      repairWithPlannedUnits(gamePlayer);
+      return;
+    }
+    CombatMovePurchasePlan.fitPendingOfCurrentStepToResources(data, gamePlayer);
+  }
+
+  /**
+   * Returns false if the purchase screen should be shown instead: nothing was planned, or there is
+   * more to spend or something else to buy than when it was. The screen then starts with the plan.
+   */
+  private boolean buyPlanFromCombatMove(final GamePlayer gamePlayer, final boolean hasMoreToSpend) {
+    final boolean offerChanged =
+        ui.getCombatMovePurchasePlan().isOfferChangedSincePlanned(getGameData(), gamePlayer);
+    final Optional<IntegerMap<ProductionRule>> plan =
+        ui.getCombatMovePurchasePlan().takeForPurchaseStep(getGameData(), gamePlayer);
+    if (plan.isEmpty()) {
+      return false;
+    }
+    final IntegerMap<ProductionRule> offered =
+        CombatMovePurchase.stillOffered(plan.get(), gamePlayer);
+    if (hasMoreToSpend || offerChanged || !offered.equals(plan.get())) {
+      CombatMovePurchasePlan.setPendingOfCurrentStep(getGameData(), offered);
+      return false;
+    }
+    final IPurchaseDelegate purchaseDel = (IPurchaseDelegate) getPlayerBridge().getRemoteDelegate();
+    final String error = purchaseDel.purchase(plan.get());
+    if (error != null) {
+      // Show the purchase screen with the plan filled in, so the player can fix it.
+      CombatMovePurchasePlan.setPendingOfCurrentStep(
+          getGameData(),
+          CombatMovePurchase.fitToResources(
+              plan.get(),
+              CombatMovePlan.spendable(
+                  gamePlayer, CombatMovePurchasePlan.gainedDuringCombatMove(getGameData()))));
+      ui.notifyErrorOffEdt(error);
+      purchase(false, true);
+    }
+    return true;
   }
 
   @Override

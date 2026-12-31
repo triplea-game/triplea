@@ -172,6 +172,9 @@
 4,games.strategy.triplea.delegate.remote.IMoveDelegate,getHasPostedTurnSummary
 17,games.strategy.triplea.delegate.remote.IMoveDelegate,setHasPostedTurnSummary,boolean
 20,games.strategy.triplea.delegate.remote.IMoveDelegate,recordTurnSummary,java.util.List
+21,games.strategy.triplea.delegate.remote.IMoveDelegate,setRepairsDuringCombatMove,java.util.Map
+22,games.strategy.triplea.delegate.remote.IMoveDelegate,getRepairsDuringCombatMove
+23,games.strategy.triplea.delegate.remote.IMoveDelegate,setPurchaseDuringCombatMove,org.triplea.java.collections.IntegerMap
 7,games.strategy.triplea.delegate.remote.IPoliticsDelegate,getValidActions
 0,games.strategy.triplea.delegate.remote.IPoliticsDelegate,attemptAction,games.strategy.triplea.attachments.PoliticalActionAttachment
 5,games.strategy.triplea.delegate.remote.IPoliticsDelegate,getName
@@ -187,6 +190,7 @@
 1,games.strategy.triplea.delegate.remote.IPoliticsDelegate,delegateCurrentlyRequiresUserInput
 10,games.strategy.triplea.delegate.remote.IPurchaseDelegate,purchase,org.triplea.java.collections.IntegerMap
 11,games.strategy.triplea.delegate.remote.IPurchaseDelegate,purchaseRepair,java.util.Map
+16,games.strategy.triplea.delegate.remote.IPurchaseDelegate,leavePurchaseForCombatMove
 4,games.strategy.triplea.delegate.remote.IPurchaseDelegate,getHasPostedTurnSummary
 14,games.strategy.triplea.delegate.remote.IPurchaseDelegate,setHasPostedTurnSummary,boolean
 5,games.strategy.triplea.delegate.remote.IPurchaseDelegate,getName

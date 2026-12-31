@@ -15,6 +15,7 @@ import games.strategy.engine.data.UnitType;
 import games.strategy.engine.framework.I18n;
 import games.strategy.triplea.Constants;
 import games.strategy.triplea.attachments.UnitAttachment;
+import games.strategy.triplea.delegate.CombatMovePurchase;
 import games.strategy.triplea.delegate.Matches;
 import games.strategy.triplea.image.UnitImageFactory.ImageKey;
 import games.strategy.ui.ScrollableTextField;
@@ -70,6 +71,12 @@ class ProductionPanel extends JPanel {
 
   protected JDialog dialog;
   private boolean bid;
+
+  private IntegerMap<Resource> reserved = new IntegerMap<>();
+  protected IntegerMap<Resource> refund = new IntegerMap<>();
+  // gained during combat move, as by taking an empty capital, and not spendable this turn
+  protected IntegerMap<Resource> unspendable = new IntegerMap<>();
+
   final Action doneAction =
       SwingAction.of(I18n.text("actions.ActionPanel.done"), () -> dialog.setVisible(false));
 
@@ -86,6 +93,26 @@ class ProductionPanel extends JPanel {
       }
     }
     return prod;
+  }
+
+  void reserve(final IntegerMap<Resource> reservedResources) {
+    reserved = new IntegerMap<>(reservedResources);
+  }
+
+  void unspendable(final IntegerMap<Resource> unspendableResources) {
+    unspendable = new IntegerMap<>(unspendableResources);
+  }
+
+  void refund(final IntegerMap<Resource> refundedResources) {
+    refund = new IntegerMap<>(refundedResources);
+  }
+
+  protected IntegerMap<Resource> spentOnUnits() {
+    final IntegerMap<Resource> spent = new IntegerMap<>();
+    for (final Rule rule : rules) {
+      spent.addMultiple(rule.getCost(), rule.getQuantity());
+    }
+    return spent;
   }
 
   /** Shows the production panel, and returns a map of selected rules. */
@@ -261,6 +288,16 @@ class ProductionPanel extends JPanel {
       remainingResources.add(
           uiContext.getResourceImageFactory().getResourcesPanel(resourceCollection, gamePlayer));
     }
+    if (unspendable.totalValues() > 0) {
+      remainingResources.add(
+          new JLabel(
+              I18n.text(
+                  "actions.ProductionPanel.captured",
+                  ResourceCollection.toString(unspendable, data))));
+    }
+    // repairs change it too, and they lay out nothing else
+    remainingResources.revalidate();
+    remainingResources.repaint();
   }
 
   // This method can be overridden by subclasses
@@ -370,9 +407,13 @@ class ProductionPanel extends JPanel {
       }
     }
 
-    return (gamePlayer == null || gamePlayer.isNull())
-        ? new ResourceCollection(data)
-        : gamePlayer.getResources();
+    if (gamePlayer == null || gamePlayer.isNull()) {
+      return new ResourceCollection(data);
+    }
+    final IntegerMap<Resource> own = gamePlayer.getResources().getResourcesCopy();
+    own.add(refund);
+    return new ResourceCollection(data, CombatMovePurchase.leftAfter(own, unspendable))
+        .difference(new ResourceCollection(data, reserved));
   }
 
   class Rule {

@@ -9,4 +9,5 @@ class AbstractMoveExtendedDelegateState implements Serializable {
   Serializable superState;
   List<UndoableMove> movesToUndo;
   MovePerformer tempMovePerformer;
+  CombatMoveRepair repairs;
 }

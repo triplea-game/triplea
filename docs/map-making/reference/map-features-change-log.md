@@ -3,22 +3,45 @@
 A list of changes to map files that have occurred over time.
 Caution, this list might not be complete, please let us know if there is anything missing.
 
-## Proposed, not built yet
+## After 2.7
 
-### Merge Purchase and Move, for non-combat move too
+The host can let players buy units during combat move instead of before or after it, with a game
+option. In a new game, a scan of the map's XML decides how it starts. It looks at everything from the
+end of a purchase to the end of the combat move after it, or on a map that buys after combat move,
+from the end of that move to the purchase. The host sees the result as a note under the option,
+and more when hovering over it:
 
-The same property as for combat move, for games where a nation buys right before or right after its
-non-combat move. Open for discussion.
+| Note under the option | Hover text | Starts |
+|---|---|---|
+| Recommended for this map | Nothing in this map's rules happens between the two phases. | On |
+| Recommended for this map | Some extra information may be visible while buying (AA losses, etc.), but this is deemed minor. | On |
+| Not recommended for this map | Between the two phases, *reasons*. You can still turn it on. | Off |
+| Unclear for this map | This map's XML has complex features. You can still turn it on. | Off |
+
+The host sees at most three reasons, the most important ones first. They can be: another player can be asked to agree, an opponent can act, dice can be rolled, money can change,
+production can change, resources can be spent, technology can be gained, technology can be rolled,
+territories can change owner, unit stats can change, units can be added or removed, various rules can
+change, what you can buy can change.
+
+The minor case is for AA fire at planes that fly over, fuel costs, an ally's purchase, and triggers
+and actions that don't match any of the reasons. The unclear case is for a kind of step that the scan
+doesn't know. The scan runs when the map loads, so it doesn't see game options that the host changes
+later.
+
+To decide it yourself, add this line to the `<propertyList>`:
 
 ```xml
-<property name="Merge Purchase and Move" value="true" editable="true"/>
+<property name="Merge Purchase and Move" value="false" editable="false"/>
 ```
 
-- The purchase step stays where it is. Players plan their units during the move and they are bought
-  in that step, so triggers fire when they do now.
-- On maps that buy after the move, planes can't land on carriers planned during it.
-- Starts off where something between the two phases can change what a player buys, such as in Total
-  World War.
+- `value`: `true` to buy during combat move, `false` to buy in the purchase step only.
+- `editable`: `true` if the host can change it, starting from your value. The hover text then adds
+  "This map turns it on (or off) by default." With `false`, or without it, the host isn't asked.
+
+This only affects nations whose purchase comes right before or right after their combat move. Computer
+players always buy in the purchase step. Where the purchase comes after combat move, planes can't count
+on carriers planned during that move, and repairs and money captured in that move wait for the
+purchase step, all as without the option.
 
 ## 2.6
 

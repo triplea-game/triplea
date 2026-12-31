@@ -3,12 +3,16 @@ package games.strategy.triplea.delegate;
 import games.strategy.engine.data.AbstractMoveDescription;
 import games.strategy.engine.data.Change;
 import games.strategy.engine.data.CompositeChange;
+import games.strategy.engine.data.GamePlayer;
+import games.strategy.engine.data.Resource;
 import games.strategy.engine.data.Territory;
 import games.strategy.engine.data.Unit;
+import games.strategy.engine.data.changefactory.ChangeFactory;
 import games.strategy.engine.delegate.IDelegateBridge;
 import java.io.Serializable;
 import java.util.Collection;
 import lombok.Getter;
+import org.triplea.java.collections.IntegerMap;
 
 /** Contains all the data to describe an abstract move (move or placement) and to undo it. */
 public abstract class AbstractUndoableMove implements Serializable {
@@ -45,6 +49,10 @@ public abstract class AbstractUndoableMove implements Serializable {
   }
 
   protected abstract void undoSpecific(IDelegateBridge bridge);
+
+  public IntegerMap<Resource> getResourcesGainedBy(final GamePlayer player) {
+    return ChangeFactory.resourcesGainedBy(change, player, player.getData());
+  }
 
   public final void addChange(final Change change) {
     this.change.add(change);

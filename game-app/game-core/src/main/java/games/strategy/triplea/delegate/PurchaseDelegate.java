@@ -39,6 +39,7 @@ import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import javax.annotation.Nullable;
 import lombok.Getter;
+import lombok.Setter;
 import org.triplea.java.collections.CollectionUtils;
 import org.triplea.java.collections.IntegerMap;
 
@@ -55,28 +56,33 @@ public class PurchaseDelegate extends BaseTripleADelegate
   private boolean needToInitialize = true;
   @Getter private @Nullable IntegerMap<ProductionRule> pendingProductionRules;
 
+  /** Players who left this turn's purchase for the step after their combat move. */
+  private Set<GamePlayer> purchaseLeftForCombatMove = new HashSet<>();
+
+  /** Resources gained during the combat move before the added step, not spendable in it. */
+  @Setter private @Nullable IntegerMap<Resource> gainedDuringCombatMove;
+
+  /** Planned carriers that planes moved during that combat move need to land. */
+  @Setter private int carriersNeededDuringCombatMove;
+
   @Override
   public void start() {
     super.start();
     final GameState data = getData();
+    final boolean combatMovePurchaseStep =
+        CombatMovePurchase.isCombatMovePurchaseStep(data.getSequence().getStep());
+    if (!CombatMovePurchase.isPlannedPurchaseStep(data.getSequence().getStep())) {
+      purchaseLeftForCombatMove.remove(player);
+      gainedDuringCombatMove = null;
+      carriersNeededDuringCombatMove = 0;
+    }
     if (needToInitialize) {
-      if (Properties.getTriggers(data.getProperties())) {
-        // First set up a match for what we want to have fire as a default in this delegate. List
-        // out as a composite
-        // match OR.
-        // use 'null, null' because this is the Default firing location for any trigger that does
-        // NOT have 'when' set.
-        final Predicate<TriggerAttachment> purchaseDelegateTriggerMatch =
-            AbstractTriggerAttachment.availableUses
-                .and(AbstractTriggerAttachment.whenOrDefaultMatch(null, null))
-                .and(
-                    TriggerAttachment.prodMatch()
-                        .or(TriggerAttachment.prodFrontierEditMatch())
-                        .or(TriggerAttachment.purchaseMatch()));
+      // The purchase step added after combat move shares this delegate with the normal purchase
+      // step of the same turn, whose start already fired these triggers.
+      if (Properties.getTriggers(data.getProperties()) && !combatMovePurchaseStep) {
         // get all possible triggers based on this match.
         final Set<TriggerAttachment> toFirePossible =
-            TriggerAttachment.collectForAllTriggersMatching(
-                Set.of(player), purchaseDelegateTriggerMatch);
+            TriggerAttachment.collectForAllTriggersMatching(Set.of(player), defaultTriggerMatch());
         if (!toFirePossible.isEmpty()) {
           // get all conditions possibly needed by these triggers, and then test them.
           final Map<ICondition, Boolean> testedConditions =
@@ -101,9 +107,24 @@ public class PurchaseDelegate extends BaseTripleADelegate
     }
   }
 
+  /** The triggers without a 'when' that this delegate fires. */
+  static Predicate<TriggerAttachment> defaultTriggerMatch() {
+    return AbstractTriggerAttachment.availableUses
+        .and(AbstractTriggerAttachment.whenOrDefaultMatch(null, null))
+        .and(
+            TriggerAttachment.prodMatch()
+                .or(TriggerAttachment.prodFrontierEditMatch())
+                .or(TriggerAttachment.purchaseMatch()));
+  }
+
   @Override
   public void end() {
     super.end();
+    if (CombatMovePurchase.isPlannedPurchaseStep(getData().getSequence().getStep())) {
+      purchaseLeftForCombatMove.remove(player);
+      gainedDuringCombatMove = null;
+      carriersNeededDuringCombatMove = 0;
+    }
     pendingProductionRules = null;
     needToInitialize = true;
   }
@@ -114,6 +135,9 @@ public class PurchaseDelegate extends BaseTripleADelegate
     state.superState = super.saveState();
     state.needToInitialize = needToInitialize;
     state.pendingProductionRules = pendingProductionRules;
+    state.purchaseLeftForCombatMove = new HashSet<>(purchaseLeftForCombatMove);
+    state.gainedDuringCombatMove = gainedDuringCombatMove;
+    state.carriersNeededDuringCombatMove = carriersNeededDuringCombatMove;
     return state;
   }
 
@@ -123,16 +147,32 @@ public class PurchaseDelegate extends BaseTripleADelegate
     super.loadState(s.superState);
     needToInitialize = s.needToInitialize;
     pendingProductionRules = s.pendingProductionRules;
+    purchaseLeftForCombatMove =
+        s.purchaseLeftForCombatMove == null
+            ? new HashSet<>()
+            : new HashSet<>(s.purchaseLeftForCombatMove);
+    gainedDuringCombatMove = s.gainedDuringCombatMove;
+    carriersNeededDuringCombatMove = s.carriersNeededDuringCombatMove;
   }
 
   @Override
   public boolean delegateCurrentlyRequiresUserInput() {
+    if (isPurchaseAlreadyMadeThisTurn()) {
+      return false;
+    }
     if (!canWePurchaseOrRepair()) {
       return false;
     }
     // if my capital is captured, I can't produce, but I may have PUs if I captured someone else's
     // capital
     return TerritoryAttachment.doWeHaveEnoughCapitalsToProduce(player, getData().getMap());
+  }
+
+  // Checked here too, as a client of an older version offers the added step as a second purchase.
+  private boolean isPurchaseAlreadyMadeThisTurn() {
+    return CombatMovePurchase.isCombatMovePurchaseStep(getData().getSequence().getStep())
+        && !purchaseLeftForCombatMove.contains(player)
+        && pendingProductionRules == null;
   }
 
   protected boolean canWePurchaseOrRepair() {
@@ -154,19 +194,55 @@ public class PurchaseDelegate extends BaseTripleADelegate
     return false;
   }
 
+  // a negative count would lower the cost, letting the player buy more than they can pay for
+  private static boolean hasNegativeQuantity(final IntegerMap<?> quantities) {
+    return !quantities.isPositive();
+  }
+
   /**
    * subclasses can over ride this method to use different restrictions as to what a player can buy.
    */
   protected boolean canAfford(final IntegerMap<Resource> costs, final GamePlayer player) {
-    return player.getResources().has(costs);
+    return CombatMovePlan.spendable(player, getUnspendableInThisStep()).greaterThanOrEqualTo(costs);
+  }
+
+  private int carriersNeededInThisStep() {
+    return CombatMovePurchase.isPlannedPurchaseStep(getData().getSequence().getStep())
+        ? CombatMovePlan.affordableCarriers(
+            player,
+            carriersNeededDuringCombatMove,
+            CombatMovePlan.spendable(player, getUnspendableInThisStep()))
+        : 0;
+  }
+
+  /** Resources gained during combat move, if this is the step added after it. */
+  private IntegerMap<Resource> getUnspendableInThisStep() {
+    return CombatMovePurchase.isCombatMovePurchaseStep(getData().getSequence().getStep())
+        ? getGainedDuringCombatMove()
+        : new IntegerMap<>();
+  }
+
+  public IntegerMap<Resource> getGainedDuringCombatMove() {
+    return gainedDuringCombatMove == null
+        ? new IntegerMap<>()
+        : new IntegerMap<>(gainedDuringCombatMove);
   }
 
   @Override
   public @Nullable String purchase(final IntegerMap<ProductionRule> productionRules) {
+    if (hasNegativeQuantity(productionRules)) {
+      return I18n.text("rules.PurchaseDelegate.negativeQuantity");
+    }
+    if (isPurchaseAlreadyMadeThisTurn()) {
+      return I18n.text("rules.PurchaseDelegate.alreadyPurchased");
+    }
     final IntegerMap<Resource> costs = getCosts(productionRules);
     final IntegerMap<NamedAttachable> results = getResults(productionRules);
     if (!canAfford(costs, player)) {
       return I18n.text("rules.PurchaseDelegate.notEnoughResources");
+    }
+    if (CombatMovePlan.carriersIn(productionRules, player).size() < carriersNeededInThisStep()) {
+      return I18n.text("rules.CombatMovePlan.carriersToBuy", carriersNeededInThisStep());
     }
     // check to see if player has too many of any building with a building limit
     for (final NamedAttachable next : results.keySet()) {
@@ -251,9 +327,20 @@ public class PurchaseDelegate extends BaseTripleADelegate
 
   @Override
   public @Nullable String purchaseRepair(final Map<Unit, IntegerMap<RepairRule>> repairRules) {
-    final IntegerMap<Resource> costs = getRepairCosts(repairRules, player);
+    if (repairRules.values().stream().anyMatch(PurchaseDelegate::hasNegativeQuantity)) {
+      return I18n.text("rules.PurchaseDelegate.negativeQuantity");
+    }
+    if (isPurchaseAlreadyMadeThisTurn()) {
+      return I18n.text("rules.PurchaseDelegate.alreadyPurchased");
+    }
+    final IntegerMap<Resource> costs = getRepairCosts(repairRules, player, getData());
     if (!canAfford(costs, player)) {
       return I18n.text("rules.PurchaseDelegate.notEnoughResources");
+    }
+    final IntegerMap<Resource> withCarriers = new IntegerMap<>(costs);
+    withCarriers.add(CombatMovePlan.costOfCarriers(player, carriersNeededInThisStep()));
+    if (!canAfford(withCarriers, player)) {
+      return I18n.text("rules.CombatMovePlan.carriersToBuy", carriersNeededInThisStep());
     }
     if (!Properties.getDamageFromBombingDoneToUnitsInsteadOfTerritories(
         getData().getProperties())) {
@@ -266,26 +353,9 @@ public class PurchaseDelegate extends BaseTripleADelegate
     }
     // remove first, since add logs PUs remaining
     final CompositeChange changes = new CompositeChange();
-    final Set<Unit> repairUnits = new HashSet<>(repairMap.keySet());
-    final IntegerMap<Unit> damageMap = new IntegerMap<>();
-    for (final Unit unit : repairUnits) {
-      final int repairCount = repairMap.getInt(unit);
-      // Display appropriate damaged/repaired factory and factory damage totals
-      if (repairCount > 0) {
-        final int newDamageTotal = Math.max(0, unit.getUnitDamage() - repairCount);
-        if (newDamageTotal != unit.getUnitDamage()) {
-          damageMap.put(unit, newDamageTotal);
-        }
-      }
-    }
+    final IntegerMap<Unit> damageMap = getDamageAfterRepairs(repairMap);
     if (!damageMap.isEmpty()) {
-      changes.add(
-          ChangeFactory.bombingUnitDamage(
-              damageMap,
-              bridge.getData().getMap().getTerritories().stream()
-                  .filter(
-                      territory -> !Collections.disjoint(territory.getUnits(), damageMap.keySet()))
-                  .collect(Collectors.toList())));
+      changes.add(damageChange(getData(), damageMap));
     }
     // add changes for spent resources
     final String remaining = removeFromPlayer(costs, changes);
@@ -309,8 +379,30 @@ public class PurchaseDelegate extends BaseTripleADelegate
     return null;
   }
 
-  private static IntegerMap<Unit> getUnitRepairs(
-      final Map<Unit, IntegerMap<RepairRule>> repairRules) {
+  /** Returns the damage each unit has left after {@code repairMap}, for units it changes. */
+  static IntegerMap<Unit> getDamageAfterRepairs(final IntegerMap<Unit> repairMap) {
+    final IntegerMap<Unit> damageMap = new IntegerMap<>();
+    for (final Unit unit : repairMap.keySet()) {
+      final int repairCount = repairMap.getInt(unit);
+      if (repairCount > 0) {
+        final int newDamageTotal = Math.max(0, unit.getUnitDamage() - repairCount);
+        if (newDamageTotal != unit.getUnitDamage()) {
+          damageMap.put(unit, newDamageTotal);
+        }
+      }
+    }
+    return damageMap;
+  }
+
+  static Change damageChange(final GameState data, final IntegerMap<Unit> damageMap) {
+    return ChangeFactory.bombingUnitDamage(
+        damageMap,
+        data.getMap().getTerritories().stream()
+            .filter(territory -> !Collections.disjoint(territory.getUnits(), damageMap.keySet()))
+            .collect(Collectors.toList()));
+  }
+
+  static IntegerMap<Unit> getUnitRepairs(final Map<Unit, IntegerMap<RepairRule>> repairRules) {
     final IntegerMap<Unit> repairMap = new IntegerMap<>();
     for (final Unit u : repairRules.keySet()) {
       final IntegerMap<RepairRule> rules = repairRules.get(u);
@@ -324,7 +416,7 @@ public class PurchaseDelegate extends BaseTripleADelegate
     return repairMap;
   }
 
-  private static IntegerMap<Resource> getCosts(final IntegerMap<ProductionRule> productionRules) {
+  static IntegerMap<Resource> getCosts(final IntegerMap<ProductionRule> productionRules) {
     final IntegerMap<Resource> costs = new IntegerMap<>();
     for (final ProductionRule rule : productionRules.keySet()) {
       costs.addMultiple(rule.getCosts(), productionRules.getInt(rule));
@@ -332,8 +424,11 @@ public class PurchaseDelegate extends BaseTripleADelegate
     return costs;
   }
 
-  private IntegerMap<Resource> getRepairCosts(
-      final Map<Unit, IntegerMap<RepairRule>> repairRules, final GamePlayer player) {
+  /** Returns what {@code player} pays for {@code repairRules}, after any repair discount. */
+  public static IntegerMap<Resource> getRepairCosts(
+      final Map<Unit, IntegerMap<RepairRule>> repairRules,
+      final GamePlayer player,
+      final GameState data) {
     final IntegerMap<Resource> costs = new IntegerMap<>();
     for (final IntegerMap<RepairRule> map : repairRules.values()) {
       for (final RepairRule rule : map.keySet()) {
@@ -343,7 +438,7 @@ public class PurchaseDelegate extends BaseTripleADelegate
 
     final double discount =
         TechAbilityAttachment.getRepairDiscount(
-            TechTracker.getCurrentTechAdvances(player, getData().getTechnologyFrontier()));
+            TechTracker.getCurrentTechAdvances(player, data.getTechnologyFrontier()));
     if (discount != 1.0D) {
       costs.multiplyAllValuesBy(discount);
     }
@@ -388,6 +483,29 @@ public class PurchaseDelegate extends BaseTripleADelegate
   public void setPendingProductionRules(
       @Nullable IntegerMap<ProductionRule> pendingProductionRules) {
     this.pendingProductionRules = pendingProductionRules;
+  }
+
+  @Override
+  public @Nullable String leavePurchaseForCombatMove() {
+    if (!CombatMovePurchase.canDeferCurrentPurchase(getData(), player)) {
+      return "There is no purchase step after combat move this turn";
+    }
+    leavePurchaseForCombatMove(player);
+    return null;
+  }
+
+  public void leavePurchaseForCombatMove(final GamePlayer gamePlayer) {
+    purchaseLeftForCombatMove.add(gamePlayer);
+  }
+
+  public void forgetPurchaseLeftForCombatMove(final GamePlayer gamePlayer) {
+    purchaseLeftForCombatMove.remove(gamePlayer);
+    gainedDuringCombatMove = null;
+  }
+
+  public boolean isPurchaseLeftForCombatMove(final GamePlayer gamePlayer) {
+    return purchaseLeftForCombatMove.contains(gamePlayer)
+        || CombatMovePurchase.isBuyingAfterCombatMoveAnyway(gamePlayer.getData(), gamePlayer);
   }
 
   @Override

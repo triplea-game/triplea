@@ -93,7 +93,7 @@ public class UserActionAttachment extends AbstractUserActionAttachment {
     activateTrigger = value;
   }
 
-  private List<Tuple<String, String>> getActivateTrigger() {
+  public List<Tuple<String, String>> getActivateTrigger() {
     return getListProperty(activateTrigger);
   }
 

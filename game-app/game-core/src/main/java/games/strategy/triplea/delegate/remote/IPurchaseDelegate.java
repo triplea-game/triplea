@@ -28,6 +28,16 @@ public interface IPurchaseDelegate extends IAbstractForumPosterDelegate {
   @Nullable
   String purchaseRepair(Map<Unit, IntegerMap<RepairRule>> productionRules);
 
+  /**
+   * Records that the current player skips this purchase step to buy right after their combat move
+   * instead. Call only when that step exists.
+   *
+   * @return null if recorded, otherwise an error message
+   */
+  @RemoteActionCode(16)
+  @Nullable
+  String leavePurchaseForCombatMove();
+
   @RemoteActionCode(14)
   @Override
   void setHasPostedTurnSummary(boolean hasPostedTurnSummary);

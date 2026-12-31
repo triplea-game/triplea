@@ -65,7 +65,7 @@ public class SimpleUnitPanel extends JPanel {
    * @param units a HashMap in the form ProductionRule -> number of units assumes that each
    *     production rule has 1 result, which is simple the number of units.
    */
-  void setUnitsFromProductionRuleMap(
+  public void setUnitsFromProductionRuleMap(
       final IntegerMap<ProductionRule> units, final GamePlayer player) {
     removeAll();
 

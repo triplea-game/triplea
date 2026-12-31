@@ -73,6 +73,45 @@ public class GameSequence extends GameDataComponent implements Iterable<GameStep
     steps.add(step);
   }
 
+  /** The running step stays current, so this is safe on a game loaded from a save. */
+  public synchronized void insertStepAfter(final int anchorIndex, final GameStep step) {
+    if (anchorIndex < 0 || anchorIndex >= steps.size()) {
+      throw new IllegalArgumentException(
+          "Cannot insert step after " + anchorIndex + ", steps = " + steps);
+    }
+    final GameStep current = currentStepOrNull();
+    steps.add(anchorIndex + 1, step);
+    if (current != null) {
+      currentIndex = indexOfIdentity(current);
+    }
+  }
+
+  /** The running step stays current; it may not be the one removed. */
+  public synchronized void removeStep(final int index) {
+    if (index < 0 || index >= steps.size() || index == currentIndex) {
+      throw new IllegalArgumentException(
+          "Cannot remove step " + index + ", current " + currentIndex + ", steps = " + steps);
+    }
+    final GameStep current = currentStepOrNull();
+    steps.remove(index);
+    if (current != null) {
+      currentIndex = indexOfIdentity(current);
+    }
+  }
+
+  private @Nullable GameStep currentStepOrNull() {
+    return currentIndex >= 0 && currentIndex < steps.size() ? steps.get(currentIndex) : null;
+  }
+
+  private int indexOfIdentity(final GameStep step) {
+    for (int i = 0; i < steps.size(); i++) {
+      if (steps.get(i) == step) {
+        return i;
+      }
+    }
+    throw new IllegalStateException("Step not in sequence: " + step);
+  }
+
   public int getRound() {
     return round + roundOffset;
   }

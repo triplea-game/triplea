@@ -100,6 +100,23 @@ public class ChangeFactory {
     return new ChangeResourceChange(player, resource, quantity);
   }
 
+  /** Returns what {@code change} gives {@code player}, leaving out what it takes away. */
+  public static IntegerMap<Resource> resourcesGainedBy(
+      final CompositeChange change, final GamePlayer player, final GameState data) {
+    final IntegerMap<Resource> gained = new IntegerMap<>();
+    for (final Change part : change.flatten().getChanges()) {
+      if (part instanceof ChangeResourceChange resourceChange) {
+        for (final Resource resource : data.getResourceList().getResources()) {
+          final int amount = resourceChange.gainedBy(player, resource);
+          if (amount > 0) {
+            gained.add(resource, amount);
+          }
+        }
+      }
+    }
+    return gained;
+  }
+
   public static Change removeResourceCollection(
       final GamePlayer gamePlayer, final ResourceCollection resourceCollection) {
     final CompositeChange compositeChange = new CompositeChange();
