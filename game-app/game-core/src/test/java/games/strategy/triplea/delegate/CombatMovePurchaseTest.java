@@ -425,7 +425,7 @@ final class CombatMovePurchaseTest {
 
   @Test
   void playerWithoutDamagedUnitsHasNothingToRepair() {
-    assertThat(CombatMovePurchase.hasUnitsToRepair(data, germans)).isFalse();
+    assertThat(CombatMovePurchase.hasUnitsToRepair(data, germans, Set.of(germans))).isFalse();
   }
 
   @Test
@@ -437,7 +437,22 @@ final class CombatMovePurchaseTest {
             .orElseThrow();
     factory.setUnitDamage(2);
 
-    assertThat(CombatMovePurchase.hasUnitsToRepair(data, germans)).isTrue();
+    assertThat(CombatMovePurchase.hasUnitsToRepair(data, germans, Set.of(germans))).isTrue();
+  }
+
+  @Test
+  void aDamagedFactoryOfAnotherRepairPlayerIsSomethingToRepair() {
+    final GamePlayer italians = data.getPlayerList().getPlayerId("Italians");
+    final Unit factory =
+        data.getMap().getTerritoryOrThrow("Italy").getUnitCollection().stream()
+            .filter(Matches.unitCanProduceUnits())
+            .findFirst()
+            .orElseThrow();
+    factory.setUnitDamage(2);
+
+    assertThat(CombatMovePurchase.hasUnitsToRepair(data, germans, Set.of(germans))).isFalse();
+    assertThat(CombatMovePurchase.hasUnitsToRepair(data, germans, Set.of(germans, italians)))
+        .isTrue();
   }
 
   @Test

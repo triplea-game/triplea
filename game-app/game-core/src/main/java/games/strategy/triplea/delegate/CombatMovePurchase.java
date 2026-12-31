@@ -16,6 +16,7 @@ import games.strategy.triplea.Constants;
 import games.strategy.triplea.Properties;
 import games.strategy.triplea.attachments.TerritoryAttachment;
 import java.io.Serializable;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
@@ -529,7 +530,9 @@ public class CombatMovePurchase {
     }
   }
 
-  public static boolean hasUnitsToRepair(final GameData data, final GamePlayer player) {
+  /** Whether any unit of {@code repairPlayers} is damaged and {@code player} can repair. */
+  public static boolean hasUnitsToRepair(
+      final GameData data, final GamePlayer player, final Collection<GamePlayer> repairPlayers) {
     try (GameData.Unlocker ignored = data.acquireReadLock()) {
       if (player.getRepairFrontier() == null
           || player.getRepairFrontier().getRules().isEmpty()
@@ -537,10 +540,11 @@ public class CombatMovePurchase {
               data.getProperties())) {
         return false;
       }
-      final Predicate<Unit> myDamaged =
-          Matches.unitIsOwnedBy(player).and(Matches.unitHasTakenSomeBombingUnitDamage());
+      final Predicate<Unit> damaged =
+          Matches.unitIsOwnedByAnyOf(repairPlayers)
+              .and(Matches.unitHasTakenSomeBombingUnitDamage());
       return data.getMap().getTerritories().stream()
-          .anyMatch(territory -> territory.anyUnitsMatch(myDamaged));
+          .anyMatch(territory -> territory.anyUnitsMatch(damaged));
     }
   }
 
