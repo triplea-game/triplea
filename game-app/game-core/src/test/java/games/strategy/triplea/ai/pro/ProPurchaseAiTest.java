@@ -368,6 +368,55 @@ public class ProPurchaseAiTest {
         .collect(Collectors.groupingBy(u -> u.getType().getName(), Collectors.counting()));
   }
 
+  /// A factory leaves 50 PUs for 10 slots. That buys mostly tanks, so some of them become a fighter
+  /// and infantry.
+  @Test
+  void betaMixesAStackOfTanksWithAFighterAndInfantry() {
+    final Map<String, Long> bought = germanPurchase(65, 1);
+
+    assertThat(bought).containsEntry("fighter", 1L);
+    assertThat(bought.get("infantry")).isGreaterThanOrEqualTo(3);
+    assertThat(bought.values().stream().mapToLong(n -> n).sum()).isEqualTo(11);
+  }
+
+  @Test
+  void betaBuysNoFighterForItsTanksWhenItHasEnough() {
+    assertThat(germanPurchase(65, 10)).containsKey("armour").doesNotContainKey("fighter");
+  }
+
+  /// What Beta buys in Germany's first turn with 20 infantry and {@code fighters} at home.
+  private static Map<String, Long> germanPurchase(final int pus, final int fighters) {
+    final GameData ww2v3 = TestMapGameData.WW2V3_1941.getGameData();
+    final GamePlayer germans = germans(ww2v3);
+    for (final Territory t : ww2v3.getMap().getTerritories()) {
+      removeFrom(t, t.getMatches(Matches.unitIsAir().and(Matches.unitIsOwnedBy(germans))));
+    }
+    final Territory germany = territory("Germany", ww2v3);
+    addTo(germany, infantry(ww2v3).create(20, germans));
+    addTo(germany, fighter(ww2v3).create(fighters, germans));
+    final Resource pusResource = ww2v3.getResourceList().getResourceOrThrow(Constants.PUS);
+    ww2v3.performChange(
+        ChangeFactory.changeResourcesChange(
+            germans, pusResource, pus - germans.getResources().getQuantity(pusResource)));
+    final IDelegateBridge bridge = newDelegateBridge(germans);
+    advanceToStep(bridge, "germanPurchase");
+    final PurchaseDelegate purchase = (PurchaseDelegate) ww2v3.getDelegate("purchase");
+    purchase.setDelegateBridgeAndPlayer(bridge);
+    ClientSetting.setPreferences(new MemoryPreferences());
+    final ProAi beta = new ProAi("Test Name", "Test Player Label", true);
+    beta.prepareData(ww2v3);
+    beta.getProData().initializeSimulation(beta, ww2v3, germans);
+
+    try {
+      new ProPurchaseAi(beta).purchase(purchase, ww2v3);
+    } finally {
+      beta.stopGame();
+    }
+
+    return germans.getUnits().stream()
+        .collect(Collectors.groupingBy(u -> u.getType().getName(), Collectors.counting()));
+  }
+
   /// Italy already has 20 fighters; with no air preference Beta's leftover PUs buy land units.
   @Test
   void betaDoesNotSpendLeftoverPusOnAir() {
