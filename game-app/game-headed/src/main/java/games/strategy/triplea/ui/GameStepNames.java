@@ -16,6 +16,8 @@ class GameStepNames {
           Map.entry("Airborne Attack Move", "actions.GameStepNames.airborneAttackMove"),
           Map.entry("Bid Placement", "actions.GameStepNames.bidPlacement"),
           Map.entry("Bid Purchase", "actions.GameStepNames.bidPurchase"),
+          Map.entry("Buy During Combat Move", "actions.GameStepNames.buyDuringCombatMove"),
+          Map.entry("Buy During Non Combat Move", "actions.GameStepNames.buyDuringNonCombatMove"),
           Map.entry("Combat", "actions.GameStepNames.combat"),
           Map.entry("Combat Move", "actions.GameStepNames.combatMove"),
           Map.entry("Non Combat Move", "actions.GameStepNames.nonCombatMove"),

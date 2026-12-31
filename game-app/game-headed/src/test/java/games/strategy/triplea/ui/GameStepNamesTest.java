@@ -13,6 +13,8 @@ class GameStepNamesTest {
         "Airborne Attack Move",
         "Bid Placement",
         "Bid Purchase",
+        "Buy During Combat Move",
+        "Buy During Non Combat Move",
         "Combat",
         "Combat Move",
         "Non Combat Move",
