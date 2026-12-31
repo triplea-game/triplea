@@ -1739,6 +1739,9 @@ final class BattleCardDrawer {
         box.removeLast();
         if (!box.isEmpty()) {
           pieces.add(unitBox(box, placed));
+        } else if (pieces.size() > 1) {
+          // the gap after the last box
+          pieces.removeLast();
         }
         lines.add(new Line(pieces, UNIT_LINE_GAP));
         pieces = new ArrayList<>(List.of(space(label.width())));
@@ -1747,13 +1750,15 @@ final class BattleCardDrawer {
     }
     if (!box.isEmpty()) {
       pieces.add(unitBox(box, placed));
-      pieces.add(space(BOX_GAP));
     }
     if (shown < units.size()) {
       final Piece more = besideBoxes(moreUnits(side, units.subList(shown, units.size()), placed));
-      if (widthOf(pieces) + more.width() > maxWidth) {
+      final int gap = box.isEmpty() ? 0 : BOX_GAP;
+      if (widthOf(pieces) + gap + more.width() > maxWidth) {
         lines.add(new Line(pieces, UNIT_LINE_GAP));
         pieces = new ArrayList<>(List.of(space(label.width())));
+      } else {
+        pieces.add(space(gap));
       }
       pieces.add(more);
     }

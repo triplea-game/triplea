@@ -462,6 +462,15 @@ class BattleCardDrawerTest extends AbstractClientSettingTestCase {
   }
 
   @Test
+  void linesOfUnitsThatAreJustFullDoNotWidenTheCard() {
+    ClientSetting.battleUnitsInRows.setValue(false);
+    for (int unitSize = 26; unitSize <= 48; unitSize++) {
+      ClientSetting.battleCardUnitSize.setValue(unitSize);
+      theCardKeepsItsSizeWhenTheUnitsLeftFitOnlyLater(1400, false);
+    }
+  }
+
+  @Test
   void theOtherLayoutOfTheUnitsGetsItsOwnSizeAtOnce() {
     final Dimension viewport = new Dimension(1200, 1400);
     final BattleCard card = newCard(allKindsOfUnits());
