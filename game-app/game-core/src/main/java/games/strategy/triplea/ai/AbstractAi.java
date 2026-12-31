@@ -80,7 +80,7 @@ public abstract class AbstractAi extends AbstractBasePlayer {
   public void stopGame() {
     super.stopGame();
     // a paused AI would otherwise never return, and the next game would start paused
-    AiPause.resume();
+    AiPause.stopGame();
   }
 
   /**
@@ -579,7 +579,11 @@ public abstract class AbstractAi extends AbstractBasePlayer {
 
   @Override
   public void confirmOwnCasualties(final UUID battleId, final String message) {
-    combatStepPause();
+    if (AiPause.isBattleOfPlayer(battleId)) {
+      AiPause.awaitResumed();
+    } else {
+      AiPause.pauseInBattle(battleId);
+    }
   }
 
   @Override
@@ -697,6 +701,8 @@ public abstract class AbstractAi extends AbstractBasePlayer {
    * @param battleDelegate the battle delegate to query for battles not fought and the
    */
   protected void battle(final IBattleDelegate battleDelegate) {
+    // an only battle was already fought as the phase began
+    AiPause.pauseAfterBattle();
     // generally all AI's will follow the same logic.
     // loop until all battles are fought.
     // rather than try to analyze battles to figure out which must be fought before others
@@ -715,6 +721,7 @@ public abstract class AbstractAi extends AbstractBasePlayer {
           if (error != null && !BattleDelegate.isBattleDependencyErrorMessage(error)) {
             log.warn(error);
           }
+          AiPause.pauseAfterBattle();
         }
       }
     }
@@ -804,12 +811,6 @@ public abstract class AbstractAi extends AbstractBasePlayer {
   /** Pause the game to allow the human player to see what is going on. */
   public static void movePause() {
     Interruptibles.sleep(ClientSetting.aiMovePauseDuration.getValueOrThrow());
-    AiPause.awaitResumed();
-  }
-
-  /** Pause the combat to allow the human player to see what is going on. */
-  public static void combatStepPause() {
-    Interruptibles.sleep(ClientSetting.aiCombatStepPauseDuration.getValueOrThrow());
     AiPause.awaitResumed();
   }
 

@@ -12,6 +12,8 @@ import java.awt.Image;
 import java.awt.RenderingHints;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
@@ -27,6 +29,7 @@ public class DiceImageFactory {
 
   private final int diceSides;
   private final ResourceLoader resourceLoader;
+  private final Set<Image> drawnDice = ConcurrentHashMap.newKeySet();
   private final Map<Integer, Image> images;
   private final Map<Integer, Image> imagesHit;
   private final Map<Integer, Image> imagesIgnored;
@@ -51,7 +54,7 @@ public class DiceImageFactory {
                 side -> getImageOrFallback(resourceLoader, imageFactory, color, side)));
   }
 
-  private static Image getImageOrFallback(
+  private Image getImageOrFallback(
       @Nullable final ResourceLoader loader,
       final ImageFactory factory,
       final Color color,
@@ -62,7 +65,9 @@ public class DiceImageFactory {
         return image;
       }
     }
-    return drawFallbackDie(dieSide, color);
+    final Image drawn = drawFallbackDie(dieSide, color);
+    drawnDice.add(drawn);
+    return drawn;
   }
 
   private static String getDiceResourceName(final Color color, final int dieSide) {
@@ -175,6 +180,11 @@ public class DiceImageFactory {
       default:
         throw new AssertionError("There's no die type '" + type + "'");
     }
+  }
+
+  /** Whether the map has no picture of the die, so that it is only lines without a background. */
+  public boolean isDrawnAsLines(final int i, final Die.DieType type) {
+    return i > diceSides || drawnDice.contains(getDieImage(i, type));
   }
 
   public Icon getDieIcon(final int i, final Die.DieType type) {

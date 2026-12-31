@@ -16,6 +16,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.function.ToIntFunction;
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
 import lombok.Builder;
@@ -46,6 +47,9 @@ public class UnitSeparator {
 
     /** whether to categorize by whether the unit can retreat or not */
     @Builder.Default final boolean retreatPossibility = false;
+
+    /** the hits that a unit has taken, for showing units as they were at an earlier time */
+    @Builder.Default final ToIntFunction<Unit> hits = Unit::getHits;
   }
 
   /**
@@ -54,8 +58,22 @@ public class UnitSeparator {
    */
   public static List<UnitCategory> getSortedUnitCategories(
       @Nonnull final Territory territory, final MapData mapData) {
-    final List<UnitCategory> categories =
-        new ArrayList<>(UnitSeparator.categorize(territory.getUnits()));
+    return getSortedUnitCategories(categorize(territory.getUnits()), territory, mapData);
+  }
+
+  /** Like the above, for the units of an earlier time with the hits that each had taken then. */
+  public static List<UnitCategory> getSortedUnitCategories(
+      final Map<Unit, Integer> hitsOfUnits, final Territory territory, final MapData mapData) {
+    return getSortedUnitCategories(
+        categorize(
+            hitsOfUnits.keySet(), SeparatorCategories.builder().hits(hitsOfUnits::get).build()),
+        territory,
+        mapData);
+  }
+
+  private static List<UnitCategory> getSortedUnitCategories(
+      final Set<UnitCategory> unsorted, final Territory territory, final MapData mapData) {
+    final List<UnitCategory> categories = new ArrayList<>(unsorted);
     categories.removeIf(uc -> !mapData.shouldDrawUnit(uc.getType().getName()));
     categories.sort(getComparatorUnitCategories(territory));
     return categories;
@@ -240,7 +258,7 @@ public class UnitSeparator {
               current,
               currentDependents,
               unitMovement,
-              current.getHits(),
+              separatorCategories.hits.applyAsInt(current),
               current.getUnitDamage(),
               disabled,
               unitTransportCost,

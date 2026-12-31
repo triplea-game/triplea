@@ -161,7 +161,7 @@ public class ActionButtonsPanel extends JPanel {
 
   public void changeToBattle(final GamePlayer gamePlayer, final BattleListing battles) {
     if (battlePanel != null) {
-      battlePanel.setBattlesAndBombing(battles);
+      battlePanel.setBattlesAndBombing(gamePlayer, battles);
     }
     changeTo(gamePlayer, battlePanel);
   }

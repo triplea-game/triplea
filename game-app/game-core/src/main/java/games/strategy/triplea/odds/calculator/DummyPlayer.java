@@ -7,7 +7,6 @@ import games.strategy.engine.data.GameState;
 import games.strategy.engine.data.Territory;
 import games.strategy.engine.data.Unit;
 import games.strategy.triplea.ai.AbstractAi;
-import games.strategy.triplea.ai.AiUtils;
 import games.strategy.triplea.delegate.DiceRoll;
 import games.strategy.triplea.delegate.Matches;
 import games.strategy.triplea.delegate.battle.MustFightBattle;
@@ -154,34 +153,16 @@ class DummyPlayer extends AbstractAi {
     if (battle == null) {
       return Optional.empty();
     }
-    if (retreatAfterRound > -1 && battle.getBattleRound() >= retreatAfterRound) {
-      return Optional.of(CollectionUtils.getAny(possibleTerritories));
-    }
-    if (!retreatWhenOnlyAirLeft && retreatAfterXUnitsLeft <= -1) {
-      return Optional.empty();
-    }
     final Collection<Unit> unitsLeft =
         isAttacker ? battle.getAttackingUnits() : battle.getDefendingUnits();
-    final Collection<Unit> airLeft = CollectionUtils.getMatches(unitsLeft, Matches.unitIsAir());
-    if (retreatWhenOnlyAirLeft) {
-      // lets say we have a bunch of 3 attack air unit, and a 4 attack non-air unit,
-      // and we want to retreat when we have all air units left + that 4 attack non-air (cus it gets
-      // taken
-      // casualty last)
-      // then we add the number of air, to the retreat after X left number (which we would set to
-      // '1')
-      int retreatNum = airLeft.size();
-      if (retreatAfterXUnitsLeft > 0) {
-        retreatNum += retreatAfterXUnitsLeft;
-      }
-      if (retreatNum >= unitsLeft.size()) {
-        return Optional.of(CollectionUtils.getAny(possibleTerritories));
-      }
-    }
-    if (retreatAfterXUnitsLeft > -1 && retreatAfterXUnitsLeft >= unitsLeft.size()) {
-      return Optional.of(CollectionUtils.getAny(possibleTerritories));
-    }
-    return Optional.empty();
+    return FightRules.isRetreatDue(
+            battle.getBattleRound(),
+            unitsLeft,
+            retreatAfterRound,
+            retreatAfterXUnitsLeft,
+            retreatWhenOnlyAirLeft)
+        ? Optional.of(CollectionUtils.getAny(possibleTerritories))
+        : Optional.empty();
   }
 
   // Added new collection autoKilled to handle killing units prior to casualty selection
@@ -201,48 +182,11 @@ class DummyPlayer extends AbstractAi {
       final UUID battleId,
       final Territory battleSite,
       final boolean allowMultipleHitsPerUnit) {
-    final List<Unit> damagedUnits = new ArrayList<>(defaultCasualties.getDamaged());
-    final List<Unit> killedUnits = new ArrayList<>(defaultCasualties.getKilled());
-    if (keepAtLeastOneLand) {
-      final List<Unit> notKilled = new ArrayList<>(selectFrom);
-      notKilled.removeAll(killedUnits);
-      // no land units left, but we have a non land unit to kill and land unit was killed
-      if (notKilled.stream().noneMatch(Matches.unitIsLand())
-          && notKilled.stream().anyMatch(Matches.unitIsNotLand())
-          && killedUnits.stream().anyMatch(Matches.unitIsLand())) {
-        final List<Unit> notKilledAndNotLand =
-            CollectionUtils.getMatches(notKilled, Matches.unitIsNotLand());
-        // sort according to cost
-        notKilledAndNotLand.sort(AiUtils.getCostComparator());
-        // remove the last killed land unit, this should be the strongest
-        killedUnits.remove(CollectionUtils.getMatches(killedUnits, Matches.unitIsLand()).getLast());
-        // add the cheapest unit
-        killedUnits.add(notKilledAndNotLand.get(0));
-      }
-    }
-    if (orderOfLosses != null && !orderOfLosses.isEmpty() && !killedUnits.isEmpty()) {
-      final List<Unit> orderOfLosses = new ArrayList<>(this.orderOfLosses);
-      orderOfLosses.retainAll(selectFrom);
-      if (!orderOfLosses.isEmpty()) {
-        int killedSize = killedUnits.size();
-        killedUnits.clear();
-        while (killedSize > 0 && !orderOfLosses.isEmpty()) {
-          killedUnits.add(orderOfLosses.get(0));
-          orderOfLosses.remove(0);
-          killedSize--;
-        }
-        if (killedSize > 0) {
-          final List<Unit> defaultKilled = new ArrayList<>(defaultCasualties.getKilled());
-          defaultKilled.removeAll(killedUnits);
-          while (killedSize > 0) {
-            killedUnits.add(defaultKilled.get(0));
-            defaultKilled.remove(0);
-            killedSize--;
-          }
-        }
-      }
-    }
-    return new CasualtyDetails(killedUnits, damagedUnits, false);
+    return new CasualtyDetails(
+        FightRules.chooseKilled(
+            selectFrom, defaultCasualties.getKilled(), keepAtLeastOneLand, orderOfLosses),
+        new ArrayList<>(defaultCasualties.getDamaged()),
+        false);
   }
 
   @Override

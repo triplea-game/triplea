@@ -570,13 +570,21 @@ public class TripleAPlayer extends AbstractBasePlayer {
     final IBattleDelegate battleDel = getRemoteDelegate(IBattleDelegate.class);
 
     final GamePlayer gamePlayer = this.getGamePlayer();
+    // the phase starts with the battles that leave no choice, such as the only one there is
+    boolean fought = ui.isBattleOnCardOf(gamePlayer);
     while (true) {
       if (getPlayerBridge().isGameOver()) {
         return;
       }
       final BattleListing battleListing = battleDel.getBattleListing();
       if (battleListing.isEmpty()) {
-        return;
+        if (!fought) {
+          return;
+        }
+        ui.waitForEndOfBattlesOffEdt(gamePlayer, battleListing);
+        // there can be new battles after edit mode
+        fought = false;
+        continue;
       }
       if (!soundPlayedAlreadyBattle) {
         playSound(SoundPath.CLIP_PHASE_BATTLE);
@@ -590,7 +598,9 @@ public class TripleAPlayer extends AbstractBasePlayer {
         final String error =
             battleDel.fightBattle(
                 details.getWhere(), details.isBombingRaid(), details.getBattleType());
-        if (error != null) {
+        if (error == null) {
+          fought = true;
+        } else {
           ui.notifyErrorOffEdt(error);
         }
       }
@@ -675,6 +685,7 @@ public class TripleAPlayer extends AbstractBasePlayer {
     }
     // we don't want to confirm enemy casualties
     if (!ClientSetting.confirmEnemyCasualties.getValueOrThrow()) {
+      ui.getBattlePanel().showEnemyCasualties(battleId);
       return;
     }
     ui.getBattlePanel().confirmCasualties(battleId, message);

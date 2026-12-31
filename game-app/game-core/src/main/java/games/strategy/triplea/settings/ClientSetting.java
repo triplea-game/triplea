@@ -61,6 +61,12 @@ public abstract class ClientSetting<T> implements GameSetting<T> {
       new IntegerClientSetting("BATTLE_CALC_SIMULATION_COUNT_LOW_LUCK", 500);
   public static final ClientSetting<Integer> popupBattleCalcSimulationCount =
       new IntegerClientSetting("POPUP_BATTLE_CALC_SIMULATION_COUNT", 0);
+  public static final BooleanClientSetting popupKeepOneAttackingLandUnit =
+      new BooleanClientSetting("POPUP_KEEP_ONE_ATTACKING_LAND_UNIT");
+  public static final ClientSetting<String> popupAttackerLossOrder =
+      new StringClientSetting("POPUP_ATTACKER_LOSS_ORDER", "DEFAULT");
+  public static final ClientSetting<String> battleCardFightOptions =
+      new StringClientSetting("BATTLE_CARD_FIGHT_OPTIONS");
 
   /**
    * Selects the engine-free bounded-context odds calculator at construction time: when on, {@code
@@ -164,6 +170,26 @@ public abstract class ClientSetting<T> implements GameSetting<T> {
       new IntegerClientSetting("SERVER_START_GAME_SYNC_WAIT_TIME", 180);
   public static final ClientSetting<Boolean> showBattlesWhenObserving =
       new BooleanClientSetting("SHOW_BATTLES_WHEN_OBSERVING", true);
+  public static final ClientSetting<Boolean> showBattlesOnMap =
+      new BooleanClientSetting("SHOW_BATTLES_ON_MAP", false);
+  public static final ClientSetting<Boolean> playBattlesInARow =
+      new BooleanClientSetting("PLAY_BATTLES_IN_A_ROW", false);
+  public static final ClientSetting<Boolean> spinBattleDice =
+      new BooleanClientSetting("SPIN_BATTLE_DICE", true);
+  public static final ClientSetting<Boolean> showBattleBoosts =
+      new BooleanClientSetting("SHOW_BATTLE_BOOSTS", true);
+  public static final ClientSetting<Boolean> showExpectedHits =
+      new BooleanClientSetting("SHOW_EXPECTED_HITS", false);
+  public static final ClientSetting<Boolean> battleUnitsInRows =
+      new BooleanClientSetting("BATTLE_UNITS_IN_ROWS", true);
+  public static final ClientSetting<Integer> battleCardUnitSize =
+      new IntegerClientSetting("BATTLE_CARD_UNIT_SIZE", 36);
+  public static final ClientSetting<Boolean> showBattleCardDice =
+      new BooleanClientSetting("SHOW_BATTLE_CARD_DICE", true);
+  public static final ClientSetting<Boolean> showBattleWindowBesideCard =
+      new BooleanClientSetting("SHOW_BATTLE_WINDOW_BESIDE_CARD", false);
+  public static final ClientSetting<Boolean> stepAcrossBattles =
+      new BooleanClientSetting("STEP_ACROSS_BATTLES", false);
   public static final ClientSetting<Boolean> showBattleTuv =
       new BooleanClientSetting("SHOW_BATTLE_TUV", true);
   public static final ClientSetting<Boolean> showBetaFeatures =

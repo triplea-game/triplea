@@ -272,6 +272,12 @@ public class ImageScrollerLargeView extends JComponent {
     }
   }
 
+  /** Until the mouse moves again without a button down. */
+  protected void stopScrollingAtEdge() {
+    edge = NONE;
+    insideCount = 0;
+  }
+
   private void scroll() {
     final int scrollSpeed = ClientSetting.mapEdgeScrollSpeed.getValueOrThrow();
     final int dx = (edge & LEFT) != 0 ? -scrollSpeed : ((edge & RIGHT) != 0 ? scrollSpeed : 0);

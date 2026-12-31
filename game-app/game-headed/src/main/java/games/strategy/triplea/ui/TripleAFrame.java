@@ -41,6 +41,7 @@ import games.strategy.engine.framework.startup.ui.panels.main.game.selector.Game
 import games.strategy.engine.history.HistoryNode;
 import games.strategy.engine.history.Round;
 import games.strategy.engine.history.Step;
+import games.strategy.engine.player.Player;
 import games.strategy.engine.player.PlayerBridge;
 import games.strategy.engine.random.PbemDiceRoller;
 import games.strategy.triplea.EngineImageLoader;
@@ -247,6 +248,9 @@ public final class TripleAFrame extends JFrame implements QuitHandler {
           }
           tabsPanel.remove(editPanel);
           editModeButtonModel.setSelected(false);
+          mapPanel.setWaitingBattlesUsable(true);
+          // waits for the game data, which the event thread must not
+          ThreadRunner.runInNewThread(getBattlePanel()::updateWaitingBattles);
           getGlassPane().setVisible(false);
         }
       };
@@ -257,6 +261,7 @@ public final class TripleAFrame extends JFrame implements QuitHandler {
           I18n.text("game.TripleAFrame.showHistory"),
           e -> {
             if (!inHistory.get()) {
+              hideCardsOnMap();
               showHistoryOffEdt();
               dataChangeListener.gameDataChanged(ChangeFactory.EMPTY_CHANGE);
             }
@@ -335,14 +340,20 @@ public final class TripleAFrame extends JFrame implements QuitHandler {
         game instanceof ServerGame
             ? PopupBattleCalculator.forHost(data, cardDisplay)
             : PopupBattleCalculator.forJoinedPlayer(data, cardDisplay);
-    SwingKeyBinding.addKeyBinding(this, KeyCode.O, popupBattleCalculator::toggleShownByPlayer);
+    SwingKeyBinding.addKeyBinding(
+        this,
+        KeyCode.O,
+        () -> popupBattleCalculator.toggleShownByPlayer(mapPanel.hasWaitingOrFinishedBattles()));
     mapPanel.setBattleOddsCardClickListener(
         territory ->
             popupBattleCalculator
                 .battleIn(territory)
                 .ifPresentOrElse(
-                    battle -> BattleCalculatorDialog.showFor(this, battle, data),
+                    battle ->
+                        BattleCalculatorDialog.showFor(
+                            this, battle, popupBattleCalculator.optionsFor(territory), data),
                     () -> BattleCalculatorDialog.show(this, territory, data)));
+    mapPanel.setBattleOddsOptionsListener(popupBattleCalculator::setOptions);
     final WindowAdapter windowAdapter =
         WindowAdapterFactory.gainedFocusAndClosing(mapPanel::requestFocusInWindow, this::leaveGame);
     addWindowListener(windowAdapter);
@@ -584,6 +595,7 @@ public final class TripleAFrame extends JFrame implements QuitHandler {
       addTab(objectivePanelName, objectivePanel, KeyCode.O);
     }
     addTab(I18n.text("game.TripleAFrame.territoryTab"), territoryDetailPanel, KeyCode.T);
+    mapPanel.setWaitingBattlesUsable(!mapPanel.getEditMode());
     if (mapPanel.getEditMode()) {
       showEditMode();
     }
@@ -712,6 +724,7 @@ public final class TripleAFrame extends JFrame implements QuitHandler {
     final int round;
     final String stepDisplayName;
     final GamePlayer player;
+    final String stepName;
     try (GameData.Unlocker ignored = data.acquireReadLock()) {
       round = data.getSequence().getRound();
       final GameStep step = data.getSequence().getStep();
@@ -720,9 +733,20 @@ public final class TripleAFrame extends JFrame implements QuitHandler {
       }
       stepDisplayName = step.getDisplayName();
       player = step.getPlayerId();
+      stepName = step.getName();
     }
 
     popupBattleCalculator.stopIfStepChanged();
+    SwingUtilities.invokeLater(
+        () -> {
+          // null once the player has left the game
+          final BattlePanel battlePanel = getBattlePanel();
+          if (battlePanel != null) {
+            battlePanel.stepStarted(player, stepName);
+          }
+        });
+    Optional.ofNullable(getBattlePanel())
+        .ifPresent(battlePanel -> battlePanel.showBattlesOfOthers(player, stepName));
     uiContext.setCurrentPlayer(player);
 
     SwingUtilities.invokeLater(
@@ -744,6 +768,7 @@ public final class TripleAFrame extends JFrame implements QuitHandler {
         if (!inHistory.get()) {
           showHistoryOffEdt();
         }
+        SwingUtilities.invokeLater(this::updateCardsInHistory);
       }
     }
   }
@@ -783,8 +808,21 @@ public final class TripleAFrame extends JFrame implements QuitHandler {
     mapPanel.setRoute(null);
   }
 
-  private void showHistoryOffEdt() {
+  /** They would describe another state than the one the player picks in the history. */
+  private void hideCardsOnMap() {
     popupBattleCalculator.setHidden(true);
+  }
+
+  /** While others play, the history follows the game, so the cards belong to its latest state. */
+  private void updateCardsInHistory() {
+    final HistoryPanel shownHistory = historyPanel;
+    if (shownHistory != null) {
+      popupBattleCalculator.setHidden(
+          shownHistory.isPastShown() || !uiContext.isCurrentPlayerRemote());
+    }
+  }
+
+  private void showHistoryOffEdt() {
     inHistory.set(true);
     inGame.set(false);
     setWidgetActivationOffEdt();
@@ -942,10 +980,34 @@ public final class TripleAFrame extends JFrame implements QuitHandler {
     actionButtonsPanel.waitForEndTurn(this, bridge);
   }
 
+  /** In a network game a pause would hold up the other players. */
+  public boolean canPauseAi() {
+    return !game.getMessengers().isConnected()
+        && localPlayers.getLocalPlayers().stream().anyMatch(Player::isAi);
+  }
+
   public FightBattleDetails getBattleOffEdt(final GamePlayer player, final BattleListing battles) {
     messageAndDialogThreadPool.waitForAll();
     actionButtonsPanel.changeToBattle(player, battles);
     return actionButtonsPanel.waitForBattleSelection();
+  }
+
+  /** Whether the player attacked in the last battle of this step, and it was shown on the map. */
+  public boolean isBattleOnCardOf(final GamePlayer player) {
+    return Optional.ofNullable(getBattlePanel())
+        .filter(battlePanel -> battlePanel.isBattleOnCardOf(player))
+        .isPresent();
+  }
+
+  /**
+   * With battles shown on the map, their results stay there until the player is done with them.
+   *
+   * @param noBattles the listing once all battles are fought
+   */
+  public void waitForEndOfBattlesOffEdt(final GamePlayer player, final BattleListing noBattles) {
+    if (ClientSetting.showBattlesOnMap.getValueOrThrow()) {
+      getBattleOffEdt(player, noBattles);
+    }
   }
 
   /** We do NOT want to block the next player from beginning their turn. */
@@ -1938,10 +2000,14 @@ public final class TripleAFrame extends JFrame implements QuitHandler {
     public void keyPressed(final KeyEvent e) {
       isCtrlPressed = e.isControlDown();
       final int keyCode = e.getKeyCode();
+      pendingRelease.remove(keyCode);
       if (!isArrowKey(keyCode)) {
+        mapPanel.battleCardKeyPressed(e);
         return;
       }
-      pendingRelease.remove(keyCode);
+      if (!heldKeys.contains(keyCode) && mapPanel.battleCardKeyPressed(e)) {
+        return;
+      }
       if (heldKeys.add(keyCode) && !timer.isRunning()) {
         // Re-read at scroll start: by now the window is realized and on its actual monitor, so the
         // interval tracks that monitor's refresh rate even after the window moves between displays.
@@ -1957,9 +2023,6 @@ public final class TripleAFrame extends JFrame implements QuitHandler {
     public void keyReleased(final KeyEvent e) {
       isCtrlPressed = e.isControlDown();
       final int keyCode = e.getKeyCode();
-      if (!isArrowKey(keyCode)) {
-        return;
-      }
       // Defer deactivation one event-loop cycle: on X11 the auto-repeat press is already queued
       // ahead of this runnable and will clear pendingRelease, so a held key never stops mid-scroll.
       pendingRelease.add(keyCode);
@@ -1967,6 +2030,7 @@ public final class TripleAFrame extends JFrame implements QuitHandler {
           () -> {
             if (pendingRelease.remove(keyCode)) {
               heldKeys.remove(keyCode);
+              mapPanel.battleCardKeyReleased(e);
             }
           });
     }
@@ -1981,6 +2045,7 @@ public final class TripleAFrame extends JFrame implements QuitHandler {
     public void focusLost(final FocusEvent e) {
       // A key released while mapPanel lacks focus never reaches keyReleased, so held state would
       // leak and pan the map forever; dropping it on focus loss ends the scroll instead.
+      mapPanel.battleCardKeysLost();
       heldKeys.clear();
       pendingRelease.clear();
       timer.stop();
@@ -2042,6 +2107,7 @@ public final class TripleAFrame extends JFrame implements QuitHandler {
       tabsPanel.setSelectedComponent(editPanel);
     }
     editModeButtonModel.setSelected(true);
+    mapPanel.setWaitingBattlesUsable(false);
     getGlassPane().setVisible(true);
   }
 
@@ -2073,7 +2139,7 @@ public final class TripleAFrame extends JFrame implements QuitHandler {
         new HistoryDetailsPanel(clonedGameData, mapPanel);
     // actions need to clear the history panel popup state when done
     final HistoryPanel popupHistoryPanel =
-        new HistoryPanel(clonedGameData, historyDetailPanel, uiContext);
+        new HistoryPanel(clonedGameData, historyDetailPanel, uiContext, this::updateCardsInHistory);
     final JPopupMenu popup =
         new HistoryPanelPopupMenuBuilder()
             .add(

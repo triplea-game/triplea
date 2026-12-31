@@ -6,7 +6,6 @@ import games.strategy.engine.framework.ClientGame;
 import games.strategy.engine.framework.I18n;
 import games.strategy.engine.framework.IGame;
 import games.strategy.engine.framework.system.SystemProperties;
-import games.strategy.engine.player.Player;
 import games.strategy.engine.random.IRandomStats;
 import games.strategy.engine.random.PlainRandomSource;
 import games.strategy.engine.random.RandomStatsDetails;
@@ -83,10 +82,7 @@ final class GameMenu {
     return new JMenuBuilder(
             I18n.text("game.GameMenu.game"), TripleAMenuBar.Mnemonic.GAME.getMnemonicCode())
         .addMenuItem(addEditMode(frame))
-        .addMenuItemIf(
-            !frame.getGame().getMessengers().isConnected()
-                && frame.getLocalPlayers().getLocalPlayers().stream().anyMatch(Player::isAi),
-            () -> addPauseAi(frame))
+        .addMenuItemIf(frame.canPauseAi(), () -> addPauseAi(frame))
         .addSeparator()
         .addMenuItem(
             new JMenuItemBuilder(
@@ -181,7 +177,7 @@ final class GameMenu {
               } else {
                 AiPause.resume();
               }
-              frame.getBottomBar().setAiPaused(selected);
+              frame.getBottomBar().setAiPaused(AiPause.isPaused());
             })
         .build();
   }

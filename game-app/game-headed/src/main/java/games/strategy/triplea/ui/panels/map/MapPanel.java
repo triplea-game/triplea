@@ -19,8 +19,12 @@ import games.strategy.engine.framework.GameDataUtils;
 import games.strategy.triplea.Constants;
 import games.strategy.triplea.delegate.EditDelegate;
 import games.strategy.triplea.delegate.Matches;
+import games.strategy.triplea.delegate.battle.BattleState.Side;
+import games.strategy.triplea.delegate.battle.IBattle.BattleType;
 import games.strategy.triplea.image.UnitImageFactory;
+import games.strategy.triplea.odds.calculator.BattleOddsOptions;
 import games.strategy.triplea.settings.ClientSetting;
+import games.strategy.triplea.settings.GameSetting;
 import games.strategy.triplea.ui.MouseDetails;
 import games.strategy.triplea.ui.UiContext;
 import games.strategy.triplea.ui.mapdata.MapData;
@@ -47,11 +51,16 @@ import java.awt.Point;
 import java.awt.PointerInfo;
 import java.awt.Rectangle;
 import java.awt.RenderingHints;
+import java.awt.Window;
 import java.awt.event.ComponentAdapter;
 import java.awt.event.ComponentEvent;
+import java.awt.event.FocusAdapter;
+import java.awt.event.FocusEvent;
+import java.awt.event.KeyEvent;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.awt.event.MouseMotionAdapter;
+import java.awt.event.MouseWheelEvent;
 import java.awt.geom.AffineTransform;
 import java.awt.geom.Point2D;
 import java.awt.geom.Rectangle2D;
@@ -59,8 +68,11 @@ import java.awt.image.BufferedImage;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -68,12 +80,16 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.function.Supplier;
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
+import javax.swing.JPopupMenu;
 import javax.swing.SwingUtilities;
 import javax.swing.Timer;
+import javax.swing.text.JTextComponent;
 import lombok.AccessLevel;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
@@ -84,11 +100,15 @@ import org.triplea.java.ObjectUtils;
 import org.triplea.java.ThreadRunner;
 import org.triplea.java.collections.CollectionUtils;
 import org.triplea.java.concurrency.AsyncRunner;
+import org.triplea.swing.SwingAction;
 import org.triplea.util.Tuple;
 
 /** Responsible for drawing the large map and keeping it updated. */
 @Slf4j
 public class MapPanel extends ImageScrollerLargeView {
+  private static final double VIEW_PARTS_AT_EDGE = 6;
+  private static final int POP_UP_FRAME_MS = 16;
+  private static final int ZOOM_MS = 350;
   private static final long serialVersionUID = -3571551538356292556L;
   private final List<MapSelectionListener> mapSelectionListeners = new ArrayList<>();
   private final List<UnitSelectionListener> unitSelectionListeners = new ArrayList<>();
@@ -117,6 +137,37 @@ public class MapPanel extends ImageScrollerLargeView {
   private volatile boolean battleOddsCardsVisible = true;
   private final BattleOddsCardMouseHandler battleOddsCardMouse =
       new BattleOddsCardMouseHandler(this::repaint, () -> mouseShadowImage != null);
+  private @Nullable BiConsumer<Territory, BattleOddsOptions> battleOddsOptionsListener;
+  private volatile List<BattleCard> battleCards = List.of();
+  private @Nullable BattleQuestion lastBattleQuestion;
+  private final BattleStory battleStory = new BattleStory(this::centerOn);
+  private final BattleCardControls battleCardControls =
+      new BattleCardControls(
+          this::repaintBattleCards,
+          () -> mouseShadowImage != null,
+          battleStory,
+          MapPanel::currentTimeMillis);
+  private final Consumer<GameSetting<Boolean>> battleCardLookChanged = setting -> repaint();
+  private final Consumer<GameSetting<Integer>> battleCardUnitSizeChanged = setting -> repaint();
+  private volatile boolean waitingBattlesUsable = true;
+  private @Nullable JPopupMenu oddsOptionsMenu;
+  private @Nullable Territory oddsOptionsMenuOf;
+  private @Nullable JPopupMenu fightOptionsMenu;
+  private volatile boolean farBattlesListed;
+  private List<BattleCardDrawer.Hint> waitingBattleHints = List.of();
+  private final WaitingBattles waitingBattles =
+      new WaitingBattles(
+          this::moveToNextBattle,
+          this::distanceBetween,
+          MapPanel::isPlayingBattlesInARow,
+          MapPanel::currentTimeMillis);
+  private final WaitingBattlePlaces waitingBattlePlaces = new WaitingBattlePlaces();
+  private final BattleOddsCardMouseHandler waitingBattleMouse =
+      new BattleOddsCardMouseHandler(this::repaint, () -> mouseShadowImage != null);
+  private final Timer popUpTimer = new Timer(POP_UP_FRAME_MS, e -> showNextPopUpFrame());
+  private final BattleZoom battleZoom = new BattleZoom();
+  private @Nullable Timer zoomTimer;
+  private Runnable lastZoomFrame = () -> {};
   private @Nullable Cursor hiddenCursor = null;
   private volatile MapRouteDrawer routeDrawer;
   private Set<Territory> countriesToUpdate = new HashSet<>();
@@ -182,6 +233,8 @@ public class MapPanel extends ImageScrollerLargeView {
       final ImageScrollModel model,
       final Supplier<Integer> computeScrollSpeed) {
     super(uiContext.getMapData().getMapDimensions(), model);
+    battleOddsCardMouse.setOptionListener(this::battleOddsOptionClicked);
+    waitingBattleMouse.setClickListener(waitingBattles::clicked);
     this.uiContext = uiContext;
     this.smallView = smallView;
     tileManager = new TileManager(uiContext);
@@ -198,6 +251,22 @@ public class MapPanel extends ImageScrollerLargeView {
 
     setCursor(uiContext.getCursor());
     setDoubleBuffered(false);
+    // the tab key can be for a battle card
+    setFocusTraversalKeysEnabled(false);
+    addFocusListener(
+        new FocusAdapter() {
+          @Override
+          public void focusGained(final FocusEvent e) {
+            battleCardControls.focusGained();
+            waitingBattles.focusGained();
+            repaintBattleCardHighlight();
+          }
+
+          @Override
+          public void focusLost(final FocusEvent e) {
+            repaintBattleCardHighlight();
+          }
+        });
     addMouseListener(
         new MouseAdapter() {
 
@@ -207,6 +276,7 @@ public class MapPanel extends ImageScrollerLargeView {
 
           @Override
           public void mouseExited(final MouseEvent e) {
+            battleCardControls.mouseMoved(new Point(-1, -1));
             if (unitsChanged(null)) {
               currentUnits = null;
               notifyMouseEnterUnit(List.of(), getTerritory(e.getX(), e.getY()));
@@ -217,7 +287,9 @@ public class MapPanel extends ImageScrollerLargeView {
           // well
           @Override
           public void mouseReleased(final MouseEvent e) {
-            if (battleOddsCardMouse.mouseReleased(e)) {
+            if (battleCardControls.mouseReleased(e)
+                || waitingBattleMouse.mouseReleased(e)
+                || battleOddsCardMouse.mouseReleased(e)) {
               return;
             }
             final MouseDetails md = convert(e);
@@ -255,7 +327,11 @@ public class MapPanel extends ImageScrollerLargeView {
               is4Pressed = false;
               is5Pressed = false;
               lastActive = -1;
-              battleOddsCardMouse.mousePressed(e);
+              if (battleCardControls.mousePressed(e)) {
+                requestFocusInWindow();
+              } else if (!waitingBattleMouse.mousePressed(e)) {
+                battleOddsCardMouse.mousePressed(e);
+              }
               return;
             }
             is4Pressed = e.getButton() == 4 || is4Pressed;
@@ -288,12 +364,24 @@ public class MapPanel extends ImageScrollerLargeView {
         new MouseMotionAdapter() {
           @Override
           public void mouseMoved(final MouseEvent e) {
+            final Optional<BattleCardDrawer.Hint> hint = getWaitingBattleHint();
+            battleCardControls.mouseMoved(e.getPoint());
+            if (hint.isPresent() || getWaitingBattleHint().isPresent()) {
+              repaint();
+            }
             updateMouseHoverState(convert(e), e.getX(), e.getY());
           }
 
           @Override
           public void mouseDragged(final MouseEvent e) {
-            battleOddsCardMouse.mouseDragged(e);
+            if (battleCardControls.mouseDragged(e)) {
+              stopScrollingAtEdge();
+            }
+            if (waitingBattleMouse.mouseDragged(e)) {
+              stopScrollingAtEdge();
+            } else {
+              battleOddsCardMouse.mouseDragged(e);
+            }
           }
         });
     // When map is scrolled, update information about what we're hovering over.
@@ -347,7 +435,10 @@ public class MapPanel extends ImageScrollerLargeView {
     if (md != null) {
       notifyMouseMoved(terr, md);
     }
-    final Tuple<Territory, List<Unit>> tuple = tileManager.getUnitsAtPoint(x, y, gameData);
+    final Tuple<Territory, List<Unit>> tuple =
+        battleCardControls.isOnCard(new Point(mouseX, mouseY))
+            ? null
+            : tileManager.getUnitsAtPoint(x, y, gameData);
     if (unitsChanged(tuple)) {
       currentUnits = tuple;
       if (tuple == null) {
@@ -418,6 +509,22 @@ public class MapPanel extends ImageScrollerLargeView {
     return screenBounds.contains(territoryCenter);
   }
 
+  /** Spares the player a jump of the map when there is room for a battle card already. */
+  public void centerUnlessWellInView(final Territory territory) {
+    final Point center = uiContext.getMapData().getCenter(territory);
+    final double marginX = getScaledWidth() / VIEW_PARTS_AT_EDGE;
+    final double marginY = getScaledHeight() / VIEW_PARTS_AT_EDGE;
+    final Rectangle2D wellInView =
+        new Rectangle2D.Double(
+            getXOffset() + marginX,
+            getYOffset() + marginY,
+            getScaledWidth() - 2 * marginX,
+            getScaledHeight() - 2 * marginY);
+    if (!wellInView.contains(center)) {
+      centerOn(territory);
+    }
+  }
+
   /** the units must all be in the same stack on the map, and exist in the given territory. */
   public void setUnitHighlight(@Nonnull final Collection<Collection<Unit>> units) {
     highlightedUnits = checkNotNull(units);
@@ -428,16 +535,468 @@ public class MapPanel extends ImageScrollerLargeView {
     battleOddsCards = List.copyOf(cards);
     battleOddsCardMouse.forgetOffsetsExcept(
         battleOddsCards.stream().map(BattleOddsCard::territory).toList());
+    SwingUtilities.invokeLater(this::closeMenuWithoutCard);
     SwingUtilities.invokeLater(this::repaint);
   }
 
   public void setBattleOddsCardsVisible(final boolean visible) {
     battleOddsCardsVisible = visible;
+    SwingUtilities.invokeLater(
+        () -> {
+          if (!visible) {
+            battleCards.forEach(BattleCard::close);
+            closeMenuWithoutCard();
+          }
+          updateBattleStory();
+          repaintBattleCards();
+        });
     SwingUtilities.invokeLater(this::repaint);
   }
 
   public void setBattleOddsCardClickListener(final @Nullable Consumer<Territory> listener) {
     battleOddsCardMouse.setClickListener(listener);
+  }
+
+  public void setBattleOddsOptionsListener(
+      final @Nullable BiConsumer<Territory, BattleOddsOptions> listener) {
+    battleOddsOptionsListener = listener;
+  }
+
+  private void battleOddsOptionClicked(
+      final BattleOddsCardDrawer.PlacedCard placed, final BattleOddsOptions.Option option) {
+    final BiConsumer<Territory, BattleOddsOptions> listener = battleOddsOptionsListener;
+    final Optional<BattleOddsCard> card =
+        battleOddsCards.stream().filter(c -> c.territory().equals(placed.territory())).findFirst();
+    if (listener == null || card.isEmpty()) {
+      return;
+    }
+    final BattleOddsOptions current = card.get().options();
+    if (option.isCheckBox()) {
+      listener.accept(placed.territory(), current.toggled(option));
+      return;
+    }
+    // drop the menu below the row, where a combo box would
+    placed.optionRows().stream()
+        .filter(row -> row.option() == option)
+        .map(BattleOddsCardDrawer.OptionRow::bounds)
+        .findFirst()
+        .ifPresent(
+            row -> {
+              oddsOptionsMenu =
+                  BattleOddsOptionsMenu.forOption(
+                      option, current, chosen -> listener.accept(placed.territory(), chosen));
+              oddsOptionsMenuOf = placed.territory();
+              oddsOptionsMenu.show(this, row.x, row.y + row.height);
+            });
+  }
+
+  private void closeMenuWithoutCard() {
+    if (oddsOptionsMenu != null
+        && (!battleOddsCardsVisible
+            || battleOddsCards.stream()
+                .noneMatch(card -> card.territory().equals(oddsOptionsMenuOf)))) {
+      oddsOptionsMenu.setVisible(false);
+      oddsOptionsMenu = null;
+    }
+  }
+
+  public void closeFightOptions() {
+    if (fightOptionsMenu != null) {
+      fightOptionsMenu.setVisible(false);
+      fightOptionsMenu = null;
+    }
+  }
+
+  /** Shows a card for each of the battles, for the player to start one of them. */
+  public void chooseBattle(final List<WaitingBattle> battles, final Consumer<WaitingBattle> fight) {
+    waitingBattles.choose(battles, isBattleCardOpen(), fight);
+    waitingBattleMouse.forgetOffsetsExcept(waitingBattles.getTerritories());
+    if (battles.isEmpty()) {
+      return;
+    }
+    popUpTimer.start();
+    takeFocusUnlessTyping();
+    repaint();
+  }
+
+  /** Shows a card for each of the battles, which somebody else starts. */
+  public void showBattlesOfOthers(final List<WaitingBattle> battles) {
+    waitingBattles.showOfOthers(battles);
+    waitingBattleMouse.forgetOffsetsExcept(waitingBattles.getTerritories());
+    popUpTimer.start();
+    repaint();
+  }
+
+  /** Enter is for {@code done} once all battles have been fought. */
+  public void waitForBattlesDone(final Runnable done) {
+    waitingBattles.waitForDone(done);
+    takeFocusUnlessTyping();
+  }
+
+  private void showNextPopUpFrame() {
+    final boolean poppingUp = waitingBattles.isPoppingUp();
+    if (!poppingUp && !waitingBattles.isGoingOnByItself()) {
+      popUpTimer.stop();
+    }
+    // whoever studies a finished battle is not done yet
+    if (battleOddsCardsVisible
+        && waitingBattlesUsable
+        && battleCards.stream().noneMatch(BattleCard::isOpenedAgain)) {
+      waitingBattles.goOnWhenDue();
+    }
+    if (poppingUp || !popUpTimer.isRunning()) {
+      repaint();
+    }
+  }
+
+  private static boolean isPlayingBattlesInARow() {
+    return ClientSetting.showBattlesOnMap.getValueOrThrow()
+        && ClientSetting.playBattlesInARow.getValueOrThrow();
+  }
+
+  private void moveToNextBattle(final Territory territory) {
+    if (!isPlayingBattlesInARow()) {
+      centerOn(territory);
+    } else if (battleOddsCardsVisible) {
+      zoomInOnBattle(territory);
+    }
+  }
+
+  private void zoomInOnBattle(final Territory territory) {
+    centerOn(territory);
+    zoomInOn(territory);
+  }
+
+  private void zoomInOn(final Territory territory) {
+    if (ClientSetting.lockMap.getSetting()) {
+      return;
+    }
+    finishZoom();
+    final double from = scale;
+    final double to =
+        battleZoom.zoomIn(scale, getSize(), uiContext.getMapData().getBoundingRect(territory));
+    final long start = currentTimeMillis();
+    zoomTimer =
+        new Timer(
+            POP_UP_FRAME_MS,
+            e -> {
+              final double part = (currentTimeMillis() - start) / (double) ZOOM_MS;
+              if (part >= 1) {
+                finishZoom();
+              } else {
+                super.setScale(from + (to - from) * part * (2 - part));
+                centerOn(territory);
+                repaint();
+              }
+            });
+    lastZoomFrame =
+        () -> {
+          setScale(to);
+          centerOn(territory);
+        };
+    zoomTimer.start();
+  }
+
+  private void finishZoom() {
+    if (zoomTimer != null) {
+      zoomTimer.stop();
+      zoomTimer = null;
+      lastZoomFrame.run();
+    }
+  }
+
+  private void zoomBack() {
+    finishZoom();
+    battleZoom
+        .zoomBack(scale)
+        .ifPresent(
+            before -> {
+              final double x = getXOffset() + getScaledWidth() / 2;
+              final double y = getYOffset() + getScaledHeight() / 2;
+              setScale(before);
+              super.setTopLeft((int) (x - getScaledWidth() / 2), (int) (y - getScaledHeight() / 2));
+            });
+  }
+
+  /** Shows the units that are there now, such as after edit mode. */
+  public void updateWaitingBattles(final List<WaitingBattle> battles) {
+    waitingBattles.update(battles);
+    repaint();
+  }
+
+  /** The cards are out of the way in edit mode, where clicks are for the units. */
+  public void setWaitingBattlesUsable(final boolean usable) {
+    waitingBattlesUsable = usable;
+    SwingUtilities.invokeLater(this::repaint);
+  }
+
+  private static boolean isFinishedForLong(final BattleCard card) {
+    return card.isBadge() || card.isOpenedAgain();
+  }
+
+  /** The badges of earlier battles would lie below; the arrows of the card still lead to them. */
+  @VisibleForTesting
+  static boolean isNewestInItsTerritory(final BattleCard card, final List<BattleCard> cards) {
+    return cards.stream()
+        .filter(other -> other.getTerritory().equals(card.getTerritory()))
+        .reduce((before, after) -> after.isBadge() && !before.isBadge() ? before : after)
+        .filter(newest -> newest == card)
+        .isPresent();
+  }
+
+  public boolean hasWaitingOrFinishedBattles() {
+    return !waitingBattles.getTerritories().isEmpty()
+        || battleCards.stream().anyMatch(MapPanel::isFinishedForLong);
+  }
+
+  public void waitingBattleStarted(final Territory territory, final BattleType type) {
+    waitingBattles.started(territory, type);
+    if (isPlayingBattlesInARow()) {
+      zoomInOnBattle(territory);
+    }
+    repaint();
+  }
+
+  /** While battles go on, the map moves from one to the next, away from those before. */
+  public void setFarBattlesListed(final boolean listed) {
+    farBattlesListed = listed;
+    repaint();
+  }
+
+  public void clearWaitingBattles() {
+    waitingBattles.clear();
+    zoomBack();
+    waitingBattlePlaces.clear();
+    waitingBattleMouse.forgetOffsetsExcept(List.of());
+    repaint();
+  }
+
+  private boolean isBattleCardOpen() {
+    return battleCards.stream().anyMatch(card -> !card.isBadge() && !card.isOpenedAgain());
+  }
+
+  @VisibleForTesting
+  static int shortestWay(final int difference, final int mapSize, final boolean wraps) {
+    final int direct = Math.abs(difference);
+    return wraps ? Math.min(direct, mapSize - direct) : direct;
+  }
+
+  private double distanceBetween(final Territory from, final Territory to) {
+    final MapData mapData = uiContext.getMapData();
+    final Point one = mapData.getCenter(from);
+    final Point other = mapData.getCenter(to);
+    final Dimension size = mapData.getMapDimensions();
+    return Math.hypot(
+        shortestWay(one.x - other.x, size.width, mapData.scrollWrapX()),
+        shortestWay(one.y - other.y, size.height, mapData.scrollWrapY()));
+  }
+
+  private void setPlacedBattleCards(final List<BattleCardDrawer.PlacedCard> placed) {
+    final Point mouse = battleCardControls.getMouse();
+    final boolean wasOnCard = battleCardControls.isOnCard(mouse);
+    battleCardControls.setPlaced(placed);
+    takeFocusForNewQuestion(placed);
+    if (battleCardControls.isOnCard(mouse) != wasOnCard) {
+      // a card came or went under a mouse at rest, which hides the units there or shows them again
+      SwingUtilities.invokeLater(() -> updateMouseHoverState(null, mouse.x, mouse.y));
+    }
+  }
+
+  private void takeFocusForNewQuestion(final List<BattleCardDrawer.PlacedCard> placed) {
+    final BattleQuestion question =
+        placed.stream()
+            .flatMap(card -> card.card().getOpenQuestion().stream())
+            .findFirst()
+            .orElse(null);
+    if (question != null && question != lastBattleQuestion) {
+      takeFocusUnlessTyping();
+    }
+    lastBattleQuestion = question;
+  }
+
+  /** So that the keys work without a click, unless the player is typing, such as in the chat. */
+  private void takeFocusUnlessTyping() {
+    SwingUtilities.invokeLater(
+        () -> {
+          final Window window = SwingUtilities.getWindowAncestor(this);
+          if (window != null
+              && window.isFocused()
+              && !(window.getFocusOwner() instanceof final JTextComponent text
+                  && text.isEditable())) {
+            requestFocusInWindow();
+          }
+        });
+  }
+
+  private void repaintBattleCardHighlight() {
+    if (battleCardControls.getHighlighted().isPresent()
+        || !waitingBattles.getTerritories().isEmpty()) {
+      repaint();
+    }
+  }
+
+  @Override
+  protected void processMouseWheelEvent(final MouseWheelEvent e) {
+    if (!battleCardControls.mouseWheelMoved(e)) {
+      super.processMouseWheelEvent(e);
+    }
+  }
+
+  /** Returns whether the key was for a battle card, so that it must not scroll the map. */
+  public boolean battleCardKeyPressed(final KeyEvent e) {
+    final boolean forCard = battleCardControls.keyPressed(e);
+    if (forCard
+        || (battleOddsCardsVisible && waitingBattlesUsable && waitingBattles.keyPressed(e))) {
+      repaintBattleCardHighlight();
+      e.consume();
+      return true;
+    }
+    if (e.getKeyCode() == KeyEvent.VK_TAB && !e.isAltDown()) {
+      if (e.isShiftDown()) {
+        transferFocusBackward();
+      } else {
+        transferFocus();
+      }
+    }
+    return false;
+  }
+
+  public void battleCardKeyReleased(final KeyEvent e) {
+    battleCardControls.keyReleased(e);
+    waitingBattles.keyReleased(e);
+  }
+
+  public void battleCardKeysLost() {
+    battleCardControls.focusLost();
+    waitingBattles.focusLost();
+  }
+
+  public void setBattleCards(final List<BattleCard> cards) {
+    final Optional<BattleCard> playing = battleStory.getPlaying();
+    battleCards = List.copyOf(cards);
+    updateBattleStory();
+    if (battleStory.getPlaying().filter(card -> !playing.equals(Optional.of(card))).isPresent()) {
+      takeFocusUnlessTyping();
+    }
+    battleCardControls.forgetSpotsOfOthers(battleCards);
+    if (isBattleCardOpen()) {
+      waitingBattles.battleShown();
+    } else {
+      waitingBattles.lastBattleGone();
+      if (waitingBattles.isGoingOnByItself()) {
+        popUpTimer.start();
+      }
+    }
+    SwingUtilities.invokeLater(this::repaintBattleCards);
+  }
+
+  private void updateBattleStory() {
+    battleStory.setCards(
+        battleCards.stream()
+            .filter(card -> battleOddsCardsVisible || !isFinishedForLong(card))
+            .toList());
+  }
+
+  /** Also draws the units again that a card shows as lost, or as they were earlier. */
+  public void repaintBattleCards() {
+    final Set<Territory> changed = new HashSet<>(tileManager.setEarlierUnits(getEarlierUnits()));
+    changed.addAll(tileManager.setLostUnits(getLostUnits()));
+    if (!changed.isEmpty()) {
+      updateCountries(changed);
+    }
+    repaint();
+  }
+
+  /** The units at the moment of the battles that a card looks back at. */
+  private Map<Territory, Map<Unit, Integer>> getEarlierUnits() {
+    final Map<Territory, Map<Unit, Integer>> units = new HashMap<>();
+    for (final BattleCard card : battleCards) {
+      // while the map shows the history it has its own copy of the territories and units
+      if (gameData.equals(card.getTerritory().getData())) {
+        card.getEarlierUnitsOnMap().ifPresent(earlier -> units.put(card.getTerritory(), earlier));
+      }
+    }
+    return units;
+  }
+
+  private Map<Territory, Set<Unit>> getLostUnits() {
+    final Map<Territory, Set<Unit>> units = new HashMap<>();
+    for (final BattleCard card : battleCards) {
+      final Set<Unit> lost = card.getLostUnitsOnMap();
+      if (!lost.isEmpty() && gameData.equals(card.getTerritory().getData())) {
+        units.put(card.getTerritory(), lost);
+      }
+    }
+    return units;
+  }
+
+  private void chooseRetreatDestination(final BattleQuestion question, final Rectangle button) {
+    final JPopupMenu menu = new JPopupMenu();
+    question
+        .getDestinations()
+        .forEach(
+            territory ->
+                menu.add(
+                    SwingAction.of(
+                        territory.getName(),
+                        e -> {
+                          question.setDestination(territory);
+                          repaint();
+                        })));
+    menu.show(this, button.x, button.y + button.height);
+  }
+
+  private void chooseFightOptions(final BattleCard card, final Rectangle button) {
+    final FightOptions options = card.getFightOptions();
+    if (options == null) {
+      showBeside(button, BattleOddsOptionsMenu.forWatching());
+      return;
+    }
+    final JPopupMenu menu =
+        BattleOddsOptionsMenu.forFight(
+            options.offeredTo(card.getSideWithFightOptions()),
+            options.getChosen(),
+            chosen -> {
+              options.choose(chosen);
+              repaintBattleCards();
+            },
+            () -> {
+              options.reset();
+              repaintBattleCards();
+            },
+            card.getSideWithFightOptions() == Side.OFFENSE);
+    showBeside(button, menu);
+  }
+
+  private void showBeside(final Rectangle button, final JPopupMenu menu) {
+    fightOptionsMenu = menu;
+    final int below = button.y + button.height;
+    final int height = menu.getPreferredSize().height;
+    menu.show(
+        this, button.x, below + height > getHeight() ? Math.max(0, button.y - height) : below);
+  }
+
+  @Override
+  public void addNotify() {
+    super.addNotify();
+    ClientSetting.showBattleBoosts.addListener(battleCardLookChanged);
+    ClientSetting.showExpectedHits.addListener(battleCardLookChanged);
+    ClientSetting.battleUnitsInRows.addListener(battleCardLookChanged);
+    ClientSetting.battleCardUnitSize.addListener(battleCardUnitSizeChanged);
+  }
+
+  @Override
+  public void removeNotify() {
+    ClientSetting.showBattleBoosts.removeListener(battleCardLookChanged);
+    ClientSetting.showExpectedHits.removeListener(battleCardLookChanged);
+    ClientSetting.battleUnitsInRows.removeListener(battleCardLookChanged);
+    ClientSetting.battleCardUnitSize.removeListener(battleCardUnitSizeChanged);
+    super.removeNotify();
+  }
+
+  /** The time that the battle cards run on, in milliseconds. */
+  public static long currentTimeMillis() {
+    return System.nanoTime() / 1_000_000;
   }
 
   public void centerOnTerritoryIgnoringMapLock(final @Nonnull Territory territory) {
@@ -689,6 +1248,8 @@ public class MapPanel extends ImageScrollerLargeView {
     if (currentTerritory != null) {
       currentTerritory = GameDataUtils.translateIntoOtherGameData(currentTerritory, data);
     }
+    tileManager.setEarlierUnits(getEarlierUnits());
+    tileManager.setLostUnits(getLostUnits());
     clearPendingDrawOperations();
     // Try to mitigate race condition where game data is set after shutting down the executor
     // technically there's no guarantee because the executor can be shut down after the if check
@@ -821,6 +1382,8 @@ public class MapPanel extends ImageScrollerLargeView {
     updateUndrawnTiles(undrawnTiles, 513);
     updateUndrawnTiles(undrawnTiles, 767);
     drawBattleOddsCards(g2d, screenTransform, mapData);
+    drawWaitingBattles(g2d, screenTransform, mapData);
+    drawBattleCards(g2d, screenTransform, mapData);
     clearPendingDrawOperations();
     for (final Tile tile : undrawnTiles) {
       executor.execute(
@@ -845,20 +1408,247 @@ public class MapPanel extends ImageScrollerLargeView {
           BattleOddsCardDrawer.draw(
               g,
               cards,
-              territory -> {
-                final Point center = mapData.getCenter(territory);
-                return new Point2D.Double(
-                    normalizeX(center.x - getXOffset()) * scale,
-                    normalizeY(center.y - getYOffset()) * scale);
-              },
+              territory -> getCenterOnScreen(territory, mapData),
               battleOddsCardMouse::offsetOf,
-              // a map smaller than the panel is drawn from the top left corner
-              new Dimension(
-                  (int) Math.min(getWidth(), model.getMaxWidth() * scale),
-                  (int) Math.min(getHeight(), model.getMaxHeight() * scale))));
+              battleOddsCardMouse::isExpanded,
+              getMapSizeOnScreen()));
     } finally {
       g.dispose();
     }
+  }
+
+  private void drawWaitingBattles(
+      final Graphics2D mapGraphics, final AffineTransform screenTransform, final MapData mapData) {
+    final List<WaitingBattle> battles =
+        battleOddsCardsVisible && waitingBattlesUsable ? waitingBattles.getBattles() : List.of();
+    if (battles.isEmpty()) {
+      waitingBattleMouse.setPlaced(List.of());
+      waitingBattleHints = List.of();
+      return;
+    }
+    final Graphics2D g = (Graphics2D) mapGraphics.create();
+    try {
+      g.setTransform(screenTransform);
+      final WaitingBattleDrawer drawer = new WaitingBattleDrawer(g, newBattleCardDrawer(g));
+      final List<WaitingBattlePlaces.Fight> fights =
+          battles.stream()
+              .map(battle -> getFight(battle.territory(), drawer.sizeOf(battle), mapData))
+              .toList();
+      final Map<Territory, Rectangle> places =
+          waitingBattlePlaces.of(fights, scale, scaled(mapData.getMapDimensions()));
+      final List<BattleOddsCardDrawer.PlacedCard> placed = new ArrayList<>();
+      for (int i = 0; i < battles.size(); i++) {
+        final WaitingBattle battle = battles.get(i);
+        final Territory territory = battle.territory();
+        final Point center = mapData.getCenter(territory);
+        final Point2D onScreen = getCenterNearestToView(territory, mapData);
+        final Point offset = waitingBattleMouse.offsetOf(territory);
+        final Rectangle bounds = new Rectangle(places.get(territory));
+        bounds.translate(offset.x, offset.y);
+        final Point2D pointsAt =
+            MapCardStyle.arrowTarget(tileManager.getUnitRects(territory), center);
+        final int dx = (int) (onScreen.getX() - center.x * scale);
+        final int dy = (int) (onScreen.getY() - center.y * scale);
+        bounds.translate(dx, dy);
+        drawer.draw(
+            battle,
+            waitingBattles.getLook(battle),
+            bounds,
+            new Point2D.Double(pointsAt.getX() * scale + dx, pointsAt.getY() * scale + dy));
+        placed.add(
+            new BattleOddsCardDrawer.PlacedCard(
+                territory, bounds, new Point(), new Rectangle(), List.of()));
+      }
+      waitingBattleMouse.setPlaced(placed);
+      waitingBattleHints = drawer.getHints();
+      getWaitingBattleHint()
+          .ifPresent(
+              hint ->
+                  BattleCardDrawer.drawHint(
+                      g, hint, battleCardControls.getMouse(), getMapSizeOnScreen()));
+    } finally {
+      g.dispose();
+    }
+  }
+
+  private Optional<BattleCardDrawer.Hint> getWaitingBattleHint() {
+    final Point mouse = battleCardControls.getMouse();
+    if (battleCardControls.isOnCard(mouse)) {
+      return Optional.empty();
+    }
+    // last drawn is on top
+    return waitingBattleHints.reversed().stream()
+        .filter(hint -> hint.bounds().contains(mouse))
+        .findFirst();
+  }
+
+  private Dimension scaled(final Dimension size) {
+    return new Dimension((int) (size.width * scale), (int) (size.height * scale));
+  }
+
+  private WaitingBattlePlaces.Fight getFight(
+      final Territory territory, final Dimension card, final MapData mapData) {
+    final List<Rectangle> units = tileManager.getUnitRects(territory);
+    final List<Rectangle> places =
+        units.isEmpty() ? List.of(new Rectangle(mapData.getCenter(territory))) : units;
+    return new WaitingBattlePlaces.Fight(
+        territory,
+        card,
+        places.stream()
+            .<Rectangle2D>map(
+                unit ->
+                    new Rectangle2D.Double(
+                        unit.x * scale, unit.y * scale, unit.width * scale, unit.height * scale))
+            .toList());
+  }
+
+  private BattleCardDrawer newBattleCardDrawer(final Graphics2D g) {
+    return new BattleCardDrawer(
+        g,
+        BattleCardDrawer.Pictures.of(uiContext, gameData),
+        gameData.getDiceSides(),
+        getMapSizeOnScreen(),
+        currentTimeMillis(),
+        this::chooseRetreatDestination,
+        this::chooseFightOptions);
+  }
+
+  private void drawBattleCards(
+      final Graphics2D mapGraphics, final AffineTransform screenTransform, final MapData mapData) {
+    final List<BattleCard> cards = battleCards;
+    if (cards.isEmpty()) {
+      setPlacedBattleCards(List.of());
+      return;
+    }
+    final Graphics2D g = (Graphics2D) mapGraphics.create();
+    try {
+      g.setTransform(screenTransform);
+      final Dimension viewport = getMapSizeOnScreen();
+      final BattleCardDrawer drawer = newBattleCardDrawer(g);
+      final List<Territory> toFight = waitingBattles.getTerritories();
+      final List<BattleCard> shown =
+          cards.stream()
+              .filter(card -> !isFinishedForLong(card) || battleOddsCardsVisible)
+              .filter(card -> !card.isBadge() || isNewestInItsTerritory(card, cards))
+              .filter(card -> !card.isBadge() || !toFight.contains(card.getTerritory()))
+              .toList();
+      final List<BattleCard> far =
+          farBattlesListed
+              ? shown.stream()
+                  .filter(BattleCard::isBadge)
+                  .filter(
+                      card ->
+                          !getFightOnScreen(card, battleCardControls.spotOf(card), mapData)
+                              .bounds()
+                              .intersects(new Rectangle(viewport)))
+                  .toList()
+              : List.of();
+      final List<BattleCardDrawer.PlacedCard> placed = new ArrayList<>(drawer.drawList(far));
+      shown.stream()
+          .filter(card -> !far.contains(card))
+          .sorted(Comparator.comparing(BattleCard::isBadge).reversed())
+          .map(
+              card -> {
+                final BattleCardSpot spot = battleCardControls.spotOf(card);
+                if (card.isBadge()) {
+                  return drawer.drawBadge(card, getFightOnScreen(card, spot, mapData), spot);
+                }
+                return drawer.draw(
+                    card,
+                    getFightOnScreen(card, spot, mapData),
+                    spot,
+                    territory -> getNearestOnScreen(territory, card.getTerritory(), mapData));
+              })
+          .forEach(placed::add);
+      setPlacedBattleCards(placed);
+      if (isFocusOwner()) {
+        battleCardControls
+            .getHighlighted()
+            .ifPresent(button -> BattleCardDrawer.drawHighlight(g, button.bounds()));
+      }
+      battleCardControls
+          .getHint()
+          .ifPresent(
+              hint -> BattleCardDrawer.drawHint(g, hint, battleCardControls.getMouse(), viewport));
+    } finally {
+      g.dispose();
+    }
+  }
+
+  private BattleCardSpot.Fight getFightOnScreen(
+      final BattleCard card, final BattleCardSpot spot, final MapData mapData) {
+    final Point center = mapData.getCenter(card.getTerritory());
+    final int unitWidth = uiContext.getUnitImageFactory().getUnitImageWidth();
+    final int unitHeight = uiContext.getUnitImageFactory().getUnitImageHeight();
+    final Rectangle fight =
+        mapData.getPlacementPoints(card.getTerritory()).stream()
+            .limit(card.unitPlaces())
+            .map(place -> new Rectangle(place.x, place.y, unitWidth, unitHeight))
+            .reduce(Rectangle::union)
+            .orElseGet(() -> new Rectangle(center));
+    final Point2D centerOnScreen = getCenterNearestToView(card.getTerritory(), mapData);
+    final Function<Rectangle, Rectangle2D> toScreen =
+        onMap ->
+            new Rectangle2D.Double(
+                centerOnScreen.getX() + (onMap.x - center.x) * scale,
+                centerOnScreen.getY() + (onMap.y - center.y) * scale,
+                onMap.width * scale,
+                onMap.height * scale);
+    final List<Rectangle> units = tileManager.getUnitRects(card.getTerritory());
+    final Point2D arrowTarget = MapCardStyle.arrowTarget(units, center);
+    return new BattleCardSpot.Fight(
+        toScreen.apply(fight),
+        spot.rememberUnits(units).stream().map(toScreen).toList(),
+        new Point2D.Double(
+            centerOnScreen.getX() + (arrowTarget.getX() - center.x) * scale,
+            centerOnScreen.getY() + (arrowTarget.getY() - center.y) * scale));
+  }
+
+  private Point2D getCenterOnScreen(final Territory territory, final MapData mapData) {
+    final Point center = mapData.getCenter(territory);
+    return new Point2D.Double(
+        normalizeX(center.x - getXOffset()) * scale, normalizeY(center.y - getYOffset()) * scale);
+  }
+
+  /** Where the territory is seen from another one, which can be across the edge of the map. */
+  private Point2D getNearestOnScreen(
+      final Territory territory, final Territory from, final MapData mapData) {
+    final Point center = mapData.getCenter(territory);
+    final Point fromCenter = mapData.getCenter(from);
+    final Point2D fromOnScreen = getCenterNearestToView(from, mapData);
+    final int mapWidth = mapData.getMapDimensions().width;
+    final int mapHeight = mapData.getMapDimensions().height;
+    int dx = center.x - fromCenter.x;
+    int dy = center.y - fromCenter.y;
+    if (mapData.scrollWrapX() && Math.abs(dx) > mapWidth / 2) {
+      dx -= Integer.signum(dx) * mapWidth;
+    }
+    if (mapData.scrollWrapY() && Math.abs(dy) > mapHeight / 2) {
+      dy -= Integer.signum(dy) * mapHeight;
+    }
+    return new Point2D.Double(fromOnScreen.getX() + dx * scale, fromOnScreen.getY() + dy * scale);
+  }
+
+  /** On a map that wraps, a territory just beyond the left edge is also far to the right. */
+  private Point2D getCenterNearestToView(final Territory territory, final MapData mapData) {
+    final Point2D center = getCenterOnScreen(territory, mapData);
+    final Dimension view = getMapSizeOnScreen();
+    final double mapWidth = mapData.getMapDimensions().width * scale;
+    final double mapHeight = mapData.getMapDimensions().height * scale;
+    return new Point2D.Double(
+        mapData.scrollWrapX() && center.getX() > (view.width + mapWidth) / 2
+            ? center.getX() - mapWidth
+            : center.getX(),
+        mapData.scrollWrapY() && center.getY() > (view.height + mapHeight) / 2
+            ? center.getY() - mapHeight
+            : center.getY());
+  }
+
+  /** A map smaller than the panel is drawn from the top left corner. */
+  private Dimension getMapSizeOnScreen() {
+    return new Dimension(
+        (int) Math.min(getWidth(), model.getMaxWidth() * scale),
+        (int) Math.min(getHeight(), model.getMaxHeight() * scale));
   }
 
   @Override
