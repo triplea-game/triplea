@@ -219,6 +219,7 @@ public class TripleAPlayer extends AbstractBasePlayer {
       }
       purchase(bid, false);
       if (!bid) {
+        ui.getCombatMovePurchasePlan().forgetWindow();
         // only now, so a game saved while the purchase screen is open still offers it on loading
         CombatMovePurchase.forgetPurchaseLeftForCombatMove(getGameData(), getGamePlayer());
         ui.waitForMoveForumPosterOffEdt(this.getGamePlayer(), getPlayerBridge());
@@ -227,6 +228,7 @@ public class TripleAPlayer extends AbstractBasePlayer {
     } else if (GameStep.isMoveStepName(name)) {
       final boolean nonCombat = GameStepPropertiesHelper.isNonCombatMove(getGameData(), false);
       move(nonCombat, name);
+      ui.getCombatMovePurchasePlan().rememberSituation(getGameData(), getGamePlayer());
       if (!nonCombat) {
         ui.waitForMoveForumPosterOffEdt(this.getGamePlayer(), getPlayerBridge());
         // TODO only do forum post if there is a combat
@@ -317,9 +319,7 @@ public class TripleAPlayer extends AbstractBasePlayer {
     final IMoveDelegate moveDel = getRemoteDelegate(IMoveDelegate.class);
 
     final GamePlayer gamePlayer = this.getGamePlayer();
-    if (!nonCombat) {
-      ui.getCombatMovePurchasePlan().keepInSaveGame(getGameData(), gamePlayer);
-    }
+    ui.getCombatMovePurchasePlan().keepInSaveGame(getGameData(), gamePlayer);
 
     if (nonCombat && !soundPlayedAlreadyNonCombatMove) {
       playSound(SoundPath.CLIP_PHASE_MOVE_NONCOMBAT);
@@ -377,6 +377,11 @@ public class TripleAPlayer extends AbstractBasePlayer {
     // Check if any factories need to be repaired
     final GameData data = getGameData();
     final boolean isOnlyRepairIfDisabled = GameStepPropertiesHelper.isOnlyRepairIfDisabled(data);
+    // asked before repairs, which are changes too
+    final boolean changedSinceMove =
+        !bid
+            && !keepCurrentPurchase
+            && ui.getCombatMovePurchasePlan().isSituationChangedSinceMove(data, gamePlayer);
     // a map that has the purchase after combat move keeps its repairs there
     final boolean repairsWaited =
         !bid && CombatMovePurchase.isBuyingAfterCombatMoveAnyway(data, gamePlayer);
@@ -440,7 +445,8 @@ public class TripleAPlayer extends AbstractBasePlayer {
         && CombatMovePurchase.isInPlannedPurchaseStep(getGameData())
         && buyPlanFromCombatMove(
             gamePlayer,
-            !repairsSettledWithPlan && CombatMovePurchase.canSpendGainsOfCombatMove(data))) {
+            !repairsSettledWithPlan
+                && (changedSinceMove || CombatMovePurchase.canSpendGainsOfCombatMove(data)))) {
       return;
     }
     final IntegerMap<ProductionRule> prod = ui.getProduction(gamePlayer, bid, keepCurrentPurchase);
@@ -509,12 +515,10 @@ public class TripleAPlayer extends AbstractBasePlayer {
   }
 
   /**
-   * Returns false if the purchase screen should be shown instead: nothing was planned, or there is
-   * more to spend or something else to buy than when it was. The screen then starts with the plan.
+   * Returns false if the purchase screen should be shown instead: nothing was planned, or the
+   * player has to {@code askAgain}. The screen then starts with the plan.
    */
-  private boolean buyPlanFromCombatMove(final GamePlayer gamePlayer, final boolean hasMoreToSpend) {
-    final boolean offerChanged =
-        ui.getCombatMovePurchasePlan().isOfferChangedSincePlanned(getGameData(), gamePlayer);
+  private boolean buyPlanFromCombatMove(final GamePlayer gamePlayer, final boolean askAgain) {
     final Optional<IntegerMap<ProductionRule>> plan =
         ui.getCombatMovePurchasePlan().takeForPurchaseStep(getGameData(), gamePlayer);
     if (plan.isEmpty()) {
@@ -522,7 +526,7 @@ public class TripleAPlayer extends AbstractBasePlayer {
     }
     final IntegerMap<ProductionRule> offered =
         CombatMovePurchase.stillOffered(plan.get(), gamePlayer);
-    if (hasMoreToSpend || offerChanged || !offered.equals(plan.get())) {
+    if (askAgain || !offered.equals(plan.get())) {
       CombatMovePurchasePlan.setPendingOfCurrentStep(getGameData(), offered);
       return false;
     }

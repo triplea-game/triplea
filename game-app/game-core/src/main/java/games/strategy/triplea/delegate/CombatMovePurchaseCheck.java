@@ -26,9 +26,9 @@ import lombok.experimental.UtilityClass;
 import org.triplea.util.Tuple;
 
 /**
- * Looks for reasons why buying units during combat move can be a different choice in a game:
- * something between a purchase and the end of the combat move after it that rolls dice, asks
- * another player, or changes what can be bought. If the purchase is right after the combat move
+ * Looks for reasons why buying units during combat move, or non-combat move, can be a different
+ * choice in a game: something between a purchase and the end of the move after it that rolls dice,
+ * asks another player, or changes what can be bought. If the purchase is right after the move
  * instead, something between the end of the move and the purchase.
  */
 @UtilityClass
@@ -65,21 +65,37 @@ public class CombatMovePurchaseCheck {
           "production",
           "productionPerXTerritories");
 
-  /** Empty if buying during combat move is the same choice as buying in the purchase step. */
+  /** Empty if buying during the move is the same choice as buying in the purchase step. */
   public static Set<String> findReasonsAgainst(final GameData data) {
-    return findAll(data).stream()
+    final Set<String> reasons = findReasonsWhenBuyingFirst(data);
+    reasons.addAll(findReasonsWhenMovingFirst(data));
+    return reasons;
+  }
+
+  static Set<String> findReasonsWhenBuyingFirst(final GameData data) {
+    return withoutMinor(findAllWhenBuyingFirst(data));
+  }
+
+  static Set<String> findReasonsWhenMovingFirst(final GameData data) {
+    return withoutMinor(findAllWhenMovingFirst(data));
+  }
+
+  private static Set<String> withoutMinor(final Set<String> reasons) {
+    return reasons.stream()
         .filter(found -> !found.endsWith(MINOR))
         .collect(Collectors.toCollection(TreeSet::new));
   }
 
   /**
-   * True if a player who buys during combat move can still see or do more than one who buys before
-   * it, such as losing planes to AA fire, but too little to be a reason against it.
+   * True if a player who buys during the move can still see or do more than one who buys before it,
+   * such as losing planes to AA fire, but too little to be a reason against it.
    */
   static boolean showsMinorInformation(final GameData data) {
-    return (CombatMovePurchase.hasPurchaseBeforeCombatMove(data.getSequence())
+    return (CombatMovePurchase.hasPurchaseBeforeMove(data.getSequence())
             && (canAaFireDuringMoves(data) || Properties.getUseFuelCost(data.getProperties())))
-        || findAll(data).stream().anyMatch(found -> found.endsWith(MINOR));
+        || Stream.concat(
+                findAllWhenBuyingFirst(data).stream(), findAllWhenMovingFirst(data).stream())
+            .anyMatch(found -> found.endsWith(MINOR));
   }
 
   private static boolean canAaFireDuringMoves(final GameData data) {
@@ -89,34 +105,42 @@ public class CombatMovePurchaseCheck {
             .anyMatch(unitType -> unitType.getUnitAttachment().isAaForFlyOverOnly());
   }
 
-  private static Set<String> findAll(final GameData data) {
+  private static Set<String> findAllWhenBuyingFirst(final GameData data) {
     final Set<String> reasons = new TreeSet<>();
     final GameSequence sequence = data.getSequence();
     for (int index = 0; index < sequence.size(); index++) {
-      if (!CombatMovePurchase.isNormalPurchaseStep(sequence.getStep(index))) {
-        continue;
+      final int moveIndex =
+          CombatMovePurchase.isNormalPurchaseStep(sequence.getStep(index))
+              ? CombatMovePurchase.findMoveAfter(sequence, index)
+              : -1;
+      if (moveIndex != -1) {
+        reasons.addAll(findReasonsBetween(data, index, moveIndex));
       }
-      final int combatMoveIndex = CombatMovePurchase.findCombatMoveAfter(sequence, index);
-      if (combatMoveIndex != -1) {
-        reasons.addAll(findReasonsBetween(data, index, combatMoveIndex));
-      }
-      final int previousMoveIndex = CombatMovePurchase.findCombatMoveBefore(sequence, index);
-      if (previousMoveIndex != -1) {
-        reasons.addAll(findReasonsBeforePurchase(data, previousMoveIndex, index));
+    }
+    return reasons;
+  }
+
+  private static Set<String> findAllWhenMovingFirst(final GameData data) {
+    final Set<String> reasons = new TreeSet<>();
+    final GameSequence sequence = data.getSequence();
+    for (int index = 0; index < sequence.size(); index++) {
+      final int moveIndex = CombatMovePurchase.findMoveBefore(sequence, index);
+      if (moveIndex != -1) {
+        reasons.addAll(findReasonsBeforePurchase(data, moveIndex, index));
       }
     }
     return reasons;
   }
 
   private static Set<String> findReasonsBeforePurchase(
-      final GameData data, final int combatMoveIndex, final int purchaseIndex) {
+      final GameData data, final int moveIndex, final int purchaseIndex) {
     if (!Properties.getTriggers(data.getProperties())) {
       return Set.of();
     }
     final Set<TriggerAttachment> triggers = new HashSet<>();
-    for (int index = combatMoveIndex; index <= purchaseIndex; index++) {
+    for (int index = moveIndex; index <= purchaseIndex; index++) {
       final GameStep step = data.getSequence().getStep(index);
-      if (index > combatMoveIndex) {
+      if (index > moveIndex) {
         triggers.addAll(findTriggers(data, AbstractTriggerAttachment.BEFORE, step));
         triggers.addAll(findDefaultTriggers(step));
       }
@@ -129,23 +153,23 @@ public class CombatMovePurchaseCheck {
   }
 
   private static Set<String> findReasonsBetween(
-      final GameData data, final int purchaseIndex, final int combatMoveIndex) {
+      final GameData data, final int purchaseIndex, final int moveIndex) {
     final GameSequence sequence = data.getSequence();
     final GameStep purchase = sequence.getStep(purchaseIndex);
-    final GameStep combatMove = sequence.getStep(combatMoveIndex);
+    final GameStep move = sequence.getStep(moveIndex);
     final Set<String> reasons = new TreeSet<>();
     final Set<TriggerAttachment> triggers =
         new HashSet<>(findTriggers(data, AbstractTriggerAttachment.AFTER, purchase));
-    for (int index = purchaseIndex + 1; index < combatMoveIndex; index++) {
+    for (int index = purchaseIndex + 1; index < moveIndex; index++) {
       final GameStep step = sequence.getStep(index);
       reasons.addAll(findReasonsInStep(data, step, purchase.getPlayerId()));
       triggers.addAll(findTriggers(data, AbstractTriggerAttachment.BEFORE, step));
       triggers.addAll(findDefaultTriggers(step));
       triggers.addAll(findTriggers(data, AbstractTriggerAttachment.AFTER, step));
     }
-    triggers.addAll(findTriggers(data, AbstractTriggerAttachment.BEFORE, combatMove));
-    triggers.addAll(findDefaultTriggers(combatMove));
-    triggers.addAll(findTriggers(data, AbstractTriggerAttachment.AFTER, combatMove));
+    triggers.addAll(findTriggers(data, AbstractTriggerAttachment.BEFORE, move));
+    triggers.addAll(findDefaultTriggers(move));
+    triggers.addAll(findTriggers(data, AbstractTriggerAttachment.AFTER, move));
     if (Properties.getTriggers(data.getProperties())) {
       reasons.addAll(findReasonsInTriggers(data, triggers, purchase.getPlayerId()));
     }
@@ -163,7 +187,7 @@ public class CombatMovePurchaseCheck {
     final IDelegate delegate = step.getDelegate();
     final Predicate<TriggerAttachment> match =
         switch (delegate) {
-          case MoveDelegate ignored -> MoveDelegate.defaultTriggerMatch();
+          case MoveDelegate ignored when !step.isNonCombat() -> MoveDelegate.defaultTriggerMatch();
           case PoliticsDelegate ignored -> PoliticsDelegate.defaultTriggerMatch();
           case PurchaseDelegate ignored -> PurchaseDelegate.defaultTriggerMatch();
           case TechActivationDelegate ignored -> TechActivationDelegate.defaultTriggerMatch();

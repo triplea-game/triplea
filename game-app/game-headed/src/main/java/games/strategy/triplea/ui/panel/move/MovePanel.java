@@ -1607,7 +1607,6 @@ public class MovePanel extends AbstractMovePanel {
   private boolean isBuyUnitsAvailable() {
     final GamePlayer player = getCurrentPlayer();
     return player != null
-        && !nonCombat
         && moveType == MoveType.DEFAULT
         && CombatMovePurchase.isPurchaseLeftForCombatMove(getData(), player);
   }

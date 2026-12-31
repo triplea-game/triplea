@@ -15,6 +15,7 @@ import games.strategy.triplea.delegate.CombatMoveRepair;
 import games.strategy.triplea.delegate.GameStepPropertiesHelper;
 import games.strategy.triplea.delegate.Matches;
 import games.strategy.triplea.delegate.PurchaseDelegate;
+import games.strategy.triplea.delegate.PurchaseSituation;
 import java.util.Collection;
 import java.util.Map;
 import java.util.Optional;
@@ -25,8 +26,8 @@ import javax.swing.JOptionPane;
 import org.triplea.java.collections.IntegerMap;
 
 /**
- * Units a player plans to buy during combat move, bought when combat move is done. Repairs are made
- * at once instead (see {@link games.strategy.triplea.delegate.CombatMoveRepair}).
+ * Units a player plans to buy during combat move, or non-combat move, bought when it is done.
+ * Repairs are made at once instead (see {@link games.strategy.triplea.delegate.CombatMoveRepair}).
  *
  * <p>The plan is also stored as pending production on the purchase delegate that follows combat
  * move, so that it is kept in a save game. That copy is only trusted when this client has no plan
@@ -36,7 +37,7 @@ public class CombatMovePurchasePlan {
   @Nullable private GamePlayer player;
   private int round;
   @Nullable private IntegerMap<ProductionRule> purchase;
-  @Nullable private Set<ProductionRule> offeredWhenPlanned;
+  @Nullable private PurchaseSituation situationAfterMove;
   @Nullable private GamePlayer windowPlayer;
   private int windowRound;
   private boolean closedOnRepairTab;
@@ -302,7 +303,6 @@ public class CombatMovePurchasePlan {
     player = gamePlayer;
     round = data.getSequence().getRound();
     purchase = new IntegerMap<>(picked.get());
-    offeredWhenPlanned = null;
   }
 
   /** Copies the plan to the next purchase step so saves keep it. Call when combat move starts. */
@@ -321,23 +321,30 @@ public class CombatMovePurchasePlan {
     player = gamePlayer;
     round = data.getSequence().getRound();
     purchase = new IntegerMap<>(newPurchase);
-    offeredWhenPlanned = offeredTo(gamePlayer);
     CombatMovePurchase.findPurchaseDelegateForCurrentCombatMove(data, gamePlayer)
         .ifPresent(delegate -> delegate.setPendingProductionRules(new IntegerMap<>(newPurchase)));
   }
 
-  /** Whether a trigger changed what the player can buy since the plan was last edited. */
-  public synchronized boolean isOfferChangedSincePlanned(
-      final GameData data, final GamePlayer gamePlayer) {
-    return isOwnPlan(data, gamePlayer)
-        && offeredWhenPlanned != null
-        && !offeredWhenPlanned.equals(offeredTo(gamePlayer));
+  /** Call when a move is done, before the host ends it. */
+  public synchronized void rememberSituation(final GameData data, final GamePlayer gamePlayer) {
+    final boolean isAnotherMoveBeforePurchase = situationAfterMove != null;
+    if (isAnotherMoveBeforePurchase
+        || CombatMovePurchase.findPurchaseDelegateForCurrentCombatMove(data, gamePlayer)
+            .isPresent()) {
+      situationAfterMove = PurchaseSituation.of(data, gamePlayer);
+    }
   }
 
-  private static Set<ProductionRule> offeredTo(final GamePlayer gamePlayer) {
-    return gamePlayer.getProductionFrontier() == null
-        ? Set.of()
-        : Set.copyOf(gamePlayer.getProductionFrontier().getRules());
+  /**
+   * Whether anything the player would look at when buying has changed since the move, such as by a
+   * trigger that adds units. Also true if it isn't known, as after loading a game saved in the
+   * purchase step. Answers once for each move.
+   */
+  public synchronized boolean isSituationChangedSinceMove(
+      final GameData data, final GamePlayer gamePlayer) {
+    final PurchaseSituation before = situationAfterMove;
+    situationAfterMove = null;
+    return before == null || !before.equals(PurchaseSituation.of(data, gamePlayer));
   }
 
   public synchronized Optional<IntegerMap<ProductionRule>> takeForPurchaseStep(
@@ -367,7 +374,11 @@ public class CombatMovePurchasePlan {
   public synchronized void clear() {
     player = null;
     purchase = null;
-    offeredWhenPlanned = null;
+  }
+
+  /** Call when a purchase is done, as the same turn can have another one. */
+  public synchronized void forgetWindow() {
+    windowPlayer = null;
   }
 
   private boolean isOwnPlan(final GameData data, final GamePlayer gamePlayer) {

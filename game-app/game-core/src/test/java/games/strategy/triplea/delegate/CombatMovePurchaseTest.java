@@ -244,22 +244,67 @@ final class CombatMovePurchaseTest {
                 + explanation);
   }
 
+  private static CombatMovePurchase.ReasonsAgainst buyingFirst(final Set<String> reasons) {
+    return new CombatMovePurchase.ReasonsAgainst(reasons, null);
+  }
+
+  @Test
+  void textsWhenThePurchaseComesAfterTheMove() {
+    assertTexts(
+        CombatMovePurchase.newGameOption(
+            false, null, new CombatMovePurchase.ReasonsAgainst(null, Set.of(RISKY)), true),
+        "Not recommended for this map",
+        "Between the two phases, dice can be rolled. If your money, your units or what you can buy"
+            + " changed, the purchase window opens again before you pay. You can still turn it on.");
+    assertTexts(
+        CombatMovePurchase.newGameOption(
+            true, null, new CombatMovePurchase.ReasonsAgainst(null, Set.of()), false),
+        "Recommended for this map",
+        "Nothing in this map's rules happens between the two phases.");
+  }
+
+  @Test
+  void textsOnAMapWithBothOrders() {
+    final String both =
+        "Buy units during your move instead of in a separate purchase phase. This map has purchases"
+            + " both before and after a move, and all of them are merged.<br>";
+    assertThat(
+            CombatMovePurchase.newGameOption(
+                    true, null, new CombatMovePurchase.ReasonsAgainst(Set.of(), Set.of()), false)
+                .getDescription())
+        .endsWith(both + "Nothing in this map's rules happens between the two phases.");
+    assertThat(
+            CombatMovePurchase.newGameOption(
+                    false,
+                    null,
+                    new CombatMovePurchase.ReasonsAgainst(
+                        Set.of("a: money can change"), Set.of(RISKY)),
+                    false)
+                .getDescription())
+        .endsWith(
+            both
+                + "Between a purchase and the move after it, money can change. Between a move and"
+                + " the purchase after it, dice can be rolled. If your money, your units or what you can"
+                + " buy changed, the purchase window opens again before you pay. You can still turn it"
+                + " on.");
+  }
+
   @Test
   void textsWhenTheMapDoesNotSetTheOption() {
     assertTexts(
-        CombatMovePurchase.newGameOption(true, null, Set.of(), false),
+        CombatMovePurchase.newGameOption(true, null, buyingFirst(Set.of()), false),
         "Recommended for this map",
         "Nothing in this map's rules happens between the two phases.");
     assertTexts(
-        CombatMovePurchase.newGameOption(true, null, Set.of(), true),
+        CombatMovePurchase.newGameOption(true, null, buyingFirst(Set.of()), true),
         "Recommended for this map",
         "Some extra information may be visible while buying (AA losses, etc.), but this is deemed minor.");
     assertTexts(
-        CombatMovePurchase.newGameOption(false, null, Set.of(RISKY, UNCLEAR), true),
+        CombatMovePurchase.newGameOption(false, null, buyingFirst(Set.of(RISKY, UNCLEAR)), true),
         "Not recommended for this map",
         "Between the two phases, dice can be rolled. You can still turn it on.");
     assertTexts(
-        CombatMovePurchase.newGameOption(false, null, Set.of(UNCLEAR), true),
+        CombatMovePurchase.newGameOption(false, null, buyingFirst(Set.of(UNCLEAR)), true),
         "Unclear for this map",
         "This map's XML has complex features. You can still turn it on.");
   }
@@ -267,11 +312,11 @@ final class CombatMovePurchaseTest {
   @Test
   void textsWhenTheMapSetsTheOption() {
     assertTexts(
-        CombatMovePurchase.newGameOption(true, true, Set.of(RISKY), false),
+        CombatMovePurchase.newGameOption(true, true, buyingFirst(Set.of(RISKY)), false),
         "Not recommended for this map",
         "Between the two phases, dice can be rolled.<br>This map turns it on by default.");
     assertTexts(
-        CombatMovePurchase.newGameOption(false, false, Set.of(), false),
+        CombatMovePurchase.newGameOption(false, false, buyingFirst(Set.of()), false),
         "Recommended for this map",
         "Nothing in this map's rules happens between the two phases."
             + "<br>This map turns it off by default.");
@@ -286,7 +331,9 @@ final class CombatMovePurchaseTest {
             "c: territories can change owner",
             "d: units can be added or removed");
 
-    assertThat(CombatMovePurchase.newGameOption(false, null, reasons, false).getDescription())
+    assertThat(
+            CombatMovePurchase.newGameOption(false, null, buyingFirst(reasons), false)
+                .getDescription())
         .contains(
             "Between the two phases, units can be added or removed, territories can change owner,"
                 + " money can change and more.");
@@ -761,10 +808,123 @@ final class CombatMovePurchaseTest {
   }
 
   private void moveGermanPurchaseAfterCombatMove() {
+    moveGermanPurchaseAfter("germanCombatMove");
+  }
+
+  private void moveGermanPurchaseAfter(final String stepName) {
     final List<String> names = stepNames();
     final GameStep purchase = data.getSequence().getStep(names.indexOf("germanPurchase"));
     data.getSequence().removeStep(names.indexOf("germanPurchase"));
-    data.getSequence().insertStepAfter(stepNames().indexOf("germanCombatMove"), purchase);
+    data.getSequence().insertStepAfter(stepNames().indexOf(stepName), purchase);
+  }
+
+  @Test
+  void aPurchaseRightBeforeNonCombatMoveGetsAStepAfterIt() {
+    moveGermanPurchaseAfter("germanBattle");
+    final IDelegateBridge bridge = newDelegateBridge(germans);
+
+    CombatMovePurchase.addCombatMovePurchaseSteps(data);
+
+    assertThat(stepNames())
+        .containsSubsequence(
+            "germanCombatMove",
+            "germanBattle",
+            "germanPurchase",
+            "germanNonCombatMove",
+            "germanNonCombatPurchase",
+            "germanPlace")
+        .doesNotContain("germanCombatPurchase");
+    advanceToStep(bridge, "germanPurchase");
+    assertThat(CombatMovePurchase.canDeferCurrentPurchase(data, germans)).isTrue();
+    ((PurchaseDelegate) data.getDelegate("purchase")).leavePurchaseForCombatMove(germans);
+    advanceToStep(bridge, "germanNonCombatMove");
+    assertThat(CombatMovePurchase.isPurchaseLeftForCombatMove(data, germans)).isTrue();
+    assertThat(CombatMovePurchase.isBuyingAfterCombatMoveAnyway(data, germans)).isFalse();
+    advanceToStep(bridge, "germanNonCombatPurchase");
+    assertThat(CombatMovePurchase.isInPlannedPurchaseStep(data)).isTrue();
+  }
+
+  @Test
+  void aPurchaseRightAfterNonCombatMoveIsPlannedOnlyDuringThatMove() {
+    moveGermanPurchaseAfter("germanNonCombatMove");
+    final IDelegateBridge bridge = newDelegateBridge(germans);
+
+    CombatMovePurchase.addCombatMovePurchaseSteps(data);
+
+    assertThat(stepNames()).doesNotContain("germanCombatPurchase", "germanNonCombatPurchase");
+    advanceToStep(bridge, "germanCombatMove");
+    assertThat(CombatMovePurchase.isPurchaseLeftForCombatMove(data, germans)).isFalse();
+    advanceToStep(bridge, "germanNonCombatMove");
+    assertThat(CombatMovePurchase.isPurchaseLeftForCombatMove(data, germans)).isTrue();
+    advanceToStep(bridge, "germanPurchase");
+    assertThat(CombatMovePurchase.isInPlannedPurchaseStep(data)).isTrue();
+  }
+
+  @Test
+  void aTurnWithAPurchaseBeforeCombatMoveAndOneAfterNonCombatMoveMergesBoth() {
+    final var sequence = data.getSequence();
+    final GameStep purchase = sequence.getStep(stepNames().indexOf("germanPurchase"));
+    sequence.insertStepAfter(
+        stepNames().indexOf("germanNonCombatMove"),
+        new GameStep(
+            "germanSecondPurchase",
+            "Second Purchase",
+            germans,
+            purchase.getDelegate(),
+            data,
+            new java.util.Properties()));
+    final IDelegateBridge bridge = newDelegateBridge(germans);
+
+    CombatMovePurchase.addGameOption(data);
+    CombatMovePurchase.addCombatMovePurchaseSteps(data);
+
+    assertThat(gameOption(data).getDescription())
+        .contains("This map has purchases both before and after a move");
+    final PurchaseDelegate delegate = startPurchaseDelegate("germanPurchase");
+    delegate.leavePurchaseForCombatMove(germans);
+    delegate.end();
+    advanceToStep(bridge, "germanCombatMove");
+    assertThat(CombatMovePurchase.isPurchaseLeftForCombatMove(data, germans)).isTrue();
+    startPurchaseDelegate("germanCombatPurchase");
+    assertThat(delegate.delegateCurrentlyRequiresUserInput()).isTrue();
+    delegate.end();
+    advanceToStep(bridge, "germanNonCombatMove");
+    assertThat(CombatMovePurchase.isPurchaseLeftForCombatMove(data, germans)).isTrue();
+    startPurchaseDelegate("germanSecondPurchase");
+    assertThat(delegate.delegateCurrentlyRequiresUserInput()).isTrue();
+  }
+
+  @Test
+  void aPurchaseBetweenTwoMovesGoesWithTheOneAfterIt() {
+    final var sequence = data.getSequence();
+    final GameStep move = sequence.getStep(stepNames().indexOf("germanNonCombatMove"));
+    sequence.insertStepAfter(
+        stepNames().indexOf("germanPurchase") - 1,
+        new GameStep(
+            "germanFirstNonCombatMove",
+            "Forced March",
+            germans,
+            move.getDelegate(),
+            data,
+            new java.util.Properties()));
+    final IDelegateBridge bridge = newDelegateBridge(germans);
+
+    CombatMovePurchase.addCombatMovePurchaseSteps(data);
+
+    advanceToStep(bridge, "germanFirstNonCombatMove");
+    assertThat(CombatMovePurchase.isPurchaseLeftForCombatMove(data, germans)).isFalse();
+    advanceToStep(bridge, "germanPurchase");
+    assertThat(CombatMovePurchase.isInPlannedPurchaseStep(data)).isFalse();
+    assertThat(CombatMovePurchase.canDeferCurrentPurchase(data, germans)).isTrue();
+  }
+
+  @Test
+  void savingFromHistoryAtARemovedStepResumesAtThatNonCombatMove() {
+    assertThat(
+            CombatMovePurchase.findStepToResumeInstead(
+                data.getSequence(), "germanNonCombatPurchase", germans))
+        .map(GameStep::getName)
+        .contains("germanNonCombatMove");
   }
 
   @Test

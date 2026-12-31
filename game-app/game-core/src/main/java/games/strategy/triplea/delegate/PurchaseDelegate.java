@@ -488,7 +488,7 @@ public class PurchaseDelegate extends BaseTripleADelegate
   @Override
   public @Nullable String leavePurchaseForCombatMove() {
     if (!CombatMovePurchase.canDeferCurrentPurchase(getData(), player)) {
-      return "There is no purchase step after combat move this turn";
+      return "There is no purchase step after the move this turn";
     }
     leavePurchaseForCombatMove(player);
     return null;

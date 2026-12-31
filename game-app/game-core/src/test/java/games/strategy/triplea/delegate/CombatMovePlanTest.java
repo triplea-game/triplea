@@ -560,6 +560,68 @@ final class CombatMovePlanTest {
   }
 
   @Test
+  void aPlaneThatNeedsAPlannedCarrierIsKeptWhenNonCombatMoveEnds() {
+    data.getProperties().set(Constants.LAND_EXISTING_FIGHTERS_ON_NEW_CARRIERS, true);
+    setPus(germans, 40);
+    final Territory sea =
+        data.getMap().getNeighbors(germany).stream()
+            .filter(Territory::isWater)
+            .findFirst()
+            .orElseThrow();
+    final Unit fighter = addUnit(germany, "fighter", germans);
+    data.performChange(
+        ChangeFactory.unitPropertyChange(
+            fighter, BigDecimal.valueOf(3), Unit.PropertyName.ALREADY_MOVED));
+    movePurchaseAfter("germanBattle");
+    CombatMovePurchase.addCombatMovePurchaseSteps(data);
+    advanceToStep(bridge, "germanPurchase");
+    purchaseDelegate.leavePurchaseForCombatMove(germans);
+    advanceToStep(bridge, "germanNonCombatMove");
+    moveDelegate.setDelegateBridgeAndPlayer(bridge);
+    moveDelegate.start();
+    assertThat(moveDelegate.setPurchaseDuringCombatMove(buy("buyCarrier", 1))).isNull();
+    assertThat(move(fighter, germany, sea)).isEmpty();
+
+    moveDelegate.end();
+
+    assertThat(sea.getUnitCollection()).contains(fighter);
+    advanceToStep(bridge, "germanNonCombatPurchase");
+    purchaseDelegate.setDelegateBridgeAndPlayer(bridge);
+    purchaseDelegate.start();
+    assertThat(purchaseDelegate.purchase(buy("buyInfantry", 1)))
+        .isEqualTo(I18n.text("rules.CombatMovePlan.carriersToBuy", 1));
+    assertThat(purchaseDelegate.purchase(buy("buyCarrier", 1))).isNull();
+  }
+
+  @Test
+  void planesCannotCountOnACarrierPlannedForThePurchaseRightAfterNonCombatMove() {
+    data.getProperties().set(Constants.LAND_EXISTING_FIGHTERS_ON_NEW_CARRIERS, true);
+    setPus(germans, 40);
+    movePurchaseAfter("germanNonCombatMove");
+    CombatMovePurchase.addCombatMovePurchaseSteps(data);
+    advanceToStep(bridge, "germanNonCombatMove");
+    moveDelegate.setDelegateBridgeAndPlayer(bridge);
+    moveDelegate.start();
+
+    assertThat(moveDelegate.setPurchaseDuringCombatMove(buy("buyCarrier", 1))).isNull();
+
+    assertThat(CombatMovePlan.plannedCarriers(data, germans)).isEmpty();
+  }
+
+  private void movePurchaseAfter(final String stepName) {
+    final var sequence = data.getSequence();
+    final var purchase =
+        sequence.getSteps().stream()
+            .filter(step -> step.getName().equals("germanPurchase"))
+            .findFirst()
+            .orElseThrow();
+    sequence.removeStep(sequence.getSteps().indexOf(purchase));
+    sequence.insertStepAfter(
+        sequence.getSteps().stream().map(step -> step.getName()).toList().indexOf(stepName),
+        purchase);
+  }
+
+  @Test
   void withoutACapitalNothingIsPlannedBeforeThePurchaseRightAfterCombatMove() {
     setPus(germans, 30);
     data.performChange(ChangeFactory.changeOwner(germany, russians));

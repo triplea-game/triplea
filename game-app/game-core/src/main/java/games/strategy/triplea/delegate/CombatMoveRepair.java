@@ -85,10 +85,12 @@ public class CombatMoveRepair implements Serializable {
                 .startEvent(
                     player.getName()
                         + (wanted.isEmpty()
-                            ? " takes back the repairs of this combat move"
+                            ? " takes back the repairs of this move"
                             : " repairs damage of "
                                 + MyFormatter.integerUnitMapToString(repaired, ", ", "x ", true)
-                                + " during combat move"),
+                                + (bridge.getData().getSequence().getStep().isNonCombat()
+                                    ? " during non combat move"
+                                    : " during combat move")),
                     changedUnits(made, wanted)));
   }
 

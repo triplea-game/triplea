@@ -684,7 +684,8 @@ public class MoveDelegate extends AbstractMoveDelegate {
     final boolean lhtrCarrierProd =
         Properties.getLhtrCarrierProductionRules(data.getProperties())
             || Properties.getLandExistingFightersOnNewCarriers(data.getProperties());
-    boolean hasProducedCarriers = false;
+    // these are bought in the step after this move
+    boolean hasProducedCarriers = !CombatMovePlan.plannedCarriers(data, player).isEmpty();
     for (final GamePlayer p : GameStepPropertiesHelper.getCombinedTurns(data, player)) {
       if (p.anyUnitsMatch(Matches.unitIsCarrier())) {
         hasProducedCarriers = true;

@@ -46,6 +46,30 @@ class CombatMovePurchaseCheckMapsTest {
         .contains("Nothing in this map's rules happens between the two phases.");
   }
 
+  @Test
+  void aMapThatBuysBeforeAndAfterNonCombatMoveSaysThatBothAreMerged() {
+    final GameData data = GameTestUtils.loadGameData("Civil_War.xml");
+
+    final var option =
+        data.getProperties().getEditablePropertiesByName().get(Constants.MERGE_PURCHASE_AND_MOVE);
+    assertThat(option.getValue()).isEqualTo(true);
+    assertThat(option.getDescription())
+        .contains(
+            "This map has purchases both before and after a move, and all of them are merged.");
+  }
+
+  @Test
+  void aMapWithTriggersAfterNonCombatMoveSaysThatTheWindowOpensAgain() {
+    final GameData data = GameTestUtils.loadGameData("iron_war.xml");
+
+    final var option =
+        data.getProperties().getEditablePropertiesByName().get(Constants.MERGE_PURCHASE_AND_MOVE);
+    assertThat(option.getValue()).isEqualTo(false);
+    assertThat(option.getDescription())
+        .contains("Between the two phases, what you can buy can change.")
+        .contains("the purchase window opens again before you pay.");
+  }
+
   @ParameterizedTest
   @CsvSource({
     "Elemental_Forces.xml, triggerAttachmentDruid: dice can be rolled",

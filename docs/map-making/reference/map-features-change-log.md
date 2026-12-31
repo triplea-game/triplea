@@ -5,10 +5,10 @@ Caution, this list might not be complete, please let us know if there is anythin
 
 ## After 2.7
 
-The host can let players buy units during combat move instead of before or after it, with a game
-option. In a new game, a scan of the map's XML decides how it starts. It looks at everything from the
-end of a purchase to the end of the combat move after it, or on a map that buys after combat move,
-from the end of that move to the purchase. The host sees the result as a note under the option,
+The host can let players buy units during combat move or non-combat move instead of right before or
+after it, with a game option. In a new game, a scan of the map's XML decides how it starts. It looks
+at everything from the end of a purchase to the end of the move after it, or where the purchase comes
+after the move, from the end of that move to the purchase. The host sees the result as a note under the option,
 and more when hovering over it:
 
 | Note under the option | Hover text | Starts |
@@ -28,18 +28,28 @@ and actions that don't match any of the reasons. The unclear case is for a kind 
 doesn't know. The scan runs when the map loads, so it doesn't see game options that the host changes
 later.
 
+Where the purchase comes after the move, the purchase window opens again with the units the player
+planned if something in between changed the player's money, factories, what they can buy, their units
+(on the map or waiting to be placed), or enemies in their territories. It also does after loading a game
+saved in the purchase step. A change of unit stats doesn't open it. The hover text on such a map adds
+"If your money, your units or what you can buy changed, the purchase window opens again before you
+pay." after the reasons. On a map with both orders it also says "This map has purchases both before and
+after a move, and all of them are merged."
+
 To decide it yourself, add this line to the `<propertyList>`:
 
 ```xml
 <property name="Merge Purchase and Move" value="false" editable="false"/>
 ```
 
-- `value`: `true` to buy during combat move, `false` to buy in the purchase step only.
+- `value`: `true` to buy during the move, `false` to buy in the purchase step only.
 - `editable`: `true` if the host can change it, starting from your value. The hover text then adds
   "This map turns it on (or off) by default." With `false`, or without it, the host isn't asked.
 
-This only affects nations whose purchase comes right before or right after their combat move. Computer
-players always buy in the purchase step. Where the purchase comes after combat move, planes can't count
+This only affects purchases that come right before or right after the same nation's combat move or
+non-combat move. A map can mix them, even in one turn, and the property covers all of them. A purchase
+between two moves goes with the one after it. Computer
+players always buy in the purchase step. Where the purchase comes after the move, planes can't count
 on carriers planned during that move, and repairs and money captured in that move wait for the
 purchase step, all as without the option.
 

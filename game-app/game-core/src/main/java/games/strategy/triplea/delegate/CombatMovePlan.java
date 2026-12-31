@@ -19,8 +19,8 @@ import lombok.experimental.UtilityClass;
 import org.triplea.java.collections.IntegerMap;
 
 /**
- * Rules for the units planned and the money spent while buying during combat move, which the host
- * enforces.
+ * Rules for the units planned and the money spent while buying during combat move, or non-combat
+ * move, which the host enforces.
  *
  * <p>Resources gained during combat move, as by taking an empty enemy capital, can't be spent until
  * it ends, as if the move happened all at once when it is done. A map's own purchase step after

@@ -14,6 +14,7 @@ import java.util.Set;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.triplea.java.collections.IntegerMap;
 
@@ -87,9 +88,11 @@ class CombatMovePurchasePlayTest {
     assertThat(boughtFirst).containsAll(passed);
   }
 
-  @Test
-  void anAiBuysInTheMapsOwnStepWhereThePurchaseIsRightAfterCombatMove() throws Exception {
-    final GameData data = GameTestUtils.loadGameData("World_At_War.xml");
+  @ParameterizedTest
+  @CsvSource({"World_At_War.xml, Germans", "crazygs_ww1.xml, Germany"})
+  void anAiBuysInTheMapsOwnStepWhereThePurchaseIsRightAfterAMove(
+      final String xmlName, final String playerName) throws Exception {
+    final GameData data = GameTestUtils.loadGameData(xmlName);
     final int steps = data.getSequence().size();
     CombatMovePurchase.addCombatMovePurchaseSteps(data);
     assertThat(data.getSequence().size()).isEqualTo(steps);
@@ -112,7 +115,7 @@ class CombatMovePurchasePlayTest {
     }
     game.stopGame();
 
-    assertThat(bought).contains(data.getPlayerList().getPlayerId("Germans"));
+    assertThat(bought).contains(data.getPlayerList().getPlayerId(playerName));
     assertThat(data.getSequence().size()).isEqualTo(steps);
   }
 

@@ -8,6 +8,9 @@ import games.strategy.engine.data.GameSequence;
 import games.strategy.engine.data.GameStep;
 import games.strategy.engine.data.ProductionRule;
 import games.strategy.engine.data.Resource;
+import games.strategy.engine.data.Territory;
+import games.strategy.engine.data.Unit;
+import games.strategy.engine.data.changefactory.ChangeFactory;
 import games.strategy.engine.framework.GameDataManager;
 import games.strategy.triplea.Constants;
 import games.strategy.triplea.delegate.CombatMovePurchase;
@@ -70,19 +73,44 @@ final class CombatMovePurchasePlanTest {
   }
 
   @Test
-  void noticesWhenATriggerOffersOtherUnitsAfterThePlanWasMade() {
+  void noticesWhenSomethingHappensBetweenTheMoveAndThePurchase() {
+    final Territory germany = data.getMap().getTerritoryOrThrow("Germany");
+    final List<Unit> infantry =
+        data.getUnitTypeList().getUnitTypeOrThrow("infantry").create(1, germans);
+    goToStep("germanCombatMove");
+    data.performChange(ChangeFactory.addUnits(germany, infantry));
+    plan.rememberSituation(data, germans);
+    // what the end of the move does itself
+    data.performChange(ChangeFactory.markNoMovementChange(infantry));
+    assertThat(plan.isSituationChangedSinceMove(data, germans)).isFalse();
+
+    plan.rememberSituation(data, germans);
+    data.performChange(ChangeFactory.removeUnits(germany, infantry));
+    assertThat(plan.isSituationChangedSinceMove(data, germans)).isTrue();
+  }
+
+  @Test
+  void asksAgainIfTheGameWasLoadedAfterTheMove() {
     goToStep("germanCombatMove");
     plan.setForCombatMove(data, germans, twoOfFirstRule);
-    assertThat(plan.isOfferChangedSincePlanned(data, germans)).isFalse();
-
-    final ProductionRule added =
-        new ProductionRule("added", data, new IntegerMap<>(), new IntegerMap<>());
-    germans.getProductionFrontier().addRule(added);
+    plan.rememberSituation(data, germans);
     goToStep("germanCombatPurchase");
-    assertThat(plan.isOfferChangedSincePlanned(data, germans)).isTrue();
 
-    germans.getProductionFrontier().removeRule(added);
-    assertThat(plan.isOfferChangedSincePlanned(data, germans)).isFalse();
+    assertThat(new CombatMovePurchasePlan().isSituationChangedSinceMove(data, germans)).isTrue();
+    assertThat(plan.isSituationChangedSinceMove(data, germans)).isFalse();
+  }
+
+  @Test
+  void anotherMoveBeforeThePurchaseIsNotAChange() {
+    final Territory germany = data.getMap().getTerritoryOrThrow("Germany");
+    goToStep("germanCombatMove");
+    plan.rememberSituation(data, germans);
+    goToStep("germanBattle");
+    data.performChange(
+        ChangeFactory.removeUnits(germany, List.of(germany.getUnits().iterator().next())));
+    plan.rememberSituation(data, germans);
+
+    assertThat(plan.isSituationChangedSinceMove(data, germans)).isFalse();
   }
 
   @Test
