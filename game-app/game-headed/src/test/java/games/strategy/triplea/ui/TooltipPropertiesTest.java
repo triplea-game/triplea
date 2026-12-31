@@ -25,7 +25,7 @@ class TooltipPropertiesTest {
     final UiContext uiContext = givenUiContext(new Properties());
 
     assertThat(MapUnitTooltipManager.getTooltipTextForUnit(carrier, germans, 2, uiContext))
-        .startsWith("<b>2 Carrier (Germans)</b><br />Value: <b>16 PUs</b><br />Type: <b>Sea</b>");
+        .startsWith("<b>2 x Carrier (Germans)</b><br />Value: <b>16 PUs</b><br />Type: <b>Sea</b>");
   }
 
   @Test

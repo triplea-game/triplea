@@ -126,7 +126,7 @@ public final class MapUnitTooltipManager implements ActionListener {
     final String firstLine =
         String.format(
             "<b>%s%s (%s)</b><br />",
-            count == 1 ? "" : (count + " "),
+            count == 1 ? "" : (count + " x "),
             StringUtils.capitalize(unitType.getName()),
             player.getName());
     return firstLine + uiContext.getTooltipProperties().getTooltipWithValue(unitType, player);
