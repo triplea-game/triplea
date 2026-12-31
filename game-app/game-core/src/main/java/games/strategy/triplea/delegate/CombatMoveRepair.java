@@ -72,6 +72,29 @@ public class CombatMoveRepair implements Serializable {
     return replace(bridge, player, made, wanted, movesMade);
   }
 
+  /**
+   * Takes back and pays back the repairs of units the player may no longer repair after a move was
+   * undone, as when it was the capture of a factory. The change is recorded with the undo.
+   */
+  static @Nullable CombatMoveRepair afterUndo(
+      final IDelegateBridge bridge,
+      final GamePlayer player,
+      final CombatMoveRepair made,
+      final List<UndoableMove> movesMade) {
+    final GameData data = bridge.getData();
+    final Set<GamePlayer> repairPlayers =
+        CombatMovePurchase.getRepairPlayersForCurrentCombatMove(data, player);
+    final Map<Unit, IntegerMap<RepairRule>> stillAllowed = new HashMap<>(made.rules);
+    stillAllowed
+        .keySet()
+        .removeIf(unit -> !repairPlayers.contains(unit.getOwner()) || !isOnTheMap(data, unit));
+    if (stillAllowed.size() == made.rules.size()) {
+      return made;
+    }
+    final Result result = replace(bridge, player, made, stillAllowed, movesMade);
+    return result.error() == null ? result.repair() : made;
+  }
+
   private static Result replace(
       final IDelegateBridge bridge,
       final GamePlayer player,
@@ -178,6 +201,11 @@ public class CombatMoveRepair implements Serializable {
       }
     }
     return Optional.empty();
+  }
+
+  private static boolean isOnTheMap(final GameData data, final Unit unit) {
+    return data.getMap().getTerritories().stream()
+        .anyMatch(territory -> territory.getUnitCollection().contains(unit));
   }
 
   private static Change repairChange(

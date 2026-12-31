@@ -99,6 +99,9 @@ public abstract class AbstractMoveDelegate extends BaseTripleADelegate implement
     moveToUndo.undo(bridge);
     movesToUndo.remove(moveIndex);
     updateUndoableMoveIndexes();
+    if (repairs != null) {
+      repairs = CombatMoveRepair.afterUndo(bridge, player, repairs, movesToUndo);
+    }
     return null;
   }
 

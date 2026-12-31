@@ -202,4 +202,76 @@ final class CombatMoveRepairTest {
     assertThat(loaded.setRepairsDuringCombatMove(Map.of())).isNull();
     assertRepaired(6, pusBefore);
   }
+
+  @Test
+  void undoingACaptureTakesBackAndPaysBackTheRepairOfTheCapturedFactory() {
+    final Territory normandy = data.getMap().getTerritoryOrThrow("Normandy Bordeaux");
+    final Unit captured = firstUnitOfType(normandy, "factory_minor");
+    damage(normandy, captured, 4);
+    emptyOfAllBut(normandy, captured);
+    final int pusBefore = pus();
+    moveIntoAndCapture(normandy, "Holland Belgium");
+    assertThat(captured.getOwner()).isEqualTo(germans);
+    final int pusAfterCapture = pus();
+    assertThat(
+            moveDelegate.setRepairsDuringCombatMove(
+                Map.of(
+                    captured,
+                    repairRule("repairFactory_Minor", 4),
+                    factory,
+                    repairRule("repairFactory_Major", 2))))
+        .isNull();
+    assertThat(pus()).isEqualTo(pusAfterCapture - 6);
+
+    assertThat(moveDelegate.undoMove(0)).isNull();
+
+    assertThat(captured.getOwner()).isNotEqualTo(germans);
+    assertThat(captured.getUnitDamage()).isEqualTo(4);
+    // the repair of the own factory stays
+    assertRepaired(4, pusBefore - 2);
+  }
+
+  @Test
+  void undoingACaptureThatChangedTheFactoryPaysBackItsRepair() {
+    final Territory france = data.getMap().getTerritoryOrThrow("France");
+    final Unit major = firstUnitOfType(france, "factory_major");
+    emptyOfAllBut(france, major);
+    final int pusBefore = pus();
+    moveIntoAndCapture(france, "Western Germany");
+    // a captured major factory becomes a minor one
+    final Unit minor = firstUnitOfType(france, "factory_minor");
+    damage(france, minor, 3);
+    assertThat(
+            moveDelegate.setRepairsDuringCombatMove(
+                Map.of(minor, repairRule("repairFactory_Minor", 3))))
+        .isNull();
+
+    assertThat(moveDelegate.undoMove(0)).isNull();
+
+    assertThat(france.getUnitCollection()).doesNotContain(minor);
+    assertThat(pus()).isEqualTo(pusBefore);
+    assertThat(moveDelegate.getRepairsDuringCombatMove()).isNull();
+  }
+
+  private void emptyOfAllBut(final Territory territory, final Unit kept) {
+    data.performChange(
+        ChangeFactory.removeUnits(
+            territory,
+            territory.getUnitCollection().stream().filter(unit -> !unit.equals(kept)).toList()));
+  }
+
+  private void moveIntoAndCapture(final Territory territory, final String from) {
+    final Territory start = data.getMap().getTerritoryOrThrow(from);
+    final Unit armour =
+        start.getUnitCollection().stream()
+            .filter(unit -> unit.isOwnedBy(germans) && Matches.unitIsLand().test(unit))
+            .filter(Matches.unitIsNotInfrastructure())
+            .findFirst()
+            .orElseThrow();
+    assertThat(
+            moveDelegate.performMove(
+                new MoveDescription(List.of(armour), new Route(start, territory))))
+        .isEmpty();
+    assertThat(territory.getOwner()).isEqualTo(germans);
+  }
 }
