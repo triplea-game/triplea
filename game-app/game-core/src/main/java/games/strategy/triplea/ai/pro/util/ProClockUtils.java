@@ -9,7 +9,6 @@ import games.strategy.engine.data.Unit;
 import games.strategy.triplea.Constants;
 import games.strategy.triplea.ai.pro.data.ProPurchaseOption;
 import games.strategy.triplea.ai.pro.data.ProPurchaseOptionMap;
-import games.strategy.triplea.attachments.TerritoryAttachment;
 import games.strategy.triplea.attachments.UnitAttachment;
 import games.strategy.triplea.delegate.Matches;
 import java.util.ArrayDeque;
@@ -19,16 +18,18 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.Predicate;
 import lombok.experimental.UtilityClass;
 
 /**
  * Kill-strike clock: rounds until {@code attackers} can have at least {@link #RATIO} times the most
- * defence a capital's side can put there, counting their buys (bought as one unit mix) and their
- * marches. The defence is an upper bound: every unit of the capital's side that can reach it, plus
- * the owner's best defensive buy at the capital every turn. Strength is {@link
- * ProBattleUtils#estimateStrength}'s 2 x hit points + attack or defence, without support.
+ * defence a capital's side can put there, counting their buys and their marches. They buy one unit
+ * mix, as much as the factories they hold now can place. The defence is an upper bound: every unit
+ * of the capital's side that can reach it, plus the owner's best defensive buy at the capital every
+ * turn. Strength is {@link ProBattleUtils#estimateStrength}'s 2 x hit points + attack or defence,
+ * without support.
  */
 @UtilityClass
 public class ProClockUtils {
@@ -162,26 +163,35 @@ public class ProClockUtils {
     final Resource pus = data.getResourceList().getResourceOrThrow(Constants.PUS);
     final double[] attackPerPu = new double[horizon + 1];
     for (final GamePlayer a : attackers) {
-      final double[] best = bestAttackPerPu(a, data, mix);
-      final int speed = (int) best[1];
-      int factoryDistance = NONE;
-      for (final Territory f : map.getTerritories()) {
-        if (f.isOwnedBy(a)
-            && ProMatches.territoryHasInfraFactoryAndIsLand().test(f)
-            && land.containsKey(f)) {
-          factoryDistance = Math.min(factoryDistance, land.get(f));
-        }
-      }
-      if (factoryDistance == NONE || speed <= 0) {
+      final Optional<ProPurchaseOption> best = bestAttackUnit(a, data, mix);
+      if (best.isEmpty()) {
         continue;
       }
+      final ProPurchaseOption unit = best.get();
+      final List<Territory> factories =
+          map.getTerritories().stream()
+              .filter(Matches.isTerritoryOwnedBy(a))
+              .filter(ProMatches.territoryHasInfraFactoryAndIsLand())
+              .filter(land::containsKey)
+              .toList();
+      final Predicate<Territory> canPlaceThisTurn =
+          ProMatches.territoryIsNotConqueredUnlessPlacementCapturedAllowed(a);
       final double income = ProUtils.getPlayerProduction(a, data);
       final int bank = a.getResources().getQuantity(pus);
       for (int t = 1; t <= horizon; t++) {
+        double unspent = 0;
         for (int i = attackersBuyNow ? 0 : 1; i < t; i++) {
-          if (factoryDistance <= (t - i) * speed) {
-            attackPerPu[t] += (i == 0 ? bank : income) * best[0];
+          double maxPus = 0;
+          for (final Territory f : factories) {
+            if (land.get(f) <= (t - i) * unit.getMovement()
+                && (i > 0 || canPlaceThisTurn.test(f))) {
+              maxPus += maxPusToPlace(f, a, unit, data);
+            }
           }
+          final double budget = unspent + (i == 0 ? bank : income);
+          final double spent = Math.min(budget, maxPus);
+          unspent = budget - spent;
+          attackPerPu[t] += spent * attackPerPu(unit);
         }
       }
     }
@@ -265,26 +275,36 @@ public class ProClockUtils {
         + u.getUnitAttachment().getAttack(u.getOwner());
   }
 
-  /** {strength per PU, movement} of the mix's unit. */
-  private static double[] bestAttackPerPu(
+  /** The mix's unit. */
+  private static Optional<ProPurchaseOption> bestAttackUnit(
       final GamePlayer player, final GameData data, final Mix mix) {
     final List<ProPurchaseOption> options =
         new ProPurchaseOptionMap(player, data)
-            .getLandOptions().stream().filter(o -> o.getCost() > 0 && o.getAttack() > 0).toList();
+            .getLandOptions().stream()
+                .filter(o -> o.getCost() > 0 && o.getAttack() > 0 && o.getMovement() > 0)
+                .toList();
     final int fastest = options.stream().mapToInt(ProPurchaseOption::getMovement).max().orElse(0);
-    double best = 0;
-    int speed = 0;
-    for (final ProPurchaseOption o : options) {
-      if (mix == Mix.FAST && o.getMovement() < fastest) {
-        continue;
-      }
-      final double perPu = (2.0 * o.getHitPoints() + o.getAttack()) / o.getCost();
-      if (perPu > best) {
-        best = perPu;
-        speed = o.getMovement();
-      }
-    }
-    return new double[] {best, speed};
+    return options.stream()
+        .filter(o -> mix != Mix.FAST || o.getMovement() == fastest)
+        .max(Comparator.comparingDouble(ProClockUtils::attackPerPu));
+  }
+
+  private static double attackPerPu(final ProPurchaseOption o) {
+    return (2.0 * o.getHitPoints() + o.getAttack()) / o.getCost();
+  }
+
+  /**
+   * PUs {@code player} can spend on {@code unit} at {@code factory} in one turn. Bombing damage is
+   * left out: it can be repaired before units are placed.
+   */
+  private static double maxPusToPlace(
+      final Territory factory,
+      final GamePlayer player,
+      final ProPurchaseOption unit,
+      final GameData data) {
+    return (double) ProPurchaseUtils.getUnitProduction(data, factory, player, false)
+        / unit.getQuantity()
+        * unit.getCost();
   }
 
   /** Defensive strength the owner can buy and place at the capital in one turn. */
@@ -306,9 +326,7 @@ public class ProClockUtils {
       return 0;
     }
     final double income = ProUtils.getPlayerProduction(owner, data);
-    final double maxPus =
-        (double) TerritoryAttachment.getProduction(capital) / best.getQuantity() * best.getCost();
-    return Math.min(income, maxPus)
+    return Math.min(income, maxPusToPlace(capital, owner, best, data))
         * (2.0 * best.getHitPoints() + best.getDefense())
         / best.getCost();
   }
