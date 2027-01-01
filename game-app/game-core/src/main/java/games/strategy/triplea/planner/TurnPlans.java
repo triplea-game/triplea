@@ -25,6 +25,7 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -232,6 +233,8 @@ public class TurnPlans {
                     units.stream()
                         .filter(unit -> !troopIds.contains(unit))
                         .map(gameData.getUnits()::get)
+                        // The plan can be from a later save, with units that don't exist yet
+                        .filter(Objects::nonNull)
                         .anyMatch(Matches.unitIsLand()))
             .flatMap(Set::stream)
             .collect(Collectors.toSet());

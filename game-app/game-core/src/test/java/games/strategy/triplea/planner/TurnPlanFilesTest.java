@@ -8,11 +8,13 @@ import games.strategy.triplea.xml.TestMapGameData;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.FileTime;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -53,6 +55,24 @@ class TurnPlanFilesTest {
     assertThat(files.load(units)).isEqualTo(Map.of("Germans", PLAN));
 
     files.save(units, Map.of("Germans", TurnPlan.EMPTY));
+    assertThat(tempDir).isEmptyDirectory();
+  }
+
+  /** An earlier save lacks the unit that the first file is named after, and gets another file. */
+  @Test
+  void theLatestPlanOfTheGameCounts() throws IOException {
+    final TurnPlanFiles files = new TurnPlanFiles(tempDir);
+    final List<Unit> units = List.copyOf(unitsOfNewGame());
+    files.save(units, Map.of("British", PLAN));
+    try (Stream<Path> saved = Files.list(tempDir)) {
+      Files.setLastModifiedTime(saved.findAny().orElseThrow(), FileTime.fromMillis(0));
+    }
+    final List<Unit> unitsOfEarlierSave = units.subList(1, units.size());
+
+    files.save(unitsOfEarlierSave, Map.of("Germans", PLAN));
+
+    assertThat(files.load(units)).isEqualTo(Map.of("Germans", PLAN));
+    files.save(units, Map.of());
     assertThat(tempDir).isEmptyDirectory();
   }
 

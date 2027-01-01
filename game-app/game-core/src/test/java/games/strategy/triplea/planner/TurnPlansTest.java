@@ -92,6 +92,20 @@ class TurnPlansTest extends AbstractDelegateTestCase {
   }
 
   @Test
+  void aPlanWithUnitsThatThisSaveDoesNotHaveYetLeavesSeaTripsPossible() {
+    final TurnPlan planOfLaterSave =
+        TurnPlan.EMPTY.withMove(Set.of(UUID.randomUUID()), namesOf(egypt, eastAfrica));
+    new TurnPlanFiles(folder)
+        .save(gameData.getUnits().getUnits(), Map.of(british.getName(), planOfLaterSave));
+    plans = newPlans(british);
+    plans.updateStep();
+
+    plans.addMove(Set.of(), pick(1, armour, egypt), new Route(egypt, redSea, mozambiqueSeaZone));
+
+    assertThat(routesLeft()).isNotEmpty();
+  }
+
+  @Test
   void oneRouteOverSeaTakesTroopsToTheOtherCoastThisTurn() {
     final List<Unit> tank = pick(1, armour, egypt);
     plans.addMove(Set.of(), tank, new Route(egypt, redSea, mozambiqueSeaZone, kenya));
