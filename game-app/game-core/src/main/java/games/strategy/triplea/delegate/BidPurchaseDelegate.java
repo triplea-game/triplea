@@ -1,7 +1,7 @@
 package games.strategy.triplea.delegate;
 
-import games.strategy.engine.data.Change;
 import games.strategy.engine.data.CompositeChange;
+import games.strategy.engine.data.GameData;
 import games.strategy.engine.data.GamePlayer;
 import games.strategy.engine.data.GameState;
 import games.strategy.engine.data.ProductionRule;
@@ -15,9 +15,8 @@ import org.triplea.java.collections.IntegerMap;
 
 /** Logic for purchasing units when bid mode is active. */
 public class BidPurchaseDelegate extends PurchaseDelegate {
-  private int bid;
-  private int spent;
-  private boolean hasBid = false;
+  /** Game property that tells the clients what the current bid step has cost so far. */
+  public static final String BID_SPENT = "Bid Spent";
 
   private static int getBidAmount(final GameState data, final GamePlayer currentPlayer) {
     final String propertyName = currentPlayer.getName() + " bid";
@@ -26,6 +25,17 @@ public class BidPurchaseDelegate extends PurchaseDelegate {
 
   public static boolean doesPlayerHaveBid(final GameState data, final GamePlayer player) {
     return getBidAmount(data, player) != 0;
+  }
+
+  /** What the player can still spend in the current bid step. */
+  public static ResourceCollection getBidLeft(final GameData data, final GamePlayer player) {
+    final ResourceCollection bidLeft = new ResourceCollection(data);
+    // TODO: allow bids to have more than just PUs
+    // The map options of a loaded save can be edited, so the bid may be less than what was spent.
+    bidLeft.addResource(
+        data.getResourceList().getResourceOrThrow(Constants.PUS),
+        Math.max(0, getBidAmount(data, player) - data.getProperties().get(BID_SPENT, 0)));
+    return bidLeft;
   }
 
   @Override
@@ -42,9 +52,7 @@ public class BidPurchaseDelegate extends PurchaseDelegate {
 
   @Override
   protected boolean canWePurchaseOrRepair() {
-    final ResourceCollection bidCollection = new ResourceCollection(getData());
-    // TODO: allow bids to have more than just PUs
-    bidCollection.addResource(getData().getResourceList().getResourceOrThrow(Constants.PUS), bid);
+    final ResourceCollection bidCollection = getBidLeft(getData(), player);
     if (player.getProductionFrontier() != null
         && player.getProductionFrontier().getRules() != null) {
       for (final ProductionRule rule : player.getProductionFrontier().getRules()) {
@@ -65,68 +73,42 @@ public class BidPurchaseDelegate extends PurchaseDelegate {
 
   @Override
   protected boolean canAfford(final IntegerMap<Resource> costs, final GamePlayer player) {
-    final ResourceCollection bidCollection = new ResourceCollection(getData());
-    // TODO: allow bids to have more than just PUs
-    bidCollection.addResource(getData().getResourceList().getResourceOrThrow(Constants.PUS), bid);
-    return bidCollection.has(costs);
-  }
-
-  @Override
-  public void start() {
-    super.start();
-    if (hasBid) {
-      return;
-    }
-    bid = getBidAmount(bridge.getData(), bridge.getGamePlayer());
-    spent = 0;
+    return getBidLeft(getData(), player).has(costs);
   }
 
   @Override
   protected String removeFromPlayer(
       final IntegerMap<Resource> resources, final CompositeChange change) {
-    spent = resources.getInt(super.getData().getResourceList().getResourceOrThrow(Constants.PUS));
-    return (bid - spent) + " PU unused";
+    final Resource pus = getData().getResourceList().getResourceOrThrow(Constants.PUS);
+    final int cost = resources.getInt(pus);
+    final int spent = getData().getProperties().get(BID_SPENT, 0) + cost;
+    change.add(ChangeFactory.setProperty(BID_SPENT, spent, getData()));
+    return (getBidLeft(getData(), player).getQuantity(pus) - cost) + " PU unused";
   }
 
   @Override
   public void end() {
     super.end();
-    final int unspent = bid - spent;
-    if (unspent == 0) {
-      return;
+    final Resource pus = getData().getResourceList().getResourceOrThrow(Constants.PUS);
+    final int unspent = getBidLeft(getData(), player).getQuantity(pus);
+    if (unspent != 0) {
+      bridge
+          .getHistoryWriter()
+          .startEvent(player.getName() + " retains " + unspent + " PUS not spent in bid phase");
+      bridge.addChange(ChangeFactory.changeResourcesChange(player, pus, unspent));
     }
-    bridge
-        .getHistoryWriter()
-        .startEvent(
-            bridge.getGamePlayer().getName()
-                + " retains "
-                + unspent
-                + " PUS not spent in bid phase");
-    final Change unspentChange =
-        ChangeFactory.changeResourcesChange(
-            bridge.getGamePlayer(),
-            super.getData().getResourceList().getResourceOrThrow(Constants.PUS),
-            unspent);
-    bridge.addChange(unspentChange);
-    hasBid = false;
+    bridge.addChange(ChangeFactory.setProperty(BID_SPENT, null, getData()));
   }
 
   @Override
   public Serializable saveState() {
     final BidPurchaseExtendedDelegateState state = new BidPurchaseExtendedDelegateState();
     state.superState = super.saveState();
-    state.bid = bid;
-    state.hasBid = hasBid;
-    state.spent = this.spent;
     return state;
   }
 
   @Override
   public void loadState(final Serializable state) {
-    final BidPurchaseExtendedDelegateState s = (BidPurchaseExtendedDelegateState) state;
-    super.loadState(s.superState);
-    bid = s.bid;
-    spent = s.spent;
-    hasBid = s.hasBid;
+    super.loadState(((BidPurchaseExtendedDelegateState) state).superState);
   }
 }
