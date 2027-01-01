@@ -75,6 +75,8 @@ class ProNonCombatMoveAi {
   // Up to here the fight is about even, so an outmatched fleet makes a last stand.
   private static final double LAST_STAND_ENEMY_WIN_PERCENTAGE = 60;
   private static final int MAX_TRIP_TURNS = 4;
+  // Enough to block a territory that falls anyway and make the enemy commit to it
+  private static final int MAX_GUARDS_OF_LOST_LAND = 2;
 
   private final ProOddsCalculator calc;
   private final ProData proData;
@@ -84,6 +86,7 @@ class ProNonCombatMoveAi {
   private ProTerritoryManager territoryManager;
   private Map<Territory, Double> coastValues = Map.of();
   private Map<Territory, List<Unit>> unitsToPlace = Map.of();
+  private Set<Unit> strandedPlanes = Set.of();
   private final ProCaptureChainUtils.Cache chains = new ProCaptureChainUtils.Cache();
 
   ProNonCombatMoveAi(final AbstractProAi ai) {
@@ -106,13 +109,56 @@ class ProNonCombatMoveAi {
     data = proData.getData();
     player = proData.getPlayer();
     unitTerritoryMap = proData.getUnitTerritoryMap();
+    // Note: On maps that have a single move phase, this function may be called with this true.
+    final boolean isCombatMove = GameStepPropertiesHelper.isCombatMove(data);
+
+    strandedPlanes = Set.of();
+    Map<Territory, ProTerritory> factoryMoveMap =
+        planMoves(initialFactoryMoveMap, purchaseTerritories, isCombatMove);
+    strandedPlanes = proData.isBeta() ? findStrandedPlanes() : Set.of();
+    if (!strandedPlanes.isEmpty()) {
+      final ProTerritoryManager firstPlan = territoryManager;
+      final Map<Territory, ProTerritory> secondFactoryMoveMap =
+          planMoves(initialFactoryMoveMap, purchaseTerritories, isCombatMove);
+      final Set<Unit> stillStranded = findStrandedPlanes();
+      ProLogger.debug("Stranded planes: " + strandedPlanes + ", with carriers: " + stillStranded);
+      if (stillStranded.size() < strandedPlanes.size()) {
+        factoryMoveMap = secondFactoryMoveMap;
+      } else {
+        territoryManager = firstPlan;
+      }
+    }
+
+    // Calculate move routes and perform moves
+    doMove(
+        isCombatMove, territoryManager.getDefendOptions().getTerritoryMap(), moveDel, data, player);
+
+    // Log results
+    ProLogger.info("Logging results");
+    logAttackMoves(List.copyOf(territoryManager.getDefendOptions().getTerritoryMap().values()));
+
+    territoryManager = null;
+    return factoryMoveMap;
+  }
+
+  /** The planes left without a task that can only land on a carrier. */
+  private Set<Unit> findStrandedPlanes() {
+    final Map<Unit, Set<Territory>> unassigned =
+        territoryManager.getDefendOptions().getUnitMoveMap();
+    return unassigned.keySet().stream()
+        .filter(Matches.unitCanLandOnCarrier().and(Matches.unitHasMoved()))
+        .filter(plane -> unassigned.get(plane).stream().allMatch(Territory::isWater))
+        .collect(Collectors.toSet());
+  }
+
+  private Map<Territory, ProTerritory> planMoves(
+      final Map<Territory, ProTerritory> initialFactoryMoveMap,
+      final Map<Territory, ProPurchaseTerritory> purchaseTerritories,
+      final boolean isCombatMove) {
     territoryManager = new ProTerritoryManager(calc, proData);
 
     // Find the max number of units that can move to each allied territory
     territoryManager.populateDefenseOptions(new ArrayList<>());
-
-    // Note: On maps that have a single move phase, this function may be called with this true.
-    boolean isCombatMove = GameStepPropertiesHelper.isCombatMove(data);
 
     // Find number of units in each move territory that can't move and all infra units
     findUnitsThatCantMove(purchaseTerritories, proData.getPurchaseOptions().getLandOptions());
@@ -131,6 +177,11 @@ class ProNonCombatMoveAi {
     Map<Territory, ProTerritory> factoryMoveMap = initialFactoryMoveMap;
     final List<ProTerritory> prioritizedTerritories = prioritizeDefendOptions(factoryMoveMap);
 
+    if (proData.isBeta()) {
+      sendCarriersToPlanes();
+      leaveOneDefenderOnCoastsInReachOfLandings();
+    }
+
     // Determine which territories to defend and how many units each one needs
     final Territory myCapital = proData.getMyCapital();
     int enemyDistanceToMyCapital = Integer.MAX_VALUE;
@@ -144,6 +195,7 @@ class ProNonCombatMoveAi {
     }
 
     if (proData.isBeta()) {
+      stayWithAlliedPlanes();
       moveSeaBlockers();
     }
 
@@ -232,14 +284,6 @@ class ProNonCombatMoveAi {
       }
     }
 
-    // Calculate move routes and perform moves
-    doMove(isCombatMove, moveMap, moveDel, data, player);
-
-    // Log results
-    ProLogger.info("Logging results");
-    logAttackMoves(prioritizedTerritories);
-
-    territoryManager = null;
     return factoryMoveMap;
   }
 
@@ -509,6 +553,84 @@ class ProNonCombatMoveAi {
   }
 
   /**
+   * Keeps the cheapest land unit in each own territory that a landing could otherwise walk into, so
+   * that taking it costs the enemy more than one unit. Only where a turn's income pays for the
+   * unit: it's likely lost, and elsewhere it does more with its army.
+   */
+  private void leaveOneDefenderOnCoastsInReachOfLandings() {
+    final Map<Territory, ProTerritory> moveMap =
+        territoryManager.getDefendOptions().getTerritoryMap();
+    final Map<Unit, Set<Territory>> unitMoveMap =
+        territoryManager.getDefendOptions().getUnitMoveMap();
+    for (final Map.Entry<Territory, ProTerritory> e : moveMap.entrySet()) {
+      final Territory t = e.getKey();
+      final ProTerritory enemyMax = territoryManager.getEnemyAttackOptions().getMax(t);
+      if (!Matches.isTerritoryOwnedBy(player).test(t)
+          || enemyMax == null
+          || enemyMax.getMaxAmphibUnits().isEmpty()
+          || e.getValue().getAllDefenders().stream()
+              .anyMatch(ProMatches.unitIsAlliedLandAndNotInfra(player))) {
+        continue;
+      }
+      final int income =
+          TerritoryAttachment.getProduction(t)
+              + (int) Math.round(ProNationalObjectiveUtils.value(proData, player, t));
+      if (income <= 0) {
+        continue;
+      }
+      unitMoveMap.keySet().stream()
+          .filter(Matches.unitIsLand().and(t.getUnits()::contains))
+          .filter(u -> proData.getUnitValue(u.getType()) <= income)
+          .min(Comparator.comparingInt(u -> proData.getUnitValue(u.getType())))
+          .ifPresent(
+              u -> {
+                e.getValue().addUnit(u);
+                unitMoveMap.remove(u);
+                ProLogger.debug(t + ", keeps one land unit against landings: " + u);
+              });
+    }
+  }
+
+  /**
+   * Keeps land units where they stand beside allied planes, which can't move before the enemy's
+   * turn, if the enemy then gains less there: the fewest that bring its gain down furthest.
+   */
+  private void stayWithAlliedPlanes() {
+    final Map<Unit, Set<Territory>> unitMoveMap =
+        territoryManager.getDefendOptions().getUnitMoveMap();
+    for (final ProTerritory patd : territoryManager.getDefendOptions().getTerritoryMap().values()) {
+      final Territory t = patd.getTerritory();
+      if (t.isWater()
+          || patd.getMaxEnemyUnits().isEmpty()
+          || patd.getCantMoveUnits().stream()
+              .noneMatch(Matches.unitIsAir().and(Matches.unitIsOwnedBy(player).negate()))) {
+        continue;
+      }
+      final Collection<Unit> defenders = patd.getAllDefenders();
+      double leastGain = findEnemyGain(patd, defenders);
+      final List<Unit> candidates =
+          CollectionUtils.getMatches(
+              t.getUnits(), Matches.unitIsLand().and(unitMoveMap::containsKey));
+      candidates.sort(Comparator.comparingInt(u -> proData.getUnitValue(u.getType())));
+      List<Unit> staying = List.of();
+      for (int i = 0; i < candidates.size() && leastGain > 0; i++) {
+        defenders.add(candidates.get(i));
+        final double gain = findEnemyGain(patd, defenders);
+        ProLogger.trace(t + ", enemy gain=" + gain + " with " + (i + 1) + " of my land units");
+        if (gain < leastGain) {
+          leastGain = gain;
+          staying = candidates.subList(0, i + 1);
+        }
+      }
+      if (!staying.isEmpty()) {
+        ProLogger.debug(t + ", these stay with allied planes: " + summarizeUnits(staying));
+        patd.addUnits(staying);
+        unitMoveMap.keySet().removeAll(staying);
+      }
+    }
+  }
+
+  /**
    * When the main fleet would lose to the strongest enemy fleet in reach, sails the whole navy one
    * turn toward the strongest other friendly navy, to the least dangerous zone on the way. For a
    * power that can only be attacked from the sea. The warships make a last stand instead if my next
@@ -703,6 +825,101 @@ class ProNonCombatMoveAi {
     return fleet;
   }
 
+  /**
+   * Sends carriers to where they catch the planes that the first plan left without a deck, before
+   * anything else gives them another task. A zone for more of the planes comes first, then the one
+   * where the enemy gains least.
+   */
+  private void sendCarriersToPlanes() {
+    final ProMyMoveOptions options = territoryManager.getDefendOptions();
+    final Map<Unit, Set<Territory>> moves = new HashMap<>(options.getUnitMoveMap());
+    for (final ProTerritory patd : options.getTerritoryMap().values()) {
+      final Territory zone = patd.getTerritory();
+      if (zone.isWater()) {
+        CollectionUtils.getMatches(
+                patd.getCantMoveUnits(),
+                unit -> unit.isOwnedBy(player) && zone.equals(unitTerritoryMap.get(unit)))
+            .forEach(unit -> moves.put(unit, Set.of(zone)));
+      }
+    }
+    final Set<Unit> planes = new HashSet<>(strandedPlanes);
+    planes.retainAll(moves.keySet());
+    while (!planes.isEmpty()) {
+      final Optional<Catch> best =
+          findCatches(planes, moves).stream()
+              .max(
+                  Comparator.<Catch>comparingInt(option -> countCaughtWith(option, planes, moves))
+                      .thenComparing(Comparator.comparingDouble(Catch::enemyGain).reversed()));
+      if (best.isEmpty()) {
+        ProLogger.warn("No carrier can catch " + planes);
+        return;
+      }
+      final ProTerritory fleet = best.get().zone();
+      ProLogger.debug("Fleet catches planes: " + best.get());
+      best.get().units().forEach(unit -> assignToFleet(unit, fleet.getTerritory()));
+      fillDecksWithOtherPlanesThatFought(fleet);
+      planes.removeAll(best.get().units());
+      moves.keySet().removeAll(best.get().units());
+    }
+  }
+
+  /** The {@code units} that meet in a zone, among them the {@code planes} that need a deck. */
+  private record Catch(ProTerritory zone, List<Unit> planes, List<Unit> units, double enemyGain) {}
+
+  private List<Catch> findCatches(
+      final Collection<Unit> planes, final Map<Unit, Set<Territory>> moves) {
+    final List<Catch> catches = new ArrayList<>();
+    for (final ProTerritory patd : territoryManager.getDefendOptions().getTerritoryMap().values()) {
+      final Territory zone = patd.getTerritory();
+      final List<Unit> landing =
+          CollectionUtils.getMatches(planes, plane -> moves.get(plane).contains(zone));
+      List<Unit> units = ProFollowingCarriers.find(zone, landing, moves, proData);
+      while (units.isEmpty() && !landing.isEmpty()) {
+        landing.removeLast();
+        units = ProFollowingCarriers.find(zone, landing, moves, proData);
+      }
+      if (!landing.isEmpty()) {
+        units.addAll(landing);
+        final Collection<Unit> defenders = patd.getAllDefenders();
+        defenders.addAll(units);
+        catches.add(new Catch(patd, landing, units, findEnemyGain(patd, defenders)));
+      }
+    }
+    return catches;
+  }
+
+  /** How many of {@code planes} get a deck if {@code first} is done and then the largest other. */
+  private int countCaughtWith(
+      final Catch first, final Set<Unit> planes, final Map<Unit, Set<Territory>> moves) {
+    final Set<Unit> othersToCatch = new HashSet<>(planes);
+    othersToCatch.removeAll(first.units());
+    if (othersToCatch.isEmpty()) {
+      return first.planes().size();
+    }
+    final Map<Unit, Set<Territory>> movesLeft = new HashMap<>(moves);
+    movesLeft.keySet().removeAll(first.units());
+    return first.planes().size()
+        + findCatches(othersToCatch, movesLeft).stream()
+            .mapToInt(option -> option.planes().size())
+            .max()
+            .orElse(0);
+  }
+
+  private void fillDecksWithOtherPlanesThatFought(final ProTerritory fleet) {
+    final double gainWithout = findEnemyGain(fleet, fleet.getAllDefenders());
+    final List<Unit> boarded =
+        boardWhileDeckSpaceLasts(
+            fleet,
+            CollectionUtils.getMatches(
+                territoryManager.getDefendOptions().getUnitMoveMap().keySet(),
+                Matches.unitIsAir().and(Matches.unitHasMoved())));
+    final double gainWith = findEnemyGain(fleet, fleet.getAllDefenders());
+    fleet.getTempUnits().removeAll(boarded);
+    if (gainWith < gainWithout) {
+      boarded.forEach(plane -> assignToFleet(plane, fleet.getTerritory()));
+    }
+  }
+
   private void assignToFleet(final Unit unit, final Territory zone) {
     final ProMyMoveOptions options = territoryManager.getDefendOptions();
     final ProTerritory destination = options.getTerritoryMap().get(zone);
@@ -779,6 +996,10 @@ class ProNonCombatMoveAi {
       final Set<Unit> defendingUnits = new HashSet<>(patd.getMaxUnits());
       defendingUnits.addAll(patd.getMaxAmphibUnits());
       defendingUnits.addAll(patd.getCantMoveUnits());
+      if (proData.isBeta() && t.isWater()) {
+        defendingUnits.removeAll(
+            ProTransportUtils.getAirThatCantLandOnCarrier(player, t, List.copyOf(defendingUnits)));
+      }
       final List<Unit> defendingUnitsAndNotAa =
           CollectionUtils.getMatches(defendingUnits, Matches.unitIsAaForAnything().negate());
       final ProBattleResult result =
@@ -850,13 +1071,23 @@ class ProNonCombatMoveAi {
         patd.getCantMoveUnits(), Matches.unitIsAaForAnything().negate());
   }
 
+  /**
+   * The enemy's win percentage, or more than any for Hard Beta's capital: if that ends up short of
+   * defenders, the other territory is given up altogether.
+   */
+  private double findDanger(final ProTerritory patd) {
+    return proData.isBeta() && patd.getTerritory().equals(proData.getMyCapital())
+        ? Double.MAX_VALUE
+        : patd.getBattleResult().getWinPercentage();
+  }
+
   /** Whether the units assigned so far leave a territory that is worth defending to be taken. */
   private boolean needsMoreDefenders(final ProTerritory patd) {
     final Territory t = patd.getTerritory();
     final ProBattleResult result = patd.getBattleResult();
     return (t.equals(proData.getMyCapital())
             && result.getWinPercentage() > (100 - proData.getWinPercentage()))
-        || (ProMatches.territoryHasInfraFactoryAndIsLand().test(t)
+        || (hasOrGetsFactory(patd)
             && result.getWinPercentage() > (100 - proData.getMinWinPercentage()))
         || result.getTuvSwing() >= 0
         || fallsToCombinedAttack(patd, patd.getEligibleDefenders(player));
@@ -883,6 +1114,13 @@ class ProNonCombatMoveAi {
         proData,
         t,
         chains.runAndLog(proData, calc, territoryManager.getEnemyAttackOptions(), t, defenders));
+  }
+
+  /** Whether a factory stands in {@code patd}, or Hard Beta bought one to place there. */
+  private boolean hasOrGetsFactory(final ProTerritory patd) {
+    return ProMatches.territoryHasInfraFactoryAndIsLand().test(patd.getTerritory())
+        || (proData.isBeta()
+            && patd.getCantMoveUnits().stream().anyMatch(Matches.unitCanProduceUnits()));
   }
 
   private List<ProTerritory> prioritizeDefendOptions(
@@ -960,7 +1198,7 @@ class ProNonCombatMoveAi {
     for (final Iterator<ProTerritory> it = prioritizedTerritories.iterator(); it.hasNext(); ) {
       final ProTerritory patd = it.next();
       final Territory t = patd.getTerritory();
-      final boolean hasFactory = ProMatches.territoryHasInfraFactoryAndIsLand().test(t);
+      final boolean hasFactory = hasOrGetsFactory(patd);
       final ProBattleResult minResult = patd.getMinBattleResult();
       final int cantMoveUnitValue =
           TuvUtils.getTuv(patd.getCantMoveUnits(), proData.getUnitValueMap());
@@ -1175,10 +1413,10 @@ class ProNonCombatMoveAi {
               () ->
                   calc.estimateDefendBattleResults(
                       proData, proTerritory, proTerritory.getEligibleDefenders(player)));
-          final ProBattleResult result = proTerritory.getBattleResult();
-          if (result.getWinPercentage() > maxWinPercentage && needsMoreDefenders(proTerritory)) {
+          final double danger = findDanger(proTerritory);
+          if (danger > maxWinPercentage && needsMoreDefenders(proTerritory)) {
             maxWinTerritory = t;
-            maxWinPercentage = result.getWinPercentage();
+            maxWinPercentage = danger;
           }
         }
         if (maxWinTerritory != null) {
@@ -1214,10 +1452,10 @@ class ProNonCombatMoveAi {
               () ->
                   calc.estimateDefendBattleResults(
                       proData, proTerritory, proTerritory.getEligibleDefenders(player)));
-          final ProBattleResult result = proTerritory.getBattleResult();
-          if (result.getWinPercentage() > maxWinPercentage && needsMoreDefenders(proTerritory)) {
+          final double danger = findDanger(proTerritory);
+          if (danger > maxWinPercentage && needsMoreDefenders(proTerritory)) {
             maxWinTerritory = t;
-            maxWinPercentage = result.getWinPercentage();
+            maxWinPercentage = danger;
           }
         }
         if (maxWinTerritory != null) {
@@ -1299,7 +1537,7 @@ class ProNonCombatMoveAi {
                       proData, proTerritory, proTerritory.getAllDefenders()));
 
           final ProBattleResult result = proTerritory.getBattleResult();
-          final boolean hasFactory = ProMatches.territoryHasInfraFactoryAndIsLand().test(t);
+          final boolean hasFactory = hasOrGetsFactory(proTerritory);
           if ((t.equals(proData.getMyCapital())
                   && result.getWinPercentage() > (100 - proData.getWinPercentage()))
               || (hasFactory && result.getWinPercentage() > (100 - proData.getMinWinPercentage()))
@@ -1419,7 +1657,7 @@ class ProNonCombatMoveAi {
         final ProBattleResult result = calc.calculateBattleResults(proData, patd);
         patd.setBattleResult(result);
         int isFactory = 0;
-        if (ProMatches.territoryHasInfraFactoryAndIsLand().test(t)) {
+        if (hasOrGetsFactory(patd)) {
           isFactory = 1;
         }
         int isMyCapital = 0;
@@ -1444,9 +1682,7 @@ class ProNonCombatMoveAi {
 
         // Find strategic value
         boolean hasHigherStrategicValue = true;
-        if (!t.isWater()
-            && !t.equals(proData.getMyCapital())
-            && !ProMatches.territoryHasInfraFactoryAndIsLand().test(t)) {
+        if (!t.isWater() && !t.equals(proData.getMyCapital()) && !hasOrGetsFactory(patd)) {
           double totalValue = 0.0;
           final List<Unit> nonAirDefenders =
               CollectionUtils.getMatches(patd.getTempUnits(), Matches.unitIsNotAir());
@@ -1466,7 +1702,8 @@ class ProNonCombatMoveAi {
         }
 
         // Check if its worth defending
-        if ((result.getTuvSwing() - holdValue)
+        if (isLostForMore(patd, result, patd.getMinBattleResult())
+            || (result.getTuvSwing() - holdValue)
                 > Math.max(0, patd.getMinBattleResult().getTuvSwing())
             || (!hasHigherStrategicValue
                 && (result.getTuvSwing() + extraUnitValue / 2)
@@ -1591,6 +1828,255 @@ class ProNonCombatMoveAi {
       patd.getTempUnits().removeAll(planes);
       patd.setBattleResult(null);
     }
+  }
+
+  /**
+   * Whether, in Hard Beta, a territory falls even with the defenders of {@code result}, and the
+   * enemy gains more from them than from the fewer ones of {@code resultWithFewer}. Capitals are
+   * defended either way, and a factory until it is nearly sure to fall.
+   */
+  private boolean isLostForMore(
+      final ProTerritory patd,
+      final ProBattleResult result,
+      final ProBattleResult resultWithFewer) {
+    final Territory t = patd.getTerritory();
+    final double lostPercentage =
+        hasOrGetsFactory(patd) ? proData.getWinPercentage() : proData.getMinWinPercentage();
+    return proData.isBeta()
+        && !t.equals(proData.getMyCapital())
+        && !ProUtils.getLiveAlliedCapitals(data, player).contains(t)
+        && result.getWinPercentage() >= lostPercentage
+        && result.getTuvSwing() > Math.max(0, resultWithFewer.getTuvSwing());
+  }
+
+  /**
+   * Takes the units in {@code landOptions} back from land that falls even with them when they can
+   * go to land that holds, except a few cheap guards. Returns whether it took any, which then have
+   * to move again.
+   */
+  private boolean leaveLostLand(final Map<Unit, Set<Territory>> landOptions) {
+    boolean tookAny = false;
+    final Map<Territory, ProTerritory> moveMap =
+        territoryManager.getDefendOptions().getTerritoryMap();
+    for (final ProTerritory patd : moveMap.values()) {
+      final Territory t = patd.getTerritory();
+      if (t.isWater() || patd.getMaxEnemyUnits().isEmpty()) {
+        continue;
+      }
+      final List<Unit> extra =
+          CollectionUtils.getMatches(
+              patd.getUnits(),
+              u ->
+                  landOptions.getOrDefault(u, Set.of()).stream()
+                      .anyMatch(other -> !other.equals(t) && canHold(moveMap, other)));
+      final Collection<Unit> fewer = patd.getAllDefenders();
+      fewer.removeAll(extra);
+      final int guards =
+          CollectionUtils.countMatches(fewer, ProMatches.unitIsAlliedLandAndNotInfra(player));
+      final int maxGuardValue = TerritoryAttachment.getProduction(t) + 3;
+      final List<Unit> addedGuards =
+          extra.stream()
+              .filter(u -> landOptions.get(u).contains(t))
+              .filter(u -> proData.getUnitValue(u.getType()) <= maxGuardValue)
+              .sorted(Comparator.comparingInt(u -> proData.getUnitValue(u.getType())))
+              .limit(Math.max(0, MAX_GUARDS_OF_LOST_LAND - guards))
+              .toList();
+      extra.removeAll(addedGuards);
+      fewer.addAll(addedGuards);
+      if (!extra.isEmpty()
+          && isLostForMore(
+              patd,
+              calc.calculateBattleResults(proData, patd),
+              calc.calculateBattleResults(proData, patd, fewer))) {
+        ProLogger.debug(t + " falls even with these, so they leave: " + summarizeUnits(extra));
+        patd.getUnits().removeAll(extra);
+        patd.setCanHold(false);
+        patd.setBattleResult(null);
+        extra.forEach(
+            u -> territoryManager.getDefendOptions().getUnitMoveMap().put(u, landOptions.get(u)));
+        tookAny = true;
+      }
+    }
+    return tookAny;
+  }
+
+  /**
+   * Fills the free decks of a fleet with idle planes, and with planes sent to defend land other
+   * than factories and my capital if that costs the enemy more at sea than it gains there. The
+   * planes stay in the units of that land until the fleet's move is final. Returns the planes
+   * taken.
+   */
+  private List<Unit> boardPlanes(
+      final ProTerritory fleet, final Set<Unit> idleUnits, final Set<Unit> planesAboard) {
+    final List<Unit> boarded =
+        boardWhileDeckSpaceLasts(
+            fleet, CollectionUtils.getMatches(idleUnits, u -> !planesAboard.contains(u)));
+    planesAboard.addAll(boarded);
+    final double enemyGainAtSea = findEnemySwing(fleet, fleet.getAllDefenders());
+
+    final Map<ProTerritory, Double> tuvSwings = new HashMap<>();
+    for (final ProTerritory land : territoryManager.getDefendOptions().getTerritoryMap().values()) {
+      if (!land.getTerritory().isWater()
+          && !land.getTerritory().equals(proData.getMyCapital())
+          && !hasOrGetsFactory(land)
+          && land.getUnits().stream().anyMatch(fleet.getMaxUnits()::contains)) {
+        tuvSwings.put(land, calc.calculateBattleResults(proData, land).getTuvSwing());
+      }
+    }
+    final List<ProTerritory> bestDefendedFirst =
+        tuvSwings.keySet().stream().sorted(Comparator.comparingDouble(tuvSwings::get)).toList();
+    final List<Unit> borrowed = new ArrayList<>();
+    double enemyGainOnLand = 0;
+    for (final ProTerritory land : bestDefendedFirst) {
+      final Collection<Unit> defenders = land.getAllDefenders();
+      defenders.removeAll(planesAboard);
+      final double gainBefore = findEnemySwing(land, defenders);
+      final List<Unit> planes =
+          boardWhileDeckSpaceLasts(
+              fleet, CollectionUtils.getMatches(land.getUnits(), defenders::contains));
+      defenders.removeAll(planes);
+      enemyGainOnLand +=
+          Math.min(
+                  findEnemySwing(land, defenders),
+                  findEnemySwing(
+                      land, CollectionUtils.getMatches(defenders, Matches.unitIsNotAir())))
+              - gainBefore;
+      borrowed.addAll(planes);
+    }
+    if (enemyGainAtSea - findEnemySwing(fleet, fleet.getAllDefenders()) > enemyGainOnLand) {
+      planesAboard.addAll(borrowed);
+      boarded.addAll(borrowed);
+    } else {
+      fleet.getTempUnits().removeAll(borrowed);
+    }
+    ProLogger.debug(
+        String.format(
+            "%s boards planes: %s, enemyGainOnLand=%s",
+            fleet.getTerritory(), summarizeUnits(boarded), enemyGainOnLand));
+    return boarded;
+  }
+
+  /**
+   * Lands planes on the carriers of an ally's fleet that the enemy would gain from without them.
+   */
+  private void boardAlliedCarriers(final Set<Unit> idleUnits, final Set<Unit> planesAboard) {
+    for (final ProTerritory zone : territoryManager.getDefendOptions().getTerritoryMap().values()) {
+      if (zone.getTerritory().isWater()
+          && !zone.getMaxEnemyUnits().isEmpty()
+          && zone.getCantMoveUnits().stream()
+              .anyMatch(Matches.unitIsCarrier().and(Matches.unitIsOwnedBy(player).negate()))
+          && findEnemyGain(zone, zone.getAllDefenders()) > 0) {
+        final Set<Unit> planesAboardWithAlly = new HashSet<>(planesAboard);
+        final List<Unit> boarded = boardPlanes(zone, idleUnits, planesAboardWithAlly);
+        if (findEnemyGain(zone, zone.getAllDefenders()) > 0) {
+          zone.getTempUnits().removeAll(boarded);
+        } else {
+          planesAboard.addAll(boarded);
+        }
+      }
+    }
+  }
+
+  private List<Unit> boardWhileDeckSpaceLasts(
+      final ProTerritory fleet, final Collection<Unit> units) {
+    final List<Unit> boarded = new ArrayList<>();
+    for (final Unit u : units) {
+      if (Matches.unitCanLandOnCarrier().test(u)
+          && fleet.getMaxUnits().contains(u)
+          && ProTransportUtils.validateCarrierCapacity(
+              player,
+              fleet.getTerritory(),
+              fleet.getAllDefendersForCarrierCalcs(data, player),
+              u)) {
+        fleet.addTempUnit(u);
+        boarded.add(u);
+      }
+    }
+    return boarded;
+  }
+
+  /** Makes the other planes on land that lost some to a fleet idle if they'd only be lost there. */
+  private void releasePlanesLeftBehind(final ProTerritory land) {
+    final Collection<Unit> defenders = land.getAllDefenders();
+    if (findEnemyGainWithoutPlanes(land, defenders) >= findEnemyGain(land, defenders)) {
+      return;
+    }
+    final ProMyMoveOptions options = territoryManager.getDefendOptions();
+    for (final Unit plane : CollectionUtils.getMatches(land.getUnits(), Matches.unitIsAir())) {
+      final Set<Territory> destinations =
+          options.getTerritoryMap().values().stream()
+              .filter(patd -> patd.getMaxUnits().contains(plane))
+              .map(ProTerritory::getTerritory)
+              .collect(Collectors.toSet());
+      if (destinations.size() > 1) {
+        land.getUnits().remove(plane);
+        options.getUnitMoveMap().put(plane, destinations);
+      }
+    }
+  }
+
+  /** Whether every warship that can reach a zone, and the planes that can board there, hold it. */
+  private boolean holdsWithWholeFleet(final ProTerritory zone) {
+    final Map<Unit, Set<Territory>> unitMoveMap =
+        territoryManager.getDefendOptions().getUnitMoveMap();
+    final Collection<Unit> defenders = zone.getAllDefenders();
+    unitMoveMap.forEach(
+        (u, destinations) -> {
+          if (IS_WARSHIP.test(u)
+              && destinations.contains(zone.getTerritory())
+              && !defenders.contains(u)) {
+            zone.addTempUnit(u);
+          }
+        });
+    final Set<Unit> planesAboard = new HashSet<>(zone.getTempUnits());
+    boardPlanes(zone, unitMoveMap.keySet(), planesAboard);
+    return findEnemyGain(zone, zone.getAllDefenders()) <= 0;
+  }
+
+  /** Whether a fleet can go on to another zone where the enemy gains nothing by attacking it. */
+  private boolean holdsInAnotherZone(final ProTerritory fleet) {
+    final Collection<Unit> ships =
+        CollectionUtils.getMatches(fleet.getTempUnits(), Matches.unitIsSea());
+    return territoryManager.getDefendOptions().getTerritoryMap().values().stream()
+        .filter(zone -> zone.getTerritory().isWater() && zone.isCanHold() && zone != fleet)
+        .filter(zone -> zone.getMaxUnits().containsAll(ships))
+        .anyMatch(
+            zone -> {
+              final Collection<Unit> defenders = zone.getAllDefenders();
+              defenders.addAll(
+                  CollectionUtils.getMatches(fleet.getTempUnits(), zone.getMaxUnits()::contains));
+              return findEnemyGain(zone, defenders) <= 0;
+            });
+  }
+
+  private double findEnemyGainWithoutPlanes(
+      final ProTerritory patd, final Collection<Unit> defenders) {
+    return findEnemyGain(patd, CollectionUtils.getMatches(defenders, Matches.unitIsNotAir()));
+  }
+
+  private double findEnemyGain(final ProTerritory patd, final Collection<Unit> defenders) {
+    final ProBattleResult result = calc.calculateBattleResults(proData, patd, defenders);
+    return Math.max(0, result.getTuvSwing()) + findExpectedProductionLoss(patd, result);
+  }
+
+  /**
+   * Like {@link #findEnemyGain}, but below 0 by what a bad attack costs the enemy. That counts up
+   * to a quarter of the value of the defenders other than planes: nobody makes an attack that costs
+   * more, so more planes wouldn't help.
+   */
+  private double findEnemySwing(final ProTerritory patd, final Collection<Unit> defenders) {
+    final ProBattleResult result = calc.calculateBattleResults(proData, patd, defenders);
+    final int valueWithoutPlanes =
+        TuvUtils.getTuv(
+            CollectionUtils.getMatches(defenders, Matches.unitIsNotAir()),
+            proData.getUnitValueMap());
+    return Math.max(-valueWithoutPlanes / 4.0, result.getTuvSwing())
+        + findExpectedProductionLoss(patd, result);
+  }
+
+  private static double findExpectedProductionLoss(
+      final ProTerritory patd, final ProBattleResult result) {
+    return result.getWinPercentage() / 100 * TerritoryAttachment.getProduction(patd.getTerritory());
   }
 
   /** Makes the moves planned in the temp units final and takes their units out of the options. */
@@ -2418,10 +2904,21 @@ class ProNonCombatMoveAi {
       // Determine if all defenses are successful
       ProLogger.debug("Checking if all sea moves are safe for " + territoriesToDefend);
       boolean areSuccessful = true;
+      final List<ProTerritory> cantHold = new ArrayList<>();
+      final Set<Unit> planesAboard = new HashSet<>();
       for (final Territory t : territoriesToDefend) {
         final ProTerritory proTerritory = moveMap.get(t);
         // Find result with temp units
-        final ProBattleResult result = calc.calculateBattleResults(proData, proTerritory);
+        final ProBattleResult resultWithoutPlanes =
+            calc.calculateBattleResults(proData, proTerritory);
+        final List<Unit> boardedPlanes =
+            proData.isBeta() && t.isWater() && !proTerritory.getMaxEnemyUnits().isEmpty()
+                ? boardPlanes(proTerritory, currentUnitMoveMap.keySet(), planesAboard)
+                : List.of();
+        final ProBattleResult result =
+            boardedPlanes.isEmpty()
+                ? resultWithoutPlanes
+                : calc.calculateBattleResults(proData, proTerritory);
         proTerritory.setBattleResult(result);
         final double extraUnitValue =
             TuvUtils.getTuv(proTerritory.getTempUnits(), proData.getUnitValueMap());
@@ -2436,11 +2933,18 @@ class ProNonCombatMoveAi {
             calc.calculateBattleResults(proData, proTerritory, minDefendingUnits);
 
         // Check if territory is worth defending with temp units
-        if (holdValue > minResult.getTuvSwing()) {
+        if (holdValue > minResult.getTuvSwing()
+            || (proData.isBeta()
+                && t.isWater()
+                && result.getTuvSwing() > minResult.getTuvSwing()
+                && holdsInAnotherZone(proTerritory))
+            || (t.isWater()
+                && !minDefendingUnits.isEmpty()
+                && isLostForMore(proTerritory, result, minResult))) {
           areSuccessful = false;
-          proTerritory.setCanHold(false);
-          proTerritory.setValue(0);
-          proTerritory.setSeaValue(0);
+          cantHold.add(proTerritory);
+          // The next zone checked may hold with the planes that couldn't save this one
+          planesAboard.removeAll(boardedPlanes);
           ProLogger.trace(
               String.format(
                   "%s unable to defend so removing with holdValue=%s, minTUVSwing=%s, defenders=%s,"
@@ -2459,11 +2963,48 @@ class ProNonCombatMoveAi {
 
       // Determine whether to try more territories, remove a territory, or end
       if (areSuccessful) {
+        if (proData.isBeta()) {
+          boardAlliedCarriers(currentUnitMoveMap.keySet(), planesAboard);
+        }
+        for (final ProTerritory land : moveMap.values()) {
+          if (land.getUnits().removeAll(planesAboard)) {
+            land.setBattleResult(null);
+            releasePlanesLeftBehind(land);
+          }
+        }
         break;
+      }
+      if (proData.isBeta() && cantHold.size() > 1) {
+        // The ships of the other zones have to go somewhere else now, so they may join up in one
+        cantHold.stream()
+            .filter(zone -> zone.getTerritory().isWater())
+            .filter(this::holdsWithWholeFleet)
+            .max(Comparator.comparingDouble(ProTerritory::getSeaValue))
+            .ifPresent(cantHold::remove);
+      }
+      for (final ProTerritory proTerritory : cantHold) {
+        proTerritory.setCanHold(false);
+        proTerritory.setValue(0);
+        proTerritory.setSeaValue(0);
       }
     }
 
     commitTempMoves();
+
+    final Map<Unit, Set<Territory>> landOptions = new HashMap<>(unitMoveMap);
+    landOptions.keySet().removeIf(Matches.unitIsNotLand());
+    moveLandUnits();
+    moveAirUnits();
+    while (proData.isBeta() && leaveLostLand(landOptions)) {
+      moveLandUnits();
+    }
+  }
+
+  private void moveLandUnits() {
+    final Map<Territory, ProTerritory> moveMap =
+        territoryManager.getDefendOptions().getTerritoryMap();
+    final Map<Unit, Set<Territory>> unitMoveMap =
+        territoryManager.getDefendOptions().getUnitMoveMap();
 
     ProLogger.info("Move land units");
 
@@ -2607,6 +3148,13 @@ class ProNonCombatMoveAi {
       }
     }
     unitMoveMap.keySet().removeAll(addedUnits);
+  }
+
+  private void moveAirUnits() {
+    final Map<Territory, ProTerritory> moveMap =
+        territoryManager.getDefendOptions().getTerritoryMap();
+    final Map<Unit, Set<Territory>> unitMoveMap =
+        territoryManager.getDefendOptions().getUnitMoveMap();
 
     ProLogger.info("Move air units");
 
@@ -2748,6 +3296,13 @@ class ProNonCombatMoveAi {
                 }
                 final List<Unit> attackers = proTerritory.getMaxEnemyUnits();
                 final Collection<Unit> defenders = proTerritory.getAllDefenders();
+                if (proData.isBeta()) {
+                  final double gainWithout = findEnemyGain(proTerritory, defenders);
+                  defenders.add(u);
+                  final double addedGain = findEnemyGain(proTerritory, defenders) - gainWithout;
+                  ProLogger.trace("Unsafe territory: " + t + ", enemy gains " + addedGain);
+                  return addedGain;
+                }
                 defenders.add(u);
                 final double strengthDifference =
                     ProBattleUtils.estimateStrengthDifference(t, attackers, defenders);
@@ -2759,7 +3314,7 @@ class ProNonCombatMoveAi {
         final Territory minTerritory = safest.get().item();
         ProLogger.debug(
             String.format(
-                "%s added to safest territory at %s with strengthDifference=%s",
+                "%s added to safest territory at %s with score=%s",
                 u.getType().getName(), minTerritory, safest.get().score()));
         moveMap.get(minTerritory).addUnit(u);
         it.remove();

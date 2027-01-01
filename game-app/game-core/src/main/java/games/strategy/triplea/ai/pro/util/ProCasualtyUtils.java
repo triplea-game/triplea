@@ -8,17 +8,24 @@ import games.strategy.engine.data.RelationshipTracker;
 import games.strategy.engine.data.Territory;
 import games.strategy.engine.data.Unit;
 import games.strategy.triplea.Properties;
+import games.strategy.triplea.ai.pro.ProData;
 import games.strategy.triplea.attachments.TerritoryAttachment;
 import games.strategy.triplea.delegate.Matches;
 import games.strategy.triplea.delegate.OriginalOwnerTracker;
+import games.strategy.triplea.delegate.TerritoryEffectHelper;
+import games.strategy.triplea.delegate.battle.BattleState;
 import games.strategy.triplea.delegate.battle.BattleTracker;
+import games.strategy.triplea.delegate.battle.casualty.CasualtySelector;
+import games.strategy.triplea.delegate.power.calculator.CombatValueBuilder;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.ToDoubleFunction;
+import java.util.stream.Collectors;
 import lombok.experimental.UtilityClass;
+import org.triplea.java.collections.CollectionUtils;
 
 /** Casualty choices for ProAI that look past unit cost. */
 @UtilityClass
@@ -32,6 +39,62 @@ public class ProCasualtyUtils {
 
   static final double HOLD_CHANCE_TRADE = 0.2;
   static final double VICTORY_CITY_VALUE = 5;
+
+  /** A unit that costs more than this many times another one outlives it. */
+  private static final double DEAR_COST_RATIO = 1.5;
+
+  /**
+   * The order in which the Pro AI's own casualty choice loses {@code attackers} in a sea battle at
+   * {@code site}, as the battle calculator reads it.
+   */
+  static String findSeaAttackOrderOfLosses(
+      final ProData proData,
+      final Territory site,
+      final Collection<Unit> attackers,
+      final Collection<Unit> defenders) {
+    final GameData data = proData.getData();
+    final List<Unit> order =
+        new ArrayList<>(
+            CasualtySelector.getCasualtyOrderOfLoss(
+                CollectionUtils.getMatches(
+                    attackers, Matches.unitCanBeInBattle(true, false, 1, true)),
+                proData.getPlayer(),
+                CombatValueBuilder.mainCombatValue()
+                    .enemyUnits(defenders)
+                    .friendlyUnits(attackers)
+                    .side(BattleState.Side.OFFENSE)
+                    .gameSequence(data.getSequence())
+                    .supportAttachments(data.getUnitTypeList().getSupportRules())
+                    .lhtrHeavyBombers(Properties.getLhtrHeavyBombers(data.getProperties()))
+                    .gameDiceSides(data.getDiceSides())
+                    .territoryEffects(TerritoryEffectHelper.getEffects(site))
+                    .build(),
+                site,
+                proData.getUnitValueMap(),
+                data));
+    moveDearUnitsBack(order, proData);
+    return ProTransportUtils.interleaveUnitsCarriersAndPlanes(order, 0).stream()
+        .map(unit -> "1^" + unit.getType().getName())
+        .collect(Collectors.joining(";"));
+  }
+
+  /** Reorders {@code casualtyOrder} so that units outlive those that cost far less. */
+  public static void moveDearUnitsBack(final List<Unit> casualtyOrder, final ProData proData) {
+    boolean needToCheck = true;
+    while (needToCheck) {
+      needToCheck = false;
+      for (int i = 0; i < casualtyOrder.size() - 1; i++) {
+        final Unit unit1 = casualtyOrder.get(i);
+        final Unit unit2 = casualtyOrder.get(i + 1);
+        if (ProPurchaseUtils.getCost(proData, unit1)
+            > DEAR_COST_RATIO * ProPurchaseUtils.getCost(proData, unit2)) {
+          casualtyOrder.set(i, unit2);
+          casualtyOrder.set(i + 1, unit1);
+          needToCheck = true;
+        }
+      }
+    }
+  }
 
   /** What taking {@code site} is worth in PUs to {@code captor}, read from the game state. */
   public static double captureValue(
