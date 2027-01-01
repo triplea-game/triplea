@@ -7,8 +7,7 @@ import games.strategy.engine.data.serializer.TextSaver;
 
 /**
  * Text serializer for {@link PoliticsExtendedDelegateState}. The state carries only its {@code
- * superState} chain, delegated to {@link SaverSupport#writeNested} (native once a saver exists for
- * it, a legacy blob until then).
+ * superState} chain, delegated to {@link SaverSupport#writeNested}.
  */
 public final class PoliticsStateSaver implements TextSaver<PoliticsExtendedDelegateState> {
 

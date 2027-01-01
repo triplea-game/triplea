@@ -1,0 +1,6 @@
+{
+  "type": "gameSetup.enablePlayerRequest",
+  "payload": {
+    "playerName": "Germans"
+  }
+}

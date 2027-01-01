@@ -87,7 +87,7 @@ class WebSocketConnection {
   @Setter(
       value = AccessLevel.PACKAGE,
       onMethod_ = {@VisibleForTesting})
-  private boolean connectionIsOpen = false;
+  private volatile boolean connectionIsOpen = false;
 
   @Setter(
       value = AccessLevel.PACKAGE,
@@ -102,7 +102,7 @@ class WebSocketConnection {
    */
   private final boolean terminateWhenLost;
 
-  private boolean closed = false;
+  private volatile boolean closed = false;
 
   /** Why the server is closing the connection; empty if it is not, or gave no reason. */
   private volatile String serverCloseReason = "";
@@ -164,8 +164,11 @@ class WebSocketConnection {
    */
   void shutdown() {
     close();
-    // A connect attempt still in progress would otherwise open after we are closed.
-    httpClient.dispatcher().cancelAll();
+    if (!connectionIsOpen) {
+      // Ends an attempt to connect. An open connection would break off before the server has
+      // learned that we close it.
+      httpClient.dispatcher().cancelAll();
+    }
     httpClient.dispatcher().executorService().shutdown();
     httpClient.connectionPool().evictAll();
     final Cache cache = httpClient.cache();
@@ -203,12 +206,17 @@ class WebSocketConnection {
   }
 
   private void retryConnection() {
+    if (closed) {
+      return;
+    }
     connectionIsOpen = false;
     attemptConnect()
         .exceptionally(
             throwable -> {
               log.info("Failed to connect", throwable);
-              errorHandler.accept("Failed to connect: " + throwable.getMessage());
+              if (!closed) {
+                errorHandler.accept("Failed to connect: " + throwable.getMessage());
+              }
               return null;
             });
   }
@@ -339,6 +347,9 @@ class WebSocketConnection {
         client = webSocket;
         connectionIsOpen = true;
         sendQueuedMessages();
+      }
+      if (closed) {
+        webSocket.close(NORMAL_CLOSURE, CLIENT_DISCONNECT_MESSAGE);
       }
       final CompletableFuture<WebSocket> future = connectFuture;
       if (future != null) {

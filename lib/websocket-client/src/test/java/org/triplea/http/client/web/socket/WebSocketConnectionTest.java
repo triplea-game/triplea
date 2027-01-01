@@ -11,6 +11,7 @@ import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.io.IOException;
 import java.net.URI;
 import java.util.Map;
 import java.util.function.Consumer;
@@ -220,6 +221,25 @@ class WebSocketConnectionTest {
 
         verify(httpClient)
             .newWebSocket(any(Request.class), eq(webSocketConnection.getInternalListener()));
+      }
+
+      @Test
+      @DisplayName(
+          "Closing a connection that has not opened yet ends the attempts without an error")
+      void closeWhileConnecting() throws InterruptedException {
+        webSocketConnection.setHttpClient(httpClient);
+        webSocketConnection.connect(webSocketConnectionListener, errorHandler);
+        final var listener = webSocketConnection.getInternalListener();
+        // Waits for a second before the next attempt
+        final Thread failure =
+            Thread.startVirtualThread(
+                () -> listener.onFailure(webSocket, new IOException("unreachable"), null));
+
+        webSocketConnection.close();
+
+        failure.join();
+        verify(httpClient).newWebSocket(any(), any());
+        verify(errorHandler, never()).accept(any());
       }
     }
 

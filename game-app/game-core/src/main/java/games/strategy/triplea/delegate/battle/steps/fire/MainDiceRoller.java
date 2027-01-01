@@ -12,6 +12,8 @@ import games.strategy.triplea.delegate.power.calculator.CombatValue;
 import games.strategy.triplea.delegate.power.calculator.CombatValueBuilder;
 import java.io.Serializable;
 import java.util.function.BiFunction;
+import lombok.AccessLevel;
+import lombok.Getter;
 
 /** Rolls dice for normal (basically, anything that isn't AA) dice requests */
 public class MainDiceRoller
@@ -19,6 +21,7 @@ public class MainDiceRoller
   private static final long serialVersionUID = 11934707918127558L;
 
   // false in saves made before this field existed, which is how those battles rolled
+  @Getter(AccessLevel.PACKAGE)
   private final boolean ownSameLuckDie;
 
   public MainDiceRoller() {

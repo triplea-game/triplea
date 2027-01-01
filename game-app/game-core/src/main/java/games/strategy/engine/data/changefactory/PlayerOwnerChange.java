@@ -9,8 +9,11 @@ import java.util.Collection;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
+import lombok.AccessLevel;
+import lombok.Getter;
 
 /** Changes ownership of a unit. */
+@Getter(AccessLevel.PACKAGE)
 class PlayerOwnerChange extends Change {
   private static final long serialVersionUID = -9154938431233632882L;
 
@@ -41,6 +44,16 @@ class PlayerOwnerChange extends Change {
   @Override
   public Change invert() {
     return new PlayerOwnerChange(oldOwnerNamesByUnitId, newOwnerNamesByUnitId, territoryName);
+  }
+
+  /** Some units got another owner later without a change. Here they get that owner already. */
+  @Override
+  public Change modernize(final GameState data) {
+    final Map<UUID, String> presentOwners = new HashMap<>();
+    newOwnerNamesByUnitId
+        .keySet()
+        .forEach(id -> presentOwners.put(id, data.getUnits().get(id).getOwner().getName()));
+    return new PlayerOwnerChange(presentOwners, oldOwnerNamesByUnitId, territoryName);
   }
 
   @Override

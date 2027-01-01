@@ -20,8 +20,10 @@ import games.strategy.triplea.delegate.PurchaseDelegate;
 import games.strategy.triplea.delegate.battle.casualty.CasualtySelector;
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.Collection;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import javax.annotation.Nullable;
 import lombok.extern.slf4j.Slf4j;
@@ -30,6 +32,8 @@ import org.triplea.java.Interruptibles;
 /** Implementation of {@link IGame} for a network client node. */
 @Slf4j
 public class ClientGame extends AbstractGame {
+  private final Object saveRequestLock = new Object();
+
   public ClientGame(
       final GameData data,
       final Set<Player> gamePlayers,
@@ -230,6 +234,19 @@ public class ClientGame extends AbstractGame {
     }
   }
 
+  /**
+   * Returns who hosts the game next if its host is gone: of the players who are still there, the
+   * one whose country comes first on the map. All players get the same answer.
+   */
+  public Optional<INode> findNextHost(final Collection<INode> remainingPlayers) {
+    try (GameData.Unlocker ignored = gameData.acquireReadLock()) {
+      return gameData.getPlayerList().getPlayers().stream()
+          .map(player -> playerManager.getNode(player.getName()))
+          .filter(node -> node != null && remainingPlayers.contains(node))
+          .findFirst();
+    }
+  }
+
   @Override
   public void addChange(final Change change) {
     throw new UnsupportedOperationException();
@@ -252,18 +269,30 @@ public class ClientGame extends AbstractGame {
 
   @Override
   public void saveGameForOtherPlayers(final Path f) throws IOException {
-    // the host sends the game in the binary format
     saveGame(f);
   }
 
+  /** Returns a Java save, which older releases can open too. */
   private byte[] getSavedGame() {
     if (isGameOver) {
       // The host may play another game by now, and would send that one
       return copyGameToPlayWithoutHost().toBytes();
     }
-    final IServerRemote server = (IServerRemote) messengers.getRemote(ServerGame.SERVER_REMOTE);
     try {
-      return server.getSavedGame();
+      // The host answers one request at a time, and the player can save while a turn is being
+      // posted
+      synchronized (saveRequestLock) {
+        final byte[] game =
+            messengers
+                .invokeRemoteMessage(
+                    ServerGame.SERVER_REMOTE,
+                    new IServerRemote.GetSavedGameRequest(),
+                    IServerRemote.GetSavedGameResponse.TYPE)
+                .getSavedGame();
+        return messengers.sendsJson() ? GameDataManager.loadTextGame(game).toBytes() : game;
+      }
+    } catch (final IOException e) {
+      throw new IllegalStateException(e.getMessage(), e);
     } catch (final RuntimeException e) {
       if (messengers.isConnected()) {
         throw e;

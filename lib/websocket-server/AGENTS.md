@@ -9,7 +9,7 @@ All classes are in `org.triplea.web.socket`. The layering is:
 
 ```
 StandaloneWebsocketServer (extends org.java_websocket.server.WebSocketServer)
-  ├── ConnectionAcceptor        — limits on connections
+  ├── ConnectionAcceptor        — limits on connections, trusted proxies
   │     └── ServerConnection    — one client: LimitedDraft reads, PacedSender sends
   ├── MemoryBudget              — what all connections together keep in memory
   └── GenericWebSocket          — lifecycle dispatch + bad-message protection
@@ -33,13 +33,21 @@ OkHttp client can send, so do not lower it.
 
 A connection is a stranger until the application calls `WebSocketSession.admit()`: it
 may send small messages only, and is closed if it is not admitted in time.
-`ConnectionLimits` has the numbers. One client can have a number of strangers at a
-time; one more is closed without a reason, before it can become a websocket. The numbers of all connections and of all strangers are limited too, but
+`ConnectionLimits` has the numbers. One client can have a number of connections, and a
+smaller number of strangers; one more is closed without a reason, before it can become a
+websocket. The numbers of all connections and of all strangers are limited too, but
 there the oldest stranger is closed to make room for the new one, so that strangers
 from many addresses cannot keep others out.
 
 A client is one IPv4 address or one IPv6 /64 (`ClientNetwork`), as in the limits of
 our nginx servers. Use that for every new limit or ban.
+
+With trusted proxies, connections from those count as coming from the last address
+in `X-Forwarded-For`, for limits, bans and logs alike; the header is ignored from
+anyone else. The client is known only after the handshake, so the limits for one
+client apply then, and not to the proxy itself. The limits for all, and the time and
+the size allowed for a handshake, apply as without a proxy. A trusted proxy that sends
+no address is refused, with a warning in the log.
 
 What a client sends must not cause a log message at `warn` or above: a player who
 hosts sees each of those as an error dialog. Log it with `LimitedLog`, which limits the

@@ -2,21 +2,28 @@ package games.strategy.engine.framework;
 
 import static games.strategy.triplea.delegate.GameDataTestUtil.battleDelegate;
 import static games.strategy.triplea.delegate.GameDataTestUtil.territory;
+import static games.strategy.triplea.xml.TestMapInstaller.installMap;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.isA;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import games.strategy.engine.data.GameData;
+import games.strategy.engine.data.gameparser.GameParser;
 import games.strategy.net.INode;
 import games.strategy.net.Messengers;
 import games.strategy.triplea.settings.AbstractClientSettingTestCase;
+import games.strategy.triplea.settings.ClientSetting;
 import games.strategy.triplea.xml.TestMapGameData;
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Map;
 import java.util.Set;
+import java.util.zip.GZIPInputStream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -32,8 +39,13 @@ class ClientGameSaveTest extends AbstractClientSettingTestCase {
     when(messengers.getLocalNode()).thenReturn(mock(INode.class));
   }
 
+  private void hostAnswers(final IServerRemote host) {
+    when(messengers.invokeRemoteMessage(any(), isA(IServerRemote.GetSavedGameRequest.class), any()))
+        .thenAnswer(invocation -> new IServerRemote.GetSavedGameResponse(host.getSavedGame()));
+  }
+
   private void saveGame(final IServerRemote host, final Path file) throws IOException {
-    when(messengers.getRemote(ServerGame.SERVER_REMOTE)).thenReturn(host);
+    hostAnswers(host);
     new ClientGame(gameData, Set.of(), Map.of(), messengers).saveGame(file);
   }
 
@@ -73,11 +85,38 @@ class ClientGameSaveTest extends AbstractClientSettingTestCase {
   }
 
   @Test
+  void javaSaveOverARelayIsRefused() {
+    final Path file = folder.resolve("save.tsvg");
+    when(messengers.isConnected()).thenReturn(true);
+    when(messengers.sendsJson()).thenReturn(true);
+
+    assertThatThrownBy(() -> saveGame(gameData::toBytes, file))
+        .isInstanceOf(IllegalStateException.class);
+
+    assertThat(file).doesNotExist();
+  }
+
+  @Test
+  void saveOfAGameOverARelayIsAJavaSave() throws Exception {
+    ClientSetting.mapFolderOverride.setValue(folder);
+    final GameData game =
+        GameParser.parse(installMap(folder, "Revised", "revised_test.xml"), false).orElseThrow();
+    final Path file = folder.resolve("save.tsvg");
+    when(messengers.sendsJson()).thenReturn(true);
+    final byte[] text = GameDataManager.copyAsTextOnly(game).get();
+
+    saveGame(() -> text, file);
+
+    try (InputStream save = new GZIPInputStream(Files.newInputStream(file))) {
+      assertThat(GameDataManager.loadGameUncompressed(save)).as("a Java save").isPresent();
+    }
+  }
+
+  @Test
   void savesOwnCopyOfAGameThatTheHostEndedThoughTheHostPlaysTheNextOne() throws Exception {
     final Path file = folder.resolve("save.tsvg");
     when(messengers.isConnected()).thenReturn(true);
-    when(messengers.getRemote(ServerGame.SERVER_REMOTE))
-        .thenReturn((IServerRemote) () -> new byte[] {1, 2, 3});
+    hostAnswers(() -> new byte[] {1, 2, 3});
     final ClientGame game = new ClientGame(gameData, Set.of(), Map.of(), messengers);
 
     game.gameModifiedChannel.shutDown();

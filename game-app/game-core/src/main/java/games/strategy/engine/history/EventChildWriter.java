@@ -1,6 +1,10 @@
 package games.strategy.engine.history;
 
-class EventChildWriter implements SerializationWriter {
+import lombok.AccessLevel;
+import lombok.Getter;
+
+@Getter(AccessLevel.PACKAGE)
+final class EventChildWriter implements SerializationWriter {
   private static final long serialVersionUID = -7143658060171295697L;
 
   private final String text;

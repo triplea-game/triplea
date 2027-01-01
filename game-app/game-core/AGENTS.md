@@ -11,7 +11,7 @@ The core game engine module. Contains the generic turn-based strategy engine fra
 - **`player/`** — Player abstraction: `Player` interface, `PlayerBridge`
 - **`message/`** — Network messaging and remote method invocation (see [Messaging Layer](#messaging-layer) below for details)
 - **`random/`** — Dice rolling and random number generation
-- **`history/`** — Game history (`History`) and undo support
+- **`history/`** — Game history (`History`), its form as JSON records (`HistoryRecords`), and undo support
 - **`posted/`** — Play-by-email (PBEM) and play-by-forum (PBF) support
 
 ### `games.strategy.triplea` — TripleA Implementation
@@ -189,7 +189,9 @@ This module exposes **test fixtures** used by other modules (notably `ai` and `s
 
 ## Messaging Layer
 
-The `message/` package implements transparent remote method invocation (RMI) over a hub-spoke network topology. It provides two communication patterns: **Remotes** (one-to-one RPC with return values) and **Channels** (one-to-many broadcast, fire-and-forget).
+`Messengers` (`games.strategy.net`) is the API used throughout the codebase: register handlers, remotes and channel subscribers, send requests and broadcasts. `docs/development/networking.md` describes the messages and how to add or change one. The connection decides how they are sent: [as JSON over a relay](#messages-over-a-relay), or as remote calls over sockets, which the rest of this section describes.
+
+For sockets, the `message/` package implements transparent remote method invocation (RMI) over a hub-spoke network topology. It provides two communication patterns: **Remotes** (one-to-one RPC with return values) and **Channels** (one-to-many broadcast, fire-and-forget).
 
 ### Architecture Overview
 
@@ -208,7 +210,7 @@ The `message/` package implements transparent remote method invocation (RMI) ove
 - **`UnifiedMessengerHub`** (server only) — Routes invocations between spokes. Tracks which nodes have endpoint implementors and forwards calls accordingly.
 - **`RemoteMessenger`** — One-to-one RPC. `getRemote(name)` returns a Java dynamic proxy; method calls on the proxy are serialized and sent to the single remote implementor, blocking until results return.
 - **`ChannelMessenger`** — One-to-many broadcast. `getChannelBroadcaster(name)` returns a proxy that multicasts to all subscribers. Returns immediately (no return value).
-- **`Messengers`** (`games.strategy.net`) — Convenience facade combining `IMessenger`, `IRemoteMessenger`, and `IChannelMessenger`. Used throughout the codebase as the primary messaging API.
+- **`RemoteCallMessenger`** — Makes the remote call that a message stands for, with the two above.
 
 ### How Remote Invocation Works
 
@@ -251,6 +253,17 @@ Serializable
 └── NoLongerHasEndPointImplementor (endpoint removal)
 ```
 
+### Messages over a Relay
+
+`message/json/` does the same with JSON. `JsonMessenger` manages the endpoints of a node, and on the host `JsonMessengerHub` passes messages on. `MessageFrames` has the labels of the frames, writes them and reads them.
+
+1. **Send**: The message goes to the hub in a `HubInvoke`, with its label and the name of the endpoint.
+2. **Hub routing**: The hub forwards it in a `SpokeInvoke` without reading it. The request of a client goes to the host, that of the host to the node which the caller names, eg: the one that plays a country, and a broadcast to every node that has the endpoint.
+3. **Execution**: The receiver asks the `SenderCheck` whether the sender may send this, by the `SenderRule` of its type, reads the message with the `TypedMessageRegistry`, refuses it if either fails, takes a sequence number of the `EndPoint`, and runs the message's handler with the endpoint's implementor.
+4. **Result return**: The reply or a `RemoteError` flows back as `HubInvocationResults` → hub → `SpokeInvocationResults` → caller. The hub accepts it only from the node that was asked, and the caller only the type of reply that it expects.
+
+Changes to the game and history events are sent with a local call: subscribers on the host get the `Change` itself, and the message is only written if another node listens. What must happen before any later message is handled, on whatever endpoint, goes in an arrival action, which runs on the connection's thread before step 3 takes its number.
+
 ### Threading and Synchronization
 
 - **`endPointMutex`**: Guards the `localEndPoints` map (brief holds for register/unregister).
@@ -269,6 +282,7 @@ The messaging layer sits on top of a lower-level network transport:
 - **`ServerMessenger`** / **`ClientMessenger`** — Server and client implementations using NIO sockets.
 - **`nio/`** — NIO socket implementation: `NioSocket`, `NioReader`, `NioWriter`, `Encoder`, `Decoder`.
 - **`QuarantineConversation`** — Login/authentication handshake before a client is accepted.
+- **`websocket/transport/`** — The alternative to sockets, off by default: `WebsocketServerMessenger` / `WebsocketClientMessenger` exchange messages through a relay (see `game-relay-server/AGENTS.md`). Given `RelayCredentials`, they sign their messages and check everyone else's (`SignedRelaySession`); a direct or LAN game has none. Which transport a lobby game uses depends on its host and on the lobby, not on the setting of the player who joins (`ClientMessengerFactory`).
 - **`LocalNoOpMessenger`** — Stub for single-player (no network).
 
 ## Engine Framework
@@ -317,7 +331,7 @@ The `startup/` package manages everything from game selection through network se
 
 #### Server/Client Models (`startup/mc/`)
 
-- **`ServerModel`** — Network server state machine. Manages `ServerMessenger`, player-to-node mappings, player enable/disable states, chat, moderator actions, and lobby watcher connections. Creates `ServerLauncher` when all clients are ready.
+- **`ServerModel`** — Network server state machine. Manages the `IServerMessenger`, player-to-node mappings, player enable/disable states, chat, moderator actions, and lobby watcher connections. Creates `ServerLauncher` when all clients are ready.
 - **`ClientModel`** — Network client state machine. Connects via `ClientMessenger`, implements `IMessengerErrorListener`, creates `ClientGame` with remote player data, detects headless bot servers.
 - **`GameSelector`** — Game selection state holder.
 - **`IClientChannel`** / **`IServerStartupRemote`** — Remote interfaces for client/server startup communication.

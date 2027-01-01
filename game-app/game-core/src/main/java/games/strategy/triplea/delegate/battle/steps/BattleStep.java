@@ -1,6 +1,7 @@
 package games.strategy.triplea.delegate.battle.steps;
 
-import games.strategy.triplea.delegate.IExecutable;
+import games.strategy.triplea.delegate.DescribableStep;
+import games.strategy.triplea.delegate.StepDescription;
 import games.strategy.triplea.delegate.battle.BattleActions;
 import games.strategy.triplea.delegate.battle.BattleState;
 import games.strategy.triplea.delegate.battle.steps.change.CheckGeneralBattleEnd;
@@ -42,7 +43,7 @@ import lombok.Value;
  *       exception will be propagated out of execute() and the execute method can be called again.
  * </ol>
  */
-public interface BattleStep extends IExecutable {
+public interface BattleStep extends DescribableStep {
 
   enum Order {
     AA_OFFENSIVE,
@@ -96,6 +97,12 @@ public interface BattleStep extends IExecutable {
    * @return The order in which this step should be called
    */
   Order getOrder();
+
+  /** Fits every step that needs nothing but the battle. The others override it. */
+  @Override
+  default StepDescription describe() {
+    return new StepDescription(BattleStepKind.of(this));
+  }
 
   static List<BattleStep> getAll(final BattleState battleState, final BattleActions battleActions) {
     return List.of(

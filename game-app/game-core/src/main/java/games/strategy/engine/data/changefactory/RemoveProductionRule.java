@@ -6,7 +6,10 @@ import games.strategy.engine.data.Change;
 import games.strategy.engine.data.GameState;
 import games.strategy.engine.data.ProductionFrontier;
 import games.strategy.engine.data.ProductionRule;
+import lombok.AccessLevel;
+import lombok.Getter;
 
+@Getter(AccessLevel.PACKAGE)
 class RemoveProductionRule extends Change {
   private static final long serialVersionUID = 2312599802275503095L;
 

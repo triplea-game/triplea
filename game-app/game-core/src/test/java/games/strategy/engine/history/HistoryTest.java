@@ -277,6 +277,22 @@ class HistoryTest {
    * round. Starting a round removes the last step if nothing happened in it.
    */
   @Test
+  void modernHistoryHasTheUnitsThatPlayerHeldAtTheTimeOfTheEvent() {
+    final List<Unit> units = List.copyOf(chretian.getUnits());
+    assertThat(units).isNotEmpty();
+    writer.startEvent("units were not placed");
+    writer.setRenderingData(chretian.getUnits());
+    final Change change = ChangeFactory.removeUnits(chretian, units);
+    gameData.performChange(change);
+    writer.addChange(change);
+
+    final History modern = history.modernize();
+
+    assertThat(((Event) modern.getLastNode()).getRenderingData()).isEqualTo(units);
+    assertThat(chretian.getUnits()).as("the game is at its end again").isEmpty();
+  }
+
+  @Test
   void currentPlayerCanBeReadWhileGameThreadRemovesAnEmptyStep() throws Exception {
     writer.startNextStep("canMove", "move", chretian, "Chretian moves");
     final Thread gameThread = new Thread(() -> writer.startNextRound(3));

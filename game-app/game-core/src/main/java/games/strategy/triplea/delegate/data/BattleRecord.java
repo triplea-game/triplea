@@ -7,6 +7,8 @@ import games.strategy.triplea.delegate.battle.BattleResults;
 import games.strategy.triplea.delegate.battle.IBattle.BattleType;
 import java.io.Serializable;
 import java.util.Objects;
+import lombok.AccessLevel;
+import lombok.Getter;
 
 /**
  * The Purpose of this class is to record various information about combat, in order to use it for
@@ -64,8 +66,13 @@ public class BattleRecord implements Serializable {
   private GamePlayer defender;
   private int attackerLostTuv = 0;
   private int defenderLostTuv = 0;
+
+  @Getter(AccessLevel.PACKAGE)
   private BattleResultDescription battleResultDescription;
+
   private final BattleType battleType;
+
+  @Getter(AccessLevel.PACKAGE)
   private BattleResults battleResults;
 
   /** Convenience copy constructor. */
@@ -88,7 +95,7 @@ public class BattleRecord implements Serializable {
   }
 
   @SerializationProxySupport
-  private BattleRecord(
+  BattleRecord(
       final Territory battleSite,
       final GamePlayer attacker,
       final GamePlayer defender,

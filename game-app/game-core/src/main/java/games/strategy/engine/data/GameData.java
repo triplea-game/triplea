@@ -36,11 +36,13 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.locks.Lock;
 import java.util.concurrent.locks.ReadWriteLock;
 import java.util.concurrent.locks.ReentrantReadWriteLock;
 import java.util.function.Predicate;
+import javax.annotation.Nullable;
 import lombok.Getter;
 import lombok.Setter;
 import org.jetbrains.annotations.NonNls;
@@ -138,6 +140,18 @@ public class GameData implements Serializable, GameState {
 
   private transient GameDataEventListeners gameDataEventListeners = new GameDataEventListeners();
 
+  /**
+   * SHA-256 of the game XML that this game was started from; null if a release started it that did
+   * not record it.
+   */
+  @Getter private @Nullable String gameXmlSha256;
+
+  /**
+   * The ids of the units that the game XML places, in the order in which it places them; null like
+   * {@link #gameXmlSha256}. A JDK type, like that field, so that older releases can read it past.
+   */
+  @Getter private @Nullable List<UUID> startingUnitIds;
+
   private static Unlocker acquireLock(Lock lock) {
     lock.lock();
     return lock::unlock;
@@ -148,11 +162,14 @@ public class GameData implements Serializable, GameState {
     // we'll get an NPE if we don't set this field here already.
     readWriteLock = new ReentrantReadWriteLock();
     in.defaultReadObject();
-    // The TechTracker is transient. Restore it here and not only in postDeSerialize(), because a
-    // GameData can also be deserialized as a nested object (e.g. referenced by units in history
-    // rendering data), in which case postDeSerialize() is never called for it.
+    // Restore the transient fields here and not only in postDeSerialize(), because a GameData can
+    // also be deserialized as a nested object (e.g. referenced by units in history rendering data,
+    // or by changes of the history), in which case postDeSerialize() is never called for it.
     state = new GameDataState(this);
     gameDataEventListeners = new GameDataEventListeners();
+    territoryListeners = new CopyOnWriteArrayList<>();
+    dataChangeListeners = new CopyOnWriteArrayList<>();
+    delegates = new HashMap<>();
   }
 
   /**
@@ -417,6 +434,12 @@ public class GameData implements Serializable, GameState {
     properties.set(Constants.MAP_NAME, mapName);
   }
 
+  /** Remembers what this game was started from, so that it can be rebuilt from its map. */
+  public void setStartedFrom(final String gameXmlSha256, final List<UUID> startingUnitIds) {
+    this.gameXmlSha256 = gameXmlSha256;
+    this.startingUnitIds = List.copyOf(startingUnitIds);
+  }
+
   public void setDiceSides(final int diceSides) {
     if (diceSides > 0 && diceSides <= 200) {
       this.diceSides = diceSides;
@@ -449,9 +472,6 @@ public class GameData implements Serializable, GameState {
   /** Not to be called by mere mortals. */
   public void postDeSerialize() {
     state = new GameDataState(this);
-    territoryListeners = new CopyOnWriteArrayList<>();
-    dataChangeListeners = new CopyOnWriteArrayList<>();
-    delegates = new HashMap<>();
     fixUpNullPlayers();
   }
 

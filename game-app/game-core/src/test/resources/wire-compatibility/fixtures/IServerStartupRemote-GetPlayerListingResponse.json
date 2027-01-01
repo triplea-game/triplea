@@ -1,0 +1,30 @@
+{
+  "type": "gameSetup.getPlayerListingResponse",
+  "payload": {
+    "playerListing": {
+      "playerToNodeListing": {
+        "Romans": "Tester"
+      },
+      "playersEnabledListing": {
+        "Romans": true,
+        "Carthaginians": false
+      },
+      "localPlayerTypes": {
+        "Carthaginians": "Hard (AI)"
+      },
+      "playersAllowedToBeDisabled": [
+        "Carthaginians"
+      ],
+      "gameName": "270BC",
+      "gameRound": "round 1",
+      "playerNamesAndAlliancesInTurnOrder": {
+        "Romans": [
+          "Romans"
+        ],
+        "Carthaginians": [
+          "Punics"
+        ]
+      }
+    }
+  }
+}

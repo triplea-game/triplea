@@ -4,9 +4,12 @@ import static com.google.common.base.Preconditions.checkNotNull;
 
 import com.google.common.base.Splitter;
 import com.google.common.collect.Iterables;
+import com.google.gson.JsonPrimitive;
 import games.strategy.engine.data.gameparser.GameParseException;
+import games.strategy.engine.data.serializer.JsonValues;
 import games.strategy.triplea.Constants;
 import java.io.Serial;
+import java.math.BigDecimal;
 import java.text.MessageFormat;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -104,6 +107,16 @@ public abstract class DefaultAttachment extends GameDataComponent implements IAt
       return Integer.parseInt(value);
     } catch (final NumberFormatException e) {
       throw new IllegalArgumentException("Attachments: " + value + " is not a valid int value", e);
+    }
+  }
+
+  /** Throws an error if format is invalid, or if the number is too long to calculate with. */
+  protected static BigDecimal getDecimal(final String value) {
+    try {
+      return JsonValues.toDecimal(new JsonPrimitive(value));
+    } catch (final NumberFormatException e) {
+      throw new IllegalArgumentException(
+          "Attachments: " + value + " is not a valid decimal value", e);
     }
   }
 

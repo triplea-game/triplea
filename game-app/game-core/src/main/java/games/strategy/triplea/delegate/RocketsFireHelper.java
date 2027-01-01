@@ -11,7 +11,7 @@ import games.strategy.engine.data.Unit;
 import games.strategy.engine.data.UnitType;
 import games.strategy.engine.data.changefactory.ChangeFactory;
 import games.strategy.engine.delegate.IDelegateBridge;
-import games.strategy.engine.player.Player;
+import games.strategy.engine.player.PlayerQuestions;
 import games.strategy.engine.random.IRandomStats.DiceType;
 import games.strategy.triplea.Constants;
 import games.strategy.triplea.Properties;
@@ -39,13 +39,13 @@ import org.triplea.sound.SoundPath;
 public class RocketsFireHelper implements Serializable {
   private static final long serialVersionUID = -3694482580987118444L;
   // the territories whose rockets have a target but did not fire yet
-  private final Set<Territory> attackingFromTerritories = new HashSet<>();
+  final Set<Territory> attackingFromTerritories = new HashSet<>();
   // the target of every rocket, including those that fired
-  private final Map<Territory, Territory> attackedTerritories = new LinkedHashMap<>();
-  private final Map<Territory, Unit> attackedUnits = new LinkedHashMap<>();
-  private boolean needToFindRocketTargets;
+  final Map<Territory, Territory> attackedTerritories = new LinkedHashMap<>();
+  final Map<Territory, Unit> attackedUnits = new LinkedHashMap<>();
+  boolean needToFindRocketTargets;
 
-  private RocketsFireHelper() {}
+  RocketsFireHelper() {}
 
   /** Rocket pseudo constructor for better than V1 rockets. */
   public static RocketsFireHelper setUpRockets(final IDelegateBridge bridge) {
@@ -152,9 +152,9 @@ public class RocketsFireHelper implements Serializable {
           if (enemyTargets.size() == 1) {
             unitTarget = CollectionUtils.getAny(enemyTargets);
           } else {
-            final Player remotePlayer = bridge.getRemotePlayer(player);
             unitTarget =
-                remotePlayer.whatShouldBomberBomb(targetTerritory, enemyTargets, rocketTargets);
+                PlayerQuestions.whatShouldBomberBomb(
+                    bridge, player, targetTerritory, enemyTargets, rocketTargets);
           }
           if (unitTarget == null) {
             continue;
@@ -252,7 +252,7 @@ public class RocketsFireHelper implements Serializable {
       final Collection<Territory> targets, final IDelegateBridge bridge, final Territory from) {
     // ask even if there is only once choice, that will allow the user to not attack if he doesn't
     // want to
-    return bridge.getRemotePlayer().whereShouldRocketsAttack(targets, from);
+    return PlayerQuestions.whereShouldRocketsAttack(bridge, bridge.getGamePlayer(), targets, from);
   }
 
   /**
@@ -530,14 +530,10 @@ public class RocketsFireHelper implements Serializable {
       }
     }
     onFired.run();
-    getRemote(bridge).reportMessage(message, message);
+    bridge.getRemotePlayer().reportMessage(message, message);
     // play a sound
     if (cost > 0) {
       bridge.getSoundChannelBroadcaster().playSoundForAll(SoundPath.CLIP_BOMBING_ROCKET, player);
     }
-  }
-
-  private static Player getRemote(final IDelegateBridge bridge) {
-    return bridge.getRemotePlayer();
   }
 }

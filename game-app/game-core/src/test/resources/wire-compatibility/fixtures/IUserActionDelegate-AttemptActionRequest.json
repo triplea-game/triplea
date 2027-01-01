@@ -1,0 +1,12 @@
+{
+  "type": "userAction.attemptActionRequest",
+  "payload": {
+    "actionChoice": {
+      "player": {
+        "kind": "player",
+        "key": "Germans"
+      },
+      "name": "userActionAttachmentFireV2s"
+    }
+  }
+}

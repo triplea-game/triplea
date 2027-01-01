@@ -1,0 +1,6 @@
+{
+  "type": "vault.release",
+  "payload": {
+    "number": 7
+  }
+}

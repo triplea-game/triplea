@@ -17,7 +17,8 @@ class ClientModelNotifyServerReadyTest {
               "Exception on remote", new SocketException("Connection reset"));
         };
 
-    assertThatCode(() -> ClientModel.notifyServerReady(lostConnection)).doesNotThrowAnyException();
+    assertThatCode(() -> ClientModel.notifyServerReady(lostConnection::clientReady))
+        .doesNotThrowAnyException();
   }
 
   @Test
@@ -29,6 +30,6 @@ class ClientModelNotifyServerReadyTest {
           throw failure;
         };
 
-    assertThatThrownBy(() -> ClientModel.notifyServerReady(failing)).isSameAs(failure);
+    assertThatThrownBy(() -> ClientModel.notifyServerReady(failing::clientReady)).isSameAs(failure);
   }
 }

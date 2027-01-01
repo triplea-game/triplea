@@ -1,0 +1,13 @@
+{
+  "type": "edit.changeTerritoryOwnerRequest",
+  "payload": {
+    "territory": {
+      "kind": "territory",
+      "key": "Germany"
+    },
+    "player": {
+      "kind": "player",
+      "key": "Russians"
+    }
+  }
+}

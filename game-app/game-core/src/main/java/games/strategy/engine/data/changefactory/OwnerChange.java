@@ -5,8 +5,11 @@ import games.strategy.engine.data.GamePlayer;
 import games.strategy.engine.data.GameState;
 import games.strategy.engine.data.Territory;
 import javax.annotation.Nullable;
+import lombok.AccessLevel;
+import lombok.Getter;
 
 /** Changes ownership of a territory. */
+@Getter(AccessLevel.PACKAGE)
 class OwnerChange extends Change {
   private static final long serialVersionUID = -5938125380623744929L;
 
@@ -27,8 +30,7 @@ class OwnerChange extends Change {
     oldOwnerName = territory.getOwner().getName();
   }
 
-  private OwnerChange(
-      final String territoryName, final String newOwnerName, final String oldOwnerName) {
+  OwnerChange(final String territoryName, final String newOwnerName, final String oldOwnerName) {
     this.territoryName = territoryName;
     this.newOwnerName = newOwnerName;
     this.oldOwnerName = oldOwnerName;

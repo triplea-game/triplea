@@ -6,6 +6,8 @@ import com.google.common.base.Preconditions;
 import com.google.common.util.concurrent.MoreExecutors;
 import games.strategy.engine.message.HubInvocationResults;
 import games.strategy.engine.message.HubInvoke;
+import games.strategy.engine.message.MessengerException;
+import games.strategy.engine.message.RemoteFailureException;
 import games.strategy.engine.message.RemoteMethodCall;
 import games.strategy.engine.message.RemoteMethodCallResults;
 import games.strategy.engine.message.RemoteName;
@@ -141,7 +143,10 @@ public class UnifiedMessenger {
                 + " with id:"
                 + methodCallId);
       }
-      return methodCallResults;
+      final Throwable failure = methodCallResults.getException();
+      return failure == null || failure instanceof MessengerException
+          ? methodCallResults
+          : new RemoteMethodCallResults(new RemoteFailureException(failure));
     }
   }
 

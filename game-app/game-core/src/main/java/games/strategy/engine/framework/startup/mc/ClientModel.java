@@ -11,10 +11,14 @@ import games.strategy.engine.data.GameData;
 import games.strategy.engine.framework.ClientGame;
 import games.strategy.engine.framework.GameDataManager;
 import games.strategy.engine.framework.GameObjectStreamFactory;
+import games.strategy.engine.framework.GameRunner;
 import games.strategy.engine.framework.GameState;
 import games.strategy.engine.framework.I18n;
+import games.strategy.engine.framework.SavedMapException;
 import games.strategy.engine.framework.UpdateNeededHandler;
 import games.strategy.engine.framework.message.PlayerListing;
+import games.strategy.engine.framework.relay.NextHost;
+import games.strategy.engine.framework.relay.RelayGame;
 import games.strategy.engine.framework.startup.launcher.IServerReady;
 import games.strategy.engine.framework.startup.launcher.LaunchAction;
 import games.strategy.engine.framework.startup.launcher.MapNotFoundException;
@@ -22,6 +26,7 @@ import games.strategy.engine.framework.startup.login.ClientLogin;
 import games.strategy.engine.framework.startup.ui.PlayerTypes;
 import games.strategy.engine.framework.startup.ui.panels.main.game.selector.GameSelectorModel;
 import games.strategy.engine.message.RemoteName;
+import games.strategy.engine.message.wire.VoidAck;
 import games.strategy.engine.player.Player;
 import games.strategy.net.ClientMessengerFactory;
 import games.strategy.net.CouldNotLogInException;
@@ -34,6 +39,8 @@ import games.strategy.net.websocket.transport.WebsocketClientMessenger;
 import games.strategy.triplea.settings.ClientSetting;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -43,10 +50,12 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 import javax.annotation.Nonnull;
+import javax.annotation.Nullable;
 import lombok.Builder;
 import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
 import org.triplea.game.chat.ChatModel;
+import org.triplea.game.server.relay.RelayControl;
 import org.triplea.java.ThreadRunner;
 import org.triplea.java.concurrency.AsyncRunner;
 
@@ -141,13 +150,18 @@ public class ClientModel implements IMessengerErrorListener {
 
   private Optional<ClientProps> getProps() {
     if (System.getProperty(TRIPLEA_CLIENT, "false").equals("true") && GameState.notStarted()) {
+      GameState.setStarted();
+      final Optional<RelayGame> relayGame = RelayGame.readFromLobbyWindow();
+      if (relayGame.isPresent()) {
+        return relayGame.map(ClientProps::forRelayGame);
+      }
       final ClientProps props =
           ClientProps.builder()
               .host(checkNotNull(System.getProperty(TRIPLEA_HOST)))
               .name(checkNotNull(System.getProperty(TRIPLEA_NAME)))
               .port(Integer.parseInt(checkNotNull(System.getProperty(TRIPLEA_PORT))))
+              .socketGameFromLobby(true)
               .build();
-      GameState.setStarted();
       return Optional.of(props);
     }
     // load in the saved name!
@@ -206,6 +220,7 @@ public class ClientModel implements IMessengerErrorListener {
       return false;
     }
     this.messengers = new Messengers(messenger);
+    ServerModel.registerMessageHandlers(messengers);
     // After the messengers, which release callers that wait for the host: the UI thread can be one,
     // and this listener waits for that thread.
     messenger.addErrorListener(this);
@@ -232,7 +247,7 @@ public class ClientModel implements IMessengerErrorListener {
   }
 
   public IServerStartupRemote getServerStartup() {
-    return (IServerStartupRemote) messengers.getRemote(ServerModel.SERVER_REMOTE_NAME);
+    return new ServerStartupMessages(messengers);
   }
 
   /** Resets stats and nulls out references, keeps chat alive. */
@@ -265,8 +280,19 @@ public class ClientModel implements IMessengerErrorListener {
 
   private void startGameInNewThread(
       final byte[] gameData, final Map<String, INode> players, final boolean gameRunning) {
-    // this normally takes a couple seconds, but can take up to 60 seconds for a huge game
-    final GameData data = GameDataManager.loadGame(new ByteArrayInputStream(gameData)).orElse(null);
+    final GameData data;
+    try {
+      // this normally takes a couple seconds, but can take up to 60 seconds for a huge game
+      data =
+          messengers.sendsJson()
+              ? GameDataManager.loadTextGame(gameData)
+              : GameDataManager.loadGame(new ByteArrayInputStream(gameData)).orElse(null);
+    } catch (final IOException e) {
+      log.info("Could not load the game that the host sent", e);
+      ui.hideGameLoading();
+      ui.showCannotJoinGame(explainNotLoaded(e));
+      return;
+    }
     if (data == null) {
       ui.hideGameLoading();
       return;
@@ -298,12 +324,29 @@ public class ClientModel implements IMessengerErrorListener {
               }
             }
             if (!gameRunning) {
-              notifyServerReady((IServerReady) messengers.getRemote(CLIENT_READY_CHANNEL));
+              notifyServerReady(
+                  () ->
+                      messengers.invokeRemoteMessage(
+                          CLIENT_READY_CHANNEL,
+                          new IServerReady.ClientReadyRequest(),
+                          VoidAck.TYPE));
             }
           } finally {
             ui.hideGameLoading();
           }
         });
+  }
+
+  private static String explainNotLoaded(final IOException e) {
+    if (e instanceof SavedMapException problem) {
+      return switch (problem.getProblem()) {
+        case NOT_INSTALLED -> I18n.text("setup.ClientModel.mapNotInstalled", problem.getMapName());
+        case OTHER_VERSION, DOES_NOT_FIT ->
+            I18n.text("setup.ClientModel.mapOtherVersion", problem.getMapName());
+        case OTHER_ENGINE -> I18n.text("setup.ClientModel.otherEngine");
+      };
+    }
+    return I18n.text("setup.ClientModel.gameNotLoaded");
   }
 
   private void leaveGameThatFailedToStart() {
@@ -320,9 +363,9 @@ public class ClientModel implements IMessengerErrorListener {
    * error here because {@link #messengerInvalid} already tells the user about it.
    */
   @VisibleForTesting
-  static void notifyServerReady(final IServerReady serverReady) {
+  static void notifyServerReady(final Runnable clientReady) {
     try {
-      serverReady.clientReady();
+      clientReady.run();
     } catch (final RuntimeException e) {
       if (!(e.getCause() instanceof IOException)) {
         throw e;
@@ -396,13 +439,61 @@ public class ClientModel implements IMessengerErrorListener {
       Optional.ofNullable(chatModel.getChat())
           .ifPresent(chat -> chat.sendMessage("*** Was Disconnected ***"));
     }
-    // Only a relay says why, in words for players.
-    ui.showConnectionLost(messenger instanceof WebsocketClientMessenger ? reason.getMessage() : "");
+    if (messenger instanceof WebsocketClientMessenger relayMessenger) {
+      // Only a relay says why, in words for players.
+      if (!RelayControl.HOST_LEFT.equals(reason.getMessage())
+          || !goOnWithNextHost(relayMessenger, game)) {
+        ui.showConnectionLost(reason.getMessage());
+      }
+    } else {
+      ui.showConnectionLost("");
+    }
+  }
+
+  /**
+   * Leaves it to the lobby window to host the game again, or to join its next host, and ends this
+   * process.
+   *
+   * @return Whether that worked, and the player wanted it.
+   */
+  private boolean goOnWithNextHost(
+      final WebsocketClientMessenger relayMessenger, @Nullable final ClientGame lostGame) {
+    final Path nextHostFile = NextHost.findFile().orElse(null);
+    if (nextHostFile == null
+        || lostGame == null
+        || lostGame.isGameOver()
+        || !lostGame.isWorthSaving()) {
+      return false;
+    }
+    final INode lostHost = relayMessenger.getServerNode();
+    final Set<INode> remainingPlayers = new HashSet<>(relayMessenger.currentNodes());
+    remainingPlayers.remove(lostHost);
+    final INode nextHost = lostGame.findNextHost(remainingPlayers).orElse(null);
+    if (nextHost == null
+        || !ui.askToGoOnWithNextHost(
+            lostHost.getName(),
+            nextHost.getName(),
+            nextHost.equals(relayMessenger.getLocalNode()))) {
+      return false;
+    }
+    try {
+      // Every player does, in case the next host doesn't open the game after all
+      final Path save = launchAction.getAutoSaveFile();
+      Files.createDirectories(save.getParent());
+      lostGame.saveGame(save);
+      ClientSetting.defaultGameUri.setValueAndFlush(save.toUri().toString());
+      new NextHost(nextHost.getName(), lostGame.getData().getGameName()).writeTo(nextHostFile);
+    } catch (final IOException | RuntimeException e) {
+      log.error("Could not go on with the game", e);
+      return false;
+    }
+    ui.endProgram();
+    return true;
   }
 
   private boolean getIsServerHeadlessTest() {
-    final IServerStartupRemote serverRemote = getServerStartup();
-    hostIsHeadlessBot = serverRemote != null && serverRemote.getIsServerHeadless();
+    // Bots host over sockets only
+    hostIsHeadlessBot = !messengers.sendsJson() && getServerStartup().getIsServerHeadless();
     return hostIsHeadlessBot;
   }
 
@@ -417,5 +508,20 @@ public class ClientModel implements IMessengerErrorListener {
     @Nonnull private Integer port;
     @Nonnull private String name;
     @Nonnull private String host;
+
+    /** Whether the game is from the lobby but not on a relay server; its host then uses sockets. */
+    private boolean socketGameFromLobby;
+
+    /** Set to join a game on a relay server. The host and the port are not used then. */
+    @Nullable private RelayGame relayGame;
+
+    private static ClientProps forRelayGame(final RelayGame relayGame) {
+      return ClientProps.builder()
+          .host(relayGame.relayUri().getHost())
+          .port(GameRunner.PORT)
+          .name(relayGame.credentials().getPass().playerName())
+          .relayGame(relayGame)
+          .build();
+    }
   }
 }

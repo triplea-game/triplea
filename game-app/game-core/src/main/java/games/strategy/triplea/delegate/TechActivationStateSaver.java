@@ -2,6 +2,7 @@ package games.strategy.triplea.delegate;
 
 import com.google.gson.JsonObject;
 import games.strategy.engine.data.serializer.GameRefResolver;
+import games.strategy.engine.data.serializer.JsonValues;
 import games.strategy.engine.data.serializer.SaverSupport;
 import games.strategy.engine.data.serializer.TextSaver;
 
@@ -32,7 +33,7 @@ public final class TechActivationStateSaver
       final JsonObject json, final GameRefResolver refs) {
     final TechActivationExtendedDelegateState state = new TechActivationExtendedDelegateState();
     state.superState = SaverSupport.readNested(json.getAsJsonObject("superState"), refs);
-    state.needToInitialize = json.get("needToInitialize").getAsBoolean();
+    state.needToInitialize = JsonValues.toFlag(json.get("needToInitialize"));
     return state;
   }
 }

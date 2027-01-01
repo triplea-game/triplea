@@ -50,6 +50,10 @@ public class GameProperties extends GameDataComponent {
     return new HashMap<>(editableProperties);
   }
 
+  public Map<String, IEditableProperty<?>> getPlayerPropertiesByName() {
+    return new HashMap<>(playerProperties);
+  }
+
   /**
    * Sets a serializable {@code value} for a specified {@code key}. Setting a property to {@code
    * null} has the effect of unbinding the key.

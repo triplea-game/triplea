@@ -4,8 +4,11 @@ import games.strategy.engine.data.Change;
 import games.strategy.engine.data.GamePlayer;
 import games.strategy.engine.data.GameState;
 import games.strategy.engine.data.ProductionFrontier;
+import lombok.AccessLevel;
+import lombok.Getter;
 
 /** Change a players production frontier. */
+@Getter(AccessLevel.PACKAGE)
 class ProductionFrontierChange extends Change {
   private static final long serialVersionUID = 3336145814067456701L;
 

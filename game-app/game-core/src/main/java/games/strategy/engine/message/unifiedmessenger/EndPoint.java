@@ -12,6 +12,8 @@ import java.util.Set;
 import java.util.concurrent.CopyOnWriteArraySet;
 import java.util.concurrent.Executor;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.Function;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import lombok.Getter;
 import org.triplea.java.collections.CollectionUtils;
@@ -21,7 +23,7 @@ import org.triplea.java.collections.CollectionUtils;
  * name that are local to this node. You can invoke the method and get the results for all the
  * implementors.
  */
-class EndPoint {
+public class EndPoint {
   // the next number we are going to give
   private final AtomicLong nextGivenNumber = new AtomicLong();
   // the next number we can run
@@ -35,7 +37,7 @@ class EndPoint {
   /** Runs the calls from other nodes. */
   @Getter private final Executor executor;
 
-  EndPoint(
+  public EndPoint(
       final String name,
       final Class<?> remoteClass,
       final boolean singleThreaded,
@@ -99,7 +101,7 @@ class EndPoint {
    *
    * @return we have no more implementors.
    */
-  boolean removeImplementor(final Object implementor) {
+  public boolean removeImplementor(final Object implementor) {
     if (!implementors.remove(implementor)) {
       throw new IllegalStateException(
           "Not removed, impl: " + implementor + " have " + implementors);
@@ -107,32 +109,43 @@ class EndPoint {
     return implementors.isEmpty();
   }
 
+  /** Makes a remote call on each implementor, see {@link #invokeLocal(Function, long, INode)}. */
+  List<RemoteMethodCallResults> invokeLocal(
+      final RemoteMethodCall call, final long number, final INode messageOriginator) {
+    return invokeLocal(implementor -> invokeSingle(call, implementor), number, messageOriginator);
+  }
+
   /**
+   * @param call - runs with each implementor and returns its result
    * @param number - like the number you get in a bank line, if we are single threaded, then the
    *     method will not run until the number comes up. Acquire with {@link #takeANumber()}
-   * @return a List of RemoteMethodCallResults
+   * @return the result of each implementor
    */
-  public List<RemoteMethodCallResults> invokeLocal(
-      final RemoteMethodCall call, final long number, final INode messageOriginator) {
+  public <R> List<R> invokeLocal(
+      final Function<Object, R> call, final long number, final INode messageOriginator) {
     try {
       if (singleThreaded) {
         waitTillCanBeRun(number);
       }
-      return invokeMultiple(call, messageOriginator);
+      return implementors.stream()
+          .map(implementor -> callAs(messageOriginator, () -> call.apply(implementor)))
+          .collect(Collectors.toUnmodifiableList());
     } finally {
       releaseNumber();
     }
   }
 
-  private List<RemoteMethodCallResults> invokeMultiple(
-      final RemoteMethodCall call, final INode messageOriginator) {
-    return implementors.stream()
-        .map(implementor -> invokeSingle(call, implementor, messageOriginator))
-        .collect(Collectors.toUnmodifiableList());
+  private static <R> R callAs(final INode messageOriginator, final Supplier<R> call) {
+    MessageContext.setSenderNodeForThread(messageOriginator);
+    try {
+      return call.get();
+    } finally {
+      MessageContext.setSenderNodeForThread(null);
+    }
   }
 
   private RemoteMethodCallResults invokeSingle(
-      final RemoteMethodCall call, final Object implementor, final INode messageOriginator) {
+      final RemoteMethodCall call, final Object implementor) {
     call.resolve(remoteClass);
     final Method method;
     try {
@@ -141,7 +154,6 @@ class EndPoint {
     } catch (final NoSuchMethodException e) {
       throw new IllegalStateException(e);
     }
-    MessageContext.setSenderNodeForThread(messageOriginator);
     try {
       final Object methodRVal = method.invoke(implementor, call.getArgs());
       // Optional is not Serializable; unwrap to the contained value or null for network transfer.
@@ -152,8 +164,6 @@ class EndPoint {
       return new RemoteMethodCallResults(e.getTargetException());
     } catch (final IllegalAccessException | IllegalArgumentException e) {
       return new RemoteMethodCallResults(e);
-    } finally {
-      MessageContext.setSenderNodeForThread(null);
     }
   }
 

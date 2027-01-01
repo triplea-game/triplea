@@ -1,0 +1,6 @@
+{
+  "type": "edit.setEditModeRequest",
+  "payload": {
+    "editMode": true
+  }
+}

@@ -3,6 +3,7 @@ package games.strategy.triplea.delegate;
 import games.strategy.engine.data.AbstractMoveDescription;
 import games.strategy.engine.data.Change;
 import games.strategy.engine.data.CompositeChange;
+import games.strategy.engine.data.GameState;
 import games.strategy.engine.data.Territory;
 import games.strategy.engine.data.Unit;
 import games.strategy.engine.delegate.IDelegateBridge;
@@ -19,7 +20,7 @@ public abstract class AbstractUndoableMove implements Serializable {
    * a CompositeChange that represents all the changes that were made during the move. Some moves
    * (such as those following an aa fire) can't be undone.
    */
-  protected final CompositeChange change;
+  protected CompositeChange change;
 
   @Getter protected int index;
   @Getter protected final Collection<Unit> units;
@@ -45,6 +46,11 @@ public abstract class AbstractUndoableMove implements Serializable {
   }
 
   protected abstract void undoSpecific(IDelegateBridge bridge);
+
+  /** See {@link Change#modernize}. For a move that an older release saved. */
+  public final void modernizeChange(final GameState data) {
+    change = change.modernize(data);
+  }
 
   public final void addChange(final Change change) {
     this.change.add(change);

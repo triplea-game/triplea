@@ -284,7 +284,10 @@ class ProductionPanel extends JPanel {
     setLeft(leftToSpend, totalUnits);
     for (final Rule current : rules) {
       int max = leftToSpend.fitsHowOften(current.getCost());
-      max += current.getQuantity();
+      // what is free fits as often as before, however much of it is selected
+      if (!current.getCost().allValuesEqual(0)) {
+        max += current.getQuantity();
+      }
       if (max < 0) {
         throw new IllegalStateException(
             "Max value negative after sum of fitsHowOften: "

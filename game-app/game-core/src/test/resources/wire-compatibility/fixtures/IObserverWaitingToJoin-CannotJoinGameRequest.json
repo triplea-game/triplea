@@ -1,0 +1,6 @@
+{
+  "type": "observer.cannotJoinGameRequest",
+  "payload": {
+    "reason": "Taking too long to join."
+  }
+}

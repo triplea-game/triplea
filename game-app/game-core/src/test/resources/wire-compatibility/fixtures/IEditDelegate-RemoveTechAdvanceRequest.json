@@ -1,0 +1,12 @@
+{
+  "type": "edit.removeTechAdvanceRequest",
+  "payload": {
+    "player": {
+      "kind": "player",
+      "key": "Germans"
+    },
+    "techs": [
+      "Heavy Bomber"
+    ]
+  }
+}

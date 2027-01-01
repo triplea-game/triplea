@@ -25,6 +25,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.stream.Stream;
 import javax.annotation.Nullable;
 import javax.swing.Action;
 import javax.swing.JButton;
@@ -106,8 +107,10 @@ public class ServerSetupPanel extends SetupPanel implements IRemoteModelListener
             new Insets(5, 10, 0, 5),
             0,
             0));
+    final JLabel addressLabel =
+        new JLabel(I18n.text("startup.ServerSetupPanel.infoPanel.Address.Lbl"));
     infoPanel.add(
-        new JLabel(I18n.text("startup.ServerSetupPanel.infoPanel.Address.Lbl")),
+        addressLabel,
         new GridBagConstraints(
             0,
             1,
@@ -120,8 +123,9 @@ public class ServerSetupPanel extends SetupPanel implements IRemoteModelListener
             new Insets(5, 10, 0, 5),
             0,
             0));
+    final JLabel portLabel = new JLabel(I18n.text("startup.ServerSetupPanel.infoPanel.Port.Lbl"));
     infoPanel.add(
-        new JLabel(I18n.text("startup.ServerSetupPanel.infoPanel.Port.Lbl")),
+        portLabel,
         new GridBagConstraints(
             0,
             2,
@@ -176,6 +180,10 @@ public class ServerSetupPanel extends SetupPanel implements IRemoteModelListener
             new Insets(5, 0, 0, 5),
             0,
             0));
+    // Nobody connects to this computer for a game on a relay server.
+    final boolean isAddressNeeded = !model.getMessenger().isOnRelayServer();
+    Stream.of(addressLabel, addressField, portLabel, portField)
+        .forEach(component -> component.setVisible(isAddressNeeded));
     add(infoPanel, BorderLayout.NORTH);
   }
 
@@ -510,13 +518,16 @@ public class ServerSetupPanel extends SetupPanel implements IRemoteModelListener
     final List<Action> actions = new ArrayList<>();
     actions.add(new BootPlayerAction(this, model.getMessenger()));
     actions.add(new BanPlayerAction(this, model.getMessenger()));
-    actions.add(
-        new SetPasswordAction(
-            this,
-            Optional.ofNullable(model.getLobbyWatcherThread())
-                .map(LobbyWatcherThread::getLobbyWatcher)
-                .orElse(null),
-            (ClientLoginValidator) model.getMessenger().getLoginValidator()));
+    // The lobby takes the password of a game on a relay server only when the game is reserved.
+    if (!model.getMessenger().isOnRelayServer()) {
+      actions.add(
+          new SetPasswordAction(
+              this,
+              Optional.ofNullable(model.getLobbyWatcherThread())
+                  .map(LobbyWatcherThread::getLobbyWatcher)
+                  .orElse(null),
+              (ClientLoginValidator) model.getMessenger().getLoginValidator()));
+    }
 
     Optional.ofNullable(model.getLobbyWatcherThread())
         .map(LobbyWatcherThread::getLobbyWatcher)

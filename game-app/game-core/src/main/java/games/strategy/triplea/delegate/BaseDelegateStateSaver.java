@@ -2,6 +2,7 @@ package games.strategy.triplea.delegate;
 
 import com.google.gson.JsonObject;
 import games.strategy.engine.data.serializer.GameRefResolver;
+import games.strategy.engine.data.serializer.JsonValues;
 import games.strategy.engine.data.serializer.TextSaver;
 
 /**
@@ -26,8 +27,8 @@ public final class BaseDelegateStateSaver implements TextSaver<BaseDelegateState
   @Override
   public BaseDelegateState read(final JsonObject json, final GameRefResolver refs) {
     final BaseDelegateState state = new BaseDelegateState();
-    state.startBaseStepsFinished = json.get("startBaseStepsFinished").getAsBoolean();
-    state.endBaseStepsFinished = json.get("endBaseStepsFinished").getAsBoolean();
+    state.startBaseStepsFinished = JsonValues.toFlag(json.get("startBaseStepsFinished"));
+    state.endBaseStepsFinished = JsonValues.toFlag(json.get("endBaseStepsFinished"));
     return state;
   }
 }

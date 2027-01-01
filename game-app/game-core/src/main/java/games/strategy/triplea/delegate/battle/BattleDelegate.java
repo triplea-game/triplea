@@ -25,6 +25,7 @@ import games.strategy.engine.history.change.HistoryChange;
 import games.strategy.engine.history.change.HistoryChangeFactory;
 import games.strategy.engine.message.IRemote;
 import games.strategy.engine.player.Player;
+import games.strategy.engine.player.PlayerQuestions;
 import games.strategy.engine.random.IRandomStats.DiceType;
 import games.strategy.triplea.Properties;
 import games.strategy.triplea.UnitUtils;
@@ -222,7 +223,7 @@ public class BattleDelegate extends BaseTripleADelegate implements IBattleDelega
   public boolean delegateCurrentlyRequiresUserInput() {
     final BattleListing battles = getBattleListing();
     if (battles.isEmpty()) {
-      final IBattle battle = getCurrentBattle();
+      final IBattle battle = currentBattle;
       return battle != null;
     }
     return true;
@@ -307,7 +308,6 @@ public class BattleDelegate extends BaseTripleADelegate implements IBattleDelega
   @VisibleForTesting
   public void addBombardmentSources() {
     final GamePlayer attacker = bridge.getGamePlayer();
-    final Player remotePlayer = bridge.getRemotePlayer();
     final Map<Territory, Collection<IBattle>> adjBombardment = getPossibleBombardingTerritories();
     // A game saved during one of the questions below holds the ships chosen so far, and asks all
     // the questions again when it is loaded.
@@ -320,7 +320,12 @@ public class BattleDelegate extends BaseTripleADelegate implements IBattleDelega
         if (!battles.isEmpty()) {
           final List<Unit> listedBombardUnits = getShipsThatCanBombard(t, attacker);
           // if bombarding, ask if they want to bombard
-          if (!listedBombardUnits.isEmpty() && !remotePlayer.selectShoreBombard(t)) {
+          if (!listedBombardUnits.isEmpty()
+              && !PlayerQuestions.askYesOrNo(
+                  bridge,
+                  attacker,
+                  "a bombardment of " + t.getName(),
+                  remote -> remote.selectShoreBombard(t))) {
             continue;
           }
           for (final Unit u : listedBombardUnits) {
@@ -416,11 +421,11 @@ public class BattleDelegate extends BaseTripleADelegate implements IBattleDelega
       }
       battleTerritories.put(battle.getTerritory(), battle);
     }
-    final Player remotePlayer = bridge.getRemotePlayer();
     Territory bombardingTerritory = null;
     if (!territories.isEmpty()) {
       bombardingTerritory =
-          remotePlayer.selectBombardingTerritory(u, unitTerritory, territories, true);
+          PlayerQuestions.selectBombardingTerritory(
+              bridge, bridge.getGamePlayer(), u, unitTerritory, territories, true);
     }
     if (bombardingTerritory != null) {
       return battleTerritories.get(bombardingTerritory);
@@ -573,11 +578,10 @@ public class BattleDelegate extends BaseTripleADelegate implements IBattleDelega
   private static boolean wantsToAttack(
       final Territory territory, final Collection<Unit> enemyUnits, final IDelegateBridge bridge) {
     final GameProperties properties = bridge.getData().getProperties();
-    final Player remotePlayer = bridge.getRemotePlayer();
     if (territory.isWater()
         ? Properties.getSeaBattlesMayBeIgnored(properties)
         : Properties.getLandBattlesMayBeIgnored(properties)) {
-      return remotePlayer.selectAttackUnits(territory);
+      return askToAttack("units", territory, bridge, remote -> remote.selectAttackUnits(territory));
     }
     if (enemyUnits.isEmpty()) {
       return true;
@@ -586,16 +590,30 @@ public class BattleDelegate extends BaseTripleADelegate implements IBattleDelega
     final boolean ignoreTransports = Properties.getIgnoreTransportInMovement(properties);
     final Predicate<Unit> seaTransports = Matches.unitIsSeaTransportButNotCombatSeaTransport();
     if (ignoreTransports && enemyUnits.stream().allMatch(seaTransports)) {
-      return remotePlayer.selectAttackTransports(territory);
+      return askToAttack(
+          "transports", territory, bridge, remote -> remote.selectAttackTransports(territory));
     }
     if (enemyUnits.stream().allMatch(Matches.unitCanBeMovedThroughByEnemies())) {
-      return remotePlayer.selectAttackSubs(territory);
+      return askToAttack(
+          "submarines", territory, bridge, remote -> remote.selectAttackSubs(territory));
     }
     if (ignoreTransports
         && enemyUnits.stream().allMatch(seaTransports.or(Matches.unitCanEvade()))) {
-      return remotePlayer.selectAttackUnits(territory);
+      return askToAttack("units", territory, bridge, remote -> remote.selectAttackUnits(territory));
     }
     return true;
+  }
+
+  private static boolean askToAttack(
+      final String units,
+      final Territory territory,
+      final IDelegateBridge bridge,
+      final Predicate<Player> question) {
+    return PlayerQuestions.askYesOrNo(
+        bridge,
+        bridge.getGamePlayer(),
+        "an attack on the " + units + " in " + territory.getName(),
+        question);
   }
 
   private static void endWithoutFight(
@@ -746,55 +764,14 @@ public class BattleDelegate extends BaseTripleADelegate implements IBattleDelega
         }
 
         final Map<Territory, Collection<Unit>> toScramble =
-            getRemotePlayer(defender).scrambleUnitsQuery(to, scramblers);
+            PlayerQuestions.scrambleUnitsQuery(
+                bridge,
+                defender,
+                to,
+                scramblers,
+                scrambled -> checkScramble(scrambled, scramblers, to, data));
         if (toScramble == null) {
           continue;
-        }
-        if (!scramblers.keySet().containsAll(toScramble.keySet())) {
-          throw new IllegalStateException("Trying to scramble from illegal territory");
-        }
-        // verify max allowed
-        for (final Territory t : scramblers.keySet()) {
-          Collection<Unit> units = toScramble.get(t);
-          if (units == null) {
-            continue;
-          }
-          if (units.size() > ScrambleLogic.getMaxScrambleCount(scramblers.get(t).getFirst())) {
-            throw new IllegalStateException(
-                "Trying to scramble "
-                    + units.size()
-                    + " out of "
-                    + t.getName()
-                    + ", but max allowed is "
-                    + scramblers.get(t).getFirst());
-          }
-        }
-
-        // Validate players have enough fuel to move there and back
-        final Map<GamePlayer, ResourceCollection> playerFuelCost = new HashMap<>();
-        for (final Entry<Territory, Collection<Unit>> entry : toScramble.entrySet()) {
-          final Map<GamePlayer, ResourceCollection> map =
-              Route.getScrambleFuelCostCharge(entry.getValue(), entry.getKey(), to, data);
-          for (final var playerAndCostEntry : map.entrySet()) {
-            if (playerFuelCost.containsKey(playerAndCostEntry.getKey())) {
-              playerFuelCost.get(playerAndCostEntry.getKey()).add(playerAndCostEntry.getValue());
-            } else {
-              playerFuelCost.put(playerAndCostEntry.getKey(), playerAndCostEntry.getValue());
-            }
-          }
-        }
-        for (final Entry<GamePlayer, ResourceCollection> playerAndCost :
-            playerFuelCost.entrySet()) {
-          if (!playerAndCost
-              .getKey()
-              .getResources()
-              .has(playerAndCost.getValue().getResourcesCopy())) {
-            throw new IllegalStateException(
-                "Not enough fuel to scramble, player: "
-                    + playerAndCost.getKey()
-                    + ", needs: "
-                    + playerAndCost.getValue());
-          }
         }
 
         final CompositeChange change = new CompositeChange();
@@ -921,6 +898,56 @@ public class BattleDelegate extends BaseTripleADelegate implements IBattleDelega
     }
   }
 
+  /**
+   * Throws an exception with the reason if more units would scramble than the airbases allow, or
+   * than there is fuel for.
+   */
+  private static void checkScramble(
+      final Map<Territory, Collection<Unit>> toScramble,
+      final Map<Territory, Tuple<Collection<Unit>, Collection<Unit>>> scramblers,
+      final Territory to,
+      final GameData data) {
+    // verify max allowed
+    for (final Territory t : scramblers.keySet()) {
+      Collection<Unit> units = toScramble.get(t);
+      if (units == null) {
+        continue;
+      }
+      if (units.size() > ScrambleLogic.getMaxScrambleCount(scramblers.get(t).getFirst())) {
+        throw new IllegalStateException(
+            "Trying to scramble "
+                + units.size()
+                + " out of "
+                + t.getName()
+                + ", but max allowed is "
+                + scramblers.get(t).getFirst());
+      }
+    }
+
+    // Validate players have enough fuel to move there and back
+    final Map<GamePlayer, ResourceCollection> playerFuelCost = new HashMap<>();
+    for (final Entry<Territory, Collection<Unit>> entry : toScramble.entrySet()) {
+      final Map<GamePlayer, ResourceCollection> map =
+          Route.getScrambleFuelCostCharge(entry.getValue(), entry.getKey(), to, data);
+      for (final var playerAndCostEntry : map.entrySet()) {
+        if (playerFuelCost.containsKey(playerAndCostEntry.getKey())) {
+          playerFuelCost.get(playerAndCostEntry.getKey()).add(playerAndCostEntry.getValue());
+        } else {
+          playerFuelCost.put(playerAndCostEntry.getKey(), playerAndCostEntry.getValue());
+        }
+      }
+    }
+    for (final Entry<GamePlayer, ResourceCollection> playerAndCost : playerFuelCost.entrySet()) {
+      if (!playerAndCost.getKey().getResources().has(playerAndCost.getValue().getResourcesCopy())) {
+        throw new IllegalStateException(
+            "Not enough fuel to scramble, player: "
+                + playerAndCost.getKey()
+                + ", needs: "
+                + playerAndCost.getValue());
+      }
+    }
+  }
+
   private void scramblingCleanup() {
     // return scrambled units to their original territories, or let them move 1 or x to a new
     // territory.
@@ -947,7 +974,8 @@ public class BattleDelegate extends BaseTripleADelegate implements IBattleDelega
                 String.format(
                     "Select territory for air units to land. (Current territory is %s): %s",
                     t.getName(), MyFormatter.unitsToText(List.of(u)));
-            landingTerr = getRemotePlayer(owner).selectTerritoryForAirToLand(possible, t, text);
+            landingTerr =
+                PlayerQuestions.selectTerritoryForAirToLand(bridge, owner, possible, t, text);
           } else if (possible.size() == 1) {
             landingTerr = CollectionUtils.getAny(possible);
           }
@@ -1079,14 +1107,15 @@ public class BattleDelegate extends BaseTripleADelegate implements IBattleDelega
         Territory territory;
         while (canLandHere.size() > 1 && !defendingAir.isEmpty()) {
           territory =
-              getRemotePlayer(defender)
-                  .selectTerritoryForAirToLand(
-                      canLandHere,
-                      battleSite,
-                      "Select territory for air units to land. (Current territory is "
-                          + battleSite.getName()
-                          + "): "
-                          + MyFormatter.unitsToText(defendingAir));
+              PlayerQuestions.selectTerritoryForAirToLand(
+                  bridge,
+                  defender,
+                  canLandHere,
+                  battleSite,
+                  "Select territory for air units to land. (Current territory is "
+                      + battleSite.getName()
+                      + "): "
+                      + MyFormatter.unitsToText(defendingAir));
           // added for test script
           if (territory == null) {
             territory = CollectionUtils.getAny(canLandHere);
@@ -1326,27 +1355,10 @@ public class BattleDelegate extends BaseTripleADelegate implements IBattleDelega
         }
       }
       final Map<Territory, Map<Unit, IntegerMap<Resource>>> attacks =
-          getRemotePlayer(currentEnemy).selectKamikazeSuicideAttacks(possibleUnitsToAttack);
+          PlayerQuestions.selectKamikazeSuicideAttacks(
+              bridge, currentEnemy, possibleUnitsToAttack, attackTokens);
       if (attacks == null || attacks.isEmpty()) {
         continue;
-      }
-      // now validate that we have the resources and those units are valid targets
-      for (final Entry<Territory, Map<Unit, IntegerMap<Resource>>> territoryEntry :
-          attacks.entrySet()) {
-        final Territory t = territoryEntry.getKey();
-        final Collection<Unit> possibleUnits = possibleUnitsToAttack.get(t);
-        if (possibleUnits == null
-            || !possibleUnits.containsAll(territoryEntry.getValue().keySet())) {
-          throw new IllegalStateException(
-              "Player has chosen illegal units during Kamikaze Suicide Attacks");
-        }
-        for (final IntegerMap<Resource> resourceMap : territoryEntry.getValue().values()) {
-          attackTokens.subtract(resourceMap);
-        }
-      }
-      if (!attackTokens.isPositive()) {
-        throw new IllegalStateException(
-            "Player has chosen illegal resource during Kamikaze Suicide Attacks");
       }
       for (final Entry<Territory, Map<Unit, IntegerMap<Resource>>> territoryEntry :
           attacks.entrySet()) {
@@ -1576,11 +1588,6 @@ public class BattleDelegate extends BaseTripleADelegate implements IBattleDelega
   @Override
   public Class<? extends IRemote> getRemoteType() {
     return IBattleDelegate.class;
-  }
-
-  @Override
-  public IBattle getCurrentBattle() {
-    return currentBattle;
   }
 
   public void clearCurrentBattle(final IBattle battle) {

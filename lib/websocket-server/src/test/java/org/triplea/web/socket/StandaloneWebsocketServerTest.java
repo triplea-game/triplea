@@ -3,6 +3,7 @@ package org.triplea.web.socket;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.awaitility.Awaitility.await;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
 import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
@@ -13,10 +14,13 @@ import java.net.InetSocketAddress;
 import java.net.Socket;
 import java.net.StandardSocketOptions;
 import java.net.URI;
+import java.nio.ByteBuffer;
 import java.nio.channels.SocketChannel;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -40,7 +44,8 @@ class StandaloneWebsocketServerTest {
           new InetSocketAddress(0),
           ConnectionLimitsTest.LIMITS.toBuilder()
               .maxStrangerMessageBytes(StandaloneWebsocketServer.MAX_MESSAGE_BYTES)
-              .build());
+              .build(),
+          Set.of());
 
   @BeforeEach
   void startServer() throws Exception {
@@ -62,6 +67,22 @@ class StandaloneWebsocketServerTest {
       final WebSocketImpl connection = (WebSocketImpl) server.getConnections().iterator().next();
       final SocketChannel channel = (SocketChannel) connection.getSelectionKey().channel();
       assertThat(channel.getOption(StandardSocketOptions.TCP_NODELAY)).isTrue();
+    }
+  }
+
+  /** Now and then, the library loses the signal that there is something to send. */
+  @Test
+  @DisplayName("What waits to be sent is sent, even if the library has not noticed it")
+  void missedWrite() throws Exception {
+    try (RawWebsocketClient client = new RawWebsocketClient(server.getPort())) {
+      client.sendFrame(Opcode.PING, true, new byte[0]);
+      assertThat(client.readFrame().getOpcode()).isEqualTo(Opcode.PONG);
+      final WebSocketImpl connection = (WebSocketImpl) server.getConnections().iterator().next();
+
+      final byte[] emptyTextFrame = {(byte) 0x81, 0};
+      connection.outQueue.add(ByteBuffer.wrap(emptyTextFrame));
+
+      assertThat(client.readFrame().getOpcode()).isEqualTo(Opcode.TEXT);
     }
   }
 
@@ -88,6 +109,25 @@ class StandaloneWebsocketServerTest {
 
     try (RawWebsocketClient ignored = new RawWebsocketClient(server.getPort())) {
       assertThat(disconnected.await(10, TimeUnit.SECONDS)).isTrue();
+    }
+  }
+
+  /**
+   * The library replies before it notes that the client closed, and can be overtaken by the end.
+   */
+  @Test
+  @DisplayName("A client that closes the connection has left, even if it is gone at once")
+  void closedConnectionIsNotBroken() throws Exception {
+    try (RawWebsocketClient client = new RawWebsocketClient(server.getPort())) {
+      client.sendFrame(Opcode.PING, true, new byte[0]);
+      assertThat(client.readFrame().getOpcode()).isEqualTo(Opcode.PONG);
+      final ServerConnection connection =
+          (ServerConnection) server.getConnections().iterator().next();
+
+      connection.close(CloseFrame.NORMAL, "", true);
+      connection.closeConnection(CloseFrame.ABNORMAL_CLOSE, "", true);
+
+      assertThat(connection.isBroken()).isFalse();
     }
   }
 
@@ -285,5 +325,13 @@ class StandaloneWebsocketServerTest {
       }
       assertThat(frame.getOpcode()).isEqualTo(Opcode.PONG);
     }
+  }
+
+  @Test
+  @DisplayName("Who waits for the end of the server hears of it")
+  void awaitEnd() {
+    server.shutdown();
+
+    assertTimeoutPreemptively(Duration.ofSeconds(10), server::awaitEnd);
   }
 }

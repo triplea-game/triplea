@@ -25,6 +25,14 @@ public interface ClientModelUi extends ClientLoginUi {
   void showConnectionLost(String reason);
 
   /**
+   * Asks whether to go on with a game whose host is gone.
+   *
+   * @param nextHost Who hosts it from now on.
+   * @param isLocalPlayer Whether that is the player who is asked.
+   */
+  boolean askToGoOnWithNextHost(String lostHost, String nextHost, boolean isLocalPlayer);
+
+  /**
    * Asks whether to save a game that the host has ended. Returns without waiting for the answer.
    */
   void offerToSave(IGame endedGame);
@@ -36,4 +44,6 @@ public interface ClientModelUi extends ClientLoginUi {
   void hideGameLoading();
 
   void hideMainFrame();
+
+  void endProgram();
 }

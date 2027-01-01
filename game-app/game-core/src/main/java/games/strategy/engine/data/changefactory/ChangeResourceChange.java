@@ -5,8 +5,11 @@ import games.strategy.engine.data.GamePlayer;
 import games.strategy.engine.data.GameState;
 import games.strategy.engine.data.Resource;
 import games.strategy.engine.data.ResourceCollection;
+import lombok.AccessLevel;
+import lombok.Getter;
 
 /** Adds/removes resource from a player. */
+@Getter(AccessLevel.PACKAGE)
 class ChangeResourceChange extends Change {
   private static final long serialVersionUID = -2304294240555842126L;
 
@@ -20,8 +23,7 @@ class ChangeResourceChange extends Change {
     this.quantity = quantity;
   }
 
-  private ChangeResourceChange(
-      final String playerName, final String resourceName, final int quantity) {
+  ChangeResourceChange(final String playerName, final String resourceName, final int quantity) {
     this.playerName = playerName;
     this.resourceName = resourceName;
     this.quantity = quantity;

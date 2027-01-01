@@ -148,7 +148,7 @@ class BattleDelegateTest extends AbstractClientSettingTestCase {
     addTo(archangel, infantry(gameData).create(3, russians(gameData)));
     addTo(karelia, infantry(gameData).create(2, russians(gameData)));
     final Player ai = new ProAi("ai", "ai", true);
-    when(bridge.getRemotePlayer()).thenReturn(ai);
+    when(bridge.getRemotePlayer(germans)).thenReturn(ai);
 
     startBattles(bridge);
 

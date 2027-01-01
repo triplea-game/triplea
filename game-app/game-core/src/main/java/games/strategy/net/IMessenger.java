@@ -1,5 +1,8 @@
 package games.strategy.net;
 
+import games.strategy.engine.message.GameMessenger;
+import games.strategy.engine.message.RemoteCallMessenger;
+import games.strategy.engine.message.unifiedmessenger.TypedMessageRegistry;
 import java.io.Serializable;
 
 /**
@@ -50,4 +53,14 @@ public interface IMessenger {
 
   /** Remove a listener for change in connection status. */
   void removeConnectionChangeListener(IConnectionChangeListener listener);
+
+  /** Whether the messages of a game are JSON. Over sockets they are remote calls. */
+  default boolean sendsJson() {
+    return false;
+  }
+
+  /** Returns what sends the messages of a game over this connection, and gets those that arrive. */
+  default GameMessenger newGameMessenger(final TypedMessageRegistry messageRegistry) {
+    return new RemoteCallMessenger(this, messageRegistry);
+  }
 }

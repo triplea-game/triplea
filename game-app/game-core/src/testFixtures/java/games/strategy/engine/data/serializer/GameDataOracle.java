@@ -1,14 +1,11 @@
 package games.strategy.engine.data.serializer;
 
-import com.google.gson.JsonArray;
-import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import games.strategy.engine.data.GameData;
 import games.strategy.engine.delegate.IDelegate;
 import games.strategy.engine.framework.GameDataManager;
-import java.io.Serializable;
-import java.util.Map;
-import java.util.Optional;
+import java.io.IOException;
 import org.triplea.io.IoUtils;
 
 /**
@@ -35,36 +32,43 @@ public final class GameDataOracle {
     final JsonObject first = saver.write(state, refs);
     final T reread = saver.read(deepCopy(first), refs);
     final JsonObject second = saver.write(reread, refs);
-    final JsonObject firstNorm = normalizeBlobs(first, refs);
-    final JsonObject secondNorm = normalizeBlobs(second, refs);
-    if (!firstNorm.equals(secondNorm)) {
+    if (!first.equals(second)) {
       throw new AssertionError(
           "TextSaver round-trip mismatch for "
               + state.getClass().getName()
               + "\n  first write:  "
-              + firstNorm
+              + first
               + "\n  second write: "
-              + secondNorm);
+              + second);
     }
   }
 
   /**
-   * Saves {@code original} through the full text pipeline, reloads it, and asserts the
-   * reconstruction matches: same game name, same delegate set, and — for every delegate whose state
-   * is written natively as text — identical serialized state. Delegates still written as legacy
-   * blobs round-trip through Java serialization and are not re-compared here. Returns the reloaded
-   * game for further assertions.
+   * Replaces the state of every delegate with what is read from its text. The rest of the game
+   * stays, so this needs no installed map.
+   */
+  public static void readDelegatesFromText(final GameData data) {
+    final GameRefResolver refs = new GameRefResolver(data);
+    for (final IDelegate delegate : data.getDelegates()) {
+      final String text = SaverSupport.writeNested(delegate.saveState(), refs).toString();
+      delegate.loadState(
+          SaverSupport.readNested(JsonParser.parseString(text).getAsJsonObject(), refs));
+    }
+  }
+
+  /**
+   * Asserts that a copy of {@code original} whose delegates went through text has the same delegate
+   * set with the same state. Returns the copy for further assertions.
    */
   public static GameData assertReconstructs(final GameData original) {
     final GameData reloaded;
     try {
-      final byte[] bytes = IoUtils.writeToMemory(os -> GameDataManager.saveGameText(os, original));
-      reloaded =
-          IoUtils.readFromMemory(bytes, GameDataManager::loadGame)
-              .orElseThrow(() -> new AssertionError("Text save failed to reload"));
-    } catch (final Exception e) {
-      throw new AssertionError("Text save/load round-trip threw", e);
+      final byte[] bytes = IoUtils.writeToMemory(os -> GameDataManager.saveGame(os, original));
+      reloaded = IoUtils.readFromMemory(bytes, GameDataManager::loadGame).orElseThrow();
+    } catch (final IOException e) {
+      throw new AssertionError("Failed to copy the game", e);
     }
+    readDelegatesFromText(reloaded);
 
     assertEquals("gameName", original.getGameName(), reloaded.getGameName());
 
@@ -85,25 +89,13 @@ public final class GameDataOracle {
       final IDelegate reloaded,
       final GameRefResolver originalRefs,
       final GameRefResolver reloadedRefs) {
-    final Serializable originalState = original.saveState();
-    if (originalState == null) {
-      return;
-    }
-    final Optional<TextSaver<Object>> saver = SaverRegistry.forInstance(originalState);
-    if (saver.isEmpty()) {
-      return; // legacy blob delegate; Java serialization is trusted for round-trip.
-    }
-    final JsonObject expected =
-        normalizeBlobs(saver.get().write(originalState, originalRefs), originalRefs);
-    final JsonObject actual =
-        normalizeBlobs(saver.get().write(reloaded.saveState(), reloadedRefs), reloadedRefs);
+    final JsonObject expected = SaverSupport.writeNested(original.saveState(), originalRefs);
+    final JsonObject actual = SaverSupport.writeNested(reloaded.saveState(), reloadedRefs);
     if (!expected.equals(actual)) {
       throw new AssertionError(
           "Delegate state mismatch after reload for '"
               + original.getName()
-              + "' ("
-              + originalState.getClass().getName()
-              + ")\n  expected: "
+              + "'\n  expected: "
               + expected
               + "\n  actual:   "
               + actual);
@@ -112,45 +104,6 @@ public final class GameDataOracle {
 
   private static JsonObject deepCopy(final JsonObject json) {
     return json.deepCopy();
-  }
-
-  /**
-   * Returns a copy of {@code json} with every {@code encoding:"java"} blob rewritten to its
-   * post-deserialization form (deserialize then re-serialize). Java serialization is not a fixpoint
-   * for empty hash collections (a fresh {@code HashSet} serializes with capacity 16, but the
-   * deserialized-then-reserialized form uses a minimal capacity), so raw blob bytes differ across a
-   * round trip even when the data is identical. Normalizing both sides removes that incidental
-   * difference while still exposing any real change (a dropped field, a changed value).
-   */
-  private static JsonObject normalizeBlobs(final JsonObject json, final GameRefResolver refs) {
-    return normalizeElement(json, refs).getAsJsonObject();
-  }
-
-  private static JsonElement normalizeElement(
-      final JsonElement element, final GameRefResolver refs) {
-    if (element.isJsonObject()) {
-      final JsonObject object = element.getAsJsonObject();
-      final JsonObject result = new JsonObject();
-      for (final Map.Entry<String, JsonElement> member : object.entrySet()) {
-        if ("bytes".equals(member.getKey())
-            && object.has("encoding")
-            && "java".equals(object.get("encoding").getAsString())) {
-          final Object value = SaverSupport.fromBlob(member.getValue().getAsString(), refs);
-          result.addProperty("bytes", SaverSupport.toBlob((Serializable) value, refs));
-        } else {
-          result.add(member.getKey(), normalizeElement(member.getValue(), refs));
-        }
-      }
-      return result;
-    }
-    if (element.isJsonArray()) {
-      final JsonArray array = new JsonArray();
-      for (final JsonElement child : element.getAsJsonArray()) {
-        array.add(normalizeElement(child, refs));
-      }
-      return array;
-    }
-    return element;
   }
 
   private static void assertEquals(final String field, final Object expected, final Object actual) {

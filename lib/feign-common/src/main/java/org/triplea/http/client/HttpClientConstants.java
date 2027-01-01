@@ -6,6 +6,12 @@ import lombok.experimental.UtilityClass;
 @UtilityClass
 public class HttpClientConstants {
   /**
+   * Client version controls which server we will be connecting to. This is used in NGINX routing to
+   * send requests to the correct server.
+   */
+  public static final String CLIENT_VERSION = "2.7";
+
+  /**
    * Arbitrary length to prevent titles from being too large and cluttering up the issue display.
    */
   public static final int TITLE_MAX_LENGTH = 125;

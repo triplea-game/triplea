@@ -1,6 +1,7 @@
 package org.triplea.http.client.web.socket;
 
 import com.google.gson.Gson;
+import com.google.gson.GsonBuilder;
 import javax.annotation.Nonnull;
 import lombok.AccessLevel;
 import lombok.AllArgsConstructor;
@@ -15,7 +16,7 @@ import org.triplea.http.client.web.socket.messages.WebSocketMessage;
 @EqualsAndHashCode
 @ToString
 public class MessageEnvelope {
-  private static final Gson gson = new Gson();
+  private static final Gson gson = new GsonBuilder().disableHtmlEscaping().create();
 
   @Getter @Nonnull private final String messageTypeId;
 
@@ -29,6 +30,13 @@ public class MessageEnvelope {
   public static <T extends WebSocketMessage> MessageEnvelope packageMessage(
       final MessageType<T> messageType, final T data) {
     return new MessageEnvelope(messageType.getMessageTypeId(), gson.toJson(data));
+  }
+
+  /** In characters, with the label. Lets a receiver refuse a message before reading its payload. */
+  public int getLength() {
+    // A message from another program can lack either
+    return (messageTypeId == null ? 0 : messageTypeId.length())
+        + (payload == null ? 0 : payload.length());
   }
 
   public <T> T getPayload(final Class<T> type) {

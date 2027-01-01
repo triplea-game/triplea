@@ -1,0 +1,7 @@
+{
+  "type": "player.reportMessageRequest",
+  "payload": {
+    "message": "A message",
+    "title": "A title"
+  }
+}

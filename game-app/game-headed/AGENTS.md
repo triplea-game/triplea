@@ -15,6 +15,7 @@ Startup behavior is controlled by system properties (set via CLI arguments):
 - **`triplea.game`** — Load a save file or game map XML directly
 - **`triplea.server`** — Start as a network game server
 - **`triplea.client`** — Start as a network game client
+- **`triplea.relay.game`** — With either of the above: the lobby window hands over a `RelayGame` on standard input
 - **`triplea.map.download`** — Open the map download window for a specific map name
 - **`triplea.start`** — Startup mode selector. Values: `"lobby"` (lobby login), `"local"` (single-player), `"pbem"` (Play-By-Email), `"pbf"` (Play-By-Forum)
 
@@ -30,6 +31,7 @@ macOS-specific: opening a file or a `triplea://` URI is translated to the corres
 - **`games.strategy.engine.chat`** — Chat Swing UI: `ChatPanel`, `ChatMessagePanel`, `ChatPlayerPanel`, `PlayerChatRenderer`
 - **`games.strategy.engine.framework.ui`** — `MainFrame` — main game frame and window management; `GameChooser`, `GameNotesView`; `background/` wait dialogs and `BackgroundTaskRunner` for long operations off the EDT
 - **`games.strategy.engine.framework.lookandfeel`** — `LookAndFeel`, `LookAndFeelSwingFrameListener` — UI theme management
+- **`games.strategy.engine.framework.save.game`** — `LostSavesDialog` (tells the player about saves that could not be written while the program exits)
 - **`games.strategy.engine.framework.startup.launcher`** — `LocalLauncher` (single-computer game launch)
 - **`games.strategy.engine.framework.startup.ui`** — Game setup panels (local, server, client, meta-setup, player selector)
 - **`games.strategy.engine.framework.startup.ui.panels.main`** — `MainPanel`/`MainPanelBuilder`, `HeadedServerSetupModel`
@@ -278,10 +280,11 @@ The lobby system (~24 files across `games.strategy.engine.lobby`) provides:
 - **`LoginMode`** — Enum: `REGISTRATION_REQUIRED` / `REGISTRATION_NOT_REQUIRED` (controls anonymous login availability)
 - **`LoginResult`** — Login response data: apiKey, username, anonymousLogin flag, moderator flag, passwordChangeRequired flag, optional loginMessage
 
-### Game Browser (`lobby/client/ui/`, 3 files)
+### Game Browser (`lobby/client/ui/`, 4 files)
 
 - **`LobbyFrame`** — Top-level lobby window with chat system (`ChatMessagePanel` + `ChatPlayerPanel`), game listing, and player context menus
 - **`LobbyGamePanel`** — Game listing `JTable` with sorting, filtering, and toolbar ("Host Game" / "Join Game" buttons). Right-click context menu: Join Game, Host Game, Show Players, Boot Game (moderator), Shutdown (moderator). Bot games shown in italic. Double-click to join.
+- **`LobbyGameLauncher`** — What hosting and joining do: dialogs, a place on a relay server from the lobby (see "Lobby games" in `game-relay-server/AGENTS.md`), and starting the game's process
 - **`LobbyGameTableModel`** — 9 table columns (Host, Name, Round, Players, Password indicator, Status, Comments, Started, UUID). Real-time updates via WebSocket. Admin-only columns hidden for non-moderators.
 
 ### Player Actions (`lobby/client/ui/action/`, 7 files + `player/info/`, 6 files)

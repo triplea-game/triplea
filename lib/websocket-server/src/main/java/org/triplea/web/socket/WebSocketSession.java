@@ -16,10 +16,20 @@ public interface WebSocketSession {
 
   void sendText(String text);
 
-  /** Queues a message that other sessions may send too. */
-  void send(OutgoingMessage message);
+  /**
+   * Queues a message that other sessions may send too.
+   *
+   * @param whenGone Called once, when the message was sent, or dropped because the session closes.
+   *     That can be before this method returns.
+   */
+  void send(OutgoingMessage message, Runnable whenGone);
 
   String getId();
+
+  /** Whether the connection has ended without either end closing it, eg: the network failed. */
+  default boolean isBroken() {
+    return false;
+  }
 
   /** Lifts the limits on strangers, once the application knows who this is. */
   default void admit() {}

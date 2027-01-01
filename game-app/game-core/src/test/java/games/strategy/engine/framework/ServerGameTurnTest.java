@@ -1,6 +1,9 @@
 package games.strategy.engine.framework;
 
+import static games.strategy.triplea.Constants.EDIT_MODE;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
@@ -12,10 +15,15 @@ import games.strategy.engine.data.GamePlayer;
 import games.strategy.engine.data.GameStep;
 import games.strategy.engine.data.ProductionRule;
 import games.strategy.engine.delegate.IDelegate;
+import games.strategy.engine.delegate.IDelegateBridge;
 import games.strategy.engine.framework.startup.launcher.LaunchAction;
 import games.strategy.engine.history.HistoryNode;
 import games.strategy.engine.history.Step;
+import games.strategy.engine.message.ConnectionLostException;
+import games.strategy.engine.message.IRemote;
+import games.strategy.engine.message.RemoteNotFoundException;
 import games.strategy.engine.player.Player;
+import games.strategy.engine.player.PlayerQuestions;
 import games.strategy.engine.random.IRandomStats;
 import games.strategy.engine.random.RandomStatsDetails;
 import games.strategy.net.ClientMessenger;
@@ -23,12 +31,15 @@ import games.strategy.net.INode;
 import games.strategy.net.LocalNoOpMessenger;
 import games.strategy.net.Messengers;
 import games.strategy.net.ServerMessenger;
+import games.strategy.triplea.ai.weak.WeakAi;
 import games.strategy.triplea.delegate.EditDelegate;
 import games.strategy.triplea.delegate.PurchaseDelegate;
+import games.strategy.triplea.delegate.remote.DelegateMessages;
 import games.strategy.triplea.delegate.remote.IEditDelegate;
 import games.strategy.triplea.delegate.remote.IPurchaseDelegate;
 import games.strategy.triplea.settings.AbstractClientSettingTestCase;
 import games.strategy.triplea.xml.TestMapGameData;
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.util.Collections;
@@ -40,6 +51,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -68,6 +80,9 @@ class ServerGameTurnTest extends AbstractClientSettingTestCase {
     /** What the client does when it is asked to play a step. */
     private Consumer<GameStep> play = step -> {};
 
+    /** How its players answer when they are asked to confirm something. */
+    private BooleanSupplier confirm = () -> true;
+
     @BeforeEach
     void startGame() throws Exception {
       final EditDelegate edit = new EditDelegate();
@@ -85,6 +100,7 @@ class ServerGameTurnTest extends AbstractClientSettingTestCase {
               new GameObjectStreamFactory(gameData),
               null);
       client = new Messengers(clientMessenger);
+      AbstractGame.registerMessageHandlers(client, gameData);
       final Map<String, INode> players = new HashMap<>();
       for (final GamePlayer player : gameData.getPlayerList()) {
         players.put(player.getName(), client.getLocalNode());
@@ -102,6 +118,7 @@ class ServerGameTurnTest extends AbstractClientSettingTestCase {
     private Player remotePlayer(final GamePlayer gamePlayer) {
       final Player player = mock(Player.class);
       when(player.getGamePlayer()).thenReturn(gamePlayer);
+      when(player.confirmMoveKamikaze()).thenAnswer(invocation -> confirm.getAsBoolean());
       return player;
     }
 
@@ -128,8 +145,12 @@ class ServerGameTurnTest extends AbstractClientSettingTestCase {
     }
 
     private String buy(final IDelegate purchase, final IntegerMap<ProductionRule> units) {
-      final var remote = (IPurchaseDelegate) client.getRemote(ServerGame.getRemoteName(purchase));
+      final var remote = (IPurchaseDelegate) messagesTo(purchase);
       return Strings.nullToEmpty(remote.purchase(units));
+    }
+
+    private IRemote messagesTo(final IDelegate delegate) {
+      return DelegateMessages.to(ServerGame.getRemoteName(delegate), client, gameData);
     }
 
     /** More calls wait for the first one than the host has threads for calls. */
@@ -154,9 +175,7 @@ class ServerGameTurnTest extends AbstractClientSettingTestCase {
                       .toList();
               Interruptibles.await(asked);
 
-              final var edit =
-                  (IEditDelegate)
-                      client.getRemote(ServerGame.getRemoteName(gameData.getDelegate("edit")));
+              final var edit = (IEditDelegate) messagesTo(gameData.getDelegate("edit"));
               assertThat(edit.addComment("hello")).isNull();
               assertThat(getRandomStats()).isNotNull();
               assertThat(replies).as("calls that wait").isEmpty();
@@ -171,10 +190,52 @@ class ServerGameTurnTest extends AbstractClientSettingTestCase {
       assertThat(replies).hasSize(40);
     }
 
+    @Test
+    void gameGoesOnWithTheDefaultWhenThePlayersProgramFailsToAnswer() {
+      final AtomicInteger questions = new AtomicInteger();
+      confirm =
+          () -> {
+            questions.incrementAndGet();
+            throw new IllegalStateException("The client failed");
+          };
+
+      assertThat(askToConfirm()).isFalse();
+
+      assertThat(questions).hasValue(2);
+      assertThat(gameData.getHistory().getLastNode().getTitle())
+          .contains("gave no possible answer about a move of air units that can't land");
+    }
+
+    @Test
+    void questionFailsWhenTheConnectionToThePlayerIsLost() {
+      confirm =
+          () -> {
+            clientMessenger.shutDown();
+            return true;
+          };
+
+      assertThatThrownBy(this::askToConfirm).hasRootCauseInstanceOf(ConnectionLostException.class);
+      assertThatThrownBy(this::askToConfirm).hasRootCauseInstanceOf(RemoteNotFoundException.class);
+    }
+
+    private boolean askToConfirm() {
+      runStepOf(gameData.getDelegate("purchase"));
+      final IDelegateBridge bridge = gameData.getDelegate("purchase").getBridge();
+      return PlayerQuestions.askYesOrNo(
+          bridge,
+          bridge.getGamePlayer(),
+          "a move of air units that can't land",
+          Player::confirmMoveKamikaze);
+    }
+
     /** The host answers calls in order, so it knows by then what the client registered. */
     private RandomStatsDetails getRandomStats() {
-      return ((IRandomStats) client.getRemote(IRandomStats.RANDOM_STATS_REMOTE_NAME))
-          .getRandomStats(6);
+      return client
+          .invokeRemoteMessage(
+              IRandomStats.RANDOM_STATS_REMOTE_NAME,
+              new IRandomStats.GetRandomStatsRequest(),
+              IRandomStats.GetRandomStatsResponse.TYPE)
+          .getRandomStats(gameData);
     }
 
     private static CompletableFuture<Void> callInBackground(final Runnable call) {
@@ -187,6 +248,41 @@ class ServerGameTurnTest extends AbstractClientSettingTestCase {
       }
       game.runNextStep();
     }
+  }
+
+  /** Every node learns of it, eg: a client that would host the game later. */
+  @Test
+  void editModeIsTurnedOffByAChangeWhenAnAiPlayersStepStarts() {
+    final Messengers messengers = new Messengers(new LocalNoOpMessenger());
+    final Set<Player> ais =
+        gameData.getPlayerList().stream()
+            .map(player -> new WeakAi(player.getName()))
+            .collect(Collectors.toSet());
+    final ServerGame game =
+        new ServerGame(gameData, ais, Map.of(), messengers, mock(LaunchAction.class));
+    game.setDelegateAutosavesEnabled(false);
+    game.setUpGameForRunningSteps();
+    gameData.getProperties().set(EDIT_MODE, true);
+    final GameData gameOfAnotherNode =
+        GameDataManager.loadGame(new ByteArrayInputStream(gameData.toBytes())).orElseThrow();
+    final IGameModifiedChannel anotherNode = mock(IGameModifiedChannel.class);
+    doAnswer(
+            invocation -> {
+              // What the AI player does in the step doesn't matter
+              if (EditDelegate.getEditMode(gameOfAnotherNode.getProperties())) {
+                gameOfAnotherNode.performChange(invocation.getArgument(0));
+              }
+              return null;
+            })
+        .when(anotherNode)
+        .gameDataChanged(any());
+    messengers.registerChannelSubscriber(anotherNode, IGame.GAME_MODIFICATION_CHANNEL);
+
+    while (EditDelegate.getEditMode(gameData.getProperties())) {
+      game.runNextStep();
+    }
+
+    assertThat(EditDelegate.getEditMode(gameOfAnotherNode.getProperties())).isFalse();
   }
 
   @Nested

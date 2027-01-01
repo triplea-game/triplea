@@ -1,0 +1,4 @@
+{
+  "type": "client.gameReset",
+  "payload": {}
+}

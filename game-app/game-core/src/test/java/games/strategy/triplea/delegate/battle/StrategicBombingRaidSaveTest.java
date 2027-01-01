@@ -7,6 +7,8 @@ import static games.strategy.triplea.delegate.MockDelegateBridge.whenGetRandom;
 import static games.strategy.triplea.delegate.MockDelegateBridge.withDiceValues;
 import static games.strategy.triplea.delegate.battle.BattleSaves.loadSave;
 import static games.strategy.triplea.delegate.battle.BattleSaves.newRecordingBridge;
+import static games.strategy.triplea.delegate.battle.BattleSaves.readFromText;
+import static games.strategy.triplea.delegate.battle.BattleSaves.readStepsFromText;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
@@ -16,11 +18,15 @@ import games.strategy.engine.data.Territory;
 import games.strategy.engine.delegate.IDelegateBridge;
 import games.strategy.triplea.Constants;
 import games.strategy.triplea.delegate.Matches;
+import games.strategy.triplea.delegate.battle.BattleSaves.Steps;
 import games.strategy.triplea.delegate.battle.IBattle.BattleType;
 import games.strategy.triplea.settings.AbstractClientSettingTestCase;
 import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.Parameter;
+import org.junit.jupiter.params.ParameterizedClass;
+import org.junit.jupiter.params.provider.EnumSource;
 
 /**
  * Plays on from saves made in the middle of a raid by three British bombers on Germany.
@@ -30,7 +36,10 @@ import org.junit.jupiter.api.Test;
  * the text that players see. That is why these tests play the raid to its end and compare what it
  * shows.
  */
+@ParameterizedClass
+@EnumSource
 class StrategicBombingRaidSaveTest extends AbstractClientSettingTestCase {
+  @Parameter private Steps steps;
   private final List<String> events = new ArrayList<>();
 
   @Test
@@ -85,10 +94,20 @@ class StrategicBombingRaidSaveTest extends AbstractClientSettingTestCase {
     assertRaidEndedWithTwoBombersLeftAndGermansAt31Pus(gameData);
   }
 
-  private static void fightRaid(final GameData gameData, final IDelegateBridge bridge) {
+  private void fightRaid(final GameData gameData, final IDelegateBridge bridge) {
     final BattleDelegate battleDelegate = gameData.getBattleDelegate();
+    if (steps == Steps.FROM_TEXT) {
+      readFromText(gameData);
+    }
     battleDelegate.setDelegateBridgeAndPlayer(bridge);
-    battleDelegate.fightBattle(territory("Germany", gameData), true, BattleType.BOMBING_RAID);
+    final Territory germany = territory("Germany", gameData);
+    if (steps == Steps.CREATED_AGAIN) {
+      final StrategicBombingRaidBattle raid =
+          (StrategicBombingRaidBattle)
+              battleDelegate.getBattleTracker().getPendingBattle(germany, BattleType.BOMBING_RAID);
+      readStepsFromText(raid, raid.getStack(), raid::createStep);
+    }
+    battleDelegate.fightBattle(germany, true, BattleType.BOMBING_RAID);
   }
 
   private static void assertRaidEndedWithTwoBombersLeftAndGermansAt31Pus(final GameData gameData) {

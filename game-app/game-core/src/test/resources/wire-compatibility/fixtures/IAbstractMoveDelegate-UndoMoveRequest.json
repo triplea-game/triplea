@@ -1,0 +1,6 @@
+{
+  "type": "undo.undoMoveRequest",
+  "payload": {
+    "moveIndex": 3
+  }
+}

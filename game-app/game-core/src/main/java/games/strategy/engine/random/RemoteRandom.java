@@ -49,12 +49,6 @@ public class RemoteRandom implements IRemoteRandom {
               + annotation);
     }
     waitingForUnlock = true;
-    // clean up here, we know these keys aren't needed anymore so release them
-    // we can't do this earlier without synchronizing between the server and the client
-    // but here we know they aren't needed anymore
-    if (this.remoteVaultId != null) {
-      game.getVault().release(this.remoteVaultId);
-    }
     this.remoteVaultId = remoteVaultId;
     this.annotation = annotation;
     this.max = max;

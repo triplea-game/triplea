@@ -107,5 +107,7 @@ After step 15, if the battle is not over, the round increments and steps 4–15 
 ## Compatibility Warnings
 
 - MustFightBattle is serialized in save games — do not rename/remove its private fields.
+- A text save holds the battles and the tracker as `BattleTrackerSaver`, `BattleSavers` and `StepSavers` write them. A new field of one of these classes needs a line there, both to write and to read it; `BattleTrackerSaverTest.fieldsAreUnchanged` fails until it is listed. Never change a label or the name of a field in the JSON.
 - A save made during a battle holds the steps still to run as Java objects. It finds an anonymous step by its position among the anonymous classes of the class around it, and the values the step uses by the names of the captured variables — do not reorder or remove such steps or rename what they capture, and add a new one last.
+- A step can also describe itself with a fixed name and a few values (`StepDescription`), from which its battle creates it again (`createStep`). Give a new step a name, in `BattleStepKind` or in the `StepKind` of its battle, and never change one.
 - Battle step `Order` enum values determine execution sequence — reordering changes game behavior.

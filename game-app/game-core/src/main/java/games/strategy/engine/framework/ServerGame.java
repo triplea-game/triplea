@@ -28,10 +28,15 @@ import games.strategy.engine.history.EventChild;
 import games.strategy.engine.history.HistoryNode;
 import games.strategy.engine.history.HistoryWriter;
 import games.strategy.engine.history.Step;
-import games.strategy.engine.message.ConnectionLostException;
 import games.strategy.engine.message.IRemote;
 import games.strategy.engine.message.MessageContext;
+import games.strategy.engine.message.MessengerException;
+import games.strategy.engine.message.OneRequestAtATime;
+import games.strategy.engine.message.RemoteFailureException;
 import games.strategy.engine.message.RemoteName;
+import games.strategy.engine.message.json.OpenTurn;
+import games.strategy.engine.message.wire.EntityRef;
+import games.strategy.engine.message.wire.VoidAck;
 import games.strategy.engine.player.Player;
 import games.strategy.engine.random.IRandomSource;
 import games.strategy.engine.random.IRemoteRandom;
@@ -47,6 +52,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Collection;
 import java.util.Iterator;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -60,6 +66,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.jetbrains.annotations.NonNls;
 import org.triplea.java.Interruptibles;
 import org.triplea.java.ThreadRunner;
+import org.triplea.java.function.ThrowingSupplier;
 import org.triplea.util.ExitStatus;
 
 /** Implementation of {@link IGame} for a network server node. */
@@ -181,9 +188,28 @@ public class ServerGame extends AbstractGame {
     randomStats = new RandomStats(messengers);
     // Import dice stats from history if there is any (e.g. loading a saved game).
     importDiceStats((HistoryNode) gameData.getHistory().getRoot());
+    final OneRequestAtATime savedGameRequests = new OneRequestAtATime();
     final IServerRemote serverRemote =
-        () -> GameDataWriter.writeToBytes(data, delegateExecutionManager);
+        () ->
+            savedGameRequests.answer(
+                MessageContext.getSender(),
+                () -> {
+                  try {
+                    return copyForOtherNode().get();
+                  } catch (final IOException e) {
+                    throw new IllegalStateException(e.getMessage(), e);
+                  }
+                });
     messengers.registerRemote(serverRemote, SERVER_REMOTE);
+  }
+
+  /** Returns what writes the copy. The game only has to stand still until this returns. */
+  private ThrowingSupplier<byte[], IOException> copyForOtherNode() throws IOException {
+    if (messengers.sendsJson()) {
+      return GameDataWriter.copyAsTextOnly(gameData, delegateExecutionManager);
+    }
+    final byte[] bytes = GameDataWriter.writeToBytes(gameData, delegateExecutionManager);
+    return () -> bytes;
   }
 
   private void importDiceStats(final HistoryNode node) {
@@ -213,49 +239,49 @@ public class ServerGame extends AbstractGame {
    * state is copied. Changes made while the observer downloads and loads that copy are held, and
    * sent once the observer is ready for them.
    */
-  public void addObserver(
-      final IObserverWaitingToJoin blockingObserver,
-      final IObserverWaitingToJoin nonBlockingObserver,
-      final INode newNode) {
-    final byte[] bytes;
+  public void addObserver(final IObserverWaitingToJoin observer, final INode newNode) {
+    final ThrowingSupplier<byte[], IOException> copy;
     try {
       if (!delegateExecutionManager.blockDelegateExecution(2000)) {
-        nonBlockingObserver.cannotJoinGame("Could not block delegate execution");
+        observer.cannotJoinGame("Could not block delegate execution");
         return;
       }
     } catch (final InterruptedException e) {
       Thread.currentThread().interrupt();
-      nonBlockingObserver.cannotJoinGame(e.getMessage());
+      observer.cannotJoinGame(e.getMessage());
       return;
     }
     try {
       messengers.holdBroadcasts(IGame.GAME_MODIFICATION_CHANNEL, newNode);
-      bytes = GameDataWriter.writeToBytes(gameData, delegateExecutionManager);
+      copy = copyForOtherNode();
     } catch (final Exception e) {
       log.error("Failed to join game", e);
       messengers.discardHeldBroadcasts(IGame.GAME_MODIFICATION_CHANNEL, newNode);
-      nonBlockingObserver.cannotJoinGame(e.getMessage());
+      observer.cannotJoinGame(e.getMessage());
       return;
     } finally {
       delegateExecutionManager.resumeDelegateExecution();
     }
-    sendGameToObserver(bytes, blockingObserver, nonBlockingObserver, newNode);
+    sendGameToObserver(copy, observer, newNode);
   }
 
   private void sendGameToObserver(
-      final byte[] bytes,
-      final IObserverWaitingToJoin blockingObserver,
-      final IObserverWaitingToJoin nonBlockingObserver,
+      final ThrowingSupplier<byte[], IOException> game,
+      final IObserverWaitingToJoin observer,
       final INode newNode) {
     final CountDownLatch waitOnObserver = new CountDownLatch(1);
     ThreadRunner.runInNewThread(
         () -> {
           try {
-            blockingObserver.joinGame(bytes, playerManager.getPlayerMapping());
+            observer.joinGame(game.get(), playerManager.getPlayerMapping());
+          } catch (final IOException e) {
+            log.info("Could not send the game to {}", newNode.getName(), e);
+            observer.cannotJoinGame(e.getMessage());
           } catch (final Exception e) {
-            if (e.getCause() instanceof ConnectionLostException) {
-              // An error would show a dialog to this player
-              log.info("Connection lost to observer while joining: {}", newNode.getName(), e);
+            if (e.getCause() instanceof MessengerException
+                || e.getCause() instanceof RemoteFailureException) {
+              // The observer's node failed. An error would show a dialog to this player.
+              log.info("{} failed to join the game", newNode.getName(), e);
             } else {
               log.error("Failed to join game", e);
             }
@@ -268,11 +294,11 @@ public class ServerGame extends AbstractGame {
     try {
       if (!waitOnObserver.await(
           ClientSetting.serverObserverJoinWaitTime.getValueOrThrow(), TimeUnit.SECONDS)) {
-        nonBlockingObserver.cannotJoinGame("Taking too long to join.");
+        observer.cannotJoinGame("Taking too long to join.");
       }
     } catch (final InterruptedException e) {
       Thread.currentThread().interrupt();
-      nonBlockingObserver.cannotJoinGame(e.getMessage());
+      observer.cannotJoinGame(e.getMessage());
     }
   }
 
@@ -430,10 +456,11 @@ public class ServerGame extends AbstractGame {
     autoSave(launchAction.getAutoSaveFileUtils().getBeforeStepAutoSaveFile(delegate.getName()));
   }
 
-  /** Saves the game. The game goes on if that fails. */
+  /** Saves the game, and lets it go on as soon as possible, also if that fails. */
   private void autoSave(final Path file) {
+    createParentFolder(file);
     try {
-      saveGame(file);
+      GameDataWriter.startWritingToFile(gameData, delegateExecutionManager, file);
     } catch (final IOException e) {
       log.error("Failed to save game to file: " + file.toAbsolutePath(), e);
     }
@@ -442,7 +469,11 @@ public class ServerGame extends AbstractGame {
   @Override
   public void saveGame(final Path file) throws IOException {
     checkNotNull(file);
+    createParentFolder(file);
+    GameDataWriter.writeToFile(gameData, delegateExecutionManager, file);
+  }
 
+  private static void createParentFolder(final Path file) {
     final Path parentDir = file.getParent();
     if (!Files.exists(parentDir)) {
       try {
@@ -454,8 +485,6 @@ public class ServerGame extends AbstractGame {
             e);
       }
     }
-
-    GameDataWriter.writeToFile(gameData, delegateExecutionManager, file);
   }
 
   @Override
@@ -502,15 +531,6 @@ public class ServerGame extends AbstractGame {
           gameData.getSequence().getRound() % 2 == 0
               ? launchAction.getAutoSaveFileUtils().getEvenRoundAutoSaveFile()
               : launchAction.getAutoSaveFileUtils().getOddRoundAutoSaveFile());
-    }
-    // Turn off Edit Mode if we're transitioning to an AI player to prevent infinite round combats.
-    if (EditDelegate.getEditMode(gameData.getProperties())) {
-      GamePlayer newPlayer = gameData.getSequence().getStep().getPlayerId();
-      if (newPlayer != null && newPlayer.isAi() && !newPlayer.equals(currentStep.getPlayerId())) {
-        String text = "Turning off Edit Mode when switching to AI player";
-        gameData.getHistory().getHistoryWriter().startEvent(text);
-        gameData.getProperties().set(EDIT_MODE, false);
-      }
     }
     if (!isMoveStep && shouldAutoSaveAfterEnd(currentDelegate)) {
       autoSaveAfter(currentDelegate);
@@ -612,11 +632,21 @@ public class ServerGame extends AbstractGame {
     notifyGameStepChanged(stepIsRestoredFromSavedGame && isCurrentStepInHistory());
     delegateExecutionManager.enterDelegateExecution();
     try {
+      turnOffEditModeForAi(bridge);
       final IDelegate delegate = getCurrentStep().getDelegate();
       delegate.setDelegateBridgeAndPlayer(bridge);
       delegate.start();
     } finally {
       delegateExecutionManager.leaveDelegateExecution();
+    }
+  }
+
+  /** An AI player would fight battles without end. */
+  private void turnOffEditModeForAi(final IDelegateBridge bridge) {
+    final GamePlayer player = getCurrentStep().getPlayerId();
+    if (player != null && player.isAi() && EditDelegate.getEditMode(gameData.getProperties())) {
+      bridge.getHistoryWriter().startEvent("Turning off Edit Mode when switching to AI player");
+      bridge.addChange(ChangeFactory.setProperty(EDIT_MODE, false, gameData));
     }
   }
 
@@ -636,10 +666,18 @@ public class ServerGame extends AbstractGame {
     } else {
       // a remote player
       final INode destination = playerManager.getNode(gamePlayer.getName());
-      final IGameStepAdvancer advancer =
-          (IGameStepAdvancer)
-              messengers.getRemote(ClientGame.getRemoteStepAdvancerName(destination));
-      advancer.startPlayerStep(getCurrentStep().getName(), gamePlayer);
+      final OpenTurn turn = messengers.openTurn(destination, getDelegatesOfCurrentStep());
+      try {
+        messengers.invokeRemoteMessage(
+            destination,
+            ClientGame.getRemoteStepAdvancerName(destination),
+            new IGameStepAdvancer.StartPlayerStepRequest(
+                getCurrentStep().getName(), EntityRef.of(gamePlayer)),
+            VoidAck.TYPE);
+      } finally {
+        turn.close();
+      }
+      turn.awaitRunningCalls(() -> isGameOver);
     }
   }
 
@@ -653,6 +691,17 @@ public class ServerGame extends AbstractGame {
     return node instanceof Step lastStep
         && lastStep.getStepName().equals(currentStep.getName())
         && lastStep.getPlayerId().equals(Optional.ofNullable(currentStep.getPlayerId()));
+  }
+
+  /** The delegate of the step, and those that take part in every step, eg: the edit delegate. */
+  private List<RemoteName> getDelegatesOfCurrentStep() {
+    final IDelegate currentDelegate = getCurrentStep().getDelegate();
+    return gameData.getDelegates().stream()
+        .filter(
+            delegate -> delegate.equals(currentDelegate) || delegate instanceof IPersistentDelegate)
+        .filter(delegate -> delegate.getRemoteType() != null)
+        .map(ServerGame::getRemoteName)
+        .toList();
   }
 
   private void notifyGameStepChanged(final boolean loadedFromSavedGame) {
@@ -740,7 +789,7 @@ public class ServerGame extends AbstractGame {
   }
 
   private IGameModifiedChannel getGameModifiedBroadcaster() {
-    return (IGameModifiedChannel) messengers.getChannelBroadcaster(IGame.GAME_MODIFICATION_CHANNEL);
+    return new GameModifiedMessages(messengers, gameData);
   }
 
   @Override

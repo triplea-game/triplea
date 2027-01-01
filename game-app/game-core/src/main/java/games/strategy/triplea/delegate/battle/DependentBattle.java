@@ -38,6 +38,13 @@ public abstract class DependentBattle extends AbstractBattle {
     amphibiousAttackFrom = new HashSet<>();
   }
 
+  /** Restores a battle from a save. */
+  DependentBattle(final SavedBattle saved) {
+    super(saved);
+    attackingFromMap = new HashMap<>();
+    amphibiousAttackFrom = new HashSet<>();
+  }
+
   @Override
   public Change removeAttack(final Route route, final Collection<Unit> units) {
     // Note: Most of this code is duplicated in FinishedBattle, which is not a subclass.

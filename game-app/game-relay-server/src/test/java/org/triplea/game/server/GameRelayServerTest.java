@@ -6,12 +6,17 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.google.gson.Gson;
 import java.io.IOException;
 import java.net.BindException;
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
 import java.net.http.HttpClient;
 import java.net.http.WebSocket;
+import java.security.KeyPair;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -23,9 +28,16 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.triplea.game.server.relay.GameRelayEnvelope;
+import org.triplea.game.server.relay.JoinProof;
 import org.triplea.game.server.relay.RelayControl.BootPayload;
+import org.triplea.game.server.relay.RelayControl.ChallengePayload;
 import org.triplea.game.server.relay.RelayControl.JoinPayload;
+import org.triplea.game.server.relay.RelayControl.ProofPayload;
 import org.triplea.game.server.relay.RelayControl.WelcomePayload;
+import org.triplea.http.client.lobby.game.relay.Ed25519;
+import org.triplea.http.client.lobby.game.relay.JoinPass;
+import org.triplea.http.client.lobby.game.relay.JoinPassSigner;
+import org.triplea.http.client.lobby.game.relay.JoinPassVerifier;
 import org.triplea.http.client.web.socket.GenericWebSocketClient;
 
 /**
@@ -184,6 +196,110 @@ class GameRelayServerTest {
     }
   }
 
+  private static GameRelayServer startRelayWithPasses(final KeyPair lobbyKeys) throws IOException {
+    final GameRelayServer relay =
+        new GameRelayServer(
+            new InetSocketAddress(InetAddress.getLoopbackAddress(), 0),
+            new JoinPassVerifier(List.of(lobbyKeys.getPublic())),
+            Set.of());
+    relay.start();
+    return relay;
+  }
+
+  /** Joins a game as its host. The last message that is received is then the WELCOME. */
+  private static GenericWebSocketClient joinWithPass(
+      final GameRelayServer relay,
+      final KeyPair lobbyKeys,
+      final String gameId,
+      final List<GameRelayEnvelope> received) {
+    final KeyPair playerKeys = Ed25519.generateKeyPair();
+    final long now = Instant.now().getEpochSecond();
+    final String pass =
+        new JoinPassSigner(lobbyKeys.getPrivate(), lobbyKeys.getPublic())
+            .sign(
+                new JoinPass(
+                    gameId, "host", true, Ed25519.toText(playerKeys.getPublic()), now, now + 1000));
+    final GenericWebSocketClient client =
+        new GenericWebSocketClient(
+            GameRelayServer.createLocalhostConnectionUri(relay.getPort()), Map.of());
+    client.addListener(GameRelayEnvelope.TYPE, received::add);
+    client.connect();
+    client.sendMessage(
+        new GameRelayEnvelope(
+            null,
+            null,
+            null,
+            GameRelayEnvelope.TYPE_JOIN,
+            GSON.toJson(new JoinPayload(null, pass, 1))));
+    Awaitility.await().atMost(TIMEOUT).until(() -> received.size() == 1);
+    final String challenge =
+        GSON.fromJson(received.get(0).payload(), ChallengePayload.class).challenge();
+    client.sendMessage(
+        new GameRelayEnvelope(
+            null,
+            null,
+            null,
+            GameRelayEnvelope.TYPE_PROOF,
+            GSON.toJson(
+                new ProofPayload(JoinProof.sign(playerKeys.getPrivate(), gameId, challenge)))));
+    Awaitility.await().atMost(TIMEOUT).until(() -> received.size() == 2);
+    return client;
+  }
+
+  /**
+   * Covers what the router's own tests leave out: that the server is given the lobby's keys, and
+   * that joining lifts the limit on the size of messages.
+   */
+  @Test
+  @DisplayName("With a pass from the lobby, a player joins and can then send large messages")
+  void joinWithPass() throws IOException {
+    final KeyPair lobbyKeys = Ed25519.generateKeyPair();
+    final GameRelayServer relay = startRelayWithPasses(lobbyKeys);
+    final List<GameRelayEnvelope> received = new CopyOnWriteArrayList<>();
+    final GenericWebSocketClient client = joinWithPass(relay, lobbyKeys, "game", received);
+    try {
+      final WelcomePayload welcome = GSON.fromJson(received.get(1).payload(), WelcomePayload.class);
+      assertThat(welcome.host()).isTrue();
+
+      // Addressed to the sender itself, so that it comes back.
+      client.sendMessage(
+          new GameRelayEnvelope(
+              null, welcome.nodeId(), null, GameRelayEnvelope.TYPE_GAME, "x".repeat(1_000_000)));
+      Awaitility.await()
+          .atMost(TIMEOUT)
+          .until(() -> GameRelayEnvelope.TYPE_GAME.equals(received.getLast().type()));
+      assertThat(received.getLast().payload()).hasSize(1_000_000);
+    } finally {
+      client.shutdown();
+      relay.stop();
+    }
+  }
+
+  @Test
+  @DisplayName("On a relay with passes, one address can hold 30 connections, also with 30 passes")
+  void connectionsPerAddress() throws IOException {
+    final KeyPair lobbyKeys = Ed25519.generateKeyPair();
+    final GameRelayServer relay = startRelayWithPasses(lobbyKeys);
+    final List<GenericWebSocketClient> players = new ArrayList<>();
+    try (HttpClient httpClient = HttpClient.newHttpClient()) {
+      for (int i = 0; i < 30; i++) {
+        players.add(joinWithPass(relay, lobbyKeys, "game " + i, new CopyOnWriteArrayList<>()));
+      }
+
+      assertThat(
+              httpClient
+                  .newWebSocketBuilder()
+                  .buildAsync(
+                      GameRelayServer.createLocalhostConnectionUri(relay.getPort()),
+                      new WebSocket.Listener() {}))
+          .failsWithin(TIMEOUT);
+      assertThat(players).allMatch(GenericWebSocketClient::isOpen);
+    } finally {
+      players.forEach(GenericWebSocketClient::shutdown);
+      relay.stop();
+    }
+  }
+
   /** A test harness client that connects, joins a game, and records received relay envelopes. */
   private static final class RelayTestClient {
     private final GenericWebSocketClient client;
@@ -205,7 +321,11 @@ class GameRelayServerTest {
     private void join(final String name) {
       client.sendMessage(
           new GameRelayEnvelope(
-              gameId, null, null, GameRelayEnvelope.TYPE_JOIN, GSON.toJson(new JoinPayload(name))));
+              gameId,
+              null,
+              null,
+              GameRelayEnvelope.TYPE_JOIN,
+              GSON.toJson(new JoinPayload(name, null, 1))));
       final GameRelayEnvelope welcome = awaitMessages(GameRelayEnvelope.TYPE_WELCOME, 1).get(0);
       final WelcomePayload welcomePayload = GSON.fromJson(welcome.payload(), WelcomePayload.class);
       nodeId = welcomePayload.nodeId();

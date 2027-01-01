@@ -17,8 +17,11 @@ import games.strategy.engine.data.properties.IEditableProperty;
 import games.strategy.engine.framework.GameObjectStreamFactory;
 import games.strategy.engine.framework.GameRunner;
 import games.strategy.engine.framework.GameState;
+import games.strategy.engine.framework.I18n;
 import games.strategy.engine.framework.message.PlayerListing;
+import games.strategy.engine.framework.relay.RelayGame;
 import games.strategy.engine.framework.startup.LobbyWatcherThread;
+import games.strategy.engine.framework.startup.launcher.IServerReady;
 import games.strategy.engine.framework.startup.launcher.LaunchAction;
 import games.strategy.engine.framework.startup.launcher.ServerLauncher;
 import games.strategy.engine.framework.startup.mc.messages.ModeratorMessage;
@@ -26,7 +29,9 @@ import games.strategy.engine.framework.startup.ui.InGameLobbyWatcherWrapper;
 import games.strategy.engine.framework.startup.ui.PlayerTypes;
 import games.strategy.engine.framework.startup.ui.panels.main.game.selector.GameSelectorModel;
 import games.strategy.engine.message.MessageContext;
+import games.strategy.engine.message.OneRequestAtATime;
 import games.strategy.engine.message.RemoteName;
+import games.strategy.net.CouldNotLogInException;
 import games.strategy.net.IConnectionChangeListener;
 import games.strategy.net.INode;
 import games.strategy.net.IServerMessenger;
@@ -60,6 +65,7 @@ import javax.annotation.Nullable;
 import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
 import org.jetbrains.annotations.NonNls;
+import org.triplea.domain.data.ApiKey;
 import org.triplea.game.chat.ChatModel;
 import org.triplea.game.server.GameRelayServer;
 import org.triplea.http.client.lobby.game.hosting.request.GameHostingClient;
@@ -87,7 +93,7 @@ public class ServerModel extends Observable implements IConnectionChangeListener
   private final GameObjectStreamFactory objectStreamFactory = new GameObjectStreamFactory(null);
   private IServerMessenger serverMessenger;
 
-  /** Set only when hosting with the websocket transport. */
+  /** Set only when hosting with the websocket transport, but not on a relay server. */
   @Nullable private GameRelayServer gameRelayServer;
 
   private Messengers messengers;
@@ -211,6 +217,10 @@ public class ServerModel extends Observable implements IConnectionChangeListener
   private Optional<ServerConnectionProps> getServerProps() {
     if (System.getProperty(TRIPLEA_SERVER, "false").equals("true") && GameState.notStarted()) {
       GameState.setStarted();
+      final Optional<RelayGame> relayGame = RelayGame.readFromLobbyWindow();
+      if (relayGame.isPresent()) {
+        return relayGame.map(ServerConnectionProps::forRelayGame);
+      }
       return Optional.of(
           ServerConnectionProps.builder()
               .name(checkNotNull(System.getProperty(TRIPLEA_NAME)))
@@ -226,65 +236,50 @@ public class ServerModel extends Observable implements IConnectionChangeListener
 
   private boolean createServerMessenger(final ServerConnectionProps props) {
     try {
-      this.serverMessenger =
-          ClientSetting.useWebsocketTransport.getValue().orElse(false)
-              ? createRelayMessenger(props)
-              : new ServerMessenger(props.getName(), props.getPort(), objectStreamFactory);
+      this.serverMessenger = newServerMessenger(props);
       serverMessenger.addConnectionChangeListener(this);
 
-      // add moderator action handlers (eg: ban/disconnect); on a relay only the host is moderator
-      if (serverMessenger instanceof ServerMessenger socketMessenger) {
-        socketMessenger.addMessageListener(
-            (msg, from) -> {
-              // check that message is from a moderator
-              if (msg instanceof ModeratorMessage moderatorMessage) {
-                if (!socketMessenger.isModerator(from)) {
-                  return;
-                }
-
-                if (moderatorMessage.isBan()) {
-                  socketMessenger.banPlayer(moderatorMessage.getPlayerName());
-                } else if (moderatorMessage.isDisconnect()) {
-                  socketMessenger.removeConnection(moderatorMessage.getPlayerName());
-                } else if (moderatorMessage.isToggleMute()) {
-                  final String player = moderatorMessage.getPlayerName();
-                  socketMessenger
-                      .toggleMute(player)
-                      .ifPresent(
-                          muted ->
-                              chatController.announce(
-                                  player + (muted ? " was muted" : " can talk again")));
-                }
+      // moderator actions (eg: ban, disconnect)
+      final IServerMessenger messenger = serverMessenger;
+      messenger.addMessageListener(
+          (msg, from) -> {
+            // check that message is from a moderator
+            if (msg instanceof ModeratorMessage moderatorMessage && messenger.isModerator(from)) {
+              final String player = moderatorMessage.getPlayerName();
+              if (moderatorMessage.isBan()) {
+                messenger.banPlayer(player);
+              } else if (moderatorMessage.isDisconnect()) {
+                messenger.disconnectPlayer(player);
+              } else if (moderatorMessage.isToggleMute()) {
+                messenger
+                    .toggleMute(player)
+                    .ifPresent(
+                        muted ->
+                            chatController.announce(
+                                player + (muted ? " was muted" : " can talk again")));
               }
-            });
-      }
+            }
+          });
 
       messengers = new Messengers(serverMessenger);
+      registerMessageHandlers(messengers);
       messengers.registerRemote(
           launchAction.getStartupRemote(new DefaultServerModelView()), SERVER_REMOTE_NAME);
 
       if (serverMessenger instanceof ServerMessenger socketMessenger
           && System.getProperty(LOBBY_URI) != null) {
-        final URI lobbyUri = URI.create(System.getProperty(LOBBY_URI));
-        final GameHostingResponse gameHostingResponse =
-            GameHostingClient.newClient(lobbyUri).sendGameHostingRequest();
-
+        gameToLobbyConnection = connectSocketGameToLobby(socketMessenger);
+      } else if (props.getRelayGame() != null) {
+        gameToLobbyConnection = connectRelayGameToLobby(props.getRelayGame());
+      }
+      if (gameToLobbyConnection != null) {
         lobbyWatcherThread =
             new LobbyWatcherThread(
-                gameSelectorModel, serverMessenger, launchAction.createThreadMessaging());
-
-        gameToLobbyConnection =
-            new GameToLobbyConnection(lobbyUri, gameHostingResponse, launchAction::handleError);
-
-        socketMessenger.setGameToLobbyConnection(gameToLobbyConnection);
-
-        gameToLobbyConnection.addMessageListener(
-            PlayerBannedMessage.TYPE,
-            bannedPlayerMessage -> {
-              final InetAddress ip = IpAddressParser.fromString(bannedPlayerMessage.getIpAddress());
-              socketMessenger.addLobbyBan(ip);
-              new PlayerDisconnectAction(serverMessenger, this::cancel).accept(ip);
-            });
+                gameSelectorModel,
+                serverMessenger,
+                serverMessenger.isOnRelayServer()
+                    ? this::handleRelayGameNotListed
+                    : launchAction.createThreadMessaging());
 
         ExitStatus.addExitAction(this::cancel);
         gameToLobbyConnection.addMessageListener(
@@ -308,6 +303,9 @@ public class ServerModel extends Observable implements IConnectionChangeListener
       serverMessenger.setAcceptNewConnections(true);
       gameDataChanged();
       return true;
+    } catch (final CouldNotLogInException e) {
+      launchAction.handleError(e.getMessage());
+      cancel();
     } catch (final BindException e) {
       log.warn(
 """
@@ -327,22 +325,81 @@ then check your firewall rules.""",
     return false;
   }
 
-  /** Hosts through a relay in this process, on the port that sockets would use. */
-  private IServerMessenger createRelayMessenger(final ServerConnectionProps props)
+  private IServerMessenger newServerMessenger(final ServerConnectionProps props)
       throws IOException {
-    if (System.getProperty(LOBBY_URI) != null) {
-      log.warn(
-          "Games hosted with the websocket transport are not listed in the lobby. Turn off the "
-              + "setting 'Use Websocket Transport (Beta)' to host a lobby game.");
+    final RelayGame relayGame = props.getRelayGame();
+    if (relayGame != null) {
+      final var messenger =
+          new WebsocketServerMessenger(relayGame.relayUri(), relayGame.credentials());
+      messenger.addErrorListener(this::handleRelayServerLost);
+      return messenger;
     }
+    // Players who join from the lobby expect sockets unless the game is on a relay server.
+    return System.getProperty(LOBBY_URI) == null
+            && ClientSetting.useWebsocketTransport.getValue().orElse(false)
+        ? newInProcessRelayMessenger(props)
+        : new ServerMessenger(props.getName(), props.getPort(), objectStreamFactory);
+  }
+
+  /** Hosts through a relay in this process, on the port that sockets would use. */
+  private IServerMessenger newInProcessRelayMessenger(final ServerConnectionProps props)
+      throws IOException {
     // The messenger joins the relay as it is constructed, so the relay must be running first.
     gameRelayServer = new GameRelayServer(props.getPort());
     gameRelayServer.start();
+    // If the program just ended, the players would wait for the relay to come back
+    ExitStatus.addExitAction(this::cancel);
     return new WebsocketServerMessenger(
         GameRelayServer.createLocalhostConnectionUri(gameRelayServer.getPort()),
         WebsocketTransport.GAME_ID,
-        props.getName(),
-        objectStreamFactory);
+        props.getName());
+  }
+
+  /** Registers the messages between the host and its clients while a game is set up. */
+  public static void registerMessageHandlers(final Messengers messengers) {
+    IServerStartupRemote.registerHandlers(messengers);
+    IClientChannel.registerHandlers(messengers);
+    IObserverWaitingToJoin.registerHandlers(messengers);
+    IServerReady.registerHandlers(messengers);
+  }
+
+  private GameToLobbyConnection connectSocketGameToLobby(final ServerMessenger socketMessenger) {
+    final URI lobbyUri = URI.create(System.getProperty(LOBBY_URI));
+    final GameHostingResponse gameHostingResponse =
+        GameHostingClient.newClient(lobbyUri).sendGameHostingRequest();
+    final var connection =
+        new GameToLobbyConnection(lobbyUri, gameHostingResponse, launchAction::handleError);
+    socketMessenger.setGameToLobbyConnection(connection);
+    connection.addMessageListener(
+        PlayerBannedMessage.TYPE,
+        bannedPlayerMessage -> {
+          final InetAddress ip = IpAddressParser.fromString(bannedPlayerMessage.getIpAddress());
+          socketMessenger.addLobbyBan(ip);
+          new PlayerDisconnectAction(serverMessenger, this::cancel).accept(ip);
+        });
+    return connection;
+  }
+
+  /** The relay server hears of the lobby's bans itself. The host does not know any addresses. */
+  private GameToLobbyConnection connectRelayGameToLobby(final RelayGame relayGame) {
+    final RelayGame.Listing listing = checkNotNull(relayGame.listing());
+    return GameToLobbyConnection.forRelayGame(
+        listing.lobbyUri(),
+        ApiKey.of(listing.hostApiKey()),
+        relayGame.credentials().getPass().gameId(),
+        launchAction::handleError);
+  }
+
+  private void handleRelayGameNotListed() {
+    launchAction.handleError(I18n.text("setup.ServerModel.relayGameNotListed"));
+  }
+
+  /** The game is over for everyone else, so no one should try to join it. */
+  private void handleRelayServerLost(final Throwable reason) {
+    Optional.ofNullable(lobbyWatcherThread)
+        .map(LobbyWatcherThread::getLobbyWatcher)
+        .ifPresent(InGameLobbyWatcherWrapper::shutDown);
+    launchAction.handleError(I18n.text("setup.ServerModel.relayLost", reason.getMessage()));
   }
 
   private PlayerListing getPlayerListingInternal() {
@@ -422,12 +479,14 @@ then check your firewall rules.""",
   private void notifyChannelPlayersChanged() {
     Optional.ofNullable(messengers)
         .ifPresent(
-            messenger -> {
-              final IClientChannel channel =
-                  (IClientChannel) messenger.getChannelBroadcaster(IClientChannel.CHANNEL_NAME);
-              AsyncRunner.runAsync(() -> channel.playerListingChanged(getPlayerListingInternal()))
-                  .exceptionally(e -> log.warn("Network communication error", e));
-            });
+            messenger ->
+                AsyncRunner.runAsync(
+                        () ->
+                            messenger.sendChannelMessage(
+                                IClientChannel.CHANNEL_NAME,
+                                new IClientChannel.PlayerListingChangedMessage(
+                                    getPlayerListingInternal())))
+                    .exceptionally(e -> log.warn("Network communication error", e)));
   }
 
   public void takePlayer(final String playerName) {
@@ -581,10 +640,9 @@ then check your firewall rules.""",
 
   public void newGame() {
     serverMessenger.setAcceptNewConnections(true);
-    final IClientChannel channel =
-        (IClientChannel) messengers.getChannelBroadcaster(IClientChannel.CHANNEL_NAME);
     notifyChannelPlayersChanged();
-    channel.gameReset();
+    messengers.sendChannelMessage(
+        IClientChannel.CHANNEL_NAME, new IClientChannel.GameResetMessage());
   }
 
   public void setServerLauncher(final ServerLauncher launcher) {
@@ -592,6 +650,8 @@ then check your firewall rules.""",
   }
 
   class DefaultServerModelView implements IServerStartupRemote.ServerModelView {
+    private final OneRequestAtATime joinRequests = new OneRequestAtATime();
+
     @Override
     public PlayerListing getPlayerListing() {
       return getPlayerListingInternal();
@@ -628,16 +688,17 @@ then check your firewall rules.""",
       setPlayerEnabled(playerName, true);
     }
 
+    /** If the game runs, the node gets it before this returns, or learns why it can't. */
     @Override
     public boolean isGameStarted(final INode newNode) {
+      return joinRequests.answer(newNode, () -> addObserverIfGameStarted(newNode));
+    }
+
+    private boolean addObserverIfGameStarted(final INode newNode) {
       if (serverLauncher != null) {
         final RemoteName remoteName = getObserverWaitingToStartName(newNode);
-        final IObserverWaitingToJoin observerWaitingToJoinBlocking =
-            (IObserverWaitingToJoin) messengers.getRemote(remoteName);
-        final IObserverWaitingToJoin observerWaitingToJoinNonBlocking =
-            (IObserverWaitingToJoin) messengers.getRemote(remoteName, true);
         serverLauncher.addObserver(
-            observerWaitingToJoinBlocking, observerWaitingToJoinNonBlocking, newNode);
+            IObserverWaitingToJoin.sendingTo(newNode, remoteName, messengers), newNode);
         return true;
       }
       return false;

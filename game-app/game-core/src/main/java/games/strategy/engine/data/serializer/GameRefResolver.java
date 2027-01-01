@@ -15,9 +15,13 @@ import games.strategy.engine.data.Unit;
 import games.strategy.engine.data.UnitType;
 import games.strategy.engine.data.serializer.SaveRef.RefKind;
 import games.strategy.triplea.delegate.TechAdvance;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Function;
 import javax.annotation.Nullable;
+import lombok.Getter;
 
 /**
  * Resolves game entities to and from {@link SaveRef}s against a specific {@link GameData}. This is
@@ -32,10 +36,18 @@ import javax.annotation.Nullable;
  */
 public final class GameRefResolver {
 
-  private final GameData data;
+  @Getter private final GameData data;
+
+  /** The units that {@link #readAddingUnits} has yet to add to the game; null outside of it. */
+  private final @Nullable Map<UUID, Unit> newUnits;
 
   public GameRefResolver(final GameData data) {
+    this(data, null);
+  }
+
+  private GameRefResolver(final GameData data, final @Nullable Map<UUID, Unit> newUnits) {
     this.data = data;
+    this.newUnits = newUnits;
   }
 
   /** Writes a reference to {@code entity} as JSON. */
@@ -49,11 +61,56 @@ public final class GameRefResolver {
   }
 
   /**
-   * The reference that resolves back to exactly {@code entity}, or empty if there is none — eg: a
-   * copy left over from another {@link GameData}, or a type that references do not cover.
+   * Returns what {@code reader} reads with the resolver it is given, and adds the units that it
+   * created with {@link #getOrCreateUnit} to the game. If it throws, none of them is added.
+   *
+   * <p>Holds the write lock, because the window of a network game reads the units meanwhile. So the
+   * caller must not hold the read lock, as for {@link GameData#performChange}.
    */
-  Optional<SaveRef> findIdentityRef(final Object entity) {
-    return toRef(entity).filter(ref -> find(ref) == entity);
+  public <T> T readAddingUnits(final Function<GameRefResolver, T> reader) {
+    try (GameData.Unlocker ignored = data.acquireWriteLock()) {
+      final Map<UUID, Unit> unitsToAdd = new LinkedHashMap<>();
+      final T result = reader.apply(new GameRefResolver(data, unitsToAdd));
+      unitsToAdd.values().forEach(data.getUnits()::put);
+      return result;
+    }
+  }
+
+  /** Whether the game has a unit with this id. */
+  public boolean hasUnit(final UUID id) {
+    try (GameData.Unlocker ignored = data.acquireReadLock()) {
+      return findUnit(id) != null;
+    }
+  }
+
+  /**
+   * Returns the unit with this id, creating it if the game has none. Only a change that adds or
+   * removes units and the units shown with a history event, which can come before that change, may
+   * name a unit this way; anywhere else an unknown unit is an error.
+   *
+   * @throws IllegalStateException if the game has a unit of another type with this id, or if this
+   *     is not the resolver given by {@link #readAddingUnits}.
+   */
+  public Unit getOrCreateUnit(final UUID id, final UnitType type, final GamePlayer owner) {
+    if (newUnits == null) {
+      throw new IllegalStateException("Units can only be created within readAddingUnits");
+    }
+    final Unit existing = findUnit(id);
+    if (existing == null) {
+      final Unit unit = new Unit(id, type, owner, data);
+      newUnits.put(id, unit);
+      return unit;
+    }
+    if (!existing.getType().equals(type)) {
+      throw new IllegalStateException(
+          "Unit " + id + " is a " + existing.getType().getName() + ", not a " + type.getName());
+    }
+    return existing;
+  }
+
+  private @Nullable Unit findUnit(final UUID id) {
+    final Unit unit = data.getUnits().get(id);
+    return unit == null && newUnits != null ? newUnits.get(id) : unit;
   }
 
   /** The write-side generalization of the {@code GameObjectStreamData} constructor. */
@@ -106,7 +163,7 @@ public final class GameRefResolver {
   private @Nullable Object find(final SaveRef ref) {
     return switch (ref.kind()) {
       case GAME_DATA -> data;
-      case UNIT -> data.getUnits().get(UUID.fromString(ref.id()));
+      case UNIT -> findUnit(UUID.fromString(ref.id()));
       case PLAYER -> data.getPlayerList().getPlayerId(ref.id());
       case TERRITORY -> data.getMap().getTerritoryOrNull(ref.id());
       case UNIT_TYPE -> data.getUnitTypeList().getUnitType(ref.id()).orElse(null);

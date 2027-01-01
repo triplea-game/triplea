@@ -1,0 +1,4 @@
+{
+  "type": "serverReady.clientReadyRequest",
+  "payload": {}
+}

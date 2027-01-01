@@ -1,13 +1,18 @@
 package games.strategy.engine.vault;
 
-import games.strategy.engine.message.IChannelMessenger;
+import games.strategy.engine.message.GameMessage;
+import games.strategy.engine.message.GameMessageType;
 import games.strategy.engine.message.IChannelSubscriber;
+import games.strategy.engine.message.MessageContext;
 import games.strategy.engine.message.RemoteActionCode;
 import games.strategy.engine.message.RemoteName;
+import games.strategy.engine.message.SenderRule;
+import games.strategy.net.Messengers;
 import java.security.GeneralSecurityException;
 import java.security.InvalidKeyException;
 import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.List;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
@@ -44,7 +49,7 @@ public class Vault {
 
   private final SecretKeyFactory secretKeyFactory;
   private final KeyGenerator keyGen;
-  private final IChannelMessenger channelMessenger;
+  private final Messengers messengers;
   // Maps VaultId -> SecretKey
   private final ConcurrentMap<VaultId, SecretKey> secretKeys = new ConcurrentHashMap<>();
   // maps VaultId -> encrypted byte[]
@@ -56,7 +61,7 @@ public class Vault {
       new IRemoteVault() {
         @Override
         public void addLockedValue(final VaultId id, final byte[] data) {
-          if (id.getGeneratedOn().equals(channelMessenger.getLocalNode())) {
+          if (id.getGeneratedOn().equals(messengers.getLocalNode())) {
             return;
           }
           if (unverifiedValues.putIfAbsent(id, data) != null) {
@@ -69,7 +74,7 @@ public class Vault {
 
         @Override
         public void unlock(final VaultId id, final byte[] secretKeyBytes) {
-          if (id.getGeneratedOn().equals(channelMessenger.getLocalNode())) {
+          if (id.getGeneratedOn().equals(messengers.getLocalNode())) {
             return;
           }
           final byte[] encrypted = unverifiedValues.remove(id);
@@ -123,9 +128,9 @@ public class Vault {
         }
       };
 
-  public Vault(final IChannelMessenger channelMessenger) {
-    this.channelMessenger = channelMessenger;
-    this.channelMessenger.registerChannelSubscriber(remoteVault, VAULT_CHANNEL);
+  public Vault(final Messengers messengers) {
+    this.messengers = messengers;
+    this.messengers.registerChannelSubscriber(remoteVault, VAULT_CHANNEL);
     try {
       secretKeyFactory = SecretKeyFactory.getInstance(ALGORITHM);
       keyGen = KeyGenerator.getInstance(ALGORITHM);
@@ -134,8 +139,18 @@ public class Vault {
     }
   }
 
+  public static void registerHandlers(final Messengers messengers) {
+    messengers.registerAction(
+        IRemoteVault.AddLockedValueMessage.TYPE,
+        IRemoteVault.AddLockedValueMessage::invokeCallback);
+    messengers.registerAction(
+        IRemoteVault.UnlockMessage.TYPE, IRemoteVault.UnlockMessage::invokeCallback);
+    messengers.registerAction(
+        IRemoteVault.ReleaseMessage.TYPE, IRemoteVault.ReleaseMessage::invokeCallback);
+  }
+
   public void shutDown() {
-    channelMessenger.unregisterChannelSubscriber(remoteVault, VAULT_CHANNEL);
+    messengers.unregisterChannelSubscriber(remoteVault, VAULT_CHANNEL);
   }
 
   private SecretKey bytesToKey(final byte[] bytes) {
@@ -156,10 +171,6 @@ public class Vault {
     }
   }
 
-  private IRemoteVault getRemoteBroadcaster() {
-    return (IRemoteVault) channelMessenger.getChannelBroadcaster(VAULT_CHANNEL);
-  }
-
   /**
    * Place data in the vault. An encrypted form of the data is sent at this time to all nodes.
    *
@@ -170,7 +181,7 @@ public class Vault {
    * @return the VaultId of the data
    */
   public VaultId lock(final byte[] data) {
-    final VaultId id = new VaultId(channelMessenger.getLocalNode());
+    final VaultId id = new VaultId(messengers.getLocalNode());
     final SecretKey key = keyGen.generateKey();
     if (secretKeys.putIfAbsent(id, key) != null) {
       throw new IllegalStateException("duplicate id: " + id);
@@ -193,7 +204,8 @@ public class Vault {
       throw new IllegalStateException(e);
     }
     // tell the world
-    getRemoteBroadcaster().addLockedValue(id, encrypted);
+    messengers.sendChannelMessage(
+        VAULT_CHANNEL, new IRemoteVault.AddLockedValueMessage(id, encrypted));
     return id;
   }
 
@@ -217,12 +229,13 @@ public class Vault {
    * @param id - the vault id to unlock
    */
   public void unlock(final VaultId id) {
-    if (!id.getGeneratedOn().equals(channelMessenger.getLocalNode())) {
+    if (!id.getGeneratedOn().equals(messengers.getLocalNode())) {
       throw new IllegalArgumentException("Can't unlock data that wasn't locked on this node");
     }
     final SecretKey key = secretKeys.remove(id);
     // let everyone unlock it
-    getRemoteBroadcaster().unlock(id, secretKeyToBytes(key));
+    messengers.sendChannelMessage(
+        VAULT_CHANNEL, new IRemoteVault.UnlockMessage(id, secretKeyToBytes(key)));
   }
 
   /**
@@ -258,14 +271,16 @@ public class Vault {
   }
 
   /**
-   * Allow all data associated with the given vault id to be released and garbage collected.
-   *
-   * <p>An id can be released by any node.
+   * Allow all data associated with the given vault id to be released and garbage collected, on
+   * every node. Only the node that locked the data can release it.
    *
    * <p>If the id has already been released, then nothing will happen.
    */
   public void release(final VaultId id) {
-    getRemoteBroadcaster().release(id);
+    if (!id.getGeneratedOn().equals(messengers.getLocalNode())) {
+      throw new IllegalArgumentException("Can't release data that wasn't locked on this node");
+    }
+    messengers.sendChannelMessage(VAULT_CHANNEL, new IRemoteVault.ReleaseMessage(id));
   }
 
   /** Waits until we know about a given vault id. waits for at most timeout milliseconds */
@@ -317,10 +332,65 @@ public class Vault {
     @RemoteActionCode(0)
     void addLockedValue(VaultId id, byte[] data);
 
+    /** The value belongs to the sender, so the message has only the number of its id. */
+    class AddLockedValueMessage implements GameMessage {
+      public static final GameMessageType<AddLockedValueMessage> TYPE =
+          GameMessageType.of(
+              "vault.addLockedValue", SenderRule.ENGINE, AddLockedValueMessage.class);
+
+      private final long number;
+      private final String data;
+
+      private AddLockedValueMessage(final VaultId id, final byte[] data) {
+        this.number = id.getNumber();
+        this.data = Base64.getEncoder().encodeToString(data);
+      }
+
+      public void invokeCallback(IRemoteVault remoteVault) {
+        remoteVault.addLockedValue(
+            VaultId.of(MessageContext.getSender(), number), Base64.getDecoder().decode(data));
+      }
+    }
+
     @RemoteActionCode(2)
     void unlock(VaultId id, byte[] secretKeyBytes);
 
+    /** Only the sender's own values can be unlocked, see {@link AddLockedValueMessage}. */
+    class UnlockMessage implements GameMessage {
+      public static final GameMessageType<UnlockMessage> TYPE =
+          GameMessageType.of("vault.unlock", SenderRule.ENGINE, UnlockMessage.class);
+
+      private final long number;
+      private final String secretKey;
+
+      private UnlockMessage(final VaultId id, final byte[] secretKeyBytes) {
+        this.number = id.getNumber();
+        this.secretKey = Base64.getEncoder().encodeToString(secretKeyBytes);
+      }
+
+      public void invokeCallback(IRemoteVault remoteVault) {
+        remoteVault.unlock(
+            VaultId.of(MessageContext.getSender(), number), Base64.getDecoder().decode(secretKey));
+      }
+    }
+
     @RemoteActionCode(1)
     void release(VaultId id);
+
+    /** Only the sender's own values can be released, see {@link AddLockedValueMessage}. */
+    class ReleaseMessage implements GameMessage {
+      public static final GameMessageType<ReleaseMessage> TYPE =
+          GameMessageType.of("vault.release", SenderRule.ENGINE, ReleaseMessage.class);
+
+      private final long number;
+
+      private ReleaseMessage(final VaultId id) {
+        this.number = id.getNumber();
+      }
+
+      public void invokeCallback(IRemoteVault remoteVault) {
+        remoteVault.release(VaultId.of(MessageContext.getSender(), number));
+      }
+    }
   }
 }

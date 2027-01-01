@@ -37,6 +37,10 @@ class LobbyWatcherKeepAliveTask implements Runnable {
   /** Call this to re-post the current game, obtains a new game id. */
   @Nonnull private final Supplier<GamePostingResponse> gamePoster;
 
+  /** Called each time that the lobby refuses to list the game again. */
+  @Nonnull @Builder.Default
+  private final Runnable refusalHandler = LobbyWatcherKeepAliveTask::logHostNotReachable;
+
   @Override
   public void run() {
     try {
@@ -58,11 +62,11 @@ class LobbyWatcherKeepAliveTask implements Runnable {
         gameIdSetter.accept(gameId);
       }
     } else {
-      messageConnectivityCheckFails();
+      refusalHandler.run();
     }
   }
 
-  private void messageConnectivityCheckFails() {
+  static void logHostNotReachable() {
     log.error(
         "Failed to re-post game back to the lobby, connectivity check to your host "
             + "failed. This is unexpected and means your host is no longer reachable from "

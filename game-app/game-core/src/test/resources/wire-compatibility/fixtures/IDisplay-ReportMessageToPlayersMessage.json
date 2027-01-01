@@ -1,0 +1,19 @@
+{
+  "type": "display.reportMessageToPlayers",
+  "payload": {
+    "playersToSendTo": [
+      {
+        "kind": "player",
+        "key": "Germans"
+      }
+    ],
+    "butNotThesePlayers": [
+      {
+        "kind": "player",
+        "key": "Russians"
+      }
+    ],
+    "message": "A political notification",
+    "title": "Notification"
+  }
+}

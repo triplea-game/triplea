@@ -2,6 +2,7 @@ package games.strategy.engine.framework.startup.launcher;
 
 import games.strategy.engine.data.GameData;
 import games.strategy.engine.data.GamePlayer;
+import games.strategy.engine.framework.GameDataManager;
 import games.strategy.engine.framework.I18n;
 import games.strategy.engine.framework.ServerGame;
 import games.strategy.engine.framework.message.PlayerListing;
@@ -21,6 +22,7 @@ import games.strategy.net.INode;
 import games.strategy.net.Messengers;
 import games.strategy.triplea.UrlConstants;
 import games.strategy.triplea.settings.ClientSetting;
+import java.io.IOException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -98,6 +100,9 @@ public class ServerLauncher implements ILauncher {
   public void launch() {
     try {
       loadGame();
+    } catch (final IOException e) {
+      launchAction.handleError(e.getMessage());
+      abortLaunch = true;
     } catch (final Exception e) {
       log.error("Error when loading game", e);
       abortLaunch = true;
@@ -105,7 +110,12 @@ public class ServerLauncher implements ILauncher {
     ThreadRunner.runInNewThread(this::launchInternal);
   }
 
-  private void loadGame() {
+  /**
+   * Loads the game here and on the computers of the other players.
+   *
+   * @throws IOException if the game can't be sent, with a message for the host.
+   */
+  private void loadGame() throws IOException {
     try {
       // the order of this stuff does matter
       serverModel.setServerLauncher(this);
@@ -118,7 +128,10 @@ public class ServerLauncher implements ILauncher {
       messengers.registerRemote(serverReady, ClientModel.CLIENT_READY_CHANNEL);
       playerListing.doPreGameStartDataModifications(gameData);
       abortLaunch = testShouldWeAbort();
-      final byte[] gameDataAsBytes = gameData.toBytes();
+      final byte[] gameDataAsBytes =
+          messengers.sendsJson()
+              ? GameDataManager.copyAsTextOnly(gameData).get()
+              : gameData.toBytes();
       final Set<Player> localPlayerSet =
           gameData
               .getGameLoader()
@@ -136,8 +149,10 @@ public class ServerLauncher implements ILauncher {
               inGameLobbyWatcher);
       launchAction.onLaunch(serverGame);
       // tell the clients to start, later we will wait for them to all signal that they are ready.
-      ((IClientChannel) messengers.getChannelBroadcaster(IClientChannel.CHANNEL_NAME))
-          .doneSelectingPlayers(gameDataAsBytes, serverGame.getPlayerManager().getPlayerMapping());
+      messengers.sendChannelMessage(
+          IClientChannel.CHANNEL_NAME,
+          new IClientChannel.DoneSelectingPlayersMessage(
+              gameDataAsBytes, serverGame.getPlayerManager().getPlayerMapping()));
 
       final boolean useSecureRandomSource = !remotePlayers.isEmpty();
       if (useSecureRandomSource) {
@@ -167,8 +182,8 @@ public class ServerLauncher implements ILauncher {
         log.warn("Aborting launch - waiting for clients to be ready timed out!");
         abortLaunch = true;
       }
-      messengers.unregisterRemote(ClientModel.CLIENT_READY_CHANNEL);
     } finally {
+      messengers.unregisterRemote(ClientModel.CLIENT_READY_CHANNEL);
       if (inGameLobbyWatcher != null) {
         inGameLobbyWatcher.setGameStatus(GameDescription.GameStatus.IN_PROGRESS, serverGame);
       }
@@ -232,16 +247,13 @@ public class ServerLauncher implements ILauncher {
     }
   }
 
-  public void addObserver(
-      final IObserverWaitingToJoin blockingObserver,
-      final IObserverWaitingToJoin nonBlockingObserver,
-      final INode newNode) {
+  public void addObserver(final IObserverWaitingToJoin observer, final INode newNode) {
     if (isLaunching) {
       observersThatTriedToJoinDuringStartup.add(newNode);
-      nonBlockingObserver.cannotJoinGame("Game is launching, try again soon");
+      observer.cannotJoinGame("Game is launching, try again soon");
       return;
     }
-    serverGame.addObserver(blockingObserver, nonBlockingObserver, newNode);
+    serverGame.addObserver(observer, newNode);
   }
 
   /**

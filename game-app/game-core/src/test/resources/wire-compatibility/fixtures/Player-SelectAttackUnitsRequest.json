@@ -1,0 +1,9 @@
+{
+  "type": "player.selectAttackUnitsRequest",
+  "payload": {
+    "unitTerritory": {
+      "kind": "territory",
+      "key": "Germany"
+    }
+  }
+}

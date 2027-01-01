@@ -13,6 +13,7 @@ import games.strategy.engine.data.Unit;
 import games.strategy.engine.data.UnitType;
 import games.strategy.engine.data.changefactory.ChangeFactory;
 import games.strategy.engine.framework.I18n;
+import games.strategy.engine.player.PlayerQuestions;
 import games.strategy.triplea.Properties;
 import games.strategy.triplea.attachments.TechAbilityAttachment;
 import games.strategy.triplea.delegate.battle.BattleDelegate;
@@ -116,7 +117,11 @@ public class SpecialMoveDelegate extends AbstractMoveDelegate {
     final Collection<Territory> aaFiringTerritories =
         aaInMoveUtil.getTerritoriesWhereAaWillFire(route, units);
     if (!aaFiringTerritories.isEmpty()
-        && !bridge.getRemotePlayer().confirmMoveInFaceOfAa(aaFiringTerritories)) {
+        && !PlayerQuestions.askYesOrNo(
+            bridge,
+            bridge.getGamePlayer(),
+            "a move under fire",
+            remote -> remote.confirmMoveInFaceOfAa(aaFiringTerritories))) {
       return Optional.empty();
     }
     // do the move

@@ -10,6 +10,9 @@ import games.strategy.engine.framework.GameDataManager;
 import games.strategy.engine.framework.GameRunner;
 import games.strategy.engine.framework.GameShutdownRegistry;
 import games.strategy.engine.framework.HeadlessAutoSaveFileUtils;
+import games.strategy.engine.framework.I18n;
+import games.strategy.engine.framework.OtherMapVersion;
+import games.strategy.engine.framework.SavedMapException;
 import games.strategy.engine.framework.startup.mc.ClientModel;
 import games.strategy.engine.framework.startup.mc.GameSelector;
 import games.strategy.triplea.settings.ClientSetting;
@@ -77,7 +80,22 @@ public class GameSelectorModel extends Observable implements GameSelector {
     setDefaultGame(xmlFile, gameData);
   }
 
+  /**
+   * Loads a save game where nobody can be asked about its map, eg: on a bot. If there is a {@link
+   * SavedMapException.Problem}, this logs that and returns false.
+   */
   public boolean loadSave(Path saveFile) {
+    try {
+      return loadSave(saveFile, OtherMapVersion.REFUSED);
+    } catch (final SavedMapException e) {
+      log.warn(e.getMessage());
+      return false;
+    }
+  }
+
+  /** Like {@link #loadSave(Path)}, but leaves it to the caller to ask the player about the map. */
+  public boolean loadSave(final Path saveFile, final OtherMapVersion otherMapVersion)
+      throws SavedMapException {
     try {
       if (!GameRunner.headless()) {
         readyForSaveLoad.await();
@@ -86,7 +104,7 @@ public class GameSelectorModel extends Observable implements GameSelector {
       return false;
     }
     ensureExists(saveFile);
-    final GameData newData = GameDataManager.loadGame(saveFile).orElse(null);
+    final GameData newData = GameDataManager.loadGame(saveFile, otherMapVersion).orElse(null);
     if (newData == null) {
       return false;
     }
@@ -222,10 +240,19 @@ public class GameSelectorModel extends Observable implements GameSelector {
               } else {
                 // try to load it as a saved game whatever the extension
                 readyForSaveLoad.countDown();
-                loadSave(file);
+                loadLastGame(file);
               }
             },
             this::resetDefaultGame);
+  }
+
+  /** Loads the save that a host's game left behind when it lost the connection to a player. */
+  private void loadLastGame(final Path save) {
+    try {
+      loadSave(save, OtherMapVersion.REFUSED);
+    } catch (final SavedMapException e) {
+      log.warn(I18n.text("startup.SavedMap.LastGameNotOpened", save.getFileName(), e.getMessage()));
+    }
   }
 
   /**

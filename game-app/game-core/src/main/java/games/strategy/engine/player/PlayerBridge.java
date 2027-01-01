@@ -1,6 +1,7 @@
 package games.strategy.engine.player;
 
 import com.google.common.base.Preconditions;
+import com.google.common.base.Throwables;
 import games.strategy.engine.GameOverException;
 import games.strategy.engine.data.GameData;
 import games.strategy.engine.data.GameStep;
@@ -11,7 +12,7 @@ import games.strategy.engine.framework.ServerGame;
 import games.strategy.engine.message.IRemote;
 import games.strategy.engine.message.MessengerException;
 import games.strategy.engine.message.RemoteName;
-import games.strategy.engine.message.RemoteNotFoundException;
+import games.strategy.triplea.delegate.remote.DelegateMessages;
 import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
@@ -86,7 +87,8 @@ public class PlayerBridge {
           log.error(errorMessage, e);
           throw new IllegalStateException(errorMessage, e);
         }
-        return getRemoteThatChecksForGameOver(game.getMessengers().getRemote(remoteName));
+        return getRemoteThatChecksForGameOver(
+            DelegateMessages.to(remoteName, game.getMessengers(), game.getData()));
       }
     } catch (final RuntimeException e) {
       if (e.getCause() instanceof MessengerException) {
@@ -116,7 +118,8 @@ public class PlayerBridge {
           return null;
         }
         return getRemoteThatChecksForGameOver(
-            game.getMessengers().getRemote(ServerGame.getRemoteName(delegate)));
+            DelegateMessages.to(
+                ServerGame.getRemoteName(delegate), game.getMessengers(), game.getData()));
       }
     } catch (final RuntimeException e) {
       if (e.getCause() instanceof MessengerException) {
@@ -147,13 +150,12 @@ public class PlayerBridge {
       try {
         return method.invoke(delegate, args);
       } catch (final InvocationTargetException e) {
-        if (e.getCause() instanceof RemoteNotFoundException) {
-          throw new GameOverException("Game Over!");
+        final boolean connectionLost =
+            Throwables.getCausalChain(e).stream().anyMatch(MessengerException.class::isInstance);
+        if (connectionLost || game.isGameOver()) {
+          throw new GameOverException("Game Over!", e.getCause());
         }
-        if (!game.isGameOver()) {
-          throw e.getCause();
-        }
-        throw new GameOverException("Game Over Exception!");
+        throw e.getCause();
       }
     }
   }

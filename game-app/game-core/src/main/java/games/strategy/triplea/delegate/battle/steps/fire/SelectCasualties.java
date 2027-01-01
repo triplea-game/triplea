@@ -8,9 +8,14 @@ import static games.strategy.triplea.delegate.battle.BattleStepStrings.UNITS;
 import games.strategy.engine.delegate.IDelegateBridge;
 import games.strategy.triplea.delegate.DiceRoll;
 import games.strategy.triplea.delegate.ExecutionStack;
+import games.strategy.triplea.delegate.StepDescription;
+import games.strategy.triplea.delegate.battle.BattleActions;
 import games.strategy.triplea.delegate.battle.BattleDelegate;
 import games.strategy.triplea.delegate.battle.BattleState;
 import games.strategy.triplea.delegate.battle.steps.BattleStep;
+import games.strategy.triplea.delegate.battle.steps.BattleStepKind;
+import games.strategy.triplea.delegate.battle.steps.fire.NavalBombardment.BombardmentCasualtySelector;
+import games.strategy.triplea.delegate.battle.steps.fire.aa.AaFireAndCasualtyStep.SelectAaCasualties;
 import games.strategy.triplea.delegate.data.CasualtyDetails;
 import java.util.List;
 import java.util.function.BiFunction;
@@ -33,6 +38,49 @@ public class SelectCasualties implements BattleStep {
   @Getter private final FireRoundState fireRoundState;
 
   private final BiFunction<IDelegateBridge, SelectCasualties, CasualtyDetails> selectCasualties;
+
+  /** The ways to select casualties. A save can hold the names, so they never change. */
+  @RequiredArgsConstructor
+  private enum SelectionKind {
+    MAIN(new SelectMainBattleCasualties()),
+    AA(new SelectAaCasualties()),
+    BOMBARDMENT(new BombardmentCasualtySelector());
+
+    private final BiFunction<IDelegateBridge, SelectCasualties, CasualtyDetails> function;
+
+    static SelectionKind of(
+        final BiFunction<IDelegateBridge, SelectCasualties, CasualtyDetails> function) {
+      return switch (function) {
+        case SelectMainBattleCasualties _ -> MAIN;
+        case SelectAaCasualties _ -> AA;
+        case BombardmentCasualtySelector _ -> BOMBARDMENT;
+        default ->
+            throw new IllegalStateException("Without a name: " + function.getClass().getName());
+      };
+    }
+  }
+
+  /** Creates a step again, from the description that it gave of itself. */
+  public static SelectCasualties create(
+      final BattleState battleState,
+      final BattleActions battleActions,
+      final StepDescription description) {
+    return new SelectCasualties(
+        battleState,
+        BattleState.Side.valueOf(description.arguments().get(0)),
+        description.getShared(FiringGroup.class),
+        description.getShared(FireRoundState.class),
+        SelectionKind.valueOf(description.arguments().get(1)).function);
+  }
+
+  @Override
+  public StepDescription describe() {
+    return new StepDescription(
+        BattleStepKind.SELECT_CASUALTIES,
+        List.of(firingGroup, fireRoundState),
+        side.name(),
+        SelectionKind.of(selectCasualties).name());
+  }
 
   @Override
   public List<StepDetails> getAllStepDetails() {

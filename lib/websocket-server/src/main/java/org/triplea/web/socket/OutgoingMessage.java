@@ -18,7 +18,7 @@ public final class OutgoingMessage {
   }
 
   /** Returns how much memory this takes. */
-  long size() {
+  public long size() {
     return utf8.length + OVERHEAD_BYTES;
   }
 

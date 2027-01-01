@@ -9,10 +9,13 @@ import games.strategy.engine.display.IDisplay;
 import games.strategy.engine.message.RemoteName;
 import games.strategy.engine.player.Player;
 import games.strategy.engine.player.PlayerBridge;
+import games.strategy.engine.random.IRandomStats;
+import games.strategy.engine.random.IRemoteRandom;
 import games.strategy.engine.vault.Vault;
 import games.strategy.net.INode;
 import games.strategy.net.Messengers;
 import games.strategy.triplea.ResourceLoader;
+import games.strategy.triplea.delegate.remote.DelegateMessages;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -64,7 +67,22 @@ public abstract class AbstractGame implements IGame {
       allPlayers.put(player.getName(), messengers.getLocalNode());
     }
     playerManager = new PlayerManager(allPlayers);
+    registerMessageHandlers(messengers, data);
     setupLocalPlayers(gamePlayers);
+  }
+
+  /** Registers the messages between the nodes of a game that runs. */
+  public static void registerMessageHandlers(final Messengers messengers, final GameData data) {
+    IGameModifiedChannel.registerHandlers(messengers, data);
+    IDisplay.registerHandlers(messengers, data);
+    Player.registerHandlers(messengers, data);
+    ISound.registerHandlers(messengers, data);
+    Vault.registerHandlers(messengers);
+    IRemoteRandom.registerHandlers(messengers);
+    IRandomStats.registerHandlers(messengers, data);
+    IGameStepAdvancer.registerHandlers(messengers, data);
+    IServerRemote.registerHandlers(messengers);
+    DelegateMessages.registerHandlers(messengers, data);
   }
 
   @Override

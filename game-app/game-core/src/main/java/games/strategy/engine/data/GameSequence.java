@@ -77,6 +77,11 @@ public class GameSequence extends GameDataComponent implements Iterable<GameStep
     return round + roundOffset;
   }
 
+  /** Sets what {@link #getRound} returns. */
+  public void setRound(final int round) {
+    this.round = round - roundOffset;
+  }
+
   public void setRoundOffset(final int roundOffset) {
     this.roundOffset = roundOffset;
   }

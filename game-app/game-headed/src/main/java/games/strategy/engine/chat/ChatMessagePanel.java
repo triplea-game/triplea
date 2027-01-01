@@ -253,7 +253,8 @@ public class ChatMessagePanel extends JPanel implements ChatMessageListener {
   }
 
   private void addChatMessage(final String originalMessage, final UserName from) {
-    final String message = StringUtils.truncate(originalMessage, 200);
+    final String message =
+        StringUtils.truncate(originalMessage, IChatChannel.ChatMessage.MAX_LENGTH);
     final String time = "(" + DateTimeUtil.getLocalizedTime() + ")";
     final Document doc = text.getDocument();
     try {

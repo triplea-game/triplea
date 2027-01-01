@@ -42,6 +42,11 @@ public class BattleListing implements Serializable {
             });
   }
 
+  /** Creates a listing of the territories with a battle of each type. */
+  public BattleListing(final Map<BattleType, Collection<Territory>> battlesMap) {
+    this.battlesMap = battlesMap;
+  }
+
   public Set<Territory> getNormalBattlesIncludingAirBattles() {
     return getBattlesWith(b -> !b.isBombingRun());
   }

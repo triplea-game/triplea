@@ -22,13 +22,18 @@ import games.strategy.engine.auto.update.UpdateChecks;
 import games.strategy.engine.framework.GameDataFileUtils;
 import games.strategy.engine.framework.GameShutdownRegistry;
 import games.strategy.engine.framework.I18n;
+import games.strategy.engine.framework.OtherMapVersion;
+import games.strategy.engine.framework.SavedMapException;
 import games.strategy.engine.framework.UpdateNeededHandler;
 import games.strategy.engine.framework.lookandfeel.LookAndFeel;
 import games.strategy.engine.framework.map.download.DownloadMapsWindow;
 import games.strategy.engine.framework.map.file.system.loader.ZippedMapsExtractor;
+import games.strategy.engine.framework.save.game.GameDataWriter;
+import games.strategy.engine.framework.save.game.LostSavesDialog;
 import games.strategy.engine.framework.startup.mc.ServerModel;
 import games.strategy.engine.framework.startup.ui.panels.main.HeadedServerSetupModel;
 import games.strategy.engine.framework.startup.ui.panels.main.game.selector.GameSelectorModel;
+import games.strategy.engine.framework.startup.ui.panels.main.game.selector.SaveGameLoader;
 import games.strategy.engine.framework.system.HttpProxy;
 import games.strategy.engine.framework.system.SystemProperties;
 import games.strategy.engine.framework.ui.MainFrame;
@@ -157,6 +162,7 @@ public final class HeadedGameRunner {
     initializeDesktopIntegrations(args);
     SwingUtilities.invokeLater(ErrorMessage::initialize);
     ForumPostErrorHandler.setHandler(HeadedTurnPoster::showForumPostError);
+    GameDataWriter.setLostSavesHandler(LostSavesDialog::showAndWait);
 
     ZippedMapsExtractor.builder()
         .downloadedMapsFolder(ClientFileSystemHelper.getUserMapsFolder())
@@ -260,23 +266,39 @@ public final class HeadedGameRunner {
     SwingUtilities.invokeLater(
         () -> {
           final boolean isFileLoaded;
-          if (isSaveFile) isFileLoaded = gameSelectorModel.loadSave(fileToLoadPath);
-          else isFileLoaded = gameSelectorModel.loadMap(fileToLoadPath);
+          try {
+            isFileLoaded =
+                isSaveFile
+                    ? gameSelectorModel.loadSave(fileToLoadPath, OtherMapVersion.REFUSED)
+                    : gameSelectorModel.loadMap(fileToLoadPath);
+          } catch (final SavedMapException e) {
+            final Runnable showGame =
+                () -> SwingUtilities.invokeLater(() -> showLoadedGame(startProperty));
+            // later, so that the main frame is there to show the question
+            SwingUtilities.invokeLater(
+                () ->
+                    new SaveGameLoader(gameSelectorModel, fileToLoadPath, showGame).askAboutMap(e));
+            return;
+          }
           if (isFileLoaded) {
-            switch (startProperty) {
-              case TRIPLEA_START_PBF:
-                headedServerSetupModel.showPbf();
-                break;
-              case TRIPLEA_START_PBEM:
-                headedServerSetupModel.showPbem();
-                break;
-              case TRIPLEA_START_LOCAL:
-              default:
-                headedServerSetupModel.showLocal();
-                MainFrame.startGameDirectly(headedServerSetupModel);
-            }
+            showLoadedGame(startProperty);
           }
         });
+  }
+
+  private static void showLoadedGame(final String startProperty) {
+    switch (startProperty) {
+      case TRIPLEA_START_PBF:
+        headedServerSetupModel.showPbf();
+        break;
+      case TRIPLEA_START_PBEM:
+        headedServerSetupModel.showPbem();
+        break;
+      case TRIPLEA_START_LOCAL:
+      default:
+        headedServerSetupModel.showLocal();
+        MainFrame.startGameDirectly(headedServerSetupModel);
+    }
   }
 
   private static void openMapDownloadWindowIfDownloadScheduled() {

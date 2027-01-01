@@ -7,6 +7,7 @@ import java.util.ArrayList;
 import java.util.Enumeration;
 import java.util.List;
 import javax.swing.tree.DefaultMutableTreeNode;
+import lombok.Getter;
 
 /**
  * DefaultTreeModel is not serializable across jdk versions Instead we use an instance of this class
@@ -15,7 +16,7 @@ import javax.swing.tree.DefaultMutableTreeNode;
 class SerializedHistory implements Serializable {
   private static final long serialVersionUID = -5808427923253751651L;
 
-  private final List<SerializationWriter> writers = new ArrayList<>();
+  @Getter private final List<SerializationWriter> writers = new ArrayList<>();
   private final GameData gameData;
 
   SerializedHistory(final History history, final GameData data, final List<Change> changes) {

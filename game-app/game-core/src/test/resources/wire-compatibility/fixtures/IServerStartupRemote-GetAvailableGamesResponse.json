@@ -1,0 +1,6 @@
+{
+  "type": "gameSetup.getAvailableGamesResponse",
+  "payload": {
+    "availableGames": ["270BC", "Big World"]
+  }
+}

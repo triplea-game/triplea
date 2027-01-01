@@ -21,4 +21,13 @@ public abstract class Change implements Serializable {
   public boolean isEmpty() {
     return false;
   }
+
+  /**
+   * Returns this change, or what is made instead of it now if only older releases made it. An old
+   * change can leave out something, which is taken from {@code data}. So the game must be as it was
+   * right after the change.
+   */
+  public Change modernize(final GameState data) {
+    return this;
+  }
 }

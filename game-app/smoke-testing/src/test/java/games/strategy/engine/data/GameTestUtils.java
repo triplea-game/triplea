@@ -62,9 +62,13 @@ public class GameTestUtils {
   }
 
   static ServerGame setUpGameWithAis(GameData gameData) {
+    return setUpGameWithAis(gameData, PlayerTypes.PRO_AI);
+  }
+
+  static ServerGame setUpGameWithAis(GameData gameData, PlayerTypes.Type aiType) {
     Map<String, PlayerTypes.Type> playerTypes = new HashMap<>();
     for (var player : gameData.getPlayerList().getPlayers()) {
-      playerTypes.put(player.getName(), PlayerTypes.PRO_AI);
+      playerTypes.put(player.getName(), aiType);
     }
     Set<Player> gamePlayers = gameData.getGameLoader().newPlayers(playerTypes);
     HeadlessLaunchAction launchAction = new HeadlessLaunchAction(mock(HeadlessGameServer.class));

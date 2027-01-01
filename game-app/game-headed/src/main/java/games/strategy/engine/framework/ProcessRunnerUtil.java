@@ -3,7 +3,9 @@ package games.strategy.engine.framework;
 import games.strategy.engine.ClientFileSystemHelper;
 import games.strategy.engine.framework.system.SystemProperties;
 import java.io.IOException;
+import java.io.Writer;
 import java.lang.management.ManagementFactory;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -48,6 +50,29 @@ class ProcessRunnerUtil {
       }
     }
     return commands;
+  }
+
+  /**
+   * Starts a process that can read the text on its standard input, and nothing after it. For what
+   * other users of the computer must not see, as they can the command.
+   *
+   * @return Empty if the process did not start.
+   */
+  static Optional<Process> exec(final List<String> commands, final String standardInput) {
+    try {
+      final Process process =
+          new ProcessBuilder(commands)
+              .redirectOutput(ProcessBuilder.Redirect.INHERIT)
+              .redirectError(ProcessBuilder.Redirect.INHERIT)
+              .start();
+      try (Writer writer = process.outputWriter(StandardCharsets.UTF_8)) {
+        writer.write(standardInput);
+      }
+      return Optional.of(process);
+    } catch (final IOException e) {
+      log.error("Failed to start new process", e);
+      return Optional.empty();
+    }
   }
 
   static void exec(final List<String> commands) {

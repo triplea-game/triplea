@@ -8,12 +8,8 @@ import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import com.google.gson.Gson;
-import java.net.InetAddress;
-import java.util.List;
-import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.stream.IntStream;
 import javax.annotation.Nullable;
-import javax.websocket.CloseReason;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -23,10 +19,6 @@ import org.slf4j.LoggerFactory;
 import org.triplea.game.server.relay.RelayControl.BootPayload;
 import org.triplea.game.server.relay.RelayControl.JoinPayload;
 import org.triplea.game.server.relay.RelayControl.MemberInfo;
-import org.triplea.game.server.relay.RelayControl.WelcomePayload;
-import org.triplea.http.client.web.socket.MessageEnvelope;
-import org.triplea.web.socket.OutgoingMessage;
-import org.triplea.web.socket.WebSocketSession;
 
 /** What the relay does with input from clients it cannot trust, without a network. */
 class GameRelayRouterTest {
@@ -79,6 +71,21 @@ class GameRelayRouterTest {
   }
 
   @Test
+  @DisplayName("Without passes too, a draining relay takes new players but no new games")
+  void draining() {
+    join("game", "host");
+    router.startDraining();
+
+    final FakeSession newHost = new FakeSession("10.0.0.1");
+    newHost.says(router, joinMessage("other-game", "host"));
+    join("game", "guest");
+
+    await().until(() -> newHost.closeReason != null);
+    assertThat(router.gameCount()).isEqualTo(1);
+    assertThat(router.memberCount("game")).isEqualTo(2);
+  }
+
+  @Test
   @DisplayName("A name already taken in the game gets a suffix, so no client can pass as another")
   void duplicateNamesAreMadeUnique() {
     join("game", "Dan");
@@ -93,7 +100,7 @@ class GameRelayRouterTest {
   @Test
   @DisplayName("The limits on strangers are lifted for whoever has joined, and for nobody else")
   void joiningAdmits() {
-    final FakeSession stranger = new FakeSession();
+    final FakeSession stranger = new FakeSession("127.0.0.1");
     stranger.says(router, gameMessage(null, "x"));
 
     assertThat(join("game", "host").admitted).isTrue();
@@ -117,7 +124,7 @@ class GameRelayRouterTest {
   @NullSource
   @DisplayName("A JOIN without a player name is ignored")
   void joinWithoutNameIsIgnored(@Nullable final String payload) {
-    new FakeSession()
+    new FakeSession("127.0.0.1")
         .says(
             router,
             new GameRelayEnvelope("game", null, null, GameRelayEnvelope.TYPE_JOIN, payload));
@@ -125,10 +132,31 @@ class GameRelayRouterTest {
     assertThat(router.memberCount("game")).isZero();
   }
 
+  /** Releases from before there were versions send only a name. */
+  @Test
+  @DisplayName("A player whose messages are older than the host's reads what to do")
+  void playerOlderThanTheHostIsRefused() {
+    final FakeSession host = join("game", "host");
+    final FakeSession player = new FakeSession("10.0.0.2");
+
+    player.says(
+        router,
+        new GameRelayEnvelope(
+            "game", null, null, GameRelayEnvelope.TYPE_JOIN, "{'playerName':'player'}"));
+
+    await().until(() -> !player.open);
+    assertThat(player.closeReason)
+        .isEqualTo(
+            "This game is hosted with a newer version of TripleA. Update TripleA to join it.");
+    assertThat(player.received).isEmpty();
+    assertThat(host.received).as("only its own welcome").hasSize(1);
+    assertThat(router.memberCount("game")).isEqualTo(1);
+  }
+
   @Test
   @DisplayName("A JOIN handled after its connection closed does not leave a member behind")
   void joinFromClosedSessionIsIgnored() {
-    final FakeSession session = new FakeSession();
+    final FakeSession session = new FakeSession("127.0.0.1");
     session.open = false;
     router.onDisconnect(session);
 
@@ -159,7 +187,8 @@ class GameRelayRouterTest {
     client.says(router, bootMessage(host.nodeId(), true));
 
     assertThat(router.memberCount("game")).isEqualTo(2);
-    assertThat(router.isIpBanned(host.getRemoteAddress())).isFalse();
+    join("game", "from the same address");
+    assertThat(router.memberCount("game")).isEqualTo(3);
   }
 
   @Test
@@ -171,7 +200,60 @@ class GameRelayRouterTest {
     host.says(router, bootMessage(other.nodeId(), true));
 
     assertThat(router.memberCount("other-game")).isEqualTo(1);
-    assertThat(router.isIpBanned(other.getRemoteAddress())).isFalse();
+    join("other-game", "from the same address");
+    assertThat(router.memberCount("other-game")).isEqualTo(2);
+  }
+
+  @Test
+  @DisplayName("A ban by a host keeps the address out of that game, and of no other")
+  void banAppliesToOneGame() {
+    final FakeSession host = join("game", "host");
+    join("other-game", "other host");
+    final FakeSession target = join("game", "target");
+
+    host.says(router, bootMessage(target.nodeId(), true));
+    final FakeSession again = join("game", "again");
+    join("other-game", "again");
+
+    await().until(() -> "You have been banned".equals(target.closeReason));
+    await().until(() -> "You have been banned".equals(again.closeReason));
+    assertThat(router.memberCount("game")).isEqualTo(1);
+    assertThat(router.memberCount("other-game")).isEqualTo(2);
+  }
+
+  @Test
+  @DisplayName("A ban outlasts the game, for a host who lost the connection and hosts it again")
+  void banOutlastsTheGame() {
+    final FakeSession host = joinFrom("10.0.0.1", "game", "host");
+    final FakeSession target = joinFrom("10.0.0.2", "game", "target");
+    host.says(router, bootMessage(target.nodeId(), true));
+    router.onDisconnect(host);
+
+    joinFrom("10.0.0.1", "game", "host");
+    joinFrom("10.0.0.2", "game", "target");
+
+    assertThat(router.memberCount("game")).isEqualTo(1);
+  }
+
+  @Test
+  @DisplayName("A ban of an IPv6 address covers its /64, and no more")
+  void banCoversNetwork() {
+    final FakeSession host = join("game", "host");
+    final FakeSession target = joinFrom("2001:db8::1", "game", "target");
+    host.says(router, bootMessage(target.nodeId(), true));
+
+    joinFrom("2001:db8::2:2", "game", "target");
+    joinFrom("2001:db8:0:1::1", "game", "neighbour");
+
+    assertThat(router.memberCount("game")).isEqualTo(2);
+  }
+
+  @Test
+  @DisplayName("A relay without a lobby key lets any number join from one address, without a pass")
+  void openRelayHasNoLimitPerAddress() {
+    IntStream.range(0, 50).forEach(i -> join("game", "player"));
+
+    assertThat(router.memberCount("game")).isEqualTo(50);
   }
 
   @ParameterizedTest
@@ -218,6 +300,20 @@ class GameRelayRouterTest {
     assertThat(host.payloads(GameRelayEnvelope.TYPE_GAME)).hasSize(1);
   }
 
+  @Test
+  @DisplayName("A message's signature is passed on unchanged")
+  void signatureIsPassedOn() {
+    final FakeSession host = join("game", "host");
+    final FakeSession client = join("game", "client");
+
+    client.says(
+        router,
+        new GameRelayEnvelope(
+            null, null, null, GameRelayEnvelope.TYPE_GAME, "payload", "signature"));
+
+    assertThat(host.received.get(host.received.size() - 1).signature()).isEqualTo("signature");
+  }
+
   /** JSON can be written so that one character of a message becomes seven when it is passed on. */
   @Test
   @DisplayName("Whoever sends messages that would grow when they are passed on is disconnected")
@@ -239,7 +335,7 @@ class GameRelayRouterTest {
   void longGameId() {
     join("g".repeat(101), "host");
 
-    assertThat(router.memberCount("g".repeat(101))).isZero();
+    assertThat(router.gameCount()).isZero();
   }
 
   @Test
@@ -252,7 +348,7 @@ class GameRelayRouterTest {
     logged.start();
     logger.addAppender(logged);
     try {
-      final FakeSession stranger = new FakeSession();
+      final FakeSession stranger = new FakeSession("127.0.0.1");
 
       IntStream.range(0, 1000).forEach(i -> stranger.says(router, gameMessage(null, "x")));
 
@@ -264,14 +360,22 @@ class GameRelayRouterTest {
   }
 
   private FakeSession join(final String gameId, final String name) {
-    final FakeSession session = new FakeSession();
+    return joinFrom("127.0.0.1", gameId, name);
+  }
+
+  private FakeSession joinFrom(final String address, final String gameId, final String name) {
+    final FakeSession session = new FakeSession(address);
     session.says(router, joinMessage(gameId, name));
     return session;
   }
 
   private static GameRelayEnvelope joinMessage(final String gameId, final String name) {
     return new GameRelayEnvelope(
-        gameId, null, null, GameRelayEnvelope.TYPE_JOIN, GSON.toJson(new JoinPayload(name)));
+        gameId,
+        null,
+        null,
+        GameRelayEnvelope.TYPE_JOIN,
+        GSON.toJson(new JoinPayload(name, null, 1)));
   }
 
   private static GameRelayEnvelope gameMessage(@Nullable final String to, final String payload) {
@@ -285,70 +389,5 @@ class GameRelayRouterTest {
         null,
         GameRelayEnvelope.TYPE_BOOT,
         GSON.toJson(new BootPayload(targetNodeId, ban)));
-  }
-
-  /** Records what the relay sends to one connection. */
-  private static final class FakeSession implements WebSocketSession {
-    private final String id = "session-" + System.identityHashCode(this);
-    private final List<GameRelayEnvelope> received = new CopyOnWriteArrayList<>();
-    private volatile boolean open = true;
-    private volatile boolean admitted = false;
-    private volatile String closeReason;
-
-    /** Sends the relay a message, in the JSON that our game client writes. */
-    void says(final GameRelayRouter router, final GameRelayEnvelope envelope) {
-      router.handleMessage(this, envelope, GSON.toJson(envelope.toEnvelope()).length());
-    }
-
-    @Override
-    public boolean isOpen() {
-      return open;
-    }
-
-    @Override
-    public InetAddress getRemoteAddress() {
-      return InetAddress.getLoopbackAddress();
-    }
-
-    @Override
-    public void close(final CloseReason reason) {
-      closeReason = reason.getReasonPhrase();
-      open = false;
-    }
-
-    @Override
-    public void sendText(final String text) {
-      received.add(GSON.fromJson(text, MessageEnvelope.class).getPayload(GameRelayEnvelope.class));
-    }
-
-    @Override
-    public void send(final OutgoingMessage message) {
-      sendText(message.toString());
-    }
-
-    @Override
-    public String getId() {
-      return id;
-    }
-
-    @Override
-    public void admit() {
-      admitted = true;
-    }
-
-    WelcomePayload welcome() {
-      return GSON.fromJson(payloads(GameRelayEnvelope.TYPE_WELCOME).get(0), WelcomePayload.class);
-    }
-
-    String nodeId() {
-      return welcome().nodeId();
-    }
-
-    List<String> payloads(final String type) {
-      return received.stream()
-          .filter(envelope -> type.equals(envelope.type()))
-          .map(GameRelayEnvelope::payload)
-          .toList();
-    }
   }
 }

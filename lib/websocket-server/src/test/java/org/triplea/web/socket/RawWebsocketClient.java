@@ -25,6 +25,13 @@ class RawWebsocketClient implements Closeable {
   private final DataOutputStream out;
 
   RawWebsocketClient(final int port) throws IOException {
+    this(port, "");
+  }
+
+  /**
+   * @param extraHeaders Sent with the handshake, each ending with CR LF.
+   */
+  RawWebsocketClient(final int port, final String extraHeaders) throws IOException {
     // Small, so that a large message from the server cannot vanish into the network's buffers.
     socket.setReceiveBufferSize(64 * 1024);
     socket.setSoTimeout(10_000);
@@ -39,12 +46,17 @@ class RawWebsocketClient implements Closeable {
         Connection: Upgrade\r
         Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r
         Sec-WebSocket-Version: 13\r
-        \r
+        %s\r
         """
+            .formatted(extraHeaders)
             .getBytes(StandardCharsets.UTF_8));
     final StringBuilder response = new StringBuilder();
     while (response.indexOf("\r\n\r\n") < 0) {
       response.append((char) in.readUnsignedByte());
+    }
+    if (!response.toString().startsWith("HTTP/1.1 101 ")) {
+      socket.close();
+      throw new IOException("Handshake refused: " + response);
     }
   }
 

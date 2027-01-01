@@ -1,67 +1,95 @@
 package org.triplea.game.server;
 
 import java.io.IOException;
-import java.net.InetSocketAddress;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.Optional;
-import java.util.concurrent.CountDownLatch;
 import lombok.extern.slf4j.Slf4j;
+import org.triplea.http.client.lobby.game.relay.RelayKeepAlive;
+import org.triplea.java.Interruptibles;
+import sun.misc.Signal;
+import sun.misc.SignalHandler;
 
 /**
- * Runs a relay as its own process.
+ * Runs a relay as its own process, with {@link RelayServerSettings} from the environment. The
+ * process ends if the relay does, so that whatever runs it can start it again.
  *
- * <p>Configuration precedence (first present wins), for both port and optional bind address:
- *
- * <ol>
- *   <li>command-line arg ({@code args[0]} = port, {@code args[1]} = bind address)
- *   <li>system property ({@code -Dtriplea.relay.port}, {@code -Dtriplea.relay.bindAddress})
- *   <li>environment variable ({@code TRIPLEA_RELAY_PORT}, {@code TRIPLEA_RELAY_BIND_ADDRESS})
- *   <li>default: port {@value #DEFAULT_PORT}, bind to all interfaces
- * </ol>
+ * <p>The first SIGTERM or SIGINT makes the relay take no new games and stop when its last game is
+ * over; a second one stops it at once.
  */
 @Slf4j
 public final class RelayServerMain {
-  static final int DEFAULT_PORT = 6000;
-
-  private static final String PORT_PROPERTY = "triplea.relay.port";
-  private static final String PORT_ENV = "TRIPLEA_RELAY_PORT";
-  private static final String BIND_PROPERTY = "triplea.relay.bindAddress";
-  private static final String BIND_ENV = "TRIPLEA_RELAY_BIND_ADDRESS";
-
   private RelayServerMain() {}
 
   public static void main(final String[] args) throws InterruptedException, IOException {
-    final int port = resolvePort(args);
-    final InetSocketAddress bindAddress = resolveBindAddress(args, port);
-
-    final GameRelayServer relayServer = new GameRelayServer(bindAddress);
+    final RelayServerSettings settings = RelayServerSettings.read(System.getenv());
+    final GameRelayServer relayServer = createRelay(settings);
     Runtime.getRuntime().addShutdownHook(new Thread(relayServer::stop));
     relayServer.start();
-    log.info("Relay server running on {}. Press Ctrl-C to stop.", bindAddress);
+    final Optional<LobbyLink> lobbyLink =
+        settings.lobby().map(lobby -> createLobbyLink(relayServer, lobby));
+    lobbyLink.ifPresent(LobbyLink::start);
+    // Java's own handling runs the shutdown hooks at the first signal, and ignores a second one.
+    // It calls the handler on a new thread each time.
+    final SignalHandler handler =
+        signal -> {
+          if (!relayServer.isDraining()) {
+            relayServer.startDraining();
+            lobbyLink.ifPresent(LobbyLink::sendKeepAliveNow);
+            awaitEndOfGames(relayServer, settings.drainLimit());
+          }
+          log.info("Stopping with {} games left", relayServer.gameCount());
+          System.exit(0);
+        };
+    Signal.handle(new Signal("TERM"), handler);
+    Signal.handle(new Signal("INT"), handler);
 
-    // Keep the process alive until it is killed (the shutdown hook stops the server cleanly).
-    new CountDownLatch(1).await();
+    relayServer.awaitEnd();
+    // Waits forever if the process is stopping already, which then ends with its own exit code.
+    System.exit(1);
   }
 
-  private static int resolvePort(final String[] args) {
-    return firstPresent(args, 0, PORT_PROPERTY, PORT_ENV)
-        .map(Integer::parseInt)
-        .orElse(DEFAULT_PORT);
+  private static GameRelayServer createRelay(final RelayServerSettings settings) {
+    return settings
+        .passVerifier()
+        .map(
+            passVerifier ->
+                new GameRelayServer(
+                    settings.bindAddress(), passVerifier, settings.trustedProxies()))
+        .orElseGet(
+            () -> {
+              log.warn(
+                  "{} is not set: anyone can join and host games on this relay",
+                  RelayServerSettings.LOBBY_KEYS);
+              return new GameRelayServer(settings.bindAddress());
+            });
   }
 
-  private static InetSocketAddress resolveBindAddress(final String[] args, final int port) {
-    return firstPresent(args, 1, BIND_PROPERTY, BIND_ENV)
-        .map(host -> new InetSocketAddress(host, port))
-        .orElseGet(() -> new InetSocketAddress(port));
+  private static LobbyLink createLobbyLink(
+      final GameRelayServer relayServer, final RelayServerSettings.Lobby lobby) {
+    return new LobbyLink(
+        lobby.lobbyUri(),
+        lobby.secret(),
+        () ->
+            RelayKeepAlive.builder()
+                .relayUri(lobby.publicUri())
+                .gameCount(relayServer.gameCount())
+                .capacity(lobby.capacity())
+                .draining(relayServer.isDraining())
+                .build(),
+        relayServer::banFromAllGames);
   }
 
-  private static Optional<String> firstPresent(
-      final String[] args, final int argIndex, final String property, final String env) {
-    if (args.length > argIndex && !args[argIndex].isBlank()) {
-      return Optional.of(args[argIndex].trim());
-    }
-    return Optional.ofNullable(System.getProperty(property))
-        .filter(value -> !value.isBlank())
-        .or(() -> Optional.ofNullable(System.getenv(env)).filter(value -> !value.isBlank()))
-        .map(String::trim);
+  private static void awaitEndOfGames(final GameRelayServer relayServer, final Duration limit) {
+    log.info(
+        "Taking no new games; {} are left. Stopping when they are over, after {} minutes, or at a"
+            + " second signal.",
+        relayServer.gameCount(),
+        limit.toMinutes());
+    final Instant deadline = Instant.now().plus(limit);
+    do {
+      // The first time, this also leaves the lobby time to hear of it.
+      Interruptibles.sleep(2000);
+    } while (relayServer.gameCount() > 0 && Instant.now().isBefore(deadline));
   }
 }

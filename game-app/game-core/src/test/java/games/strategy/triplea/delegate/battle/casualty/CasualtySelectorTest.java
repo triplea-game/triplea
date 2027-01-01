@@ -1,6 +1,7 @@
 package games.strategy.triplea.delegate.battle.casualty;
 
 import static games.strategy.triplea.delegate.GameDataTestUtil.armour;
+import static games.strategy.triplea.delegate.GameDataTestUtil.battleship;
 import static games.strategy.triplea.delegate.GameDataTestUtil.bomber;
 import static games.strategy.triplea.delegate.GameDataTestUtil.british;
 import static games.strategy.triplea.delegate.GameDataTestUtil.fighter;
@@ -36,9 +37,11 @@ import games.strategy.triplea.delegate.dice.RollDiceFactory;
 import games.strategy.triplea.delegate.power.calculator.CombatValueBuilder;
 import games.strategy.triplea.xml.TestMapGameData;
 import java.math.BigDecimal;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.triplea.java.collections.CollectionUtils;
 
@@ -657,6 +660,123 @@ class CasualtySelectorTest {
 
     assertThat(casualties.getKilled()).containsExactly(neutralInfantry);
     assertThat(casualties.getDamaged()).isEmpty();
+  }
+
+  /** The first unit is a tank, which costs more than the infantry, so it isn't the default. */
+  @Nested
+  class AnswerOfThePlayer {
+    private final GameData data = TestMapGameData.REVISED.getGameData();
+    private final IDelegateBridge bridge = newDelegateBridge(british(data));
+    private final Unit tank = armour(data).create(1, british(data)).get(0);
+    private final List<Unit> infantry = infantry(data).create(3, british(data));
+    private final Unit battleship = battleship(data).create(1, british(data)).get(0);
+
+    @Test
+    void playerLosesTheUnitsThatThePlayerChooses() {
+      final CasualtyDetails casualties =
+          selectTwoCasualties(new CasualtyDetails(List.of(tank, battleship), List.of(), false));
+
+      assertThat(casualties.getKilled()).containsExactlyInAnyOrder(tank, battleship);
+    }
+
+    @Test
+    void unitWithTwoHitPointsCanTakeOneHit() {
+      final CasualtyDetails casualties =
+          selectTwoCasualties(new CasualtyDetails(List.of(tank), List.of(battleship), false));
+
+      assertThat(casualties.getKilled()).containsExactly(tank);
+      assertThat(casualties.getDamaged()).containsExactly(battleship);
+    }
+
+    @Test
+    void unitThatIsLostTwiceIsNotAnAnswer() {
+      assertDefault(
+          selectTwoCasualties(new CasualtyDetails(List.of(tank, tank), List.of(), false)));
+    }
+
+    @Test
+    void unitDoesNotSurviveMoreHitsThanItHasHitPoints() {
+      assertDefault(
+          selectTwoCasualties(
+              new CasualtyDetails(List.of(), List.of(battleship, battleship), false)));
+    }
+
+    @Test
+    void tooFewCasualtiesAreNotAnAnswer() {
+      assertDefault(selectTwoCasualties(new CasualtyDetails(List.of(tank), List.of(), false)));
+    }
+
+    @Test
+    void unitThatWasNotHitIsNotAnAnswer() {
+      final Unit other = armour(data).create(1, british(data)).get(0);
+
+      assertDefault(
+          selectTwoCasualties(new CasualtyDetails(List.of(tank, other), List.of(), false)));
+    }
+
+    @Test
+    void playerChoosesTheNumberOfCasualtiesInEditMode() {
+      data.getProperties().set(Constants.EDIT_MODE, true);
+
+      assertThat(
+              selectTwoCasualties(new CasualtyDetails(List.of(tank), List.of(), false)).getKilled())
+          .containsExactly(tank);
+      assertThat(
+              selectTwoCasualties(new CasualtyDetails(List.of(tank, tank), List.of(), false))
+                  .getKilled())
+          .isEmpty();
+    }
+
+    /** The battleship takes the first hit, as that costs nothing, and an infantry the second. */
+    private void assertDefault(final CasualtyDetails casualties) {
+      assertThat(casualties.getDamaged()).containsExactly(battleship);
+      assertThat(casualties.getKilled()).hasSize(1).isSubsetOf(infantry);
+    }
+
+    private CasualtyDetails selectTwoCasualties(final CasualtyDetails answer) {
+      when(bridge
+              .getRemotePlayer()
+              .selectCasualties(
+                  any(),
+                  any(),
+                  anyInt(),
+                  any(),
+                  any(),
+                  any(),
+                  any(),
+                  any(),
+                  anyBoolean(),
+                  any(),
+                  any(),
+                  any(),
+                  any(),
+                  anyBoolean()))
+          .thenReturn(answer);
+      final List<Unit> targets = new ArrayList<>(infantry);
+      targets.add(tank);
+      targets.add(battleship);
+      return CasualtySelector.selectCasualties(
+          british(data),
+          targets,
+          CombatValueBuilder.mainCombatValue()
+              .enemyUnits(List.of())
+              .friendlyUnits(targets)
+              .side(BattleState.Side.DEFENSE)
+              .gameSequence(data.getSequence())
+              .supportAttachments(data.getUnitTypeList().getSupportRules())
+              .lhtrHeavyBombers(false)
+              .gameDiceSides(data.getDiceSides())
+              .territoryEffects(List.of())
+              .build(),
+          territory("Germany", data),
+          bridge,
+          "",
+          new DiceRoll(new int[] {0, 0}, 2, 1, false, null),
+          null,
+          false,
+          2,
+          true);
+    }
   }
 
   // Radar AA tests removed, because "revised" does not have radar tech.

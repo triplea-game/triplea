@@ -296,7 +296,7 @@ class EditPanel extends ActionPanel {
                   continue;
                 }
                 final UnitType type = (UnitType) resourceOrUnit;
-                units.addAll(type.create(quantity, player));
+                units.addAll(type.createTemp(quantity, player));
               }
               final String result = frame.getEditDelegate().addUnits(territory, units);
               if (result != null) {

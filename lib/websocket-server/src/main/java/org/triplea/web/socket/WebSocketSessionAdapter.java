@@ -49,8 +49,9 @@ public class WebSocketSessionAdapter {
       }
 
       @Override
-      public void send(final OutgoingMessage message) {
+      public void send(final OutgoingMessage message, final Runnable whenGone) {
         sendText(message.toString());
+        whenGone.run();
       }
 
       @Override
@@ -101,17 +102,22 @@ public class WebSocketSessionAdapter {
 
       @Override
       public void sendText(final String text) {
-        send(new OutgoingMessage(text));
+        send(new OutgoingMessage(text), () -> {});
       }
 
       @Override
-      public void send(final OutgoingMessage message) {
-        connection().getSender().send(message);
+      public void send(final OutgoingMessage message, final Runnable whenGone) {
+        connection().getSender().send(message, whenGone);
       }
 
       @Override
       public String getId() {
         return id;
+      }
+
+      @Override
+      public boolean isBroken() {
+        return connection().isBroken();
       }
 
       @Override

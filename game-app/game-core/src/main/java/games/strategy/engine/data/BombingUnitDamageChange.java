@@ -1,7 +1,9 @@
 package games.strategy.engine.data;
 
 import java.util.Collections;
-import java.util.Set;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 import org.triplea.java.RemoveOnNextMajorRelease;
 import org.triplea.java.collections.IntegerMap;
 
@@ -33,12 +35,28 @@ public class BombingUnitDamageChange extends Change {
     for (final Unit item : hits.keySet()) {
       item.setUnitDamage(hits.getInt(item));
     }
-    final Set<Unit> units = hits.keySet();
-    for (final Territory element : data.getMap().getTerritories()) {
-      if (!Collections.disjoint(element.getUnits(), units)) {
-        element.notifyChanged();
-      }
-    }
+    findTerritories(data).forEach(Territory::notifyChanged);
+  }
+
+  private List<Territory> findTerritories(final GameState data) {
+    return data.getMap().getTerritories().stream()
+        .filter(territory -> !Collections.disjoint(territory.getUnits(), hits.keySet()))
+        .toList();
+  }
+
+  @Override
+  public Change modernize(final GameState data) {
+    return new games.strategy.engine.data.changefactory.units.BombingUnitDamageChange(
+        getDamageById(hits),
+        getDamageById(undoHits),
+        findTerritories(data).stream().map(Territory::getName).toList());
+  }
+
+  private static IntegerMap<String> getDamageById(final IntegerMap<Unit> damage) {
+    return new IntegerMap<>(
+        damage.entrySet().stream()
+            .collect(
+                Collectors.toMap(entry -> entry.getKey().getId().toString(), Map.Entry::getValue)));
   }
 
   @Override

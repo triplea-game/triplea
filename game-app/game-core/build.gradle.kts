@@ -15,11 +15,13 @@ dependencies {
     implementation(project(":xml-reader"))
     implementation(libs.gson)
     testImplementation(project(":test-common"))
+    testImplementation(project(":websocket-server"))
     testImplementation(libs.archunit.junit5)
     // Configures mockito to use the legacy "subclass mock maker"
     // see https://github.com/mockito/mockito/releases/tag/v5.0.0 for more information
 
     testFixturesImplementation(project(":java-extras"))
+    testFixturesImplementation(project(":lobby-client-data"))
     testFixturesImplementation(libs.bundles.junit)
     testFixturesImplementation(libs.bundles.mockito)
     testFixturesImplementation(libs.jsr305) {

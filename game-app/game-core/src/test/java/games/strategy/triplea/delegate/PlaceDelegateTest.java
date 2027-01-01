@@ -15,10 +15,14 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import games.strategy.engine.data.GameData;
 import games.strategy.engine.data.GamePlayer;
 import games.strategy.engine.data.Territory;
 import games.strategy.engine.data.Unit;
+import games.strategy.engine.data.serializer.GameDataOracle;
+import games.strategy.engine.data.serializer.ObjectGraphDiff;
 import games.strategy.engine.delegate.IDelegateBridge;
+import games.strategy.engine.framework.GameDataManager;
 import games.strategy.engine.history.IDelegateHistoryWriter;
 import games.strategy.triplea.delegate.data.PlaceableUnits;
 import java.util.Collection;
@@ -30,6 +34,7 @@ import java.util.Set;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.triplea.io.IoUtils;
 
 // Note: This inherits from PlaceDelegateTestCommon and the tests defined there are included.
 class PlaceDelegateTest extends PlaceDelegateTestCommon {
@@ -150,6 +155,20 @@ class PlaceDelegateTest extends PlaceDelegateTestCommon {
     assertEquals(0, response.getMaxUnits());
   }
 
+  @Test
+  void noMoreFightersMoveToANewCarrierThanFitOnIt() {
+    advanceToStep(delegate.getBridge(), "britishPlace");
+    gameData.getProperties().set(MOVE_EXISTING_FIGHTERS_TO_NEW_CARRIERS, true);
+    uk.getUnitCollection().addAll(create(british, fighter, 3));
+    when(delegate.getBridge().getRemotePlayer().getNumberOfFightersToMoveToNewCarrier(any(), any()))
+        .thenAnswer(invocation -> invocation.<Collection<Unit>>getArgument(0));
+
+    assertValid(delegate.placeUnits(create(british, carrier, 1), northSea, NOT_BID));
+
+    assertThat(northSea.getMatches(Matches.unitIsOfType(fighter))).hasSize(2);
+    assertThat(uk.getMatches(Matches.unitIsOfType(fighter))).hasSize(1);
+  }
+
   // Regression test for https://github.com/triplea-game/triplea/issues/8434.
   // When "Move existing fighters to new carriers" is enabled, placing a carrier may move a
   // previously-placed fighter onto it. Undoing the fighter placement first would otherwise
@@ -199,6 +218,42 @@ class PlaceDelegateTest extends PlaceDelegateTestCommon {
     assertThat(delegate.undoMove(fighterPlacement.getIndex())).isNull();
     assertThat(uk.getMatches(Matches.unitIsOfType(fighter))).isEmpty();
     assertThat(delegate.getMovesMade()).isEmpty();
+  }
+
+  @Test
+  void placementsAreUndoneAfterTextSaveAsWithoutIt() throws Exception {
+    advanceToStep(delegate.getBridge(), "britishPlace");
+    gameData.getProperties().set(MOVE_EXISTING_FIGHTERS_TO_NEW_CARRIERS, true);
+    when(delegate.getBridge().getRemotePlayer().getNumberOfFightersToMoveToNewCarrier(any(), any()))
+        .thenAnswer(invocation -> invocation.<Collection<Unit>>getArgument(0));
+    // the carrier takes the fighter along, so the fighter can only be undone after it
+    assertValid(delegate.placeUnits(create(british, fighter, 1), uk, NOT_BID));
+    assertValid(delegate.placeUnits(create(british, carrier, 1), northSea, NOT_BID));
+
+    final byte[] save = IoUtils.writeToMemory(os -> GameDataManager.saveGame(os, gameData));
+    final GameData reloaded = IoUtils.readFromMemory(save, GameDataManager::loadGame).orElseThrow();
+    GameDataOracle.readDelegatesFromText(reloaded);
+    final PlaceDelegate reloadedDelegate = GameDataTestUtil.placeDelegate(reloaded);
+    reloadedDelegate.setDelegateBridgeAndPlayer(
+        newDelegateBridge(GameDataTestUtil.british(reloaded)));
+    reloadedDelegate.start();
+
+    // the fighter, which is refused, then the carrier, then the fighter
+    for (final int index : List.of(0, 1, 0)) {
+      assertThat(reloadedDelegate.undoMove(index)).isEqualTo(delegate.undoMove(index));
+      assertThat(
+              ObjectGraphDiff.between(
+                  List.of(gameData, delegate.saveState()),
+                  List.of(reloaded, reloadedDelegate.saveState()),
+                  // the mocked bridge writes no history
+                  "GameData.gameHistory",
+                  // saves leave out the values from the map
+                  "GameData.attachmentOrderAndValues",
+                  // another type of map after loading, with the same content
+                  "AllianceTracker.alliances"))
+          .isEmpty();
+    }
+    assertThat(reloadedDelegate.getMovesMade()).isEmpty();
   }
 
   // Regression test for https://github.com/triplea-game/triplea/issues/9165.

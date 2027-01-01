@@ -26,16 +26,19 @@ import games.strategy.engine.history.IDelegateHistoryWriter;
 import games.strategy.engine.history.change.HistoryChangeFactory;
 import games.strategy.engine.history.change.units.RemoveUnitsHistoryChange;
 import games.strategy.engine.history.change.units.TransformDamagedUnitsHistoryChange;
-import games.strategy.engine.player.Player;
+import games.strategy.engine.player.PlayerQuestions;
 import games.strategy.triplea.Properties;
 import games.strategy.triplea.UnitUtils;
 import games.strategy.triplea.attachments.TerritoryAttachment;
+import games.strategy.triplea.delegate.DescribableStep;
 import games.strategy.triplea.delegate.ExecutionStack;
 import games.strategy.triplea.delegate.IExecutable;
 import games.strategy.triplea.delegate.Matches;
+import games.strategy.triplea.delegate.StepDescription;
 import games.strategy.triplea.delegate.TransportTracker;
 import games.strategy.triplea.delegate.battle.casualty.CasualtySortingUtil;
 import games.strategy.triplea.delegate.battle.steps.BattleStep;
+import games.strategy.triplea.delegate.battle.steps.BattleStepKind;
 import games.strategy.triplea.delegate.battle.steps.BattleSteps;
 import games.strategy.triplea.delegate.battle.steps.change.CheckGeneralBattleEndOld;
 import games.strategy.triplea.delegate.battle.steps.change.ClearAaCasualties;
@@ -79,8 +82,8 @@ import java.util.Set;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
+import lombok.AccessLevel;
 import lombok.Getter;
-import lombok.extern.slf4j.Slf4j;
 import org.triplea.java.PredicateBuilder;
 import org.triplea.java.RemoveOnNextMajorRelease;
 import org.triplea.java.collections.CollectionUtils;
@@ -88,7 +91,6 @@ import org.triplea.java.collections.IntegerMap;
 import org.triplea.sound.SoundPath;
 
 /** Handles logic for battles in which fighting actually occurs. */
-@Slf4j
 public class MustFightBattle extends DependentBattle
     implements BattleStepStrings, BattleActions, BattleState {
 
@@ -98,6 +100,14 @@ public class MustFightBattle extends DependentBattle
     SUBS,
     NONE
   }
+
+  /**
+   * The kinds of step a battle puts on its stack besides those of {@link BattleStepKind}. A save
+   * can hold the names, so they never change.
+   */
+  @VisibleForTesting static final String NEXT_ROUND = "NEXT_ROUND";
+
+  @VisibleForTesting static final String FINISH_ROUND = "FINISH_ROUND";
 
   /** Determines the type of retreat. */
   public enum RetreatType {
@@ -109,31 +119,33 @@ public class MustFightBattle extends DependentBattle
 
   private static final long serialVersionUID = 5879502298361231540L;
 
-  private static final long MAX_ROUNDS = 10_000;
+  static final int MAX_ROUNDS = 10_000;
 
-  private final Collection<Unit> attackingWaitingToDie = new ArrayList<>();
+  final Collection<Unit> attackingWaitingToDie = new ArrayList<>();
 
-  private final Collection<Unit> defendingWaitingToDie = new ArrayList<>();
+  final Collection<Unit> defendingWaitingToDie = new ArrayList<>();
   // keep track of all the units that die in the battle to show in the history window
-  private final Collection<Unit> killed = new ArrayList<>();
+  final Collection<Unit> killed = new ArrayList<>();
   // keep track of all the units that die this round to see if they change into another unit
-  @RemoveOnNextMajorRelease private final List<Unit> killedDuringCurrentRound = new ArrayList<>();
+  @RemoveOnNextMajorRelease final List<Unit> killedDuringCurrentRound = new ArrayList<>();
+
   // Our current execution state, we keep a stack of executables, this allows us to save our state
   // and resume while in the middle of a battle.
+  @Getter(AccessLevel.PACKAGE)
   private final ExecutionStack stack = new ExecutionStack();
 
   // Holds the Same Luck shared remainder die for the current round; reset when the round advances.
   // Not final: readObject backfills it for saves made before it existed.
   private SameLuckDiePool sameLuckDiePool = new SameLuckDiePool();
 
-  @Getter private List<String> stepStrings;
+  @Getter List<String> stepStrings;
   // Stores the firing units corresponding to the casualty steps in stepStrings. This is to fix a
   // "step name not found" error due to stepStrings being generated at the start of combat, but
   // actual steps being produced as we advance through combat. The error would happen when there are
   // multiple casualty steps at first, but when we get to that point in combat, some of those get
   // removed (due units dying and not having a counterattack) and we may end up with a generic
   // casualty step. To fix this, we use the map to find the original step name for the firing units.
-  private Map<String, Collection<Unit>> stepFiringUnits;
+  Map<String, Collection<Unit>> stepFiringUnits;
 
   @RemoveOnNextMajorRelease
   @SuppressWarnings("unused")
@@ -151,10 +163,10 @@ public class MustFightBattle extends DependentBattle
   @SuppressWarnings("unused")
   private List<String> offensiveAaTypes;
 
-  private final List<Unit> attackingUnitsRetreated = new ArrayList<>();
-  private final List<Unit> defendingUnitsRetreated = new ArrayList<>();
+  final List<Unit> attackingUnitsRetreated = new ArrayList<>();
+  final List<Unit> defendingUnitsRetreated = new ArrayList<>();
   // -1 would mean forever until one side is eliminated (the default is infinite)
-  private final int maxRounds;
+  final int maxRounds;
 
   public MustFightBattle(
       final Territory battleSite,
@@ -167,6 +179,12 @@ public class MustFightBattle extends DependentBattle
         battleSite.isWater()
             ? Properties.getSeaBattleRounds(data.getProperties())
             : Properties.getLandBattleRounds(data.getProperties());
+  }
+
+  /** Restores a battle from a save. */
+  MustFightBattle(final SavedBattle saved, final int maxRounds) {
+    super(saved);
+    this.maxRounds = maxRounds;
   }
 
   private void readObject(final ObjectInputStream in) throws IOException, ClassNotFoundException {
@@ -308,32 +326,24 @@ public class MustFightBattle extends DependentBattle
       final GamePlayer retreatingPlayer,
       final Collection<Territory> availableTerritories,
       final String text) {
-    return retreatQuery(
-        battleState, getRemote(retreatingPlayer, bridge), availableTerritories, false, text);
+    return retreatQuery(battleState, bridge, retreatingPlayer, availableTerritories, false, text);
   }
 
   private Optional<Territory> retreatQuery(
       final BattleState battleState,
-      final Player remotePlayer,
+      final IDelegateBridge bridge,
+      final GamePlayer retreatingPlayer,
       final Collection<Territory> availableTerritories,
       final boolean submerge,
       final String text) {
-    final Optional<Territory> optionalRetreatTo =
-        remotePlayer.retreatQuery(
-            battleState.getBattleId(),
-            submerge,
-            battleState.getBattleSite(),
-            availableTerritories,
-            text);
-    if (optionalRetreatTo.isPresent() && !availableTerritories.contains(optionalRetreatTo.get())) {
-      log.error(
-          "Invalid retreat selection: "
-              + optionalRetreatTo.get()
-              + " not in "
-              + MyFormatter.defaultNamedToTextList(availableTerritories));
-      return Optional.empty();
-    }
-    return optionalRetreatTo;
+    return PlayerQuestions.retreatQuery(
+        bridge,
+        retreatingPlayer,
+        battleState.getBattleId(),
+        submerge,
+        battleState.getBattleSite(),
+        availableTerritories,
+        text);
   }
 
   @Override
@@ -343,8 +353,7 @@ public class MustFightBattle extends DependentBattle
       final GamePlayer retreatingPlayer,
       final Collection<Territory> availableTerritories,
       final String text) {
-    return retreatQuery(
-        battleState, getRemote(retreatingPlayer, bridge), availableTerritories, true, text);
+    return retreatQuery(battleState, bridge, retreatingPlayer, availableTerritories, true, text);
   }
 
   @Override
@@ -678,6 +687,17 @@ public class MustFightBattle extends DependentBattle
     stack.execute(bridge);
   }
 
+  /**
+   * Prepares a battle for a text save that was saved halfway through a round by a release from
+   * before 2021. Text can't hold the steps of those, so the round starts again, with the units that
+   * are left.
+   *
+   * @return whether it does.
+   */
+  public boolean restartRoundIfStepsAreOld() {
+    return stack.dropStepsWithoutDescription();
+  }
+
   private String getBattleTitle() {
     return attacker.getName() + " attack " + defender.getName() + " in " + battleSite.getName();
   }
@@ -919,6 +939,15 @@ public class MustFightBattle extends DependentBattle
 
     steps.add(finishRoundStep());
     return steps;
+  }
+
+  /** Creates a step of this battle again, from the description that it gave of itself. */
+  IExecutable createStep(final StepDescription step) {
+    return switch (step.name()) {
+      case NEXT_ROUND -> nextRoundStep();
+      case FINISH_ROUND -> finishRoundStep();
+      default -> BattleStepKind.valueOf(step.name()).create(this, this, step);
+    };
   }
 
   /*
@@ -1293,8 +1322,13 @@ public class MustFightBattle extends DependentBattle
   }
 
   private IExecutable nextRoundStep() {
-    return new IExecutable() {
+    return new DescribableStep() {
       private static final long serialVersionUID = 3118458517320468680L;
+
+      @Override
+      public StepDescription describe() {
+        return new StepDescription(NEXT_ROUND, List.of(), List.of());
+      }
 
       @Override
       public void execute(final ExecutionStack stack, final IDelegateBridge bridge) {
@@ -1305,8 +1339,13 @@ public class MustFightBattle extends DependentBattle
 
   private IExecutable finishRoundStep() {
     final IExecutable loop = nextRoundStep();
-    return new IExecutable() {
+    return new DescribableStep() {
       private static final long serialVersionUID = -3993599528368570254L;
+
+      @Override
+      public StepDescription describe() {
+        return new StepDescription(FINISH_ROUND, List.of(), List.of());
+      }
 
       @Override
       public void execute(final ExecutionStack stack, final IDelegateBridge bridge) {

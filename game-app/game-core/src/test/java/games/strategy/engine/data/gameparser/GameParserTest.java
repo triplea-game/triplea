@@ -9,16 +9,22 @@ import ch.qos.logback.core.read.ListAppender;
 import games.strategy.engine.data.GameData;
 import games.strategy.engine.data.GamePlayer;
 import games.strategy.engine.data.GameState;
+import games.strategy.engine.data.NamedUnitHolder;
+import games.strategy.engine.data.Unit;
+import games.strategy.engine.framework.GameDataManager;
 import games.strategy.triplea.Constants;
 import games.strategy.triplea.attachments.RulesAttachment;
 import games.strategy.triplea.attachments.TerritoryAttachment;
 import games.strategy.triplea.attachments.UnitAttachment;
 import games.strategy.triplea.xml.TestMapGameDataLoader;
+import games.strategy.triplea.xml.TestMapInstaller;
+import java.io.ByteArrayInputStream;
 import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -81,6 +87,68 @@ final class GameParserTest {
       logger.setLevel(null);
       logger.detachAppender(logEvents);
     }
+  }
+
+  @Test
+  @DisplayName("A game knows which XML file it was started from, and which units that placed")
+  void startOfTheGameIsRemembered(@TempDir final Path folder) throws Exception {
+    final Path xml = TestMapInstaller.installMap(folder, "Test", "DelegateTest.xml");
+
+    final GameData gameData = GameParser.parse(xml, false).orElseThrow();
+
+    assertThat(gameData.getGameXmlSha256())
+        .isEqualTo(GameParser.sha256(Files.readAllBytes(xml)))
+        .matches("[0-9a-f]{64}");
+    assertThat(gameData.getStartingUnitIds())
+        .containsExactlyInAnyOrderElementsOf(
+            gameData.getUnits().getUnits().stream().map(Unit::getId).toList());
+    final GameData loaded =
+        GameDataManager.loadGame(new ByteArrayInputStream(gameData.toBytes())).orElseThrow();
+    assertThat(loaded.getGameXmlSha256()).isEqualTo(gameData.getGameXmlSha256());
+    assertThat(loaded.getStartingUnitIds()).isEqualTo(gameData.getStartingUnitIds());
+  }
+
+  @Test
+  @DisplayName("Parsing with the ids of the starting units gives the same units in every place")
+  void startingUnitsGetTheGivenIds(@TempDir final Path folder) throws Exception {
+    final Path xml = TestMapInstaller.installMap(folder, "Test", "DelegateTest.xml");
+    final GameData original = GameParser.parse(xml, false).orElseThrow();
+
+    final GameData copy = GameParser.parse(xml, original.getStartingUnitIds()).orElseThrow();
+
+    assertThat(copy.getStartingUnitIds()).isEqualTo(original.getStartingUnitIds());
+    assertThat(describeUnits(copy)).isEqualTo(describeUnits(original));
+  }
+
+  @Test
+  @DisplayName("Option that only later releases know is skipped only if the caller wants that")
+  void unknownOption(@TempDir final Path folder) throws Exception {
+    final Path xml = TestMapInstaller.installMap(folder, "Revised", "revised_test.xml");
+    final String known = "<option name=\"transportCost\" value=\"2\"/>";
+    final String text = Files.readString(xml);
+    assertThat(text).contains(known);
+    Files.writeString(
+        xml, text.replace(known, "<option name=\"optionOfTheFuture\" value=\"1\"/>" + known));
+
+    assertThat(GameParser.parse(xml, false)).isEmpty();
+    assertThat(GameParser.parse(xml, List.of())).isEmpty();
+    assertThat(GameParser.parseForOldSave(xml).orElseThrow())
+        .extracting(
+            data -> data.getUnitTypeList().getUnitTypeOrThrow("infantry").getUnitAttachment())
+        .extracting(UnitAttachment::getTransportCost)
+        .as("the options after it are read")
+        .isEqualTo(2);
+  }
+
+  private static List<String> describeUnits(final GameData gameData) {
+    return Stream.<NamedUnitHolder>concat(
+            gameData.getMap().getTerritories().stream(),
+            gameData.getPlayerList().getPlayers().stream())
+        .flatMap(
+            holder ->
+                holder.getUnitCollection().stream()
+                    .map(unit -> holder.getName() + ": " + unit + " " + unit.getId()))
+        .toList();
   }
 
   /** Asserts that we loaded a relatively complete looking game data. */

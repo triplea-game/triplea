@@ -1,0 +1,9 @@
+{
+  "type": "chat.statusChanged",
+  "payload": {
+    "userName": {
+      "value": "Tester"
+    },
+    "status": "Looking for a game"
+  }
+}

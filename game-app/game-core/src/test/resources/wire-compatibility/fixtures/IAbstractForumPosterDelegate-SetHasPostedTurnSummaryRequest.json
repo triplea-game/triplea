@@ -1,0 +1,6 @@
+{
+  "type": "forumPoster.setHasPostedTurnSummaryRequest",
+  "payload": {
+    "hasPostedTurnSummary": true
+  }
+}

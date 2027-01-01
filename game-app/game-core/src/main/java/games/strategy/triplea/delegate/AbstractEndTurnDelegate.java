@@ -240,7 +240,7 @@ public abstract class AbstractEndTurnDelegate extends BaseTripleADelegate
 
   protected void showEndTurnReport(final String endTurnReport) {
     if (endTurnReport != null && endTurnReport.trim().length() > 6 && !player.isAi()) {
-      final Player currentPlayer = getRemotePlayer(player);
+      final Player currentPlayer = bridge.getRemotePlayer(player);
       final String playerName = player.getName();
       currentPlayer.reportMessage(
           "<html><b style=\"font-size:120%\" >"
@@ -306,7 +306,8 @@ public abstract class AbstractEndTurnDelegate extends BaseTripleADelegate
     for (int i = 0; i < dice.size(); i++) {
       total += dice.getDie(i).getValue() + 1;
     }
-    getRemotePlayer(player)
+    delegateBridge
+        .getRemotePlayer(player)
         .reportMessage(
             annotation + MyFormatter.asDice(dice), annotation + MyFormatter.asDice(dice));
     return total;
@@ -374,7 +375,8 @@ public abstract class AbstractEndTurnDelegate extends BaseTripleADelegate
     }
     // This comes before the payment, because a game saved at the message starts over with this step
     // when it is loaded.
-    getRemotePlayer(player)
+    delegateBridge
+        .getRemotePlayer(player)
         .reportMessage(
             annotation + MyFormatter.asDice(dice), annotation + MyFormatter.asDice(dice));
     final Resource pus = resourceList.getResourceOrThrow(Constants.PUS);

@@ -2,13 +2,14 @@ package games.strategy.engine.framework.startup.launcher;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.contains;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import games.strategy.engine.framework.IGame;
-import games.strategy.engine.framework.IGameModifiedChannel;
 import games.strategy.engine.framework.message.PlayerListing;
 import games.strategy.engine.framework.startup.mc.IClientChannel;
 import games.strategy.engine.framework.startup.mc.IObserverWaitingToJoin;
@@ -44,11 +45,7 @@ class ServerLauncherTest extends AbstractClientSettingTestCase {
     when(serverModel.getPlayersToNodeListing())
         .thenReturn(new HashMap<>(Map.of("Russians", "host")))
         .thenReturn(Map.of());
-    final IClientChannel clients = mock(IClientChannel.class);
     final Messengers messengers = mock(Messengers.class);
-    when(messengers.getChannelBroadcaster(IClientChannel.CHANNEL_NAME)).thenReturn(clients);
-    when(messengers.getChannelBroadcaster(IGame.GAME_MODIFICATION_CHANNEL))
-        .thenReturn(mock(IGameModifiedChannel.class));
     final ServerLauncher launcher =
         new ServerLauncher(
             Set.of(client),
@@ -61,13 +58,42 @@ class ServerLauncherTest extends AbstractClientSettingTestCase {
             null);
 
     final var launch = CompletableFuture.runAsync(launcher::launch, Thread::startVirtualThread);
-    verify(clients, timeout(10_000)).doneSelectingPlayers(any(), any());
-    final IObserverWaitingToJoin observer = mock(IObserverWaitingToJoin.class);
-    launcher.addObserver(observer, observer, client);
+    verify(messengers, timeout(10_000))
+        .sendChannelMessage(
+            eq(IClientChannel.CHANNEL_NAME), any(IClientChannel.DoneSelectingPlayersMessage.class));
+    launcher.addObserver(mock(IObserverWaitingToJoin.class), client);
     assertThat(launch).as("the host waits for its client").failsWithin(Duration.ofSeconds(1));
 
     launcher.connectionLost(client);
 
     assertThat(launch).succeedsWithin(Duration.ofSeconds(10));
+  }
+
+  @Test
+  void hostIsToldThatAGameCannotGoOverARelay() {
+    final GameSelectorModel gameSelectorModel = new GameSelectorModel();
+    // Its map is not installed, so nobody could load it from text
+    gameSelectorModel.setGameData(TestMapGameData.MINIMAP.getGameData());
+    final ServerModel serverModel = mock(ServerModel.class);
+    when(serverModel.getPlayersToNodeListing())
+        .thenReturn(new HashMap<>(Map.of("Russians", "host")));
+    final Messengers messengers = mock(Messengers.class);
+    when(messengers.sendsJson()).thenReturn(true);
+    final LaunchAction launchAction = mock(LaunchAction.class);
+
+    new ServerLauncher(
+            Set.of(),
+            messengers,
+            gameSelectorModel,
+            mock(PlayerListing.class),
+            Map.of(),
+            serverModel,
+            launchAction,
+            null)
+        .launch();
+
+    verify(launchAction).handleError(contains("can't be played over a relay"));
+    verify(launchAction, timeout(10_000)).onGameInterrupt();
+    verify(messengers, never()).sendChannelMessage(any(), any());
   }
 }

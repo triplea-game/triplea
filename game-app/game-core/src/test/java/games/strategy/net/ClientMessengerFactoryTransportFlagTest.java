@@ -6,13 +6,19 @@ import static org.awaitility.Awaitility.await;
 import games.strategy.engine.framework.GameObjectStreamFactory;
 import games.strategy.engine.framework.startup.login.ClientLogin;
 import games.strategy.engine.framework.startup.mc.ClientModel;
+import games.strategy.net.websocket.transport.FakeLobby;
 import games.strategy.net.websocket.transport.WebsocketClientMessenger;
 import games.strategy.net.websocket.transport.WebsocketServerMessenger;
 import games.strategy.net.websocket.transport.WebsocketTransport;
 import games.strategy.triplea.settings.AbstractClientSettingTestCase;
 import games.strategy.triplea.settings.ClientSetting;
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
+import java.net.URI;
 import java.time.Duration;
+import java.util.Set;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.triplea.game.server.GameRelayServer;
 
@@ -76,8 +82,7 @@ class ClientMessengerFactoryTransportFlagTest extends AbstractClientSettingTestC
         new WebsocketServerMessenger(
             GameRelayServer.createLocalhostConnectionUri(relay.getPort()),
             WebsocketTransport.GAME_ID,
-            "host",
-            new GameObjectStreamFactory(null));
+            "host");
 
     ClientSetting.useWebsocketTransport.setValue(true);
     final ClientModel.ClientProps props =
@@ -95,5 +100,62 @@ class ClientMessengerFactoryTransportFlagTest extends AbstractClientSettingTestC
     // The client agrees the host is the server node: proves it joined the same relay room.
     assertThat(client.getServerNode()).isEqualTo(host.getLocalNode());
     await().atMost(TIMEOUT).until(() -> host.getNodes().size() == 2);
+  }
+
+  @Test
+  @DisplayName("Setting on: a lobby game that is not on a relay server is still joined by socket")
+  void socketGameFromLobby() throws Exception {
+    ClientSetting.useWebsocketTransport.setValue(true);
+    final ServerMessenger socketHost =
+        new ServerMessenger("host", 0, new GameObjectStreamFactory(null));
+    try {
+      socketHost.setAcceptNewConnections(true);
+
+      client =
+          ClientMessengerFactory.newClientMessenger(
+              ClientModel.ClientProps.builder()
+                  .host("localhost")
+                  .port(socketHost.getLocalNode().getPort())
+                  .name("client")
+                  .socketGameFromLobby(true)
+                  .build(),
+              new GameObjectStreamFactory(null),
+              new ClientLogin(null));
+
+      assertThat(client.getServerNode()).isEqualTo(socketHost.getLocalNode());
+    } finally {
+      socketHost.shutDown();
+    }
+  }
+
+  @Test
+  @DisplayName("A game on a relay server is joined there, under the name in the pass")
+  void gameOnRelayServer() throws Exception {
+    final FakeLobby lobby = new FakeLobby();
+    relay =
+        new GameRelayServer(
+            new InetSocketAddress(InetAddress.getLoopbackAddress(), 0),
+            lobby.passVerifier,
+            Set.of());
+    relay.start();
+    final URI relayUri = GameRelayServer.createLocalhostConnectionUri(relay.getPort());
+    final URI lobbyUri = URI.create("http://lobby.invalid");
+    host =
+        new WebsocketServerMessenger(
+            relayUri, lobby.relayGameToHost(relayUri, lobbyUri, "game", "host").credentials());
+
+    client =
+        ClientMessengerFactory.newClientMessenger(
+            ClientModel.ClientProps.builder()
+                .host("not used")
+                .port(1)
+                .name("not used")
+                .relayGame(lobby.relayGameToJoin(relayUri, "game", "ann"))
+                .build(),
+            new GameObjectStreamFactory(null),
+            null);
+
+    assertThat(client.getServerNode()).isEqualTo(host.getLocalNode());
+    assertThat(client.getLocalNode().getName()).isEqualTo("ann");
   }
 }

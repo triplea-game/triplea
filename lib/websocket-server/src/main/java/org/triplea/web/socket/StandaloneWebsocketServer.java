@@ -3,10 +3,13 @@ package org.triplea.web.socket;
 import com.google.common.annotations.VisibleForTesting;
 import com.google.common.base.Throwables;
 import java.io.IOException;
+import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.time.Duration;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
@@ -31,21 +34,29 @@ public class StandaloneWebsocketServer extends WebSocketServer {
   /** More than are ever queued for a client that reads. */
   private static final int MAX_WAITING_PONGS = 16;
 
-  private static final Duration OVERDUE_CHECK_INTERVAL = Duration.ofMillis(500);
+  private static final Duration CHECK_INTERVAL = Duration.ofMillis(50);
 
   private final LimitedLog clientLog = new LimitedLog(StandaloneWebsocketServer.class);
   private final GenericWebSocket genericWebSocket;
   private final ConnectionAcceptor connectionAcceptor;
   private final CompletableFuture<Void> bound = new CompletableFuture<>();
+  private final CountDownLatch ended = new CountDownLatch(1);
 
+  /**
+   * @param trustedProxies Reverse proxies in front of this server, if any. For connections from
+   *     these, the client's address is the last one in the {@code X-Forwarded-For} header, which is
+   *     the one that the proxy itself has put there. From anyone else, that header is ignored.
+   */
   public StandaloneWebsocketServer(
       final GenericWebSocket genericWebSocket,
       final InetSocketAddress bindAddress,
-      final ConnectionLimits limits) {
+      final ConnectionLimits limits,
+      final Set<InetAddress> trustedProxies) {
     this(
         genericWebSocket,
         bindAddress,
         limits,
+        trustedProxies,
         // Handling one message of the largest size can take another third of what Java may use.
         new MemoryBudget(Runtime.getRuntime().maxMemory() / 3));
   }
@@ -55,6 +66,7 @@ public class StandaloneWebsocketServer extends WebSocketServer {
       final GenericWebSocket genericWebSocket,
       final InetSocketAddress bindAddress,
       final ConnectionLimits limits,
+      final Set<InetAddress> trustedProxies,
       final MemoryBudget memoryBudget) {
     super(bindAddress, List.of(new LimitedDraft(new Object())));
     this.genericWebSocket = genericWebSocket;
@@ -62,7 +74,7 @@ public class StandaloneWebsocketServer extends WebSocketServer {
     setTcpNoDelay(true);
     // Lets a server restart on the port of one that has just stopped.
     setReuseAddr(true);
-    connectionAcceptor = new ConnectionAcceptor(limits, memoryBudget);
+    connectionAcceptor = new ConnectionAcceptor(limits, Set.copyOf(trustedProxies), memoryBudget);
     setWebSocketFactory(connectionAcceptor);
   }
 
@@ -90,22 +102,45 @@ public class StandaloneWebsocketServer extends WebSocketServer {
 
   @Override
   public void run() {
-    final Thread overdueCheck = Thread.startVirtualThread(this::closeOverdueConnections);
+    final Thread connectionCheck = Thread.startVirtualThread(this::checkConnections);
     try {
       super.run();
     } finally {
-      overdueCheck.interrupt();
+      connectionCheck.interrupt();
+      ended.countDown();
     }
   }
 
-  private void closeOverdueConnections() {
-    while (Interruptibles.sleep(OVERDUE_CHECK_INTERVAL.toMillis())) {
+  /**
+   * Waits until the server has ended, by {@link #shutdown()} or by itself: the library stops it
+   * after an error that it cannot go on from, but the process stays.
+   */
+  public void awaitEnd() throws InterruptedException {
+    ended.await();
+  }
+
+  private void checkConnections() {
+    while (Interruptibles.sleep(CHECK_INTERVAL.toMillis())) {
       try {
-        connectionAcceptor.closeOverdueConnections();
+        for (final ServerConnection connection : connectionAcceptor.getConnections()) {
+          connection.closeIfOverdue();
+          resumeWriting(connection);
+        }
       } catch (final RuntimeException e) {
         // This thread is the only one to check.
-        log.error("Failed to close an overdue connection", e);
+        log.error("Failed to check the connections", e);
       }
+    }
+  }
+
+  /**
+   * The library can miss that there is something to send: once a connection has sent everything, it
+   * stops watching it, even if more was queued at that very moment. That would then wait until
+   * something else is sent, which can take until the client's next ping.
+   */
+  private void resumeWriting(final ServerConnection connection) {
+    if (connection.hasBufferedData()) {
+      onWriteDemand(connection);
     }
   }
 
@@ -113,7 +148,9 @@ public class StandaloneWebsocketServer extends WebSocketServer {
   public ServerHandshakeBuilder onWebsocketHandshakeReceivedAsServer(
       final WebSocket webSocket, final Draft draft, final ClientHandshake request)
       throws InvalidDataException {
-    ((LimitedDraft) draft).setConnection((ServerConnection) webSocket);
+    final ServerConnection connection = (ServerConnection) webSocket;
+    connectionAcceptor.identifyClient(connection, request.getFieldValue("X-Forwarded-For"));
+    ((LimitedDraft) draft).setConnection(connection);
     return super.onWebsocketHandshakeReceivedAsServer(webSocket, draft, request);
   }
 
@@ -170,7 +207,8 @@ public class StandaloneWebsocketServer extends WebSocketServer {
 
   public void shutdown() {
     try {
-      super.stop();
+      // With a reason, so that clients can tell this from a broken connection
+      super.stop(0, "The game server has stopped");
     } catch (final InterruptedException e) {
       Thread.currentThread().interrupt();
       log.warn(

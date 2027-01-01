@@ -13,6 +13,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Singular;
@@ -83,10 +84,14 @@ public class InstalledMapsListing {
   }
 
   public Optional<InstalledMap> findInstalledMapByName(final String mapName) {
+    return findInstalledMapsByName(mapName).findAny();
+  }
+
+  /** Finds several if the map is installed in several folders, whose names don't matter. */
+  private Stream<InstalledMap> findInstalledMapsByName(final String mapName) {
     final String nameToMatch = normalizeName(mapName);
     return installedMaps.stream()
-        .filter(map -> normalizeName(map.getMapName()).equalsIgnoreCase(nameToMatch))
-        .findAny();
+        .filter(map -> normalizeName(map.getMapName()).equalsIgnoreCase(nameToMatch));
   }
 
   /**
@@ -101,6 +106,18 @@ public class InstalledMapsListing {
         .filter(installedMap -> installedMap.getGameNames().contains(gameName))
         .findAny()
         .flatMap(installedMap -> installedMap.getGameXmlFilePath(gameName));
+  }
+
+  /**
+   * Returns the paths to the XML files of a game, looking only in the map called {@code mapName}.
+   * There are several if that is installed in several folders, eg: because an update went to a
+   * folder with the name of the download, and the player had given the old one another name.
+   */
+  public List<Path> findGameXmlPaths(final String mapName, final String gameName) {
+    return findInstalledMapsByName(mapName)
+        .filter(installedMap -> installedMap.getGameNames().contains(gameName))
+        .flatMap(installedMap -> installedMap.getGameXmlFilePath(gameName).stream())
+        .toList();
   }
 
   public boolean hasGame(final String gameName) {
@@ -185,5 +202,18 @@ public class InstalledMapsListing {
           .ifPresent(installedMap -> outOfDate.put(download, installedMap));
     }
     return outOfDate;
+  }
+
+  /**
+   * Finds the download that would install the map called {@code mapName}, or update it. Returns
+   * empty if there is none, or if the map is installed in any folder and not out of date there.
+   */
+  public Optional<MapDownloadItem> findInstallOrUpdate(
+      final String mapName, final Collection<MapDownloadItem> downloads) {
+    return downloads.stream()
+        .filter(download -> normalizeName(download.getMapName()).equals(normalizeName(mapName)))
+        .filter(
+            download -> findInstalledMapsByName(mapName).allMatch(map -> map.isOutOfDate(download)))
+        .findAny();
   }
 }

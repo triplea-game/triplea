@@ -39,6 +39,7 @@ import javax.swing.tree.TreeNode;
 import lombok.extern.slf4j.Slf4j;
 import org.jetbrains.annotations.NonNls;
 import org.triplea.java.ThreadRunner;
+import org.triplea.swing.JTextFieldBuilder;
 import org.triplea.swing.SwingAction;
 
 @Slf4j
@@ -102,7 +103,11 @@ class CommentPanel extends JPanel {
     text = new JTextPane();
     text.setEditable(false);
     text.setFocusable(false);
-    nextMessage = new JTextField(10);
+    nextMessage =
+        JTextFieldBuilder.builder()
+            .columns(10)
+            .maxLength(IEditDelegate.AddCommentRequest.MAX_LENGTH)
+            .build();
     // when enter is pressed, send the message
     final Insets inset = new Insets(3, 3, 3, 3);
     save = new JButton(saveAction);

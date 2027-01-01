@@ -21,7 +21,7 @@ public class GameStep extends GameDataComponent {
   @Nullable private final String displayName;
   @Nullable private final GamePlayer player;
   @Getter private final String delegateName;
-  private int runCount = 0;
+  @Getter private int runCount = 0;
   @Getter private int maxRunCount = -1;
 
   /**
@@ -124,7 +124,7 @@ public class GameStep extends GameDataComponent {
     runCount++;
   }
 
-  void setRunCount(final int count) {
+  public void setRunCount(final int count) {
     runCount = count;
   }
 

@@ -6,16 +6,22 @@ import static games.strategy.triplea.delegate.MockDelegateBridge.whenGetRandom;
 import static games.strategy.triplea.delegate.MockDelegateBridge.withDiceValues;
 import static games.strategy.triplea.delegate.battle.BattleSaves.loadSave;
 import static games.strategy.triplea.delegate.battle.BattleSaves.newRecordingBridge;
+import static games.strategy.triplea.delegate.battle.BattleSaves.readFromText;
+import static games.strategy.triplea.delegate.battle.BattleSaves.readStepsFromText;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import games.strategy.engine.data.GameData;
 import games.strategy.engine.data.Territory;
 import games.strategy.engine.delegate.IDelegateBridge;
+import games.strategy.triplea.delegate.battle.BattleSaves.Steps;
 import games.strategy.triplea.delegate.battle.IBattle.BattleType;
 import games.strategy.triplea.settings.AbstractClientSettingTestCase;
 import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.Parameter;
+import org.junit.jupiter.params.ParameterizedClass;
+import org.junit.jupiter.params.provider.EnumSource;
 
 /**
  * Plays on from saves made in the middle of a normal battle.
@@ -24,7 +30,10 @@ import org.junit.jupiter.api.Test;
  * for {@code OffensiveAaFire}. That one starts a round and is done before anybody is asked for dice
  * or an answer. How a save finds the steps is explained in AGENTS.md next to the battle classes.
  */
+@ParameterizedClass
+@EnumSource
 class MustFightBattleSaveTest extends AbstractClientSettingTestCase {
+  @Parameter private Steps steps;
   private final List<String> events = new ArrayList<>();
 
   @Test
@@ -168,11 +177,21 @@ class MustFightBattleSaveTest extends AbstractClientSettingTestCase {
     assertRussiansWonAndHaveLeft(List.of("battleship", "fighter"), "sea zone 1", gameData);
   }
 
-  private static void fight(
+  private void fight(
       final String battleSite, final GameData gameData, final IDelegateBridge bridge) {
     final BattleDelegate battleDelegate = gameData.getBattleDelegate();
+    if (steps == Steps.FROM_TEXT) {
+      readFromText(gameData);
+    }
     battleDelegate.setDelegateBridgeAndPlayer(bridge);
-    battleDelegate.fightBattle(territory(battleSite, gameData), false, BattleType.NORMAL);
+    final Territory site = territory(battleSite, gameData);
+    if (steps == Steps.CREATED_AGAIN) {
+      final MustFightBattle battle =
+          (MustFightBattle)
+              battleDelegate.getBattleTracker().getPendingBattle(site, BattleType.NORMAL);
+      readStepsFromText(battle, battle.getStack(), battle::createStep);
+    }
+    battleDelegate.fightBattle(site, false, BattleType.NORMAL);
   }
 
   private static void assertRussiansWonAndHaveLeft(

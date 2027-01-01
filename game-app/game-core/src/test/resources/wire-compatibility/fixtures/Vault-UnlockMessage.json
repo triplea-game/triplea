@@ -1,0 +1,7 @@
+{
+  "type": "vault.unlock",
+  "payload": {
+    "number": 7,
+    "secretKey": "CAkKCwwNDg8="
+  }
+}

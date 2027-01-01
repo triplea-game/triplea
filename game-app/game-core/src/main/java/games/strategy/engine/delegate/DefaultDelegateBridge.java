@@ -1,23 +1,24 @@
 package games.strategy.engine.delegate;
 
-import games.strategy.engine.GameOverException;
 import games.strategy.engine.data.Change;
 import games.strategy.engine.data.CompositeChange;
 import games.strategy.engine.data.GameData;
 import games.strategy.engine.data.GamePlayer;
+import games.strategy.engine.display.DisplayMessages;
 import games.strategy.engine.display.IDisplay;
-import games.strategy.engine.framework.AbstractGame;
 import games.strategy.engine.framework.ServerGame;
 import games.strategy.engine.history.IDelegateHistoryWriter;
-import games.strategy.engine.message.MessengerException;
 import games.strategy.engine.player.Player;
+import games.strategy.engine.player.PlayerMessages;
 import games.strategy.engine.random.IRandomSource;
 import games.strategy.engine.random.IRandomStats.DiceType;
 import games.strategy.engine.random.RandomStats;
 import games.strategy.triplea.ResourceLoader;
+import games.strategy.triplea.ai.weak.WeakAi;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.triplea.sound.ISound;
+import org.triplea.sound.SoundMessages;
 
 /** Default implementation of DelegateBridge. */
 @RequiredArgsConstructor
@@ -94,30 +95,25 @@ public class DefaultDelegateBridge implements IDelegateBridge {
 
   @Override
   public Player getRemotePlayer(final GamePlayer gamePlayer) {
-    try {
-      final Object implementor =
-          game.getMessengers().getRemote(ServerGame.getRemoteName(gamePlayer));
-      return (Player) getOutbound(implementor);
-    } catch (final RuntimeException e) {
-      if (e.getCause() instanceof MessengerException) {
-        throw new GameOverException("Game Over!");
-      }
-      throw e;
-    }
+    // Nobody plays the null player, eg: neutral countries
+    return gamePlayer.isNull()
+        ? new WeakAi(gamePlayer.getName())
+        : (Player)
+            getOutbound(
+                new PlayerMessages(
+                    game.getMessengers(),
+                    game.getPlayerManager().getNode(gamePlayer.getName()),
+                    gamePlayer));
   }
 
   @Override
   public IDisplay getDisplayChannelBroadcaster() {
-    final Object implementor =
-        game.getMessengers().getChannelBroadcaster(AbstractGame.getDisplayChannel());
-    return (IDisplay) getOutbound(implementor);
+    return (IDisplay) getOutbound(new DisplayMessages(game.getMessengers()));
   }
 
   @Override
   public ISound getSoundChannelBroadcaster() {
-    final Object implementor =
-        game.getMessengers().getChannelBroadcaster(AbstractGame.getSoundChannel());
-    return (ISound) getOutbound(implementor);
+    return (ISound) getOutbound(new SoundMessages(game.getMessengers()));
   }
 
   @Override

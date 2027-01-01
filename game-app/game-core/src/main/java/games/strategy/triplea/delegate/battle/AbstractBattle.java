@@ -11,8 +11,6 @@ import games.strategy.engine.data.TerritoryEffect;
 import games.strategy.engine.data.Unit;
 import games.strategy.engine.data.changefactory.ChangeFactory;
 import games.strategy.engine.delegate.IDelegateBridge;
-import games.strategy.engine.player.Player;
-import games.strategy.triplea.ai.weak.WeakAi;
 import games.strategy.triplea.delegate.Matches;
 import games.strategy.triplea.delegate.TerritoryEffectHelper;
 import games.strategy.triplea.delegate.TransportTracker;
@@ -36,7 +34,7 @@ import org.triplea.java.collections.IntegerMap;
 abstract class AbstractBattle implements IBattle {
   private static final long serialVersionUID = 871090498661731337L;
 
-  final UUID battleId = UUID.randomUUID();
+  final UUID battleId;
 
   /**
    * In headless mode we should NOT access any Delegates. In headless mode we are just being used to
@@ -77,6 +75,7 @@ abstract class AbstractBattle implements IBattle {
       final BattleTracker battleTracker,
       final BattleType battleType,
       final GameData data) {
+    battleId = UUID.randomUUID();
     this.battleTracker = battleTracker;
     this.attacker = attacker;
     this.battleSite = battleSite;
@@ -87,6 +86,18 @@ abstract class AbstractBattle implements IBattle {
     defender = findDefender(battleSite, attacker, data);
     // Make sure that if any of the incoming data is null, we are still OK
     // (tests and mockbattle use null for a lot of this stuff)
+  }
+
+  /** Restores a battle from a save, whatever the territory looks like by now. */
+  AbstractBattle(final SavedBattle saved) {
+    battleId = saved.id();
+    battleTracker = saved.tracker();
+    attacker = saved.attacker();
+    defender = saved.defender();
+    battleSite = saved.site();
+    battleType = saved.type();
+    isBombingRun = battleType.isBombingRun();
+    gameData = saved.gameData();
   }
 
   @Override
@@ -322,17 +333,5 @@ abstract class AbstractBattle implements IBattle {
 
   void markDamaged(final Collection<Unit> damaged, final IDelegateBridge bridge) {
     BattleDelegate.markDamaged(damaged, bridge, battleSite);
-  }
-
-  protected static Player getRemote(final IDelegateBridge bridge) {
-    return bridge.getRemotePlayer();
-  }
-
-  protected static Player getRemote(final GamePlayer player, final IDelegateBridge bridge) {
-    // if its the null player, return a do nothing proxy
-    if (player.isNull()) {
-      return new WeakAi(player.getName());
-    }
-    return bridge.getRemotePlayer(player);
   }
 }

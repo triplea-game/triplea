@@ -1,0 +1,9 @@
+{
+  "type": "player.shouldBomberBombRequest",
+  "payload": {
+    "territory": {
+      "kind": "territory",
+      "key": "Germany"
+    }
+  }
+}

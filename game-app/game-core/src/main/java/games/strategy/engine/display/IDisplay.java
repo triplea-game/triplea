@@ -1,12 +1,19 @@
 package games.strategy.engine.display;
 
+import games.strategy.engine.data.GameData;
 import games.strategy.engine.data.GamePlayer;
-import games.strategy.engine.data.PlayerList;
 import games.strategy.engine.data.Territory;
 import games.strategy.engine.data.Unit;
-import games.strategy.engine.data.UnitsList;
+import games.strategy.engine.message.GameMessage;
+import games.strategy.engine.message.GameMessageType;
 import games.strategy.engine.message.IChannelSubscriber;
 import games.strategy.engine.message.RemoteActionCode;
+import games.strategy.engine.message.SenderRule;
+import games.strategy.engine.message.wire.DiceRollData;
+import games.strategy.engine.message.wire.DiceRollData.DieRollData;
+import games.strategy.engine.message.wire.EntityRef;
+import games.strategy.engine.message.wire.UnitDependents;
+import games.strategy.net.Messengers;
 import games.strategy.triplea.delegate.DiceRoll;
 import games.strategy.triplea.delegate.Die;
 import games.strategy.triplea.delegate.battle.IBattle.BattleType;
@@ -14,15 +21,8 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import java.util.function.Consumer;
-import java.util.stream.Collectors;
-import javax.annotation.Nonnull;
+import javax.annotation.Nullable;
 import lombok.AllArgsConstructor;
-import lombok.Builder;
-import lombok.Value;
-import org.triplea.http.client.web.socket.MessageEnvelope;
-import org.triplea.http.client.web.socket.messages.MessageType;
-import org.triplea.http.client.web.socket.messages.WebSocketMessage;
 import org.triplea.java.RemoveOnNextMajorRelease;
 
 /**
@@ -30,6 +30,43 @@ import org.triplea.java.RemoveOnNextMajorRelease;
  * Display may interact with many {@link games.strategy.engine.player.Player}s.
  */
 public interface IDisplay extends IChannelSubscriber {
+  static void registerHandlers(final Messengers messengers, final GameData gameData) {
+    messengers.registerAction(ReportMessageToAllMessage.TYPE, ReportMessageToAllMessage::accept);
+    messengers.registerAction(ListBattleStepsMessage.TYPE, ListBattleStepsMessage::accept);
+    messengers.registerAction(BattleEndMessage.TYPE, BattleEndMessage::accept);
+    messengers.registerAction(BombingResultsMessage.TYPE, BombingResultsMessage::accept);
+    messengers.registerAction(NotifyDiceMessage.TYPE, NotifyDiceMessage::accept);
+    messengers.registerAction(GoToBattleStepMessage.TYPE, GoToBattleStepMessage::accept);
+    messengers.registerAction(
+        ReportMessageToPlayersMessage.TYPE,
+        (final ReportMessageToPlayersMessage message, final IDisplay display) ->
+            message.accept(display, gameData));
+    messengers.registerAction(
+        ShowBattleMessage.TYPE,
+        (final ShowBattleMessage message, final IDisplay display) ->
+            message.accept(display, gameData));
+    messengers.registerAction(
+        CasualtyNotificationMessage.TYPE,
+        (final CasualtyNotificationMessage message, final IDisplay display) ->
+            message.accept(display, gameData));
+    messengers.registerAction(
+        DeadUnitNotificationMessage.TYPE,
+        (final DeadUnitNotificationMessage message, final IDisplay display) ->
+            message.accept(display, gameData));
+    messengers.registerAction(
+        ChangedUnitsNotificationMessage.TYPE,
+        (final ChangedUnitsNotificationMessage message, final IDisplay display) ->
+            message.accept(display, gameData));
+    messengers.registerAction(
+        NotifyRetreatMessage.TYPE,
+        (final NotifyRetreatMessage message, final IDisplay display) ->
+            message.accept(display, gameData));
+    messengers.registerAction(
+        NotifyUnitsRetreatingMessage.TYPE,
+        (final NotifyUnitsRetreatingMessage message, final IDisplay display) ->
+            message.accept(display, gameData));
+  }
+
   /**
    * Sends a message to all TripleAFrame that have joined the game, possibly including observers.
    */
@@ -41,22 +78,21 @@ public interface IDisplay extends IChannelSubscriber {
       boolean doNotIncludeClients,
       boolean doNotIncludeObservers);
 
-  @Builder
   @AllArgsConstructor
-  class BroadcastMessageMessage implements WebSocketMessage {
-    public static final MessageType<BroadcastMessageMessage> TYPE =
-        MessageType.of(BroadcastMessageMessage.class);
+  class ReportMessageToAllMessage implements GameMessage {
+    public static final GameMessageType<ReportMessageToAllMessage> TYPE =
+        GameMessageType.of(
+            "display.reportMessageToAll", SenderRule.ENGINE, ReportMessageToAllMessage.class);
 
-    @Nonnull private final String message;
-    @Nonnull private final String title;
+    private final String message;
+    private final String title;
+    private final boolean doNotIncludeHost;
+    private final boolean doNotIncludeClients;
+    private final boolean doNotIncludeObservers;
 
-    @Override
-    public MessageEnvelope toEnvelope() {
-      return MessageEnvelope.packageMessage(TYPE, this);
-    }
-
-    public void invokeCallback(IDisplay iDisplay) {
-      iDisplay.reportMessageToAll(message, title, true, false, true);
+    public void accept(final IDisplay display) {
+      display.reportMessageToAll(
+          message, title, doNotIncludeHost, doNotIncludeClients, doNotIncludeObservers);
     }
   }
 
@@ -85,9 +121,9 @@ public interface IDisplay extends IChannelSubscriber {
    * @param attacker - PlayerId of attacker
    * @param defender - PlayerId of defender
    */
+  @RemoteActionCode(12)
   @RemoveOnNextMajorRelease(
       "Remove isAmphibious, amphibiousLandAttackers, dependentUnits, and battleTitle")
-  @RemoteActionCode(12)
   void showBattle(
       UUID battleId,
       Territory location,
@@ -148,9 +184,10 @@ public interface IDisplay extends IChannelSubscriber {
   @RemoteActionCode(1)
   void bombingResults(UUID battleId, List<Die> dice, int cost);
 
-  class BombingResultsMessage implements WebSocketMessage {
-    public static final MessageType<IDisplay.BombingResultsMessage> TYPE =
-        MessageType.of(IDisplay.BombingResultsMessage.class);
+  class BombingResultsMessage implements GameMessage {
+    public static final GameMessageType<IDisplay.BombingResultsMessage> TYPE =
+        GameMessageType.of(
+            "display.bombingResults", SenderRule.ENGINE, IDisplay.BombingResultsMessage.class);
 
     private final String battleId;
     private final List<DieRollData> diceData;
@@ -158,17 +195,12 @@ public interface IDisplay extends IChannelSubscriber {
 
     public BombingResultsMessage(final UUID battleId, final List<Die> dice, final int cost) {
       this.battleId = battleId.toString();
-      this.diceData = dice.stream().map(DieRollData::new).collect(Collectors.toList());
+      this.diceData = DieRollData.of(dice);
       this.cost = cost;
     }
 
-    @Override
-    public MessageEnvelope toEnvelope() {
-      return MessageEnvelope.packageMessage(TYPE, this);
-    }
-
     public void accept(final IDisplay display) {
-      display.bombingResults(UUID.fromString(battleId), DieRollData.toDieList(diceData), cost);
+      display.bombingResults(UUID.fromString(battleId), DieRollData.toDice(diceData), cost);
     }
   }
 
@@ -176,59 +208,51 @@ public interface IDisplay extends IChannelSubscriber {
   @RemoteActionCode(9)
   void notifyRetreat(String shortMessage, String message, String step, GamePlayer retreatingPlayer);
 
-  @Builder
-  class NotifyRetreatMessage implements WebSocketMessage {
-    public static final MessageType<NotifyRetreatMessage> TYPE =
-        MessageType.of(NotifyRetreatMessage.class);
+  class NotifyRetreatMessage implements GameMessage {
+    public static final GameMessageType<NotifyRetreatMessage> TYPE =
+        GameMessageType.of("display.notifyRetreat", SenderRule.ENGINE, NotifyRetreatMessage.class);
 
-    @Nonnull private final String shortMessage;
-    @Nonnull private final String message;
-    @Nonnull private final String step;
-    @Nonnull private final String retreatingPlayerName;
+    private final String shortMessage;
+    private final String message;
+    private final String step;
+    private final EntityRef retreatingPlayer;
 
-    @Override
-    public MessageEnvelope toEnvelope() {
-      return MessageEnvelope.packageMessage(TYPE, this);
+    public NotifyRetreatMessage(
+        final String shortMessage,
+        final String message,
+        final String step,
+        final GamePlayer retreatingPlayer) {
+      this.shortMessage = shortMessage;
+      this.message = message;
+      this.step = step;
+      this.retreatingPlayer = EntityRef.of(retreatingPlayer);
     }
 
-    public void accept(final IDisplay display, final PlayerList playerlist) {
-      display.notifyRetreat(
-          shortMessage, message, step, playerlist.getPlayerId(retreatingPlayerName));
+    public void accept(final IDisplay display, final GameData gameData) {
+      display.notifyRetreat(shortMessage, message, step, retreatingPlayer.resolvePlayer(gameData));
     }
   }
 
   @RemoteActionCode(8)
   void notifyRetreat(UUID battleId, Collection<Unit> retreating);
 
-  class NotifyUnitsRetreatingMessage implements WebSocketMessage {
-    public static final MessageType<NotifyUnitsRetreatingMessage> TYPE =
-        MessageType.of(NotifyUnitsRetreatingMessage.class);
+  class NotifyUnitsRetreatingMessage implements GameMessage {
+    public static final GameMessageType<NotifyUnitsRetreatingMessage> TYPE =
+        GameMessageType.of(
+            "display.notifyUnitsRetreating", SenderRule.ENGINE, NotifyUnitsRetreatingMessage.class);
 
-    @Nonnull private final String battleId;
-    @Nonnull private final Collection<String> retreatingUnitIds;
+    private final String battleId;
+    private final List<EntityRef> retreatingUnits;
 
     public NotifyUnitsRetreatingMessage(
         final UUID battleId, final Collection<Unit> retreatingUnits) {
       this.battleId = battleId.toString();
-      this.retreatingUnitIds =
-          retreatingUnits.stream()
-              .map(Unit::getId)
-              .map(UUID::toString)
-              .collect(Collectors.toList());
+      this.retreatingUnits = EntityRef.ofUnits(retreatingUnits);
     }
 
-    @Override
-    public MessageEnvelope toEnvelope() {
-      return MessageEnvelope.packageMessage(TYPE, this);
-    }
-
-    public void accept(final IDisplay display, final UnitsList unitsList) {
+    public void accept(final IDisplay display, final GameData gameData) {
       display.notifyRetreat(
-          UUID.fromString(battleId),
-          retreatingUnitIds.stream()
-              .map(UUID::fromString)
-              .map(unitsList::get)
-              .collect(Collectors.toList()));
+          UUID.fromString(battleId), EntityRef.resolveUnits(retreatingUnits, gameData));
     }
   }
 
@@ -236,37 +260,20 @@ public interface IDisplay extends IChannelSubscriber {
   @RemoteActionCode(7)
   void notifyDice(DiceRoll dice, String stepName);
 
-  @Builder
-  @AllArgsConstructor
-  class NotifyDiceMessage implements WebSocketMessage {
-    public static final MessageType<NotifyDiceMessage> TYPE =
-        MessageType.of(NotifyDiceMessage.class);
+  class NotifyDiceMessage implements GameMessage {
+    public static final GameMessageType<NotifyDiceMessage> TYPE =
+        GameMessageType.of("display.notifyDice", SenderRule.ENGINE, NotifyDiceMessage.class);
 
     private final String stepName;
-    private final List<DieRollData> diceRollData;
-    private final int diceRollHits;
-    private final double diceRollExpectedHits;
-    private final String playerName;
+    private final DiceRollData dice;
 
-    public NotifyDiceMessage(
-        final DiceRoll diceRoll, final String stepName, final String playerName) {
+    public NotifyDiceMessage(final DiceRoll dice, final String stepName) {
       this.stepName = stepName;
-      diceRollExpectedHits = diceRoll.getExpectedHits();
-      diceRollHits = diceRoll.getHits();
-      diceRollData =
-          diceRoll.getRolls().stream().map(DieRollData::new).collect(Collectors.toList());
-      this.playerName = playerName;
-    }
-
-    @Override
-    public MessageEnvelope toEnvelope() {
-      return MessageEnvelope.packageMessage(TYPE, this);
+      this.dice = new DiceRollData(dice);
     }
 
     public void accept(final IDisplay display) {
-      final List<Die> rolls = DieRollData.toDieList(diceRollData);
-      DiceRoll diceRoll = new DiceRoll(rolls, diceRollHits, diceRollExpectedHits, playerName);
-      display.notifyDice(diceRoll, stepName);
+      display.notifyDice(dice.toDiceRoll(), stepName);
     }
   }
 
@@ -274,19 +281,14 @@ public interface IDisplay extends IChannelSubscriber {
   void gotoBattleStep(UUID battleId, String step);
 
   @AllArgsConstructor
-  class GoToBattleStepMessage implements WebSocketMessage, Consumer<IDisplay> {
-    public static final MessageType<GoToBattleStepMessage> TYPE =
-        MessageType.of(GoToBattleStepMessage.class);
+  class GoToBattleStepMessage implements GameMessage {
+    public static final GameMessageType<GoToBattleStepMessage> TYPE =
+        GameMessageType.of(
+            "display.goToBattleStep", SenderRule.ENGINE, GoToBattleStepMessage.class);
 
     private final String battleStepUuid;
     private final String battleStepName;
 
-    @Override
-    public MessageEnvelope toEnvelope() {
-      return MessageEnvelope.packageMessage(TYPE, this);
-    }
-
-    @Override
     public void accept(final IDisplay display) {
       display.gotoBattleStep(UUID.fromString(battleStepUuid), battleStepName);
     }
@@ -295,43 +297,247 @@ public interface IDisplay extends IChannelSubscriber {
   @RemoteActionCode(13)
   void shutDown();
 
-  class DisplayShutdownMessage implements WebSocketMessage, Consumer<IDisplay> {
-    public static final MessageType<DisplayShutdownMessage> TYPE =
-        MessageType.of(DisplayShutdownMessage.class);
+  class ReportMessageToPlayersMessage implements GameMessage {
+    public static final GameMessageType<ReportMessageToPlayersMessage> TYPE =
+        GameMessageType.of(
+            "display.reportMessageToPlayers",
+            SenderRule.ENGINE,
+            ReportMessageToPlayersMessage.class);
 
-    @Override
-    public MessageEnvelope toEnvelope() {
-      return MessageEnvelope.packageMessage(TYPE, this);
+    private final List<EntityRef> playersToSendTo;
+    @Nullable private final List<EntityRef> butNotThesePlayers;
+    private final String message;
+    private final String title;
+
+    public ReportMessageToPlayersMessage(
+        final Collection<GamePlayer> playersToSendTo,
+        @Nullable final Collection<GamePlayer> butNotThesePlayers,
+        final String message,
+        final String title) {
+      this.playersToSendTo = EntityRef.ofPlayers(playersToSendTo);
+      this.butNotThesePlayers = EntityRef.ofPlayers(butNotThesePlayers);
+      this.message = message;
+      this.title = title;
     }
 
-    @Override
-    public void accept(final IDisplay display) {
-      display.shutDown();
+    public void accept(final IDisplay display, final GameData gameData) {
+      display.reportMessageToPlayers(
+          EntityRef.resolvePlayers(playersToSendTo, gameData),
+          EntityRef.resolvePlayers(butNotThesePlayers, gameData),
+          message,
+          title);
     }
   }
 
-  @Value
-  class DieRollData {
-    String type;
-    int rolledAt;
-    int value;
+  class ShowBattleMessage implements GameMessage {
+    public static final GameMessageType<ShowBattleMessage> TYPE =
+        GameMessageType.of("display.showBattle", SenderRule.ENGINE, ShowBattleMessage.class);
 
-    public DieRollData(final Die die) {
-      this.type = die.getType().toString();
-      this.rolledAt = die.getRolledAt();
-      this.value = die.getValue();
+    private final String battleId;
+    private final EntityRef location;
+    private final String battleTitle;
+    private final List<EntityRef> attackingUnits;
+    private final List<EntityRef> defendingUnits;
+    private final List<EntityRef> killedUnits;
+    private final List<EntityRef> attackingWaitingToDie;
+    private final List<EntityRef> defendingWaitingToDie;
+    private final List<UnitDependents> dependentUnits;
+    private final EntityRef attacker;
+    private final EntityRef defender;
+    private final boolean isAmphibious;
+    private final String battleType;
+    private final List<EntityRef> amphibiousLandAttackers;
+
+    public ShowBattleMessage(
+        final UUID battleId,
+        final Territory location,
+        final String battleTitle,
+        final Collection<Unit> attackingUnits,
+        final Collection<Unit> defendingUnits,
+        final Collection<Unit> killedUnits,
+        final Collection<Unit> attackingWaitingToDie,
+        final Collection<Unit> defendingWaitingToDie,
+        final Map<Unit, Collection<Unit>> dependentUnits,
+        final GamePlayer attacker,
+        final GamePlayer defender,
+        final boolean isAmphibious,
+        final BattleType battleType,
+        final Collection<Unit> amphibiousLandAttackers) {
+      this.battleId = battleId.toString();
+      this.location = EntityRef.of(location);
+      this.battleTitle = battleTitle;
+      this.attackingUnits = EntityRef.ofUnits(attackingUnits);
+      this.defendingUnits = EntityRef.ofUnits(defendingUnits);
+      this.killedUnits = EntityRef.ofUnits(killedUnits);
+      this.attackingWaitingToDie = EntityRef.ofUnits(attackingWaitingToDie);
+      this.defendingWaitingToDie = EntityRef.ofUnits(defendingWaitingToDie);
+      this.dependentUnits = UnitDependents.of(dependentUnits);
+      this.attacker = EntityRef.of(attacker);
+      this.defender = EntityRef.of(defender);
+      this.isAmphibious = isAmphibious;
+      this.battleType = battleType.name();
+      this.amphibiousLandAttackers = EntityRef.ofUnits(amphibiousLandAttackers);
     }
 
-    static List<Die> toDieList(final List<DieRollData> diceRollData) {
-      return diceRollData.stream()
-          .map(
-              dieRollData ->
-                  Die.builder()
-                      .rolledAt(dieRollData.rolledAt)
-                      .value(dieRollData.value)
-                      .type(Die.DieType.valueOf(dieRollData.type))
-                      .build())
-          .collect(Collectors.toList());
+    public void accept(final IDisplay display, final GameData gameData) {
+      display.showBattle(
+          UUID.fromString(battleId),
+          location.resolveTerritory(gameData),
+          battleTitle,
+          EntityRef.resolveUnits(attackingUnits, gameData),
+          EntityRef.resolveUnits(defendingUnits, gameData),
+          EntityRef.resolveUnits(killedUnits, gameData),
+          EntityRef.resolveUnits(attackingWaitingToDie, gameData),
+          EntityRef.resolveUnits(defendingWaitingToDie, gameData),
+          UnitDependents.resolve(dependentUnits, gameData),
+          attacker.resolvePlayer(gameData),
+          defender.resolvePlayer(gameData),
+          isAmphibious,
+          BattleType.valueOf(battleType),
+          EntityRef.resolveUnits(amphibiousLandAttackers, gameData));
+    }
+  }
+
+  class ListBattleStepsMessage implements GameMessage {
+    public static final GameMessageType<ListBattleStepsMessage> TYPE =
+        GameMessageType.of(
+            "display.listBattleSteps", SenderRule.ENGINE, ListBattleStepsMessage.class);
+
+    private final String battleId;
+    private final List<String> steps;
+
+    public ListBattleStepsMessage(final UUID battleId, final List<String> steps) {
+      this.battleId = battleId.toString();
+      this.steps = List.copyOf(steps);
+    }
+
+    public void accept(final IDisplay display) {
+      display.listBattleSteps(UUID.fromString(battleId), steps);
+    }
+  }
+
+  class BattleEndMessage implements GameMessage {
+    public static final GameMessageType<BattleEndMessage> TYPE =
+        GameMessageType.of("display.battleEnd", SenderRule.ENGINE, BattleEndMessage.class);
+
+    private final String battleId;
+    private final String message;
+
+    public BattleEndMessage(final UUID battleId, final String message) {
+      this.battleId = battleId.toString();
+      this.message = message;
+    }
+
+    public void accept(final IDisplay display) {
+      display.battleEnd(UUID.fromString(battleId), message);
+    }
+  }
+
+  class CasualtyNotificationMessage implements GameMessage {
+    public static final GameMessageType<CasualtyNotificationMessage> TYPE =
+        GameMessageType.of(
+            "display.casualtyNotification", SenderRule.ENGINE, CasualtyNotificationMessage.class);
+
+    private final String battleId;
+    private final String step;
+    private final DiceRollData dice;
+    private final EntityRef player;
+    private final List<EntityRef> killed;
+    private final List<EntityRef> damaged;
+    private final List<UnitDependents> dependents;
+
+    public CasualtyNotificationMessage(
+        final UUID battleId,
+        final String step,
+        final DiceRoll dice,
+        final GamePlayer player,
+        final Collection<Unit> killed,
+        final Collection<Unit> damaged,
+        final Map<Unit, Collection<Unit>> dependents) {
+      this.battleId = battleId.toString();
+      this.step = step;
+      this.dice = new DiceRollData(dice);
+      this.player = EntityRef.of(player);
+      this.killed = EntityRef.ofUnits(killed);
+      this.damaged = EntityRef.ofUnits(damaged);
+      this.dependents = UnitDependents.of(dependents);
+    }
+
+    public void accept(final IDisplay display, final GameData gameData) {
+      display.casualtyNotification(
+          UUID.fromString(battleId),
+          step,
+          dice.toDiceRoll(),
+          player.resolvePlayer(gameData),
+          EntityRef.resolveUnits(killed, gameData),
+          EntityRef.resolveUnits(damaged, gameData),
+          UnitDependents.resolve(dependents, gameData));
+    }
+  }
+
+  class DeadUnitNotificationMessage implements GameMessage {
+    public static final GameMessageType<DeadUnitNotificationMessage> TYPE =
+        GameMessageType.of(
+            "display.deadUnitNotification", SenderRule.ENGINE, DeadUnitNotificationMessage.class);
+
+    private final String battleId;
+    private final EntityRef player;
+    private final List<EntityRef> dead;
+    private final List<UnitDependents> dependents;
+
+    public DeadUnitNotificationMessage(
+        final UUID battleId,
+        final GamePlayer player,
+        final Collection<Unit> dead,
+        final Map<Unit, Collection<Unit>> dependents) {
+      this.battleId = battleId.toString();
+      this.player = EntityRef.of(player);
+      this.dead = EntityRef.ofUnits(dead);
+      this.dependents = UnitDependents.of(dependents);
+    }
+
+    public void accept(final IDisplay display, final GameData gameData) {
+      display.deadUnitNotification(
+          UUID.fromString(battleId),
+          player.resolvePlayer(gameData),
+          EntityRef.resolveUnits(dead, gameData),
+          UnitDependents.resolve(dependents, gameData));
+    }
+  }
+
+  class ChangedUnitsNotificationMessage implements GameMessage {
+    public static final GameMessageType<ChangedUnitsNotificationMessage> TYPE =
+        GameMessageType.of(
+            "display.changedUnitsNotification",
+            SenderRule.ENGINE,
+            ChangedUnitsNotificationMessage.class);
+
+    private final String battleId;
+    private final EntityRef player;
+    private final List<EntityRef> removedUnits;
+    @Nullable private final List<EntityRef> addedUnits;
+    @Nullable private final List<UnitDependents> dependents;
+
+    public ChangedUnitsNotificationMessage(
+        final UUID battleId,
+        final GamePlayer player,
+        final Collection<Unit> removedUnits,
+        @Nullable final Collection<Unit> addedUnits,
+        @Nullable final Map<Unit, Collection<Unit>> dependents) {
+      this.battleId = battleId.toString();
+      this.player = EntityRef.of(player);
+      this.removedUnits = EntityRef.ofUnits(removedUnits);
+      this.addedUnits = EntityRef.ofUnits(addedUnits);
+      this.dependents = UnitDependents.of(dependents);
+    }
+
+    public void accept(final IDisplay display, final GameData gameData) {
+      display.changedUnitsNotification(
+          UUID.fromString(battleId),
+          player.resolvePlayer(gameData),
+          EntityRef.resolveUnits(removedUnits, gameData),
+          EntityRef.resolveUnits(addedUnits, gameData),
+          UnitDependents.resolve(dependents, gameData));
     }
   }
 }

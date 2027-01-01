@@ -32,7 +32,6 @@ import javax.swing.SwingUtilities;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
-import org.triplea.java.concurrency.AsyncRunner;
 import org.triplea.swing.JButtonBuilder;
 import org.triplea.swing.SwingComponents;
 import org.triplea.swing.key.binding.KeyCode;
@@ -49,6 +48,7 @@ public abstract class AbstractMovePanel extends ActionPanel {
   private boolean waitingForHost = false;
   private MoveDescription moveMessage;
   private List<UndoableMove> undoableMoves;
+  private volatile CompletableFuture<Void> movesUpdate = CompletableFuture.completedFuture(null);
 
   @Getter(AccessLevel.PACKAGE)
   private PlayerBridge playerBridge;
@@ -297,8 +297,13 @@ public abstract class AbstractMovePanel extends ActionPanel {
         () -> {
           setUpSpecific();
           this.playerBridge = bridge;
-          AsyncRunner.runAsync(this::updateMoves)
-              .exceptionally(e -> log.warn("Failed to receive move updates", e));
+          movesUpdate =
+              CompletableFuture.runAsync(this::updateMoves)
+                  .exceptionally(
+                      e -> {
+                        log.warn("Failed to receive move updates", e);
+                        return null;
+                      });
 
           if (listening) {
             throw new IllegalStateException("Not listening");
@@ -356,6 +361,8 @@ public abstract class AbstractMovePanel extends ActionPanel {
   }
 
   final void cleanUpOffEdt() {
+    // The step can end as soon as this returns, and the host answers only until then
+    movesUpdate.join();
     SwingUtilities.invokeLater(
         () -> {
           if (!listening) {

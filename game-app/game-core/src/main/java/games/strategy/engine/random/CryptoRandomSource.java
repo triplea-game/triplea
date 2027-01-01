@@ -4,6 +4,10 @@ import com.google.common.annotations.VisibleForTesting;
 import games.strategy.engine.data.GamePlayer;
 import games.strategy.engine.framework.IGame;
 import games.strategy.engine.framework.ServerGame;
+import games.strategy.engine.message.GameMessage;
+import games.strategy.engine.message.GameMessageType;
+import games.strategy.engine.message.wire.IntArrayResponse;
+import games.strategy.engine.message.wire.VoidAck;
 import games.strategy.engine.vault.Vault;
 import games.strategy.engine.vault.VaultId;
 import java.nio.ByteBuffer;
@@ -112,17 +116,33 @@ public class CryptoRandomSource implements IRandomSource {
     // lock it so the client knows that its there, but cant read it
     final VaultId localId = vault.lock(intsToBytes(localRandom));
     // ask the remote to generate numbers
-    final IRemoteRandom remote =
-        (IRemoteRandom)
-            game.getMessengers().getRemote(ServerGame.getRemoteRandomName(remotePlayer));
-    final int[] remoteNumbers = remote.generate(max, count, annotation, localId);
+    final int[] remoteNumbers =
+        askRemotePlayer(
+                new IRemoteRandom.GenerateRequest(max, count, annotation, localId.getNumber()),
+                IntArrayResponse.TYPE)
+            .getValues();
 
     // unlock ours, tell the client he can verify. Both sides' numbers are already fixed, so the
     // roll doesn't have to wait for the answer.
     vault.unlock(localId);
-    verification = CompletableFuture.runAsync(remote::verifyNumbers);
+    verification =
+        CompletableFuture.runAsync(
+            () -> {
+              askRemotePlayer(new IRemoteRandom.VerifyNumbersRequest(), VoidAck.TYPE);
+              vault.release(localId);
+            });
     // finally, we join the two together to get the real value
     return mix(localRandom, remoteNumbers, max);
+  }
+
+  private <R extends GameMessage> R askRemotePlayer(
+      final GameMessage request, final GameMessageType<R> replyType) {
+    return game.getMessengers()
+        .invokeRemoteMessage(
+            game.getPlayerManager().getNode(remotePlayer.getName()),
+            ServerGame.getRemoteRandomName(remotePlayer),
+            request,
+            replyType);
   }
 
   private void awaitVerification() {

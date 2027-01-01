@@ -15,6 +15,7 @@ import games.strategy.engine.data.changefactory.ChangeFactory;
 import games.strategy.engine.data.properties.GameProperties;
 import games.strategy.engine.framework.I18n;
 import games.strategy.engine.message.IRemote;
+import games.strategy.engine.player.PlayerQuestions;
 import games.strategy.triplea.Constants;
 import games.strategy.triplea.Properties;
 import games.strategy.triplea.UnitUtils;
@@ -101,7 +102,7 @@ public abstract class AbstractPlaceDelegate extends BaseTripleADelegate
   @Override
   public boolean delegateCurrentlyRequiresUserInput() {
     // nothing to place
-    return !(player == null || (player.getUnitCollection().isEmpty() && getPlacementsMade() == 0));
+    return !(player == null || (player.getUnitCollection().isEmpty() && placements.isEmpty()));
   }
 
   protected void removeAirThatCantLand() {
@@ -146,11 +147,6 @@ public abstract class AbstractPlaceDelegate extends BaseTripleADelegate
       alreadyProducedUnits.addAll(produced.get(t));
     }
     return alreadyProducedUnits;
-  }
-
-  @Override
-  public int getPlacementsMade() {
-    return placements.size();
   }
 
   void setProduced(final Map<Territory, Collection<Unit>> produced) {
@@ -559,9 +555,18 @@ public abstract class AbstractPlaceDelegate extends BaseTripleADelegate
       return null;
     }
     final List<Unit> fighters = producer.getMatches(ownedFighters);
-    final Collection<Unit> movedFighters =
-        bridge.getRemotePlayer().getNumberOfFightersToMoveToNewCarrier(fighters, producer);
-    if (movedFighters == null || movedFighters.isEmpty()) {
+    // The player isn't told how many fit
+    final Collection<Unit> movedFighters = new ArrayList<>();
+    for (final Unit chosenFighter :
+        PlayerQuestions.getNumberOfFightersToMoveToNewCarrier(
+            bridge, bridge.getGamePlayer(), fighters, producer)) {
+      capacity -= AirMovementValidator.carrierCost(List.of(chosenFighter));
+      if (capacity < 0) {
+        break;
+      }
+      movedFighters.add(chosenFighter);
+    }
+    if (movedFighters.isEmpty()) {
       return null;
     }
     final Change change = ChangeFactory.moveUnits(producer, at, movedFighters);
@@ -604,7 +609,7 @@ public abstract class AbstractPlaceDelegate extends BaseTripleADelegate
   private static Optional<String> playerHasEnoughUnits(
       final Collection<Unit> units, final GamePlayer player) {
     // make sure the player has enough units in hand to place
-    if (!player.getUnits().containsAll(units)) {
+    if (!player.getUnits().containsAll(units) || units.stream().distinct().count() < units.size()) {
       return Optional.of(I18n.text("rules.AbstractPlaceDelegate.notEnoughUnits"));
     }
     return Optional.empty();

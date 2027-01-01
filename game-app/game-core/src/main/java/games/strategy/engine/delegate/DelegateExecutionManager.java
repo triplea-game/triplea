@@ -3,7 +3,6 @@ package games.strategy.engine.delegate;
 import static com.google.common.base.Preconditions.checkState;
 
 import games.strategy.engine.GameOverException;
-import games.strategy.engine.message.MessengerException;
 import games.strategy.engine.message.WrappedInvocationHandler;
 import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.InvocationTargetException;
@@ -78,11 +77,8 @@ public class DelegateExecutionManager {
           try {
             return method.invoke(implementor, args);
           } catch (final InvocationTargetException e) {
-            if (e.getCause() instanceof MessengerException) {
-              throw new GameOverException("Game Over!");
-            }
             assertGameNotOver();
-            throw e;
+            throw e.getCause();
           } finally {
             if (threadLocks) {
               enterDelegateExecution();

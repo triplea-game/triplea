@@ -1,20 +1,20 @@
 package games.strategy.engine.vault;
 
+import static org.awaitility.Awaitility.await;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import games.strategy.engine.message.ChannelMessenger;
-import games.strategy.engine.message.IChannelMessenger;
-import games.strategy.engine.message.unifiedmessenger.UnifiedMessenger;
 import games.strategy.net.ClientMessenger;
 import games.strategy.net.IMessenger;
 import games.strategy.net.IServerMessenger;
 import games.strategy.net.MessengerTestUtils;
+import games.strategy.net.Messengers;
 import games.strategy.net.Node;
 import games.strategy.net.TestServerMessenger;
 import java.io.IOException;
@@ -44,10 +44,14 @@ class VaultTest {
     final int serverPort = serverMessenger.getLocalNode().getSocketAddress().getPort();
     clientMessenger =
         new ClientMessenger("localhost", serverPort, "client1", SystemId.of("system-id"));
-    final UnifiedMessenger serverUnifiedMessenger = new UnifiedMessenger(serverMessenger);
-    final UnifiedMessenger clientUnifiedMessenger = new UnifiedMessenger(clientMessenger);
-    serverVault = new Vault(new ChannelMessenger(serverUnifiedMessenger));
-    clientVault = new Vault(new ChannelMessenger(clientUnifiedMessenger));
+    serverVault = newVault(serverMessenger);
+    clientVault = newVault(clientMessenger);
+  }
+
+  private static Vault newVault(final IMessenger messenger) {
+    final Messengers messengers = new Messengers(messenger);
+    Vault.registerHandlers(messengers);
+    return new Vault(messengers);
   }
 
   @AfterEach
@@ -59,11 +63,9 @@ class VaultTest {
   @Test
   void testLocal() throws Exception {
     final IServerMessenger messenger = mock(IServerMessenger.class);
+    when(messenger.newGameMessenger(any())).thenCallRealMethod();
     when(messenger.getLocalNode()).thenReturn(new Node("dummy", InetAddress.getLocalHost(), 0));
-    final UnifiedMessenger unifiedMessenger = new UnifiedMessenger(messenger);
-    final ChannelMessenger channelMessenger = new ChannelMessenger(unifiedMessenger);
-    // RemoteMessenger remoteMessenger = new RemoteMessenger(unifiedMessenger);
-    final Vault vault = new Vault(channelMessenger);
+    final Vault vault = newVault(messenger);
     final byte[] data = new byte[] {0, 1, 2, 3, 4, 5};
     final VaultId id = vault.lock(data);
     vault.unlock(id);
@@ -73,7 +75,7 @@ class VaultTest {
 
   @Test
   void unlockOfValueFromBeforeJoiningIsIgnored() throws Exception {
-    final IChannelMessenger messenger = mock(IChannelMessenger.class);
+    final Messengers messenger = mock(Messengers.class);
     when(messenger.getLocalNode()).thenReturn(new Node("observer", InetAddress.getLocalHost(), 1));
     final Vault vault = new Vault(messenger);
     final var channel = ArgumentCaptor.forClass(Vault.IRemoteVault.class);
@@ -86,17 +88,45 @@ class VaultTest {
   }
 
   @Test
-  void testClientLock() throws NotUnlockedException {
+  void testServerLock() throws NotUnlockedException {
     final byte[] data = new byte[] {0, 1, 2, 3, 4, 5};
-    final VaultId id = clientVault.lock(data);
-    serverVault.waitForId(id, 1000);
+    final VaultId id = lockOnceTheClientListens(data);
+    serverVault.unlock(id);
+    clientVault.waitForIdToUnlock(id, 1000);
+    assertTrue(clientVault.isUnlocked(id));
+    assertArrayEquals(data, clientVault.get(id));
+    assertArrayEquals(serverVault.get(id), clientVault.get(id));
+    serverVault.release(id);
+  }
+
+  @Test
+  void releasedValueIsForgottenOnEveryNode() {
+    final VaultId id = lockOnceTheClientListens(new byte[] {0, 1, 2});
+
+    serverVault.release(id);
+
+    await().until(() -> !clientVault.knowsAbout(id));
+    assertFalse(serverVault.knowsAbout(id));
+  }
+
+  /** A client's registration takes a moment to reach the host. */
+  private VaultId lockOnceTheClientListens(final byte[] data) {
+    return await()
+        .until(
+            () -> {
+              final VaultId id = serverVault.lock(data);
+              clientVault.waitForId(id, 200);
+              return id;
+            },
+            clientVault::knowsAbout);
+  }
+
+  @Test
+  void onlyTheNodeThatLockedAValueCanReleaseIt() {
+    final VaultId id = serverVault.lock(new byte[] {0, 1, 2});
+
+    assertThrows(IllegalArgumentException.class, () -> clientVault.release(id));
     assertTrue(serverVault.knowsAbout(id));
-    clientVault.unlock(id);
-    serverVault.waitForIdToUnlock(id, 1000);
-    assertTrue(serverVault.isUnlocked(id));
-    assertArrayEquals(data, serverVault.get(id));
-    assertArrayEquals(clientVault.get(id), serverVault.get(id));
-    clientVault.release(id);
   }
 
   @Test

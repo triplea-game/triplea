@@ -1,0 +1,10 @@
+{
+  "type": "hubInvoke",
+  "payload": {
+    "endPointName": "display",
+    "message": {
+      "messageTypeId": "display.goToBattleStep",
+      "payload": "{\"battleId\":\"0b9e7d0c-1c5e-4a0f-9a68-3b6a2f1d8c11\",\"step\":\"fire\"}"
+    }
+  }
+}

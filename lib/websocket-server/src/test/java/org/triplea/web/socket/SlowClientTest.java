@@ -12,6 +12,7 @@ import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 import org.java_websocket.WebSocket;
@@ -49,6 +50,7 @@ class SlowClientTest {
             new GenericWebSocket(messagingBus),
             new InetSocketAddress(InetAddress.getLoopbackAddress(), 0),
             limits,
+            Set.of(),
             memoryBudget);
     server.startAndAwaitBind();
     return server.getPort();
@@ -248,13 +250,16 @@ class SlowClientTest {
     final MemoryBudget.Share memory =
         memoryBudget.newShare(InetAddress::getLoopbackAddress, () -> {});
     final PacedSender sender = new PacedSender(webSocket, memory, Duration.ofMillis(300));
+    final AtomicInteger gone = new AtomicInteger();
 
-    sender.send(new OutgoingMessage("x".repeat(MEGABYTE)));
-    sender.send(new OutgoingMessage("more"));
+    sender.send(new OutgoingMessage("x".repeat(MEGABYTE)), gone::incrementAndGet);
+    sender.send(new OutgoingMessage("more"), gone::incrementAndGet);
 
     verify(webSocket, timeout(5000))
         .close(CloseFrame.POLICY_VALIDATION, "Your connection was interrupted for too long");
-    sender.send(new OutgoingMessage("too late"));
+    assertThat(gone).hasValue(2);
     assertThat(memoryBudget.getUsedBytes()).isZero();
+    sender.send(new OutgoingMessage("too late"), gone::incrementAndGet);
+    assertThat(gone).hasValue(3);
   }
 }

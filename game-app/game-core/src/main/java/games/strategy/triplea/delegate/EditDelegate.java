@@ -14,7 +14,6 @@ import games.strategy.engine.history.EventChild;
 import games.strategy.engine.history.HistoryNode;
 import games.strategy.engine.history.Step;
 import games.strategy.engine.message.IRemote;
-import games.strategy.engine.player.Player;
 import games.strategy.triplea.Constants;
 import games.strategy.triplea.Properties;
 import games.strategy.triplea.delegate.battle.BattleTracker;
@@ -43,11 +42,6 @@ public class EditDelegate extends BasePersistentDelegate implements IEditDelegat
   public static boolean getEditMode(final GameProperties properties) {
     final Object editMode = properties.get(Constants.EDIT_MODE);
     return editMode instanceof Boolean && (boolean) editMode;
-  }
-
-  @Override
-  public boolean getEditMode() {
-    return getEditMode(getData().getProperties());
   }
 
   @Override
@@ -196,6 +190,9 @@ public class EditDelegate extends BasePersistentDelegate implements IEditDelegat
     }
     final Resource resource =
         getData().getResourceList().getResourceOptional(resourceName).orElse(null);
+    if (resource == null) {
+      return I18n.text("rules.EditDelegate.unknownResource", resourceName);
+    }
     final int oldTotal = player.getResources().getQuantity(resource);
     if (oldTotal == newTotal) {
       return I18n.text("rules.EditDelegate.resourceUnchanged", resourceName);
@@ -382,20 +379,8 @@ public class EditDelegate extends BasePersistentDelegate implements IEditDelegat
     return true;
   }
 
-  private @Nullable String checkPlayerId() {
-    final Player remotePlayer = bridge.getRemotePlayer();
-    if (!bridge.getGamePlayer().equals(remotePlayer.getGamePlayer())) {
-      return I18n.text("rules.EditDelegate.onlyDuringOwnTurn");
-    }
-    return null;
-  }
-
   @Nullable
   String checkEditMode() {
-    final String result = checkPlayerId();
-    if (null != result) {
-      return result;
-    }
     if (!getEditMode(getData().getProperties())) {
       return I18n.text("rules.EditDelegate.editModeOff");
     }
@@ -404,20 +389,12 @@ public class EditDelegate extends BasePersistentDelegate implements IEditDelegat
 
   @Override
   public void setEditMode(final boolean editMode) {
-    final Player remotePlayer = bridge.getRemotePlayer();
-    if (!bridge.getGamePlayer().equals(remotePlayer.getGamePlayer())) {
-      return;
-    }
     logEvent((editMode ? EDITMODE_ON : EDITMODE_OFF), null);
     bridge.addChange(ChangeFactory.setProperty(Constants.EDIT_MODE, editMode, getData()));
   }
 
   @Override
   public @Nullable String addComment(final String message) {
-    final String result = checkPlayerId();
-    if (result != null) {
-      return result;
-    }
     logEvent("COMMENT: " + message, null);
     return null;
   }

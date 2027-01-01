@@ -1,0 +1,7 @@
+{
+  "type": "vault.addLockedValue",
+  "payload": {
+    "number": 7,
+    "data": "AAECAwQF"
+  }
+}

@@ -7,14 +7,15 @@ import games.strategy.engine.data.Unit;
 import java.util.Collection;
 import java.util.UUID;
 import java.util.stream.Collectors;
-import lombok.AccessLevel;
 import lombok.AllArgsConstructor;
+import lombok.Getter;
 import org.triplea.java.collections.IntegerMap;
 
 /**
  * A game data change that captures the damage caused to a collection of units by a bombing attack.
  */
-@AllArgsConstructor(access = AccessLevel.PRIVATE)
+@AllArgsConstructor
+@Getter
 public class BombingUnitDamageChange extends Change {
   private static final long serialVersionUID = 7093658184880237574L;
   private final IntegerMap<String> newDamage;

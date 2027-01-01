@@ -5,6 +5,7 @@ import com.google.gson.JsonNull;
 import com.google.gson.JsonObject;
 import games.strategy.engine.data.ProductionRule;
 import games.strategy.engine.data.serializer.GameRefResolver;
+import games.strategy.engine.data.serializer.JsonValues;
 import games.strategy.engine.data.serializer.SaverSupport;
 import games.strategy.engine.data.serializer.TextSaver;
 
@@ -14,8 +15,7 @@ import games.strategy.engine.data.serializer.TextSaver;
  * are package-private. Note the shape:
  *
  * <ul>
- *   <li>the {@code superState} chain is delegated to {@link SaverSupport#writeNested} (native once
- *       a saver exists for it, a legacy blob until then);
+ *   <li>the {@code superState} chain is delegated to {@link SaverSupport#writeNested};
  *   <li>primitives are written directly;
  *   <li>the {@code IntegerMap<ProductionRule>} references each rule by name via {@link
  *       GameRefResolver}, never by value — null is preserved distinctly from empty.
@@ -43,10 +43,10 @@ public final class PurchaseStateSaver implements TextSaver<PurchaseExtendedDeleg
   public PurchaseExtendedDelegateState read(final JsonObject json, final GameRefResolver refs) {
     final PurchaseExtendedDelegateState state = new PurchaseExtendedDelegateState();
     state.superState = SaverSupport.readNested(json.getAsJsonObject("superState"), refs);
-    state.needToInitialize = json.get("needToInitialize").getAsBoolean();
+    state.needToInitialize = JsonValues.toFlag(json.get("needToInitialize"));
     final JsonElement rules = json.get("pendingProductionRules");
     state.pendingProductionRules =
-        rules == null || rules.isJsonNull()
+        rules.isJsonNull()
             ? null
             : SaverSupport.readEntityIntegerMap(rules.getAsJsonArray(), refs, ProductionRule.class);
     return state;

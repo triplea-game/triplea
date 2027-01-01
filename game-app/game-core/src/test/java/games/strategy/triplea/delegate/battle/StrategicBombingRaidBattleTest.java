@@ -11,8 +11,10 @@ import static games.strategy.triplea.delegate.GameDataTestUtil.territory;
 import static games.strategy.triplea.delegate.MockDelegateBridge.advanceToStep;
 import static games.strategy.triplea.delegate.MockDelegateBridge.newDelegateBridge;
 import static games.strategy.triplea.delegate.MockDelegateBridge.whenGetRandom;
+import static games.strategy.triplea.delegate.MockDelegateBridge.withDiceValues;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -28,10 +30,13 @@ import games.strategy.engine.display.IDisplay;
 import games.strategy.engine.framework.GameDataManager;
 import games.strategy.engine.player.Player;
 import games.strategy.engine.random.IRandomStats.DiceType;
+import games.strategy.triplea.delegate.Matches;
+import games.strategy.triplea.delegate.StepDescription;
 import games.strategy.triplea.delegate.battle.IBattle.BattleType;
 import games.strategy.triplea.settings.AbstractClientSettingTestCase;
 import games.strategy.triplea.xml.TestMapGameData;
 import java.util.Arrays;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -179,5 +184,73 @@ class StrategicBombingRaidBattleTest extends AbstractClientSettingTestCase {
         .reportMessage(
             "Bombing raid in United Kingdom rolls: 3 and causes: 3 damage to unit: airfield",
             "Bombing raid causes 3 damage to airfield");
+  }
+
+  /**
+   * Two bombers attack the factory and two the airfield, each target fires its own AA, and the raid
+   * is interrupted twice. By then every kind of step has been on the stack.
+   */
+  @Test
+  void interruptedRaidGoesOnWithStepsCreatedFromTheirDescriptions() {
+    final GameData gameData = TestMapGameData.GLOBAL1940.getGameData();
+    final Territory uk = territory("United Kingdom", gameData);
+    final Unit factory = onlyUnitOfType("factory_major", uk);
+    final Unit airfield = onlyUnitOfType("airfield", uk);
+    final List<Unit> bombers = bomber(gameData).create(4, germans(gameData));
+    addTo(uk, bombers);
+    final BattleTracker battleTracker = new BattleTracker();
+    final StrategicBombingRaidBattle raid =
+        new StrategicBombingRaidBattle(uk, gameData, germans(gameData), battleTracker);
+    raid.addAttackChange(
+        new Route(territory("Germany", gameData), uk),
+        bombers,
+        Map.of(
+            factory, new HashSet<>(bombers.subList(0, 2)),
+            airfield, new HashSet<>(bombers.subList(2, 4))));
+    battleTracker
+        .getBattleRecords()
+        .addBattle(germans(gameData), raid.getBattleId(), uk, raid.getBattleType());
+    final IDelegateBridge bridge = newDelegateBridge(germans(gameData));
+    whenGetRandom(bridge)
+        .thenThrow(new IllegalStateException("interrupted at the first AA roll"))
+        .thenAnswer(withDiceValues(1, 6))
+        .thenAnswer(withDiceValues(1, 6))
+        .thenThrow(new IllegalStateException("interrupted at the bombing roll"))
+        .thenAnswer(withDiceValues(3))
+        .thenAnswer(withDiceValues(3));
+
+    assertThatThrownBy(() -> raid.fight(bridge)).hasMessage("interrupted at the first AA roll");
+    final List<StepDescription> stepsAtAaRoll = raid.getStack().describeRemainingSteps();
+    raid.getStack().resumeFrom(stepsAtAaRoll, raid::createStep);
+    assertThatThrownBy(() -> raid.fight(bridge)).hasMessage("interrupted at the bombing roll");
+    final List<StepDescription> stepsAtBombingRoll = raid.getStack().describeRemainingSteps();
+    raid.getStack().resumeFrom(stepsAtBombingRoll, raid::createStep);
+    raid.fight(bridge);
+
+    assertThat(stepsAtAaRoll)
+        .extracting(StepDescription::name)
+        .containsExactly(
+            "AA_ROLL",
+            "AA_SELECT_CASUALTIES",
+            "AA_NOTIFY_CASUALTIES",
+            "AA_REMOVE_HITS",
+            "AA_FIRE",
+            "BOMBING",
+            "POST_BOMBING",
+            "END");
+    assertThat(stepsAtBombingRoll)
+        .extracting(StepDescription::name)
+        .containsExactly("BOMBING_ROLL", "BOMBING_FIND_COST", "POST_BOMBING", "END");
+    assertThat(uk.getMatches(Matches.unitIsOwnedBy(germans(gameData)))).hasSize(2);
+    // the die plus the bombers' bonus of 2
+    assertThat(factory.getUnitDamage()).isEqualTo(5);
+    assertThat(airfield.getUnitDamage()).isEqualTo(5);
+  }
+
+  private static Unit onlyUnitOfType(final String unitType, final Territory territory) {
+    final List<Unit> units =
+        territory.getMatches(unit -> unit.getType().getName().equals(unitType));
+    assertThat(units).hasSize(1);
+    return units.get(0);
   }
 }

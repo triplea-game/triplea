@@ -14,8 +14,11 @@ import static org.mockito.Mockito.verify;
 
 import games.strategy.engine.data.GameData;
 import games.strategy.engine.data.GamePlayer;
+import games.strategy.engine.data.NamedAttachable;
 import games.strategy.engine.data.ProductionRule;
 import games.strategy.engine.data.RepairRule;
+import games.strategy.engine.data.Resource;
+import games.strategy.engine.data.ResourceCollection;
 import games.strategy.engine.data.Territory;
 import games.strategy.engine.data.Unit;
 import games.strategy.engine.data.changefactory.ChangeFactory;
@@ -98,6 +101,29 @@ class PurchaseDelegateTest extends AbstractClientSettingTestCase {
     assertThat(germans.getUnits())
         .extracting(unit -> unit.getType().getName())
         .containsExactly("infantry", "infantry");
+  }
+
+  @Test
+  void freeUnitsAreLimitedToWhatThePurchaseWindowOffers() {
+    final Resource pus = gameData.getResourceList().getResourceOrThrow(PUS);
+    final var free =
+        new ProductionRule(
+            "buyMedal",
+            gameData,
+            new IntegerMap<>(Map.<NamedAttachable, Integer>of(pus, 0)),
+            new IntegerMap<>(Map.of(pus, 0)));
+    gameData.getProductionRuleList().addProductionRule(free);
+    germans.getProductionFrontier().addRule(free);
+    final PurchaseDelegate delegate = startPurchase();
+
+    assertThat(delegate.purchase(IntegerMap.of(Map.of(free, ResourceCollection.MAX_FIT_VALUE))))
+        .isNull();
+    assertThat(delegate.purchase(IntegerMap.of(Map.of(free, ResourceCollection.MAX_FIT_VALUE + 1))))
+        .isEqualTo(
+            I18n.text(
+                "rules.PurchaseDelegate.tooManyAtOnce",
+                ResourceCollection.MAX_FIT_VALUE,
+                "buyMedal"));
   }
 
   @Test

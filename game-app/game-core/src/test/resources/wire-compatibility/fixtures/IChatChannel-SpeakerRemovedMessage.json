@@ -1,0 +1,6 @@
+{
+  "type": "chat.speakerRemoved",
+  "payload": {
+    "userName": "Tester"
+  }
+}

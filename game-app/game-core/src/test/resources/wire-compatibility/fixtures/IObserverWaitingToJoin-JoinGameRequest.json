@@ -1,0 +1,10 @@
+{
+  "type": "observer.joinGameRequest",
+  "payload": {
+    "gameData": "AQID",
+    "players": {
+      "Germans": { "name": "host", "address": "192.168.0.7", "port": 3300 },
+      "Russians": { "name": "client", "address": "fe80:0:0:0:0:0:0:1", "port": 50912 }
+    }
+  }
+}

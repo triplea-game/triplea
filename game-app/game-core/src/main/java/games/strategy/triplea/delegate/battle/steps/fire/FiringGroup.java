@@ -68,6 +68,20 @@ public class FiringGroup implements Serializable {
     this.suicideOnHit = this.firingUnits.stream().allMatch(Matches.unitIsSuicideOnHit());
   }
 
+  /** Restores a group from a save. */
+  public FiringGroup(
+      final String displayName,
+      final String groupName,
+      final Collection<Unit> firingUnits,
+      final Collection<Unit> targetUnits,
+      final boolean suicideOnHit) {
+    this.displayName = displayName;
+    this.groupName = groupName;
+    this.firingUnits = firingUnits;
+    this.targetUnits = targetUnits;
+    this.suicideOnHit = suicideOnHit;
+  }
+
   // This converts firing groups from old saves
   @RemoveOnNextMajorRelease
   @Deprecated

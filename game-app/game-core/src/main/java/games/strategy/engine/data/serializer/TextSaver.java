@@ -22,9 +22,33 @@ public interface TextSaver<T> {
   /** The exact runtime type this saver handles; used as the registry key. */
   Class<T> type();
 
+  /**
+   * The name that stands for {@link #type()} in a save. It must never change once released, so
+   * override this with the old name when renaming the class.
+   */
+  default String label() {
+    return type().getSimpleName();
+  }
+
   /** Writes the persisted state of {@code value} to a fresh JSON object. */
   JsonObject write(T value, GameRefResolver refs);
 
-  /** Reconstructs a {@code T} from JSON previously produced by {@link #write}. */
+  /**
+   * Reconstructs a {@code T} from JSON produced by {@link #write}, possibly in another version.
+   * {@link SaverSupport#readNested} adds the fields that the save lacks, with the values they have
+   * in a new {@code T}, so implementations need not handle missing fields. Give a new field the
+   * initial value that older saves should get: the delegate that takes the state over may start
+   * with another one. A field without a {@link #hasDefault default} is required. {@code T} needs a
+   * no-argument constructor, of any visibility. Ignore unknown fields.
+   */
   T read(JsonObject json, GameRefResolver refs);
+
+  /**
+   * Whether a save that lacks {@code field} is read with the value from a new {@code T}. Return
+   * false for a field whose loss would change the game unnoticed. {@link #read} then finds it
+   * missing and has to fail.
+   */
+  default boolean hasDefault(final String field) {
+    return true;
+  }
 }

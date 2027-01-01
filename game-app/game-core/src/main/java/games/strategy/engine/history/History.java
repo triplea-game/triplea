@@ -7,6 +7,7 @@ import games.strategy.engine.data.GameData;
 import games.strategy.engine.data.GamePlayer;
 import java.io.Serial;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
@@ -315,8 +316,57 @@ public class History extends DefaultTreeModel {
     }
   }
 
+  /// Returns this history with everything that only older releases recorded as it is recorded now,
+  /// so that it can be saved as text. An old record can leave out what the game tells at its time.
+  /// So the game, which must be at the end of the history, goes back to the start and to the end
+  /// again.
+  public History modernize() {
+    final List<SerializationWriter> records = getRecords();
+    for (int i = records.size() - 1; i >= 0; i--) {
+      records.set(i, modernizeAndUndo(records.get(i)));
+    }
+    final History modern = new History(gameData);
+    records.forEach(record -> record.write(modern.writer));
+    gameData.performChange(new CompositeChange(modern.changes));
+    return modern;
+  }
+
+  private SerializationWriter modernizeAndUndo(final SerializationWriter record) {
+    return switch (record) {
+      case ChangeSerializationWriter change ->
+          new ChangeSerializationWriter(modernizeAndUndo(change.getChange()));
+      // can be the player's own list of units, which the game goes on changing
+      case EventHistorySerializer event
+          when event.getRenderingData() instanceof Collection<?> units ->
+          new EventHistorySerializer(event.getEventName(), List.copyOf(units));
+      default -> record;
+    };
+  }
+
+  private Change modernizeAndUndo(final Change change) {
+    if (change instanceof CompositeChange composite) {
+      final List<Change> parts = new ArrayList<>(composite.getChanges());
+      for (int i = parts.size() - 1; i >= 0; i--) {
+        parts.set(i, modernizeAndUndo(parts.get(i)));
+      }
+      return new CompositeChange(parts);
+    }
+    final Change modern = change.modernize(gameData);
+    gameData.performChange(modern.invert());
+    return modern;
+  }
+
+  /// Returns the nodes and changes in an order in which adding them gives this history again.
+  public List<SerializationWriter> getRecords() {
+    return new SerializedHistory(this, gameData, changes).getWriters();
+  }
+
   private Object writeReplace() {
     return new SerializedHistory(this, gameData, changes);
+  }
+
+  boolean isSeekingEnabled() {
+    return seekingEnabled;
   }
 
   int getNextNewChangeIndex() {

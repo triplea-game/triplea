@@ -27,7 +27,7 @@ game-app/game-headed ──→ game-core, ai, domain-data, map-data, lobby-clien
 game-app/game-headless ─→ game-core, ai, domain-data, lobby-client, lib/java-extras
 game-app/ai ───────────→ game-core, lib/java-extras
 game-app/game-core ────→ domain-data, map-data, game-relay-server, lobby-client, lib/java-extras, lib/websocket-client, lib/xml-reader
-game-app/game-relay-server → lib/websocket-client, lib/websocket-server
+game-app/game-relay-server → http-clients/lobby-client-data, lib/feign-common, lib/websocket-client, lib/websocket-server
 http-clients/lobby-client → domain-data, lib/feign-common, lib/java-extras, lib/websocket-client
 ```
 
