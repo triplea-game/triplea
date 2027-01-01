@@ -45,6 +45,7 @@ import java.awt.KeyboardFocusManager;
 import java.awt.MouseInfo;
 import java.awt.Point;
 import java.awt.PointerInfo;
+import java.awt.Polygon;
 import java.awt.Rectangle;
 import java.awt.RenderingHints;
 import java.awt.event.ComponentAdapter;
@@ -53,6 +54,7 @@ import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.awt.event.MouseMotionAdapter;
 import java.awt.geom.AffineTransform;
+import java.awt.geom.Path2D;
 import java.awt.geom.Point2D;
 import java.awt.geom.Rectangle2D;
 import java.awt.image.BufferedImage;
@@ -838,6 +840,7 @@ public class MapPanel extends ImageScrollerLargeView {
       battleOddsCardMouse.setPlaced(List.of());
       return;
     }
+    final Collection<UnitsDrawer> drawnUnits = tileManager.getUnitDrawables();
     final Graphics2D g = (Graphics2D) mapGraphics.create();
     try {
       g.setTransform(screenTransform);
@@ -845,6 +848,7 @@ public class MapPanel extends ImageScrollerLargeView {
           BattleOddsCardDrawer.draw(
               g,
               cards,
+              territory -> newCardSite(territory, mapData, drawnUnits),
               territory -> {
                 final Point center = mapData.getCenter(territory);
                 return new Point2D.Double(
@@ -859,6 +863,45 @@ public class MapPanel extends ImageScrollerLargeView {
     } finally {
       g.dispose();
     }
+  }
+
+  @VisibleForTesting
+  BattleOddsCardPlacer.Site newCardSite(
+      final Territory territory, final MapData mapData, final Collection<UnitsDrawer> drawnUnits) {
+    final Point center = mapData.getCenter(territory);
+    final AffineTransform zoom = AffineTransform.getScaleInstance(scale, scale);
+    final Path2D outline = new Path2D.Double();
+    for (final Polygon polygon : mapData.getPolygons(territory)) {
+      final Rectangle piece = polygon.getBounds();
+      final int x = (int) piece.getCenterX();
+      final int y = (int) piece.getCenterY();
+      final int dx = mapData.scrollWrapX() ? nearestCopy(x, center.x, model.getMaxWidth()) - x : 0;
+      final int dy = mapData.scrollWrapY() ? nearestCopy(y, center.y, model.getMaxHeight()) - y : 0;
+      // moves a copy, as the polygons belong to the map data
+      outline.append(
+          AffineTransform.getTranslateInstance(dx, dy).createTransformedShape(polygon), false);
+    }
+
+    final List<Rectangle> unitsHere = new ArrayList<>();
+    final List<Rectangle> otherUnits = new ArrayList<>();
+    for (final UnitsDrawer drawer : drawnUnits) {
+      final Rectangle units = drawer.getPlacementRectangle();
+      if (mapData.scrollWrapX()) {
+        units.x = nearestCopy(units.x, center.x, model.getMaxWidth());
+      }
+      if (mapData.scrollWrapY()) {
+        units.y = nearestCopy(units.y, center.y, model.getMaxHeight());
+      }
+      (territory.equals(drawer.getTerritory()) ? unitsHere : otherUnits)
+          .add(zoom.createTransformedShape(units).getBounds());
+    }
+    return new BattleOddsCardPlacer.Site(
+        zoom.transform(center, null), outline.createTransformedShape(zoom), unitsHere, otherUnits);
+  }
+
+  /** On a map that repeats, the position nearest to another one, eg across the map's edge. */
+  private static int nearestCopy(final int position, final int other, final int mapSize) {
+    return position - mapSize * (int) Math.rint((position - other) / (double) mapSize);
   }
 
   @Override

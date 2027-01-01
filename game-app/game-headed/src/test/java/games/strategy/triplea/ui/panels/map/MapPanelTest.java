@@ -1,20 +1,27 @@
 package games.strategy.triplea.ui.panels.map;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import games.strategy.engine.data.GameData;
+import games.strategy.engine.data.Territory;
 import games.strategy.triplea.image.MapImage;
 import games.strategy.triplea.ui.UiContext;
 import games.strategy.triplea.ui.mapdata.MapData;
 import games.strategy.ui.ImageScrollModel;
 import games.strategy.ui.ImageScrollerSmallView;
 import java.awt.Dimension;
+import java.awt.Point;
+import java.awt.Polygon;
+import java.awt.Rectangle;
+import java.awt.Shape;
 import java.awt.event.MouseEvent;
 import java.awt.event.MouseListener;
 import java.awt.image.BufferedImage;
 import java.time.Duration;
+import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.AfterEach;
@@ -30,11 +37,12 @@ final class MapPanelTest {
   /** Counts the turns of the scroll loop, which asks for the scroll speed in each one. */
   private final AtomicInteger scrollSteps = new AtomicInteger();
 
+  private final MapData mapData = mock(MapData.class);
+  private final ImageScrollModel model = mock(ImageScrollModel.class);
   private MapPanel mapPanel;
 
   @BeforeEach
   void setUp() {
-    final MapData mapData = mock(MapData.class);
     when(mapData.getMapDimensions()).thenReturn(new Dimension(1000, 1000));
     final MapImage mapImage = mock(MapImage.class);
     when(mapImage.getSmallMapImage())
@@ -49,7 +57,7 @@ final class MapPanelTest {
             new GameData(),
             mock(ImageScrollerSmallView.class),
             uiContext,
-            mock(ImageScrollModel.class),
+            model,
             () -> {
               scrollSteps.incrementAndGet();
               return 1;
@@ -117,6 +125,23 @@ final class MapPanelTest {
     gameEnded.set(true);
 
     awaitEndOfScrollLoop();
+  }
+
+  @Test
+  void cardSiteHasTheOutlineOfATerritoryAcrossTheMapEdgeInOnePiece() {
+    final Territory seaZone = mock(Territory.class);
+    when(mapData.scrollWrapX()).thenReturn(true);
+    when(model.getMaxWidth()).thenReturn(5000);
+    when(mapData.getCenter(seaZone)).thenReturn(new Point(100, 150));
+    final Polygon atTheLeftEdge =
+        new Polygon(new int[] {0, 200, 200, 0}, new int[] {0, 0, 300, 300}, 4);
+    final Polygon atTheRightEdge =
+        new Polygon(new int[] {4800, 5000, 5000, 4800}, new int[] {0, 0, 300, 300}, 4);
+    when(mapData.getPolygons(seaZone)).thenReturn(List.of(atTheLeftEdge, atTheRightEdge));
+
+    final Shape outline = mapPanel.newCardSite(seaZone, mapData, List.of()).outline();
+
+    assertThat(outline.getBounds()).isEqualTo(new Rectangle(-200, 0, 400, 300));
   }
 
   private void press(final int button) {
