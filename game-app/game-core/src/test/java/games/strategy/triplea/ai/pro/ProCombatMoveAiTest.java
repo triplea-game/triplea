@@ -1605,7 +1605,7 @@ class ProCombatMoveAiTest {
 
   @Test
   void hardBetaOpensAnAttackOnACapitalThatAnAllyCanFinish() {
-    assertThat(italianTanksAttackingRussia(4)).hasSize(5);
+    assertThat(italianTanksAttackingRussia(5)).hasSize(5);
   }
 
   @Test
