@@ -46,6 +46,33 @@ class JMenuItemCheckBoxBuilderTest {
     assertThat(checkBoxMenuItem.isSelected()).isTrue();
   }
 
+  @Test
+  void clickStartsFromTheStoredValueWhenItChangedElsewhere() {
+    final var setting = new InMemorySetting();
+    final var checkBoxMenuItem =
+        new JMenuItemCheckBoxBuilder(TITLE, KeyCode.A).bindSetting(setting).build();
+
+    setting.value = true;
+    checkBoxMenuItem.doClick();
+
+    assertThat(setting.value).isFalse();
+    assertThat(checkBoxMenuItem.isSelected()).isFalse();
+  }
+
+  private static final class InMemorySetting implements SettingPersistence {
+    private boolean value;
+
+    @Override
+    public void saveSetting(final boolean value) {
+      this.value = value;
+    }
+
+    @Override
+    public boolean getSetting() {
+      return value;
+    }
+  }
+
   @Nested
   @ExtendWith(MockitoExtension.class)
   final class VerifyActionHandlingTest {

@@ -2,6 +2,7 @@ package games.strategy.triplea.image;
 
 import games.strategy.triplea.Constants;
 import games.strategy.triplea.ResourceLoader;
+import games.strategy.triplea.settings.ExternalSetting;
 import games.strategy.ui.Util;
 import java.awt.Color;
 import java.awt.Font;
@@ -11,7 +12,6 @@ import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.net.URL;
 import java.util.Arrays;
-import java.util.prefs.Preferences;
 import javax.imageio.ImageIO;
 import lombok.Getter;
 
@@ -22,221 +22,70 @@ import lombok.Getter;
 @Getter
 public class MapImage {
   public static final String FONT_FAMILY_DEFAULT = "Arial";
-  private static Font propertyMapFont = null;
-  private static Color propertyTerritoryNameAndPuAndCommentColor = null;
-  private static Color propertyUnitCountColor = null;
-  private static Color propertyUnitCountOutline = null;
-  private static Color propertyUnitFactoryDamageColor = null;
-  private static Color propertyUnitFactoryDamageOutline = null;
-  private static Color propertyUnitHitDamageColor = null;
-  private static Color propertyUnitHitDamageOutline = null;
 
-  private static final String PROPERTY_MAP_FONT_SIZE_STRING = "PROPERTY_MAP_FONT_SIZE";
-  private static final String PROPERTY_TERRITORY_NAME_AND_PU_AND_COMMENT_COLOR_STRING =
-      "PROPERTY_TERRITORY_NAME_AND_PU_AND_COMMENT_COLOR";
-  private static final String PROPERTY_UNIT_COUNT_COLOR_STRING = "PROPERTY_UNIT_COUNT_COLOR";
-  private static final String PROPERTY_UNIT_COUNT_OUTLINE_STRING = "PROPERTY_UNIT_COUNT_OUTLINE";
-  private static final String PROPERTY_UNIT_FACTORY_DAMAGE_COLOR_STRING =
-      "PROPERTY_UNIT_FACTORY_DAMAGE_COLOR";
-  private static final String PROPERTY_UNIT_FACTORY_DAMAGE_OUTLINE_STRING =
-      "PROPERTY_UNIT_FACTORY_DAMAGE_OUTLINE";
-  private static final String PROPERTY_UNIT_HIT_DAMAGE_COLOR_STRING =
-      "PROPERTY_UNIT_HIT_DAMAGE_COLOR";
-  private static final String PROPERTY_UNIT_HIT_DAMAGE_OUTLINE_STRING =
-      "PROPERTY_UNIT_HIT_DAMAGE_OUTLINE";
-  private static final int MAP_FONT_SIZE_DEFAULT = 12;
-  private static final Color TERRITORY_NAME_AND_PU_AND_COMMENT_COLOR_DEFAULT = Color.BLACK;
-  private static final Color UNIT_COUNT_COLOR_DEFAULT = Color.WHITE;
-  private static final Color UNIT_COUNT_OUTLINE_DEFAULT = Color.BLACK;
-  private static final Color UNIT_FACTORY_DAMAGE_COLOR_DEFAULT = Color.BLACK;
-  private static final Color UNIT_FACTORY_DAMAGE_OUTLINE_DEFAULT = Color.LIGHT_GRAY;
-  private static final Color UNIT_HIT_DAMAGE_COLOR_DEFAULT = Color.BLACK;
-  private static final Color UNIT_HIT_DAMAGE_OUTLINE_DEFAULT = Color.LIGHT_GRAY;
+  public static final ExternalSetting<Integer> fontSize =
+      ExternalSetting.ofInt(MapImage.class, "PROPERTY_MAP_FONT_SIZE", 12);
+  public static final ExternalSetting<Integer> territoryTextColor =
+      colorSetting("PROPERTY_TERRITORY_NAME_AND_PU_AND_COMMENT_COLOR", Color.BLACK);
+  public static final ExternalSetting<Integer> unitCountColor =
+      colorSetting("PROPERTY_UNIT_COUNT_COLOR", Color.WHITE);
+  public static final ExternalSetting<Integer> unitCountOutline =
+      colorSetting("PROPERTY_UNIT_COUNT_OUTLINE", Color.BLACK);
+  public static final ExternalSetting<Integer> factoryDamageColor =
+      colorSetting("PROPERTY_UNIT_FACTORY_DAMAGE_COLOR", Color.BLACK);
+  public static final ExternalSetting<Integer> factoryDamageOutline =
+      colorSetting("PROPERTY_UNIT_FACTORY_DAMAGE_OUTLINE", Color.LIGHT_GRAY);
+  public static final ExternalSetting<Integer> hitDamageColor =
+      colorSetting("PROPERTY_UNIT_HIT_DAMAGE_COLOR", Color.BLACK);
+  public static final ExternalSetting<Integer> hitDamageOutline =
+      colorSetting("PROPERTY_UNIT_HIT_DAMAGE_OUTLINE", Color.LIGHT_GRAY);
+
+  private static volatile Font mapFont = newMapFont(fontSize.getValueOrThrow());
 
   private final BufferedImage smallMapImage;
 
+  private static ExternalSetting<Integer> colorSetting(final String key, final Color color) {
+    return ExternalSetting.ofInt(MapImage.class, key, color.getRGB());
+  }
+
+  private static Font newMapFont(final int size) {
+    return new Font(FONT_FAMILY_DEFAULT, Font.BOLD, size);
+  }
+
   public static Font getPropertyMapFont() {
-    if (propertyMapFont == null) {
-      final Preferences pref = Preferences.userNodeForPackage(MapImage.class);
-      propertyMapFont =
-          new Font(
-              MapImage.FONT_FAMILY_DEFAULT,
-              Font.BOLD,
-              pref.getInt(PROPERTY_MAP_FONT_SIZE_STRING, MAP_FONT_SIZE_DEFAULT));
+    final int size = fontSize.getValueOrThrow();
+    if (mapFont.getSize() != size) {
+      mapFont = newMapFont(size);
     }
-    return propertyMapFont;
+    return mapFont;
   }
 
   public static Color getPropertyTerritoryNameAndPuAndCommentColor() {
-    if (propertyTerritoryNameAndPuAndCommentColor == null) {
-      final Preferences pref = Preferences.userNodeForPackage(MapImage.class);
-      propertyTerritoryNameAndPuAndCommentColor =
-          new Color(
-              pref.getInt(
-                  PROPERTY_TERRITORY_NAME_AND_PU_AND_COMMENT_COLOR_STRING,
-                  TERRITORY_NAME_AND_PU_AND_COMMENT_COLOR_DEFAULT.getRGB()));
-    }
-    return propertyTerritoryNameAndPuAndCommentColor;
+    return new Color(territoryTextColor.getValueOrThrow());
   }
 
   public static Color getPropertyUnitCountColor() {
-    if (propertyUnitCountColor == null) {
-      final Preferences pref = Preferences.userNodeForPackage(MapImage.class);
-      propertyUnitCountColor =
-          new Color(
-              pref.getInt(PROPERTY_UNIT_COUNT_COLOR_STRING, UNIT_COUNT_COLOR_DEFAULT.getRGB()));
-    }
-    return propertyUnitCountColor;
+    return new Color(unitCountColor.getValueOrThrow());
   }
 
   public static Color getPropertyUnitCountOutline() {
-    if (propertyUnitCountOutline == null) {
-      final Preferences pref = Preferences.userNodeForPackage(MapImage.class);
-      propertyUnitCountOutline =
-          new Color(
-              pref.getInt(PROPERTY_UNIT_COUNT_OUTLINE_STRING, UNIT_COUNT_OUTLINE_DEFAULT.getRGB()));
-    }
-    return propertyUnitCountOutline;
+    return new Color(unitCountOutline.getValueOrThrow());
   }
 
   public static Color getPropertyUnitFactoryDamageColor() {
-    if (propertyUnitFactoryDamageColor == null) {
-      final Preferences pref = Preferences.userNodeForPackage(MapImage.class);
-      propertyUnitFactoryDamageColor =
-          new Color(
-              pref.getInt(
-                  PROPERTY_UNIT_FACTORY_DAMAGE_COLOR_STRING,
-                  UNIT_FACTORY_DAMAGE_COLOR_DEFAULT.getRGB()));
-    }
-    return propertyUnitFactoryDamageColor;
+    return new Color(factoryDamageColor.getValueOrThrow());
   }
 
   public static Color getPropertyUnitFactoryDamageOutline() {
-    if (propertyUnitFactoryDamageOutline == null) {
-      final Preferences pref = Preferences.userNodeForPackage(MapImage.class);
-      propertyUnitFactoryDamageOutline =
-          new Color(
-              pref.getInt(
-                  PROPERTY_UNIT_FACTORY_DAMAGE_OUTLINE_STRING,
-                  UNIT_FACTORY_DAMAGE_OUTLINE_DEFAULT.getRGB()));
-    }
-    return propertyUnitFactoryDamageOutline;
+    return new Color(factoryDamageOutline.getValueOrThrow());
   }
 
   public static Color getPropertyUnitHitDamageColor() {
-    if (propertyUnitHitDamageColor == null) {
-      final Preferences pref = Preferences.userNodeForPackage(MapImage.class);
-      propertyUnitHitDamageColor =
-          new Color(
-              pref.getInt(
-                  PROPERTY_UNIT_HIT_DAMAGE_COLOR_STRING, UNIT_HIT_DAMAGE_COLOR_DEFAULT.getRGB()));
-    }
-    return propertyUnitHitDamageColor;
+    return new Color(hitDamageColor.getValueOrThrow());
   }
 
   public static Color getPropertyUnitHitDamageOutline() {
-    if (propertyUnitHitDamageOutline == null) {
-      final Preferences pref = Preferences.userNodeForPackage(MapImage.class);
-      propertyUnitHitDamageOutline =
-          new Color(
-              pref.getInt(
-                  PROPERTY_UNIT_HIT_DAMAGE_OUTLINE_STRING,
-                  UNIT_HIT_DAMAGE_OUTLINE_DEFAULT.getRGB()));
-    }
-    return propertyUnitHitDamageOutline;
-  }
-
-  public static void setPropertyMapFont(final Font font) {
-    final Preferences pref = Preferences.userNodeForPackage(MapImage.class);
-    pref.putInt(PROPERTY_MAP_FONT_SIZE_STRING, font.getSize());
-    propertyMapFont = font;
-  }
-
-  public static void setPropertyTerritoryNameAndPuAndCommentColor(final Color color) {
-    final Preferences pref = Preferences.userNodeForPackage(MapImage.class);
-    pref.putInt(PROPERTY_TERRITORY_NAME_AND_PU_AND_COMMENT_COLOR_STRING, color.getRGB());
-    propertyTerritoryNameAndPuAndCommentColor = color;
-  }
-
-  public static void setPropertyUnitCountColor(final Color color) {
-    final Preferences pref = Preferences.userNodeForPackage(MapImage.class);
-    pref.putInt(PROPERTY_UNIT_COUNT_COLOR_STRING, color.getRGB());
-    propertyUnitCountColor = color;
-  }
-
-  public static void setPropertyUnitCountOutline(final Color color) {
-    final Preferences pref = Preferences.userNodeForPackage(MapImage.class);
-    pref.putInt(PROPERTY_UNIT_COUNT_OUTLINE_STRING, color.getRGB());
-    propertyUnitCountOutline = color;
-  }
-
-  public static void setPropertyUnitFactoryDamageColor(final Color color) {
-    final Preferences pref = Preferences.userNodeForPackage(MapImage.class);
-    pref.putInt(PROPERTY_UNIT_FACTORY_DAMAGE_COLOR_STRING, color.getRGB());
-    propertyUnitFactoryDamageColor = color;
-  }
-
-  public static void setPropertyUnitFactoryDamageOutline(final Color color) {
-    final Preferences pref = Preferences.userNodeForPackage(MapImage.class);
-    pref.putInt(PROPERTY_UNIT_FACTORY_DAMAGE_OUTLINE_STRING, color.getRGB());
-    propertyUnitFactoryDamageOutline = color;
-  }
-
-  public static void setPropertyUnitHitDamageColor(final Color color) {
-    final Preferences pref = Preferences.userNodeForPackage(MapImage.class);
-    pref.putInt(PROPERTY_UNIT_HIT_DAMAGE_COLOR_STRING, color.getRGB());
-    propertyUnitHitDamageColor = color;
-  }
-
-  public static void setPropertyUnitHitDamageOutline(final Color color) {
-    final Preferences pref = Preferences.userNodeForPackage(MapImage.class);
-    pref.putInt(PROPERTY_UNIT_HIT_DAMAGE_OUTLINE_STRING, color.getRGB());
-    propertyUnitHitDamageOutline = color;
-  }
-
-  public static void resetPropertyMapFont() {
-    removeProperty(PROPERTY_MAP_FONT_SIZE_STRING);
-    propertyMapFont = new Font(MapImage.FONT_FAMILY_DEFAULT, Font.BOLD, MAP_FONT_SIZE_DEFAULT);
-  }
-
-  public static void resetPropertyTerritoryNameAndPuAndCommentColor() {
-    removeProperty(PROPERTY_TERRITORY_NAME_AND_PU_AND_COMMENT_COLOR_STRING);
-    propertyTerritoryNameAndPuAndCommentColor = TERRITORY_NAME_AND_PU_AND_COMMENT_COLOR_DEFAULT;
-  }
-
-  public static void resetPropertyUnitCountColor() {
-    removeProperty(PROPERTY_UNIT_COUNT_COLOR_STRING);
-    propertyUnitCountColor = UNIT_COUNT_COLOR_DEFAULT;
-  }
-
-  public static void resetPropertyUnitCountOutline() {
-    removeProperty(PROPERTY_UNIT_COUNT_OUTLINE_STRING);
-    propertyUnitCountOutline = UNIT_COUNT_OUTLINE_DEFAULT;
-  }
-
-  public static void resetPropertyUnitFactoryDamageColor() {
-    removeProperty(PROPERTY_UNIT_FACTORY_DAMAGE_COLOR_STRING);
-    propertyUnitFactoryDamageColor = UNIT_FACTORY_DAMAGE_COLOR_DEFAULT;
-  }
-
-  public static void resetPropertyUnitFactoryDamageOutline() {
-    removeProperty(PROPERTY_UNIT_FACTORY_DAMAGE_OUTLINE_STRING);
-    propertyUnitFactoryDamageOutline = UNIT_FACTORY_DAMAGE_OUTLINE_DEFAULT;
-  }
-
-  public static void resetPropertyUnitHitDamageColor() {
-    removeProperty(PROPERTY_UNIT_HIT_DAMAGE_COLOR_STRING);
-    propertyUnitHitDamageColor = UNIT_HIT_DAMAGE_COLOR_DEFAULT;
-  }
-
-  public static void resetPropertyUnitHitDamageOutline() {
-    removeProperty(PROPERTY_UNIT_HIT_DAMAGE_OUTLINE_STRING);
-    propertyUnitHitDamageOutline = UNIT_HIT_DAMAGE_OUTLINE_DEFAULT;
-  }
-
-  private static void removeProperty(final String property) {
-    final Preferences pref = Preferences.userNodeForPackage(MapImage.class);
-    pref.remove(property);
+    return new Color(hitDamageOutline.getValueOrThrow());
   }
 
   public MapImage(final ResourceLoader loader) {

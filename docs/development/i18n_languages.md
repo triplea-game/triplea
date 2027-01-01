@@ -1,6 +1,6 @@
 # Translating the UI (*i18n*)
 
-The player chooses the language in Settings > UI Theme > Language. English is the default; German,
+The player chooses the language in Settings > Appearance > Language. English is the default; German,
 French and Italian are marked as beta until a native speaker has reviewed them. A text without a
 translation is shown in English, so a language does not have to be complete.
 

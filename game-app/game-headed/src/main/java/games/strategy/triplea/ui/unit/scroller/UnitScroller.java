@@ -9,6 +9,8 @@ import games.strategy.engine.framework.I18n;
 import games.strategy.triplea.attachments.TerritoryAttachment;
 import games.strategy.triplea.delegate.Matches;
 import games.strategy.triplea.settings.ClientSetting;
+import games.strategy.triplea.settings.SettingsGear;
+import games.strategy.triplea.settings.SettingsPage;
 import games.strategy.triplea.ui.MouseDetails;
 import games.strategy.triplea.ui.panels.map.MapPanel;
 import games.strategy.triplea.ui.panels.map.MapSelectionListener;
@@ -264,6 +266,8 @@ public class UnitScroller {
             .add(skipButton)
             .addHorizontalStrut(HORIZONTAL_BUTTON_GAP)
             .add(nextUnit)
+            .addHorizontalStrut(HORIZONTAL_BUTTON_GAP)
+            .add(SettingsGear.newButton(SettingsPage.MOVING_UNITS))
             .build();
     skipAndSleepPanel.setAlignmentX(Component.CENTER_ALIGNMENT);
 

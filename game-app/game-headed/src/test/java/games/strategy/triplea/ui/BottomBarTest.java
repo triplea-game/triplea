@@ -7,6 +7,7 @@ import static org.mockito.Mockito.when;
 
 import games.strategy.engine.data.GameData;
 import games.strategy.engine.data.GamePlayer;
+import games.strategy.triplea.settings.AbstractClientSettingTestCase;
 import games.strategy.triplea.xml.TestMapGameData;
 import java.awt.Component;
 import java.awt.Container;
@@ -17,7 +18,7 @@ import javax.swing.JLabel;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-final class BottomBarTest {
+final class BottomBarTest extends AbstractClientSettingTestCase {
   @Test
   @DisplayName("After a skin change the bar follows the player of the new context")
   void showsThePlayerOfTheReplacedContext() {

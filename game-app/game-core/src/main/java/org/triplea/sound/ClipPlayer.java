@@ -14,7 +14,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.prefs.BackingStoreException;
 import java.util.prefs.Preferences;
 import javax.annotation.Nullable;
 import javazoom.jl.decoder.JavaLayerException;
@@ -144,7 +143,7 @@ public class ClipPlayer {
     }
   }
 
-  static boolean isSoundClipMuted(final String clipName) {
+  public static boolean isSoundClipMuted(final String clipName) {
     if (mutedClips.contains(clipName)) {
       return true;
     }
@@ -185,19 +184,6 @@ public class ClipPlayer {
     }
     final Preferences prefs = Preferences.userNodeForPackage(ClipPlayer.class);
     prefs.putBoolean(SOUND_PREFERENCE_PREFIX + clipName, value);
-  }
-
-  /**
-   * Flushes sounds preferences to persisted data store. This method is *slow* and resource
-   * expensive.
-   */
-  public static void saveSoundPreferences() {
-    final Preferences prefs = Preferences.userNodeForPackage(ClipPlayer.class);
-    try {
-      prefs.flush();
-    } catch (final BackingStoreException e) {
-      log.error("Failed to flush preferences: {}", prefs.absolutePath(), e);
-    }
   }
 
   public void play(final String clipName) {

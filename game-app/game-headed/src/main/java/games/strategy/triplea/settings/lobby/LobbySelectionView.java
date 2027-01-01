@@ -2,10 +2,15 @@ package games.strategy.triplea.settings.lobby;
 
 import games.strategy.engine.framework.I18n;
 import games.strategy.triplea.settings.ClientSetting;
-import games.strategy.triplea.settings.SelectionComponent;
+import games.strategy.triplea.settings.EditTriggers;
+import games.strategy.triplea.settings.EditableComponent;
+import games.strategy.triplea.settings.GameSetting;
+import games.strategy.triplea.settings.SettingEdit;
+import games.strategy.triplea.settings.TrackedSetting;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
@@ -18,7 +23,6 @@ import javax.swing.JTextField;
 import org.triplea.java.StringUtils;
 import org.triplea.java.exception.UnhandledSwitchCaseException;
 import org.triplea.swing.JTextFieldBuilder;
-import org.triplea.swing.SwingComponents;
 import org.triplea.swing.jpanel.JPanelBuilder;
 import org.triplea.ui.events.queue.ViewClass;
 
@@ -30,9 +34,8 @@ import org.triplea.ui.events.queue.ViewClass;
  * <p>The text field is pre-filled and disabled for each radio button choice except for 'other'
  * which will enable the uri field.
  */
-class LobbySelectionView
-    implements SelectionComponent<JComponent>,
-        ViewClass<LobbySelectionViewController.Events, LobbySelectionViewData> {
+class LobbySelectionView extends EditableComponent
+    implements ViewClass<LobbySelectionViewController.Events, LobbySelectionViewData> {
 
   enum Events {
     /** If user selects one of the radio buttons. */
@@ -41,10 +44,10 @@ class LobbySelectionView
     RESET_TO_DEFAULT,
     /** Any changes not yet saved should revert to last saved preference */
     RESET,
-    // There should be a 'SAVE' action here, except UI will handle 'SAVE' action on its own,
-    // (reason: difficult, UI is coupled to 'SaveContext')
   }
 
+  private final TrackedSetting<URI> trackedUri =
+      TrackedSetting.of(ClientSetting.lobbyUri, URI::toString);
   private final LobbySelectionSwingEventQueue lobbySelectionEventQueue;
   private final JComponent uiComponent;
   private final JTextField uriField;
@@ -82,6 +85,7 @@ class LobbySelectionView
             .add(uriField)
             .build();
     updateUiToState(new LobbySelectionViewData());
+    EditTriggers.onTextEntered(uriField, () -> publish(readEdit()));
   }
 
   /** Reads and returns data state of the UI components. */
@@ -121,6 +125,7 @@ class LobbySelectionView
       case UPDATE_UI_DATA:
         final var updatedState = dataChangeFunction.apply(readDataState());
         updateUiToState(updatedState);
+        publish(readEdit());
         break;
       default:
         throw new UnhandledSwitchCaseException(controllerEvent);
@@ -133,25 +138,31 @@ class LobbySelectionView
   }
 
   @Override
-  public void save(final SaveContext context) {
+  public Collection<GameSetting<?>> getSettings() {
+    return List.of(trackedUri.setting());
+  }
+
+  @Override
+  public boolean isWide() {
+    return true;
+  }
+
+  private SettingEdit readEdit() {
     final String uri = uriField.getText().trim();
     if (!uri.startsWith("http://") && !uri.startsWith("https://")) {
-      SwingComponents.showError(
-          null,
-          I18n.text("settings.LobbySelectionView.invalidUri.title"),
-          I18n.text("settings.LobbySelectionView.invalidUri.scheme", uri));
-    } else {
-      try {
-        // truncate trailing slash if present on the Uri field
-        final URI newLobbyUri = new URI(StringUtils.truncateEnding(uri, "/"));
-        context.setValue(ClientSetting.lobbyUri, newLobbyUri);
-      } catch (final URISyntaxException e) {
-        SwingComponents.showError(
-            null,
-            I18n.text("settings.LobbySelectionView.invalidUri.title"),
-            I18n.text("settings.LobbySelectionView.invalidUri.message", uri, e.getMessage()));
-      }
+      return SettingEdit.notSaved(I18n.text("settings.LobbySelectionView.invalidUri.scheme"));
     }
+    try {
+      // truncate trailing slash if present on the Uri field
+      return SettingEdit.of(trackedUri.enter(new URI(StringUtils.truncateEnding(uri, "/"))));
+    } catch (final URISyntaxException e) {
+      return SettingEdit.notSaved(I18n.text("settings.LobbySelectionView.invalidUri.message"));
+    }
+  }
+
+  @Override
+  public void finishEdit() {
+    publish(readEdit());
   }
 
   @Override
