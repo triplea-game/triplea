@@ -258,8 +258,15 @@ class ProductionPanel extends JPanel {
     remainingResources.removeAll();
     left.setText(I18n.text("actions.ProductionPanel.total", totalUnits) + " ");
     if (resourceCollection != null) {
+      // A resource that no rule costs can't be spent here, eg: tech tokens.
+      final Predicate<Resource> isSpendable =
+          resource -> rules.stream().anyMatch(rule -> rule.getCost().getInt(resource) > 0);
       remainingResources.add(
-          uiContext.getResourceImageFactory().getResourcesPanel(resourceCollection, gamePlayer));
+          uiContext
+              .getResourceImageFactory()
+              .getResourcesPanel(
+                  resourceCollection,
+                  isSpendable.and(resource -> resource.isDisplayedFor(gamePlayer))));
     }
   }
 
