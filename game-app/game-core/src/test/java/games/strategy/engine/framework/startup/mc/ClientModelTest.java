@@ -304,9 +304,9 @@ class ClientModelTest extends AbstractClientSettingTestCase {
     hostMapName = "Some Map";
     joinHost(CLIENT_OBSERVES);
 
-    clientChannel().gameReset();
-    installMap("Some Map");
-    clientChannel().playerListingChanged(listing(CLIENT_OBSERVES));
+    sendToClients(new IClientChannel.GameResetMessage());
+    installMapNamed("Some Map");
+    sendToClients(new IClientChannel.PlayerListingChangedMessage(listing(CLIENT_OBSERVES)));
 
     await().untilAsserted(() -> assertThat(client.getMissingMap()).isEmpty());
     verify(startupRemote, after(500).never()).isGameStarted(any());
