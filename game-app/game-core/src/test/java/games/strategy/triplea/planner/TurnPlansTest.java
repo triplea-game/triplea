@@ -16,7 +16,7 @@ import games.strategy.engine.delegate.IDelegateBridge;
 import games.strategy.triplea.Constants;
 import games.strategy.triplea.delegate.AbstractDelegateTestCase;
 import games.strategy.triplea.delegate.AbstractEndTurnDelegate;
-import games.strategy.triplea.delegate.remote.IMoveDelegate;
+import games.strategy.triplea.delegate.MoveDelegate;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
@@ -32,14 +32,14 @@ import org.triplea.java.collections.IntegerMap;
 class TurnPlansTest extends AbstractDelegateTestCase {
   @TempDir private Path folder;
   private IDelegateBridge moveBridge;
-  private IMoveDelegate moveDelegate;
+  private MoveDelegate moveDelegate;
   private TurnPlans plans;
 
   @BeforeEach
   void startCombatMove() {
     moveBridge = newDelegateBridge(british);
     advanceToStep(moveBridge, "britishCombatMove");
-    moveDelegate = (IMoveDelegate) gameData.getSequence().getStep().getDelegate();
+    moveDelegate = (MoveDelegate) gameData.getSequence().getStep().getDelegate();
     moveDelegate.setDelegateBridgeAndPlayer(moveBridge);
     moveDelegate.start();
     plans = newPlans(british);

@@ -22,6 +22,7 @@ import games.strategy.engine.framework.GameDataUtils;
 import games.strategy.triplea.Constants;
 import games.strategy.triplea.delegate.AbstractDelegateTestCase;
 import games.strategy.triplea.delegate.GameDataTestUtil;
+import games.strategy.triplea.delegate.MoveDelegate;
 import games.strategy.triplea.delegate.remote.IMoveDelegate;
 import games.strategy.triplea.planner.PlannedTrip.Stop;
 import java.util.Collection;
@@ -38,7 +39,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 class TurnPlanMoverTest extends AbstractDelegateTestCase {
-  private IMoveDelegate moveDelegate;
+  private MoveDelegate moveDelegate;
   private TurnPlanMover mover;
 
   @BeforeEach
@@ -49,7 +50,7 @@ class TurnPlanMoverTest extends AbstractDelegateTestCase {
   private void start(final String step) {
     final IDelegateBridge bridge = newDelegateBridge(british);
     advanceToStep(bridge, step);
-    moveDelegate = (IMoveDelegate) gameData.getSequence().getStep().getDelegate();
+    moveDelegate = (MoveDelegate) gameData.getSequence().getStep().getDelegate();
     moveDelegate.setDelegateBridgeAndPlayer(bridge);
     moveDelegate.start();
     mover = new TurnPlanMover(gameData, moveDelegate);
