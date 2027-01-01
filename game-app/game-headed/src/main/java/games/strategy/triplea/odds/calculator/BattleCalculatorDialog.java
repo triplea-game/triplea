@@ -58,10 +58,13 @@ public class BattleCalculatorDialog extends JDialog {
 
   /** Opens the calculator set up for a battle as the odds cards count it. */
   public static void showFor(
-      final TripleAFrame taFrame, final PendingBattleSetup battle, final GameData data) {
+      final TripleAFrame taFrame,
+      final PendingBattleSetup battle,
+      final BattleOddsOptions options,
+      final GameData data) {
     final BattleCalculatorPanel panel =
         new BattleCalculatorPanel(data, taFrame.getUiContext(), battle.territory());
-    panel.setUpFor(battle);
+    panel.setUpFor(battle, options);
     show(taFrame, panel);
   }
 

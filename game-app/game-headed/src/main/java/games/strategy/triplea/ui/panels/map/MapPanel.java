@@ -20,6 +20,7 @@ import games.strategy.triplea.Constants;
 import games.strategy.triplea.delegate.EditDelegate;
 import games.strategy.triplea.delegate.Matches;
 import games.strategy.triplea.image.UnitImageFactory;
+import games.strategy.triplea.odds.calculator.BattleOddsOptions;
 import games.strategy.triplea.settings.ClientSetting;
 import games.strategy.triplea.ui.MouseDetails;
 import games.strategy.triplea.ui.UiContext;
@@ -68,6 +69,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 import javax.annotation.Nonnull;
@@ -117,6 +119,7 @@ public class MapPanel extends ImageScrollerLargeView {
   private volatile boolean battleOddsCardsVisible = true;
   private final BattleOddsCardMouseHandler battleOddsCardMouse =
       new BattleOddsCardMouseHandler(this::repaint, () -> mouseShadowImage != null);
+  private @Nullable BiConsumer<Territory, BattleOddsOptions> battleOddsOptionsListener;
   private @Nullable Cursor hiddenCursor = null;
   private volatile MapRouteDrawer routeDrawer;
   private Set<Territory> countriesToUpdate = new HashSet<>();
@@ -182,6 +185,7 @@ public class MapPanel extends ImageScrollerLargeView {
       final ImageScrollModel model,
       final Supplier<Integer> computeScrollSpeed) {
     super(uiContext.getMapData().getMapDimensions(), model);
+    battleOddsCardMouse.setOptionListener(this::battleOddsOptionClicked);
     this.uiContext = uiContext;
     this.smallView = smallView;
     tileManager = new TileManager(uiContext);
@@ -438,6 +442,36 @@ public class MapPanel extends ImageScrollerLargeView {
 
   public void setBattleOddsCardClickListener(final @Nullable Consumer<Territory> listener) {
     battleOddsCardMouse.setClickListener(listener);
+  }
+
+  public void setBattleOddsOptionsListener(
+      final @Nullable BiConsumer<Territory, BattleOddsOptions> listener) {
+    battleOddsOptionsListener = listener;
+  }
+
+  private void battleOddsOptionClicked(
+      final BattleOddsCardDrawer.PlacedCard placed, final BattleOddsOptions.Option option) {
+    final BiConsumer<Territory, BattleOddsOptions> listener = battleOddsOptionsListener;
+    final Optional<BattleOddsCard> card =
+        battleOddsCards.stream().filter(c -> c.territory().equals(placed.territory())).findFirst();
+    if (listener == null || card.isEmpty()) {
+      return;
+    }
+    final BattleOddsOptions current = card.get().options();
+    if (option.isCheckBox()) {
+      listener.accept(placed.territory(), current.toggled(option));
+      return;
+    }
+    // drop the menu below the row, where a combo box would
+    placed.optionRows().stream()
+        .filter(row -> row.option() == option)
+        .map(BattleOddsCardDrawer.OptionRow::bounds)
+        .findFirst()
+        .ifPresent(
+            row ->
+                BattleOddsOptionsMenu.forOption(
+                        option, current, chosen -> listener.accept(placed.territory(), chosen))
+                    .show(this, row.x, row.y + row.height));
   }
 
   public void centerOnTerritoryIgnoringMapLock(final @Nonnull Territory territory) {
@@ -852,6 +886,7 @@ public class MapPanel extends ImageScrollerLargeView {
                     normalizeY(center.y - getYOffset()) * scale);
               },
               battleOddsCardMouse::offsetOf,
+              battleOddsCardMouse::isExpanded,
               // a map smaller than the panel is drawn from the top left corner
               new Dimension(
                   (int) Math.min(getWidth(), model.getMaxWidth() * scale),

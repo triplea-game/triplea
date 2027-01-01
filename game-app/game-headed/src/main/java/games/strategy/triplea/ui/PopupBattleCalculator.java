@@ -9,21 +9,28 @@ import games.strategy.engine.data.Unit;
 import games.strategy.engine.data.events.TerritoryListener;
 import games.strategy.triplea.odds.calculator.AggregateResults;
 import games.strategy.triplea.odds.calculator.BattleCalculatorFactory;
+import games.strategy.triplea.odds.calculator.BattleOddsOptions;
+import games.strategy.triplea.odds.calculator.BattleOddsOptions.LossOrder;
+import games.strategy.triplea.odds.calculator.ConcurrentBattleCalculator;
 import games.strategy.triplea.odds.calculator.IBattleCalculator;
 import games.strategy.triplea.odds.calculator.PendingBattleSetup;
 import games.strategy.triplea.settings.ClientSetting;
+import games.strategy.triplea.settings.GameSetting;
 import games.strategy.triplea.ui.panels.map.BattleOddsCard;
 import games.strategy.triplea.ui.panels.map.BattleOddsCard.Side;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BiFunction;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import java.util.stream.StreamSupport;
@@ -75,6 +82,9 @@ final class PopupBattleCalculator {
         @Override
         public void attachmentChanged(final Territory territory) {}
       };
+  // cards the player hasn't changed follow the saved defaults
+  private final Consumer<GameSetting<Boolean>> booleanDefaultChanged = s -> scheduleRefresh();
+  private final Consumer<GameSetting<String>> textDefaultChanged = s -> scheduleRefresh();
 
   // guarded by this
   private @Nullable GamePlayer attacker;
@@ -82,16 +92,19 @@ final class PopupBattleCalculator {
   private @Nullable IBattleCalculator calculator;
   private @Nullable ScheduledFuture<?> pendingRefresh;
   // BattleCalculator keeps a cancel until the end of its next run, so only cancel a running one
-  private boolean simulating;
+  private @Nullable IBattleCalculator simulatingWith;
   private int generation;
   private boolean hidden;
   private boolean hiddenByPlayer;
   private List<BattleOddsCard> shownCards = List.of();
+  // set on the event thread, read by the simulations
+  private final Map<Territory, BattleOddsOptions> options = new ConcurrentHashMap<>();
 
   // only touched on the executor thread
   private Map<Territory, Entry> entries = Map.of();
-  private @Nullable IBattleCalculator copiedFor;
-  private Set<Unit> landedInCopy = Set.of();
+  private final Map<IBattleCalculator, Set<Unit>> landedInCopy = new IdentityHashMap<>();
+  // the beta calculator ignores "keep one land unit", so cards with it use the standard one
+  private @Nullable IBattleCalculator standardCalculator;
 
   /** For the host, including local games: only the host's battle tracker is kept up to date. */
   static PopupBattleCalculator forHost(final GameData data, final CardDisplay display) {
@@ -150,6 +163,8 @@ final class PopupBattleCalculator {
     hiddenByPlayer = false;
     calculator = calculatorFactory.get();
     data.addTerritoryListener(territoryListener);
+    ClientSetting.popupKeepOneAttackingLandUnit.addListener(booleanDefaultChanged);
+    ClientSetting.popupAttackerLossOrder.addListener(textDefaultChanged);
     scheduleRefresh();
   }
 
@@ -167,22 +182,32 @@ final class PopupBattleCalculator {
       return;
     }
     data.removeTerritoryListener(territoryListener);
+    ClientSetting.popupKeepOneAttackingLandUnit.removeListener(booleanDefaultChanged);
+    ClientSetting.popupAttackerLossOrder.removeListener(textDefaultChanged);
     generation++;
     if (pendingRefresh != null) {
       pendingRefresh.cancel(false);
     }
     final IBattleCalculator finishedCalculator = calculator;
     finishedCalculator.cancel();
+    if (simulatingWith != null) {
+      simulatingWith.cancel();
+    }
     executor.execute(
         () -> {
           entries = Map.of();
-          copiedFor = null;
+          landedInCopy.clear();
+          if (standardCalculator != null) {
+            standardCalculator.setGameData(null);
+            standardCalculator = null;
+          }
           // releases the cloned game data the simulation workers hold
           finishedCalculator.setGameData(null);
         });
     attacker = null;
     step = null;
     calculator = null;
+    options.clear();
     showCards(List.of());
   }
 
@@ -202,6 +227,25 @@ final class PopupBattleCalculator {
     }
     hiddenByPlayer = !hiddenByPlayer;
     updateMap();
+  }
+
+  /** Refights the battle in that territory with these options, showing them on its card at once. */
+  synchronized void setOptions(final Territory territory, final BattleOddsOptions newOptions) {
+    if (attacker == null) {
+      return;
+    }
+    options.put(territory, newOptions);
+    showCards(
+        shownCards.stream()
+            .map(
+                card ->
+                    card.territory().equals(territory) ? card.asRecalculating(newOptions) : card)
+            .toList());
+    scheduleRefresh();
+  }
+
+  BattleOddsOptions optionsFor(final Territory territory) {
+    return options.getOrDefault(territory, BattleOddsOptions.defaults());
   }
 
   /** The battle as the card in that territory counts it, so the full calculator can match it. */
@@ -242,9 +286,9 @@ final class PopupBattleCalculator {
       return;
     }
     final int refreshGeneration = ++generation;
-    if (simulating) {
+    if (simulatingWith != null) {
       // results for the old unit lineup are useless now
-      calculator.cancel();
+      simulatingWith.cancel();
     }
     if (pendingRefresh != null) {
       pendingRefresh.cancel(false);
@@ -284,25 +328,22 @@ final class PopupBattleCalculator {
       battles = battleFinder.apply(data, player);
       landed = landedThisTurn();
     }
-    // The standard calculator fights with its own copy of each unit, so a copy made before units
-    // landed would leave out the marines' landing bonus.
-    if (calc != copiedFor || !landed.equals(landedInCopy)) {
-      calc.setGameData(data);
-      copiedFor = calc;
-      landedInCopy = landed;
-    }
+    prepare(calc, landed);
     final Map<Territory, Entry> next = new LinkedHashMap<>();
     for (final PendingBattleSetup battle : battles) {
       final Entry previous = entries.get(battle.territory());
+      final BattleOddsOptions battleOptions = optionsFor(battle.territory());
       if (previous != null
           && !previous.card().calculating()
+          && previous.card().options().equals(battleOptions)
           && previous.setup().isSameBattleAs(battle)) {
         next.put(battle.territory(), previous);
       } else {
         final BattleOddsCard card =
             previous == null
-                ? BattleOddsCard.calculating(battle.territory())
-                : previous.card().asRecalculating();
+                ? BattleOddsCard.calculating(
+                    battle.territory(), battleOptions, BattleOddsOptions.optionsFor(battle))
+                : previous.card().asRecalculating(battleOptions);
         next.put(battle.territory(), new Entry(battle, card));
       }
     }
@@ -313,10 +354,14 @@ final class PopupBattleCalculator {
       if (!entry.card().calculating()) {
         continue;
       }
-      Optional<BattleOddsCard> card = simulate(calc, entry.setup(), runCount, refreshGeneration);
+      final BattleOddsOptions battleOptions = entry.card().options();
+      final IBattleCalculator battleCalc =
+          calculatorFor(calc, battleOptions.forBattle(entry.setup()), landed);
+      Optional<BattleOddsCard> card =
+          simulate(battleCalc, entry.setup(), battleOptions, runCount, refreshGeneration);
       if (card.isEmpty() && isCurrent(refreshGeneration)) {
         // a cancel that reached the calculator just as its last run ended stops this run instead
-        card = simulate(calc, entry.setup(), runCount, refreshGeneration);
+        card = simulate(battleCalc, entry.setup(), battleOptions, runCount, refreshGeneration);
       }
       if (!isCurrent(refreshGeneration)) {
         return;
@@ -327,6 +372,30 @@ final class PopupBattleCalculator {
             publish(refreshGeneration);
           });
     }
+  }
+
+  // The standard calculator fights with its own copy of each unit, so a copy made before units
+  // landed would leave out the marines' landing bonus.
+  private void prepare(final IBattleCalculator calc, final Set<Unit> landed) {
+    if (!landed.equals(landedInCopy.get(calc))) {
+      calc.setGameData(data);
+      landedInCopy.put(calc, landed);
+    }
+  }
+
+  private IBattleCalculator calculatorFor(
+      final IBattleCalculator calc, final BattleOddsOptions fought, final Set<Unit> landed) {
+    // any other order of losses already names the land unit to keep, which the beta honours
+    if (!fought.keepOneAttackingLandUnit()
+        || fought.attackerLossOrder() != LossOrder.DEFAULT
+        || calc instanceof ConcurrentBattleCalculator) {
+      return calc;
+    }
+    if (standardCalculator == null) {
+      standardCalculator = new ConcurrentBattleCalculator();
+    }
+    prepare(standardCalculator, landed);
+    return standardCalculator;
   }
 
   private Set<Unit> landedThisTurn() {
@@ -342,32 +411,32 @@ final class PopupBattleCalculator {
   private Optional<BattleOddsCard> simulate(
       final IBattleCalculator calc,
       final PendingBattleSetup battle,
+      final BattleOddsOptions battleOptions,
       final int runCount,
       final int refreshGeneration) {
     synchronized (this) {
       if (refreshGeneration != generation) {
         return Optional.empty();
       }
-      simulating = true;
+      simulatingWith = calc;
     }
     try {
-      return simulateOrEmpty(calc, battle, runCount);
+      return simulateOrEmpty(calc, battle, battleOptions, runCount);
     } finally {
       synchronized (this) {
-        simulating = false;
+        simulatingWith = null;
       }
     }
   }
 
   private Optional<BattleOddsCard> simulateOrEmpty(
-      final IBattleCalculator calc, final PendingBattleSetup battle, final int runCount) {
-    calc.setRetreatAfterRound(-1);
-    calc.setRetreatAfterXUnitsLeft(-1);
-    calc.setKeepOneAttackingLandUnit(false);
+      final IBattleCalculator calc,
+      final PendingBattleSetup battle,
+      final BattleOddsOptions battleOptions,
+      final int runCount) {
+    final BattleOddsOptions fought = battleOptions.applyTo(calc, battle, data);
     // each unit keeps its own landed-from-sea flag, so marines that walked in get no bonus
     calc.setAmphibious(false);
-    calc.setAttackerOrderOfLosses(null);
-    calc.setDefenderOrderOfLosses(null);
     final AggregateResults results =
         calc.calculate(
             battle.attacker(),
@@ -377,7 +446,7 @@ final class PopupBattleCalculator {
             battle.defendingUnits(),
             battle.bombardingUnits(),
             battle.territoryEffects(),
-            false,
+            fought.retreatWhenOnlyAirLeft(),
             runCount);
     if (results.getRollCount() == 0) {
       return Optional.empty();
@@ -404,7 +473,9 @@ final class PopupBattleCalculator {
             new Side(battle.attackingUnits().size(), results.getAverageAttackingUnitsLeft()),
             new Side(battle.defendingUnits().size(), results.getAverageDefendingUnitsLeft()),
             tuvSwing,
-            false));
+            false,
+            battleOptions,
+            BattleOddsOptions.optionsFor(battle)));
   }
 
   private synchronized void publish(final int refreshGeneration) {

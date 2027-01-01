@@ -341,8 +341,11 @@ public final class TripleAFrame extends JFrame implements QuitHandler {
             popupBattleCalculator
                 .battleIn(territory)
                 .ifPresentOrElse(
-                    battle -> BattleCalculatorDialog.showFor(this, battle, data),
+                    battle ->
+                        BattleCalculatorDialog.showFor(
+                            this, battle, popupBattleCalculator.optionsFor(territory), data),
                     () -> BattleCalculatorDialog.show(this, territory, data)));
+    mapPanel.setBattleOddsOptionsListener(popupBattleCalculator::setOptions);
     final WindowAdapter windowAdapter =
         WindowAdapterFactory.gainedFocusAndClosing(mapPanel::requestFocusInWindow, this::leaveGame);
     addWindowListener(windowAdapter);

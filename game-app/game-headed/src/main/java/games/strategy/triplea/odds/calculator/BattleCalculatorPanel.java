@@ -735,7 +735,8 @@ class BattleCalculatorPanel extends JPanel {
     return new DecimalFormat("#0.##").format(value);
   }
 
-  void setUpFor(final PendingBattleSetup battle) {
+  void setUpFor(final PendingBattleSetup battle, final BattleOddsOptions cardOptions) {
+    final BattleOddsOptions options = cardOptions.forBattle(battle);
     final List<Unit> attacking = new ArrayList<>(battle.attackingUnits());
     attacking.addAll(battle.bombardingUnits());
     attacking.addAll(cargoAboard(battle.territory(), Matches.unitIsOwnedBy(battle.attacker())));
@@ -744,6 +745,12 @@ class BattleCalculatorPanel extends JPanel {
     defending.addAll(cargoAboard(battle.territory(), Matches.enemyUnit(battle.attacker())));
     setDefenderWithUnits(battle.defender(), defending);
     amphibiousCheckBox.setSelected(battle.amphibious());
+    retreatWhenOnlyAirLeftCheckBox.setSelected(options.retreatWhenOnlyAirLeft());
+    retreatAfterXRounds.setValue(options.retreatAfterRound());
+    retreatAfterXUnitsLeft.setValue(options.retreatWhenUnitsLeft());
+    keepOneAttackingLandUnitCheckBox.setSelected(options.keepOneAttackingLandUnit());
+    attackerOrderOfLosses = options.attackerOrderOfLosses(battle, data).orElse(null);
+    defenderOrderOfLosses = options.defenderOrderOfLosses(battle, data).orElse(null);
     setWidgetActivation();
   }
 
