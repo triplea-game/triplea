@@ -51,6 +51,7 @@ public class MainPanelBuilder {
           .getLauncher()
           .ifPresent(
               launcher -> {
+                uiPanel.getGameSelectorPanel().rememberGameOptions();
                 launch(uiPanel, launcher);
                 setupPanel.postStartGame();
               });
