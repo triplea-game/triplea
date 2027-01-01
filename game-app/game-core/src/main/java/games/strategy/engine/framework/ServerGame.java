@@ -26,7 +26,6 @@ import games.strategy.engine.history.DelegateHistoryWriter;
 import games.strategy.engine.history.Event;
 import games.strategy.engine.history.EventChild;
 import games.strategy.engine.history.HistoryNode;
-import games.strategy.engine.history.HistoryWriter;
 import games.strategy.engine.history.Step;
 import games.strategy.engine.message.IRemote;
 import games.strategy.engine.message.MessageContext;
@@ -120,10 +119,6 @@ public class ServerGame extends AbstractGame {
     super(data, localPlayers, remotePlayerMapping, messengers);
     this.launchAction = launchAction;
     this.inGameLobbyWatcher = inGameLobbyWatcher;
-    // Keep a ref to the history writer. This not only makes the calls below more concise, but also
-    // prevents a need to grab the lock on gameData (as its history object can get reset temporarily
-    // during game cloning operations for the battle calculator, e.g. by AIs).
-    final HistoryWriter historyWriter = gameData.getHistory().getHistoryWriter();
     gameModifiedChannel =
         new IGameModifiedChannel() {
           @Override
@@ -360,11 +355,7 @@ public class ServerGame extends AbstractGame {
   public void setUpGameForRunningSteps() {
     // we don't want to notify that the step has been saved when reloading a saved game, since
     // in fact the step hasn't changed, we are just resuming where we left off
-    final boolean gameHasBeenSaved =
-        gameData.getProperties().get(GAME_HAS_BEEN_SAVED_PROPERTY, false);
-    if (!gameHasBeenSaved) {
-      gameData.getProperties().set(GAME_HAS_BEEN_SAVED_PROPERTY, Boolean.TRUE);
-    }
+    final boolean gameHasBeenSaved = !markGameAsStarted();
     startPersistentDelegates();
     if (gameHasBeenSaved) {
       runStep(true);
@@ -494,7 +485,7 @@ public class ServerGame extends AbstractGame {
 
   private void runStep(final boolean stepIsRestoredFromSavedGame) {
     if (getCurrentStep().hasReachedMaxRunCount()) {
-      gameData.getSequence().next();
+      goToNextStep();
       return;
     }
     if (isGameOver) {
@@ -521,12 +512,11 @@ public class ServerGame extends AbstractGame {
     if (isMoveStep && shouldAutoSaveAfterEnd(currentDelegate)) {
       autoSaveAfter(currentStep.getName());
     }
-    endStep();
+    final boolean isNewRound = endStep();
     if (isGameOver) {
       return;
     }
-    if (gameData.getSequence().next()) {
-      gameData.getHistory().getHistoryWriter().startNextRound(gameData.getSequence().getRound());
+    if (isNewRound) {
       autoSave(
           gameData.getSequence().getRound() % 2 == 0
               ? launchAction.getAutoSaveFileUtils().getEvenRoundAutoSaveFile()
@@ -567,14 +557,35 @@ public class ServerGame extends AbstractGame {
     autoSave(launchAction.getAutoSaveFileUtils().getAfterStepAutoSaveFile(stepName));
   }
 
-  private void endStep() {
+  /**
+   * Ends the current step and goes to the next one, unless the game is over.
+   *
+   * @return whether a new round has begun.
+   */
+  private boolean endStep() {
+    // No save may come between these: a save of a step that has ended would end it again, eg: a
+    // player would get the turn's income twice.
     delegateExecutionManager.enterDelegateExecution();
     try {
       getCurrentStep().getDelegate().end();
+      if (isGameOver) {
+        return false;
+      }
+      return super.goToNextStep();
     } finally {
       delegateExecutionManager.leaveDelegateExecution();
     }
-    getCurrentStep().incrementRunCount();
+  }
+
+  @Override
+  boolean goToNextStep() {
+    // A joining observer's copy of the game must have all of this or none of it
+    delegateExecutionManager.enterDelegateExecution();
+    try {
+      return super.goToNextStep();
+    } finally {
+      delegateExecutionManager.leaveDelegateExecution();
+    }
   }
 
   private void startPersistentDelegates() {
