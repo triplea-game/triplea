@@ -58,12 +58,14 @@ public class GameProperties extends GameDataComponent {
    * @param value property
    */
   public void set(final String key, final @Nullable Serializable value) {
-    if (value == null) {
-      constantProperties.remove(key);
-      ordering.remove(key);
-    } else {
-      constantProperties.put(key, value);
-      ordering.add(key);
+    synchronized (ordering) {
+      if (value == null) {
+        constantProperties.remove(key);
+        ordering.remove(key);
+      } else {
+        constantProperties.put(key, value);
+        ordering.add(key);
+      }
     }
   }
 
@@ -156,9 +158,11 @@ public class GameProperties extends GameDataComponent {
   }
 
   public void addEditableProperty(final IEditableProperty<?> property) {
-    // add to the editable properties
-    editableProperties.put(property.getName(), property);
-    ordering.add(property.getName());
+    synchronized (ordering) {
+      // add to the editable properties
+      editableProperties.put(property.getName(), property);
+      ordering.add(property.getName());
+    }
   }
 
   /**
@@ -167,13 +171,15 @@ public class GameProperties extends GameDataComponent {
    * @return a list of IEditableProperty
    */
   public List<IEditableProperty<?>> getEditableProperties() {
-    final List<IEditableProperty<?>> properties = new ArrayList<>();
-    for (final String propertyName : ordering) {
-      if (editableProperties.containsKey(propertyName)) {
-        properties.add(editableProperties.get(propertyName));
+    synchronized (ordering) {
+      final List<IEditableProperty<?>> properties = new ArrayList<>();
+      for (final String propertyName : ordering) {
+        if (editableProperties.containsKey(propertyName)) {
+          properties.add(editableProperties.get(propertyName));
+        }
       }
+      return properties;
     }
-    return properties;
   }
 
   public void addPlayerProperty(final IEditableProperty<?> property) {
