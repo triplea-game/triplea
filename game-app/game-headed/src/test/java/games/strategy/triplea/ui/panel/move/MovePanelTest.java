@@ -87,6 +87,7 @@ final class MovePanelTest extends AbstractClientSettingTestCase {
         mock(TripleAFrame.class, withSettings().mockMaker(MockMakers.INLINE));
     when(frame.getMapPanel()).thenReturn(mapPanel);
     when(frame.getRootPane()).thenReturn(rootPane);
+    when(frame.getContentPane()).thenReturn(new JPanel());
     final PlayerBridge bridge = mock(PlayerBridge.class);
     when(bridge.getRemoteDelegate()).thenReturn(mock(IMoveDelegate.class));
 

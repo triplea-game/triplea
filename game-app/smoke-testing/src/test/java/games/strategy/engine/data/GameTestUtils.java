@@ -56,15 +56,22 @@ public class GameTestUtils {
       throw new IllegalStateException(
           "Error, expected test file to exist: " + xmlFilePath.toAbsolutePath());
     }
+    return loadGameData(xmlFilePath);
+  }
 
+  static GameData loadGameData(Path xmlFilePath) {
     return GameParser.parse(xmlFilePath, false)
         .orElseThrow(() -> new RuntimeException("Error parsing file: " + xmlFilePath));
   }
 
   static ServerGame setUpGameWithAis(GameData gameData) {
+    return setUpGame(gameData, PlayerTypes.PRO_AI);
+  }
+
+  static ServerGame setUpGame(GameData gameData, PlayerTypes.Type playerType) {
     Map<String, PlayerTypes.Type> playerTypes = new HashMap<>();
     for (var player : gameData.getPlayerList().getPlayers()) {
-      playerTypes.put(player.getName(), PlayerTypes.PRO_AI);
+      playerTypes.put(player.getName(), playerType);
     }
     Set<Player> gamePlayers = gameData.getGameLoader().newPlayers(playerTypes);
     HeadlessLaunchAction launchAction = new HeadlessLaunchAction(mock(HeadlessGameServer.class));

@@ -229,6 +229,15 @@ public class ActionButtonsPanel extends JPanel {
     return repairPanel.waitForRepair(bid, allowedPlayersToRepair);
   }
 
+  public Map<Unit, IntegerMap<RepairRule>> waitForRepairBeforeMoving(
+      final Collection<GamePlayer> allowedPlayersToRepair) {
+    if (repairPanel == null) {
+      return null;
+    }
+    return repairPanel.waitForRepair(
+        allowedPlayersToRepair, I18n.text("actions.RepairPanel.basesBeforeMoving"));
+  }
+
   /**
    * Blocks until the user moves units.
    *

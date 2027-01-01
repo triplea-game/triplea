@@ -6,13 +6,21 @@ import com.google.common.collect.ImmutableList;
 import games.strategy.engine.data.GameData;
 import games.strategy.engine.data.GamePlayer;
 import games.strategy.engine.data.MoveDescription;
+import games.strategy.engine.data.ProductionRule;
+import games.strategy.engine.data.RepairRule;
+import games.strategy.engine.data.Resource;
 import games.strategy.engine.data.Route;
 import games.strategy.engine.data.Territory;
 import games.strategy.engine.data.Unit;
 import games.strategy.engine.data.UnitType;
 import games.strategy.engine.framework.I18n;
+import games.strategy.engine.message.RemoteMethodCallResults;
+import games.strategy.triplea.Constants;
 import games.strategy.triplea.Properties;
 import games.strategy.triplea.delegate.AbstractMoveDelegate.MoveType;
+import games.strategy.triplea.delegate.CombatMovePlan;
+import games.strategy.triplea.delegate.CombatMovePurchase;
+import games.strategy.triplea.delegate.CombatMoveRepair;
 import games.strategy.triplea.delegate.EditDelegate;
 import games.strategy.triplea.delegate.GameStepPropertiesHelper;
 import games.strategy.triplea.delegate.Matches;
@@ -21,8 +29,10 @@ import games.strategy.triplea.delegate.UnitComparator;
 import games.strategy.triplea.delegate.battle.ScrambleLogic;
 import games.strategy.triplea.delegate.data.MustMoveWithDetails;
 import games.strategy.triplea.delegate.move.validation.MoveValidator;
+import games.strategy.triplea.delegate.remote.IMoveDelegate;
 import games.strategy.triplea.settings.ClientSetting;
 import games.strategy.triplea.ui.AbstractMovePanel;
+import games.strategy.triplea.ui.CombatMovePurchasePlan;
 import games.strategy.triplea.ui.DefaultMapSelectionListener;
 import games.strategy.triplea.ui.MouseDetails;
 import games.strategy.triplea.ui.SimpleUnitPanel;
@@ -36,6 +46,7 @@ import games.strategy.triplea.ui.unit.scroller.UnitScroller;
 import games.strategy.triplea.util.TransportUtils;
 import games.strategy.triplea.util.UnitCategory;
 import games.strategy.triplea.util.UnitSeparator;
+import java.awt.Component;
 import java.awt.Dimension;
 import java.awt.Image;
 import java.awt.Point;
@@ -55,29 +66,37 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
 import javax.swing.BorderFactory;
+import javax.swing.JButton;
 import javax.swing.JCheckBox;
 import javax.swing.JFrame;
+import javax.swing.JLabel;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.SwingUtilities;
 import lombok.Getter;
 import lombok.Setter;
+import lombok.extern.slf4j.Slf4j;
 import org.triplea.java.ObjectUtils;
 import org.triplea.java.PredicateBuilder;
 import org.triplea.java.collections.CollectionUtils;
 import org.triplea.java.collections.IntegerMap;
 import org.triplea.swing.CollapsiblePanel;
+import org.triplea.swing.JButtonBuilder;
 import org.triplea.swing.JLabelBuilder;
+import org.triplea.swing.SwingComponents;
 import org.triplea.swing.jpanel.JPanelBuilder;
 import org.triplea.swing.key.binding.KeyCode;
 import org.triplea.swing.key.binding.SwingKeyBinding;
+import org.triplea.util.Tuple;
 
 /** The action panel displayed during the combat and non-combat move actions. */
+@Slf4j
 public class MovePanel extends AbstractMovePanel {
   @Serial private static final long serialVersionUID = 5004515340964828564L;
   private static final int DEFAULT_MIN_TRANSPORT_COST = 5;
@@ -111,6 +130,19 @@ public class MovePanel extends AbstractMovePanel {
   private @Nullable Route routeCached = null;
   private String displayText = "";
   @Setter private MoveType moveType = MoveType.DEFAULT;
+  private final TripleAFrame frame;
+  private final JButton buyUnitsButton =
+      new JButtonBuilder()
+          .title(I18n.text("actions.MovePanel.buyUnits"))
+          .toolTip(I18n.text("actions.MovePanel.buyUnitsTooltip"))
+          .actionListener(this::buyUnits)
+          .build();
+  private final JLabel plannedPurchaseLabel = new JLabel();
+  private final SimpleUnitPanel plannedPurchaseUnits;
+  private @Nullable CombatMoveRepair repairs;
+  private final JLabel alreadyBoughtLabel =
+      new JLabel(I18n.text("actions.MovePanel.alreadyBought"));
+  private final SimpleUnitPanel alreadyBoughtUnits;
   private final UnitScroller unitScroller;
 
   @Getter(onMethod_ = @Override)
@@ -1027,6 +1059,9 @@ public class MovePanel extends AbstractMovePanel {
 
   public MovePanel(final TripleAFrame frame) {
     super(frame);
+    this.frame = frame;
+    plannedPurchaseUnits = new SimpleUnitPanel(frame.getUiContext());
+    alreadyBoughtUnits = new SimpleUnitPanel(frame.getUiContext());
 
     undoableMovesPanel = new UndoableMovesPanel(this);
     mouseCurrentTerritory = null;
@@ -1553,6 +1588,223 @@ public class MovePanel extends AbstractMovePanel {
   }
 
   @Override
+  protected List<Component> getAdditionalButtons() {
+    if (!isBuyUnitsAvailable()) {
+      return List.of();
+    }
+    final boolean hasBoughtUnits = refreshPlannedPurchase();
+    final List<Component> components = new ArrayList<>();
+    components.add(SwingComponents.leftBox(buyUnitsButton));
+    components.add(SwingComponents.leftBox(plannedPurchaseLabel));
+    components.add(SwingComponents.leftBox(plannedPurchaseUnits));
+    if (hasBoughtUnits) {
+      components.add(SwingComponents.leftBox(alreadyBoughtLabel));
+      components.add(SwingComponents.leftBox(alreadyBoughtUnits));
+    }
+    return components;
+  }
+
+  private boolean isBuyUnitsAvailable() {
+    final GamePlayer player = getCurrentPlayer();
+    return player != null
+        && !nonCombat
+        && moveType == MoveType.DEFAULT
+        && CombatMovePurchase.isPurchaseLeftForCombatMove(getData(), player);
+  }
+
+  private void buyUnits() {
+    // not while waiting for the host, which would drop the repairs picked
+    if (!getListening() || !isBuyUnitsAvailable() || !isActive()) {
+      return;
+    }
+    final CombatMovePurchasePlan plan = frame.getCombatMovePurchasePlan();
+    final GamePlayer player = getCurrentPlayer();
+    final IntegerMap<ProductionRule> before = plan.getForCombatMove(getData(), player);
+    final Map<Unit, IntegerMap<RepairRule>> picked =
+        plan.editDuringCombatMove(
+            frame, getData(), player, frame.getUiContext(), repairs, gainedDuringCombatMove());
+    final IntegerMap<ProductionRule> after = plan.getForCombatMove(getData(), player);
+    final boolean repairsChanged = !picked.equals(repairs == null ? Map.of() : repairs.getRules());
+    if (!repairsChanged && after.equals(before)) {
+      refreshPlannedPurchase();
+      refresh.run();
+      return;
+    }
+    // reopened when refused, so the units picked are fitted to the repairs that stay
+    askHostAboutRepairs(
+        moveDelegate -> {
+          final String repairError =
+              repairsChanged ? moveDelegate.setRepairsDuringCombatMove(picked) : null;
+          if (repairError != null) {
+            plan.setForCombatMove(getData(), player, before);
+            return repairError;
+          }
+          final String planError = tellHostAboutPlan(moveDelegate, after);
+          if (planError != null) {
+            plan.setForCombatMove(getData(), player, before);
+          }
+          return planError;
+        },
+        this::buyUnits);
+  }
+
+  private static @Nullable String tellHostAboutPlan(
+      final IMoveDelegate moveDelegate, final IntegerMap<ProductionRule> plan) {
+    try {
+      return moveDelegate.setPurchaseDuringCombatMove(plan);
+    } catch (final RuntimeException e) {
+      if (!RemoteMethodCallResults.EXCEPTION_ON_REMOTE.equals(e.getMessage())) {
+        throw e;
+      }
+      // An older host doesn't know the method; it checks the plan when it is bought instead.
+      log.info("Host could not check the units planned during combat move", e);
+      return null;
+    }
+  }
+
+  private IntegerMap<Resource> gainedDuringCombatMove() {
+    return CombatMovePlan.gainedDuring(getCurrentPlayer(), getUndoableMoves());
+  }
+
+  @Override
+  protected void movesShown() {
+    if (!isBuyUnitsAvailable()) {
+      return;
+    }
+    // a joined player's screens in the purchase step after combat move read it from here
+    final IntegerMap<Resource> gained = gainedDuringCombatMove();
+    CombatMovePurchase.findPurchaseDelegateForCurrentCombatMove(getData(), getCurrentPlayer())
+        .filter(d -> d.isPurchaseLeftForCombatMove(getCurrentPlayer()))
+        .ifPresent(d -> d.setGainedDuringCombatMove(gained));
+    refreshPlannedPurchase();
+  }
+
+  private void loadRepairs() {
+    if (getListening() && isBuyUnitsAvailable()) {
+      askHostAboutRepairs(moveDelegate -> null, () -> {});
+    }
+  }
+
+  /**
+   * Runs {@code hostCall}, which returns an error or null, then shows the repairs made, and after
+   * an error runs {@code onRefused}.
+   */
+  private void askHostAboutRepairs(
+      final Function<IMoveDelegate, String> hostCall, final Runnable onRefused) {
+    if (!(getMoveDelegate() instanceof IMoveDelegate moveDelegate)) {
+      return;
+    }
+    callHost(
+        () ->
+            Tuple.of(
+                Optional.ofNullable(hostCall.apply(moveDelegate)),
+                Optional.ofNullable(moveDelegate.getRepairsDuringCombatMove())),
+        errorAndRepairs -> {
+          errorAndRepairs
+              .getFirst()
+              .ifPresent(
+                  error ->
+                      JOptionPane.showMessageDialog(
+                          getTopLevelAncestor(),
+                          error,
+                          I18n.text("actions.MovePanel.repairErrorTitle"),
+                          JOptionPane.WARNING_MESSAGE));
+          repairs = errorAndRepairs.getSecond().orElse(null);
+          refreshPlannedPurchase();
+          refresh.run();
+          if (errorAndRepairs.getFirst().isPresent()) {
+            onRefused.run();
+          }
+        });
+  }
+
+  /** Also shows units already bought and waiting to be placed; returns whether there are any. */
+  private boolean refreshPlannedPurchase() {
+    final GamePlayer player = getCurrentPlayer();
+    final IntegerMap<ProductionRule> plan =
+        frame.getCombatMovePurchasePlan().getForCombatMove(getData(), player);
+    final int unitCount =
+        plan.keySet().stream()
+            .mapToInt(rule -> plan.getInt(rule) * rule.getResults().totalValues())
+            .sum();
+    final int unitCost =
+        plan.keySet().stream()
+            .mapToInt(rule -> plan.getInt(rule) * puAmount(rule.getCosts()))
+            .sum();
+    final int repairCost = repairs == null ? 0 : puAmount(repairs.getCost());
+    final int captured = puAmount(gainedDuringCombatMove());
+    final int pus;
+    final List<String> repairLines;
+    final Collection<Unit> alreadyBought;
+    try (GameData.Unlocker ignored = getData().acquireReadLock()) {
+      pus = Math.max(0, player.getResources().getQuantity(Constants.PUS) - captured);
+      repairLines = repairs == null ? List.of() : describeRepairs(repairs.getRepaired());
+      alreadyBought = List.copyOf(player.getUnits());
+    }
+    alreadyBoughtUnits.setUnits(alreadyBought);
+    final StringBuilder text = new StringBuilder("<html>");
+    if (!repairLines.isEmpty()) {
+      text.append(I18n.text("actions.MovePanel.repaired", repairCost));
+      repairLines.forEach(line -> text.append("<br>&nbsp;&nbsp;").append(line));
+      text.append("<br>");
+    }
+    if (unitCount == 0) {
+      text.append(I18n.text("actions.MovePanel.noUnitsPlanned"));
+    } else {
+      text.append(
+          unitCount == 1
+              ? I18n.text("actions.MovePanel.buying.one", unitCount, unitCost)
+              : I18n.text("actions.MovePanel.buying.many", unitCount, unitCost));
+    }
+    text.append("<br>")
+        .append(
+            unitCount == 0
+                ? I18n.text("actions.MovePanel.pusLeft", pus - unitCost, pus)
+                : I18n.text("actions.MovePanel.pusLeftForUnits", pus - unitCost, pus));
+    if (captured > 0) {
+      text.append("<br>")
+          .append(
+              CombatMovePurchase.isBuyingAfterCombatMoveAnyway(getData(), player)
+                  ? I18n.text("actions.MovePanel.capturedForPurchaseStep", captured)
+                  : I18n.text("actions.MovePanel.captured", captured));
+    }
+    text.append("</html>");
+    plannedPurchaseLabel.setText(text.toString());
+    plannedPurchaseUnits.setUnitsFromProductionRuleMap(plan, player);
+    return !alreadyBought.isEmpty();
+  }
+
+  /** Describes each repair made, such as "factory in Germany: 2 damage". */
+  private List<String> describeRepairs(final IntegerMap<Unit> repaired) {
+    final List<String> lines = new ArrayList<>();
+    for (final Unit unit : repaired.keySet()) {
+      final String name = unit.getType().getName();
+      lines.add(
+          getData().getMap().getTerritories().stream()
+              .filter(territory -> territory.getUnitCollection().contains(unit))
+              .findFirst()
+              .map(
+                  territory ->
+                      I18n.text(
+                          "actions.MovePanel.repairedUnitIn",
+                          name,
+                          territory.getName(),
+                          repaired.getInt(unit)))
+              .orElseGet(
+                  () -> I18n.text("actions.MovePanel.repairedUnit", name, repaired.getInt(unit))));
+    }
+    lines.sort(Comparator.naturalOrder());
+    return lines;
+  }
+
+  private static int puAmount(final IntegerMap<Resource> resources) {
+    return resources.entrySet().stream()
+        .filter(entry -> entry.getKey().getName().equals(Constants.PUS))
+        .mapToInt(Map.Entry::getValue)
+        .sum();
+  }
+
+  @Override
   public final void display(final GamePlayer gamePlayer) {
     super.display(gamePlayer, displayText);
     SwingUtilities.invokeLater(() -> unitScrollerPanel.setVisible(true));
@@ -1565,6 +1817,9 @@ public class MovePanel extends AbstractMovePanel {
     getMap().addMapSelectionListener(mapSelectionListener);
     getMap().addUnitSelectionListener(unitSelectionListener);
     getMap().addMouseOverUnitListener(mouseOverUnitListener);
+    repairs = null;
+    // later, as the player bridge is set after this
+    SwingUtilities.invokeLater(this::loadRepairs);
   }
 
   private void registerKeyBindings(final JFrame frame) {
@@ -1579,6 +1834,8 @@ public class MovePanel extends AbstractMovePanel {
         frame,
         KeyCode.U,
         unitScrollerAction(() -> undoableMovesPanel.undoMoves(getMap().getHighlightedUnits())));
+    SwingKeyBinding.addKeyBindingWithMetaAndCtrlMasks(
+        frame, KeyCode.U, unitScrollerAction(this::buyUnits));
   }
 
   /**

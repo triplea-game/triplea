@@ -12,6 +12,7 @@ import games.strategy.engine.framework.I18n;
 import games.strategy.triplea.Constants;
 import games.strategy.triplea.Properties;
 import games.strategy.triplea.attachments.TechAbilityAttachment;
+import games.strategy.triplea.delegate.CombatMovePurchase;
 import games.strategy.triplea.delegate.GameStepPropertiesHelper;
 import games.strategy.triplea.delegate.Matches;
 import games.strategy.triplea.delegate.TechTracker;
@@ -26,7 +27,11 @@ import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.function.Predicate;
+import java.util.function.Supplier;
+import java.util.stream.Collectors;
+import javax.annotation.Nullable;
 import javax.swing.Action;
 import javax.swing.ImageIcon;
 import javax.swing.JButton;
@@ -55,9 +60,25 @@ class ProductionRepairPanel extends JPanel {
   private boolean bid;
   private Collection<GamePlayer> allowedPlayersToRepair;
   private GameData data;
+
+  private Supplier<IntegerMap<Resource>> spentOnUnits = IntegerMap::new;
+  private UnitsHint unitsHint = UnitsHint.NONE;
+  // repairs already made this combat move: shown as not done, and paid back if lowered
+  private IntegerMap<Unit> repaired = new IntegerMap<>();
+  private IntegerMap<Resource> refund = new IntegerMap<>();
+  private IntegerMap<Resource> unspendable = new IntegerMap<>();
+  private @Nullable Runnable onChange;
+  private @Nullable String note;
+
   final Action doneAction =
       SwingAction.of(I18n.text("actions.ActionPanel.done"), e -> dialog.setVisible(false));
-  private final ScrollableTextFieldListener listener = stf -> calculateLimits();
+  private final ScrollableTextFieldListener listener =
+      stf -> {
+        calculateLimits();
+        if (onChange != null) {
+          onChange.run();
+        }
+      };
 
   ProductionRepairPanel(final UiContext uiContext) {
     this.uiContext = uiContext;
@@ -71,11 +92,98 @@ class ProductionRepairPanel extends JPanel {
       final boolean bid,
       final Map<Unit, IntegerMap<RepairRule>> initialPurchase,
       final UiContext uiContext) {
-    return new ProductionRepairPanel(uiContext)
-        .show(gamePlayer, allowedPlayersToRepair, parent, data, bid, initialPurchase);
+    return getProduction(
+        gamePlayer,
+        allowedPlayersToRepair,
+        parent,
+        data,
+        bid,
+        initialPurchase,
+        new IntegerMap<>(),
+        null,
+        uiContext);
   }
 
-  private Map<Unit, IntegerMap<RepairRule>> getProduction() {
+  /**
+   * {@code spentOnUnits} is left out of what repairs can use, and {@code note}, if any, is shown
+   * above the units.
+   */
+  static Map<Unit, IntegerMap<RepairRule>> getProduction(
+      final GamePlayer gamePlayer,
+      final Collection<GamePlayer> allowedPlayersToRepair,
+      final JFrame parent,
+      final GameData data,
+      final boolean bid,
+      final Map<Unit, IntegerMap<RepairRule>> initialPurchase,
+      final IntegerMap<Resource> spentOnUnits,
+      final @Nullable String note,
+      final UiContext uiContext) {
+    final ProductionRepairPanel panel = new ProductionRepairPanel(uiContext);
+    panel.note = note;
+    final IntegerMap<Resource> units = new IntegerMap<>(spentOnUnits);
+    panel.spentOnUnits = () -> units;
+    if (!bid) {
+      panel.unspendable = CombatMovePurchasePlan.gainedDuringCombatMove(data);
+    }
+    return panel.show(gamePlayer, allowedPlayersToRepair, parent, data, bid, initialPurchase);
+  }
+
+  /**
+   * Returns the repair panel for a tab of the purchase window, or nothing if no unit can be
+   * repaired. Repairs share the budget with the units picked in that window.
+   */
+  static Optional<ProductionRepairPanel> forPurchaseTab(
+      final GamePlayer gamePlayer,
+      final Collection<GamePlayer> allowedPlayersToRepair,
+      final GameData data,
+      final Map<Unit, IntegerMap<RepairRule>> initialRepair,
+      final IntegerMap<Unit> repaired,
+      final IntegerMap<Resource> refund,
+      final IntegerMap<Resource> unspendable,
+      final Supplier<IntegerMap<Resource>> spentOnUnits,
+      final Runnable onChange,
+      final UiContext uiContext) {
+    if (gamePlayer.getRepairFrontier() == null || allowedPlayersToRepair.isEmpty()) {
+      return Optional.empty();
+    }
+    final ProductionRepairPanel panel = new ProductionRepairPanel(uiContext);
+    panel.data = data;
+    panel.spentOnUnits = spentOnUnits;
+    panel.unitsHint = UnitsHint.BUY_FEWER_ON_BUY_TAB;
+    panel.repaired = repaired;
+    panel.refund = refund;
+    panel.unspendable = unspendable;
+    panel.initRules(gamePlayer, allowedPlayersToRepair, data, initialRepair);
+    if (panel.rules.isEmpty()) {
+      return Optional.empty();
+    }
+    panel.initRulesLayout(
+        I18n.text(
+            "actions.ProductionRepairPanel.repairDamaged",
+            panel.rules.stream()
+                .map(rule -> rule.getUnit().getType().getName())
+                .distinct()
+                .collect(Collectors.joining(", "))));
+    panel.add(
+        panel.left,
+        new GridBagConstraints(
+            0,
+            3,
+            30,
+            1,
+            1,
+            1,
+            GridBagConstraints.WEST,
+            GridBagConstraints.NONE,
+            new Insets(8, 8, 8, 12),
+            0,
+            0));
+    panel.calculateLimits();
+    panel.onChange = onChange;
+    return Optional.of(panel);
+  }
+
+  Map<Unit, IntegerMap<RepairRule>> getProduction() {
     final Map<Unit, IntegerMap<RepairRule>> prod = new HashMap<>();
     for (final Rule rule : rules) {
       final int quantity = rule.getQuantity();
@@ -140,6 +248,13 @@ class ProductionRepairPanel extends JPanel {
       if (GameStepPropertiesHelper.isOnlyRepairIfDisabled(data)) {
         myDamagedUnits = myDamagedUnits.and(Matches.unitIsDisabled());
       }
+      if (GameStepPropertiesHelper.isCombatMove(data)) {
+        myDamagedUnits = myDamagedUnits.and(CombatMovePurchase.repairableDuringCombatMove());
+      }
+      myDamagedUnits =
+          myDamagedUnits.or(
+              Matches.unitIsOwnedByAnyOf(this.allowedPlayersToRepair)
+                  .and(unit -> repaired.getInt(unit) > 0));
       final Collection<Territory> terrsWithPotentiallyDamagedUnits =
           CollectionUtils.getMatches(
               data.getMap().getTerritories(), Matches.territoryHasUnitsThatMatch(myDamagedUnits));
@@ -155,7 +270,7 @@ class ProductionRepairPanel extends JPanel {
               initialQuantity = initialPurchase.get(unit).getInt(repairRule);
             }
             rule.setQuantity(initialQuantity);
-            rule.setMax(unit.getHowMuchCanThisUnitBeRepaired(terr));
+            rule.setMax(unit.getHowMuchCanThisUnitBeRepaired(terr) + repaired.getInt(unit));
             rule.setName(unit.toString());
             rules.add(rule);
           }
@@ -165,41 +280,8 @@ class ProductionRepairPanel extends JPanel {
   }
 
   private void initLayout() {
-    final Insets nullInsets = new Insets(0, 0, 0, 0);
-    this.removeAll();
-    this.setLayout(new GridBagLayout());
-    final JLabel legendLabel = new JLabel(I18n.text("actions.ProductionRepairPanel.legend"));
-    add(
-        legendLabel,
-        new GridBagConstraints(
-            0,
-            0,
-            30,
-            1,
-            1,
-            1,
-            GridBagConstraints.EAST,
-            GridBagConstraints.HORIZONTAL,
-            new Insets(8, 8, 8, 0),
-            0,
-            0));
-    for (int x = 0; x < rules.size(); x++) {
-      final boolean even = (x / 2) * 2 == x;
-      add(
-          rules.get(x),
-          new GridBagConstraints(
-              x / 2,
-              even ? 1 : 2,
-              1,
-              1,
-              1,
-              1,
-              GridBagConstraints.EAST,
-              GridBagConstraints.HORIZONTAL,
-              nullInsets,
-              0,
-              0));
-    }
+    final String legend = I18n.text("actions.ProductionRepairPanel.legend");
+    initRulesLayout(note == null ? legend : "<html>" + legend + "<br><br>" + note + "</html>");
     add(
         left,
         new GridBagConstraints(
@@ -231,12 +313,77 @@ class ProductionRepairPanel extends JPanel {
             0));
   }
 
+  private void initRulesLayout(final String legend) {
+    final Insets nullInsets = new Insets(0, 0, 0, 0);
+    this.removeAll();
+    this.setLayout(new GridBagLayout());
+    final JLabel legendLabel = new JLabel(legend);
+    add(
+        legendLabel,
+        new GridBagConstraints(
+            0,
+            0,
+            30,
+            1,
+            1,
+            1,
+            GridBagConstraints.EAST,
+            GridBagConstraints.HORIZONTAL,
+            new Insets(8, 8, 8, 0),
+            0,
+            0));
+    for (int x = 0; x < rules.size(); x++) {
+      final boolean even = (x / 2) * 2 == x;
+      add(
+          rules.get(x),
+          new GridBagConstraints(
+              x / 2,
+              even ? 1 : 2,
+              1,
+              1,
+              1,
+              1,
+              GridBagConstraints.EAST,
+              GridBagConstraints.HORIZONTAL,
+              nullInsets,
+              0,
+              0));
+    }
+  }
+
   protected void setLeft(final ResourceCollection left) {
-    final ResourceCollection total = getResources();
     this.left.setText(
         "<html>"
-            + I18n.text("actions.ProductionRepairPanel.resourcesLeft", left, total)
+            + leftText(
+                left, bid ? getResources() : getOwnResources(), spentOnUnits.get(), unitsHint)
             + "</html>");
+  }
+
+  // The total is what the player owns, so units planned elsewhere don't make it read "nothing".
+  static String leftText(
+      final ResourceCollection left,
+      final ResourceCollection total,
+      final IntegerMap<Resource> spentOnUnits,
+      final UnitsHint unitsHint) {
+    if (spentOnUnits.totalValues() <= 0) {
+      return I18n.text("actions.ProductionRepairPanel.resourcesLeft", left, total);
+    }
+    final ResourceCollection units = new ResourceCollection(total.getData(), spentOnUnits);
+    final boolean unitsTakeAll =
+        CombatMovePurchase.leftAfter(total.getResourcesCopy(), spentOnUnits).allValuesEqual(0);
+    if (!unitsTakeAll) {
+      return I18n.text("actions.ProductionRepairPanel.resourcesLeftAfterUnits", left, total, units);
+    }
+    return I18n.text("actions.ProductionRepairPanel.unitsTakeAll", total)
+        + (unitsHint == UnitsHint.BUY_FEWER_ON_BUY_TAB
+            ? "<br>" + I18n.text("actions.ProductionRepairPanel.buyFewerToRepair")
+            : "");
+  }
+
+  /** Whether the units planned can be lowered next to the repairs. */
+  enum UnitsHint {
+    NONE,
+    BUY_FEWER_ON_BUY_TAB
   }
 
   protected void calculateLimits() {
@@ -279,7 +426,15 @@ class ProductionRepairPanel extends JPanel {
       return bidCollection;
     }
 
-    return gamePlayer.getResources();
+    return new ResourceCollection(
+        data,
+        CombatMovePurchase.leftAfter(getOwnResources().getResourcesCopy(), spentOnUnits.get()));
+  }
+
+  private ResourceCollection getOwnResources() {
+    final IntegerMap<Resource> own = gamePlayer.getResources().getResourcesCopy();
+    own.add(refund);
+    return new ResourceCollection(data, CombatMovePurchase.leftAfter(own, unspendable));
   }
 
   private class Rule extends JPanel {
@@ -312,7 +467,9 @@ class ProductionRepairPanel extends JPanel {
       final ImageIcon icon = uiContext.getUnitImageFactory().getIcon(ImageKey.of(repairUnit));
       final JLabel label = new JLabel(text, icon, SwingConstants.LEFT);
       final JLabel info = new JLabel(territoryUnitIsIn.getName());
-      maxRepairAmount = repairUnit.getHowMuchCanThisUnitBeRepaired(territoryUnitIsIn);
+      maxRepairAmount =
+          repairUnit.getHowMuchCanThisUnitBeRepaired(territoryUnitIsIn)
+              + repaired.getInt(repairUnit);
       final JLabel remaining =
           new JLabel(I18n.text("actions.ProductionRepairPanel.damageLeft", maxRepairAmount));
       final int space = 8;

@@ -42,19 +42,9 @@ public class PoliticsDelegate extends BaseTripleADelegate implements IPoliticsDe
     super.end();
     resetAttempts();
     if (Properties.getTriggers(getData().getProperties())) {
-      // First set up a match for what we want to have fire as a default in this delegate. List out
-      // as a composite match
-      // OR.
-      // use 'null, null' because this is the Default firing location for any trigger that does NOT
-      // have 'when' set.
-      final Predicate<TriggerAttachment> politicsDelegateTriggerMatch =
-          TriggerAttachment.availableUses
-              .and(TriggerAttachment.whenOrDefaultMatch(null, null))
-              .and(TriggerAttachment.relationshipChangeMatch());
       // get all possible triggers based on this match.
       final Set<TriggerAttachment> toFirePossible =
-          TriggerAttachment.collectForAllTriggersMatching(
-              Set.of(player), politicsDelegateTriggerMatch);
+          TriggerAttachment.collectForAllTriggersMatching(Set.of(player), defaultTriggerMatch());
       if (!toFirePossible.isEmpty()) {
         // get all conditions possibly needed by these triggers, and then test them.
         final Map<ICondition, Boolean> testedConditions =
@@ -77,6 +67,13 @@ public class PoliticsDelegate extends BaseTripleADelegate implements IPoliticsDe
       BattleDelegate.setUpBattlesForChangedRelationships(
           MoveDelegate.getBattleTracker(getData()), bridge);
     }
+  }
+
+  /** The triggers without a 'when' that this delegate fires. */
+  static Predicate<TriggerAttachment> defaultTriggerMatch() {
+    return TriggerAttachment.availableUses
+        .and(TriggerAttachment.whenOrDefaultMatch(null, null))
+        .and(TriggerAttachment.relationshipChangeMatch());
   }
 
   @Override

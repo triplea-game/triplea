@@ -44,6 +44,14 @@ class ChangeResourceChange extends Change {
     }
   }
 
+  int gainedBy(final GamePlayer player, final Resource resource) {
+    return quantity > 0
+            && playerName.equals(player.getName())
+            && resourceName.equals(resource.getName())
+        ? quantity
+        : 0;
+  }
+
   @Override
   public String toString() {
     return "Change resource.  Resource:"

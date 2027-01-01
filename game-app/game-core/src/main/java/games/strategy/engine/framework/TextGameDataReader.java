@@ -5,6 +5,7 @@ import games.strategy.engine.data.GameData;
 import games.strategy.engine.data.serializer.GameRefResolver;
 import games.strategy.engine.data.serializer.SaverSupport;
 import games.strategy.engine.delegate.IDelegate;
+import games.strategy.triplea.delegate.CombatMovePurchase;
 import java.io.BufferedReader;
 import java.io.ByteArrayInputStream;
 import java.io.EOFException;
@@ -73,6 +74,7 @@ final class TextGameDataReader {
       throw new EOFException("Text save has no end section, so delegates may be missing");
     }
     data.fixUpNullPlayersInDelegates();
+    CombatMovePurchase.addGameOptionToSave(data);
     return data;
   }
 

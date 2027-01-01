@@ -12,6 +12,7 @@ import games.strategy.triplea.Constants;
 import games.strategy.triplea.Properties;
 import games.strategy.triplea.attachments.UnitAttachment;
 import games.strategy.triplea.delegate.AbstractMoveDelegate;
+import games.strategy.triplea.delegate.CombatMovePlan;
 import games.strategy.triplea.delegate.EditDelegate;
 import games.strategy.triplea.delegate.GameStepPropertiesHelper;
 import games.strategy.triplea.delegate.Matches;
@@ -216,6 +217,7 @@ public final class AirMovementValidator {
             .map(units -> units.getMatches(Matches.unitIsCarrier()))
             .flatMap(List::stream)
             .collect(Collectors.toList());
+    carriersInProductionQueue.addAll(CombatMovePlan.plannedCarriers(data, player));
     for (final Territory t : landingSpots) {
       if (landAirOnNewCarriers
           && !carriersInProductionQueue.isEmpty()

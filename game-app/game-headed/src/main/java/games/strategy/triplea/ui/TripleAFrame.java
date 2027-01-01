@@ -51,6 +51,7 @@ import games.strategy.triplea.attachments.PoliticalActionAttachment;
 import games.strategy.triplea.attachments.TerritoryAttachment;
 import games.strategy.triplea.attachments.UserActionAttachment;
 import games.strategy.triplea.delegate.AbstractEndTurnDelegate;
+import games.strategy.triplea.delegate.CombatMovePurchase;
 import games.strategy.triplea.delegate.GameStepPropertiesHelper;
 import games.strategy.triplea.delegate.Matches;
 import games.strategy.triplea.delegate.TechAdvance;
@@ -189,6 +190,10 @@ public final class TripleAFrame extends JFrame implements QuitHandler {
   private final ImageScrollerSmallView smallView;
 
   private final ActionButtonsPanel actionButtonsPanel;
+
+  @Getter
+  private final CombatMovePurchasePlan combatMovePurchasePlan = new CombatMovePurchasePlan();
+
   private final JPanel gameMainPanel = new JPanel();
   private final JPanel rightHandSidePanel = new JPanel();
   private final JTabbedPane tabsPanel = new JTabbedPane();
@@ -694,6 +699,20 @@ public final class TripleAFrame extends JFrame implements QuitHandler {
     return actionButtonsPanel.waitForPurchase(bid);
   }
 
+  /** See {@link CombatMovePurchasePlan#editAtPurchaseStep}. */
+  public Map<Unit, IntegerMap<RepairRule>> getRepairsAndPlanAtPurchaseStep(
+      final GamePlayer player, final Collection<GamePlayer> repairPlayers) {
+    messageAndDialogThreadPool.waitForAll();
+    return Interruptibles.awaitResult(
+            () ->
+                SwingAction.invokeAndWaitResult(
+                    () ->
+                        combatMovePurchasePlan.editAtPurchaseStep(
+                            this, data, player, repairPlayers, uiContext)))
+        .result
+        .orElseGet(Map::of);
+  }
+
   public Map<Unit, IntegerMap<RepairRule>> getRepair(
       final GamePlayer player,
       final boolean bid,
@@ -701,6 +720,14 @@ public final class TripleAFrame extends JFrame implements QuitHandler {
     messageAndDialogThreadPool.waitForAll();
     actionButtonsPanel.changeToRepair(player);
     return actionButtonsPanel.waitForRepair(bid, allowedPlayersToRepair);
+  }
+
+  /** The repair window of the purchase step that leaves buying units for combat move. */
+  public Map<Unit, IntegerMap<RepairRule>> getRepairBeforeMoving(
+      final GamePlayer player, final Collection<GamePlayer> allowedPlayersToRepair) {
+    messageAndDialogThreadPool.waitForAll();
+    actionButtonsPanel.changeToRepair(player);
+    return actionButtonsPanel.waitForRepairBeforeMoving(allowedPlayersToRepair);
   }
 
   private void updateStepOffEdt() {
@@ -2176,6 +2203,13 @@ public final class TripleAFrame extends JFrame implements QuitHandler {
         stepName = step.getStepName();
         stepDisplayName = node.getTitle();
       }
+    }
+    final Optional<GameStep> instead =
+        CombatMovePurchase.findStepToResumeInstead(
+            gameDataForSave.getSequence(), stepName, currentPlayer);
+    if (instead.isPresent()) {
+      stepName = instead.get().getName();
+      stepDisplayName = instead.get().getDisplayName();
     }
     gameDataForSave.getSequence().setRoundAndStep(round, stepName, stepDisplayName, currentPlayer);
     gameDataForSave.resetStepRunCounts();

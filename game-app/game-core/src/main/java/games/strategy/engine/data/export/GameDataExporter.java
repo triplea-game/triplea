@@ -22,6 +22,7 @@ import games.strategy.engine.data.properties.IEditableProperty;
 import games.strategy.engine.data.properties.NumberProperty;
 import games.strategy.engine.framework.ServerGame;
 import games.strategy.triplea.Constants;
+import games.strategy.triplea.delegate.CombatMovePurchase;
 import games.strategy.triplea.delegate.TechAdvance;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -495,6 +496,10 @@ public class GameDataExporter {
     final List<GamePlay.Sequence.Step> steps = new ArrayList<>();
 
     for (final GameStep step : data.getSequence()) {
+      // Without its step property it would be read back as a second normal purchase.
+      if (CombatMovePurchase.isCombatMovePurchaseStep(step)) {
+        continue;
+      }
       final var stepBuilder =
           GamePlay.Sequence.Step.builder()
               .name(step.getName())
