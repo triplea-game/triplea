@@ -53,3 +53,8 @@ Once the above is done, artifacts will be built and pushed to github releases.
 Double check the version number and follow the steps in the above sections
 to update version numbers and issue notifications.
 
+# Recalling a Bad Release
+
+Delete it on GitHub. A TripleA that has already downloaded it no longer
+installs it. New downloads stop within 30 minutes, when the support
+server notices.

@@ -646,6 +646,8 @@ if (entry == null) {
 context.setVariable("updateEntry", entry);
 context.setVariable("updateVersion", entry.getNewVersion());
 context.setVariable("updateDownloadUrl", entry.getURL().toExternalForm());
+// for TripleA, which runs this in its own process: see EngineUpdater
+System.setProperty("triplea.update.address", entry.getURL().toExternalForm());
 context.setVariable("updateFile", new File((String)context.getVariable("sys.updateStorageDir"), entry.getFileName()).getPath());
 return true;</property>
                     </object>
@@ -684,11 +686,14 @@ return file.setExecutable(true);</property>
               </action>
               <action id="907" beanClass="com.install4j.runtime.beans.actions.update.ScheduleUpdateAction" actionElevationType="none" failureStrategy="quit">
                 <serializedBean>
+                  <property name="checkNewerVersion" type="boolean" value="true" />
                   <property name="installerFile">
                     <object class="java.io.File">
                       <string>${installer:updateFile}</string>
                     </object>
                   </property>
+                  <property name="maxCancelCount" type="int" value="1000" />
+                  <property name="maxTries" type="int" value="1000" />
                   <property name="version" type="string">${installer:updateVersion}</property>
                 </serializedBean>
                 <condition>!((UpdateDescriptorEntry)context.getVariable("updateEntry")).isArchive()</condition>
@@ -740,11 +745,14 @@ return file.getParent() != null
                   </action>
                   <action id="911" beanClass="com.install4j.runtime.beans.actions.update.ScheduleUpdateAction" actionElevationType="none" failureStrategy="quit">
                     <serializedBean>
+                      <property name="checkNewerVersion" type="boolean" value="true" />
                       <property name="installerFile">
                         <object class="java.io.File">
                           <string>${installer:updateFile}_dir</string>
                         </object>
                       </property>
+                      <property name="maxCancelCount" type="int" value="1000" />
+                      <property name="maxTries" type="int" value="1000" />
                       <property name="version" type="string">${installer:updateVersion}</property>
                     </serializedBean>
                   </action>
@@ -762,6 +770,22 @@ return file.getParent() != null
                   </action>
                 </beans>
               </group>
+              <action name="Delete older downloads" id="914" beanClass="com.install4j.runtime.beans.actions.control.RunScriptAction" rollbackBarrierExitCode="0">
+                <serializedBean>
+                  <property name="script">
+                    <object class="com.install4j.api.beans.ScriptProperty">
+                      <property name="value" type="string">// install4j itself only deletes those that were installed
+String current = new File((String)context.getVariable("updateFile")).getName();
+for (File old : new File((String)context.getVariable("sys.updateStorageDir")).listFiles((folder, name) -&gt; name.startsWith("TripleA_") &amp;&amp; !name.startsWith(current))) {
+    try (java.util.stream.Stream&lt;java.nio.file.Path&gt; all = java.nio.file.Files.walk(old.toPath())) {
+        all.sorted(java.util.Comparator.reverseOrder()).forEach(path -&gt; path.toFile().delete());
+    }
+}
+return true;</property>
+                    </object>
+                  </property>
+                </serializedBean>
+              </action>
             </actions>
           </screen>
         </startup>

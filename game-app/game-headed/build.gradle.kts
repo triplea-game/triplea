@@ -33,6 +33,7 @@ dependencies {
     implementation(project(":websocket-client"))
     // The installed game gets these classes from install4j's launcher
     compileOnly(libs.install4j.runtime)
+    testImplementation(libs.install4j.runtime)
     testImplementation(project(":swing-lib-test-support"))
     testImplementation(project(":test-common"))
     testImplementation(testFixtures(project(":game-core")))
