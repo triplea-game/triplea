@@ -40,12 +40,12 @@ final class MapPanelTest {
   /** Counts the turns of the scroll loop, which asks for the scroll speed in each one. */
   private final AtomicInteger scrollSteps = new AtomicInteger();
 
-  private final MapData mapData = mock(MapData.class);
   private final ImageScrollModel model = mock(ImageScrollModel.class);
   private MapPanel mapPanel;
 
   @BeforeEach
   void setUp() {
+    final MapData mapData = mock(MapData.class);
     when(mapData.getMapDimensions()).thenReturn(new Dimension(1000, 1000));
     final MapImage mapImage = mock(MapImage.class);
     when(mapImage.getSmallMapImage())
@@ -133,6 +133,8 @@ final class MapPanelTest {
   @Test
   void cardSiteHasTheOutlineOfATerritoryAcrossTheMapEdgeInOnePiece() {
     final Territory seaZone = mock(Territory.class);
+    // not the one of the panel, which draws the tiles from it on another thread
+    final MapData mapData = mock(MapData.class);
     when(mapData.scrollWrapX()).thenReturn(true);
     when(model.getMaxWidth()).thenReturn(5000);
     when(mapData.getCenter(seaZone)).thenReturn(new Point(100, 150));
