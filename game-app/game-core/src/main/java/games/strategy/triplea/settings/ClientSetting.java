@@ -203,6 +203,13 @@ public abstract class ClientSetting<T> implements GameSetting<T> {
   public static final BooleanClientSetting updateToEveryBuild =
       new BooleanClientSetting("UPDATE_TO_EVERY_BUILD");
 
+  /**
+   * When true, land units can load, sail and unload with one click beyond the sea. Lets players try
+   * this before it becomes the only way, which ends this setting.
+   */
+  public static final BooleanClientSetting crossSeaInOneMove =
+      new BooleanClientSetting("CROSS_SEA_IN_ONE_MOVE");
+
   public static final ClientSetting<Long> lastCheckForMapUpdates =
       new LongClientSetting("TRIPLEA_LAST_CHECK_FOR_MAP_UPDATES_EPOCH_MILLI", 0);
   public static final ClientSetting<Boolean> promptToDownloadTutorialMap =

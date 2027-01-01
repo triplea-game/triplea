@@ -120,6 +120,19 @@ public final class TransportUtils {
     return mapping;
   }
 
+  /**
+   * Returns a map of unit -> transport. Fills each transport before the next, in the given order.
+   */
+  public static Map<Unit, Unit> mapTransportsToLoadInOrder(
+      final Collection<Unit> units, final List<Unit> transports) {
+    final List<Unit> unitsLeft = sortByTransportCostDescending(units);
+    final Map<Unit, Unit> mapping = new HashMap<>();
+    for (final Unit transport : transports) {
+      loadMaxUnits(transport, unitsLeft, mapping);
+    }
+    return mapping;
+  }
+
   /** Returns a map of unit -> transport. Unit must already be loaded in the transport. */
   public static Map<Unit, Unit> mapTransportsAlreadyLoaded(
       final Collection<Unit> units, final Collection<Unit> transports) {

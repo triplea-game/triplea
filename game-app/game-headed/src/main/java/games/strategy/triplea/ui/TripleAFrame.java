@@ -907,7 +907,7 @@ public final class TripleAFrame extends JFrame implements QuitHandler {
     return frame;
   }
 
-  public MoveDescription getMoveOffEdt(
+  public List<MoveDescription> getMoveOffEdt(
       final GamePlayer player,
       final PlayerBridge bridge,
       final boolean nonCombat,
