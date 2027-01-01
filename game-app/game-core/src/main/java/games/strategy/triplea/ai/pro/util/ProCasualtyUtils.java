@@ -2,11 +2,16 @@ package games.strategy.triplea.ai.pro.util;
 
 import games.strategy.engine.data.GameData;
 import games.strategy.engine.data.GamePlayer;
+import games.strategy.engine.data.GameSequence;
+import games.strategy.engine.data.GameStep;
+import games.strategy.engine.data.RelationshipTracker;
 import games.strategy.engine.data.Territory;
 import games.strategy.engine.data.Unit;
 import games.strategy.triplea.Properties;
 import games.strategy.triplea.attachments.TerritoryAttachment;
 import games.strategy.triplea.delegate.Matches;
+import games.strategy.triplea.delegate.OriginalOwnerTracker;
+import games.strategy.triplea.delegate.battle.BattleTracker;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
@@ -36,13 +41,32 @@ public class ProCasualtyUtils {
       return 0;
     }
     final GamePlayer owner = site.getOwner();
+    final RelationshipTracker relationships = data.getRelationshipTracker();
+    final List<GamePlayer> nextPlayers = ProUtils.getOtherPlayersInTurnOrder(captor);
     boolean ownerAllyMovesFirst = false;
-    for (final GamePlayer p : ProUtils.getOtherPlayersInTurnOrder(captor)) {
+    for (final GamePlayer p : nextPlayers) {
       if (p.equals(owner)) {
         break;
       }
-      ownerAllyMovesFirst |= data.getRelationshipTracker().isAllied(p, owner);
+      ownerAllyMovesFirst |= relationships.isAllied(p, owner);
     }
+    // An ally's capital keeps its full income: freeing it is worth more than that, uncounted here.
+    final boolean allyCollectsAfterEnemyMoves =
+        ProUtils.liberatedCapitalOwner(site, captor, data).isEmpty()
+            && OriginalOwnerTracker.getOriginalOwner(site)
+                .filter(o -> !o.equals(owner) && relationships.isAllied(o, captor))
+                .map(o -> BattleTracker.getNewOwnerForTakeOver(site, captor, o, data))
+                .filter(newOwner -> !newOwner.equals(captor))
+                // As in 'BattleTracker#takeOverBeforeSound': only for what the captor would keep.
+                .or(
+                    () ->
+                        ta.get().getCaptureOwnershipChanges().stream()
+                            .filter(change -> change.capturingPlayer.equals(captor))
+                            .map(change -> change.receivingPlayer)
+                            .filter(receiver -> !receiver.equals(captor))
+                            .findFirst())
+                .filter(newOwner -> enemyMovesBeforeEndTurnOf(newOwner, captor, data))
+                .isPresent();
     final int production = ta.get().getProduction();
     return captureValue(
         production * Properties.getPuMultiplier(data.getProperties()),
@@ -52,21 +76,49 @@ public class ProCasualtyUtils {
         ProUtils.captureStopsIncome(site, data.getMap()),
         ProUtils.getPlayerProduction(owner, data),
         canHold,
-        ownerAllyMovesFirst);
+        ownerAllyMovesFirst,
+        allyCollectsAfterEnemyMoves);
+  }
+
+  /**
+   * Whether a player at war with {@code captor} has a combat move before {@code collector} next
+   * collects. Read from the steps: a player with no combat move of its own still ends its turn.
+   */
+  private static boolean enemyMovesBeforeEndTurnOf(
+      final GamePlayer collector, final GamePlayer captor, final GameData data) {
+    final GameSequence sequence = data.getSequence();
+    final RelationshipTracker relationships = data.getRelationshipTracker();
+    for (int i = 0; i < sequence.size(); i++) {
+      final GameStep step = sequence.getStep((sequence.getStepIndex() + i) % sequence.size());
+      final GamePlayer stepPlayer = step.getPlayerId();
+      if (collector.equals(stepPlayer) && GameStep.isEndTurnStepName(step.getName())) {
+        return false;
+      }
+      if (stepPlayer != null
+          && GameStep.isCombatMoveStepName(step.getName())
+          && relationships.isAtWar(stepPlayer, captor)) {
+        return true;
+      }
+    }
+    return false;
   }
 
   /**
    * What capturing a land territory is worth in PUs to the captor. Certain even if it's retaken:
-   * its income (collected once) and any treasury taken. A factory denies the owner its next
-   * placement there, worth up to its capacity, unless an ally of the owner moving first can retake
-   * it, so then weighted by the chance of holding it. Weighted by that chance too: a turn of the
-   * territory's income denied to the owner, a victory city, and the owner's whole income if losing
-   * this capital stops it collecting.
+   * any treasury taken and its income (collected once), unless it goes to an ally that collects
+   * only after an enemy has moved, so then weighted by the chance of holding it. A factory denies
+   * the owner its next placement there, worth up to its capacity, unless an ally of the owner
+   * moving first can retake it, so then weighted by the chance of holding it. Weighted by that
+   * chance too: a turn of the territory's income denied to the owner, a victory city, and the
+   * owner's whole income if losing this capital stops it collecting.
    *
    * @param factoryCapacity the units the owner could place here, 0 without a factory
    * @param ownerIncome the owner's total income, this territory's included, which caps what it buys
    *     at the factory
    * @param ownerAllyMovesFirst whether an ally of the owner moves before the owner's next turn
+   * @param allyCollectsAfterEnemyMoves whether the territory goes to an ally of the captor, as its
+   *     original owner or by {@code whenCapturedByGoesTo}, and an enemy moves before that ally's
+   *     next turn
    */
   static double captureValue(
       final double income,
@@ -76,13 +128,17 @@ public class ProCasualtyUtils {
       final boolean deniesOwnerIncome,
       final double ownerIncome,
       final boolean canHold,
-      final boolean ownerAllyMovesFirst) {
+      final boolean ownerAllyMovesFirst,
+      final boolean allyCollectsAfterEnemyMoves) {
     final double hold = canHold ? HOLD_CHANCE_CAN_HOLD : HOLD_CHANCE_TRADE;
     final double placementDenied =
         Math.min(factoryCapacity, ownerIncome) * (ownerAllyMovesFirst ? hold : 1);
     final double held =
         (deniesOwnerIncome ? ownerIncome : income) + (victoryCity ? VICTORY_CITY_VALUE : 0);
-    return income + treasuryTaken + placementDenied + hold * held;
+    return income * (allyCollectsAfterEnemyMoves ? hold : 1)
+        + treasuryTaken
+        + placementDenied
+        + hold * held;
   }
 
   /** Keep {@code landToKeep} alive by losing {@code airToLose} instead. */
