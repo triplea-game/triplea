@@ -56,6 +56,7 @@ import java.util.Observable;
 import java.util.Observer;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BiConsumer;
@@ -112,6 +113,8 @@ public class ServerModel extends Observable implements IConnectionChangeListener
   private final Map<String, PlayerTypes.Type> localPlayerTypes = new HashMap<>();
   // while our server launcher is not null, delegate new/lost connections to it
   private volatile ServerLauncher serverLauncher;
+  // clients that were ready for the start message before a launch, so they get the game with it
+  private final Set<INode> clientsInRoom = ConcurrentHashMap.newKeySet();
   private CountDownLatch removeConnectionsLatch = null;
 
   private final Observer gameSelectorObserver = (observable, value) -> gameDataChanged();
@@ -411,6 +414,7 @@ then check your firewall rules.""",
             getLocalPlayerTypes(),
             gameSelectorModel.getGameName(),
             gameSelectorModel.getGameRound(),
+            null,
             new HashSet<>(playersAllowedToBeDisabled),
             new LinkedHashMap<>());
       }
@@ -420,6 +424,7 @@ then check your firewall rules.""",
           getLocalPlayerTypes(),
           data.getGameName(),
           data.getSequence().getRound() + "",
+          data.getMapName(),
           new HashSet<>(playersAllowedToBeDisabled),
           playerNamesAndAlliancesInTurnOrder);
     }
@@ -550,6 +555,7 @@ then check your firewall rules.""",
 
   @Override
   public void connectionRemoved(final INode node) {
+    clientsInRoom.remove(node);
     notifyLobby(
         (lobbyConnection, gameId) -> lobbyConnection.playerLeft(gameId, node.getPlayerUserName()));
     if (removeConnectionsLatch != null) {
@@ -654,6 +660,10 @@ then check your firewall rules.""",
 
     @Override
     public PlayerListing getPlayerListing() {
+      final INode sender = MessageContext.getSender();
+      if (serverLauncher == null && sender != null) {
+        clientsInRoom.add(sender);
+      }
       return getPlayerListingInternal();
     }
 
@@ -696,6 +706,9 @@ then check your firewall rules.""",
 
     private boolean addObserverIfGameStarted(final INode newNode) {
       if (serverLauncher != null) {
+        if (serverLauncher.isLaunching() && clientsInRoom.contains(newNode)) {
+          return false;
+        }
         final RemoteName remoteName = getObserverWaitingToStartName(newNode);
         serverLauncher.addObserver(
             IObserverWaitingToJoin.sendingTo(newNode, remoteName, messengers), newNode);

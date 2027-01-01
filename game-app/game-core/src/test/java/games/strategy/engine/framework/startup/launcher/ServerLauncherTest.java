@@ -32,21 +32,22 @@ import org.triplea.game.chat.ChatModel;
 
 class ServerLauncherTest extends AbstractClientSettingTestCase {
 
-  /** The client connected before the start, but asked to join only after it. */
-  @Test
-  void clientThatIsToldToTryAgainAndLeavesIsNotAwaited() {
+  private final INode client = new Node("client", InetAddress.getLoopbackAddress(), 3301);
+  private final ServerModel serverModel = mock(ServerModel.class);
+  private ServerLauncher launcher;
+
+  /** Returns once the launch has sent the game and waits for the client. */
+  private CompletableFuture<Void> launch() {
     ClientSetting.serverStartGameSyncWaitTime.setValue(30);
-    final INode client = new Node("client", InetAddress.getLoopbackAddress(), 3301);
     final GameSelectorModel gameSelectorModel = new GameSelectorModel();
     gameSelectorModel.setGameData(TestMapGameData.MINIMAP.getGameData());
-    final ServerModel serverModel = mock(ServerModel.class);
     when(serverModel.getChatModel()).thenReturn(mock(ChatModel.class));
     // The second answer keeps the game from running once it is loaded
     when(serverModel.getPlayersToNodeListing())
         .thenReturn(new HashMap<>(Map.of("Russians", "host")))
         .thenReturn(Map.of());
     final Messengers messengers = mock(Messengers.class);
-    final ServerLauncher launcher =
+    launcher =
         new ServerLauncher(
             Set.of(client),
             messengers,
@@ -61,10 +62,39 @@ class ServerLauncherTest extends AbstractClientSettingTestCase {
     verify(messengers, timeout(10_000))
         .sendChannelMessage(
             eq(IClientChannel.CHANNEL_NAME), any(IClientChannel.DoneSelectingPlayersMessage.class));
+    return launch;
+  }
+
+  /** The client connected before the start, but asked to join only after it. */
+  @Test
+  void clientThatIsToldToTryAgainAndLeavesIsNotAwaited() {
+    final var launch = launch();
     launcher.addObserver(mock(IObserverWaitingToJoin.class), client);
     assertThat(launch).as("the host waits for its client").failsWithin(Duration.ofSeconds(1));
 
     launcher.connectionLost(client);
+
+    assertThat(launch).succeedsWithin(Duration.ofSeconds(10));
+  }
+
+  /** Someone without the map is asked about the download first, and doesn't ask to join. */
+  @Test
+  void launchGoesOnWhenSomeoneWhoConnectedDuringItLeaves() {
+    final var launch = launch();
+
+    launcher.connectionLost(new Node("late", InetAddress.getLoopbackAddress(), 3302));
+
+    assertThat(launch).as("the host waits for its client").failsWithin(Duration.ofSeconds(1));
+    launcher.connectionLost(client);
+    assertThat(launch).succeedsWithin(Duration.ofSeconds(10));
+  }
+
+  @Test
+  void launchIsAbortedWhenAPlayerLeftBeforeItBegan() {
+    final var launch = launch();
+    when(serverModel.getPlayersToNodeListing()).thenReturn(Map.of("Russians", "gone"));
+
+    launcher.connectionLost(new Node("gone", InetAddress.getLoopbackAddress(), 3302));
 
     assertThat(launch).succeedsWithin(Duration.ofSeconds(10));
   }

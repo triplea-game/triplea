@@ -4,6 +4,7 @@ import games.strategy.engine.chat.ChatPanel;
 import games.strategy.engine.framework.GameRunner;
 import games.strategy.engine.framework.I18n;
 import games.strategy.engine.framework.IGame;
+import games.strategy.engine.framework.map.download.DownloadMapsWindow;
 import games.strategy.engine.framework.startup.ui.ClientOptions;
 import games.strategy.engine.framework.startup.ui.panels.main.game.selector.GameFileSelector;
 import games.strategy.engine.framework.ui.background.WaitWindow;
@@ -206,6 +207,14 @@ public class HeadedClientModelUi implements ClientModelUi {
           JOptionPane.ERROR_MESSAGE);
       return false;
     }
+  }
+
+  @Override
+  public void offerMapDownload(final String mapName, final Runnable whenInstalled) {
+    SwingComponents.promptUser(
+        I18n.text("actions.UiContext.downloadMapTitle"),
+        I18n.text("actions.UiContext.downloadMap", mapName),
+        () -> DownloadMapsWindow.downloadAndRun(mapName, whenInstalled));
   }
 
   @Override

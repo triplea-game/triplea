@@ -26,6 +26,16 @@ import org.triplea.map.description.file.MapDescriptionYaml;
 
 class DownloadMapsWindowMapTabTest {
   @Test
+  void nameOfAnUnknownMapIsShownAsText() throws Exception {
+    runOnEdt(
+        () ->
+            assertThat(
+                    DownloadMapsWindow.formatIgnoredPendingMapsMessage(
+                        List.of("<b>Map</b> & more")))
+                .contains("<li>&lt;b&gt;Map&lt;/b&gt; &amp; more</li>"));
+  }
+
+  @Test
   void tabStartedWithoutMapsCanBeRefreshed() throws Exception {
     runOnEdt(
         () -> {

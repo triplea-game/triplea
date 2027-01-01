@@ -230,18 +230,12 @@ public class PbemSetupPanel extends SetupPanel implements Observer {
       playerTypes.put(player.getPlayerName(), player.getPlayerType());
       playersEnabled.put(player.getPlayerName(), player.isPlayerEnabled());
     }
-    // we don't need the playerToNode list, the
-    // disable-able players, or the alliances
-    // list, for a local game
     final PlayerListing pl =
         new PlayerListing(
-            null,
             playersEnabled,
             playerTypes,
             gameSelectorModel.getGameName(),
-            gameSelectorModel.getGameRound(),
-            null,
-            null);
+            gameSelectorModel.getGameRound());
     return Optional.of(
         new LocalLauncher(
             gameSelectorModel,

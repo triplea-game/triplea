@@ -33,6 +33,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import javax.annotation.Nullable;
+import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
 import org.triplea.java.Interruptibles;
 import org.triplea.java.ThreadRunner;
@@ -52,7 +53,7 @@ public class ServerLauncher implements ILauncher {
   private ServerGame serverGame;
   private ServerReady serverReady;
   private final CountDownLatch errorLatch = new CountDownLatch(1);
-  private volatile boolean isLaunching = true;
+  @Getter private volatile boolean isLaunching = true;
   private volatile boolean abortLaunch = false;
   private volatile boolean gameStopped = false;
   // a list of observers that tried to join the game during startup
@@ -269,6 +270,9 @@ public class ServerLauncher implements ILauncher {
         serverReady.stopWaitingFor(droppedNode);
         return;
       }
+      if (isLateObserver(droppedNode)) {
+        return;
+      }
       // a player has dropped out, abort
       abortLaunch = true;
       serverReady.countDownAll();
@@ -291,6 +295,12 @@ public class ServerLauncher implements ILauncher {
       // if the game already exited do to a networking error we need to let them continue
       errorLatch.countDown();
     }
+  }
+
+  /** Whether the node connected after the launch began, so that the game starts without it. */
+  private boolean isLateObserver(final INode node) {
+    return !clients.contains(node)
+        && !serverModel.getPlayersToNodeListing().containsValue(node.getName());
   }
 
   private void stopGame() {

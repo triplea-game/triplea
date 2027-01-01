@@ -1,11 +1,13 @@
 package games.strategy.engine.framework.startup.ui;
 
 import games.strategy.engine.framework.I18n;
+import games.strategy.engine.framework.map.download.DownloadMapsWindow;
 import games.strategy.engine.framework.startup.launcher.ILauncher;
 import games.strategy.engine.framework.startup.mc.ClientModel;
 import games.strategy.engine.framework.startup.mc.IRemoteModelListener;
 import java.awt.BorderLayout;
 import java.awt.Color;
+import java.awt.FlowLayout;
 import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
 import java.awt.Insets;
@@ -26,6 +28,7 @@ import javax.swing.SwingUtilities;
 import lombok.Getter;
 import org.triplea.domain.data.UserName;
 import org.triplea.game.chat.ChatModel;
+import org.triplea.swing.JButtonBuilder;
 import org.triplea.swing.SwingAction;
 
 /** Network client game staging panel, can be used to select sides and chat. */
@@ -91,6 +94,7 @@ public class ClientSetupPanel extends SetupPanel {
     final JPanel info = new JPanel();
     info.setLayout(new BoxLayout(info, BoxLayout.Y_AXIS));
     info.add(new JLabel(" "));
+    clientModel.getMissingMap().map(this::newMissingMapPanel).ifPresent(info::add);
     add(info, BorderLayout.NORTH);
     final JPanel players = new JPanel();
     final GridBagLayout layout = new GridBagLayout();
@@ -160,6 +164,18 @@ public class ClientSetupPanel extends SetupPanel {
     }
     add(players, BorderLayout.CENTER);
     validate();
+  }
+
+  private JPanel newMissingMapPanel(final String mapName) {
+    final JPanel panel = new JPanel(new FlowLayout(FlowLayout.LEFT, 16, 3));
+    panel.add(new JLabel(I18n.text("startup.ClientSetupPanel.missingMap.Lbl", mapName)));
+    panel.add(
+        new JButtonBuilder()
+            .title(I18n.text("startup.ClientSetupPanel.btn.DownloadMap.Lbl"))
+            .actionListener(
+                () -> DownloadMapsWindow.downloadAndRun(mapName, clientModel::mapInstalled))
+            .build());
+    return panel;
   }
 
   private void fireAllianceButtonClicked(final PlayerRow playerRow) {
