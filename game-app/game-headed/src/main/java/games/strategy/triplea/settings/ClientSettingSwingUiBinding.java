@@ -366,6 +366,16 @@ enum ClientSettingSwingUiBinding implements GameSettingUiBinding<JComponent> {
     }
   },
 
+  CROSS_SEA_IN_ONE_MOVE_BINDING(
+      "settings.ClientSettingSwingUiBinding.crossSeaInOneMove.title",
+      SettingType.TESTING,
+      "settings.ClientSettingSwingUiBinding.crossSeaInOneMove.description") {
+    @Override
+    public SelectionComponent<JComponent> newSelectionComponent() {
+      return booleanRadioButtons(ClientSetting.crossSeaInOneMove);
+    }
+  },
+
   LOBBY_URI_OVERRIDE_BINDING(
       "settings.ClientSettingSwingUiBinding.lobbyUri.title",
       SettingType.TESTING,

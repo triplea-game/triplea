@@ -553,6 +553,11 @@ public class MovePanel extends AbstractMovePanel {
             forced.add(territory);
           }
           @Nullable final Territory firstTerritory = getFirstSelectedTerritory().orElse(null);
+          if (!ClientSetting.crossSeaInOneMove.getSetting()) {
+            updateRouteAndMouseShadowUnits(
+                getRoute(firstTerritory, firstTerritory, selectedUnits).orElse(null));
+            return;
+          }
           if (firstTerritory != null && !firstTerritory.isWater()) {
             pickedTransports.addAll(
                 CollectionUtils.getMatches(
@@ -1525,7 +1530,10 @@ public class MovePanel extends AbstractMovePanel {
    * @return Whether any can. If not, nothing is changed.
    */
   private boolean planSeaLift(final Collection<Unit> units, final Route route) {
-    if (isEditMode() || moveType == MoveType.SPECIAL || !airTransportDependents.isEmpty()) {
+    if (!ClientSetting.crossSeaInOneMove.getSetting()
+        || isEditMode()
+        || moveType == MoveType.SPECIAL
+        || !airTransportDependents.isEmpty()) {
       return false;
     }
     seaLift =

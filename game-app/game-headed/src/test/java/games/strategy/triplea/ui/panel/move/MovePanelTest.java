@@ -23,6 +23,7 @@ import games.strategy.engine.player.PlayerBridge;
 import games.strategy.triplea.delegate.remote.IMoveDelegate;
 import games.strategy.triplea.image.UnitImageFactory;
 import games.strategy.triplea.settings.AbstractClientSettingTestCase;
+import games.strategy.triplea.settings.ClientSetting;
 import games.strategy.triplea.ui.MouseDetails;
 import games.strategy.triplea.ui.TripleAFrame;
 import games.strategy.triplea.ui.UiContext;
@@ -170,6 +171,7 @@ final class MovePanelTest extends AbstractClientSettingTestCase {
 
   @Test
   void clickBeyondTheSeaLoadsSailsAndUnloads() throws Exception {
+    ClientSetting.crossSeaInOneMove.setValue(true);
     startGermanCombatMove();
     final Territory sz5 = territory("5 Sea Zone", gameData);
     final Territory sz6 = territory("6 Sea Zone", gameData);
@@ -193,7 +195,30 @@ final class MovePanelTest extends AbstractClientSettingTestCase {
   }
 
   @Test
+  void withTheSettingOffTransportsAreNeitherPickedNorLoaded() throws Exception {
+    startGermanCombatMove();
+    final Territory sz5 = territory("5 Sea Zone", gameData);
+    final Territory sz6 = territory("6 Sea Zone", gameData);
+    removeAllUnits(sz5);
+    removeAllUnits(sz6);
+    final List<Unit> infantry = infantry(gameData).create(1, germans);
+    germany.getUnitCollection().addAll(infantry);
+    final Unit transport = transport(gameData).create(germans);
+    sz5.getUnitCollection().add(transport);
+
+    click(infantry, MouseEvent.BUTTON1, InputEvent.CTRL_DOWN_MASK);
+    click(List.of(transport), sz5, MouseEvent.BUTTON1, InputEvent.CTRL_DOWN_MASK);
+    assertThat(highlightedUnits).isEmpty();
+    moveMouseTo(sz6);
+    assertThat(unitsAtCursor).isEmpty();
+    click(List.of(), sz6, MouseEvent.BUTTON1, 0);
+
+    assertThat(moves).isNotDone();
+  }
+
+  @Test
   void ctrlClickedTransportIsHighlightedAndLoaded() throws Exception {
+    ClientSetting.crossSeaInOneMove.setValue(true);
     startGermanCombatMove();
     final Territory sz5 = territory("5 Sea Zone", gameData);
     removeAllUnits(sz5);
@@ -217,6 +242,7 @@ final class MovePanelTest extends AbstractClientSettingTestCase {
 
   @Test
   void clickOnEarlierWaypointCancels() throws Exception {
+    ClientSetting.crossSeaInOneMove.setValue(true);
     startGermanCombatMove();
     final Territory sz5 = territory("5 Sea Zone", gameData);
     final Territory sz6 = territory("6 Sea Zone", gameData);
@@ -239,6 +265,7 @@ final class MovePanelTest extends AbstractClientSettingTestCase {
 
   @Test
   void cancellingForgetsTheCtrlClickedTransport() throws Exception {
+    ClientSetting.crossSeaInOneMove.setValue(true);
     startGermanCombatMove();
     final Territory sz5 = territory("5 Sea Zone", gameData);
     final List<Unit> infantry = infantry(gameData).create(1, germans);
