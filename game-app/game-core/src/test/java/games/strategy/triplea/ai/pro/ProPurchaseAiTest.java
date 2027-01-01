@@ -384,9 +384,21 @@ public class ProPurchaseAiTest {
     assertThat(germanPurchase(65, 10)).containsKey("armour").doesNotContainKey("fighter");
   }
 
+  @Test
+  void betaKeepsTanksThatTakeTwoHits() {
+    final GameData ww2v3 = TestMapGameData.WW2V3_1941.getGameData();
+    armour(ww2v3).getUnitAttachment().setHitPoints(2);
+
+    assertThat(germanPurchase(ww2v3, 65, 1)).containsKey("armour").doesNotContainKey("fighter");
+  }
+
   /// What Beta buys in Germany's first turn with 20 infantry and {@code fighters} at home.
   private static Map<String, Long> germanPurchase(final int pus, final int fighters) {
-    final GameData ww2v3 = TestMapGameData.WW2V3_1941.getGameData();
+    return germanPurchase(TestMapGameData.WW2V3_1941.getGameData(), pus, fighters);
+  }
+
+  private static Map<String, Long> germanPurchase(
+      final GameData ww2v3, final int pus, final int fighters) {
     final GamePlayer germans = germans(ww2v3);
     for (final Territory t : ww2v3.getMap().getTerritories()) {
       removeFrom(t, t.getMatches(Matches.unitIsAir().and(Matches.unitIsOwnedBy(germans))));

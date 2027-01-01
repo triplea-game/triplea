@@ -3343,7 +3343,10 @@ class ProPurchaseAi {
       for (final ProPurchaseOption tank : landOptions) {
         final List<Unit> tanks =
             CollectionUtils.getMatches(bought, Matches.unitIsOfType(tank.getUnitType()));
-        if (tank.getMovement() < 2 || tanks.size() * 2 <= bought.size()) {
+        // A tank that takes two hits is worth more to the stack than infantry
+        if (tank.getMovement() < 2
+            || tank.getHitPoints() > 1
+            || tanks.size() * 2 <= bought.size()) {
           continue;
         }
         for (int swapped = 2; swapped <= tanks.size(); swapped++) {
