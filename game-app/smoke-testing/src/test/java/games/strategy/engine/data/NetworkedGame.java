@@ -3,6 +3,7 @@ package games.strategy.engine.data;
 import static org.mockito.Mockito.mock;
 
 import games.strategy.engine.chat.Chat;
+import games.strategy.engine.data.gameparser.GameParser;
 import games.strategy.engine.framework.ClientGame;
 import games.strategy.engine.framework.GameDataManager;
 import games.strategy.engine.framework.GameObjectStreamFactory;
@@ -14,6 +15,7 @@ import games.strategy.engine.framework.startup.launcher.IServerReady;
 import games.strategy.engine.framework.startup.mc.IObserverWaitingToJoin;
 import games.strategy.engine.framework.startup.ui.PlayerTypes;
 import games.strategy.engine.message.RemoteName;
+import games.strategy.engine.message.wire.VoidAck;
 import games.strategy.engine.player.Player;
 import games.strategy.engine.random.CryptoRandomSource;
 import games.strategy.net.ClientMessenger;
@@ -24,9 +26,12 @@ import games.strategy.net.Messengers;
 import games.strategy.net.ServerMessenger;
 import games.strategy.net.websocket.transport.WebsocketClientMessenger;
 import games.strategy.net.websocket.transport.WebsocketServerMessenger;
+import games.strategy.triplea.settings.ClientSetting;
+import games.strategy.triplea.xml.TestMapInstaller;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -91,7 +96,7 @@ final class NetworkedGame implements AutoCloseable {
     this.transport = transport;
     final PlayerTypes.Type hostAi = TechBuyingAi.forHost(this::joinWaitingObserver);
     final PlayerTypes.Type clientAi = TechBuyingAi.forClient(this::waitForChanges);
-    final GameData hostData = GameTestUtils.loadGameData(mapXml);
+    final GameData hostData = loadInstalledMap(mapXml);
     relay.start();
     final var hostStreams = new GameObjectStreamFactory(hostData);
     hostMessengers = new Messengers(newHostMessenger(hostStreams));
@@ -116,7 +121,10 @@ final class NetworkedGame implements AutoCloseable {
             .collect(Collectors.toMap(GamePlayer::getName, player -> true));
     new PlayerListing(enabledPlayers, hostPlayers, "", "")
         .doPreGameStartDataModifications(hostData);
-    final byte[] startingGame = hostData.toBytes();
+    final byte[] startingGame =
+        hostMessengers.sendsJson()
+            ? GameDataManager.copyAsTextOnly(hostData).get()
+            : hostData.toBytes();
     final Set<Player> hostAis = hostData.getGameLoader().newPlayers(hostPlayers);
     hostGame = new ServerGame(hostData, hostAis, remotePlayers, hostMessengers, launchAction);
     hostGame.setDelegateAutosavesEnabled(false);
@@ -126,6 +134,7 @@ final class NetworkedGame implements AutoCloseable {
         new GameListener(sentByHost, this::compareWithRemoteNodes),
         IGame.GAME_MODIFICATION_CHANNEL);
 
+    IServerReady.registerHandlers(hostMessengers);
     hostMessengers.registerRemote((IServerReady) () -> {}, HOST_KNOWS_LISTENERS);
     startRemoteGame(
         "client", clientMessengers, clientStreams, startingGame, clientPlayers, handledByClient);
@@ -139,11 +148,19 @@ final class NetworkedGame implements AutoCloseable {
     hostGame.setUpGameForRunningSteps();
   }
 
+  /** A game over the relay is sent as text, which each side reads with its installed map. */
+  private static GameData loadInstalledMap(final String mapXml) throws IOException {
+    final Path source = Path.of("src", "test", "resources", "map-xmls", mapXml);
+    final Path mapsFolder = ClientSetting.mapFolderOverride.getValueOrThrow();
+    return GameParser.parse(TestMapInstaller.installMap(mapsFolder, mapXml, source), false)
+        .orElseThrow();
+  }
+
   private IServerMessenger newHostMessenger(final GameObjectStreamFactory streams)
       throws IOException {
     if (transport == Transport.RELAY) {
       return new WebsocketServerMessenger(
-          GameRelayServer.createLocalhostConnectionUri(relay.getPort()), "game", "host", streams);
+          GameRelayServer.createLocalhostConnectionUri(relay.getPort()), "game", "host");
     }
     final var messenger = new ServerMessenger("host", 0, streams);
     messenger.setAcceptNewConnections(true);
@@ -154,7 +171,7 @@ final class NetworkedGame implements AutoCloseable {
       final String name, final GameObjectStreamFactory streams) throws IOException {
     if (transport == Transport.RELAY) {
       return new WebsocketClientMessenger(
-          GameRelayServer.createLocalhostConnectionUri(relay.getPort()), "game", name, streams);
+          GameRelayServer.createLocalhostConnectionUri(relay.getPort()), "game", name);
     }
     return new ClientMessenger(
         "localhost",
@@ -171,8 +188,12 @@ final class NetworkedGame implements AutoCloseable {
       final GameObjectStreamFactory streams,
       final byte[] game,
       final Map<String, PlayerTypes.Type> players,
-      final AtomicInteger handledMessages) {
-    final GameData data = GameDataManager.loadGame(new ByteArrayInputStream(game)).orElseThrow();
+      final AtomicInteger handledMessages)
+      throws IOException {
+    final GameData data =
+        messengers.sendsJson()
+            ? GameDataManager.loadTextGame(game)
+            : GameDataManager.loadGame(new ByteArrayInputStream(game)).orElseThrow();
     streams.setData(data);
     final Set<Player> ais = data.getGameLoader().newPlayers(players);
     final var remoteGame = new ClientGame(data, ais, nodesByPlayer, messengers);
@@ -188,11 +209,16 @@ final class NetworkedGame implements AutoCloseable {
     final var streams = new GameObjectStreamFactory(null);
     final var messengers = new Messengers(newClientMessenger(name, streams));
     final var observerName = new RemoteName("observer " + name, IObserverWaitingToJoin.class);
+    IObserverWaitingToJoin.registerHandlers(messengers);
     messengers.registerRemote(
         new IObserverWaitingToJoin() {
           @Override
           public void joinGame(final byte[] game, final Map<String, INode> players) {
-            startRemoteGame(name, messengers, streams, game, Map.of(), new AtomicInteger());
+            try {
+              startRemoteGame(name, messengers, streams, game, Map.of(), new AtomicInteger());
+            } catch (final IOException e) {
+              throw new UncheckedIOException(e);
+            }
           }
 
           @Override
@@ -203,8 +229,7 @@ final class NetworkedGame implements AutoCloseable {
         observerName);
     waitUntilHostKnowsListeners(messengers);
     hostGame.addObserver(
-        (IObserverWaitingToJoin) hostMessengers.getRemote(observerName),
-        (IObserverWaitingToJoin) hostMessengers.getRemote(observerName, true),
+        IObserverWaitingToJoin.sendingTo(messengers.getLocalNode(), observerName, hostMessengers),
         messengers.getLocalNode());
   }
 
@@ -232,7 +257,9 @@ final class NetworkedGame implements AutoCloseable {
 
   /** The host handles a node's messages in order, so it has seen all before one it answers. */
   private static void waitUntilHostKnowsListeners(final Messengers messengers) {
-    ((IServerReady) messengers.getRemote(HOST_KNOWS_LISTENERS)).clientReady();
+    IServerReady.registerHandlers(messengers);
+    messengers.invokeRemoteMessage(
+        HOST_KNOWS_LISTENERS, new IServerReady.ClientReadyRequest(), VoidAck.TYPE);
   }
 
   /** Runs on the client: returns once it has made every change that the host has made. */

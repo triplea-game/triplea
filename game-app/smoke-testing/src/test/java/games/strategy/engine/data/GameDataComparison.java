@@ -95,6 +95,10 @@ final class GameDataComparison {
     } else if (host instanceof Object[] hostItems && client instanceof Object[] clientItems) {
       compareLists(
           path, wrapNulls(Arrays.asList(hostItems)), wrapNulls(Arrays.asList(clientItems)));
+    } else if (host instanceof CompositeChange hostChange
+        && client instanceof CompositeChange clientChange) {
+      // Over a relay, changes within changes are sent as one list
+      compareLists(path, hostChange.flatten().getChanges(), clientChange.flatten().getChanges());
     } else if (host.getClass() != client.getClass()) {
       addDifference(path, host.getClass().getName(), client.getClass().getName());
     } else if (host instanceof Optional<?> hostValue && client instanceof Optional<?> other) {

@@ -8,12 +8,15 @@ import games.strategy.engine.framework.GameDataManager;
 import games.strategy.engine.framework.GameDataUtils;
 import games.strategy.triplea.Constants;
 import games.strategy.triplea.delegate.EditDelegate;
+import games.strategy.triplea.settings.ClientSetting;
 import java.io.IOException;
+import java.nio.file.Path;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.triplea.java.Interruptibles;
@@ -25,9 +28,12 @@ import org.triplea.java.Interruptibles;
  */
 @Timeout(value = 5, unit = TimeUnit.MINUTES)
 class ClientInSyncTest {
+  @TempDir private static Path mapsFolder;
+
   @BeforeAll
   static void setUp() throws IOException {
     GameTestUtils.setUp();
+    ClientSetting.mapFolderOverride.setValue(mapsFolder);
   }
 
   @ParameterizedTest
