@@ -96,13 +96,13 @@ public final class ProMoveUtils {
         if (unitList.stream().anyMatch(Matches.unitIsSea())) {
 
           // Sea unit (including carriers with planes)
-          optionalRoute =
-              map.getRouteForUnit(
-                  startTerritory,
-                  t,
-                  ProMatches.territoryCanMoveSeaUnitsThrough(player, isCombatMove),
-                  u,
-                  player);
+          final Predicate<Territory> canMoveThrough =
+              ProMatches.territoryCanMoveSeaUnitsThrough(player, isCombatMove);
+          optionalRoute = map.getRouteForUnit(startTerritory, t, canMoveThrough, u, player);
+          if (proData.isBeta() && isCombatMove && Matches.territoryHasEnemyUnits(player).test(t)) {
+            optionalRoute =
+                optionalRoute.map(r -> enterBattleNextToFactory(r, canMoveThrough, u, player));
+          }
         } else if (unitList.stream().allMatch(Matches.unitIsLand())) {
           // Land unit
           optionalRoute =
@@ -154,6 +154,35 @@ public final class ProMoveUtils {
       }
     }
     return moves;
+  }
+
+  /**
+   * Ships can retreat only to the zone they entered the battle from, and there they stay for the
+   * turn. So of the routes that cost the same, this takes one that enters from a zone where the
+   * ships bought this turn are placed, if there is one.
+   */
+  private static Route enterBattleNextToFactory(
+      final Route route,
+      final Predicate<Territory> canMoveThrough,
+      final Unit unit,
+      final GamePlayer player) {
+    // Ships can't retreat to a convoy zone they capture on the way, nor to one still the enemy's.
+    final Predicate<Territory> nextToFactory =
+        ProMatches.territoryIsWaterAndAdjacentToOwnedFactory(player)
+            .and(Matches.isTerritoryEnemyAndNotUnownedWater(player).negate());
+    if (route.numberOfSteps() < 2 || nextToFactory.test(route.getTerritoryBeforeEnd())) {
+      return route;
+    }
+    final GameMap map = player.getData().getMap();
+    final Territory battle = route.getEnd();
+    final Predicate<Territory> entersNextToFactory =
+        canMoveThrough.and(t -> nextToFactory.test(t) || !map.getNeighbors(battle).contains(t));
+    return map.getRouteForUnit(route.getStart(), battle, entersNextToFactory, unit, player)
+        .filter(r -> r.getMovementCost(unit).compareTo(route.getMovementCost(unit)) <= 0)
+        // 'ProTerritoryManager' checks these on its own route; 'canMoveThrough' checks neither.
+        .filter(r -> ProMatches.routeAllowsUnit(r, unit))
+        .filter(r -> ProMatches.routeHasRequiredUnitsToMove(r, unit))
+        .orElse(route);
   }
 
   /**

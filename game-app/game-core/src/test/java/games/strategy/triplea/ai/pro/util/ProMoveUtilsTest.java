@@ -1,12 +1,15 @@
 package games.strategy.triplea.ai.pro.util;
 
 import static games.strategy.triplea.delegate.GameDataTestUtil.addTo;
+import static games.strategy.triplea.delegate.GameDataTestUtil.americans;
 import static games.strategy.triplea.delegate.GameDataTestUtil.armour;
 import static games.strategy.triplea.delegate.GameDataTestUtil.battleship;
 import static games.strategy.triplea.delegate.GameDataTestUtil.bomber;
 import static games.strategy.triplea.delegate.GameDataTestUtil.british;
+import static games.strategy.triplea.delegate.GameDataTestUtil.destroyer;
 import static games.strategy.triplea.delegate.GameDataTestUtil.germans;
 import static games.strategy.triplea.delegate.GameDataTestUtil.infantry;
+import static games.strategy.triplea.delegate.GameDataTestUtil.japanese;
 import static games.strategy.triplea.delegate.GameDataTestUtil.territory;
 import static games.strategy.triplea.delegate.GameDataTestUtil.transport;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -16,6 +19,7 @@ import games.strategy.engine.data.GamePlayer;
 import games.strategy.engine.data.MoveDescription;
 import games.strategy.engine.data.Route;
 import games.strategy.engine.data.Territory;
+import games.strategy.engine.data.TerritoryEffect;
 import games.strategy.engine.data.Unit;
 import games.strategy.triplea.Constants;
 import games.strategy.triplea.ai.pro.ProData;
@@ -176,6 +180,123 @@ class ProMoveUtilsTest {
     assertThat(moves).hasSize(1);
     assertThat(moves.get(0).getUnits()).containsExactly(battleship);
     assertThat(moves.get(0).getRoute().getEnd()).isEqualTo(firingZone);
+  }
+
+  /// In WW2v3 1942, sz 61 reaches sz 59 through sz 60 or sz 62; of these only sz 62 is next to
+  /// Japan's factory.
+  @Test
+  void hardBetaShipEntersSeaBattleFromZoneNextToItsFactory() {
+    final GameData ww2v3 = TestMapGameData.WW2V3_1942.getGameData();
+    addTo(territory("59 Sea Zone", ww2v3), List.of(destroyer(ww2v3).create(americans(ww2v3))));
+
+    assertThat(japaneseBattleshipRoute(new ProData(true), ww2v3, "61 Sea Zone", "59 Sea Zone"))
+        .containsExactly("61 Sea Zone", "62 Sea Zone", "59 Sea Zone");
+  }
+
+  @Test
+  void hardShipKeepsItsRouteIntoSeaBattle() {
+    final GameData ww2v3 = TestMapGameData.WW2V3_1942.getGameData();
+    addTo(territory("59 Sea Zone", ww2v3), List.of(destroyer(ww2v3).create(americans(ww2v3))));
+
+    assertThat(japaneseBattleshipRoute(new ProData(false), ww2v3, "61 Sea Zone", "59 Sea Zone"))
+        .containsExactly("61 Sea Zone", "60 Sea Zone", "59 Sea Zone");
+  }
+
+  @Test
+  void hardBetaShipKeepsItsRouteWhenEnemyBlocksZoneNextToItsFactory() {
+    final GameData ww2v3 = TestMapGameData.WW2V3_1942.getGameData();
+    addTo(territory("59 Sea Zone", ww2v3), List.of(destroyer(ww2v3).create(americans(ww2v3))));
+    addTo(territory("62 Sea Zone", ww2v3), List.of(destroyer(ww2v3).create(americans(ww2v3))));
+
+    assertThat(japaneseBattleshipRoute(new ProData(true), ww2v3, "61 Sea Zone", "59 Sea Zone"))
+        .containsExactly("61 Sea Zone", "60 Sea Zone", "59 Sea Zone");
+  }
+
+  /// From sz 50, sz 62 is a zone farther than sz 60.
+  @Test
+  void hardBetaShipKeepsItsRouteWhenZoneNextToItsFactoryIsFarther() {
+    final GameData ww2v3 = TestMapGameData.WW2V3_1942.getGameData();
+    addTo(territory("59 Sea Zone", ww2v3), List.of(destroyer(ww2v3).create(americans(ww2v3))));
+
+    assertThat(japaneseBattleshipRoute(new ProData(true), ww2v3, "50 Sea Zone", "59 Sea Zone"))
+        .containsExactly("50 Sea Zone", "60 Sea Zone", "59 Sea Zone");
+  }
+
+  @Test
+  void hardBetaShipKeepsItsRouteIntoSeaZoneWithoutEnemy() {
+    final GameData ww2v3 = TestMapGameData.WW2V3_1942.getGameData();
+
+    assertThat(japaneseBattleshipRoute(new ProData(true), ww2v3, "61 Sea Zone", "59 Sea Zone"))
+        .containsExactly("61 Sea Zone", "60 Sea Zone", "59 Sea Zone");
+  }
+
+  @Test
+  void hardBetaShipKeepsItsRouteWhenZoneNextToItsFactoryBarsItsType() throws Exception {
+    final GameData ww2v3 = TestMapGameData.WW2V3_1942.getGameData();
+    addTo(territory("59 Sea Zone", ww2v3), List.of(destroyer(ww2v3).create(americans(ww2v3))));
+    final Territory sz62 = territory("62 Sea Zone", ww2v3);
+    final TerritoryEffect noBattleships = new TerritoryEffect("noBattleships", ww2v3);
+    final var effectAttachment =
+        new TerritoryEffectAttachment(
+            Constants.TERRITORYEFFECT_ATTACHMENT_NAME, noBattleships, ww2v3);
+    noBattleships.addAttachment(Constants.TERRITORYEFFECT_ATTACHMENT_NAME, effectAttachment);
+    effectAttachment.getPropertyOrThrow("unitsNotAllowed").setValue(List.of(battleship(ww2v3)));
+    final var attachment =
+        new TerritoryAttachment(Constants.TERRITORY_ATTACHMENT_NAME, sz62, ww2v3);
+    attachment.getPropertyOrThrow("territoryEffect").setValue(List.of(noBattleships));
+    sz62.addAttachment(Constants.TERRITORY_ATTACHMENT_NAME, attachment);
+
+    assertThat(japaneseBattleshipRoute(new ProData(true), ww2v3, "61 Sea Zone", "59 Sea Zone"))
+        .containsExactly("61 Sea Zone", "60 Sea Zone", "59 Sea Zone");
+  }
+
+  /// The battleship needs a destroyer in every zone of its route; sz 62 has none.
+  @Test
+  void hardBetaShipKeepsItsRouteWhenZoneNextToItsFactoryLacksUnitsItNeedsToMove() throws Exception {
+    final GameData ww2v3 = TestMapGameData.WW2V3_1942.getGameData();
+    addTo(territory("59 Sea Zone", ww2v3), List.of(destroyer(ww2v3).create(americans(ww2v3))));
+    battleship(ww2v3)
+        .getUnitAttachment()
+        .getPropertyOrThrow("requiresUnitsToMove")
+        .setValue("destroyer");
+    for (final String zone : List.of("61 Sea Zone", "60 Sea Zone", "59 Sea Zone")) {
+      addTo(territory(zone, ww2v3), List.of(destroyer(ww2v3).create(japanese(ww2v3))));
+    }
+
+    assertThat(japaneseBattleshipRoute(new ProData(true), ww2v3, "61 Sea Zone", "59 Sea Zone"))
+        .containsExactly("61 Sea Zone", "60 Sea Zone", "59 Sea Zone");
+  }
+
+  /// Ships capture an enemy's convoy zone as they sail through it, and can't retreat to it.
+  @Test
+  void hardBetaShipKeepsItsRouteWhenZoneNextToItsFactoryIsEnemyConvoyZone() throws Exception {
+    final GameData ww2v3 = TestMapGameData.WW2V3_1942.getGameData();
+    addTo(territory("59 Sea Zone", ww2v3), List.of(destroyer(ww2v3).create(americans(ww2v3))));
+    final Territory sz62 = territory("62 Sea Zone", ww2v3);
+    sz62.setOwner(americans(ww2v3));
+    final var attachment =
+        new TerritoryAttachment(Constants.TERRITORY_ATTACHMENT_NAME, sz62, ww2v3);
+    attachment.getPropertyOrThrow("convoyRoute").setValue(true);
+    sz62.addAttachment(Constants.TERRITORY_ATTACHMENT_NAME, attachment);
+
+    assertThat(japaneseBattleshipRoute(new ProData(true), ww2v3, "61 Sea Zone", "59 Sea Zone"))
+        .containsExactly("61 Sea Zone", "60 Sea Zone", "59 Sea Zone");
+  }
+
+  private static List<String> japaneseBattleshipRoute(
+      final ProData proData, final GameData ww2v3, final String from, final String to) {
+    final GamePlayer japanese = japanese(ww2v3);
+    final Unit ship = battleship(ww2v3).create(japanese);
+    addTo(territory(from, ww2v3), List.of(ship));
+    proData.initializeSimulation(null, ww2v3, japanese);
+    final Map<Territory, ProTerritory> attackMap = new HashMap<>();
+    proData.getProTerritory(attackMap, territory(to, ww2v3)).addUnit(ship);
+
+    final List<MoveDescription> moves =
+        ProMoveUtils.calculateMoveRoutes(proData, japanese, attackMap, true);
+
+    assertThat(moves).hasSize(1);
+    return moves.get(0).getRoute().getAllTerritories().stream().map(Territory::getName).toList();
   }
 
   private ProData germanProData() {
