@@ -1450,7 +1450,7 @@ class ProCombatMoveAiTest {
             japaneseAttackersOf52SeaZone(
                 HAWAII,
                 "carrier fighter fighter destroyer",
-                "battleship destroyer transport transport"))
+                "battleship destroyer transport transport transport"))
         .contains("fighter", "carrier");
   }
 
