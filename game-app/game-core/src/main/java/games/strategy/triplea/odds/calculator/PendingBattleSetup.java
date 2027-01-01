@@ -99,6 +99,10 @@ public record PendingBattleSetup(
       if (attacking.isEmpty() || defending.isEmpty()) {
         continue;
       }
+      if (!isLand) {
+        attacking.addAll(cargoAboard(sides.getAttackingUnits(), attacking));
+        defending.addAll(cargoAboard(sides.getDefendingUnits(), defending));
+      }
       battles.add(
           new PendingBattleSetup(
               territory,
@@ -111,6 +115,14 @@ public record PendingBattleSetup(
               isLand && attacking.stream().anyMatch(Unit::getWasAmphibious)));
     }
     return withBombardment(data, battles);
+  }
+
+  // the calculators sink troops aboard with their transport, as the engine does
+  private static List<Unit> cargoAboard(
+      final Collection<Unit> units, final Collection<Unit> fighting) {
+    return CollectionUtils.getMatches(
+        units,
+        unit -> Matches.unitIsLand().test(unit) && fighting.contains(unit.getTransportedBy()));
   }
 
   // mirrors the stand-offs BattleDelegate cancels when it sets up battles
