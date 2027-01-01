@@ -80,6 +80,7 @@ class ProPurchaseAi {
   private static final int TRADE_FIGHTERS = 1;
   // Units an attack-support unit must be left to accompany, so that stacks stay mostly fodder.
   private static final int MIN_SUPPORTED_STACK = 4;
+  private static final int FODDER_PER_FIGHTER = 4;
 
   // A new factory must serve an army that takes the full ones at least this many turns to replace.
   private static final int TURNS_TO_REPLACE_AN_ARMY = 2;
@@ -762,6 +763,9 @@ class ProPurchaseAi {
 
       upgradeUnitsWithRemainingPUs(
           purchaseTerritories, purchaseOptions, leftoverAirOptions, swappedInSupport);
+      if (proData.isBeta()) {
+        swapTanksForFighter(prioritizedLandTerritories, purchaseTerritories, purchaseOptions);
+      }
 
       // Try to purchase land/sea factory with extra PUs
       if (!proData.isBeta()) {
@@ -3313,6 +3317,136 @@ class ProPurchaseAi {
         (double) upgrade.getCost() / upgrade.getQuantity()
             - (double) current.getCost() / current.getQuantity();
     return hitPointsLost > 0 || gain <= 0 || extraCost <= 0 ? 0 : gain / extraCost;
+  }
+
+  /**
+   * Where the slots run out before the PUs and most of the units bought are tanks, swaps a few of
+   * them for a fighter and infantry, eg: 4 armour for a fighter and 3 infantry. That takes no more
+   * slots or PUs, and gives the stack cheap units to take the hits. Swaps once a turn, and only
+   * while there is less than one fighter for every {@link #FODDER_PER_FIGHTER} infantry.
+   */
+  private void swapTanksForFighter(
+      final List<ProPlaceTerritory> prioritizedLandTerritories,
+      final Map<Territory, ProPurchaseTerritory> purchaseTerritories,
+      final ProPurchaseOptionMap purchaseOptions) {
+    final List<ProPurchaseOption> landOptions =
+        purchaseOptions.getLandOptions().stream()
+            .filter(o -> o.getQuantity() == 1 && !o.isConsumesUnits() && !o.isSingleUse())
+            .filter(o -> o.getAttack() > 0 && o.getDefense() > 0)
+            .toList();
+    for (final ProPlaceTerritory place : prioritizedLandTerritories) {
+      final ProPurchaseTerritory factory = purchaseTerritories.get(place.getTerritory());
+      if (factory == null || factory.getRemainingUnitProduction() > 0) {
+        continue;
+      }
+      final List<Unit> bought = findBoughtUnits(place.getPlaceUnits());
+      for (final ProPurchaseOption tank : landOptions) {
+        final List<Unit> tanks =
+            CollectionUtils.getMatches(bought, Matches.unitIsOfType(tank.getUnitType()));
+        // A tank that takes two hits is worth more to the stack than infantry
+        if (tank.getMovement() < 2
+            || tank.getHitPoints() > 1
+            || tanks.size() * 2 <= bought.size()) {
+          continue;
+        }
+        for (int swapped = 2; swapped <= tanks.size(); swapped++) {
+          if (swapForFighter(
+              place,
+              tank,
+              tanks.subList(0, swapped),
+              landOptions,
+              purchaseOptions.getAirOptions(),
+              purchaseTerritories)) {
+            return;
+          }
+        }
+      }
+    }
+  }
+
+  /**
+   * Whether {@code tanks} pay for a fighter and infantry in the rest of their slots. If so, swaps.
+   */
+  private boolean swapForFighter(
+      final ProPlaceTerritory place,
+      final ProPurchaseOption tank,
+      final List<Unit> tanks,
+      final List<ProPurchaseOption> landOptions,
+      final List<ProPurchaseOption> airOptions,
+      final Map<Territory, ProPurchaseTerritory> purchaseTerritories) {
+    final Territory t = place.getTerritory();
+    tanks.forEach(u -> resourceTracker.removeTempPurchase(tank));
+    try {
+      final Optional<ProPurchaseOption> fighter =
+          bestTradeFighter(findAffordable(airOptions, t, List.of(), purchaseTerritories), 0);
+      if (fighter.isEmpty()) {
+        return false;
+      }
+      resourceTracker.tempPurchase(fighter.get());
+      final List<Unit> added = new ArrayList<>(fighter.get().createTempUnits());
+      while (added.size() < tanks.size()) {
+        final Optional<ProPurchaseOption> fodder =
+            findAffordable(landOptions, t, added, purchaseTerritories).stream()
+                .min(Comparator.comparingInt(ProPurchaseOption::getCost));
+        if (fodder.isEmpty()
+            || fodder.get().getCost() >= tank.getCost()
+            || hasEnoughFighters(fodder.get(), purchaseTerritories)) {
+          return false;
+        }
+        resourceTracker.tempPurchase(fodder.get());
+        added.addAll(fodder.get().createTempUnits());
+      }
+      final List<Unit> defenders = new ArrayList<>(place.getDefendingUnits());
+      defenders.addAll(place.getPlaceUnits());
+      defenders.removeAll(tanks);
+      defenders.addAll(added);
+      if (!holds(t, defenders)) {
+        return false;
+      }
+      resourceTracker.confirmTempPurchases();
+      place.getPlaceUnits().removeAll(tanks);
+      addUnitsToPlace(place, added);
+      ProLogger.info(
+          String.format(
+              "%s: swapped %s for %s to mix the stack",
+              t.getName(), summarizeUnits(tanks), summarizeUnits(added)));
+      return true;
+    } finally {
+      resourceTracker.clearTempPurchases();
+    }
+  }
+
+  private List<ProPurchaseOption> findAffordable(
+      final List<ProPurchaseOption> options,
+      final Territory t,
+      final List<Unit> alsoBought,
+      final Map<Territory, ProPurchaseTerritory> purchaseTerritories) {
+    final List<ProPurchaseOption> affordable =
+        ProPurchaseValidationUtils.findPurchaseOptionsForTerritory(
+            proData, player, options, t, isBid);
+    ProPurchaseValidationUtils.removeInvalidPurchaseOptions(
+        proData,
+        player,
+        startOfTurnData,
+        affordable,
+        resourceTracker,
+        1,
+        alsoBought,
+        purchaseTerritories,
+        0,
+        t);
+    return affordable;
+  }
+
+  private boolean hasEnoughFighters(
+      final ProPurchaseOption fodder,
+      final Map<Territory, ProPurchaseTerritory> purchaseTerritories) {
+    final List<Unit> myUnits = new ArrayList<>(placedUnits(purchaseTerritories));
+    for (final Territory t : data.getMap().getTerritories()) {
+      myUnits.addAll(t.getMatches(Matches.unitIsOwnedBy(player)));
+    }
+    return CollectionUtils.countMatches(myUnits, this::isFighter) * FODDER_PER_FIGHTER
+        >= CollectionUtils.countMatches(myUnits, Matches.unitIsOfType(fodder.getUnitType()));
   }
 
   /**
