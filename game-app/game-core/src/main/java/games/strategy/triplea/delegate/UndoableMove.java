@@ -46,6 +46,8 @@ public class UndoableMove extends AbstractUndoableMove {
   // transports unloaded by this move
   private final Set<Unit> unloaded = new HashSet<>();
   @Getter private final Route route;
+  // how many carriers planned during combat move a plane in this move needs to land
+  @Getter @Setter private int plannedCarriersNeeded;
 
   public UndoableMove(final Collection<Unit> units, final Route route) {
     super(new CompositeChange(), units);

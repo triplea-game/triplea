@@ -127,7 +127,7 @@ public abstract class AbstractMovePanel extends ActionPanel {
   }
 
   @SuppressWarnings("unchecked")
-  private IAbstractMoveDelegate<UndoableMove> getMoveDelegate() {
+  protected final IAbstractMoveDelegate<UndoableMove> getMoveDelegate() {
     return (IAbstractMoveDelegate<UndoableMove>) playerBridge.getRemoteDelegate();
   }
 
@@ -140,7 +140,11 @@ public abstract class AbstractMovePanel extends ActionPanel {
     undoableMoves = movesMade;
     this.undoableMovesPanel.setMoves(new ArrayList<>(undoableMoves));
     undoAllButton.setEnabled(!undoableMoves.isEmpty());
+    movesShown();
   }
+
+  /** Called on the EDT whenever the list of moves made is updated, as after a move or an undo. */
+  protected void movesShown() {}
 
   /**
    * Makes a call to the host without freezing the UI while waiting for the answer. Until then, this

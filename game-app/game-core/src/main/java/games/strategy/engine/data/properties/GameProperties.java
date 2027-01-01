@@ -158,7 +158,9 @@ public class GameProperties extends GameDataComponent {
   public void addEditableProperty(final IEditableProperty<?> property) {
     // add to the editable properties
     editableProperties.put(property.getName(), property);
-    ordering.add(property.getName());
+    if (!ordering.contains(property.getName())) {
+      ordering.add(property.getName());
+    }
   }
 
   /**

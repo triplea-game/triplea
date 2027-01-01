@@ -35,6 +35,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.Set;
 import java.util.function.Predicate;
 import org.triplea.java.PredicateBuilder;
@@ -67,33 +68,11 @@ public class MoveDelegate extends AbstractMoveDelegate {
 
       // territory property changes triggered at beginning of combat move
       // TODO create new delegate called "start of turn" and move them there.
-      // First set up a match for what we want to have fire as a default in this delegate. List out
-      // as a composite match
-      // OR. use 'null, null' because this is the Default firing location for any trigger that does
-      // NOT have 'when' set.
       Map<ICondition, Boolean> testedConditions = null;
-      final Predicate<TriggerAttachment> moveCombatDelegateBeforeBonusTriggerMatch =
-          AbstractTriggerAttachment.availableUses
-              .and(AbstractTriggerAttachment.whenOrDefaultMatch(null, null))
-              .and(
-                  AbstractTriggerAttachment.notificationMatch()
-                      .or(TriggerAttachment.playerPropertyMatch())
-                      .or(TriggerAttachment.relationshipTypePropertyMatch())
-                      .or(TriggerAttachment.territoryPropertyMatch())
-                      .or(TriggerAttachment.territoryEffectPropertyMatch())
-                      .or(TriggerAttachment.removeUnitsMatch())
-                      .or(TriggerAttachment.changeOwnershipMatch()));
-      final Predicate<TriggerAttachment> moveCombatDelegateAfterBonusTriggerMatch =
-          AbstractTriggerAttachment.availableUses
-              .and(AbstractTriggerAttachment.whenOrDefaultMatch(null, null))
-              .and(TriggerAttachment.placeMatch());
-      final Predicate<TriggerAttachment> moveCombatDelegateAllTriggerMatch =
-          moveCombatDelegateBeforeBonusTriggerMatch.or(moveCombatDelegateAfterBonusTriggerMatch);
       if (GameStepPropertiesHelper.isCombatMove(data)
           && Properties.getTriggers(data.getProperties())) {
         final Set<TriggerAttachment> toFirePossible =
-            TriggerAttachment.collectForAllTriggersMatching(
-                Set.of(player), moveCombatDelegateAllTriggerMatch);
+            TriggerAttachment.collectForAllTriggersMatching(Set.of(player), defaultTriggerMatch());
         if (!toFirePossible.isEmpty()) {
 
           // collect conditions and test them for ALL triggers, both those that we will fire before
@@ -102,7 +81,7 @@ public class MoveDelegate extends AbstractMoveDelegate {
           testedConditions = TriggerAttachment.collectTestsForAllTriggers(toFirePossible, bridge);
           final Set<TriggerAttachment> toFireBeforeBonus =
               TriggerAttachment.collectForAllTriggersMatching(
-                  Set.of(player), moveCombatDelegateBeforeBonusTriggerMatch);
+                  Set.of(player), beforeBonusTriggerMatch());
           if (!toFireBeforeBonus.isEmpty()) {
 
             // get all triggers that are satisfied based on the tested conditions.
@@ -156,7 +135,7 @@ public class MoveDelegate extends AbstractMoveDelegate {
           && Properties.getTriggers(data.getProperties())) {
         final Set<TriggerAttachment> toFireAfterBonus =
             TriggerAttachment.collectForAllTriggersMatching(
-                Set.of(player), moveCombatDelegateAfterBonusTriggerMatch);
+                Set.of(player), afterBonusTriggerMatch());
         if (!toFireAfterBonus.isEmpty()) {
 
           // get all triggers that are satisfied based on the tested conditions.
@@ -178,6 +157,30 @@ public class MoveDelegate extends AbstractMoveDelegate {
       }
       needToInitialize = false;
     }
+  }
+
+  /** The triggers without a 'when' that this delegate fires in a combat move. */
+  static Predicate<TriggerAttachment> defaultTriggerMatch() {
+    return beforeBonusTriggerMatch().or(afterBonusTriggerMatch());
+  }
+
+  private static Predicate<TriggerAttachment> beforeBonusTriggerMatch() {
+    return AbstractTriggerAttachment.availableUses
+        .and(AbstractTriggerAttachment.whenOrDefaultMatch(null, null))
+        .and(
+            AbstractTriggerAttachment.notificationMatch()
+                .or(TriggerAttachment.playerPropertyMatch())
+                .or(TriggerAttachment.relationshipTypePropertyMatch())
+                .or(TriggerAttachment.territoryPropertyMatch())
+                .or(TriggerAttachment.territoryEffectPropertyMatch())
+                .or(TriggerAttachment.removeUnitsMatch())
+                .or(TriggerAttachment.changeOwnershipMatch()));
+  }
+
+  private static Predicate<TriggerAttachment> afterBonusTriggerMatch() {
+    return AbstractTriggerAttachment.availableUses
+        .and(AbstractTriggerAttachment.whenOrDefaultMatch(null, null))
+        .and(TriggerAttachment.placeMatch());
   }
 
   private void resetAndGiveBonusMovement() {
@@ -202,6 +205,16 @@ public class MoveDelegate extends AbstractMoveDelegate {
 
   @Override
   public void end() {
+    // an added step can't spend the gains, and carriers planes count on must be bought, in the step
+    // after it
+    CombatMovePurchase.findPurchaseDelegateForCurrentCombatMove(getData(), player)
+        .filter(d -> d.isPurchaseLeftForCombatMove(player))
+        .ifPresent(
+            d -> {
+              d.setGainedDuringCombatMove(CombatMovePlan.gainedDuring(player, movesToUndo));
+              d.setCarriersNeededDuringCombatMove(
+                  CombatMovePlan.plannedCarriersNeeded(movesToUndo));
+            });
     super.end();
     final GameData data = getData();
     if (GameStepPropertiesHelper.isRemoveAirThatCanNotLand(data)) {
@@ -399,47 +412,54 @@ public class MoveDelegate extends AbstractMoveDelegate {
       final GamePlayer player, final GameState data, final Territory t) {
     final CompositeChange change = new CompositeChange();
     for (final Unit u : t.getUnits()) {
-      if (Matches.unitCanBeGivenBonusMovementByFacilitiesInItsTerritory(t, player).test(u)) {
-        if (!Matches.isUnitAllied(player).test(u)) {
-          continue;
-        }
-        int bonusMovement = Integer.MIN_VALUE;
-        final Predicate<Unit> givesBonusUnit =
-            Matches.alliedUnit(player).and(Matches.unitCanGiveBonusMovementToThisUnit(u));
-        final Collection<Unit> givesBonusUnits =
-            CollectionUtils.getMatches(t.getUnits(), givesBonusUnit);
-        if (Matches.unitIsSea().test(u)) {
-          final Predicate<Unit> givesBonusUnitLand = givesBonusUnit.and(Matches.unitIsLand());
-          final Set<Territory> neighbors =
-              new HashSet<>(data.getMap().getNeighbors(t, Matches.territoryIsLand()));
-          for (final Territory current : neighbors) {
-            givesBonusUnits.addAll(
-                CollectionUtils.getMatches(current.getUnits(), givesBonusUnitLand));
-          }
-        } else if (Matches.unitIsLand().test(u)) {
-          final Predicate<Unit> givesBonusUnitSea = givesBonusUnit.and(Matches.unitIsSea());
-          final Set<Territory> neighbors =
-              new HashSet<>(data.getMap().getNeighbors(t, Matches.territoryIsWater()));
-          for (final Territory current : neighbors) {
-            givesBonusUnits.addAll(
-                CollectionUtils.getMatches(current.getUnits(), givesBonusUnitSea));
-          }
-        }
-        for (final Unit bonusGiver : givesBonusUnits) {
-          final int tempBonus =
-              bonusGiver.getUnitAttachment().getGivesMovement().getInt(u.getType());
-          if (tempBonus > bonusMovement) {
-            bonusMovement = tempBonus;
-          }
-        }
-        if (bonusMovement != Integer.MIN_VALUE && bonusMovement != 0) {
-          bonusMovement = Math.max(bonusMovement, (u.getUnitAttachment().getMovement(player) * -1));
-          change.add(
-              ChangeFactory.unitPropertyChange(u, bonusMovement, Unit.PropertyName.BONUS_MOVEMENT));
-        }
-      }
+      bonusMovementAt(player, data, t, u)
+          .ifPresent(
+              bonus ->
+                  change.add(
+                      ChangeFactory.unitPropertyChange(
+                          u, bonus, Unit.PropertyName.BONUS_MOVEMENT)));
     }
     return change;
+  }
+
+  /** Returns the bonus that bases at {@code t} give {@code u}, if any. */
+  static OptionalInt bonusMovementAt(
+      final GamePlayer player, final GameState data, final Territory t, final Unit u) {
+    if (!Matches.unitCanBeGivenBonusMovementByFacilitiesInItsTerritory(t, player).test(u)
+        || !Matches.isUnitAllied(player).test(u)) {
+      return OptionalInt.empty();
+    }
+    int bonusMovement = Integer.MIN_VALUE;
+    final Predicate<Unit> givesBonusUnit =
+        Matches.alliedUnit(player).and(Matches.unitCanGiveBonusMovementToThisUnit(u));
+    final Collection<Unit> givesBonusUnits =
+        CollectionUtils.getMatches(t.getUnits(), givesBonusUnit);
+    if (Matches.unitIsSea().test(u)) {
+      final Predicate<Unit> givesBonusUnitLand = givesBonusUnit.and(Matches.unitIsLand());
+      final Set<Territory> neighbors =
+          new HashSet<>(data.getMap().getNeighbors(t, Matches.territoryIsLand()));
+      for (final Territory current : neighbors) {
+        givesBonusUnits.addAll(CollectionUtils.getMatches(current.getUnits(), givesBonusUnitLand));
+      }
+    } else if (Matches.unitIsLand().test(u)) {
+      final Predicate<Unit> givesBonusUnitSea = givesBonusUnit.and(Matches.unitIsSea());
+      final Set<Territory> neighbors =
+          new HashSet<>(data.getMap().getNeighbors(t, Matches.territoryIsWater()));
+      for (final Territory current : neighbors) {
+        givesBonusUnits.addAll(CollectionUtils.getMatches(current.getUnits(), givesBonusUnitSea));
+      }
+    }
+    for (final Unit bonusGiver : givesBonusUnits) {
+      final int tempBonus = bonusGiver.getUnitAttachment().getGivesMovement().getInt(u.getType());
+      if (tempBonus > bonusMovement) {
+        bonusMovement = tempBonus;
+      }
+    }
+    if (bonusMovement == Integer.MIN_VALUE || bonusMovement == 0) {
+      return OptionalInt.empty();
+    }
+    return OptionalInt.of(
+        Math.max(bonusMovement, (u.getUnitAttachment().getMovement(player) * -1)));
   }
 
   static void repairMultipleHitPointUnits(final IDelegateBridge bridge, final GamePlayer player) {
@@ -618,6 +638,21 @@ public class MoveDelegate extends AbstractMoveDelegate {
     // do the move
     final Route route = move.getRoute();
     final UndoableMove currentMove = new UndoableMove(move.getUnits(), move.getRoute());
+    if (move.getUnits().stream().anyMatch(Matches.unitIsAir())) {
+      currentMove.setPlannedCarriersNeeded(
+          CombatMovePlan.plannedCarriersNeeded(
+              data,
+              player,
+              limit -> {
+                final MoveValidationResult withFewer =
+                    new MoveValidator(data, GameStepPropertiesHelper.isNonCombatMove(data, false))
+                        .validateMove(move, player, movesToUndo);
+                // kamikaze planes confirmed by the player stay unresolved with any number
+                return !withFewer.hasError()
+                    && !withFewer.hasDisallowedUnits()
+                    && withFewer.getUnresolvedUnitCount() <= result.getUnresolvedUnitCount();
+              }));
+    }
     final String transcriptText =
         MyFormatter.unitsToTextNoOwner(move.getUnits())
             + " moved from "
@@ -649,7 +684,8 @@ public class MoveDelegate extends AbstractMoveDelegate {
     final boolean lhtrCarrierProd =
         Properties.getLhtrCarrierProductionRules(data.getProperties())
             || Properties.getLandExistingFightersOnNewCarriers(data.getProperties());
-    boolean hasProducedCarriers = false;
+    // these are bought in the step after this move
+    boolean hasProducedCarriers = !CombatMovePlan.plannedCarriers(data, player).isEmpty();
     for (final GamePlayer p : GameStepPropertiesHelper.getCombinedTurns(data, player)) {
       if (p.anyUnitsMatch(Matches.unitIsCarrier())) {
         hasProducedCarriers = true;

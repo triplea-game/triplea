@@ -54,6 +54,7 @@ import java.util.function.Predicate;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import javax.annotation.Nullable;
 import lombok.extern.slf4j.Slf4j;
 import org.jetbrains.annotations.NonNls;
@@ -1620,7 +1621,7 @@ public class TriggerAttachment extends AbstractTriggerAttachment {
     return t -> !t.getActivateTrigger().isEmpty();
   }
 
-  private List<Tuple<String, String>> getActivateTrigger() {
+  public List<Tuple<String, String>> getActivateTrigger() {
     return getListProperty(activateTrigger);
   }
 
@@ -2017,7 +2018,19 @@ public class TriggerAttachment extends AbstractTriggerAttachment {
     unitAttachmentName = null;
   }
 
-  private List<Tuple<String, String>> getUnitProperty() {
+  /** The properties of players, territories and so on that this trigger gives a new value. */
+  public Set<String> getChangedPropertiesExceptOfUnits() {
+    return Stream.of(
+            getPlayerProperty(),
+            getTerritoryProperty(),
+            getTerritoryEffectProperty(),
+            getRelationshipTypeProperty())
+        .flatMap(List::stream)
+        .map(Tuple::getFirst)
+        .collect(Collectors.toSet());
+  }
+
+  public List<Tuple<String, String>> getUnitProperty() {
     return getListProperty(unitProperty);
   }
 
@@ -2136,7 +2149,7 @@ public class TriggerAttachment extends AbstractTriggerAttachment {
     territoryProperty = null;
   }
 
-  private List<GamePlayer> getPlayers() {
+  public List<GamePlayer> getPlayers() {
     List<GamePlayer> result = getListProperty(players);
     return result.isEmpty() ? List.of((GamePlayer) getAttachedTo()) : result;
   }

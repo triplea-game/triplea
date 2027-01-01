@@ -3,10 +3,12 @@ package games.strategy.triplea.delegate;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonNull;
 import com.google.gson.JsonObject;
+import games.strategy.engine.data.GamePlayer;
 import games.strategy.engine.data.ProductionRule;
 import games.strategy.engine.data.serializer.GameRefResolver;
 import games.strategy.engine.data.serializer.SaverSupport;
 import games.strategy.engine.data.serializer.TextSaver;
+import java.util.HashSet;
 
 /**
  * Text serializer for {@link PurchaseExtendedDelegateState} — the reference implementation every
@@ -36,6 +38,9 @@ public final class PurchaseStateSaver implements TextSaver<PurchaseExtendedDeleg
     json.add("superState", SaverSupport.writeNested(state.superState, refs));
     json.addProperty("needToInitialize", state.needToInitialize);
     json.add("pendingProductionRules", writeRules(state, refs));
+    json.add(
+        "purchaseLeftForCombatMove",
+        SaverSupport.writeRefList(state.purchaseLeftForCombatMove, refs));
     return json;
   }
 
@@ -49,6 +54,13 @@ public final class PurchaseStateSaver implements TextSaver<PurchaseExtendedDeleg
         rules == null || rules.isJsonNull()
             ? null
             : SaverSupport.readEntityIntegerMap(rules.getAsJsonArray(), refs, ProductionRule.class);
+    final JsonElement leftForCombatMove = json.get("purchaseLeftForCombatMove");
+    state.purchaseLeftForCombatMove =
+        leftForCombatMove == null
+            ? new HashSet<>()
+            : new HashSet<>(
+                SaverSupport.readRefList(
+                    leftForCombatMove.getAsJsonArray(), refs, GamePlayer.class));
     return state;
   }
 

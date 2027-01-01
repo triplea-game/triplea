@@ -1,6 +1,7 @@
 package games.strategy.engine.data.properties;
 
 import java.io.Serializable;
+import javax.annotation.Nullable;
 
 /**
  * An editable property.
@@ -34,6 +35,16 @@ public interface IEditableProperty<T> extends Serializable {
 
   /** Description of what this property is, can be used for tooltip. */
   String getDescription();
+
+  /** A short text to always show with the property, or null for none. */
+  default @Nullable String getNote() {
+    return null;
+  }
+
+  /** If {@link #getNote} advises against something, so that it can stand out. */
+  default boolean isNoteWarning() {
+    return false;
+  }
 
   int getRowsNeeded();
 

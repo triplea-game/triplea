@@ -43,22 +43,9 @@ public class TechActivationDelegate extends BaseTripleADelegate {
     }
     data.getTechDelegate().clearAdvances(player);
     if (Properties.getTriggers(data.getProperties())) {
-      // First set up a match for what we want to have fire as a default in this delegate. List out
-      // as a composite match
-      // OR.
-      // use 'null, null' because this is the Default firing location for any trigger that does NOT
-      // have 'when' set.
-      final Predicate<TriggerAttachment> techActivationDelegateTriggerMatch =
-          TriggerAttachment.availableUses
-              .and(TriggerAttachment.whenOrDefaultMatch(null, null))
-              .and(
-                  TriggerAttachment.unitPropertyMatch()
-                      .or(TriggerAttachment.techMatch())
-                      .or(TriggerAttachment.supportMatch()));
       // get all possible triggers based on this match.
       final Set<TriggerAttachment> toFirePossible =
-          TriggerAttachment.collectForAllTriggersMatching(
-              Set.of(player), techActivationDelegateTriggerMatch);
+          TriggerAttachment.collectForAllTriggersMatching(Set.of(player), defaultTriggerMatch());
       if (!toFirePossible.isEmpty()) {
         // get all conditions possibly needed by these triggers, and then test them.
         final Map<ICondition, Boolean> testedConditions =
@@ -79,6 +66,16 @@ public class TechActivationDelegate extends BaseTripleADelegate {
     }
     shareTechnology();
     needToInitialize = false;
+  }
+
+  /** The triggers without a 'when' that this delegate fires. */
+  static Predicate<TriggerAttachment> defaultTriggerMatch() {
+    return TriggerAttachment.availableUses
+        .and(TriggerAttachment.whenOrDefaultMatch(null, null))
+        .and(
+            TriggerAttachment.unitPropertyMatch()
+                .or(TriggerAttachment.techMatch())
+                .or(TriggerAttachment.supportMatch()));
   }
 
   @Override
