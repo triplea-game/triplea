@@ -104,6 +104,9 @@ class WebSocketConnection {
 
   private volatile boolean closed = false;
 
+  /** Whether it was closed by {@link #abort}. */
+  private volatile boolean aborted = false;
+
   /** Why the server is closing the connection; empty if it is not, or gave no reason. */
   private volatile String serverCloseReason = "";
 
@@ -169,6 +172,25 @@ class WebSocketConnection {
       // learned that we close it.
       httpClient.dispatcher().cancelAll();
     }
+    releaseResources();
+  }
+
+  /**
+   * Like {@link #shutdown()}, but breaks the connection off, so that the server doesn't take it for
+   * a goodbye.
+   */
+  void abort() {
+    aborted = true;
+    closed = true;
+    final WebSocket currentClient = client;
+    if (currentClient != null) {
+      currentClient.cancel();
+    }
+    httpClient.dispatcher().cancelAll();
+    releaseResources();
+  }
+
+  private void releaseResources() {
     httpClient.dispatcher().executorService().shutdown();
     httpClient.connectionPool().evictAll();
     final Cache cache = httpClient.cache();
@@ -343,6 +365,10 @@ class WebSocketConnection {
 
     @Override
     public void onOpen(final WebSocket webSocket, final Response response) {
+      if (aborted) {
+        webSocket.cancel();
+        return;
+      }
       synchronized (queuedMessages) {
         client = webSocket;
         connectionIsOpen = true;
