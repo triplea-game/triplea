@@ -53,6 +53,7 @@ import games.strategy.triplea.settings.ClientSetting;
 import games.strategy.triplea.xml.TestMapGameData;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -156,6 +157,83 @@ public class ProPurchaseAiTest {
     germanAi.place(false, placeDelegate, ww2v3, germans);
 
     assertThat(germans.getUnits()).doesNotContainAnyElementsOf(factories);
+  }
+
+  @Test
+  void placesTogetherTheCarriersThatWaitingPlanesNeed() throws Exception {
+    final GameData ww2v3 = TestMapGameData.WW2V3_1941.getGameData();
+    final GamePlayer japanese = japanese(ww2v3);
+    final Territory zone = territory("62 Sea Zone", ww2v3);
+    removeFrom(zone, zone.getUnits());
+    addTo(zone, fighter(ww2v3).create(4, japanese));
+    final List<Unit> bought = new ArrayList<>(transport(ww2v3).create(1, japanese));
+    bought.addAll(carrier(ww2v3).create(2, japanese));
+    ww2v3.performChange(ChangeFactory.addUnits(japanese, bought));
+    final IDelegateBridge bridge = newDelegateBridge(japanese);
+    advanceToStep(bridge, "japanesePlace");
+    final PlaceDelegate placeDelegate = new PlaceDelegate();
+    placeDelegate.initialize("place");
+    placeDelegate.setDelegateBridgeAndPlayer(bridge);
+    placeDelegate.start();
+    final PlayerBridge playerBridge = Mockito.mock(PlayerBridge.class);
+    when(playerBridge.getGameData()).thenReturn(ww2v3);
+    ClientSetting.setPreferences(new MemoryPreferences());
+    ClientSetting.aiMovePauseDuration.setValue(0);
+    final ProAi ai = new ProAi("Test Name", "Test Player Label");
+    ai.initialize(playerBridge, japanese);
+
+    ai.place(false, placeDelegate, ww2v3, japanese);
+
+    assertThat(zone.getUnits()).containsAll(bought);
+  }
+
+  /// Two factories place one carrier each, and the four waiting planes need both. What is left
+  /// over goes to Manchuria's zone first.
+  @Test
+  void placesTogetherTheCarriersOfTwoFactoriesThatShareASeaZone() throws Exception {
+    final GameData ww2v3 = TestMapGameData.WW2V3_1941.getGameData();
+    final GamePlayer japanese = japanese(ww2v3);
+    for (final Territory t : ww2v3.getMap().getTerritories()) {
+      removeFrom(t, t.getUnits());
+    }
+    final Territory zone = territory("61 Sea Zone", ww2v3);
+    final List<Territory> factories =
+        List.of(territory("Kiangsu", ww2v3), territory("Formosa", ww2v3));
+    addTo(zone, fighter(ww2v3).create(4, japanese));
+    factories.forEach(t -> addTo(t, factory(ww2v3).create(1, japanese)));
+    addTo(territory("Manchuria", ww2v3), factory(ww2v3).create(1, japanese));
+    final List<Unit> bought = carrier(ww2v3).create(2, japanese);
+    ww2v3.performChange(ChangeFactory.addUnits(japanese, bought));
+    final IDelegateBridge bridge = newDelegateBridge(japanese);
+    advanceToStep(bridge, "japanesePlace");
+    final PlaceDelegate placeDelegate = new PlaceDelegate();
+    placeDelegate.initialize("place");
+    placeDelegate.setDelegateBridgeAndPlayer(bridge);
+    placeDelegate.start();
+    final PlayerBridge playerBridge = Mockito.mock(PlayerBridge.class);
+    when(playerBridge.getGameData()).thenReturn(ww2v3);
+    ClientSetting.setPreferences(new MemoryPreferences());
+    ClientSetting.aiMovePauseDuration.setValue(0);
+    final ProAi ai = new ProAi("Test Name", "Test Player Label");
+    ai.initialize(playerBridge, japanese);
+    ai.prepareData(ww2v3);
+    ai.getProData().initializeSimulation(ai, ww2v3, japanese);
+    final Map<Territory, ProPurchaseTerritory> planned = new LinkedHashMap<>();
+    for (final Territory factory : factories) {
+      final ProPurchaseTerritory purchase = new ProPurchaseTerritory(factory, ww2v3, japanese, 1);
+      purchase.getCanPlaceTerritories().stream()
+          .filter(place -> place.getTerritory().equals(zone))
+          .forEach(place -> place.getPlaceUnits().add(bought.get(planned.size())));
+      planned.put(factory, purchase);
+    }
+
+    try {
+      new ProPurchaseAi(ai).place(planned, placeDelegate);
+    } finally {
+      ai.stopGame();
+    }
+
+    assertThat(zone.getUnits()).containsAll(bought);
   }
 
   @Test

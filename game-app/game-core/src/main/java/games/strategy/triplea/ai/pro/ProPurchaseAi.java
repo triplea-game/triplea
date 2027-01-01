@@ -53,6 +53,7 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -1245,11 +1246,21 @@ class ProPurchaseAi {
       IAbstractPlaceDelegate placeDelegate,
       Map<Territory, ProPurchaseTerritory> purchaseTerritories,
       Predicate<Territory> territoryPredicate) {
+    // Factories that share a sea zone place there together, for the planes that wait for carriers
+    final Map<Territory, List<Unit>> plannedUnits = new LinkedHashMap<>();
     for (final ProPurchaseTerritory t : purchaseTerritories.values()) {
       for (final ProPlaceTerritory ppt : t.getCanPlaceTerritories()) {
         if (territoryPredicate.test(ppt.getTerritory())) {
+          plannedUnits
+              .computeIfAbsent(ppt.getTerritory(), key -> new ArrayList<>())
+              .addAll(ppt.getPlaceUnits());
+        }
+      }
+    }
+    plannedUnits.forEach(
+        (territory, planned) -> {
           final List<Unit> unitsToPlace = new ArrayList<>();
-          for (final Unit placeUnit : ppt.getPlaceUnits()) {
+          for (final Unit placeUnit : planned) {
             for (final Unit myUnit : player.getUnitCollection()) {
               if (myUnit.getType().equals(placeUnit.getType()) && !unitsToPlace.contains(myUnit)) {
                 unitsToPlace.add(myUnit);
@@ -1258,13 +1269,9 @@ class ProPurchaseAi {
             }
           }
           doPlace(
-              data.getMap().getTerritoryOrNull(ppt.getTerritory().getName()),
-              unitsToPlace,
-              placeDelegate);
-          ProLogger.debug(ppt.getTerritory() + " placed units: " + unitsToPlace);
-        }
-      }
-    }
+              data.getMap().getTerritoryOrNull(territory.getName()), unitsToPlace, placeDelegate);
+          ProLogger.debug(territory + " placed units: " + unitsToPlace);
+        });
   }
 
   private void findDefendersInPlaceTerritories(
@@ -3871,7 +3878,15 @@ class ProPurchaseAi {
 
   private static void doPlace(
       final Territory t, final Collection<Unit> toPlace, final IAbstractPlaceDelegate del) {
-    for (final Unit unit : toPlace) {
+    // Every placement at sea is refused until the decks there hold all waiting planes, which can
+    // take several new carriers at once
+    final List<Unit> oneByOne = new ArrayList<>(toPlace);
+    final List<Unit> carriers = CollectionUtils.getMatches(toPlace, Matches.unitIsCarrier());
+    if (!carriers.isEmpty()
+        && del.placeUnits(carriers, t, IAbstractPlaceDelegate.BidMode.NOT_BID).isEmpty()) {
+      oneByOne.removeAll(carriers);
+    }
+    for (final Unit unit : oneByOne) {
       del.placeUnits(List.of(unit), t, IAbstractPlaceDelegate.BidMode.NOT_BID)
           .ifPresent(
               message -> {
