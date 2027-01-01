@@ -38,6 +38,7 @@ import java.util.Set;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import lombok.Getter;
+import lombok.Setter;
 import org.apache.commons.lang3.mutable.MutableObject;
 import org.triplea.java.collections.CollectionUtils;
 import org.triplea.util.Tuple;
@@ -61,7 +62,7 @@ public class ProTerritoryManager {
   @Getter private ProMyMoveOptions defendOptions;
   @Getter private ProOtherMoveOptions alliedAttackOptions;
   @Getter private ProOtherMoveOptions enemyDefendOptions;
-  @Getter private ProOtherMoveOptions enemyAttackOptions;
+  @Getter @Setter private ProOtherMoveOptions enemyAttackOptions;
 
   public ProTerritoryManager(final ProOddsCalculator calc, final ProData proData) {
     this.calc = calc;
@@ -109,7 +110,9 @@ public class ProTerritoryManager {
         proData, player, proData.getMyUnitTerritories(), potentialAttackOptions);
   }
 
+  /** Finds the defend options anew, so that a second plan doesn't add to those of the first. */
   public void populateDefenseOptions(final List<Territory> clearedTerritories) {
+    defendOptions = new ProMyMoveOptions();
     findDefendOptions(
         proData, player, proData.getMyUnitTerritories(), defendOptions, clearedTerritories, false);
   }

@@ -98,7 +98,8 @@ public abstract class AbstractProAi extends AbstractAi {
     super(name, playerLabel);
     this.proData = proData;
     calc = new ProOddsCalculator(battleCalculator);
-    combatMoveAi = new ProCombatMoveAi(this);
+    combatMoveAi =
+        new ProCombatMoveAi(this, proData.isBeta() ? ProCombatMoveAi.BATTLE_SET_TRIALS : 0);
     nonCombatMoveAi = new ProNonCombatMoveAi(this);
     purchaseAi = new ProPurchaseAi(this);
     retreatAi = new ProRetreatAi(this);
@@ -217,7 +218,9 @@ public abstract class AbstractProAi extends AbstractAi {
       List<ProBidPlanner.Placement> bidPlan = List.of();
       if (proData.isBeta()) {
         bidPlan =
-            new ProBidPlanner(this, proData, calc, combatMoveAi).plan(data, player, pusToSpend);
+            // By the rules alone: it plans dozens of combat moves
+            new ProBidPlanner(this, proData, calc, new ProCombatMoveAi(this))
+                .plan(data, player, pusToSpend);
         initializeData();
         prepareData(data);
       }
