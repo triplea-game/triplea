@@ -745,10 +745,13 @@ public final class TripleAFrame extends JFrame implements QuitHandler {
     }
 
     popupBattleCalculator.stopIfStepChanged();
-    uiContext.setCurrentPlayer(player);
+    final boolean isNextPlayer = uiContext.setCurrentPlayer(player);
 
     SwingUtilities.invokeLater(
         () -> {
+          if (isNextPlayer) {
+            showBoard(null);
+          }
           bottomBar.setStepInfo(round, stepDisplayName);
           bottomBar.updateFromCurrentPlayer();
           turnPlanner.updateStep();
@@ -889,6 +892,7 @@ public final class TripleAFrame extends JFrame implements QuitHandler {
     final GameData newBoard = board == null ? panelsGameData : board;
     if (mapPanel.getData() != newBoard) {
       mapPanel.setGameData(newBoard);
+      mapPanel.resetMap();
     }
   }
 

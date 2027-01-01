@@ -24,8 +24,7 @@ public final class ProPlannedMoves {
 
   @Getter private volatile List<PlannedMove> moves = List.of();
 
-  /** A copy of the game as the AI expects it at the end of its turn, null outside of its turn. */
-  @Getter private volatile @Nullable GameData predictedBoard = null;
+  private volatile @Nullable GameData predictedBoard = null;
 
   private final List<Runnable> changeListeners = new CopyOnWriteArrayList<>();
 
@@ -76,6 +75,18 @@ public final class ProPlannedMoves {
 
   void clear() {
     setMoves(List.of());
+  }
+
+  /**
+   * Returns a copy of {@code data} as the AI expects it at the end of its turn, or null if it made
+   * none this round.
+   */
+  public @Nullable GameData getPredictedBoard(final GameData data) {
+    final GameData board = predictedBoard;
+    // An AI with nothing to place skips that step, and keeps its board until it buys again
+    return board != null && board.getSequence().getRound() == data.getSequence().getRound()
+        ? board
+        : null;
   }
 
   void clearPredictedBoard() {

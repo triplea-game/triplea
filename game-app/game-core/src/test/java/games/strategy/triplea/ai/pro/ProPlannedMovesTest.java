@@ -40,6 +40,19 @@ class ProPlannedMovesTest {
   }
 
   @Test
+  void hasNoPredictedBoardInTheRoundAfter() {
+    final GameData data = TestMapGameData.WW2V3_1941.getGameData();
+    final GameData board = TestMapGameData.WW2V3_1941.getGameData();
+    final ProPlannedMoves plannedMoves = new ProPlannedMoves();
+    plannedMoves.planTurn(List.of(), 0, data, board);
+    assertThat(plannedMoves.getPredictedBoard(data)).isSameAs(board);
+
+    data.getSequence().setRoundAndStep(2, "germanPurchase", germans(data));
+
+    assertThat(plannedMoves.getPredictedBoard(data)).isNull();
+  }
+
+  @Test
   void purchasePlansTheTurnAndMovesDisappearAsTheyAreMade() {
     final GameData data = TestMapGameData.WW2V3_1941.getGameData();
     final GamePlayer germans = germans(data);
@@ -64,7 +77,7 @@ class ProPlannedMovesTest {
           .as("belong to the real game, not to the AI's copy")
           .allMatch(territory -> territory.getData() == data);
 
-      final GameData predictedBoard = plannedMoves.getPredictedBoard();
+      final GameData predictedBoard = plannedMoves.getPredictedBoard(data);
       assertThat(predictedBoard).isNotNull().isNotSameAs(data);
       assertThat(predictedBoard.getMap().getTerritories())
           .flatExtracting(Territory::getUnits)

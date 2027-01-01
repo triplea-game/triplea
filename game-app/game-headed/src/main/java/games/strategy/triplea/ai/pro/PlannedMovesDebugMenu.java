@@ -101,7 +101,11 @@ public final class PlannedMovesDebugMenu {
                     .filter(ai -> pauseModel.isSelected())
                     .filter(
                         ai -> ai.getGamePlayer().equals(frame.getUiContext().getCurrentPlayer()))
-                    .map(ai -> ai.getProData().getPlannedMoves().getPredictedBoard())
+                    .map(
+                        ai ->
+                            ai.getProData()
+                                .getPlannedMoves()
+                                .getPredictedBoard(frame.getGame().getData()))
                     .filter(Objects::nonNull)
                     .findFirst()
                     .orElse(null));
