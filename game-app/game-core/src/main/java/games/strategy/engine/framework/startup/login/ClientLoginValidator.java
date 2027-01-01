@@ -1,12 +1,17 @@
 package games.strategy.engine.framework.startup.login;
 
+import com.github.benmanes.caffeine.cache.Cache;
+import com.github.benmanes.caffeine.cache.Caffeine;
 import com.google.common.annotations.VisibleForTesting;
 import com.google.common.base.Strings;
 import games.strategy.net.ILoginValidator;
 import games.strategy.net.IServerMessenger;
 import games.strategy.net.NetworkVersion;
 import games.strategy.triplea.UrlConstants;
+import java.net.InetAddress;
 import java.net.InetSocketAddress;
+import java.nio.ByteBuffer;
+import java.time.Duration;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -14,7 +19,6 @@ import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
 import lombok.Builder;
 import org.triplea.java.ChangeOnNextMajorRelease;
-import org.triplea.java.Interruptibles;
 
 /**
  * The server side of the peer-to-peer network game authentication protocol.
@@ -28,33 +32,36 @@ public final class ClientLoginValidator implements ILoginValidator {
 
   private final IServerMessenger serverMessenger;
   @Nullable private String password;
-  private final Runnable wrongPasswordDelay;
+
+  /**
+   * Networks that just sent a wrong password. Their logins are refused without looking at the
+   * password, which slows down guessing it.
+   */
+  private final Cache<ByteBuffer, Boolean> recentWrongPasswords;
 
   @Builder
   public ClientLoginValidator(
       @Nonnull IServerMessenger serverMessenger, @Nullable String password) {
-    this(serverMessenger, password, ClientLoginValidator::sleepTwoSecondsOnAverage);
+    this(serverMessenger, password, Duration.ofSeconds(2));
   }
 
   @VisibleForTesting
   ClientLoginValidator(
       final IServerMessenger serverMessenger,
       final @Nullable String password,
-      final Runnable wrongPasswordDelay) {
+      final Duration waitAfterWrongPassword) {
     this.serverMessenger = serverMessenger;
     this.password = password;
-    this.wrongPasswordDelay = wrongPasswordDelay;
-  }
-
-  /** Slows down guessing the password by flooding the host with logins. */
-  private static void sleepTwoSecondsOnAverage() {
-    Interruptibles.sleep((long) (4000 * Math.random()));
+    this.recentWrongPasswords =
+        Caffeine.newBuilder().expireAfterWrite(waitAfterWrongPassword).build();
   }
 
   @VisibleForTesting
   interface ErrorMessages {
     String NO_ERROR = null;
     String INVALID_PASSWORD = "Invalid password";
+    String WAIT_AFTER_WRONG_PASSWORD =
+        "Wrong password a moment ago. Wait a few seconds, then try again";
     String UNABLE_TO_OBTAIN_MAC = "Unable to obtain mac address";
     String CLIENT_IS_OUTDATED =
 """
@@ -115,15 +122,25 @@ Update TripleA to join it.
     }
 
     if (Boolean.TRUE.toString().equals(propertiesSentToClient.get(PASSWORD_REQUIRED_PROPERTY))) {
+      final ByteBuffer remoteNetwork = getNetwork(remoteAddress.getAddress());
+      if (recentWrongPasswords.getIfPresent(remoteNetwork) != null) {
+        return ErrorMessages.WAIT_AFTER_WRONG_PASSWORD;
+      }
       final String errorMessage =
           authenticate(propertiesSentToClient, propertiesReadFromClient, password);
       if (!Objects.equals(errorMessage, ErrorMessages.NO_ERROR)) {
-        wrongPasswordDelay.run();
+        recentWrongPasswords.put(remoteNetwork, true);
         return errorMessage;
       }
     }
 
     return ErrorMessages.NO_ERROR;
+  }
+
+  /** The whole IPv4 address, or the first 48 bits of an IPv6 address. */
+  private static ByteBuffer getNetwork(final InetAddress address) {
+    final byte[] bytes = address.getAddress();
+    return ByteBuffer.wrap(bytes, 0, Math.min(bytes.length, 6));
   }
 
   @VisibleForTesting
