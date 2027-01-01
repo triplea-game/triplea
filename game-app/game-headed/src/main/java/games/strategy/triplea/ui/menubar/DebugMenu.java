@@ -5,6 +5,7 @@ import games.strategy.engine.player.Player;
 import games.strategy.triplea.ai.pro.AbstractProAi;
 import games.strategy.triplea.ai.pro.PlannedMovesDebugMenu;
 import games.strategy.triplea.ai.pro.logging.ProLogDebugMenu;
+import games.strategy.triplea.settings.ClientSetting;
 import games.strategy.triplea.ui.TripleAFrame;
 import games.strategy.triplea.ui.menubar.debug.AiPlayerDebugOption;
 import games.strategy.triplea.ui.menubar.debug.MapPanelAiPlayerDebugAction;
@@ -80,7 +81,8 @@ public final class DebugMenu {
                 I18n.text("game.DebugMenu.hardAi"), Mnemonic.AI_HARD.getMnemonicCode());
         renderDebugOption(frame, ProLogDebugMenu.buildDebugOptions(frame))
             .forEach(menuBuilder::addMenuItem);
-        if (!frame.getGame().getMessengers().isConnected()) {
+        if (ClientSetting.useTurnPlanner.getSetting()
+            && !frame.getGame().getMessengers().isConnected()) {
           renderDebugOption(frame, PlannedMovesDebugMenu.buildDebugOptions(frame))
               .forEach(menuBuilder::addMenuItem);
         }

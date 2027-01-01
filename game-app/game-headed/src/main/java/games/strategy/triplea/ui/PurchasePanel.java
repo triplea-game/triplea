@@ -68,7 +68,7 @@ public class PurchasePanel extends ActionPanel {
               startsWithPlan = false;
             }
           }
-          if (startsWithPlan && !bid && ClientSetting.showBetaFeatures.getValueOrThrow()) {
+          if (startsWithPlan && !bid && ClientSetting.useTurnPlanner.getSetting()) {
             purchase = turnPlanner.getPurchase(player);
           }
           startsWithPlan = false;

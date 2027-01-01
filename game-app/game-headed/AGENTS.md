@@ -205,7 +205,8 @@ Other drawables: `AbstractDrawable` (base impl), `TerritoryDrawable` (base terri
 ### Turn Planner (`games.strategy.triplea.planner`)
 
 *Game > Plan Turn* shows planned moves as arrows on the live map. *Game > Plan Purchase* plans what
-the next purchase dialog opens with. Both are only there with `ClientSetting.showBetaFeatures`. The
+the next purchase dialog opens with. Both, and the planned moves of the Hard AI in the *Debug* menu,
+are only there with `ClientSetting.useTurnPlanner`. The
 rules and the plan are in the same package in game-core (`TurnPlans`, `TurnPlan`, `TurnPlanMover`);
 this module has only the UI:
 - **`TurnPlanner`** — The `MapOverlay`: picks units, adds, removes and makes planned moves. Opens the

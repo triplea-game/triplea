@@ -316,6 +316,16 @@ enum ClientSettingSwingUiBinding implements GameSettingUiBinding<JComponent> {
     }
   },
 
+  USE_TURN_PLANNER_BINDING(
+      "settings.ClientSettingSwingUiBinding.useTurnPlanner.title",
+      SettingType.TESTING,
+      "settings.ClientSettingSwingUiBinding.useTurnPlanner.description") {
+    @Override
+    public SelectionComponent<JComponent> newSelectionComponent() {
+      return booleanRadioButtons(ClientSetting.useTurnPlanner);
+    }
+  },
+
   SHOW_SERIALIZE_FEATURES_BINDING(
       "settings.ClientSettingSwingUiBinding.showSerializeFeatures.title",
       SettingType.TESTING,
