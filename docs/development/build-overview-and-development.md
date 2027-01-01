@@ -40,6 +40,8 @@ Test output (stdout/stderr) is captured per-test and printed only when a test fa
 clean.
 Also configures Jacoco XML and HTML coverage reports. Coverage is off by default because it slows the tests down; run
 `./gradlew test jacocoTestReport -Pcoverage` to get the reports.
+Tests run headless, so that they open no windows. This skips the tests that need a display; run
+`./gradlew test -Pheadless=false` to include them.
 
 ### `triplea-base-project`
 

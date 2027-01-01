@@ -5,9 +5,13 @@ plugins {
 // Instrumenting the code slows every test run, so coverage is recorded only on request.
 val recordCoverage = providers.gradleProperty("coverage").getOrElse("false") != "false"
 
+// Headless tests open no windows; the tests that need a display are skipped.
+val headless = providers.gradleProperty("headless").getOrElse("true")
+
 tasks.withType<Test>().configureEach {
     extensions.configure<JacocoTaskExtension> { isEnabled = recordCoverage }
     useJUnitPlatform() {}
+    systemProperty("java.awt.headless", headless)
     maxParallelForks = Runtime.getRuntime().availableProcessors()
     testLogging {
         setExceptionFormat("full")
