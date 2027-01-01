@@ -355,6 +355,10 @@ public class MovePerformer implements Serializable {
       change.add(
           ChangeFactory.unitPropertyChange(
               unit, moved.add(unit.getAlreadyMoved()), Unit.PropertyName.ALREADY_MOVED));
+      if (!unit.getUnloaded().isEmpty()) {
+        change.add(
+            ChangeFactory.unitPropertyChange(unit, true, Unit.PropertyName.MOVED_AFTER_UNLOADING));
+      }
     }
     // if neutrals were taken over mark land units with 0 movement
     // if entered a non-blitzed conquered territory, mark with 0 movement

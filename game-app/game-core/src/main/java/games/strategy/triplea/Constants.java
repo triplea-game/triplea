@@ -72,6 +72,8 @@ public interface Constants {
   String WW2V3_TECH_MODEL = "WW2V3 Tech Model";
   String TECH_DEVELOPMENT = "Tech Development";
   String TRANSPORT_UNLOAD_RESTRICTED = "Transport Restricted Unload";
+  String SEA_TRANSPORTS_CAN_UNLOAD_AGAIN_AFTER_COMBAT =
+      "Sea Transports Can Unload Again After Combat";
   String RANDOM_AA_CASUALTIES = "Random AA Casualties";
   String ROLL_AA_INDIVIDUALLY = "Roll AA Individually";
   String LIMIT_ROCKET_AND_SBR_DAMAGE_TO_PRODUCTION = "Limit SBR Damage To Factory Production";

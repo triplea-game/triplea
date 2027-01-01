@@ -249,6 +249,27 @@ public class TransportTracker {
   }
 
   /**
+   * Whether having unloaded in combat move stops the transport from unloading into {@code
+   * territory} now.
+   */
+  public static boolean isUnloadBlockedByPreviousPhase(
+      final Unit transport, final Territory territory) {
+    return hasTransportUnloadedInPreviousPhase(transport)
+        && !canUnloadAgainAfterCombat(transport, territory);
+  }
+
+  private static boolean canUnloadAgainAfterCombat(
+      final Unit transport, final Territory territory) {
+    final GamePlayer owner = transport.getOwner();
+    return Properties.getSeaTransportsCanUnloadAgainAfterCombat(transport.getData().getProperties())
+        && Matches.unitIsSeaTransport().test(transport)
+        && !transport.getWasMovedAfterUnloading()
+        && transport.getUnloaded().stream().allMatch(u -> territory.equals(u.getUnloadedTo()))
+        && Matches.isTerritoryFriendly(owner).test(territory)
+        && !Matches.territoryHasEnemyUnits(owner).test(territory);
+  }
+
+  /**
    * In some versions, a transport can never unload into multiple territories in a given turn. In
    * WW2V1 a transport can unload to multiple territories in non-combat phase, provided they are
    * both adjacent to the sea zone.

@@ -96,6 +96,13 @@ class RetreaterGeneral implements Retreater {
               MyFormatter.unitsToText(nonAirRetreating) + " retreated to " + retreatTo.getName(),
               new ArrayList<>(nonAirRetreating)));
       change.add(ChangeFactory.moveUnits(battleState.getBattleSite(), retreatTo, nonAirRetreating));
+      for (final Unit unit : nonAirRetreating) {
+        if (!unit.getUnloaded().isEmpty()) {
+          change.add(
+              ChangeFactory.unitPropertyChange(
+                  unit, true, Unit.PropertyName.MOVED_AFTER_UNLOADING));
+        }
+      }
     }
 
     return RetreatChanges.of(change, historyChildren);

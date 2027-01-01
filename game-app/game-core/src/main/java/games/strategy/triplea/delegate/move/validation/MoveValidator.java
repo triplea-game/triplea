@@ -1248,7 +1248,7 @@ public class MoveValidator {
         // TODO This is very sensitive to the order of the transport collection. The users may need
         // to modify the order in which they perform their actions. check whether transport has
         // already unloaded
-        if (TransportTracker.hasTransportUnloadedInPreviousPhase(transport)) {
+        if (TransportTracker.isUnloadBlockedByPreviousPhase(transport, routeEnd)) {
           for (final Unit unit : transport.getTransporting()) {
             result.addDisallowedUnit(
                 I18n.text("rules.MoveValidator.unloadedInPreviousPhase"), unit);
