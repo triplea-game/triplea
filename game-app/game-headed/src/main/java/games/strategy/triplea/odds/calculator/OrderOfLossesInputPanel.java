@@ -176,7 +176,7 @@ class OrderOfLossesInputPanel extends JPanel {
                 + ":  "
                 + uiContext
                     .getTooltipProperties()
-                    .getTooltip(category.getType(), category.getOwner())
+                    .getTooltipWithValue(category.getType(), category.getOwner())
                 + "</html>";
         final ImageIcon img = uiContext.getUnitImageFactory().getIcon(ImageKey.of(category));
         final JButton button = new JButton(img);

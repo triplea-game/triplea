@@ -210,7 +210,7 @@ public class TerritoryDetailPanel extends JPanel {
           "<html>"
               + item.getType().getName()
               + ": "
-              + uiContext.getTooltipProperties().getTooltip(item.getType(), currentPlayer)
+              + uiContext.getTooltipProperties().getTooltipWithValue(item.getType(), currentPlayer)
               + "</html>";
       label.setToolTipText(toolTipText);
       panel.add(label);
