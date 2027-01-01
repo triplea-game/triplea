@@ -4,6 +4,7 @@ import static games.strategy.triplea.xml.TestMapInstaller.installMap;
 import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 
 import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
@@ -53,5 +54,14 @@ class ChatAppenderTest extends AbstractClientSettingTestCase {
     GameDataManager.loadGame(new ByteArrayInputStream(save));
 
     verify(chat).sendMessage(contains("made with another version of the map 'Revised'"));
+  }
+
+  @Test
+  void emptyLinesOfAWarningAreNotSent() {
+    rootLogger.warn("Port 3300 is in use.\n\nClose other TripleA games.");
+
+    verify(chat).sendMessage("[WARN] Port 3300 is in use.");
+    verify(chat).sendMessage("[WARN] Close other TripleA games.");
+    verifyNoMoreInteractions(chat);
   }
 }

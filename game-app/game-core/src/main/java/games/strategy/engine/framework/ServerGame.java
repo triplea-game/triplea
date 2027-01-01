@@ -67,6 +67,7 @@ import org.jetbrains.annotations.NonNls;
 import org.triplea.java.Interruptibles;
 import org.triplea.java.ThreadRunner;
 import org.triplea.java.function.ThrowingSupplier;
+import org.triplea.report.Report;
 import org.triplea.util.ExitStatus;
 
 /** Implementation of {@link IGame} for a network server node. */
@@ -462,7 +463,7 @@ public class ServerGame extends AbstractGame {
     try {
       GameDataWriter.startWritingToFile(gameData, delegateExecutionManager, file);
     } catch (final IOException e) {
-      log.error("Failed to save game to file: " + file.toAbsolutePath(), e);
+      Report.failed("save the game to " + file.toAbsolutePath(), e);
     }
   }
 
