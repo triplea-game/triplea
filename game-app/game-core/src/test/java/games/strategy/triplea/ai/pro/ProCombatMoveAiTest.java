@@ -794,7 +794,7 @@ class ProCombatMoveAiTest {
   }
 
   /// The fighter would sink the two transports that stay behind unless a battleship guards them.
-  /// The other two are enough for the landing.
+  /// The other two are enough for the landing, and it takes both for a sure hit on the tank.
   @Test
   void hardBetaLeavesABattleshipWithTheTransportsThatDoNotLand() {
     final GameData ww2v3 = TestMapGameData.WW2V3_1941.getGameData();
@@ -809,7 +809,7 @@ class ProCombatMoveAiTest {
     }
     final Territory fukien = territory("Fukien", ww2v3);
     fukien.setOwner(americans);
-    addTo(fukien, infantry(ww2v3).create(1, americans));
+    addTo(fukien, armour(ww2v3).create(1, americans));
     final Territory airBase = territory("French Indo-China Thailand", ww2v3);
     airBase.setOwner(americans);
     addTo(airBase, infantry(ww2v3).create(6, americans));
