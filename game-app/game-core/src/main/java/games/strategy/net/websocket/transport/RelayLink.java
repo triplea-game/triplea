@@ -124,7 +124,12 @@ final class RelayLink {
       client.addListener(GameRelayEnvelope.TYPE, envelope -> onEnvelope(this, envelope));
       // The relay gives a reason whenever it closes a connection
       client.addConnectionTerminatedListener(reason -> onEnded(this, reason, !reason.isEmpty()));
-      client.addConnectionClosedListener(() -> openLinks.remove(RelayLink.this));
+      client.addConnectionClosedListener(
+          () -> {
+            if (this == connection) {
+              openLinks.remove(RelayLink.this);
+            }
+          });
     }
   }
 
@@ -309,7 +314,8 @@ final class RelayLink {
         if (closed || !interrupted) {
           return true;
         }
-        connection.client.shutdown();
+        // A goodbye would give up our place, if the relay let this connection go on with it
+        connection.client.abort();
         connection = next;
         next.client.connect();
         next.client.sendMessage(

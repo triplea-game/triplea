@@ -142,6 +142,17 @@ public class GenericWebSocketClient implements WebSocket, WebSocketConnectionLis
     }
   }
 
+  /**
+   * Like {@link #shutdown()}, but without telling the server that we leave. To the server, the
+   * connection broke.
+   */
+  public void abort() {
+    final WebSocketConnection connection = webSocketConnection;
+    if (connection != null) {
+      connection.abort();
+    }
+  }
+
   @SuppressWarnings("unchecked")
   @Override
   @Synchronized

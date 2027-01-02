@@ -254,6 +254,30 @@ class WebSocketConnectionTest {
     }
 
     @Test
+    @DisplayName("Abort breaks an open connection off, without a goodbye")
+    void abort() {
+      webSocketConnection.getInternalListener().onOpen(webSocket, null);
+
+      webSocketConnection.abort();
+
+      verify(webSocket).cancel();
+      verify(webSocket, never()).close(anyInt(), any());
+    }
+
+    @Test
+    @DisplayName("A connection that opens after the abort sends nothing, not even a goodbye")
+    void openAfterAbort() {
+      webSocketConnection.sendMessage(MESSAGE);
+      webSocketConnection.abort();
+
+      webSocketConnection.getInternalListener().onOpen(webSocket, null);
+
+      verify(webSocket).cancel();
+      verify(webSocket, never()).send(anyString());
+      verify(webSocket, never()).close(anyInt(), any());
+    }
+
+    @Test
     @DisplayName("Send will send messages if connection is open")
     void sendMessage() {
       when(webSocket.send(anyString())).thenReturn(true);
