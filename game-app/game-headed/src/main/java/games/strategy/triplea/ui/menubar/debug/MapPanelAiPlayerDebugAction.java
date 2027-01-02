@@ -19,6 +19,7 @@ public class MapPanelAiPlayerDebugAction implements AiPlayerDebugAction {
   private final Collection<Territory> territoriesRendered = new ArrayList<>();
   private final Collection<Function<Territory, String>> territoryDetailsRendered =
       new ArrayList<>();
+  private final Collection<Runnable> undos = new ArrayList<>();
 
   @Override
   public void renderOnMap(final Consumer<DebugMapRenderer> mapRenderer) {
@@ -37,11 +38,18 @@ public class MapPanelAiPlayerDebugAction implements AiPlayerDebugAction {
     territoryDetailsRendered.add(territoryDetailsGetter);
   }
 
+  @Override
+  public void onDeselect(final Runnable undo) {
+    undos.add(undo);
+  }
+
   /** Undoes the changes that the debug option caused. */
   public void deselect() {
     territoriesRendered.forEach(mapPanel::clearTerritoryOverlay);
     territoryDetailsRendered.forEach(
         additionalTerritoryDetails::removeAdditionalTerritoryDetailsFunction);
+    undos.forEach(Runnable::run);
+    undos.clear();
     mapPanel.repaint();
   }
 }

@@ -70,8 +70,10 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
+import java.util.stream.Stream;
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
 import javax.swing.SwingUtilities;
@@ -79,6 +81,7 @@ import javax.swing.Timer;
 import lombok.AccessLevel;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
+import lombok.Setter;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.Range;
 import org.triplea.java.Interruptibles;
@@ -92,6 +95,7 @@ import org.triplea.util.Tuple;
 @Slf4j
 public class MapPanel extends ImageScrollerLargeView {
   private static final long serialVersionUID = -3571551538356292556L;
+  private final List<MapHoverListener> mapHoverListeners = new ArrayList<>();
   private final List<MapSelectionListener> mapSelectionListeners = new ArrayList<>();
   private final List<UnitSelectionListener> unitSelectionListeners = new ArrayList<>();
   private final List<MouseOverUnitListener> mouseOverUnitsListeners = new ArrayList<>();
@@ -121,6 +125,8 @@ public class MapPanel extends ImageScrollerLargeView {
       new BattleOddsCardMouseHandler(this::repaint, () -> mouseShadowImage != null);
   private @Nullable Cursor hiddenCursor = null;
   private volatile MapRouteDrawer routeDrawer;
+  @Setter private @Nullable MapOverlay overlay = null;
+  private final List<BiConsumer<Graphics2D, MapRouteDrawer>> painters = new ArrayList<>();
   private Set<Territory> countriesToUpdate = new HashSet<>();
   private final Object countriesToUpdateLock = new Object();
 
@@ -209,6 +215,9 @@ public class MapPanel extends ImageScrollerLargeView {
 
           @Override
           public void mouseExited(final MouseEvent e) {
+            if (overlayTakesMouse()) {
+              overlay.mouseExited();
+            }
             if (unitsChanged(null)) {
               currentUnits = null;
               notifyMouseEnterUnit(List.of(), getTerritory(e.getX(), e.getY()));
@@ -228,6 +237,13 @@ public class MapPanel extends ImageScrollerLargeView {
             final double x = normalizeX(scaledMouseX + getXOffset());
             final double y = normalizeY(scaledMouseY + getYOffset());
             final @Nullable Territory terr = getTerritory(x, y);
+            if (overlayTakesMouse() && e.getButton() != 4 && e.getButton() != 5) {
+              final Tuple<Territory, List<Unit>> stack =
+                  Optional.ofNullable(tileManager.getUnitsAtPoint(x, y, gameData))
+                      .orElse(Tuple.of(terr, List.of()));
+              overlay.mouseReleased(stack.getSecond(), stack.getFirst(), md);
+              return;
+            }
             if (terr != null) {
               notifyTerritorySelected(terr, md);
             }
@@ -348,6 +364,9 @@ public class MapPanel extends ImageScrollerLargeView {
     }
     if (md != null) {
       notifyMouseMoved(terr, md);
+      if (overlayTakesMouse()) {
+        overlay.mouseMoved(terr, md);
+      }
     }
     final Tuple<Territory, List<Unit>> tuple = tileManager.getUnitsAtPoint(x, y, gameData);
     if (unitsChanged(tuple)) {
@@ -358,6 +377,11 @@ public class MapPanel extends ImageScrollerLargeView {
         notifyMouseEnterUnit(tuple.getSecond(), tuple.getFirst());
       }
     }
+  }
+
+  /** Whoever waits for a click on a territory goes before the overlay. */
+  private boolean overlayTakesMouse() {
+    return overlay != null && overlay.isActive() && mapSelectionListeners.isEmpty();
   }
 
   private void recreateTiles(final GameData data, final UiContext uiContext) {
@@ -534,7 +558,29 @@ public class MapPanel extends ImageScrollerLargeView {
     zoomMapListeners.remove(listener);
   }
 
+  /** Adds something to draw on top of the map that takes no part in what the mouse does. */
+  public void addPainter(final BiConsumer<Graphics2D, MapRouteDrawer> painter) {
+    painters.add(painter);
+    repaint();
+  }
+
+  public void removePainter(final BiConsumer<Graphics2D, MapRouteDrawer> painter) {
+    painters.remove(painter);
+    repaint();
+  }
+
+  public void addMapHoverListener(final MapHoverListener listener) {
+    mapHoverListeners.add(listener);
+  }
+
+  public void removeMapHoverListener(final MapHoverListener listener) {
+    mapHoverListeners.remove(listener);
+  }
+
   public void addMapSelectionListener(final MapSelectionListener listener) {
+    if (overlayTakesMouse()) {
+      overlay.mouseTaken();
+    }
     mapSelectionListeners.add(listener);
   }
 
@@ -557,15 +603,15 @@ public class MapPanel extends ImageScrollerLargeView {
   }
 
   private void notifyMouseMoved(final Territory t, final MouseDetails me) {
-    for (final MapSelectionListener msl : new ArrayList<>(mapSelectionListeners)) {
-      msl.mouseMoved(t, me);
-    }
+    getHoverListeners().forEach(listener -> listener.mouseMoved(t, me));
   }
 
   private void notifyMouseEntered(final Territory t) {
-    for (final MapSelectionListener msl : new ArrayList<>(mapSelectionListeners)) {
-      msl.mouseEntered(t);
-    }
+    getHoverListeners().forEach(listener -> listener.mouseEntered(t));
+  }
+
+  private Collection<MapHoverListener> getHoverListeners() {
+    return Stream.concat(mapHoverListeners.stream(), mapSelectionListeners.stream()).toList();
   }
 
   public void addUnitSelectionListener(final UnitSelectionListener listener) {
@@ -815,6 +861,10 @@ public class MapPanel extends ImageScrollerLargeView {
                 normalizeX(r.getX() - getXOffset()), normalizeY(r.getY() - getYOffset()));
         g2d.drawImage(image, transform, this);
       }
+    }
+    painters.forEach(painter -> painter.accept(g2d, routeDrawer));
+    if (overlay != null && overlay.isActive()) {
+      overlay.paint(g2d, routeDrawer);
     }
     // draw the tiles nearest us first
     // then draw farther away

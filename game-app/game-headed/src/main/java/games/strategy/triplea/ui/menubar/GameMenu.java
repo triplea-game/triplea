@@ -11,7 +11,6 @@ import games.strategy.engine.random.IRandomStats;
 import games.strategy.engine.random.PlainRandomSource;
 import games.strategy.engine.random.RandomStatsDetails;
 import games.strategy.engine.random.RandomStatsPanel;
-import games.strategy.triplea.ai.AiPause;
 import games.strategy.triplea.odds.calculator.BattleCalculatorDialog;
 import games.strategy.triplea.settings.ClientSetting;
 import games.strategy.triplea.settings.SettingsWindow;
@@ -58,6 +57,8 @@ final class GameMenu {
   public enum Mnemonic {
     ENGINE_SETTINGS(KeyCode.E),
     SHOW_GAME(KeyCode.G),
+    PLAN_TURN(KeyCode.N),
+    PLAN_PURCHASE(KeyCode.C),
     SHOW_HISTORY(KeyCode.H),
     SHOW_HISTORY_MAC(KeyCode.Y),
     GAME_OPTIONS(KeyCode.O),
@@ -104,6 +105,8 @@ final class GameMenu {
                 // 'H' is a reserved hotkey in Mac, used to minimize apps use 'Y' instead for macOS.
                 (SystemProperties.isMac() ? Mnemonic.SHOW_HISTORY_MAC : Mnemonic.SHOW_HISTORY)
                     .getMnemonicCode()))
+        .addMenuItemIf(ClientSetting.useTurnPlanner.getSetting(), () -> addPlanTurn(frame))
+        .addMenuItemIf(ClientSetting.useTurnPlanner.getSetting(), () -> addPlanPurchase(frame))
         .addSeparator()
         .addMenuItemIf(
             !gameData.getProperties().getEditableProperties().isEmpty(),
@@ -170,20 +173,35 @@ final class GameMenu {
     return editMode;
   }
 
+  private static JCheckBoxMenuItem addPlanTurn(final TripleAFrame frame) {
+    final KeyCode mnemonicAndAccelerator = Mnemonic.PLAN_TURN.getMnemonicCode();
+    final JCheckBoxMenuItem planTurn =
+        new JMenuItemCheckBoxBuilder(I18n.text("game.GameMenu.planTurn"), mnemonicAndAccelerator)
+            // dummy action as menu checkbox button model is linked to the planner
+            .actionListener(selected -> {})
+            .accelerator(mnemonicAndAccelerator)
+            .build();
+    planTurn.setModel(frame.getTurnPlanner().getSwitchModel());
+    return planTurn;
+  }
+
   private static JCheckBoxMenuItem addPauseAi(final TripleAFrame frame) {
     final KeyCode mnemonicAndAccelerator = Mnemonic.PAUSE_AI.getMnemonicCode();
-    return new JMenuItemCheckBoxBuilder(I18n.text("game.GameMenu.pauseAi"), mnemonicAndAccelerator)
-        .accelerator(mnemonicAndAccelerator)
-        .actionListener(
-            selected -> {
-              if (selected) {
-                AiPause.pause();
-              } else {
-                AiPause.resume();
-              }
-              frame.getBottomBar().setAiPaused(selected);
-            })
-        .build();
+    final JCheckBoxMenuItem pauseAi =
+        new JMenuItemCheckBoxBuilder(I18n.text("game.GameMenu.pauseAi"), mnemonicAndAccelerator)
+            // dummy action as menu checkbox button model is linked to the frame
+            .actionListener(selected -> {})
+            .accelerator(mnemonicAndAccelerator)
+            .build();
+    pauseAi.setModel(frame.getAiPauseModel());
+    return pauseAi;
+  }
+
+  private static JMenuItem addPlanPurchase(final TripleAFrame frame) {
+    // a menu item from JMenuItemBuilder stays enabled when its action is disabled
+    final JMenuItem planPurchase = new JMenuItem(frame.getTurnPlanner().getPlanPurchaseAction());
+    planPurchase.setMnemonic(Mnemonic.PLAN_PURCHASE.getValue());
+    return planPurchase;
   }
 
   /**

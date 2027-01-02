@@ -53,6 +53,8 @@ public final class ProData {
   /** Battles already simulated on this data, kept for {@link ProOddsCalculator}. */
   private final Map<Object, ProBattleResult> battleResults = new HashMap<>();
 
+  private final ProPlannedMoves plannedMoves = new ProPlannedMoves();
+
   private AbstractProAi proAi;
   private GameData data;
   private GamePlayer player;

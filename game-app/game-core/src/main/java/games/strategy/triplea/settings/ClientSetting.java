@@ -168,6 +168,14 @@ public abstract class ClientSetting<T> implements GameSetting<T> {
       new BooleanClientSetting("SHOW_BATTLE_TUV", true);
   public static final ClientSetting<Boolean> showBetaFeatures =
       new BooleanClientSetting("SHOW_BETA_FEATURES");
+
+  /**
+   * When true, the menus offer to plan turns and purchases ahead, and to show what the Hard AI
+   * plans. Lets players try this before everyone gets it, which ends this setting.
+   */
+  public static final BooleanClientSetting useTurnPlanner =
+      new BooleanClientSetting("USE_TURN_PLANNER");
+
   public static final ClientSetting<Boolean> useWebsocketTransport =
       new BooleanClientSetting("USE_WEBSOCKET_TRANSPORT");
 

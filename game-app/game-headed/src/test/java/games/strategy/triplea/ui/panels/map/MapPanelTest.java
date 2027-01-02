@@ -2,7 +2,10 @@ package games.strategy.triplea.ui.panels.map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import games.strategy.engine.data.GameData;
@@ -37,12 +40,12 @@ final class MapPanelTest {
   /** Counts the turns of the scroll loop, which asks for the scroll speed in each one. */
   private final AtomicInteger scrollSteps = new AtomicInteger();
 
-  private final MapData mapData = mock(MapData.class);
   private final ImageScrollModel model = mock(ImageScrollModel.class);
   private MapPanel mapPanel;
 
   @BeforeEach
   void setUp() {
+    final MapData mapData = mock(MapData.class);
     when(mapData.getMapDimensions()).thenReturn(new Dimension(1000, 1000));
     final MapImage mapImage = mock(MapImage.class);
     when(mapImage.getSmallMapImage())
@@ -130,6 +133,8 @@ final class MapPanelTest {
   @Test
   void cardSiteHasTheOutlineOfATerritoryAcrossTheMapEdgeInOnePiece() {
     final Territory seaZone = mock(Territory.class);
+    // not the one of the panel, which draws the tiles from it on another thread
+    final MapData mapData = mock(MapData.class);
     when(mapData.scrollWrapX()).thenReturn(true);
     when(model.getMaxWidth()).thenReturn(5000);
     when(mapData.getCenter(seaZone)).thenReturn(new Point(100, 150));
@@ -142,6 +147,23 @@ final class MapPanelTest {
     final Shape outline = mapPanel.newCardSite(seaZone, mapData, List.of()).outline();
 
     assertThat(outline.getBounds()).isEqualTo(new Rectangle(-200, 0, 400, 300));
+  }
+
+  @Test
+  void whoeverWaitsForAClickGoesBeforeTheOverlay() {
+    final MapOverlay overlay = mock(MapOverlay.class);
+    when(overlay.isActive()).thenReturn(true);
+    mapPanel.setOverlay(overlay);
+    final MapSelectionListener waiting = mock(MapSelectionListener.class);
+
+    mapPanel.addMapSelectionListener(waiting);
+    release(MouseEvent.BUTTON1);
+    verify(overlay).mouseTaken();
+    verify(overlay, never()).mouseReleased(any(), any(), any());
+
+    mapPanel.removeMapSelectionListener(waiting);
+    release(MouseEvent.BUTTON1);
+    verify(overlay).mouseReleased(any(), any(), any());
   }
 
   private void press(final int button) {

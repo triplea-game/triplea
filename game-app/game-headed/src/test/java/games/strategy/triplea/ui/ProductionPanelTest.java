@@ -17,6 +17,7 @@ import games.strategy.engine.data.ResourceCollection;
 import games.strategy.engine.data.UnitType;
 import games.strategy.engine.data.changefactory.ChangeFactory;
 import games.strategy.triplea.Constants;
+import games.strategy.triplea.UnitUtils;
 import games.strategy.triplea.attachments.UnitAttachment;
 import games.strategy.triplea.image.ResourceImageFactory;
 import games.strategy.triplea.xml.TestMapGameData;
@@ -127,7 +128,7 @@ final class ProductionPanelTest {
       final UnitType tank = givenLimitedUnitType("tank", 5);
       player.getUnitCollection().addAll(tank.create(7, player));
 
-      assertThat(ProductionPanel.getOwnedUnitCount(tank, player, gameData)).isEqualTo(7);
+      assertThat(UnitUtils.getOwnedUnitCount(tank, player, gameData)).isEqualTo(7);
 
       final ProductionPanel panel = givenProductionPanel();
       final ProductionPanel.Rule purchase =

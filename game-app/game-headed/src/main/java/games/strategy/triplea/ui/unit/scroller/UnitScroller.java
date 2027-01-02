@@ -9,9 +9,8 @@ import games.strategy.engine.framework.I18n;
 import games.strategy.triplea.attachments.TerritoryAttachment;
 import games.strategy.triplea.delegate.Matches;
 import games.strategy.triplea.settings.ClientSetting;
-import games.strategy.triplea.ui.MouseDetails;
+import games.strategy.triplea.ui.panels.map.MapHoverListener;
 import games.strategy.triplea.ui.panels.map.MapPanel;
-import games.strategy.triplea.ui.panels.map.MapSelectionListener;
 import java.awt.BorderLayout;
 import java.awt.Component;
 import java.util.ArrayList;
@@ -92,13 +91,8 @@ public class UnitScroller {
     gameData.addGameDataEventListener(GameDataEvent.UNIT_MOVED, this::unitMoved);
     gameData.addGameDataEventListener(GameDataEvent.GAME_STEP_CHANGED, this::gamePhaseChanged);
 
-    mapPanel.addMapSelectionListener(
-        new MapSelectionListener() {
-          @Override
-          public void territorySelected(final Territory territory, final MouseDetails md) {
-            /*interface method*/
-          }
-
+    mapPanel.addMapHoverListener(
+        new MapHoverListener() {
           @Override
           public void mouseEntered(@Nullable final Territory territory) {
             if (Boolean.TRUE.equals(parentPanelIsVisible.get())
@@ -108,11 +102,6 @@ public class UnitScroller {
               drawUnitAvatarPane(territory);
               territoryNameLabel.setText(territory.getName());
             }
-          }
-
-          @Override
-          public void mouseMoved(@Nullable final Territory territory, final MouseDetails md) {
-            /*interface method*/
           }
         });
   }

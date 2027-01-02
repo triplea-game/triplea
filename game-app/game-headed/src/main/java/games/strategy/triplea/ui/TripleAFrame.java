@@ -46,6 +46,7 @@ import games.strategy.engine.player.PlayerBridge;
 import games.strategy.engine.random.PbemDiceRoller;
 import games.strategy.triplea.EngineImageLoader;
 import games.strategy.triplea.Properties;
+import games.strategy.triplea.ai.AiPause;
 import games.strategy.triplea.attachments.AbstractConditionsAttachment;
 import games.strategy.triplea.attachments.AbstractTriggerAttachment;
 import games.strategy.triplea.attachments.PoliticalActionAttachment;
@@ -72,6 +73,7 @@ import games.strategy.triplea.formatter.MyFormatter;
 import games.strategy.triplea.image.MapImage;
 import games.strategy.triplea.image.TileImageFactory;
 import games.strategy.triplea.odds.calculator.BattleCalculatorDialog;
+import games.strategy.triplea.planner.TurnPlanner;
 import games.strategy.triplea.settings.ClientSetting;
 import games.strategy.triplea.ui.export.ScreenshotExporter;
 import games.strategy.triplea.ui.history.HistoryDetailsPanel;
@@ -80,6 +82,7 @@ import games.strategy.triplea.ui.history.HistoryPanel;
 import games.strategy.triplea.ui.menubar.TripleAMenuBar;
 import games.strategy.triplea.ui.panel.move.MovePanel;
 import games.strategy.triplea.ui.panels.map.BattleOddsCard;
+import games.strategy.triplea.ui.panels.map.MapHoverListener;
 import games.strategy.triplea.ui.panels.map.MapPanel;
 import games.strategy.triplea.util.TuvCostsCalculator;
 import games.strategy.ui.ImageScrollModel;
@@ -203,6 +206,7 @@ public final class TripleAFrame extends JFrame implements QuitHandler {
   private final AtomicBoolean inHistory = new AtomicBoolean(false);
   private final AtomicBoolean inGame = new AtomicBoolean(true);
   private @Nullable HistorySynchronizer historySyncher;
+  private volatile GameData panelsGameData;
   @Getter private UiContext uiContext;
   private final JPanel mapAndChatPanel;
   private final @Nullable ChatPanel chatPanel;
@@ -211,6 +215,7 @@ public final class TripleAFrame extends JFrame implements QuitHandler {
   private JSplitPane commentSplit;
   private final EditPanel editPanel;
   @Getter private final ButtonModel editModeButtonModel;
+  @Getter private final ButtonModel aiPauseModel = new JToggleButton.ToggleButtonModel();
   @Getter private IEditDelegate editDelegate;
   private final JSplitPane gameCenterPanel;
   @Getter private final BottomBar bottomBar;
@@ -220,6 +225,8 @@ public final class TripleAFrame extends JFrame implements QuitHandler {
   private final ThreadPool messageAndDialogThreadPool = new ThreadPool(1);
   private final MapUnitTooltipManager tooltipManager;
   private boolean isCtrlPressed = false;
+  private volatile boolean isRemotePlayerAtTurn = false;
+  @Getter private final TurnPlanner turnPlanner;
 
   private final GameDataChangeListener dataChangeListener =
       new GameDataChangeListener() {
@@ -304,6 +311,7 @@ public final class TripleAFrame extends JFrame implements QuitHandler {
 
     this.game = game;
     data = game.getData();
+    panelsGameData = data;
     addZoomKeyboardShortcuts();
     setDefaultCloseOperation(WindowConstants.DO_NOTHING_ON_CLOSE);
     this.uiContext = uiContext;
@@ -349,8 +357,8 @@ public final class TripleAFrame extends JFrame implements QuitHandler {
     addWindowListener(windowAdapter);
     addWindowFocusListener(windowAdapter);
     tooltipManager = new MapUnitTooltipManager(mapPanel);
-    mapPanel.addMapSelectionListener(
-        new DefaultMapSelectionListener() {
+    mapPanel.addMapHoverListener(
+        new MapHoverListener() {
           @Override
           public void mouseEntered(final Territory territory) {
             bottomBar.setTerritory(territory);
@@ -394,6 +402,17 @@ public final class TripleAFrame extends JFrame implements QuitHandler {
 
     final boolean usingDiceServer = (game.getRandomSource() instanceof PbemDiceRoller);
     bottomBar = new BottomBar(uiContext, data, usingDiceServer);
+    // The AI of a game that was left can still have paused after that game stopped.
+    AiPause.resume();
+    aiPauseModel.addItemListener(
+        event -> {
+          if (aiPauseModel.isSelected()) {
+            AiPause.pause();
+          } else {
+            AiPause.resume();
+          }
+          bottomBar.setAiPaused(aiPauseModel.isSelected());
+        });
 
     gameMainPanel.add(bottomBar, BorderLayout.SOUTH);
     rightHandSidePanel.setLayout(new BorderLayout());
@@ -412,6 +431,8 @@ public final class TripleAFrame extends JFrame implements QuitHandler {
     tabsPanel.setBorder(null);
     rightHandSidePanel.add(tabsPanel, BorderLayout.CENTER);
 
+    turnPlanner = new TurnPlanner(this);
+    mapPanel.setOverlay(turnPlanner);
     final MovePanel movePanel = new MovePanel(this);
     actionButtonsPanel = new ActionButtonsPanel(movePanel, this);
 
@@ -724,29 +745,54 @@ public final class TripleAFrame extends JFrame implements QuitHandler {
     }
 
     popupBattleCalculator.stopIfStepChanged();
-    uiContext.setCurrentPlayer(player);
+    final boolean isNextPlayer = uiContext.setCurrentPlayer(player);
 
     SwingUtilities.invokeLater(
         () -> {
+          if (isNextPlayer) {
+            showBoard(null);
+          }
           bottomBar.setStepInfo(round, stepDisplayName);
           bottomBar.updateFromCurrentPlayer();
+          turnPlanner.updateStep();
         });
     bottomBar.gameDataChanged();
     // if the game control has passed to someone else and we are not just showing the map, show the
     // history
     if (player != null && !player.isNull()) {
       if (!uiContext.isCurrentPlayerRemote()) {
-        if (inHistory.get()) {
+        if (inHistory.get() || isRemotePlayerAtTurn) {
           requiredTurnSeries.add(player);
+        }
+        isRemotePlayerAtTurn = false;
+        if (inHistory.get()) {
           // if the game control is with us, show the current game
           showGameOffEdt();
         }
       } else {
-        if (!inHistory.get()) {
+        isRemotePlayerAtTurn = true;
+        if (!inHistory.get() && !turnPlanner.isOn()) {
           showHistoryOffEdt();
         }
       }
     }
+  }
+
+  /** Shows the current game, with nothing selected to move. */
+  public void prepareForPlanning() {
+    if (inHistory.get()) {
+      showGameAction.actionPerformed(null);
+    }
+    getMovePanel().ifPresent(AbstractMovePanel::cancelMove);
+  }
+
+  /** Returns the panel of the current move phase, if a player on this computer is moving. */
+  public Optional<MovePanel> getMovePanel() {
+    return actionButtonsPanel
+        .getCurrent()
+        .filter(MovePanel.class::isInstance)
+        .map(MovePanel.class::cast)
+        .filter(MovePanel::canMakePlannedMoves);
   }
 
   private void showGameOffEdt() {
@@ -841,7 +887,17 @@ public final class TripleAFrame extends JFrame implements QuitHandler {
                 }));
   }
 
+  /** Shows another board on the map; null goes back to the game or its history. */
+  public void showBoard(final @Nullable GameData board) {
+    final GameData newBoard = board == null ? panelsGameData : board;
+    if (mapPanel.getData() != newBoard) {
+      mapPanel.setGameData(newBoard);
+      mapPanel.resetMap();
+    }
+  }
+
   private void updatePanelsGameDataOffEdt(final GameData newGameData) {
+    panelsGameData = newGameData;
     mapPanel.setGameData(newGameData);
     bottomBar.setGameDataForCurrentTerritory(newGameData);
     if (!TechAdvance.getTechAdvances(newGameData.getTechnologyFrontier(), null).isEmpty()) {

@@ -190,21 +190,35 @@ DrawLevel (render order, bottom to top):
 
 Other drawables: `AbstractDrawable` (base impl), `TerritoryDrawable` (base territory rendering), `MapTileDrawable` (individual tile rendering).
 
-### Map Panel (`panels/map/`, 6 files)
+### Map Panel (`panels/map/`)
 
 - **`MapPanel`** — The main interactive map display (extends `ImageScrollerLargeView`). Manages `TileManager`, handles pan/zoom, unit selection, territory highlighting, and route drawing.
-- **`MapSelectionListener`** — Territory click/hover events.
+- **`MapSelectionListener`** — Territory clicks. Add one only while the player must click.
+- **`MapHoverListener`** — Territory hover events.
 - **`UnitSelectionListener`** — Unit click events.
 - **`MouseOverUnitListener`** — Unit hover detection.
 - **`MapRouteDrawer`** — Draws movement routes on the map.
 - **`RouteDescription`** — Route path data.
+- **`MapOverlay`** — Draws on top of the map and takes the unit clicks, except while a
+  `MapSelectionListener` is there, eg: `TurnPlanner`.
+
+### Turn Planner (`games.strategy.triplea.planner`)
+
+*Game > Plan Turn* shows planned moves as arrows on the live map. *Game > Plan Purchase* plans what
+the next purchase dialog opens with. Both, and the planned moves of the Hard AI in the *Debug* menu,
+are only there with `ClientSetting.useTurnPlanner`. The
+rules and the plan are in the same package in game-core (`TurnPlans`, `TurnPlan`, `TurnPlanMover`);
+this module has only the UI:
+- **`TurnPlanner`** — The `MapOverlay`: picks units, adds, removes and makes planned moves. Opens the
+  dialog for a planned purchase.
+- **`Badge`** — Where the turn numbers are on the map, and which of their buttons the mouse is on.
 
 ### Root UI Components (`ui/`)
 
 Key classes by functional area:
 
 **Production & Resources:**
-- `ProductionPanel`, `EditProductionPanel`, `TabbedProductionPanel` — Unit purchase UI
+- `ProductionPanel`, `EditProductionPanel`, `TabbedProductionPanel`, `PlannedProductionPanel` — Unit purchase UI
 - `ProductionRepairPanel` — Unit repair
 - `ProductionTabsProperties` — Tab configuration
 - `ResourceBar` — Resource display

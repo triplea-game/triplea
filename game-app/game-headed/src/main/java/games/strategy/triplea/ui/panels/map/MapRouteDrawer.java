@@ -12,6 +12,7 @@ import java.awt.Color;
 import java.awt.Font;
 import java.awt.FontMetrics;
 import java.awt.Graphics2D;
+import java.awt.Point;
 import java.awt.Polygon;
 import java.awt.RenderingHints;
 import java.awt.Shape;
@@ -40,6 +41,7 @@ public class MapRouteDrawer {
   private static final double DETAIL_LEVEL = 1.0;
 
   private static final int ARROW_LENGTH = 4;
+  private static final Color PLANNED_ROUTE_COLOR = new Color(0, 60, 220);
   private static final int MESSAGE_HEIGHT = 26;
   private static final int MESSAGE_PADDING = 8;
   private static final int MESSAGE_TEXT_Y = 18;
@@ -103,6 +105,111 @@ public class MapRouteDrawer {
     }
     drawJoints(graphics, points);
     drawCustomCursor(graphics, routeDescription, points[points.length - 1]);
+  }
+
+  /**
+   * Draws a planned move: what can be done this turn is red, the rest is blue. A white edge sets it
+   * off from the sea.
+   *
+   * @param stepsThisTurn How many steps of the route are red.
+   */
+  public void drawPlannedRoute(
+      final Graphics2D graphics, final List<Territory> route, final int stepsThisTurn) {
+    graphics.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+    final Point2D[] points =
+        routeCalculator.getTranslatedRoute(
+            route.stream().map(mapData::getCenter).toArray(Point2D[]::new));
+    final double[] index = newParameterizedIndex(points);
+    final double[] xs = getCurve(points, index, Point2D::getX);
+    final double[] ys = getCurve(points, index, Point2D::getY);
+    final int split = (int) Math.round(index[stepsThisTurn] / index[index.length - 1] * xs.length);
+    final int lastPoint = xs.length - 1;
+    final Color tipColor = stepsThisTurn == route.size() - 1 ? Color.red : PLANNED_ROUTE_COLOR;
+
+    drawPart(graphics, Color.white, 7f, xs, ys);
+    drawTip(graphics, Color.white, 7f, xs, ys);
+    if (split < lastPoint) {
+      drawPart(
+          graphics,
+          PLANNED_ROUTE_COLOR,
+          3.5f,
+          Arrays.copyOfRange(xs, split, xs.length),
+          Arrays.copyOfRange(ys, split, ys.length));
+    }
+    if (split > 0) {
+      final int end = Math.min(split + 1, xs.length);
+      drawPart(
+          graphics,
+          Color.red,
+          3.5f,
+          Arrays.copyOfRange(xs, 0, end),
+          Arrays.copyOfRange(ys, 0, end));
+    }
+    drawTip(graphics, tipColor, 1f, xs, ys);
+  }
+
+  private double[] getCurve(
+      final Point2D[] points, final double[] index, final Function<Point2D, Double> extractor) {
+    final double[] values = getValues(points, extractor);
+    if (points.length <= 2) {
+      return values;
+    }
+    final double[] curve = getCoords(splineInterpolator.interpolate(index, values), index);
+    curve[curve.length - 1] = values[values.length - 1];
+    return curve;
+  }
+
+  private void drawPart(
+      final Graphics2D graphics,
+      final Color color,
+      final float width,
+      final double[] xs,
+      final double[] ys) {
+    graphics.setPaint(color);
+    graphics.setStroke(new BasicStroke(width, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+    for (final Path2D path : routeCalculator.getAllNormalizedLines(xs, ys)) {
+      drawTransformedShape(graphics, path);
+    }
+  }
+
+  private void drawTip(
+      final Graphics2D graphics,
+      final Color color,
+      final float edgeWidth,
+      final double[] xs,
+      final double[] ys) {
+    final int last = xs.length - 1;
+    final Point2D end = new Point2D.Double(xs[last], ys[last]);
+    final Shape tip =
+        newArrowTipShape(Math.atan2(ys[last] - ys[last - 1], xs[last] - xs[last - 1]));
+    graphics.setPaint(color);
+    graphics.setStroke(new BasicStroke(edgeWidth, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+    for (final Point2D[] position : routeCalculator.getAllPoints(end)) {
+      final AffineTransform transform = getDrawingTransform();
+      transform.translate(position[0].getX(), position[0].getY());
+      final Shape placedTip = transform.createTransformedShape(tip);
+      graphics.fill(placedTip);
+      graphics.draw(placedTip);
+    }
+  }
+
+  /**
+   * Draws an image in its own size at any zoom.
+   *
+   * @param position Where to put the point of the image that is given by the anchor.
+   */
+  public void drawImage(
+      final Graphics2D graphics,
+      final BufferedImage image,
+      final Point2D position,
+      final Point anchor) {
+    for (final Point2D[] positions : routeCalculator.getAllPoints(position)) {
+      final AffineTransform transform = getDrawingTransform();
+      transform.translate(positions[0].getX(), positions[0].getY());
+      transform.scale(1 / mapPanel.getScale(), 1 / mapPanel.getScale());
+      transform.translate(-anchor.x, -anchor.y);
+      graphics.drawImage(image, transform, null);
+    }
   }
 
   /**

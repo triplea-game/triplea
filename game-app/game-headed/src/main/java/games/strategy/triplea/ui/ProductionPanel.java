@@ -4,15 +4,13 @@ import com.formdev.flatlaf.util.UIScale;
 import com.google.common.base.Preconditions;
 import games.strategy.engine.data.GameData;
 import games.strategy.engine.data.GamePlayer;
-import games.strategy.engine.data.GameState;
 import games.strategy.engine.data.NamedAttachable;
 import games.strategy.engine.data.ProductionRule;
 import games.strategy.engine.data.Resource;
 import games.strategy.engine.data.ResourceCollection;
-import games.strategy.engine.data.Territory;
-import games.strategy.engine.data.Unit;
 import games.strategy.engine.data.UnitType;
 import games.strategy.engine.framework.I18n;
+import games.strategy.triplea.UnitUtils;
 import games.strategy.triplea.attachments.UnitAttachment;
 import games.strategy.triplea.delegate.BidPurchaseDelegate;
 import games.strategy.triplea.delegate.Matches;
@@ -34,7 +32,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.StringJoiner;
-import java.util.function.Predicate;
 import javax.swing.Action;
 import javax.swing.BorderFactory;
 import javax.swing.ImageIcon;
@@ -95,13 +92,8 @@ class ProductionPanel extends JPanel {
       final GameData data,
       final boolean bid,
       final IntegerMap<ProductionRule> initialPurchase) {
-    dialog =
-        new JDialog(
-            parent,
-            bid
-                ? I18n.text("actions.ProductionPanel.titleBid")
-                : I18n.text("actions.ProductionPanel.title"),
-            true);
+    this.bid = bid;
+    dialog = new JDialog(parent, getTitle(), true);
     dialog.setContentPane(this);
 
     SwingKeyBinding.addKeyBinding(
@@ -110,7 +102,6 @@ class ProductionPanel extends JPanel {
         () -> dialog.setVisible(false));
     SwingKeyBinding.addKeyBinding(dialog, KeyCode.ESCAPE, () -> dialog.setVisible(false));
 
-    this.bid = bid;
     this.data = data;
     done = new JButton(doneAction);
     done.setToolTipText(I18n.text("actions.ProductionPanel.doneTooltip"));
@@ -124,6 +115,12 @@ class ProductionPanel extends JPanel {
     dialog.setVisible(true);
     dialog.dispose();
     return getProduction();
+  }
+
+  protected String getTitle() {
+    return bid
+        ? I18n.text("actions.ProductionPanel.titleBid")
+        : I18n.text("actions.ProductionPanel.title");
   }
 
   // this method can be accessed by subclasses
@@ -301,7 +298,7 @@ class ProductionPanel extends JPanel {
         // Finds the maximum number of times a rule can be used to build before reaching any unit
         // limit
         for (final UnitType type : current.limitedTypes) {
-          final int owned = getOwnedUnitCount(type, gamePlayer, data);
+          final int owned = UnitUtils.getOwnedUnitCount(type, gamePlayer, data);
           final int maxBuilt = type.getUnitAttachment().getMaxBuiltPerPlayer();
           final String label =
               getBuildLimitLabel(type, owned, maxBuilt, current.limitedTypes.size() > 1);
@@ -343,20 +340,6 @@ class ProductionPanel extends JPanel {
     final int remainingForRule = Math.max(0, allowance - selectedByOtherRules);
 
     return remainingForRule / unitsPerPurchase;
-  }
-
-  /** Counts units of the given type currently owned by the player, including unplaced units. */
-  static int getOwnedUnitCount(final UnitType type, final GamePlayer player, final GameState data) {
-    final Predicate<Unit> ownedOfType =
-        Matches.unitIsOfType(type).and(Matches.unitIsOwnedBy(player));
-
-    int owned = player.getUnitCollection().countMatches(Matches.unitIsOfType(type));
-
-    for (final Territory territory : data.getMap().getTerritories()) {
-      owned += territory.getUnitCollection().countMatches(ownedOfType);
-    }
-
-    return owned;
   }
 
   protected ResourceCollection getResources() {
@@ -508,7 +491,10 @@ class ProductionPanel extends JPanel {
           final int maxBuilt = type.getUnitAttachment().getMaxBuiltPerPlayer();
           final String label =
               getBuildLimitLabel(
-                  type, getOwnedUnitCount(type, player, data), maxBuilt, limitedTypes.size() > 1);
+                  type,
+                  UnitUtils.getOwnedUnitCount(type, player, data),
+                  maxBuilt,
+                  limitedTypes.size() > 1);
           limitLabels.add(label);
         }
         buildLimitLabel.setText(limitLabels.toString());

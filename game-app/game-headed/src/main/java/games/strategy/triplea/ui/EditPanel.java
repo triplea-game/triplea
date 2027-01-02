@@ -244,7 +244,7 @@ class EditPanel extends ActionPanel {
         }
       };
   private final transient MapSelectionListener mapSelectionListener =
-      new DefaultMapSelectionListener() {
+      new MapSelectionListener() {
         @Override
         public void territorySelected(final Territory territory, final MouseDetails md) {
           if (currentAction == changeTerritoryOwnerAction) {
