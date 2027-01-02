@@ -248,9 +248,7 @@ class ProductionRepairPanel extends JPanel {
       if (GameStepPropertiesHelper.isOnlyRepairIfDisabled(data)) {
         myDamagedUnits = myDamagedUnits.and(Matches.unitIsDisabled());
       }
-      if (GameStepPropertiesHelper.isCombatMove(data)) {
-        myDamagedUnits = myDamagedUnits.and(CombatMovePurchase.repairableDuringCombatMove());
-      }
+      myDamagedUnits = myDamagedUnits.and(CombatMovePurchase.repairableNow(data));
       myDamagedUnits =
           myDamagedUnits.or(
               Matches.unitIsOwnedByAnyOf(this.allowedPlayersToRepair)

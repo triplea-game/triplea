@@ -459,6 +459,23 @@ final class CombatMovePurchaseTest {
     assertThat(CombatMovePurchase.hasBasesToRepair(g40, g40Germans, Set.of(g40Germans))).isTrue();
   }
 
+  @Test
+  void basesCanBeRepairedInThePurchaseStepButNotDuringCombatMove() {
+    final GameData g40 = TestMapGameData.GLOBAL1940.getGameData();
+    final GamePlayer g40Germans = g40.getPlayerList().getPlayerId("Germans");
+    final Territory westernGermany = g40.getMap().getTerritoryOrThrow("Western Germany");
+    final Unit airfield = firstOfType(westernGermany, "airfield");
+    final Unit factory = firstOfType(westernGermany, "factory_major");
+
+    advanceToStep(newDelegateBridge(g40Germans), "germansPurchase");
+
+    assertThat(CombatMovePurchase.repairableNow(g40)).accepts(airfield, factory);
+
+    advanceToStep(newDelegateBridge(g40Germans), "germansCombatMove");
+
+    assertThat(CombatMovePurchase.repairableNow(g40)).accepts(factory).rejects(airfield);
+  }
+
   private static Unit firstOfType(final Territory territory, final String type) {
     return territory.getUnitCollection().stream()
         .filter(unit -> unit.getType().getName().equals(type))

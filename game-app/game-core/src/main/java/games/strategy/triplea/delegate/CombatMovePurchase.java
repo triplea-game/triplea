@@ -560,6 +560,13 @@ public class CombatMovePurchase {
     return Matches.unitCanGiveBonusMovement().negate();
   }
 
+  /** What can be repaired in the current step, which may also be a purchase step. */
+  public static Predicate<Unit> repairableNow(final GameData data) {
+    return GameStepPropertiesHelper.isCombatMove(data, true)
+        ? repairableDuringCombatMove()
+        : unit -> true;
+  }
+
   private static boolean hasDamaged(
       final GameData data,
       final GamePlayer player,
