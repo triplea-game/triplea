@@ -704,7 +704,6 @@ class ProCombatMoveAiTest {
     final Territory morocco = territory("Morocco Algeria", ww2v3);
     norway.setOwner(germans);
     morocco.setOwner(germans);
-    addTo(norway, infantry(ww2v3).create(1, germans));
     addTo(territory("5 Sea Zone", ww2v3), unitType("cruiser", ww2v3).create(3, germans));
     addTo(territory("United Kingdom", ww2v3), infantry(ww2v3).create(1, british));
     addTo(territory("United Kingdom", ww2v3), armour(ww2v3).create(1, british));
