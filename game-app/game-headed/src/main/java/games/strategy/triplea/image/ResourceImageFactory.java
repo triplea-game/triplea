@@ -4,6 +4,7 @@ import games.strategy.engine.data.GameData;
 import games.strategy.engine.data.GamePlayer;
 import games.strategy.engine.data.Resource;
 import games.strategy.engine.data.ResourceCollection;
+import games.strategy.ui.SmoothImageIcon;
 import java.awt.Color;
 import java.awt.Font;
 import java.awt.FontMetrics;
@@ -16,7 +17,6 @@ import java.awt.image.BufferedImage;
 import java.util.Collection;
 import java.util.Optional;
 import javax.swing.BorderFactory;
-import javax.swing.ImageIcon;
 import javax.swing.JButton;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
@@ -144,6 +144,6 @@ public class ResourceImageFactory extends AbstractImageFactory {
     final Graphics2D g = image.createGraphics();
     panel.paint(g);
     g.dispose();
-    return new JButton(new ImageIcon(image));
+    return new JButton(new SmoothImageIcon(image));
   }
 }

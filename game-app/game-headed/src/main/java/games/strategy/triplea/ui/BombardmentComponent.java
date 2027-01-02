@@ -7,6 +7,7 @@ import games.strategy.engine.framework.I18n;
 import games.strategy.triplea.image.UnitImageFactory.ImageKey;
 import games.strategy.triplea.ui.panels.map.MapPanel;
 import games.strategy.ui.ScrollableTextField;
+import games.strategy.ui.SmoothImageIcon;
 import games.strategy.ui.Util;
 import java.awt.BorderLayout;
 import java.awt.Component;
@@ -19,7 +20,6 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import javax.swing.BorderFactory;
-import javax.swing.ImageIcon;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
@@ -106,7 +106,7 @@ class BombardmentComponent extends JPanel {
             .getTerritoryImage(target, seaZone)
             .getScaledInstance(MAP_IMAGE_SIZE, MAP_IMAGE_SIZE, Image.SCALE_SMOOTH);
     final JLabel targetLabel =
-        new JLabel(target.getName(), new ImageIcon(mapImage), SwingConstants.LEFT);
+        new JLabel(target.getName(), new SmoothImageIcon(mapImage), SwingConstants.LEFT);
     targetLabel.setIconTextGap(10);
     grid.add(
         targetLabel, new GridBagConstraintsBuilder(0, row).weightX(1).insets(5, 0, 5, 15).build());

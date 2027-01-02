@@ -8,6 +8,7 @@ import games.strategy.engine.history.HistoryNode;
 import games.strategy.engine.history.HistoryView;
 import games.strategy.engine.history.Step;
 import games.strategy.triplea.ui.UiContext;
+import games.strategy.ui.SmoothImageIcon;
 import java.awt.BorderLayout;
 import java.awt.Component;
 import java.awt.GridBagConstraints;
@@ -405,7 +406,7 @@ public class HistoryPanel extends JPanel implements HistoryView {
 
   private static final class HistoryTreeCellRenderer extends DefaultTreeCellRenderer {
     private static final long serialVersionUID = -72258573320689596L;
-    private final ImageIcon icon = new ImageIcon();
+    private final ImageIcon icon = new SmoothImageIcon();
     private final UiContext uiContext;
 
     HistoryTreeCellRenderer(final UiContext uiContext) {

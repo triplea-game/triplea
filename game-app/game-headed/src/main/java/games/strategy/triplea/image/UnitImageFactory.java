@@ -12,6 +12,7 @@ import games.strategy.triplea.delegate.TechTracker;
 import games.strategy.triplea.ui.mapdata.MapData;
 import games.strategy.triplea.util.UnitCategory;
 import games.strategy.triplea.util.UnitOwner;
+import games.strategy.ui.SmoothImageIcon;
 import games.strategy.ui.Util;
 import java.awt.AlphaComposite;
 import java.awt.Color;
@@ -392,7 +393,7 @@ public class UnitImageFactory {
     ImageIcon icon = icons.get(fullName);
     if (icon == null) {
       icon =
-          new ImageIcon(
+          new SmoothImageIcon(
               getTransformedImage(imageKey).orElseGet(() -> createNoImageImage(imageKey)));
       icons.put(fullName, icon);
     }

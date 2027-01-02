@@ -27,6 +27,7 @@ import games.strategy.triplea.util.TuvCostsCalculator;
 import games.strategy.triplea.util.UnitCategory;
 import games.strategy.triplea.util.UnitOwner;
 import games.strategy.triplea.util.UnitSeparator;
+import games.strategy.ui.SmoothImageIcon;
 import games.strategy.ui.Util;
 import java.awt.BorderLayout;
 import java.awt.Component;
@@ -817,7 +818,7 @@ public class BattleDisplay extends JPanel {
               final Graphics g = finalImage.getGraphics();
               g.drawImage(territory, 0, 0, MY_WIDTH, MY_HEIGHT, null);
               g.dispose();
-              SwingUtilities.invokeLater(() -> label.setIcon(new ImageIcon(finalImage)));
+              SwingUtilities.invokeLater(() -> label.setIcon(new SmoothImageIcon(finalImage)));
             },
             territoryImageExecutor)
         .exceptionally(e -> log.warn("Failed to draw territory " + battleLocation.getName(), e));

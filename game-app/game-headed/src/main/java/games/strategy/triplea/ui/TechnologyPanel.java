@@ -12,6 +12,7 @@ import games.strategy.engine.framework.I18n;
 import games.strategy.triplea.Constants;
 import games.strategy.triplea.delegate.TechAdvance;
 import games.strategy.triplea.delegate.TechTracker;
+import games.strategy.ui.SmoothImageIcon;
 import java.awt.Component;
 import java.awt.GridLayout;
 import java.awt.Image;
@@ -144,7 +145,7 @@ class TechnologyPanel extends JPanel implements GameDataChangeListener {
     Optional<ImageIcon> icon = Optional.ofNullable(mapPlayerImage.get(player));
     if (icon.isEmpty() && uiContext != null) {
       final Image img = uiContext.getFlagImageFactory().getSmallFlag(player);
-      icon = Optional.of(new ImageIcon(img));
+      icon = Optional.of(new SmoothImageIcon(img));
       icon.get().setDescription(player.getName());
       mapPlayerImage.put(player, icon.get());
     }

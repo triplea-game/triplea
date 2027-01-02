@@ -11,6 +11,7 @@ import games.strategy.triplea.odds.calculator.BattleCalculatorDialog;
 import games.strategy.triplea.util.UnitCategory;
 import games.strategy.triplea.util.UnitSeparator;
 import games.strategy.ui.OverlayIcon;
+import games.strategy.ui.SmoothImageIcon;
 import java.util.List;
 import java.util.Optional;
 import javax.annotation.Nullable;
@@ -200,7 +201,7 @@ public class TerritoryDetailPanel extends JPanel {
       final ImageIcon unitIcon = uiContext.getUnitImageFactory().getIcon(ImageKey.of(item));
       // overlay flag onto upper-right of icon
       final ImageIcon flagIcon =
-          new ImageIcon(uiContext.getFlagImageFactory().getSmallFlag(item.getOwner()));
+          new SmoothImageIcon(uiContext.getFlagImageFactory().getSmallFlag(item.getOwner()));
       final Icon flaggedUnitIcon =
           new OverlayIcon(
               unitIcon, flagIcon, unitIcon.getIconWidth() - (flagIcon.getIconWidth() / 2), 0);

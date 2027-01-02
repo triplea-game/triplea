@@ -24,6 +24,7 @@ import games.strategy.triplea.settings.ClientSetting;
 import games.strategy.triplea.ui.UiContext;
 import games.strategy.triplea.util.TuvCostsCalculator;
 import games.strategy.triplea.util.TuvUtils;
+import games.strategy.ui.SmoothImageIcon;
 import java.awt.BorderLayout;
 import java.awt.Component;
 import java.awt.Dimension;
@@ -46,7 +47,6 @@ import javax.annotation.Nullable;
 import javax.swing.BorderFactory;
 import javax.swing.BoxLayout;
 import javax.swing.DefaultListCellRenderer;
-import javax.swing.ImageIcon;
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
 import javax.swing.JComboBox;
@@ -934,7 +934,7 @@ class BattleCalculatorPanel extends JPanel {
       super.getListCellRendererComponent(list, value, index, isSelected, cellHasFocus);
       final GamePlayer gamePlayer = (GamePlayer) value;
       setText(gamePlayer.getName());
-      setIcon(new ImageIcon(uiContext.getFlagImageFactory().getSmallFlag(gamePlayer)));
+      setIcon(new SmoothImageIcon(uiContext.getFlagImageFactory().getSmallFlag(gamePlayer)));
       return this;
     }
   }

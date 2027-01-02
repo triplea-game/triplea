@@ -3,6 +3,7 @@ package games.strategy.triplea.image;
 import com.google.common.collect.ImmutableMap;
 import games.strategy.triplea.ResourceLoader;
 import games.strategy.triplea.delegate.Die;
+import games.strategy.ui.SmoothImageIcon;
 import games.strategy.ui.Util;
 import java.awt.Color;
 import java.awt.Font;
@@ -17,7 +18,6 @@ import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import javax.annotation.Nullable;
 import javax.swing.Icon;
-import javax.swing.ImageIcon;
 
 /** Utility for creating dice images. */
 public class DiceImageFactory {
@@ -178,6 +178,6 @@ public class DiceImageFactory {
   }
 
   public Icon getDieIcon(final int i, final Die.DieType type) {
-    return new ImageIcon(getDieImage(i, type));
+    return new SmoothImageIcon(getDieImage(i, type));
   }
 }

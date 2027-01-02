@@ -12,6 +12,7 @@ import games.strategy.triplea.image.UnitImageFactory.ImageKey;
 import games.strategy.triplea.ui.panels.map.MapPanel;
 import games.strategy.triplea.ui.screen.UnitsDrawer;
 import games.strategy.triplea.util.UnitSeparator;
+import games.strategy.ui.SmoothImageIcon;
 import java.awt.Dimension;
 import java.awt.Graphics2D;
 import java.awt.Image;
@@ -87,7 +88,7 @@ class AvatarPanelFactory {
     final Icon unitIcon =
         units.isEmpty()
             ? new ImageIcon(createEmptyUnitStackImage(renderingWidth))
-            : new ImageIcon(
+            : new SmoothImageIcon(
                 createUnitStackImage(
                     unitImageFactory, currentPlayer, territory, units, renderingWidth));
 

@@ -7,6 +7,7 @@ import games.strategy.engine.data.ResourceCollection;
 import games.strategy.engine.framework.I18n;
 import games.strategy.triplea.attachments.UserActionAttachment;
 import games.strategy.triplea.delegate.remote.IUserActionDelegate;
+import games.strategy.ui.SmoothImageIcon;
 import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
 import java.awt.Insets;
@@ -19,7 +20,6 @@ import java.util.List;
 import javax.swing.AbstractAction;
 import javax.swing.Action;
 import javax.swing.BorderFactory;
-import javax.swing.ImageIcon;
 import javax.swing.JButton;
 import javax.swing.JDialog;
 import javax.swing.JLabel;
@@ -291,7 +291,8 @@ public class UserActionPanel extends ActionPanel {
     final JPanel panel = new JPanel();
     for (final GamePlayer p : uaa.getOtherPlayers()) {
       panel.add(
-          new JLabel(new ImageIcon(this.getMap().getUiContext().getFlagImageFactory().getFlag(p))));
+          new JLabel(
+              new SmoothImageIcon(this.getMap().getUiContext().getFlagImageFactory().getFlag(p))));
     }
     return panel;
   }

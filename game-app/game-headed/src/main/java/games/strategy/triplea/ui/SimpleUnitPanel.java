@@ -15,6 +15,7 @@ import games.strategy.triplea.delegate.Matches;
 import games.strategy.triplea.image.UnitImageFactory;
 import games.strategy.triplea.util.UnitCategory;
 import games.strategy.triplea.util.UnitSeparator;
+import games.strategy.ui.SmoothImageIcon;
 import java.awt.Image;
 import java.util.Collection;
 import java.util.Map;
@@ -179,6 +180,7 @@ public class SimpleUnitPanel extends JPanel {
     }
     int width = Math.max(1, (int) (icon.getIconWidth() * scaleFactor));
     int height = Math.max(1, (int) (icon.getIconHeight() * scaleFactor));
-    return new ImageIcon(icon.getImage().getScaledInstance(width, height, Image.SCALE_SMOOTH));
+    return new SmoothImageIcon(
+        icon.getImage().getScaledInstance(width, height, Image.SCALE_SMOOTH));
   }
 }

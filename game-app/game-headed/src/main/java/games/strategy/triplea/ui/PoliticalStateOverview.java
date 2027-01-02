@@ -5,6 +5,7 @@ import games.strategy.engine.data.GamePlayer;
 import games.strategy.engine.data.RelationshipType;
 import games.strategy.engine.framework.I18n;
 import games.strategy.engine.framework.lookandfeel.LookAndFeel;
+import games.strategy.ui.SmoothImageIcon;
 import java.awt.Color;
 import java.awt.Component;
 import java.awt.GridBagConstraints;
@@ -17,7 +18,6 @@ import java.util.List;
 import java.util.Set;
 import javax.annotation.Nullable;
 import javax.swing.Box;
-import javax.swing.ImageIcon;
 import javax.swing.JButton;
 import javax.swing.JComponent;
 import javax.swing.JLabel;
@@ -228,7 +228,7 @@ public class PoliticalStateOverview extends JPanel {
   protected JLabel getPlayerLabel(final GamePlayer player, final int alignment) {
     return new JLabel(
         player.getName(),
-        new ImageIcon(uiContext.getFlagImageFactory().getFlag(player)),
+        new SmoothImageIcon(uiContext.getFlagImageFactory().getFlag(player)),
         alignment);
   }
 

@@ -18,6 +18,7 @@ import games.strategy.triplea.Properties;
 import games.strategy.triplea.attachments.PlayerAttachment;
 import games.strategy.triplea.delegate.Matches;
 import games.strategy.triplea.ui.mapdata.MapData;
+import games.strategy.ui.SmoothImageIcon;
 import java.awt.GridLayout;
 import java.awt.Image;
 import java.io.Serial;
@@ -105,7 +106,7 @@ class StatPanel extends JPanel implements GameDataChangeListener {
     ImageIcon icon = mapPlayerImage.get(player);
     if (icon == null && uiContext != null) {
       final Image img = uiContext.getFlagImageFactory().getSmallFlag(player);
-      icon = new ImageIcon(img);
+      icon = new SmoothImageIcon(img);
       icon.setDescription(player.getName());
       mapPlayerImage.put(player, icon);
     }

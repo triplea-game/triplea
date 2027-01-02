@@ -32,6 +32,7 @@ import games.strategy.triplea.ui.panels.map.UnitSelectionListener;
 import games.strategy.triplea.util.TransportUtils;
 import games.strategy.triplea.util.TuvCostsCalculator;
 import games.strategy.triplea.util.UnitSeparator;
+import games.strategy.ui.SmoothImageIcon;
 import games.strategy.ui.Util;
 import java.awt.BorderLayout;
 import java.awt.Color;
@@ -920,7 +921,8 @@ class EditPanel extends ActionPanel {
             value ->
                 (uiContext == null || ((GamePlayer) value).isNull()
                     ? new ImageIcon(Util.newImage(32, 32, true))
-                    : new ImageIcon(uiContext.getFlagImageFactory().getFlag((GamePlayer) value))))
+                    : new SmoothImageIcon(
+                        uiContext.getFlagImageFactory().getFlag((GamePlayer) value))))
         .showDialog(getTopLevelAncestor(), title)
         .orElse(null);
   }
