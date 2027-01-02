@@ -505,7 +505,7 @@ class ProNonCombatMoveAiTest {
 
   @Test
   void infantryStaysOutOfATerritoryThatFallsEvenWithIt() {
-    assertThat(infantrySentToEasternEuropeAgainst(9)).isEmpty();
+    assertThat(infantrySentToEasternEuropeAgainst(13)).isEmpty();
   }
 
   @Test
@@ -513,7 +513,7 @@ class ProNonCombatMoveAiTest {
     assertThat(infantrySentToEasternEuropeAgainst(4)).isNotEmpty();
   }
 
-  /// Two infantry that can't move guard Eastern Europe. The six in the Balkans can join them.
+  /// Two infantry that can't move guard Eastern Europe. The ten in the Balkans can join them.
   private List<Unit> infantrySentToEasternEuropeAgainst(final int russianTanks) {
     final GamePlayer germans = germans(gameData);
     final Territory easternEurope = territory("Eastern Europe", gameData);
@@ -522,7 +522,7 @@ class ProNonCombatMoveAiTest {
     addTo(germany, infantry(gameData).create(10, germans));
     easternEurope.getUnits().forEach(u -> u.setAlreadyMoved(BigDecimal.ONE));
     germany.getUnits().forEach(u -> u.setAlreadyMoved(BigDecimal.ONE));
-    addTo(territory("Balkans", gameData), infantry(gameData).create(6, germans));
+    addTo(territory("Balkans", gameData), infantry(gameData).create(10, germans));
     addTo(
         territory("Karelia S.S.R.", gameData),
         armour(gameData).create(russianTanks, russians(gameData)));

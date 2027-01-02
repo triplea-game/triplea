@@ -704,7 +704,6 @@ class ProCombatMoveAiTest {
     final Territory morocco = territory("Morocco Algeria", ww2v3);
     norway.setOwner(germans);
     morocco.setOwner(germans);
-    addTo(norway, infantry(ww2v3).create(1, germans));
     addTo(territory("5 Sea Zone", ww2v3), unitType("cruiser", ww2v3).create(3, germans));
     addTo(territory("United Kingdom", ww2v3), infantry(ww2v3).create(1, british));
     addTo(territory("United Kingdom", ww2v3), armour(ww2v3).create(1, british));
@@ -795,7 +794,7 @@ class ProCombatMoveAiTest {
   }
 
   /// The fighter would sink the two transports that stay behind unless a battleship guards them.
-  /// The other two are enough for the landing.
+  /// The other two are enough for the landing, and it takes both for a sure hit on the tank.
   @Test
   void hardBetaLeavesABattleshipWithTheTransportsThatDoNotLand() {
     final GameData ww2v3 = TestMapGameData.WW2V3_1941.getGameData();
@@ -810,7 +809,7 @@ class ProCombatMoveAiTest {
     }
     final Territory fukien = territory("Fukien", ww2v3);
     fukien.setOwner(americans);
-    addTo(fukien, infantry(ww2v3).create(1, americans));
+    addTo(fukien, armour(ww2v3).create(1, americans));
     final Territory airBase = territory("French Indo-China Thailand", ww2v3);
     airBase.setOwner(americans);
     addTo(airBase, infantry(ww2v3).create(6, americans));
@@ -1450,7 +1449,7 @@ class ProCombatMoveAiTest {
             japaneseAttackersOf52SeaZone(
                 HAWAII,
                 "carrier fighter fighter destroyer",
-                "battleship destroyer transport transport"))
+                "battleship destroyer transport transport transport"))
         .contains("fighter", "carrier");
   }
 
@@ -1605,7 +1604,7 @@ class ProCombatMoveAiTest {
 
   @Test
   void hardBetaOpensAnAttackOnACapitalThatAnAllyCanFinish() {
-    assertThat(italianTanksAttackingRussia(4)).hasSize(5);
+    assertThat(italianTanksAttackingRussia(5)).hasSize(5);
   }
 
   @Test

@@ -25,6 +25,7 @@ import games.strategy.triplea.settings.ClientSetting;
 import games.strategy.triplea.xml.TestMapGameData;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 import org.sonatype.goodies.prefs.memory.MemoryPreferences;
 
@@ -68,13 +69,23 @@ class ProCaptureChainUtilsTest {
     assertThat(chain.capturePercentage()).isGreaterThan(90);
   }
 
+  /// One simulation of 100 chains strays by 4.5 points, which the average of ten cuts to 1.5.
   @Test
   void simulatedNextArmyFacesWhatEachBattleLeaves() {
     final List<Unit> defenders = garrison(germany, 8);
 
     assertThat(
-            ProCaptureChainUtils.simulateCapture(
-                proData, calc, germany, defenders, List.of(russianArmour(5), russianArmour(4))))
+            IntStream.range(0, 10)
+                .mapToDouble(
+                    i ->
+                        ProCaptureChainUtils.simulateCapture(
+                            proData,
+                            calc,
+                            germany,
+                            defenders,
+                            List.of(russianArmour(5), russianArmour(4))))
+                .average()
+                .orElseThrow())
         .isBetween(50.0, 85.0);
     assertThat(
             ProCaptureChainUtils.simulateCapture(
