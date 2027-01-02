@@ -62,8 +62,8 @@ public class CombatMovePurchase {
 
   /**
    * Gives the host the game option to turn this on, unless the map locks it or has no purchase
-   * right before or after a combat move. It starts as the map says, or else on if {@link
-   * CombatMovePurchaseCheck} finds no reason against it.
+   * right before or after a combat move. It starts as the map says, or else off, with a note from
+   * {@link CombatMovePurchaseCheck} on what happens between the two phases.
    */
   public static void addGameOption(final GameData data) {
     try (GameData.Unlocker ignored = data.acquireWriteLock()) {
@@ -78,7 +78,7 @@ public class CombatMovePurchase {
       data.getProperties()
           .addEditableProperty(
               newGameOption(
-                  mapValue == null ? reasonsAgainst.isEmpty() : (Boolean) mapValue,
+                  Boolean.TRUE.equals(mapValue),
                   (Boolean) mapValue,
                   reasonsAgainst,
                   CombatMovePurchaseCheck.showsMinorInformation(data)));
@@ -118,13 +118,13 @@ public class CombatMovePurchase {
     final String note;
     final String explanation;
     if (!plainReasons.isEmpty()) {
-      note = "Not recommended for this map";
+      note = "Possible issues";
       explanation = "Between the two phases, " + joinReasons(plainReasons) + ".";
     } else if (!reasonsAgainst.isEmpty()) {
-      note = "Unclear for this map";
+      note = "Possible issues";
       explanation = "This map's XML has complex features.";
     } else {
-      note = "Recommended for this map";
+      note = "No known issues";
       explanation =
           showsMinorInformation
               ? "Some extra information may be visible while buying (AA losses, etc.), but this is"
@@ -135,13 +135,11 @@ public class CombatMovePurchase {
         mapValue == null
             ? ""
             : "<br>This map turns it " + (mapValue ? "on" : "off") + " by default.";
-    final String hint = reasonsAgainst.isEmpty() || startsOn ? "" : " You can still turn it on.";
     return new BooleanProperty(
         Constants.MERGE_PURCHASE_AND_MOVE,
         "<html><body style='width: 300px'>Buy units during your move instead of in a"
             + " separate purchase phase.<br>"
             + explanation
-            + hint
             + mapDefault,
         startsOn,
         note,

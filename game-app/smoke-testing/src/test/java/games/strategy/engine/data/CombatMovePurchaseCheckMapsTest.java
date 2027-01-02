@@ -41,7 +41,7 @@ class CombatMovePurchaseCheckMapsTest {
 
     final var option =
         data.getProperties().getEditablePropertiesByName().get(Constants.MERGE_PURCHASE_AND_MOVE);
-    assertThat(option.getValue()).isEqualTo(true);
+    assertThat(option.getValue()).isEqualTo(false);
     assertThat(option.getDescription())
         .contains("Nothing in this map's rules happens between the two phases.");
   }

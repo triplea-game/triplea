@@ -6,17 +6,17 @@ Caution, this list might not be complete, please let us know if there is anythin
 ## After 2.7
 
 The host can let players buy units during combat move instead of before or after it, with a game
-option. In a new game, a scan of the map's XML decides how it starts. It looks at everything from the
-end of a purchase to the end of the combat move after it, or on a map that buys after combat move,
-from the end of that move to the purchase. The host sees the result as a note under the option,
-and more when hovering over it:
+option. In a new game it starts off, unless the map sets it. A scan of the map's XML looks at
+everything from the end of a purchase to the end of the combat move after it, or on a map that buys
+after combat move, from the end of that move to the purchase. The host sees the result as a note
+under the option, and more when hovering over it:
 
-| Note under the option | Hover text | Starts |
-|---|---|---|
-| Recommended for this map | Nothing in this map's rules happens between the two phases. | On |
-| Recommended for this map | Some extra information may be visible while buying (AA losses, etc.), but this is deemed minor. | On |
-| Not recommended for this map | Between the two phases, *reasons*. You can still turn it on. | Off |
-| Unclear for this map | This map's XML has complex features. You can still turn it on. | Off |
+| Note under the option | Hover text |
+|---|---|
+| No known issues | Nothing in this map's rules happens between the two phases. |
+| No known issues | Some extra information may be visible while buying (AA losses, etc.), but this is deemed minor. |
+| Possible issues | Between the two phases, *reasons*. |
+| Possible issues | This map's XML has complex features. |
 
 The host sees at most three reasons, the most important ones first. They can be: another player can be asked to agree, an opponent can act, dice can be rolled, money can change,
 production can change, resources can be spent, technology can be gained, technology can be rolled,
@@ -24,7 +24,7 @@ territories can change owner, unit stats can change, units can be added or remov
 change, what you can buy can change.
 
 The minor case is for AA fire at planes that fly over, fuel costs, an ally's purchase, and triggers
-and actions that don't match any of the reasons. The unclear case is for a kind of step that the scan
+and actions that don't match any of the reasons. The complex features case is for a kind of step that the scan
 doesn't know. The scan runs when the map loads, so it doesn't see game options that the host changes
 later.
 

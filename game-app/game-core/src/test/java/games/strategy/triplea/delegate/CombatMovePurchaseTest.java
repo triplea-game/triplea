@@ -195,9 +195,9 @@ final class CombatMovePurchaseTest {
   }
 
   @Test
-  void gameOptionStartsOnWhenTheScanFindsNothing() {
-    assertThat(gameOption(data).getValue()).isEqualTo(true);
-    assertThat(gameOption(data).getNote()).isEqualTo("Recommended for this map");
+  void gameOptionStartsOffAlsoWhenTheScanFindsNothing() {
+    assertThat(gameOption(data).getValue()).isEqualTo(false);
+    assertThat(gameOption(data).getNote()).isEqualTo("No known issues");
   }
 
   @Test
@@ -205,7 +205,7 @@ final class CombatMovePurchaseTest {
     final GameData pactOfSteel = TestMapGameData.PACT_OF_STEEL_2.getGameData();
 
     assertThat(gameOption(pactOfSteel).getValue()).isEqualTo(false);
-    assertThat(gameOption(pactOfSteel).getNote()).isEqualTo("Not recommended for this map");
+    assertThat(gameOption(pactOfSteel).getNote()).isEqualTo("Possible issues");
     assertThat(gameOption(pactOfSteel).getDescription())
         .contains("dice can be rolled")
         .contains(" and ");
@@ -214,8 +214,8 @@ final class CombatMovePurchaseTest {
   @ParameterizedTest
   @EnumSource(
       value = TestMapGameData.class,
-      names = {"WW2V3_1941", "PACT_OF_STEEL_2"})
-  void theHostsSavedDefaultWinsOverTheScan(
+      names = {"WW2V3_1941"})
+  void theHostsSavedDefaultWinsOverTheMapDefault(
       final TestMapGameData map, @TempDir final Path userFolder) throws Exception {
     final GameData hosted = map.getGameData();
     final boolean hostsChoice = !(Boolean) gameOption(hosted).getValue();
@@ -249,32 +249,32 @@ final class CombatMovePurchaseTest {
   @Test
   void textsWhenTheMapDoesNotSetTheOption() {
     assertTexts(
-        CombatMovePurchase.newGameOption(true, null, Set.of(), false),
-        "Recommended for this map",
+        CombatMovePurchase.newGameOption(false, null, Set.of(), false),
+        "No known issues",
         "Nothing in this map's rules happens between the two phases.");
     assertTexts(
-        CombatMovePurchase.newGameOption(true, null, Set.of(), true),
-        "Recommended for this map",
+        CombatMovePurchase.newGameOption(false, null, Set.of(), true),
+        "No known issues",
         "Some extra information may be visible while buying (AA losses, etc.), but this is deemed minor.");
     assertTexts(
         CombatMovePurchase.newGameOption(false, null, Set.of(RISKY, UNCLEAR), true),
-        "Not recommended for this map",
-        "Between the two phases, dice can be rolled. You can still turn it on.");
+        "Possible issues",
+        "Between the two phases, dice can be rolled.");
     assertTexts(
         CombatMovePurchase.newGameOption(false, null, Set.of(UNCLEAR), true),
-        "Unclear for this map",
-        "This map's XML has complex features. You can still turn it on.");
+        "Possible issues",
+        "This map's XML has complex features.");
   }
 
   @Test
   void textsWhenTheMapSetsTheOption() {
     assertTexts(
         CombatMovePurchase.newGameOption(true, true, Set.of(RISKY), false),
-        "Not recommended for this map",
+        "Possible issues",
         "Between the two phases, dice can be rolled.<br>This map turns it on by default.");
     assertTexts(
         CombatMovePurchase.newGameOption(false, false, Set.of(), false),
-        "Recommended for this map",
+        "No known issues",
         "Nothing in this map's rules happens between the two phases."
             + "<br>This map turns it off by default.");
   }
@@ -302,7 +302,7 @@ final class CombatMovePurchaseTest {
     assertThat(GameProperties.readEditableProperties(bytes))
         .filteredOn(option -> option.getName().equals(Constants.MERGE_PURCHASE_AND_MOVE))
         .singleElement()
-        .satisfies(option -> assertThat(option.getNote()).isEqualTo("Recommended for this map"));
+        .satisfies(option -> assertThat(option.getNote()).isEqualTo("No known issues"));
   }
 
   @Test
