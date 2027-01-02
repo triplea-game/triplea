@@ -296,14 +296,17 @@ class SaveQueueTest {
 
   @Test
   void savesGoOnAfterOneFailed() {
+    final Thread waiting = Thread.currentThread();
     queue.add(
         FILE,
         Kind.AUTOSAVE,
         () -> {
+          awaitExitOf(waiting);
           throw new IllegalStateException("expected by the test");
         });
     queue.add(OTHER_FILE, Kind.AUTOSAVE, () -> written.add("next save"));
 
+    savesAdded.countDown();
     assertThat(queue.finish(LONG)).containsOnlyKeys(FILE);
     assertThat(written).containsExactly("next save");
   }
