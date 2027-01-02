@@ -14,7 +14,6 @@ import games.strategy.triplea.util.UnitOwner;
 import games.strategy.triplea.util.UnitSeparator;
 import games.strategy.ui.ScrollableTextField;
 import games.strategy.ui.ScrollableTextFieldListener;
-import games.strategy.ui.Util;
 import java.awt.Dimension;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
@@ -22,6 +21,7 @@ import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
 import java.awt.Image;
 import java.awt.Insets;
+import java.awt.RenderingHints;
 import java.awt.image.BufferedImage;
 import java.math.BigDecimal;
 import java.util.ArrayList;
@@ -634,7 +634,9 @@ public final class UnitChooser extends JPanel {
       public void paint(final Graphics g) {
         super.paint(g);
 
-        Util.smoothScaledImages(g);
+        ((Graphics2D) g)
+            .setRenderingHint(
+                RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC);
         final Image image = getMainImage();
         g.drawImage(image, 0, 0, this);
 

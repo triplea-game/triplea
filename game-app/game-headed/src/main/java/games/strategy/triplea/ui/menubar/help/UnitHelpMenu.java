@@ -4,8 +4,9 @@ import games.strategy.engine.data.GameData;
 import games.strategy.engine.framework.I18n;
 import games.strategy.engine.framework.ui.background.BackgroundTaskRunner;
 import games.strategy.triplea.ui.UiContext;
-import games.strategy.ui.Util;
 import java.awt.Graphics;
+import java.awt.Graphics2D;
+import java.awt.RenderingHints;
 import javax.swing.Action;
 import javax.swing.BorderFactory;
 import javax.swing.JEditorPane;
@@ -37,7 +38,9 @@ class UnitHelpMenu {
 
           @Override
           protected void paintComponent(final Graphics g) {
-            Util.smoothScaledImages(g);
+            ((Graphics2D) g)
+                .setRenderingHint(
+                    RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC);
             super.paintComponent(g);
           }
         };
